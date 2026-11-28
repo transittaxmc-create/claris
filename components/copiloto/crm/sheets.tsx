@@ -53,7 +53,7 @@ export function PriceEditPopup({
   onApply: (n: number) => void
   onClose: () => void
 }) {
-  const [text, setText] = useState(String(value || ""))
+  const [text, setText] = useState(value ? value.toFixed(2) : "")
   const cur = parseFloat(text) || 0
   return (
     <div className="sheetwrap" style={{ zIndex: 90 }}>
@@ -64,11 +64,11 @@ export function PriceEditPopup({
         </div>
         <div className="fld">
           <label>{tx("Price ($)")}</label>
-          <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
+          <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder="0.00" />
         </div>
         <div className="fchips">
           {[-10, -15, -20].map((p) => (
-            <button key={p} type="button" onClick={() => setText(String(roundMoney((value || 0) * (1 + p / 100))))}>
+            <button key={p} type="button" onClick={() => setText(roundMoney((value || 0) * (1 + p / 100)).toFixed(2))}>
               {p}% {tx("off")}
             </button>
           ))}
@@ -92,7 +92,7 @@ export function PriceEditPopup({
   )
 }
 
-function waitFeeOf(r: CRMReservation): number {
+export function waitFeeOf(r: CRMReservation): number {
   const wait = Number(r.waitMinutes) || 0
   const grace = r.pickupKind === "airport" ? 30 : 15
   return Math.max(0, wait - grace) * 1
@@ -100,35 +100,88 @@ function waitFeeOf(r: CRMReservation): number {
 export const chargeTotal = (r: CRMReservation): number =>
   roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r))
 
+/** Campo de dinero del CRM (P3-15, regla de Miguel): los decimales se
+ *  ven MIENTRAS se escribe — el texto tecleado se conserva tal cual
+ *  ("12.20" no se convierte en "12.2" a mitad de escritura) y fuera de
+ *  edición el valor se pinta con dos decimales. Mismo patrón de estado
+ *  de texto que components/copiloto/money-input.tsx (que no se reusa
+ *  directo porque su traje es el del shell financiero, no el .fld del
+ *  CRM). El llamador pone el envoltorio .fld y la etiqueta. */
+export function MoneyField({
+  value,
+  onChange,
+  placeholder = "0.00",
+}: {
+  value: number
+  onChange: (n: number) => void
+  placeholder?: string
+}) {
+  const [text, setText] = useState<string | null>(null)
+  const display = text ?? (value ? value.toFixed(2) : "")
+  return (
+    <input
+      inputMode="decimal"
+      value={display}
+      placeholder={placeholder}
+      onFocus={() => setText(value ? value.toFixed(2) : "")}
+      onChange={(e) => {
+        setText(e.target.value)
+        onChange(roundMoney(parseFloat(e.target.value) || 0))
+      }}
+      onBlur={() => setText(null)}
+    />
+  )
+}
+
 const RECEIPT_LABEL: Record<string, string> = {
-  print: "Printed on your Square Terminal",
+  print: "Printed",
   text: "Sent by text to the client",
   email: "Sent by email to the client",
   none: "No receipt",
 }
 
 export function PaySheet({ ctx }: { ctx: CrmCtx }) {
-  const r = ctx.reservations.find((x) => x.id === ctx.ui.paySel)
+  // P2-03: paySel puede traer UN id (cobro simple) o "group:id1,id2,…"
+  // (CHARGE ALL de CHARGES): la hoja cobra el GRUPO COMPLETO del
+  // cliente en una sola acción — total agregado y cada reserva del
+  // grupo queda PAID dentro de la misma acción.
+  const sel = ctx.ui.paySel || ""
+  const groupIds = sel.startsWith("group:") ? sel.slice("group:".length).split(",").filter(Boolean) : null
+  const group = groupIds ? ctx.reservations.filter((x) => groupIds.includes(x.id)) : null
+  const r = group ? group[0] : ctx.reservations.find((x) => x.id === sel)
   const [method, setMethod] = useState("")
   const [popup, setPopup] = useState<null | "square" | "cash" | "app">(null)
   const [done, setDone] = useState(false)
   const [priceEdit, setPriceEdit] = useState(false)
-  const [tendered, setTendered] = useState("")
+  const [tenderedN, setTenderedN] = useState(0)
   const [textPreview, setTextPreview] = useState("")
   if (!r) return null
+  const targets: CRMReservation[] = group ?? [r]
   const client = ctx.clients.find((c) => c.id === r.clientId)
-  const total = chargeTotal(r)
+  const total = group ? roundMoney(targets.reduce((s, x) => s + chargeTotal(x), 0)) : chargeTotal(r)
+  const fareSum = roundMoney(targets.reduce((s, x) => s + (Number(x.fare) || 0), 0))
+  const tollsSum = roundMoney(targets.reduce((s, x) => s + (Number(x.tolls) || 0), 0))
+  const waitSum = roundMoney(targets.reduce((s, x) => s + waitFeeOf(x), 0))
   const firstName = (r.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
   const receiptChoice = r.receiptChoice || ""
 
   function markPaid(patch: Partial<CRMReservation>) {
-    ctx.updateReservation(r!.id, {
-      ...patch,
-      paid: true,
-      paidAt: todayKey(),
-      status: "Completed",
-      updatedAt: new Date().toISOString(),
+    targets.forEach((t, i) => {
+      const p = { ...patch }
+      // En cobro de grupo el efectivo recibido/cambio es UNA sola
+      // transacción: se guarda en la primera reserva, no en cada una.
+      if (group && i > 0) {
+        p.cashTendered = 0
+        p.cashChange = 0
+      }
+      ctx.updateReservation(t.id, {
+        ...p,
+        paid: true,
+        paidAt: todayKey(),
+        status: "Completed",
+        updatedAt: new Date().toISOString(),
+      })
     })
     setPopup(null)
     setDone(true)
@@ -142,7 +195,9 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     if (method === "Square") setPopup("square")
     else if (method === "Efectivo") setPopup("cash")
     else if (method === "Cuenta") {
-      ctx.updateReservation(r!.id, { paymentMethod: "Cuenta", status: "Completed", updatedAt: new Date().toISOString() })
+      for (const t of targets) {
+        ctx.updateReservation(t.id, { paymentMethod: "Cuenta", status: "Completed", updatedAt: new Date().toISOString() })
+      }
       ctx.toast(tx("Left on account — it stays in CHARGES as owed."))
       close()
     } else setPopup("app")
@@ -170,7 +225,13 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   function receipt(choice: string) {
-    ctx.updateReservation(r!.id, { receiptChoice: choice })
+    // P2-17: recibo por email sin email del cliente = aviso VISIBLE y
+    // la elección NO se guarda (antes se guardaba y no pasaba nada).
+    if (choice === "email" && !client?.email) {
+      ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first."))
+      return
+    }
+    for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "print") window.print()
     if (choice === "text") {
       ctx.queueOutgoing({
@@ -196,7 +257,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
   const appId = payIdOf(ctx.vehicle, method)
   const appPhone = payPhoneOf(ctx.vehicle, method)
-  const cashT = parseFloat(tendered) || 0
+  const cashT = tenderedN
   const cashChange = roundMoney(cashT - total)
 
   return (
@@ -208,26 +269,47 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               <b>{tx("CHARGE")}</b>
               <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
             </div>
-            <p className="digits" style={{ textAlign: "center", cursor: "pointer" }} title={tx("Tap to adjust the price")} onClick={() => setPriceEdit(true)}>
-              {money(total)} ✎
+            <p
+              className="digits"
+              style={{ textAlign: "center", cursor: group ? "default" : "pointer" }}
+              title={group ? undefined : tx("Tap to adjust the price")}
+              onClick={() => { if (!group) setPriceEdit(true) }}
+            >
+              {money(total)}{group ? "" : " ✎"}
             </p>
-            <p className="kv" style={{ textAlign: "center" }}>
-              <b>{r.passengerName || client?.name || "—"}</b> · {r.serviceDate}
-            </p>
-            <p className="kv" style={{ textAlign: "center" }}>
-              {r.pickupAddress || "—"} → {r.dropoffAddress || "—"}
-            </p>
+            {group ? (
+              <>
+                <p className="kv" style={{ textAlign: "center" }}>
+                  <b>{client?.name || r.passengerName || "—"}</b> · {targets.length} {tx("trips")}
+                </p>
+                {targets.map((t) => (
+                  <p key={t.id} className="kv">
+                    <span>{t.serviceDate} · {t.pickupAddress || "—"} → {t.dropoffAddress || "—"}</span>
+                    <b>{money(chargeTotal(t))}</b>
+                  </p>
+                ))}
+              </>
+            ) : (
+              <>
+                <p className="kv" style={{ textAlign: "center" }}>
+                  <b>{r.passengerName || client?.name || "—"}</b> · {r.serviceDate}
+                </p>
+                <p className="kv" style={{ textAlign: "center" }}>
+                  {r.pickupAddress || "—"} → {r.dropoffAddress || "—"}
+                </p>
+              </>
+            )}
             <p className="kv">
               <span>{tx("Fare")}</span>
-              <b>{money(Number(r.fare) || 0)}</b>
+              <b>{money(fareSum)}</b>
             </p>
             <p className="kv">
               <span>{tx("Tolls")}</span>
-              <b>{money(Number(r.tolls) || 0)}</b>
+              <b>{money(tollsSum)}</b>
             </p>
             <p className="kv">
               <span>{tx("Waiting")}</span>
-              <b>{money(waitFeeOf(r))}</b>
+              <b>{money(waitSum)}</b>
             </p>
             <p className="lab" style={{ marginTop: 12 }}>{tx("METHOD")}</p>
             <div className="seg wrap">
@@ -252,7 +334,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="lab" style={{ fontSize: 13 }}>{tx("TRIP FINISHED")}</p>
             <p style={{ font: "700 26px var(--display)", margin: "10px 0 0" }}>{r.passengerName || client?.name || "—"}</p>
             <p style={{ color: "var(--muted)", fontWeight: 600, margin: "4px 0 0" }}>
-              {r.pickupAddress || ""} → {r.dropoffAddress || ""}
+              {group ? `${targets.length} ${tx("trips")} · ${client?.name || ""}` : `${r.pickupAddress || ""} → ${r.dropoffAddress || ""}`}
             </p>
             <p className="digits" style={{ marginTop: 12 }}>
               {tx("PAID")} {money(total)}
@@ -265,7 +347,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               <>
                 <p className="lab" style={{ marginTop: 14 }}>{tx("RECEIPT?")}</p>
                 <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => receipt("print")}>
-                  🖨️ {tx("Print receipt on the terminal")}
+                  🖨️ {tx("Print receipt")}
                 </button>
                 <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => receipt("text")}>
                   💬 {tx("Send receipt by text")}
@@ -336,7 +418,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
             <div className="fld">
               <label>{tx("Cash received ($)")}</label>
-              <input inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value)} placeholder={total.toFixed(2)} />
+              <MoneyField value={tenderedN} onChange={setTenderedN} placeholder={total.toFixed(2)} />
             </div>
             <p className="mini">
               {cashT > 0

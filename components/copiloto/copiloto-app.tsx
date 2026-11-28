@@ -127,6 +127,21 @@ export function CopilotoApp() {
   // Bombillito MESSAGE de TODAY (Miguel, 2026-11-26): tocarlo abre el CRM
   // directo en la pestaña Messages — el nonce le avisa al CRM cada vez.
   const [crmMessagesNonce, setCrmMessagesNonce] = useState(0)
+  // P2-18 (lote CRM 2026-11-28): la puerta "Accounting assistant
+  // (Gemini)" del panel de Amani pide navegar a Copiloto AI con este
+  // evento; sin listener, la puerta solo cerraba el panel.
+  useEffect(() => {
+    const go = () => setTab("AI")
+    window.addEventListener("copiloto:open-copiloto-ai", go)
+    return () => window.removeEventListener("copiloto:open-copiloto-ai", go)
+  }, [])
+  // Auditoría Claude 2026-11-28, punto 1: el logo del CRM es la salida
+  // clara de vuelta a Copiloto (el CRM pide salir con este evento).
+  useEffect(() => {
+    const exit = () => setTab("ENTRY")
+    window.addEventListener("copiloto:exit-crm", exit)
+    return () => window.removeEventListener("copiloto:exit-crm", exit)
+  }, [])
   const shift = useShift()
   const [trips, setTrips] = useState<Trip[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])
@@ -244,25 +259,7 @@ export function CopilotoApp() {
         )
         if (estado === "older") {
           desajustes += 1
-          if (desajustes >= 2) {
-            // Copia vieja CONFIRMADA (dos comprobaciones seguidas): una
-            // página reanudada por iOS puede correr el paquete viejo
-            // indefinidamente sin volver a montar, y el aviso solo no la
-            // sacaba de ahí (2026-11-28: la bandeja del CRM seguía con el
-            // código anterior aunque producción ya tenía el arreglo). Se
-            // recarga UNA vez por SHA de producción para entrar sola al
-            // paquete actual; si ya se recargó por ese SHA y sigue vieja,
-            // queda el aviso con enlace manual de siempre — sin bucle.
-            const claveRecarga = `claris_auto_reload_${data.sha}`
-            let yaRecargada = false
-            try { yaRecargada = sessionStorage.getItem(claveRecarga) === "1" } catch {}
-            if (!yaRecargada) {
-              try { sessionStorage.setItem(claveRecarga, "1") } catch {}
-              window.location.reload()
-              return
-            }
-            setCopiaVieja(data.short ?? data.sha.slice(0, 7))
-          }
+          if (desajustes >= 2) setCopiaVieja(data.short ?? data.sha.slice(0, 7))
           setVersionPrueba(null)
         } else if (estado === "newer") {
           // Preview más nueva que producción: aviso informativo, no "copia vieja".
@@ -278,19 +275,9 @@ export function CopilotoApp() {
     }
     revisar()
     const id = window.setTimeout(revisar, 8000)
-    // La comprobación también corre al volver a primer plano: montar no
-    // basta, porque iOS reanuda la página en memoria sin remontarla y la
-    // copia vieja nunca se enteraba del despliegue nuevo.
-    const alVolver = () => {
-      if (document.visibilityState === "visible") void revisar()
-    }
-    document.addEventListener("visibilitychange", alVolver)
-    window.addEventListener("focus", alVolver)
     return () => {
       vivo = false
       window.clearTimeout(id)
-      document.removeEventListener("visibilitychange", alVolver)
-      window.removeEventListener("focus", alVolver)
     }
   }, [])
 
@@ -699,7 +686,7 @@ export function CopilotoApp() {
         )
       } else {
         setSyncTone("error")
-        setSyncMessage(`Could not sync: ${result.message}`)
+        setSyncMessage(`No se pudo sincronizar: ${result.message}`)
       }
       setSyncing(false)
       syncInFlight.current = false
@@ -939,7 +926,7 @@ export function CopilotoApp() {
   if (!hydrated) {
     return (
       <div className="flex h-[100dvh] items-center justify-center bg-black text-neutral-500">
-        Loading…
+        Cargando…
       </div>
     )
   }
@@ -977,7 +964,7 @@ export function CopilotoApp() {
       )}
       {saveState === "saved" && (
         <div className="flex items-center gap-1.5 border-b border-emerald-800/50 bg-emerald-950/40 px-3 py-1 text-[10px] text-emerald-300">
-          <Check className="size-3" /> Saved
+          <Check className="size-3" /> Guardado
         </div>
       )}
       {saveState === "error" && (
@@ -1266,11 +1253,11 @@ export function CopilotoApp() {
             }}
             className="flex-1 rounded-2xl bg-yellow-400 px-4 py-3 text-left text-[14px] font-extrabold text-black shadow-lg active:scale-[0.98]"
           >
-            📥 Photo received — Scan{inboxIds.length > 1 ? ` (${inboxIds.length})` : ""}
+            📥 Foto recibida — Escanear{inboxIds.length > 1 ? ` (${inboxIds.length})` : ""}
           </button>
           <button
             type="button"
-            aria-label="Dismiss photo received notice"
+            aria-label="Descartar aviso de foto recibida"
             onClick={() => setInboxDismissed(true)}
             className="rounded-2xl bg-neutral-800 px-3 py-3 text-[14px] font-bold text-neutral-300 shadow-lg active:scale-[0.98]"
           >
@@ -1279,9 +1266,12 @@ export function CopilotoApp() {
         </div>
       )}
 
-      {fabOn && <DispatchFab onDispatch={handleDispatchFill} onClose={() => setFabOn(false)} />}
+      {fabOn && tab !== "CRM" && <DispatchFab onDispatch={handleDispatchFill} onClose={() => setFabOn(false)} />}
 
-      <BottomNav active={tab} onChange={setTab} onOpenMore={() => setMas(true)} />
+      {/* P3-01 (lote CRM 2026-11-28): con el CRM abierto se oculta la
+          barra inferior del shell — la del CRM es fixed y se montaba
+          ENCIMA de esta, cortándola a la mitad. */}
+      {tab !== "CRM" && <BottomNav active={tab} onChange={setTab} onOpenMore={() => setMas(true)} />}
     </div>
   )
 }

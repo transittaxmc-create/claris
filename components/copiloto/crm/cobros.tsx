@@ -59,7 +59,11 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <b style={{ flex: 1 }}>{clientName(cid)}</b>
             <span className="stchip st-discarded">{money(rs.reduce((s, r) => s + chargeTotal(r), 0))}</span>
-            <button type="button" className="btn primary" onClick={() => ctx.patchUi({ paySel: rs[0].id })}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => ctx.patchUi({ paySel: "group:" + rs.map((x) => x.id).join(",") })}
+            >
               {tx("CHARGE ALL")}
             </button>
           </div>

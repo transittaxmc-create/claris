@@ -61,12 +61,46 @@ export async function GET() {
   } else {
     messages = (messagesRes.data || []).map((r) => rowToMessage(r as never))
   }
+  // Extras del lote P1-04: grupos, bloques y settings viajan con la
+  // forma de la app. Tolerante: sin PC-1/migración del lote, las
+  // tablas no existen y estos campos bajan null (la app sigue local).
+  let groups: unknown[] | null = null
+  let blocks: unknown[] | null = null
+  let vehicle: Record<string, unknown> | null = null
+  const groupsRes = await supabase.from("crm_groups").select("*").eq("user_id", userId)
+  if (!groupsRes.error) {
+    groups = (groupsRes.data || []).map((g) => ({
+      groupId: (g as { group_key?: string }).group_key || "",
+      fn: (g as { fn?: string }).fn || "",
+      labelledBy: (g as { labelled_by?: string }).labelled_by || "",
+      labelledAt: (g as { labelled_at?: string }).labelled_at || "",
+      subjectSnapshot: (g as { subject_snapshot?: string }).subject_snapshot || "",
+    }))
+  }
+  const blocksRes = await supabase.from("crm_blocks").select("*").eq("user_id", userId)
+  if (!blocksRes.error) {
+    blocks = (blocksRes.data || []).map((b) => ({
+      id: (b as { block_key?: string }).block_key || "",
+      date: (b as { date?: string }).date || "",
+      start: (b as { start_time?: string }).start_time || "09:00",
+      end: (b as { end_time?: string }).end_time || "17:00",
+      kind: (b as { kind?: string }).kind || "Personal",
+      note: (b as { note?: string }).note || "",
+    }))
+  }
+  const settingsRes = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+  if (!settingsRes.error && settingsRes.data) {
+    vehicle = (settingsRes.data as { vehicle?: Record<string, unknown> }).vehicle || null
+  }
   return NextResponse.json({
     ok: true,
     clients: (clientsRes.data || []).map((r) => rowToClient(r as never)),
     reservations: (reservationsRes.data || []).map((r) => rowToReservation(r as never)),
     messages,
     messagesPending,
+    groups,
+    blocks,
+    vehicle,
   })
 }
 
@@ -77,6 +111,11 @@ type SyncBody = {
   deleteReservationIds?: string[]
   upsertMessages?: CrmMessageLike[]
   deleteMessageIds?: string[]
+  upsertGroups?: { groupId: string; fn: string; labelledBy: string; labelledAt: string; subjectSnapshot: string }[]
+  deleteGroupKeys?: string[]
+  upsertBlocks?: { id: string; date: string; start: string; end: string; kind: string; note: string }[]
+  deleteBlockKeys?: string[]
+  vehicle?: Record<string, unknown>
 }
 
 export async function POST(req: Request) {
@@ -91,6 +130,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 })
   }
   const now = new Date().toISOString()
+  // Confirmación por ids (lote P0-01): la pantalla SOLO marca como
+  // sincronizados los ids que aquí se anoten como escritos/borrados.
+  const written = { clients: [] as string[], reservations: [] as string[], messages: [] as string[] }
+  const deleted = { clients: [] as string[], reservations: [] as string[], messages: [] as string[] }
   try {
     if (Array.isArray(body.upsertClients) && body.upsertClients.length) {
       const rows = body.upsertClients.map((c) => ({ ...clientToRow(c), user_id: userId, updated_at: now }))
@@ -99,8 +142,15 @@ export async function POST(req: Request) {
         // Degradación pre-migración: sin las columnas nuevas y reintento.
         const legacyRows = rows.map(({ account_number: _a, photos: _p, ...rest }) => rest)
         const retry = await supabase.from("crm_clients").upsert(legacyRows, { onConflict: "id" })
-        if (retry.error) throw retry.error
+        if (retry.error) {
+          // Sin las columnas del lote P1-02 (address/special_fare/…):
+          // la ficha viaja con la forma base hasta pegar la migración.
+          const baseRows = legacyRows.map(({ address: _ad, special_fare: _sf, fare_reason: _fr, vip: _v, lane_label: _ll, referred_by: _rb, ...rest }) => rest)
+          const retry2 = await supabase.from("crm_clients").upsert(baseRows, { onConflict: "id" })
+          if (retry2.error) throw retry2.error
+        }
       }
+      written.clients = body.upsertClients.map((c) => c.id)
     }
     if (Array.isArray(body.upsertReservations) && body.upsertReservations.length) {
       const rows = body.upsertReservations.map((r) => ({ ...reservationToRow(r), user_id: userId }))
@@ -110,16 +160,26 @@ export async function POST(req: Request) {
         // la parada queda en el dispositivo hasta que la columna exista.
         const legacyRows = rows.map(({ photos: _p, stop_address: _s, ...rest }) => rest)
         const retry = await supabase.from("crm_reservations").upsert(legacyRows, { onConflict: "id" })
-        if (retry.error) throw retry.error
+        if (retry.error) {
+          // Sin las columnas de pago/tarifa de PC-1 ni toll_hits del
+          // lote: la reserva viaja con la forma base y los importes
+          // quedan en el dispositivo hasta pegar las migraciones.
+          const baseRows = legacyRows.map(({ fare: _f, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, ...rest }) => rest)
+          const retry2 = await supabase.from("crm_reservations").upsert(baseRows, { onConflict: "id" })
+          if (retry2.error) throw retry2.error
+        }
       }
+      written.reservations = body.upsertReservations.map((r) => r.id)
     }
     if (Array.isArray(body.deleteClientIds) && body.deleteClientIds.length) {
       const { error } = await supabase.from("crm_clients").delete().eq("user_id", userId).in("id", body.deleteClientIds)
       if (error) throw error
+      deleted.clients = body.deleteClientIds
     }
     if (Array.isArray(body.deleteReservationIds) && body.deleteReservationIds.length) {
       const { error } = await supabase.from("crm_reservations").delete().eq("user_id", userId).in("id", body.deleteReservationIds)
       if (error) throw error
+      deleted.reservations = body.deleteReservationIds
     }
   } catch {
     return NextResponse.json({ error: "crm_write_failed" }, { status: 502 })
@@ -145,17 +205,70 @@ export async function POST(req: Request) {
           //    la marca de seguimiento queda en el dispositivo.
           const legacyRows = noDelivery.map(({ needs_follow_up: _f, ...rest }) => rest)
           const retry2 = await supabase.from("crm_messages").upsert(legacyRows, { onConflict: "id" })
-          if (retry2.error) throw retry2.error
+          if (retry2.error) {
+            // 3) tampoco sin las columnas del lote P1-03 ni las de
+            //    carril de PC-1: el mensaje viaja con la forma base.
+            const baseRows = legacyRows.map(({ lane: _l, fn: _fn, direction: _d, ext_id: _ei, ext_source: _es, chat_id: _ci, chat_name: _cn, ref_code: _rc, approved_reply: _ar, delivered_at: _da, read_at: _ra, campaign_ref: _cr, ...rest }) => rest)
+            const retry3 = await supabase.from("crm_messages").upsert(baseRows, { onConflict: "id" })
+            if (retry3.error) throw retry3.error
+          }
         }
       }
+      written.messages = body.upsertMessages.map((m) => m.id)
     }
     if (Array.isArray(body.deleteMessageIds) && body.deleteMessageIds.length) {
       const { error } = await supabase.from("crm_messages").delete().eq("user_id", userId).in("id", body.deleteMessageIds)
       if (error) throw error
+      deleted.messages = body.deleteMessageIds
     }
   } catch {
     messagesPending = true
   }
+  // Grupos / bloques / settings (P1-04): grupo aislado y tolerante —
+  // sin PC-1 + migración del lote, no se cae la sync principal; la
+  // respuesta lo avisa con extrasPending para que la app no marque
+  // nada como sincronizado.
+  let extrasPending = false
+  try {
+    if (Array.isArray(body.upsertGroups)) {
+      for (const g of body.upsertGroups) {
+        if (!g.groupId) continue
+        const { error } = await supabase.from("crm_groups").upsert(
+          { user_id: userId, group_key: g.groupId, fn: g.fn || "", labelled_by: g.labelledBy || "", labelled_at: g.labelledAt || null, subject_snapshot: g.subjectSnapshot || "", updated_at: now },
+          { onConflict: "user_id,group_key" },
+        )
+        if (error) throw error
+      }
+    }
+    if (Array.isArray(body.deleteGroupKeys) && body.deleteGroupKeys.length) {
+      const { error } = await supabase.from("crm_groups").delete().eq("user_id", userId).in("group_key", body.deleteGroupKeys)
+      if (error) throw error
+    }
+    if (Array.isArray(body.upsertBlocks)) {
+      for (const b of body.upsertBlocks) {
+        if (!b.id) continue
+        const { error } = await supabase.from("crm_blocks").upsert(
+          { user_id: userId, block_key: b.id, date: b.date || "", start_time: b.start || "", end_time: b.end || "", kind: b.kind || "", note: b.note || "", updated_at: now },
+          { onConflict: "user_id,block_key" },
+        )
+        if (error) throw error
+      }
+    }
+    if (Array.isArray(body.deleteBlockKeys) && body.deleteBlockKeys.length) {
+      const { error } = await supabase.from("crm_blocks").delete().eq("user_id", userId).in("block_key", body.deleteBlockKeys)
+      if (error) throw error
+    }
+    if (body.vehicle && typeof body.vehicle === "object") {
+      const { error } = await supabase.from("crm_settings").upsert(
+        { user_id: userId, vehicle: body.vehicle, updated_at: now },
+        { onConflict: "user_id" },
+      )
+      if (error) throw error
+    }
+  } catch {
+    extrasPending = true
+  }
+
   // Conteo de verificación: la pantalla lo compara contra su lista local
   // antes de dar la migración/sync por buena (regla del manual).
   const [clientsCount, reservationsCount, messagesCount] = await Promise.all([
@@ -172,5 +285,8 @@ export async function POST(req: Request) {
       messages: messagesPending ? null : (messagesCount.count ?? null),
     },
     messagesPending,
+    extrasPending,
+    written,
+    deleted,
   })
 }

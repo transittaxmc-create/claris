@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Gauge } from "lucide-react"
+import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Gauge, Mail, Home } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PLATFORMS, type Platform, type Trip, type LocationPoint, newTrip, grossOf, tripDateOf } from "./types"
 import { PlatformBadge } from "./platform-avatar"
@@ -20,6 +20,7 @@ import {
   type HeaderPlace,
 } from "./geo"
 import { moneyTextFromNumber, moneyTextToNumber, normalizeMoneyText } from "@/lib/money"
+import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { detectNewTolls, rateFor, formatTollNote, appendNote } from "./toll-detect"
 import { applyDispatchToTrip, findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
 import { loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
@@ -70,7 +71,7 @@ function LocationColumn({
           )}
         >
           {busy
-            ? "SEARCHING..."
+            ? "BUSCANDO..."
             : loc?.accuracy
             ? `GPS · ±${loc.accuracy}m`
             : "GPS"}
@@ -130,7 +131,7 @@ function LocationColumn({
               className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-amber-500 py-1.5 text-xs font-bold text-black hover:bg-amber-400 active:scale-[0.98] disabled:opacity-50"
             >
               <RotateCw className={cn("size-3", busy && "animate-spin")} />
-              Retry GPS
+              Reintentar GPS
             </button>
             <button
               type="button"
@@ -138,7 +139,7 @@ function LocationColumn({
               className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-amber-500/50 bg-black/40 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-950/60 active:scale-[0.98]"
             >
               <Edit2 className="size-3" />
-              Enter manually
+              Usar Manual
             </button>
           </div>
         </div>
@@ -158,7 +159,7 @@ function LocationColumn({
             className={cn("flex items-center justify-center gap-1.5 rounded-lg py-3 text-sm font-bold text-black active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 transition", button)}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <MapPin className="size-4" />}
-            {busy ? "SEARCHING..." : `${label} NOW`}
+            {busy ? "BUSCANDO..." : `${label} NOW`}
           </button>
         </>
       )}
@@ -298,17 +299,34 @@ export function EntryScreen({
   // (claris_crm_messages_v1) que alimenta el contador de la pestaña
   // Messages del CRM. Se relee al montar, al volver el foco y cada 15 s:
   // la luz de TODAY nunca depende de que él abra el CRM primero.
-  const [pendingMessages, setPendingMessages] = useState(0)
+  // FORMA NUEVA (Miguel, 2026-11-28 ~18:17): sobre con insignia, como el
+  // encabezado del CRM de Claude. El estado del punto espeja EXACTO la
+  // regla del CRM (crm-screen dotState) leyendo las mismas copias
+  // locales: pendientes de conversación (isConversationMsg), tarde =
+  // alguno con más de 2 h, ignorados = claris_crm_msglight_v1.
+  const [msgLight, setMsgLight] = useState<{ count: number; late: boolean; allIgnored: boolean }>({
+    count: 0,
+    late: false,
+    allIgnored: false,
+  })
   useEffect(() => {
     const read = () => {
       try {
         const raw = localStorage.getItem("claris_crm_messages_v1")
         const parsed = raw ? JSON.parse(raw) : []
-        setPendingMessages(
-          Array.isArray(parsed)
-            ? parsed.filter((m: { status?: string }) => m?.status === "pending").length
-            : 0,
-        )
+        const list: Array<{ id?: string; status?: string; direction?: string; lane?: string; fn?: string; channel?: string; createdAt?: string }> = Array.isArray(parsed) ? parsed : []
+        const pend = list.filter((m) => m?.status === "pending" && isConversationMsg(m))
+        let ignored = new Set<string>()
+        try {
+          const rawI = localStorage.getItem("claris_crm_msglight_v1")
+          const arr = rawI ? JSON.parse(rawI) : []
+          if (Array.isArray(arr)) ignored = new Set(arr as string[])
+        } catch {}
+        setMsgLight({
+          count: pend.length,
+          late: pend.some((m) => Date.now() - new Date(m.createdAt || "").getTime() > 2 * 3600e3),
+          allIgnored: pend.length > 0 && pend.every((m) => ignored.has(m.id || "")),
+        })
       } catch {}
     }
     read()
@@ -319,6 +337,7 @@ export function EntryScreen({
       window.removeEventListener("focus", read)
     }
   }, [])
+  const pendingMessages = msgLight.count
   // NOTES colapsada por defecto: así todo TODAY cabe sin scroll.
   const [notesOpen, setNotesOpen] = useState(false)
   // E-ZPass: peajes ya cobrados en este viaje (no duplicar) + aviso visual
@@ -622,46 +641,71 @@ export function EntryScreen({
       <div className="shrink-0 px-4 pb-2 pt-[18px] sm:px-8 sm:pt-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-lime-500">
-              <svg className="size-5 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2L4 6v6c0 5.5 3.5 10.5 8 12 4.5-1.5 8-6.5 8-12V6l-8-4z"/><path d="M9 12l2 2 4-4"/></svg>
-            </div>
+            {/* Logo de la compañía en TODAY (Miguel, 2026-11-28 ~18:16):
+                el mismo logo AZUL de Island City del encabezado del CRM,
+                a la izquierda, blended con mix-blend screen a 54px —
+                integrado, no calcomanía. Reemplaza el escudo lima que
+                ocupaba ese sitio; no cambia letras, layout ni funciones
+                de la pantalla. El archivo es el mismo asset público que
+                usa el CRM (/crm-logo-blue.svg). */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/crm-logo-blue.svg" alt="Island City" className="block h-[54px] w-auto mix-blend-screen" />
             <h1 className="text-xl font-bold text-white">Copiloto <span className="text-lime-400">V7</span></h1>
           </div>
-          {/* Acceso directo al DASHBOARD (Miguel, 2026-11-22): pastilla
-              gemela a la del GPS, en el espacio vacío del centro de la
-              fila — no mueve ni achica nada del header. */}
+          {/* Acceso directo al DASHBOARD (Miguel, 2026-11-22; REDUCIDO
+              2026-11-28 ~18:19): ya no es pastilla grande que compite
+              con el encabezado — queda pequeño y discreto, icono con su
+              etiqueta corta "DASH", en la misma fila limpia (logo azul,
+              sobre con número y este acceso). La función no cambia. */}
           {onGoDashboard ? (
             <button
               type="button"
               onClick={onGoDashboard}
               title="Open the DASHBOARD"
-              className="flex items-center gap-1 rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-1.5 text-[9px] font-bold tracking-[0.08em] text-amber-200"
+              aria-label="Open the DASHBOARD"
+              className="flex items-center gap-1 rounded-full border border-neutral-700 bg-neutral-800/40 px-2 py-1 text-[8px] font-bold tracking-[0.08em] text-neutral-300"
             >
               <Gauge className="size-3" />
-              DASHBOARD
+              DASH
             </button>
           ) : null}
-          {/* Bombillito de mensajes (Miguel, 2026-11-26): en el hueco donde
-              vivía la pastilla "GPS ready" va ahora el aviso MESSAGE, del
-              mismo tamaño. La luz parpadea suave mientras haya mensajes
-              del CRM pendientes y queda quieta y apagada cuando no hay
-              ninguno; ignorar un mensaje a propósito (Discard) lo saca de
-              pendientes y apaga la luz, cerrarlo sin responder la deja
-              prendida. Tocarla abre el CRM directo en la pestaña Messages.
-              El GPS READY bajó a la caja LOCATIONS, junto a pickup/drop-off. */}
+          {/* Acceso a mensajes (Miguel, 2026-11-26; FORMA NUEVA
+              2026-11-28 ~18:17): como lo tiene Claude en el CRM — icono
+              de SOBRE redondo con el NÚMERO de pendientes en insignia
+              (arriba a la derecha) y el punto de estado de Miguel en la
+              esquina inferior: lima parpadeante = pendiente, rojo =
+              tarde/sin atender (+2 h), quieto = ignorado a propósito,
+              verde fijo = sin pendientes. La lógica de colores es la
+              misma del CRM (dotState); solo cambia la forma — la
+              pastilla "MESSAGE" con texto se retira y el conteo vive
+              SOLO en esta insignia en esta pantalla. Tocarlo abre el
+              CRM directo en la pestaña Messages. El GPS READY vive en
+              la caja LOCATIONS, junto a pickup/drop-off. */}
           <button
             type="button"
             onClick={onGoMessages}
             title={pendingMessages > 0 ? `${pendingMessages} pending message${pendingMessages === 1 ? "" : "s"} — open Messages` : "Open Messages"}
-            className={cn(
-              "flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-              pendingMessages > 0
-                ? "border-amber-300/60 bg-amber-300/10 text-amber-200"
-                : "border-neutral-700 bg-neutral-800/40 text-neutral-400",
-            )}
+            aria-label={pendingMessages > 0 ? `${pendingMessages} pending messages — open Messages` : "Open Messages"}
+            className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800/40 text-neutral-200"
           >
-            <span className={cn("size-1.5 rounded-full", pendingMessages > 0 ? "animate-pulse bg-amber-300" : "bg-neutral-500")} />
-            MESSAGE
+            <Mail className="size-5" />
+            {pendingMessages > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-black bg-red-500 px-1 text-[10px] font-extrabold leading-none text-white">
+                {pendingMessages}
+              </span>
+            )}
+            <span
+              className={cn(
+                "absolute -bottom-0.5 -right-0.5 size-[11px] rounded-full border-2 border-black",
+                pendingMessages === 0
+                  ? "bg-green-500"
+                  : msgLight.late
+                    ? "animate-pulse bg-red-500"
+                    : msgLight.allIgnored
+                      ? "bg-lime-400"
+                      : "animate-pulse bg-lime-400",
+              )}
+            />
           </button>
         </div>
         <p className="mt-1 text-lg font-bold leading-tight text-white">{greeting}</p>
@@ -691,10 +735,16 @@ export function EntryScreen({
         <div className="flex flex-1 items-center justify-between gap-2 px-4 py-1.5">
           <span className="flex items-center gap-1">
             <span className="text-[10px] font-bold tracking-[0.15em] text-emerald-300/70">TODAY</span>
+            {/* Set Home como ICONO pequeño (Miguel, 2026-11-28 ~18:19):
+                fuera el botón de texto; queda solo la casita, discreta,
+                junto a TODAY. La función NO cambia (marca casa con el
+                GPS del turno; la conexión GPS sigue como está). */}
             <button type="button" onClick={() => {
               if (shift.gps) { setHomeGeo(shift.gps.lat, shift.gps.lng); alert("Home set") }
               else alert("Waiting for GPS")
-            }} className="rounded border border-neutral-700 px-1.5 py-0.5 text-[8px] text-neutral-400">Set home</button>
+            }} title="Set home" aria-label="Set home" className="flex items-center justify-center rounded border border-neutral-700 p-1 text-neutral-400">
+              <Home className="size-3" />
+            </button>
           </span>
           <span className="flex items-baseline gap-1.5">
             <span className="font-mono text-base font-black tabular-nums text-emerald-300">
@@ -954,12 +1004,12 @@ export function EntryScreen({
         <div className="flex h-[18px] items-center">
           {tollPing ? (
             <span key={tollPing.n} className="truncate text-[11px] font-semibold text-emerald-300">
-              ✓ Toll detected · {tollPing.plaza}
+              ✓ Peaje detectado · {tollPing.plaza}
               {tollPing.amount != null ? ` $${tollPing.amount.toFixed(2)}` : ""} · sumando al tablero
             </span>
           ) : (
             <span className="truncate text-[10px] font-semibold tracking-[0.12em] text-neutral-500">
-              🛣️ E-ZPASS · TOLLS ARE ADDED IN THE DASHBOARD
+              🛣️ E-ZPASS · LOS PEAJES SE SUMAN EN EL DASHBOARD
             </span>
           )}
         </div>

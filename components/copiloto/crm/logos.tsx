@@ -2,11 +2,12 @@
  * Logos de pago y de navegación del CRM nuevo (SVG en línea, como el
  * prototipo): las baldosas de método son SOLO símbolo — sin texto,
  * porque los nombres se leen en su propia línea (fila METHOD + botones
- * SEND BY TEXT / COPY). Los de navegación (Google Maps, Waze, Apple
- * Maps) son las marcas reales de cada app.
+ * SEND BY TEXT / COPY). Los de navegación son las marcas reales de
+ * Google Maps y Waze (P3-08: Apple Maps fuera, sin marco ni fondo,
+ * máx. ~18px de alto, a la derecha de cada dirección).
  */
 import type { LatLng } from "./helpers"
-import { navAppleLink, navGoogleLink, navWazeLink } from "./helpers"
+import { navGoogleLink, navWazeLink } from "./helpers"
 import { tx } from "./i18n"
 
 export function PayLogo({ method }: { method: string }) {
@@ -61,39 +62,36 @@ export function PayLogo({ method }: { method: string }) {
   )
 }
 
-/** Fila de logos de navegación (~56×44, solo el logo) bajo cada
- *  dirección navegable: abre la app elegida hacia esa dirección. */
+/** Marcas de navegación junto a cada dirección navegable (P3-08):
+ *  SOLO Google Maps y Waze, con sus marcas reales, pequeñas (18px de
+ *  alto), SIN baldosas blancas ni fondo — el enlace de cada una abre
+ *  su app hacia esa dirección (enlaces ya verificados, H-05). */
 export function NavLogos({ address, gps }: { address: string; gps: LatLng | null }) {
   const a = (address || "").trim()
   if (!a) return null
   const lbl = tx("Open in")
+  const linkStyle = { display: "inline-flex", alignItems: "center", background: "none", border: "none", padding: 2, lineHeight: 0 } as const
   return (
-    <div className="navrow" role="group" aria-label={`${lbl} ${a}`}>
-      <a className="navbtn" href={navGoogleLink(a, gps)} target="_blank" rel="noreferrer" title="Google Maps" aria-label={`Google Maps: ${a}`}>
-        <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
-          <path d="M24 4C16.8 4 11 9.7 11 16.7 11 26.5 24 44 24 44s13-17.5 13-27.3C37 9.7 31.2 4 24 4z" fill="#EA4335" />
-          <circle cx="24" cy="17" r="6.4" fill="#fff" />
-          <circle cx="24" cy="17" r="3.4" fill="#4285F4" />
+    <span className="navrow" role="group" aria-label={`${lbl} ${a}`} style={{ display: "inline-flex", gap: 10, margin: 0, verticalAlign: "middle" }}>
+      <a href={navGoogleLink(a, gps)} target="_blank" rel="noreferrer" title="Google Maps" aria-label={`Google Maps: ${a}`} style={linkStyle}>
+        {/* Marca real de Google Maps: pin multicolor con centro azul. */}
+        <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 18, width: "auto", display: "block" }}>
+          <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.4 7.5 12.5 7.5 12.5s7.5-7.1 7.5-12.5A7.5 7.5 0 0 0 12 2z" fill="#EA4335" />
+          <circle cx="12" cy="9.5" r="3.1" fill="#fff" />
+          <circle cx="12" cy="9.5" r="2" fill="#4285F4" />
         </svg>
       </a>
-      <a className="navbtn" href={navWazeLink(a, gps)} target="_blank" rel="noreferrer" title="Waze" aria-label={`Waze: ${a}`}>
-        <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
-          <circle cx="23" cy="21" r="14" fill="#33CCFF" />
-          <circle cx="18.6" cy="18.6" r="2.4" fill="#0D1B2E" />
-          <circle cx="27.4" cy="18.6" r="2.4" fill="#0D1B2E" />
-          <path d="M18.5 25.4c1.6 1.7 3.4 2.5 5.4 2.5 1.8 0 3.4-.7 4.9-2" fill="none" stroke="#0D1B2E" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="15" cy="36.5" r="3.6" fill="#33CCFF" />
-          <circle cx="31" cy="36.5" r="3.6" fill="#33CCFF" />
+      <a href={navWazeLink(a, gps)} target="_blank" rel="noreferrer" title="Waze" aria-label={`Waze: ${a}`} style={linkStyle}>
+        {/* Marca real de Waze: burbuja azul con la cara sonriente y ruedas. */}
+        <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 18, width: "auto", display: "block" }}>
+          <path d="M12.6 2.5c4.9 0 8.9 3.6 8.9 8 0 4.4-4 8-8.9 8-1 0-2-.1-2.9-.4L5.4 20c-.3.2-.7 0-.7-.3l.4-3.2C3.9 14.9 3.2 12.8 3.2 10.5c0-4.4 4-8 8.9-8h.5z" fill="#33CCFF" />
+          <circle cx="9.4" cy="9.8" r="1.25" fill="#fff" />
+          <circle cx="15.6" cy="9.8" r="1.25" fill="#fff" />
+          <path d="M9.2 13.2c.9 1 2 1.5 3.3 1.5 1.1 0 2.1-.4 3-1.2" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="8.6" cy="20.2" r="1.9" fill="#33CCFF" />
+          <circle cx="16.6" cy="20.2" r="1.9" fill="#33CCFF" />
         </svg>
       </a>
-      <a className="navbtn" href={navAppleLink(a, gps)} target="_blank" rel="noreferrer" title="Apple Maps" aria-label={`Apple Maps: ${a}`}>
-        <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
-          <rect x="5" y="7" width="38" height="34" rx="7" fill="#F2F4F7" stroke="#D8DEE8" />
-          <path d="M16 7v34M32 7v34" stroke="#C9D4E4" strokeWidth="2" />
-          <path d="M5 20c8-3 12 2 19 0s11-2 19 1M5 33c7-2 12 2 19 0 6-1.8 12-1.8 19 .4" stroke="#BFE3C6" strokeWidth="3" fill="none" />
-          <path d="M24 13l7 14.5-7-3.6-7 3.6z" fill="#0A84FF" />
-        </svg>
-      </a>
-    </div>
+    </span>
   )
 }

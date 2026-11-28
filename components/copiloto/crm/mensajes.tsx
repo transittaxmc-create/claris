@@ -19,7 +19,7 @@ import { useEffect, useMemo, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
-import { fmtClock, fmtDateTime, phoneKey } from "./helpers"
+import { fmtClock, fmtDateTime, initials, phoneKey } from "./helpers"
 import { tx } from "./i18n"
 import { emptyMessage, type CRMMessage } from "./types"
 
@@ -35,6 +35,7 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
       if (m.deliveredAt) return { text: "DELIVERED", cls: "st-sent" }
       return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
     }
+    if (m.lane === "wa_personal") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED", cls: "st-sent" }
     if (m.lane === "sms_transport" && m.deliveredAt) return { text: "DELIVERED — CARRIER REPORT", cls: "st-sent" }
     return { text: "SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED", cls: "st-sent" }
   }
@@ -210,18 +211,32 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   if (!m) return null
   const client = ctx.clients.find((c) => c.id === m.clientId)
   const chip = deliveryChip(m)
-  const thread = ctx.messages
-    .filter(
-      (x) =>
-        x.id !== m.id &&
-        isConversationMsg(x) &&
-        ((m.clientId && x.clientId === m.clientId) || (m.fromPhone && x.fromPhone && phoneKey(x.fromPhone) === phoneKey(m.fromPhone))) &&
-        x.lane === m.lane,
-    )
+  // P2-16: el hilo une por cliente Y teléfono dentro del mismo carril
+  // (antes era O: dos fichas con el mismo número se mezclaban). Una
+  // clave presente en ambos lados debe coincidir; si el mensaje aún
+  // no tiene ficha, solo agrupa con otros sin ficha del mismo número.
+  const threadAll = ctx.messages
+    .filter((x) => {
+      if (x.id === m.id || !isConversationMsg(x) || x.lane !== m.lane) return false
+      const samePhone = !!m.fromPhone && !!x.fromPhone && phoneKey(x.fromPhone) === phoneKey(m.fromPhone)
+      if (!m.clientId) return !x.clientId && samePhone
+      if (x.clientId !== m.clientId) return false
+      return samePhone || !m.fromPhone || !x.fromPhone
+    })
     .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""))
-    .slice(-8)
+  const thread = threadAll.slice(-8)
+  const threadCut = threadAll.length > thread.length
   const close = () => ctx.patchUi({ msgSel: null })
   const draftDirty = draft !== (m.draftReply || "")
+  // P2-23: sin borrador NO se pinta una caja vacía muda — se distingue
+  // "en camino" (mensaje recién llegado, el pipeline de Amani aún lo
+  // prepara) de "sin borrador" (ya no viene; Miguel escribe el suyo).
+  const draftMissing = !(m.draftReply || "").trim() && !draft.trim()
+  const draftOnItsWay = draftMissing && Date.now() - new Date(m.createdAt || 0).getTime() < 15 * 60 * 1000
+  // P3-13: el caso de la bandeja se lee de un vistazo (sin ficha / con
+  // ficha / entrante ya enlazado a una reserva).
+  const sheetCase = m.reservationId ? "Reservation linked" : client ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
+  const actionBtnStyle = { width: "auto", flex: "1 1 auto", padding: "8px 10px", fontSize: 13, borderRadius: 10 } as const
 
   function createReservation() {
     const parsed = parseMessageForReservation(m!.body || "", new Date())
@@ -241,32 +256,47 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     <div className="sheetwrap">
       <div className="sheet">
         <div className="sheet-h">
-          <b>{client?.name || m.fromName || m.chatName || tx("Message")}</b>
+          <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            <span className="avatar" style={{ width: 38, height: 38, fontSize: 14 }} aria-hidden="true">
+              {initials(client?.name || m.fromName || m.chatName || "?")}
+            </span>
+            <b>{client?.name || m.fromName || m.chatName || tx("Message")}</b>
+          </span>
           <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
           <span className="chip">{tx(laneShortLabel(m))}</span>
           {m.refCode && <span className="chip">{m.refCode}</span>}
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
-          <span className="mini" style={{ alignSelf: "center" }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
+          <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
         </div>
 
         <div>
+          {threadCut && (
+            <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, margin: "2px 0 8px" }}>
+              {tx("Showing the latest 8 messages of this conversation.")}
+            </div>
+          )}
           {thread.map((x) => (
             <div key={x.id} className={"am-msg" + (x.direction === "outbound" ? " me" : " am")}>
-              <div className="am-bub">
-                {x.body}
-                <div className="mini">{fmtClock(x.createdAt)}</div>
+              <div className="am-bub">{x.body}</div>
+              <div style={{ alignSelf: x.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
+                {fmtClock(x.createdAt)}
               </div>
             </div>
           ))}
           <div className={"am-msg" + (m.direction === "outbound" ? " me" : " am")}>
-            <div className="am-bub">
-              {m.body}
-              <div className="mini">{fmtClock(m.createdAt)}</div>
+            <div className="am-bub">{m.body}</div>
+            <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
+              {fmtClock(m.createdAt)}
             </div>
           </div>
         </div>
+        {sheetCase && (
+          <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 700, letterSpacing: ".4px", marginBottom: 6 }}>
+            {tx(sheetCase.toUpperCase())}
+          </div>
+        )}
         {chip && (
           <div>
             <span className={"stchip " + chip.cls}>{tx(chip.text)}</span>
@@ -278,6 +308,19 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           <>
             <div className="fld">
             <label>{tx("SUGGESTED REPLY — edit it right on the text")}</label>
+            {draftMissing && (
+              <div
+                style={{
+                  background: "var(--surface-2)", border: "1px solid var(--line)", borderRadius: 10,
+                  padding: "8px 10px", fontSize: 13, fontWeight: 600, marginBottom: 6,
+                  color: draftOnItsWay ? "var(--ink)" : "var(--muted)",
+                }}
+              >
+                {draftOnItsWay
+                  ? tx("⏳ Draft on its way — the suggested reply is being prepared. You can write your own below meanwhile.")
+                  : tx("No draft yet — no suggested reply has arrived for this message. Write your reply below.")}
+              </div>
+            )}
             <textarea
               rows={4}
               value={draft}
@@ -293,11 +336,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           </>
         )}
 
-        <div className="msg-actions">
+        <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {!client && m.direction !== "outbound" && (
             <button
               type="button"
-              className="btn"
+              className="btn" style={actionBtnStyle}
               onClick={() => {
                 const c = ctx.findOrCreateClient(m.fromName, m.fromPhone)
                 if (c) {
@@ -310,26 +353,26 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </button>
           )}
           {client && (
-            <button type="button" className="btn" onClick={() => ctx.openClient(client.id, "messages")}>
+            <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openClient(client.id, "messages")}>
               {tx("Open client")}
             </button>
           )}
           {m.direction !== "outbound" && (
-            <button type="button" className="btn" onClick={createReservation}>
+            <button type="button" className="btn" style={actionBtnStyle} onClick={createReservation}>
               {tx("Create reservation")}
             </button>
           )}
           <button
             type="button"
-            className="btn"
+            className="btn" style={actionBtnStyle}
             onClick={() => ctx.saveMessage({ ...m, needsFollowUp: !m.needsFollowUp, updatedAt: new Date().toISOString() })}
           >
             📌 {m.needsFollowUp ? tx("Unmark follow-up") : tx("Mark follow-up")}
           </button>
           {m.fn === "" && m.chatId && (
             <>
-              <button type="button" className="btn" onClick={() => labelGroup(ctx, m, "taxes")}>→ {tx("TAXES")}</button>
-              <button type="button" className="btn" onClick={() => labelGroup(ctx, m, "work_groups")}>→ {tx("WORK")}</button>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "taxes")}>→ {tx("TAXES")}</button>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "work_groups")}>→ {tx("WORK")}</button>
             </>
           )}
         </div>
@@ -361,17 +404,28 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </button>
           )}
           {m.direction !== "outbound" &&
-            (m.status === "approved" && !draftDirty ? (
+            ((m.status === "approved" && !draftDirty) || m.status === "sent" ? (
               <button
                 type="button"
                 className="btn"
                 onClick={() => {
-                  ctx.saveMessage({ ...m, status: "pending", sendState: "", approvedReply: "", updatedAt: new Date().toISOString() })
+                  // P2-02: también para `sent` (Reenviar) — vuelve a
+                  // pendiente limpiando el rastro de envío, con su
+                  // borrador intacto y aprobación nueva.
+                  ctx.saveMessage({
+                    ...m,
+                    status: "pending",
+                    sendState: "",
+                    dispatchedAt: "",
+                    sentAt: m.status === "sent" ? "" : m.sentAt,
+                    approvedReply: "",
+                    updatedAt: new Date().toISOString(),
+                  })
                 }}
               >
                 {tx("RETURN TO PENDING")}
               </button>
-            ) : m.status !== "sent" ? (
+            ) : (
               <button
                 type="button"
                 className="btn primary"
@@ -382,7 +436,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               >
                 {tx("APPROVE & QUEUE")}
               </button>
-            ) : null)}
+            ))}
         </div>
       </div>
     </div>
@@ -423,8 +477,14 @@ export function IntakeSheet({ ctx }: { ctx: CrmCtx }) {
       chatId,
       chatName: isGroup ? groupName.trim() : "",
       needsFollowUp: missed,
+      // P2-20f: la firma se adapta al carril — en impuestos firma solo
+      // "Miguel", sin el nombre de la compañía de transporte.
       draftReply: missed
-        ? "Hello " + (name.trim().split(" ")[0] || "") + ", this is Miguel from Island City Transit. I received your call and I will call you back shortly. Thank you!"
+        ? "Hello " +
+          (name.trim().split(" ")[0] || "") +
+          (fn === "taxes"
+            ? ", this is Miguel. I received your call and I will call you back shortly. Thank you!"
+            : ", this is Miguel from Island City Transit. I received your call and I will call you back shortly. Thank you!")
         : "",
     }
     ctx.saveMessage(msg)
@@ -496,7 +556,12 @@ export function IntakeSheet({ ctx }: { ctx: CrmCtx }) {
 export function BroadcastSheet({ ctx }: { ctx: CrmCtx }) {
   const [audience, setAudience] = useState<"taxes" | "both">("taxes")
   const [text, setText] = useState("")
-  const targets = ctx.clients.filter((c) => c.laneLabel === "taxes" || (audience === "both" && c.laneLabel === "both"))
+  const targets = ctx.clients.filter((c) =>
+      audience === "taxes"
+        ? c.laneLabel === "taxes" || c.laneLabel === "both" // P2-15: la audiencia taxes incluye a los 'both'
+        : audience === "both"
+          ? c.laneLabel === "both"
+          : c.laneLabel === "transport" || c.laneLabel === "both")
   const close = () => ctx.patchUi({ broadcast: false })
 
   function send() {

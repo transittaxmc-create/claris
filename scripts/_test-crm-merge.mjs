@@ -149,6 +149,39 @@ console.log("\n== CLASIFICACIÓN DE CARRILES (§5) ==")
   check("lane existente se conserva con su fn", deriveLane({ lane: "wa_personal", fn: "" }), { lane: "wa_personal", fn: "" })
 }
 
+
+console.log("\n== CONTRATO PUSH CLIENTE \u2194 RUTA (P0-01, lote 2026-11-28) ==")
+{
+  // La regresión exacta de P0-01: el cliente enviaba
+  // clients/deletedClientIds y la ruta solo leía
+  // upsertClients/deleteClientIds — intersección vacía y ok:true.
+  // Esta prueba lee AMBOS archivos y FALLA si las claves divergen.
+  const { readFileSync } = await import("node:fs")
+  const screen = readFileSync(join(ROOT, "components/copiloto/crm-screen.tsx"), "utf8")
+  const route = readFileSync(join(ROOT, "app/api/crm/state/route.ts"), "utf8")
+  const clientKeys = ["upsertClients", "deleteClientIds", "upsertReservations", "deleteReservationIds", "upsertMessages", "deleteMessageIds"]
+  for (const k of clientKeys) {
+    check(`el cliente envía ${k}`, screen.includes(`body.${k}`), true)
+    check(`la ruta lee ${k}`, route.includes(`body.${k}`), true)
+  }
+  check("el cliente NO envía las claves rotas", screen.includes("body.deletedClientIds") || screen.includes("body.deletedReservationIds") || screen.includes("body.deletedMessageIds"), false)
+  check("la ruta confirma por ids (written/deleted)", route.includes("written") && route.includes("deleted"), true)
+  // P0-02: approveMessage manda el cuerpo completo que la ruta exige.
+  const sendRoute = readFileSync(join(ROOT, "app/api/crm/send/route.ts"), "utf8")
+  check("approveMessage envía to y text", screen.includes("to: m.fromPhone, text: reply"), true)
+  check("la ruta /send exige to y text", sendRoute.includes("body.to") && sendRoute.includes("body.text"), true)
+}
+
+console.log("\n== P0-04: EL PULL NO REVIERTE UNA EDICIÓN LOCAL SIN CONFIRMAR ==")
+{
+  const cloud = [{ id: "c1", phone: "516-000-0000" }]
+  const local = [{ id: "c1", phone: "516-852-6314" }]
+  const r = mergeCloudList({ cloud, local, syncedBefore: new Set(["c1"]), hydrated: true, pullOk: true, dirtyIds: new Set(["c1"]) })
+  check("el id sucio conserva la versión local", r.merged[0].phone, "516-852-6314")
+  const r2 = mergeCloudList({ cloud, local, syncedBefore: new Set(["c1"]), hydrated: true, pullOk: true })
+  check("sin marca de sucio, la nube gana (control)", r2.merged[0].phone, "516-000-0000")
+}
+
 rmSync(tmp, { recursive: true, force: true })
 console.log(`\n${"=".repeat(50)}`)
 console.log(`PASADAS: ${passed}   FALLADAS: ${failed}`)

@@ -108,9 +108,21 @@ export function nextActNumber(clients: Client[]): string {
     const m = /^ACT-0-(\d+)$/i.exec(String(c.accountNumber || "").trim())
     if (m) maxSeen = Math.max(maxSeen, parseInt(m[1], 10) + 1)
   }
-  const next = maxSeen
-  try { localStorage.setItem(ACT_FLOOR_KEY, String(next + 1)) } catch {}
-  return "ACT-0-" + next
+  // P2-20b: mirar NO escribe. Antes esta función guardaba el suelo
+  // al solo CALCULAR el número: si la asignación abortaba por
+  // duplicado, el número quedaba quemado. El suelo avanza solo con
+  // commitActFloor(), cuando la asignación ya se guardó.
+  return "ACT-0-" + maxSeen
+}
+
+/** Avanza el suelo histórico tras una asignación ACT ya guardada. */
+export function commitActFloor(assigned: string) {
+  const m = /^ACT-0-(\d+)$/i.exec(String(assigned || "").trim())
+  if (!m) return
+  try {
+    const cur = Math.max(100, parseInt(localStorage.getItem(ACT_FLOOR_KEY) || "100", 10) || 100)
+    localStorage.setItem(ACT_FLOOR_KEY, String(Math.max(cur, parseInt(m[1], 10) + 1)))
+  } catch {}
 }
 
 /* ── Navegación ──────────────────────────────────────────────────── */

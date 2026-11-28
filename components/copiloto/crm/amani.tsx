@@ -2,8 +2,12 @@
 
 /**
  * Chat de Amani dentro del CRM (diseño de Claude): el botón vive en
- * el encabezado, junto a la camarita (RECORDING), con el conteo de
- * mensajes de Miguel sin responder (.am-count); el panel (.amanipanel)
+ * el encabezado, como el primero de la fila de tres iconos redondos
+ * de 40px (AI · inbox con insignia · ⋯) — decisión de Miguel del
+ * 2026-11-28 ~18:05 EST, "como dice Claude, hazlo así mismo", que
+ * REEMPLAZA la etapa intermedia en que el botón flotaba fuera del
+ * encabezado. SIN contador (el
+ * anterior subía con los mensajes del propio Miguel, P2-18); el panel (.amanipanel)
  * trae selector de agente (Amani / Claude / ChatGPT / Gemini /
  * DeepSeek), pestañas Chat / Seguimiento, la lista de pendientes y
  * el espejo de actividad del equipo.
@@ -18,13 +22,13 @@
  * UNA sola línea, repartidos parejo, seleccionado en dorado. La
  * memoria del chat es claris_crm_amani_chat_v2 (la v1 guardaba la
  * conversación de ejemplo en el teléfono y se descarta). Los mensajes
- * se guardan SOLO en este teléfono — enviar cierra el panel y sube el
- * contador del botón hasta que el panel se abre de nuevo. La puerta
+ * se guardan SOLO en este teléfono — enviar cierra el panel. La puerta
  * "Asistente contable (Gemini)" (.am-door) apunta a More → Copiloto
  * AI: esa pantalla de producción no se toca ni se absorbe.
  */
 import { useEffect, useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
+import { fmtDateTime } from "./helpers"
 import { tx } from "./i18n"
 
 const CHAT_KEY = "claris_crm_amani_chat_v2"
@@ -39,41 +43,6 @@ const SEED: ChatMsg[] = [
     agent: "Amani",
     text: "Hi Miguel — this is our line inside the CRM. Write to me here, and check the Follow-up tab for your pending list and what the team is doing. Nothing is ever sent to a client without your approval.",
     at: "",
-  },
-]
-
-const PENDING: { t: string; p: string }[] = [
-  {
-    t: "Mr. Shah — Sunday return",
-    p: "Sun Nov 29, 9:34 PM, JFK Terminal 8 → Massapequa ($55 cash): the confirmation is prepared, NOT sent. It only leaves with your approval.",
-  },
-  {
-    t: "WhatsApp Business",
-    p: "The ZapClaw send test is still pending — that lane stays off until a real end-to-end proof.",
-  },
-  {
-    t: "Square",
-    p: "The real connection is done with you present — you sign in once and type the Terminal pairing code. Until then the payment popup marks the connection point.",
-  },
-  {
-    t: "Meta / Facebook security",
-    p: "Change your password from your phone, log out of all devices and turn on two-step verification — the unrecognized login is still open.",
-  },
-  {
-    t: "Bank sync (Plaid)",
-    p: "Paused until Dec 6 — the balances on screen are from Nov 18, nothing is lost.",
-  },
-]
-
-const ACTIVITY: { who: string; text: string; example?: boolean }[] = [
-  {
-    who: "Amani",
-    text: "The new CRM design was moved into Claris on the same server and the same data — built and verified locally first; it counts as done only when you confirm it on your phone.",
-  },
-  {
-    who: "Dixie (DeepSeek)",
-    text: "Logic review of the inbox: the remount defect is documented with its exact mechanism; the new merge was required to pass the named remount test before shipping.",
-    example: true,
   },
 ]
 
@@ -95,7 +64,6 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
     try { return localStorage.getItem(AGENT_KEY) || "Amani" } catch { return "Amani" }
   })
   const [msgs, setMsgs] = useState<ChatMsg[]>(loadChat)
-  const [unread, setUnread] = useState(0)
   const [text, setText] = useState("")
   const bodyRef = useRef<HTMLDivElement | null>(null)
 
@@ -106,13 +74,47 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
     if (open && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
   }, [open, msgs, tab])
 
+  // P2-18: PENDING y TEAM ACTIVITY se calculan de los datos vivos del
+  // CRM (antes eran listas escritas a mano en el código, con entradas
+  // de ejemplo). Sin datos → estado vacío honesto, nunca texto fijo.
+  const livePending: { t: string; p: string }[] = []
+  for (const m of ctx.messages.filter((x) => x.status === "pending" && x.direction !== "outbound").slice(0, 5)) {
+    livePending.push({
+      t: (ctx.clients.find((c) => c.id === m.clientId)?.name || m.fromName || m.chatName || tx("Message")) + " — " + tx("pending your approval"),
+      p: (m.body || "").slice(0, 140) || "—",
+    })
+  }
+  for (const r of ctx.reservations
+    .filter((x) => x.status === "Requested")
+    .sort((a, b) => (a.serviceDate || "").localeCompare(b.serviceDate || ""))
+    .slice(0, 3)) {
+    livePending.push({
+      t: (r.passengerName || tx("Reservation")) + " — " + tx("requested, not confirmed"),
+      p: [r.serviceDate, r.pickupTime, (r.pickupAddress || "") + " → " + (r.dropoffAddress || "")].filter(Boolean).join(" · "),
+    })
+  }
+  for (const c of ctx.clients.filter((x) => x.status === "Follow-up").slice(0, 3)) {
+    livePending.push({ t: c.name + " — " + tx("follow-up"), p: c.nextContact ? tx("Next contact:") + " " + c.nextContact : c.phone || "—" })
+  }
+  const liveActivity: { who: string; text: string }[] = ctx.messages
+    .filter((x) => x.status === "sent" || x.status === "approved")
+    .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
+    .slice(0, 5)
+    .map((x) => ({
+      who: x.channel || "Message",
+      text:
+        (x.status === "sent" ? tx("Sent to") : tx("Approved for")) +
+        " " +
+        (ctx.clients.find((c) => c.id === x.clientId)?.name || x.fromName || x.fromPhone || "—") +
+        (x.updatedAt ? " · " + fmtDateTime(x.updatedAt, ctx.lang === "es" ? "es-ES" : "en-US") : ""),
+    }))
+
   function send() {
     const t = text.trim()
     if (!t) return
     setMsgs((m) => [...m, { from: "miguel", text: t, at: new Date().toISOString() }])
     setText("")
     setOpen(false)
-    setUnread((n) => n + 1)
     ctx.toast(tx("Saved here — Amani picks it up from this phone's mirror."))
   }
 
@@ -123,15 +125,16 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         className="amanibtn"
         aria-label={tx("Chat with Amani")}
         title={tx("Chat with Amani")}
-        onClick={() => {
-          setOpen((o) => !o)
-          setUnread(0)
-        }}
+        onClick={() => setOpen((o) => !o)}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+          <path d="M12 8V4M8 4h8" />
+          <rect x="4" y="8" width="16" height="12" rx="2" />
+          <path d="M2 14h2M20 14h2" />
+          <circle cx="9" cy="14" r="0.5" fill="currentColor" />
+          <circle cx="15" cy="14" r="0.5" fill="currentColor" />
+          <path d="M9 17.5h6" />
         </svg>
-        {unread > 0 && <span className="am-count">{unread}</span>}
       </button>
       {open && <div className="amaniback" onClick={() => setOpen(false)} />}
       {open && (
@@ -159,6 +162,9 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
               </button>
             ))}
           </div>
+          <p className="am-note" style={{ margin: "8px 12px 0" }}>
+            {tx("Only Amani answers in this panel for now — the agent selector does not route messages yet; everything you write here is saved for Amani.")}
+          </p>
           <div className="am-tabs">
             <button type="button" className="am-tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
               {tx("Chat")}
@@ -191,7 +197,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                       send()
                     }
                   }}
-                  placeholder={tx("Write to") + " " + agent + "…"}
+                  placeholder={tx("Write to") + " Amani…"}
                 />
                 <button type="button" className="am-send" onClick={send}>
                   {tx("Send")}
@@ -200,7 +206,17 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
               <button
                 type="button"
                 className="am-door"
-                onClick={() => ctx.toast(tx("The accounting assistant (Gemini) lives in More → Copiloto AI — that screen is unchanged."))}
+                onClick={() => {
+                  // P2-18: la puerta NAVEGA de verdad — emite la
+                  // petición de navegación que el shell ya usa para
+                  // otros eventos (patrón window CustomEvent de
+                  // copiloto-app.tsx: SHIFT_TOLLS_EVENT /
+                  // FINANCE_SYNCED_EVENT) y cierra el panel. El
+                  // listener que cambia a la pestaña AI vive en
+                  // copiloto-app.tsx (fuera de los archivos del CRM).
+                  try { window.dispatchEvent(new CustomEvent("copiloto:open-copiloto-ai")) } catch {}
+                  setOpen(false)
+                }}
               >
                 🧮 {tx("Accounting assistant (Gemini)")} <small>{tx("opens in More → Copiloto AI")}</small>
               </button>
@@ -208,18 +224,20 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
           ) : (
             <div className="am-body">
               <div className="am-shead">{tx("PENDING — IN ORDER")}</div>
-              {PENDING.map((p, i) => (
+              {livePending.length === 0 && <p className="am-note">{tx("Nothing pending right now — this list is computed live from your messages, reservations and client follow-ups.")}</p>}
+              {livePending.map((p, i) => (
                 <div key={i} className="am-item">
                   <b>{p.t}</b>
-                  <p>{tx(p.p)}</p>
+                  <p>{p.p}</p>
                 </div>
               ))}
               <div className="am-shead2">{tx("TEAM ACTIVITY")}</div>
-              {ACTIVITY.map((a, i) => (
+              {liveActivity.length === 0 && <p className="am-note">{tx("No sent or approved messages yet — activity appears here from the real inbox.")}</p>}
+              {liveActivity.map((a, i) => (
                 <div key={i} className="am-act">
                   <span className="am-actdot" />
                   <span className="am-acttxt">
-                    <b>{a.who}:</b> {tx(a.text)}
+                    <b>{a.who}:</b> {a.text}
                   </span>
                 </div>
               ))}

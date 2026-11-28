@@ -41,9 +41,10 @@ export type Client = {
   fareReason: string
   vip: boolean
   laneLabel: "transport" | "taxes" | "both"
+  referredBy: string
 }
 
-export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel"] as const
+export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy"] as const
 
 export type ReservationStatus = "Requested" | "Confirmed" | "Completed" | "Cancelled"
 export type PickupKind = "standard" | "airport"
@@ -162,7 +163,6 @@ export const emptyBlock = (): CrmBlock => ({
 
 export type Vehicle = {
   driver: string
-  vehicle: string
   make: string
   model: string
   year: string
@@ -183,7 +183,6 @@ export type Vehicle = {
  *  la suya (T147936C, la que él fijó). */
 export const VEHICLE_DEFAULTS: Vehicle = {
   driver: "Miguel",
-  vehicle: "",
   make: "",
   model: "",
   year: "",
@@ -259,7 +258,7 @@ export const uid = (): string =>
 export const emptyClient = (): Client => ({
   id: uid(), name: "", company: "", phone: "", email: "", status: "Lead", source: "Referral",
   notes: "", nextContact: "", accountNumber: "", photos: [], createdAt: new Date().toISOString(),
-  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport",
+  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport", referredBy: "",
 })
 
 export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
@@ -273,6 +272,7 @@ export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
     fareReason: typeof raw.fareReason === "string" ? raw.fareReason : "",
     vip: !!raw.vip,
     laneLabel: raw.laneLabel === "taxes" || raw.laneLabel === "both" ? raw.laneLabel : "transport",
+    referredBy: typeof raw.referredBy === "string" ? raw.referredBy : "",
   }
 }
 

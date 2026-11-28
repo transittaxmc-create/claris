@@ -32,6 +32,14 @@ export type CrmClientRow = {
   next_contact: string | null
   account_number?: string
   photos?: CrmPhoto[]
+  // P1-02 (migración 20261128190000): extras del cliente que antes
+  // vivían solo en el dispositivo.
+  address?: string
+  special_fare?: string
+  fare_reason?: string
+  vip?: boolean
+  lane_label?: string
+  referred_by?: string
   created_at: string
   updated_at?: string
 }
@@ -58,6 +66,20 @@ export type CrmReservationRow = {
   gate: string
   notes: string
   photos?: CrmPhoto[]
+  // P1-01 (PC-1 + migración 20261128190000): tarifa/pago/etapa/peajes.
+  fare?: number | null
+  tolls?: number | null
+  toll_hits?: string[]
+  paid?: boolean
+  paid_at?: string | null
+  payment_method?: string
+  pay_ref?: string
+  pay_via?: string
+  receipt_choice?: string
+  cash_tendered?: number | null
+  cash_change?: number | null
+  stage?: string
+  wait_minutes?: string
   created_at: string
   updated_at: string
 }
@@ -75,6 +97,13 @@ export type CrmClientLike = {
   accountNumber: string
   photos: CrmPhoto[]
   createdAt: string
+  // EXTRA transportados desde el lote P1 (antes solo dispositivo)
+  address?: string
+  specialFare?: string
+  fareReason?: string
+  vip?: boolean
+  laneLabel?: string
+  referredBy?: string
 }
 
 export type CrmReservationLike = {
@@ -101,6 +130,20 @@ export type CrmReservationLike = {
   photos: CrmPhoto[]
   createdAt: string
   updatedAt: string
+  // EXTRA transportados desde el lote P1 (antes solo dispositivo)
+  stage?: string
+  tolls?: number
+  tollHits?: string[]
+  fare?: number
+  waitMinutes?: string
+  paymentMethod?: string
+  paid?: boolean
+  paidAt?: string
+  payRef?: string
+  payVia?: string
+  receiptChoice?: string
+  cashTendered?: number
+  cashChange?: number
 }
 
 /**
@@ -159,6 +202,12 @@ export function clientToRow(c: CrmClientLike): CrmClientRow {
     next_contact: c.nextContact ? c.nextContact : null,
     account_number: c.accountNumber || "",
     photos: cleanPhotos(c.photos),
+    address: c.address || "",
+    special_fare: c.specialFare || "",
+    fare_reason: c.fareReason || "",
+    vip: !!c.vip,
+    lane_label: c.laneLabel || "transport",
+    referred_by: c.referredBy || "",
     created_at: c.createdAt || new Date().toISOString(),
   }
 }
@@ -177,6 +226,12 @@ export function rowToClient(r: CrmClientRow): CrmClientLike {
     // Filas anteriores a la migración 20261126120000 no traen estas claves:
     accountNumber: r.account_number || "",
     photos: cleanPhotos(r.photos),
+    address: r.address || "",
+    specialFare: r.special_fare || "",
+    fareReason: r.fare_reason || "",
+    vip: !!r.vip,
+    laneLabel: r.lane_label || "transport",
+    referredBy: r.referred_by || "",
     createdAt: r.created_at || new Date().toISOString(),
   }
 }
@@ -207,6 +262,22 @@ export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
     gate: r.gate || "",
     notes: r.notes || "",
     photos: cleanPhotos(r.photos),
+    fare: typeof r.fare === "number" ? r.fare : null,
+    tolls: typeof r.tolls === "number" ? r.tolls : null,
+    toll_hits: Array.isArray(r.tollHits) ? r.tollHits : [],
+    paid: !!r.paid,
+    // paidAt en la app es CLAVE DE FECHA (la usa la gráfica de 7 días);
+    // la columna es timestamptz: se ancla al mediodía UTC para que la
+    // fecha no ruede al leerla de vuelta.
+    paid_at: r.paidAt ? (r.paidAt.length <= 10 ? `${r.paidAt}T12:00:00.000Z` : r.paidAt) : null,
+    payment_method: r.paymentMethod || "",
+    pay_ref: r.payRef || "",
+    pay_via: r.payVia || "",
+    receipt_choice: r.receiptChoice || "",
+    cash_tendered: typeof r.cashTendered === "number" ? r.cashTendered : null,
+    cash_change: typeof r.cashChange === "number" ? r.cashChange : null,
+    stage: r.stage || "",
+    wait_minutes: r.waitMinutes || "",
     created_at: r.createdAt || new Date().toISOString(),
     updated_at: r.updatedAt || new Date().toISOString(),
   }
@@ -236,6 +307,19 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     gate: r.gate || "",
     notes: r.notes || "",
     photos: cleanPhotos(r.photos),
+    fare: typeof r.fare === "number" ? r.fare : 0,
+    tolls: typeof r.tolls === "number" ? r.tolls : 0,
+    tollHits: Array.isArray(r.toll_hits) ? r.toll_hits : [],
+    paid: !!r.paid,
+    paidAt: r.paid_at ? String(r.paid_at).slice(0, 10) : "",
+    paymentMethod: r.payment_method || "",
+    payRef: r.pay_ref || "",
+    payVia: r.pay_via || "",
+    receiptChoice: r.receipt_choice || "",
+    cashTendered: typeof r.cash_tendered === "number" ? r.cash_tendered : 0,
+    cashChange: typeof r.cash_change === "number" ? r.cash_change : 0,
+    stage: r.stage || "",
+    waitMinutes: r.wait_minutes || "",
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }
@@ -275,6 +359,20 @@ export type CrmMessageRow = {
   send_error?: string
   send_via?: string
   dispatched_at?: string | null
+  // P1-03 (PC-1 + migración 20261128190000): carril e identidad externa
+  // y extras de conversación que antes vivían solo en el dispositivo.
+  lane?: string
+  fn?: string
+  direction?: string
+  ext_id?: string
+  ext_source?: string
+  chat_id?: string
+  chat_name?: string
+  ref_code?: string
+  approved_reply?: string
+  delivered_at?: string | null
+  read_at?: string | null
+  campaign_ref?: string
   created_at: string
   updated_at: string
 }
@@ -298,6 +396,19 @@ export type CrmMessageLike = {
   dispatchedAt: string
   createdAt: string
   updatedAt: string
+  // EXTRA transportados desde el lote P1 (antes solo dispositivo)
+  lane?: string
+  fn?: string
+  direction?: string
+  extId?: string
+  extSource?: string
+  chatId?: string
+  chatName?: string
+  refCode?: string
+  approvedReply?: string
+  deliveredAt?: string
+  readAt?: string
+  campaignRef?: string
 }
 
 export function messageToRow(m: CrmMessageLike): CrmMessageRow {
@@ -318,6 +429,18 @@ export function messageToRow(m: CrmMessageLike): CrmMessageRow {
     send_error: m.sendError || "",
     send_via: m.sendVia || "",
     dispatched_at: m.dispatchedAt ? m.dispatchedAt : null,
+    lane: m.lane || "",
+    fn: m.fn || "",
+    direction: m.direction || "inbound",
+    ext_id: m.extId || "",
+    ext_source: m.extSource || "",
+    chat_id: m.chatId || "",
+    chat_name: m.chatName || "",
+    ref_code: m.refCode || "",
+    approved_reply: m.approvedReply || "",
+    delivered_at: m.deliveredAt ? m.deliveredAt : null,
+    read_at: m.readAt ? m.readAt : null,
+    campaign_ref: m.campaignRef || "",
     created_at: m.createdAt || new Date().toISOString(),
     updated_at: m.updatedAt || new Date().toISOString(),
   }
@@ -342,6 +465,18 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     sendError: r.send_error || "",
     sendVia: r.send_via || "",
     dispatchedAt: r.dispatched_at || "",
+    lane: r.lane || "",
+    fn: r.fn || "",
+    direction: r.direction || "inbound",
+    extId: r.ext_id || "",
+    extSource: r.ext_source || "",
+    chatId: r.chat_id || "",
+    chatName: r.chat_name || "",
+    refCode: r.ref_code || "",
+    approvedReply: r.approved_reply || "",
+    deliveredAt: r.delivered_at || "",
+    readAt: r.read_at || "",
+    campaignRef: r.campaign_ref || "",
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }

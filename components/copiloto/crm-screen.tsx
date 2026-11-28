@@ -38,7 +38,7 @@
  * Miguel (supabase/migrations/20261128143000_crm_lanes_and_payments.sql)
  * — la app funciona sin ella.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { Session } from "@supabase/supabase-js"
 import { clientToRow, messageToRow, reservationToRow } from "@/lib/crm/crm-cloud"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
@@ -54,7 +54,7 @@ import { CobrosTab } from "./crm/cobros"
 import type { CrmCtx, CrmTab, GpsState, UiState } from "./crm/ctx"
 import { initialUi } from "./crm/ctx"
 import { CRM_CSS } from "./crm/crm-styles"
-import { digitsOf, nextActNumber, normalizeAccount, parseTimeParts, phoneKey, todayKey } from "./crm/helpers"
+import { commitActFloor, digitsOf, nextActNumber, normalizeAccount, parseTimeParts, phoneKey, todayKey } from "./crm/helpers"
 import { HoyTab, CarView, locLineText } from "./crm/hoy"
 import { getLang, setLang as setLangStore, tx, type CrmLang } from "./crm/i18n"
 import { BroadcastSheet, IntakeSheet, LaneSheet, MessageDetailSheet, MensajesTab, totalPending } from "./crm/mensajes"
@@ -134,12 +134,25 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const [place, setPlace] = useState<HeaderPlace | null>(() => loadHeaderPlace())
   const [toastState, setToastState] = useState<{ id: number; msg: string } | null>(null)
   const [recHideFor, setRecHideFor] = useState("")
+  const [headerLogo] = useState<"gold" | "blue">(() => {
+    // Decisión final de Miguel (2026-11-28 ~18:13): el logo del
+    // encabezado es el AZUL (ya hay mucho amarillo en la app). El
+    // dorado queda guardado como alternativa: solo se usa si la
+    // clave local dice explícitamente "gold".
+    try { return localStorage.getItem("claris_crm_header_logo_v1") === "gold" ? "gold" : "blue" } catch { return "blue" }
+  })
 
   const hydrated = useRef({ clients: false, reservations: false, messages: false })
   const synced = useRef({ clients: new Set<string>(), reservations: new Set<string>(), messages: new Set<string>() })
   const pendingDeletes = useRef({ clients: new Set<string>(), reservations: new Set<string>(), messages: new Set<string>() })
   const pulledOk = useRef({ clients: false, reservations: false, messages: false })
   const emptyStreak = useRef({ clients: 0, reservations: 0, messages: 0 })
+  // P0-04: ids con edición local aún no confirmada por la nube.
+  const dirty = useRef({ clients: new Set<string>(), reservations: new Set<string>(), messages: new Set<string>() })
+  // P1-04: claves de grupos/bloques tal como la nube los conoce.
+  const cloudGroupKeys = useRef<Set<string> | null>(null)
+  const cloudBlockKeys = useRef<Set<string> | null>(null)
+  const extrasHydrated = useRef(false)
   const pullInFlight = useRef(false)
   const lastPullAt = useRef(0)
   const ownerId = session?.user?.id || ""
@@ -229,6 +242,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             hydrated: hydrated.current[kind],
             pullOk: true,
             honorEmptyCloud: honor,
+            dirtyIds: dirty.current[kind],
           })
           if (!r.applied) {
             if (cloud.length === 0 && prev.length > 0) emptyStreak.current[kind] += 1
@@ -247,6 +261,21 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const msgOk = !data.messagesPending
       setMessagesPendingFlag(!msgOk)
       if (msgOk) applyCollection("messages", data.messages, true, (m) => normalizeMessage(m), setMessages, MESSAGE_EXTRA_FIELDS)
+      // P1-04: grupos/bloques/settings bajan con la forma de la app;
+      // null = la nube aún no tiene las tablas (siguen locales).
+      const ext = data as unknown as { groups?: unknown[] | null; blocks?: unknown[] | null; vehicle?: Record<string, unknown> | null }
+      if (Array.isArray(ext.groups)) {
+        cloudGroupKeys.current = new Set((ext.groups as { groupId: string }[]).map((g) => g.groupId))
+        setGroups(ext.groups as CrmGroup[])
+      }
+      if (Array.isArray(ext.blocks)) {
+        cloudBlockKeys.current = new Set((ext.blocks as CrmBlock[]).map((b) => b.id))
+        setBlocks(ext.blocks as CrmBlock[])
+      }
+      if (ext.vehicle && typeof ext.vehicle === "object") {
+        setVehicle({ ...VEHICLE_DEFAULTS, ...(ext.vehicle as Partial<Vehicle>) })
+      }
+      extrasHydrated.current = true
       setCloudError("")
     } catch {
       setCloudError(tx("Cloud sync problem — your records are safe on this device."))
@@ -267,8 +296,15 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   useEffect(() => {
     if (!ownerId) return
     const tick = () => void pullFromCloud()
-    const iv = window.setInterval(tick, document.visibilityState === "visible" ? 15000 : 60000)
-    const onVis = () => { if (document.visibilityState === "visible") tick() }
+    // P2-11: el intervalo se RECREA al cambiar la visibilidad — antes
+    // quedaba fijo con el ritmo del instante de montar para siempre.
+    let iv = 0
+    const arm = () => {
+      window.clearInterval(iv)
+      iv = window.setInterval(tick, document.visibilityState === "visible" ? 15000 : 60000)
+    }
+    arm()
+    const onVis = () => { arm(); if (document.visibilityState === "visible") tick() }
     const onFocus = () => tick()
     document.addEventListener("visibilitychange", onVis)
     window.addEventListener("focus", onFocus)
@@ -280,20 +316,29 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   }, [ownerId, pullFromCloud])
 
   /* ── Push (subidas + SOLO borrados explícitos) ───────────────── */
+  // P0-01/P0-03 (lote 2026-11-28): el cuerpo usa las claves REALES de
+  // la ruta (upsertClients/deleteClientIds/…) — antes el cliente
+  // enviaba clients/deletedClientIds y la ruta no leía NINGUNA, pero
+  // respondía ok:true: la sync no escribía nada y todo se marcaba
+  // sincronizado por fe. Ahora la ruta confirma por ids (written /
+  // deleted) y SOLO esos ids se marcan sincronizados; los borrados
+  // pendientes se limpian únicamente con su confirmación.
   const pushCollection = useCallback(
     async (kind: "clients" | "reservations" | "messages") => {
       if (!ownerId || !pulledOk.current[kind]) return
       const deletes = [...pendingDeletes.current[kind]]
+      const snapshot = kind === "clients" ? clients : kind === "reservations" ? reservations : messages
+      const snapshotJson = new Map(snapshot.map((x) => [x.id, JSON.stringify(x)]))
       const body: Record<string, unknown> = {}
       if (kind === "clients") {
-        body.clients = clients.map((c) => clientToRow(c))
-        if (deletes.length) body.deletedClientIds = deletes
+        body.upsertClients = clients.map((c) => clientToRow(c))
+        if (deletes.length) body.deleteClientIds = deletes
       } else if (kind === "reservations") {
-        body.reservations = reservations.map((r) => reservationToRow(r))
-        if (deletes.length) body.deletedReservationIds = deletes
+        body.upsertReservations = reservations.map((r) => reservationToRow(r))
+        if (deletes.length) body.deleteReservationIds = deletes
       } else {
-        body.messages = messages.map((m) => messageToRow(m))
-        if (deletes.length) body.deletedMessageIds = deletes
+        body.upsertMessages = messages.map((m) => messageToRow(m))
+        if (deletes.length) body.deleteMessageIds = deletes
       }
       try {
         const res = await fetch("/api/crm/state", {
@@ -301,12 +346,29 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         })
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          written?: Record<string, string[]>
+          deleted?: Record<string, string[]>
+        }
         if (!res.ok || !data.ok) throw new Error("push failed")
-        const current = kind === "clients" ? clients : kind === "reservations" ? reservations : messages
-        synced.current[kind] = new Set(current.map((x) => x.id))
-        writeJSON(kind === "clients" ? SYNCED_CLIENTS_KEY : kind === "reservations" ? SYNCED_RESERVATIONS_KEY : SYNCED_MESSAGES_KEY, [...synced.current[kind]])
-        for (const id of deletes) pendingDeletes.current[kind].delete(id)
+        const writtenIds = data.written?.[kind]
+        const deletedIds = data.deleted?.[kind]
+        // Sin confirmación por ids (ruta vieja) NO se marca nada: la
+        // próxima lectura de la nube manda.
+        if (Array.isArray(writtenIds)) {
+          for (const id of writtenIds) {
+            synced.current[kind].add(id)
+            // P0-04: el id deja de estar sucio solo si el récord no
+            // cambió desde la foto que se subió.
+            const current = (kind === "clients" ? clients : kind === "reservations" ? reservations : messages).find((x) => x.id === id)
+            if (current && JSON.stringify(current) === snapshotJson.get(id)) dirty.current[kind].delete(id)
+          }
+          writeJSON(kind === "clients" ? SYNCED_CLIENTS_KEY : kind === "reservations" ? SYNCED_RESERVATIONS_KEY : SYNCED_MESSAGES_KEY, [...synced.current[kind]])
+        }
+        if (Array.isArray(deletedIds)) {
+          for (const id of deletedIds) pendingDeletes.current[kind].delete(id)
+        }
         setCloudError("")
       } catch {
         setCloudError(tx("Cloud sync problem — your records are safe on this device."))
@@ -330,6 +392,42 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     const t = setTimeout(() => void pushCollection("messages"), 800)
     return () => clearTimeout(t)
   }, [messages, ownerId, pushCollection])
+
+  /* ── Push de extras (P1-04): grupos, bloques y settings ─────── */
+  const pushExtras = useCallback(async () => {
+    if (!ownerId || !extrasHydrated.current) return
+    const body: Record<string, unknown> = {
+      upsertGroups: groups,
+      upsertBlocks: blocks,
+      vehicle,
+    }
+    if (cloudGroupKeys.current) {
+      const localKeys = new Set(groups.map((g) => g.groupId))
+      const gone = [...cloudGroupKeys.current].filter((k) => !localKeys.has(k))
+      if (gone.length) body.deleteGroupKeys = gone
+    }
+    if (cloudBlockKeys.current) {
+      const localKeys = new Set(blocks.map((b) => b.id))
+      const gone = [...cloudBlockKeys.current].filter((k) => !localKeys.has(k))
+      if (gone.length) body.deleteBlockKeys = gone
+    }
+    try {
+      const res = await fetch("/api/crm/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; extrasPending?: boolean }
+      if (!res.ok || !data.ok || data.extrasPending) return
+      cloudGroupKeys.current = new Set(groups.map((g) => g.groupId))
+      cloudBlockKeys.current = new Set(blocks.map((b) => b.id))
+    } catch { /* queda local; el próximo cambio reintenta */ }
+  }, [ownerId, groups, blocks, vehicle])
+  useEffect(() => {
+    if (!ownerId || !extrasHydrated.current) return
+    const t = setTimeout(() => void pushExtras(), 900)
+    return () => clearTimeout(t)
+  }, [groups, blocks, vehicle, ownerId, pushExtras])
 
   /* ── GPS en vivo + peajes ────────────────────────────────────── */
   const lastFixAt = useRef(0)
@@ -459,26 +557,37 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
 
   /* ── Mutaciones ──────────────────────────────────────────────── */
   const saveClient = useCallback((c: Client) => {
+    dirty.current.clients.add(c.id)
     setClients((prev) => (prev.some((x) => x.id === c.id) ? prev.map((x) => (x.id === c.id ? c : x)) : [...prev, c]))
   }, [])
   const saveReservation = useCallback((r: CRMReservation) => {
+    dirty.current.reservations.add(r.id)
     setReservations((prev) => (prev.some((x) => x.id === r.id) ? prev.map((x) => (x.id === r.id ? r : x)) : [...prev, r]))
   }, [])
   const saveMessage = useCallback((m: CRMMessage) => {
+    dirty.current.messages.add(m.id)
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? m : x)) : [...prev, m]))
   }, [])
   const updateReservation = useCallback((id: string, patch: Partial<CRMReservation>) => {
+    dirty.current.reservations.add(id)
     setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   }, [])
   const removeClient = useCallback((id: string) => {
     if (synced.current.clients.has(id)) pendingDeletes.current.clients.add(id)
+    dirty.current.clients.delete(id)
     setClients((prev) => prev.filter((c) => c.id !== id))
+    // P2-20a: el confirm promete dejar reservas/mensajes "unlinked":
+    // se limpia el clientId de verdad, no solo la ficha.
+    setReservations((prev) => prev.map((r) => (r.clientId === id ? { ...r, clientId: "" } : r)))
+    setMessages((prev) => prev.map((m) => (m.clientId === id ? { ...m, clientId: "" } : m)))
   }, [])
   const removeReservation = useCallback((id: string) => {
+    dirty.current.reservations.delete(id)
     if (synced.current.reservations.has(id)) pendingDeletes.current.reservations.add(id)
     setReservations((prev) => prev.filter((r) => r.id !== id))
   }, [])
   const removeMessage = useCallback((id: string) => {
+    dirty.current.messages.delete(id)
     if (synced.current.messages.has(id)) pendingDeletes.current.messages.add(id)
     setMessages((prev) => prev.filter((m) => m.id !== id))
   }, [])
@@ -515,6 +624,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         return
       }
       saveClient({ ...c, accountNumber: acct })
+      commitActFloor(acct) // P2-20b: el suelo avanza solo tras guardar
       toast(`${tx("Account number assigned:")} ${acct}`)
     },
     [clients, saveClient, toast],
@@ -529,7 +639,10 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         const res = await fetch("/api/crm/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messageId: m.id }),
+          // P0-02: la ruta exige messageId + to + text (como hacía
+          // producción); con solo messageId respondía 400 SIEMPRE y el
+          // chip "queued" se pintaba sin cola real detrás.
+          body: JSON.stringify({ messageId: m.id, to: m.fromPhone, text: reply }),
         })
         const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
         if (!res.ok || !data.ok) throw new Error("queue failed")
@@ -567,9 +680,32 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         updatedAt: nowIso,
       })
       saveMessage(m)
+      // P2-04: el saliente entra a la COLA REAL por la misma ruta que
+      // approveMessage — antes nacía "queued" sin llamar nunca a
+      // /api/crm/send y quedaba invisible en todos los carriles.
+      const text = (partial.approvedReply || partial.draftReply || partial.body || "").trim()
+      const to = partial.fromPhone || ""
+      if (to && text) {
+        void (async () => {
+          try {
+            // La fila debe existir en la nube para que la ruta la
+            // encuentre: primero la sync de mensajes, luego la cola.
+            await pushCollection("messages")
+            const res = await fetch("/api/crm/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ messageId: m.id, to, text }),
+            })
+            const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
+            if (!res.ok || !data.ok) throw new Error("queue failed")
+          } catch {
+            saveMessage({ ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() })
+          }
+        })()
+      }
       return m
     },
-    [saveMessage],
+    [saveMessage, pushCollection],
   )
 
   /* ── Cuenta ──────────────────────────────────────────────────── */
@@ -657,8 +793,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const pendingCount = useMemo(() => totalPending(ctx), [ctx])
   const anyLate = pendings.some((m) => Date.now() - new Date(m.createdAt).getTime() > 2 * 3600e3)
   const allIgnored = pendings.length > 0 && pendings.every((m) => ignoredMsgIds.has(m.id))
-  const dotCls =
-    pendings.length === 0 ? "blinkdot st-ok" : anyLate ? "blinkdot st-late" : allIgnored ? "blinkdot st-pend still" : "blinkdot st-pend"
+  const dotState =
+    pendings.length === 0 ? "st-ok" : anyLate ? "st-late" : allIgnored ? "st-pend still" : "st-pend"
   const activeTrip = useMemo(
     () =>
       reservations.find(
@@ -669,8 +805,17 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const recording = !!activeTrip && gps.status === "ready" && recHideFor !== activeTrip.id
   const todayLabel = new Date().toLocaleDateString(lang === "es" ? "es-ES" : "en-US", { weekday: "long", month: "long", day: "numeric" })
 
+  const NAV_ICONS: Record<CrmTab, ReactNode> = {
+    today: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>),
+    clients: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>),
+    reservations: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>),
+    agenda: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18M8 14h2M14 14h2M8 18h2" /></svg>),
+    messages: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>),
+    charges: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>),
+  }
   const navBtn = (t: CrmTab, label: string, badge?: number) => (
     <button key={t} type="button" aria-current={tab === t} onClick={() => goTab(t)}>
+      <span className="navic">{NAV_ICONS[t]}</span>
       {label}
       {badge ? <span className="badge">{badge}</span> : null}
     </button>
@@ -690,7 +835,27 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           <>
             <header className="top">
               <div className="brand">
-                <span className="logo">C</span>
+                <button
+                  type="button"
+                  className="logo"
+                  aria-label={tx("Back to Copiloto")}
+                  title={tx("Back to Copiloto")}
+                  onClick={() => window.dispatchEvent(new CustomEvent("copiloto:exit-crm"))}
+                >
+                  {/* Orden de Miguel (2026-11-28 ~17:53): el encabezado
+                      lleva el LOGO DE LA COMPAÑÍA (Island City =
+                      transporte), integrado con blend, NO una "C" de
+                      calcomanía. Intercambiable: la clave local
+                      claris_crm_header_logo_v1 ("gold" | "blue") elige
+                      la variante. DECISIÓN FINAL de Miguel
+                      (2026-11-28): el AZUL es el logo del encabezado
+                      (por defecto; el dorado quedó descartado por
+                      exceso de amarillo y se guarda como alternativa).
+                      Brakha Group es SOLO del carril de impuestos y
+                      NUNCA va en este encabezado. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={headerLogo === "blue" ? "/crm-logo-blue.svg" : "/crm-logo-gold.svg"} alt="Island City" />
+                </button>
                 <div>
                   <b>Copiloto V7</b>
                   <small>{todayLabel}</small>
@@ -711,15 +876,28 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
                         RECORDING
                       </span>
                     )}
-                    <AmaniFloat ctx={ctx} />
                   </span>
                 </div>
               </div>
               <div className="top-actions">
-                <button type="button" className="msgbtn" aria-label={tx("Messages — go to inbox")} onClick={() => goTab("messages")}>
-                  <span className={dotCls} />
-                  MESSAGE
-                  {pendingCount > 0 && <span className="mb-count">{pendingCount}</span>}
+                {/* Decisión de Miguel (2026-11-28 ~18:05 EST) que REEMPLAZA
+                    la anterior: el encabezado va COMO DICE CLAUDE — fila de
+                    TRES iconos redondos de 40px arriba a la derecha:
+                    (1) AI/Amani, (2) INBOX como icono con la insignia del
+                    conteo (fuera el banner "MESSAGE"), (3) ⋯. El conteo
+                    vive SOLO en la insignia de este icono: la pestaña
+                    MESSAGES de abajo ya no lleva insignia, para no
+                    duplicarlo. El punto de estado (verde lima parpadeante
+                    = pendiente, rojo = tarde) queda como punto pequeño en
+                    la esquina del icono de inbox. */}
+                <AmaniFloat ctx={ctx} />
+                <button type="button" className="inboxbtn" aria-label={tx("Messages — go to inbox")} title={tx("Messages")} onClick={() => goTab("messages")}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <path d="m22 7-10 6L2 7" />
+                  </svg>
+                  {pendingCount ? <span className="ib-badge">{pendingCount}</span> : null}
+                  <span className={"blinkdot " + dotState + " ib-dot"} />
                 </button>
                 <button type="button" className="dotsbtn" aria-label={tx("Settings")} title={tx("Settings")} onClick={() => patchUi({ settings: true })}>
                   ⋯
@@ -745,7 +923,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
               {navBtn("clients", tx("CLIENTS"))}
               {navBtn("reservations", tx("BOOKINGS"))}
               {navBtn("agenda", tx("AGENDA"))}
-              {navBtn("messages", tx("MESSAGES"), pendingCount)}
+              {navBtn("messages", tx("MESSAGES"))}
               {navBtn("charges", tx("CHARGES"))}
             </nav>
           </>

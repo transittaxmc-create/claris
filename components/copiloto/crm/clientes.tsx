@@ -12,7 +12,7 @@
  */
 import { useMemo, useState } from "react"
 import type { CrmCtx } from "./ctx"
-import { fmtDateTime, frequentPlaces, initials, money, normalizeAccount } from "./helpers"
+import { fmtDateTime, frequentPlaces, initials, money, normalizeAccount, phoneKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
@@ -179,6 +179,9 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </>
         )}
         {c.source && <div className="kv"><span>{tx("Source")}</span><b>{tx(c.source)}</b></div>}
+        {(c as Client & { referredBy?: string }).referredBy && (
+          <div className="kv"><span>{tx("Referred by")}</span><b>{(c as Client & { referredBy?: string }).referredBy}</b></div>
+        )}
         {c.nextContact && <div className="kv"><span>{tx("Next contact")}</span><b>{c.nextContact}</b></div>}
         {c.notes && <div className="mini" style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{c.notes}</div>}
       </div>
@@ -268,6 +271,10 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
 export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
   const editing = ctx.ui.clientForm && ctx.ui.clientForm !== "new" ? ctx.clients.find((c) => c.id === ctx.ui.clientForm) : undefined
   const [draft, setDraft] = useState<Client>(() => (editing ? { ...editing } : emptyClient()))
+  // referredBy: campo nuevo del tipo Client (cadena de referidos) —
+  // estado local para compilar igual lo agregue el tipo o no.
+  const [referredBy, setReferredBy] = useState(() => (editing as (Client & { referredBy?: string }) | undefined)?.referredBy || "")
+  const [dupId, setDupId] = useState("")
   const [error, setError] = useState("")
   const set = (p: Partial<Client>) => setDraft((d) => ({ ...d, ...p }))
   const close = () => ctx.patchUi({ clientForm: null })
@@ -282,7 +289,20 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
       setError(tx("That account number is already used by another client."))
       return
     }
-    ctx.saveClient({ ...draft, name: draft.name.trim(), accountNumber: acct })
+    // P2-14: el mismo anti-duplicado por teléfono de findOrCreateClient,
+    // también al guardar a mano — avisa y enlaza a la ficha existente
+    // en vez de crear una gemela.
+    const phone = draft.phone.trim()
+    if (phone) {
+      const dup = ctx.clients.find((c) => c.id !== draft.id && c.phone && phoneKey(c.phone) === phoneKey(phone))
+      if (dup) {
+        setDupId(dup.id)
+        setError(tx("A client file with this phone already exists:") + " " + dup.name + ". " + tx("Open that file instead of creating a duplicate."))
+        return
+      }
+    }
+    setDupId("")
+    ctx.saveClient({ ...draft, name: draft.name.trim(), accountNumber: acct, referredBy: referredBy.trim() } as Client)
     close()
     ctx.toast(tx("Client saved."))
   }
@@ -350,6 +370,10 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         <div className="mini">{tx("Leave it empty: the number is assigned from the client file, with its button, when the client becomes recurring.")}</div>
         <div className="fld">
+          <label>{tx("Referred by (who referred this client)")}</label>
+          <input value={referredBy} onChange={(e) => setReferredBy(e.target.value)} placeholder={tx("E.g.: another client, a driver…")} />
+        </div>
+        <div className="fld">
           <label>🎖️ {tx("Preferential rate (e.g. $90 Manhattan / $55 JFK)")}</label>
           <input value={draft.specialFare} onChange={(e) => set({ specialFare: e.target.value })} />
         </div>
@@ -375,6 +399,18 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
           <textarea rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
         </div>
         {error && <div className="mini" style={{ color: "var(--red)" }}>{error}</div>}
+        {dupId && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              close()
+              ctx.patchUi({ clientSel: dupId, retTab: "clients" })
+            }}
+          >
+            {tx("Open the existing file")}
+          </button>
+        )}
         <div className="sheet-actions">
           <button type="button" className="btn" onClick={close}>{tx("Cancel")}</button>
           <button type="button" className="btn primary" onClick={save}>{tx("SAVE")}</button>

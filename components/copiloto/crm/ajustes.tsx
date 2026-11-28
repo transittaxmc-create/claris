@@ -18,6 +18,9 @@ import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, vehiclePhotoSrc, type Ve
 
 export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
   const [draft, setDraft] = useState<Vehicle>({ ...ctx.vehicle })
+  // P2-20c: el idioma sigue el patrón de la hoja (borrador + SAVE);
+  // antes se aplicaba al tocarlo, sin esperar al SAVE ni respetar Cancel.
+  const [langDraft, setLangDraft] = useState(ctx.lang)
   const [modelOther, setModelOther] = useState("")
   const fileRef = useRef<HTMLInputElement | null>(null)
   const set = (p: Partial<Vehicle>) => setDraft((d) => ({ ...d, ...p }))
@@ -34,6 +37,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
     const out = { ...draft }
     if (out.model === "Other" && modelOther.trim()) out.model = modelOther.trim()
     ctx.saveVehicle(out)
+    if (langDraft !== ctx.lang) ctx.setLang(langDraft)
     close()
     ctx.toast(tx("Settings saved."))
   }
@@ -108,8 +112,16 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
               <div className="vnote">{photoLabel}</div>
             </div>
           )}
-          {!photoSrc && <div className="mini" style={{ marginTop: 4 }}>{photoLabel}</div>}
-          <div className="mini">{tx("Upload your own photo, or keep the press photo for the 2025 Toyota Grand Highlander.")}</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8, width: "100%" }}>
+            {!photoSrc && (
+              <div className="mini" style={{ display: "block", width: "100%", boxSizing: "border-box", margin: 0, borderRadius: 10 }}>
+                {photoLabel}
+              </div>
+            )}
+            <div className="mini" style={{ display: "block", width: "100%", boxSizing: "border-box", margin: 0, borderRadius: 10 }}>
+              {tx("Upload your own photo, or keep the press photo for the 2025 Toyota Grand Highlander.")}
+            </div>
+          </div>
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
             <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
               {tx("Upload photo")}
@@ -135,9 +147,16 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div className="lab">💳 {tx("PAYMENT INFO")}</div>
         <div className="mini">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
+        <div className="fld">
+          <label>Zelle — {tx("email")}</label>
+          <input type="email" value={draft.zelle} onChange={(e) => set({ zelle: e.target.value })} />
+        </div>
+        <div className="fld">
+          <label>Zelle — {tx("Linked phone")}</label>
+          <input inputMode="tel" value={draft.zellePhone} onChange={(e) => set({ zellePhone: e.target.value })} />
+        </div>
         {(
           [
-            ["Zelle", "zelle", "zellePhone"],
             ["Venmo", "venmo", "venmoPhone"],
             ["Cash App", "cashapp", "cashappPhone"],
           ] as const
@@ -156,10 +175,10 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div className="lab">🌐 {tx("LANGUAGE")}</div>
         <div className="seg">
-          <button type="button" className={ctx.lang === "en" ? "on" : ""} onClick={() => ctx.setLang("en")}>
+          <button type="button" className={langDraft === "en" ? "on" : ""} onClick={() => setLangDraft("en")}>
             English
           </button>
-          <button type="button" className={ctx.lang === "es" ? "on" : ""} onClick={() => ctx.setLang("es")}>
+          <button type="button" className={langDraft === "es" ? "on" : ""} onClick={() => setLangDraft("es")}>
             Español
           </button>
         </div>

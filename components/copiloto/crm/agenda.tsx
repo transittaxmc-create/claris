@@ -127,14 +127,23 @@ export function AgendaTab({ ctx }: { ctx: CrmCtx }) {
                       <span key={b.id} className="cal-dot" style={{ background: b.kind === "nodisp" ? "var(--red)" : "var(--muted)" }} />
                     ))}
                   </span>
+                  {/* P3-02: .cal-bar es inline-flex y el ellipsis no
+                      funciona en flex — el texto se cortaba a mitad de
+                      glifo ("21:34 M"). El contenido va en un span de
+                      BLOQUE con min-width:0 + ellipsis real dentro de
+                      la barra, así corta con "…" y nunca a cuchillo. */}
                   {rs.slice(0, 1).map((r) => (
                     <span key={r.id} className="cal-bar">
-                      {r.pickupTime} {(r.passengerName || "").split(" ")[0]}
+                      <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {r.pickupTime} {(r.passengerName || "").split(" ")[0]}
+                      </span>
                     </span>
                   ))}
                   {bs.slice(0, 1).map((b) => (
                     <span key={b.id} className={"cal-bar" + (b.kind === "nodisp" ? " nodisp" : "")}>
-                      {b.kind === "nodisp" ? "⛔" : "▦"} {b.start}
+                      <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {b.kind === "nodisp" ? "⛔" : "▦"} {b.start}
+                      </span>
                     </span>
                   ))}
                 </button>

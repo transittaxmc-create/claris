@@ -18,6 +18,7 @@
  * ancla, a $5) — la lógica con la que Miguel derivó los $55 de JFK de
  * los $90 de Manhattan de Mr. Shah.
  */
+import { parseTimeParts } from "@/components/copiloto/crm/helpers"
 
 export type FareForm = {
   pickupKind?: string
@@ -80,8 +81,12 @@ export type FareBand = { mult: number; name: string }
 export function bandFor(dateStr?: string, timeStr?: string): FareBand | null {
   if (!dateStr || !timeStr) return null
   const dow = new Date(dateStr + "T12:00:00").getDay()
+  // P2-07: parseTimeParts resuelve AM/PM y 24 h — "9:34 PM" y "21:34"
+  // dan la MISMA banda (antes el split(":") ignoraba el PM y las
+  // recogidas de noche se cotizaban como mañana).
+  const tp = parseTimeParts(timeStr)
   const parts = timeStr.split(":")
-  const mins = (Number(parts[0]) || 0) * 60 + (Number(parts[1]) || 0)
+  const mins = tp ? tp.h * 60 + tp.m : (Number(parts[0]) || 0) * 60 + (Number(parts[1]) || 0)
   const fri = dow === 5, sat = dow === 6, sun = dow === 0, wknd = sat || sun
   if (mins < 180) return { mult: sat || sun ? 1.3 : 1.2, name: "Early morning" }
   if (mins < 360) return { mult: 1.15, name: "Early morning · airport" }

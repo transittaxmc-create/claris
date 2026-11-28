@@ -47,6 +47,12 @@ export type MergeInput<T> = {
   pullOk: boolean
   /** El llamador confirma que una nube vacía es real (ver regla (d)). */
   honorEmptyCloud?: boolean
+  /** Ids con cambios locales aún NO confirmados por la nube (P0-04):
+   *  en esos ids la versión LOCAL gana sobre la de la nube, porque el
+   *  pull (15 s / foco) no puede revertir una edición cuyo push aún no
+   *  se confirmó. El llamador los retira del conjunto solo cuando la
+   *  respuesta del POST confirma la subida por conteo. */
+  dirtyIds?: ReadonlySet<string>
 }
 
 export type MergeResult<T> = {
@@ -73,9 +79,16 @@ export function mergeCloudList<T extends { id: string }>(input: MergeInput<T>): 
   // Lo sincronizado antes y ausente de la nube: borrado en otro lado —
   // se cae de la copia local y NO entra ni en merged ni en upsert.
   const localOnly = local.filter((x) => !cloudIds.has(x.id) && !syncedBefore.has(x.id))
+  // P0-04: los ids sucios (edición local sin confirmar) conservan la
+  // versión local aunque la nube traiga la suya.
+  const dirty = input.dirtyIds
+  const localById = new Map(local.map((x) => [x.id, x]))
+  const cloudPart = dirty && dirty.size
+    ? cloud.map((x) => (dirty.has(x.id) && localById.has(x.id) ? localById.get(x.id)! : x))
+    : [...cloud]
   // Regla (a): la nube entra COMPLETA, sin filtrar por ausencia local.
   // Regla (b): no se calcula ni se devuelve ningún borrado.
-  return { merged: [...cloud, ...localOnly], upsertLocalOnly: localOnly, applied: true }
+  return { merged: [...cloudPart, ...localOnly], upsertLocalOnly: localOnly, applied: true }
 }
 
 /**

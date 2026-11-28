@@ -15,6 +15,8 @@ import type { CrmCtx } from "./ctx"
 import { addDaysKey, fmtClock, money, openRes, parseTimeParts, todayKey } from "./helpers"
 import { tx, txText } from "./i18n"
 import { NavLogos, PayLogo } from "./logos"
+import { chargeTotal } from "./sheets"
+import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import type { CRMReservation } from "./types"
 
 export function resWhenTs(r: CRMReservation): number {
@@ -74,21 +76,37 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   const tomorrow = addDaysKey(today, 1)
   const current = openRes(reservations)
   const now = Date.now()
+  // P2-10: MISMO criterio que el cálculo raíz de recordatorios en
+  // crm-screen.tsx (dueReminders): solo Requested/Confirmed; día
+  // anterior (serviceDate = mañana) y dos horas (serviceDate = hoy y
+  // recogida dentro de (0, 2h], con la hora parseada por parseTimeParts).
   const rems: { r: CRMReservation; when: string }[] = []
   for (const r of reservations) {
-    if (r.status === "Completed" || r.status === "Cancelled" || !r.serviceDate) continue
+    if (r.status !== "Requested" && r.status !== "Confirmed") continue
     if (r.serviceDate === tomorrow) rems.push({ r, when: "Tomorrow" })
-    else if (r.serviceDate === today && resWhenTs(r) - now > 0 && resWhenTs(r) - now < 2 * 3600e3)
-      rems.push({ r, when: "In less than 2 hours" })
+    if (r.serviceDate === today && r.pickupTime) {
+      const t = parseTimeParts(r.pickupTime)
+      if (t) {
+        const nowD = new Date()
+        const pickup = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), t.h, t.m)
+        const diff = pickup.getTime() - now
+        if (diff > 0 && diff <= 2 * 3600e3) rems.push({ r, when: "In less than 2 hours" })
+      }
+    }
   }
-  rems.sort((a, b) => resWhenTs(a.r) - resWhenTs(b.r))
+  // Auditoría Claude p.4: el viaje que ya es el "Next" (hero) NO se
+  // repite en "Reminders for you" (a Mr. Shah le salía dos veces).
+  const remsFiltered = current ? rems.filter(({ r }) => r.id !== current.id) : rems
+  remsFiltered.sort((a, b) => resWhenTs(a.r) - resWhenTs(b.r))
   const allToday = reservations.filter((r) => r.serviceDate === today && r.status !== "Cancelled")
+  // P2-08: HOY usa el MISMO chargeTotal que CHARGES (fare + tolls +
+  // fee de espera) — antes sumaba fare+tolls sin la espera y no cuadraba.
   const earned = reservations
     .filter((r) => r.status === "Completed" && r.serviceDate === today)
-    .reduce((s, r) => s + (Number(r.fare) || 0) + (Number(r.tolls) || 0), 0)
+    .reduce((s, r) => s + chargeTotal(r), 0)
   const owed = reservations
     .filter((r) => r.status === "Completed" && !r.paid)
-    .reduce((s, r) => s + (Number(r.fare) || 0) + (Number(r.tolls) || 0), 0)
+    .reduce((s, r) => s + chargeTotal(r), 0)
   const pastOpen = reservations
     .filter((r) => r.status !== "Completed" && r.status !== "Cancelled" && r.serviceDate && r.serviceDate < today)
     .sort((a, b) => (a.serviceDate || "").localeCompare(b.serviceDate || ""))
@@ -105,7 +123,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
       {current && (
         <section className="hero" aria-label={tx("Current trip")}>
           <p className="state">
-            {tx("Next")} · {current.pickupTime || ""}
+            {tx("Next")} · {current.serviceDate === today ? tx("Today") : current.serviceDate === tomorrow ? tx("Tomorrow") : current.serviceDate} {current.pickupTime || ""}
           </p>
           <h1 className="who">
             {current.passengerName || clientOf(current)?.name || "—"}
@@ -142,8 +160,17 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
               {current.paymentMethod || tx("Cash")}
             </span>
           </div>
-          <p className="locline">{locLineText(ctx)}</p>
-          {current.notes && <p className="heads">{current.notes}</p>}
+          <p className="locline">
+            {ctx.gps.status === "ready" && ctx.place
+              ? `📍 ${tx("You're at")} ${(ctx.place.neighborhood || ctx.place.street || ctx.place.city || "")}${ctx.place.city && ctx.place.street ? ", " + ctx.place.city : ""}`.trim()
+              : locLineText(ctx)}
+          </p>
+          {current.notes && (
+            <div className="noteblock">
+              <span className="nl">{tx("Trip notes")}</span>
+              <p className="rnote">{current.notes}</p>
+            </div>
+          )}
           {stepsBar(current)}
           <button
             type="button"
@@ -176,10 +203,10 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
         </section>
       )}
 
-      {rems.length > 0 && (
+      {remsFiltered.length > 0 && (
         <section className="card">
           <h3>{tx("Reminders for you")}</h3>
-          {rems.map(({ r, when }) => (
+          {remsFiltered.map(({ r, when }) => (
             <p key={r.id} className="kv">
               <b>{r.passengerName || clientOf(r)?.name || "—"}</b> · {txText(when)} · {r.pickupTime} · {r.pickupAddress} → {r.dropoffAddress}
             </p>
@@ -245,7 +272,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
         </div>
       </section>
       <p className="foot">
-        {tx("Messages")} ({ctx.messages.filter((m) => m.status === "pending").length} {tx("pending")}) · {fmtClock(new Date().toISOString())}
+        {tx("Messages")} ({ctx.messages.filter((m) => m.status === "pending" && isConversationMsg(m)).length} {tx("pending")}) · {fmtClock(new Date().toISOString())}
       </p>
     </>
   )
