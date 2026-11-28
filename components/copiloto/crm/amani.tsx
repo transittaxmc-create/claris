@@ -8,10 +8,17 @@
  * DeepSeek), pestañas Chat / Seguimiento, la lista de pendientes y
  * el espejo de actividad del equipo.
  *
- * Honestidad del prototipo, conservada: las burbujas semilla están
- * marcadas EXAMPLE (.am-ex), no hay ningún indicador falso de "en
- * línea", y los mensajes se guardan SOLO en este teléfono
- * (claris_crm_amani_chat_v1) — enviar cierra el panel y sube el
+ * Panel del chat (corrección de Miguel, 2026-11-28 ~16:2x EST, con
+ * especificación visual de Gemini, el ojo de diseño del equipo): SIN
+ * conversación de ejemplo — al abrir sale un solo saludo real; la
+ * burbuja de Miguel es dorada (#FFC11A) con texto navy y la del agente
+ * azul #1A2C48 con texto claro (la versión anterior pintaba la burbuja
+ * de Miguel con --ink, que en el tema azul oscuro es casi blanco:
+ * caja blanca con texto invisible); los 5 botones de agente van en
+ * UNA sola línea, repartidos parejo, seleccionado en dorado. La
+ * memoria del chat es claris_crm_amani_chat_v2 (la v1 guardaba la
+ * conversación de ejemplo en el teléfono y se descarta). Los mensajes
+ * se guardan SOLO en este teléfono — enviar cierra el panel y sube el
  * contador del botón hasta que el panel se abre de nuevo. La puerta
  * "Asistente contable (Gemini)" (.am-door) apunta a More → Copiloto
  * AI: esa pantalla de producción no se toca ni se absorbe.
@@ -20,7 +27,7 @@ import { useEffect, useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
 
-const CHAT_KEY = "claris_crm_amani_chat_v1"
+const CHAT_KEY = "claris_crm_amani_chat_v2"
 const AGENT_KEY = "claris_crm_amani_agent_v1"
 const AGENTS = ["Amani", "Claude", "ChatGPT", "Gemini", "DeepSeek"]
 
@@ -30,22 +37,8 @@ const SEED: ChatMsg[] = [
   {
     from: "agent",
     agent: "Amani",
-    text: "Hi Miguel — example of how I report here: your test messages are filed in the SMS lane, ready for your review. Nothing is sent to a client without your approval.",
+    text: "Hi Miguel — this is our line inside the CRM. Write to me here, and check the Follow-up tab for your pending list and what the team is doing. Nothing is ever sent to a client without your approval.",
     at: "",
-    example: true,
-  },
-  {
-    from: "miguel",
-    text: "And the messages that disappeared when I reopened the app?",
-    at: "",
-    example: true,
-  },
-  {
-    from: "agent",
-    agent: "Amani",
-    text: "Found and fixed in this build: a remount could classify cloud messages as 'deleted here' and push the delete. The new merge never deletes by inference — only your Delete button deletes, and a named test proves the cycle.",
-    at: "",
-    example: true,
   },
 ]
 
@@ -151,7 +144,6 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
             <button type="button" className="am-x" aria-label={tx("Close")} onClick={() => setOpen(false)}>✕</button>
           </div>
           <div className="am-agentrow">
-            <span className="am-alab">{tx("Talk with")}</span>
             {AGENTS.map((a) => (
               <button
                 key={a}
@@ -183,7 +175,6 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                     <div className="am-bub">
                       {m.from === "agent" && m.agent && <div className="am-meta">{m.agent}</div>}
                       {m.text}
-                      {m.example && <span className="am-ex">{tx("EXAMPLE")}</span>}
                     </div>
                   </div>
                 ))}
@@ -229,7 +220,6 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                   <span className="am-actdot" />
                   <span className="am-acttxt">
                     <b>{a.who}:</b> {tx(a.text)}
-                    {a.example && <span className="am-ex">{tx("EXAMPLE")}</span>}
                   </span>
                 </div>
               ))}
