@@ -46,7 +46,9 @@ test("OAuth tokens are encrypted with AES-256-GCM and user-bound AAD", () => {
 })
 
 test("Privileged Supabase key is server-only and explicitly separate from legacy finance credentials", () => {
+  assert.match(admin, /import "server-only"/)
   assert.match(admin, /CRM_SUPABASE_SERVICE_ROLE_KEY/)
+  assert.match(oauth, /import "server-only"/)
   assert.doesNotMatch(admin, /NEXT_PUBLIC_CRM_SUPABASE_SERVICE_ROLE_KEY/)
   assert.match(admin, /persistSession: false/)
 })
