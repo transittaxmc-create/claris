@@ -24,6 +24,7 @@ import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
+import { ReservationScanner } from "./reservation-scanner"
 import { CrmPhotosBlock } from "./photos-block"
 import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
@@ -75,6 +76,7 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
           + {tx("NEW")}
         </button>
       </div>
+      <ReservationScanner ctx={ctx} />
       <div className="sec-t">{tx("UPCOMING")}</div>
       {upcoming.length === 0 && <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>{tx("No upcoming reservations.")}</div>}
       {upcoming.map(row)}
