@@ -104,11 +104,22 @@ export async function POST(request: Request) {
   if (invoiceDraftError) return NextResponse.json({ error: "invoice_draft_lookup_failed" }, { status: 503 })
   if (invoiceDraft) return NextResponse.json({ error: "reservation_has_square_invoice_draft" }, { status: 409 })
 
+  const { data: priorPayment, error: priorPaymentError } = await admin.from("crm_square_payments")
+    .select("idempotency_key,status")
+    .eq("user_id", userId)
+    .eq("reservation_id", reservation.id)
+    .in("status", ["pending", "approved", "completed", "unknown"])
+    .maybeSingle()
+  if (priorPaymentError) return NextResponse.json({ error: "payment_ledger_lookup_failed" }, { status: 503 })
+  if (priorPayment && priorPayment.idempotency_key !== body.idempotencyKey) {
+    return NextResponse.json({ error: "reservation_has_square_payment" }, { status: 409 })
+  }
+
   const { data: billingClaim, error: billingClaimError } = await admin.rpc("crm_square_claim_reservation_billing_mode", {
     p_user_id: userId,
     p_reservation_id: reservation.id,
     p_billing_mode: "payment",
-    p_idempotency_key: body.idempotencyKey,
+    p_idempotency_key: "payment:" + reservation.id,
   })
   if (billingClaimError) return NextResponse.json({ error: "reservation_billing_claim_unavailable" }, { status: 503 })
   if (billingClaim !== "claimed") return NextResponse.json({ error: "reservation_billing_mode_conflict" }, { status: 409 })
