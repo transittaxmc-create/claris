@@ -628,3 +628,14 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - Latest Square security suite #396: SUCCESS on commit `8435d71fe51e88c0cd9e7f031464b1a78eb16b2b`. The preceding attempt on `a7e152a...` failed only because the new cash-route regex assertion was double-escaped; corrected in #8435.
 - On earlier code checkpoint `1a5bbf08...`, PostgreSQL workflow #81 passed all migrations/SQL assertions and the two-session concurrency test; CRM synthetic validation #254 passed including Square scoped TypeScript and production build. Those checks predate the cash endpoint parity change.
 - PostgreSQL workflow #87 and CRM validation #260 are running for the cash endpoint parity code commit `8435d71...`; do not claim this latest change green until both finish.
+
+
+## Invoice draft + billing exclusivity CI complete — 2026-11-29
+
+- Latest code/test checkpoint: `8435d71fe51e88c0cd9e7f031464b1a78eb16b2b`.
+- Square security suite #396: SUCCESS. Includes static regression coverage for invoice draft creation and both direct payment entry points (card/general and separate cash route), plus billing-mode exclusivity assertions.
+- Disposable PostgreSQL workflow #87: SUCCESS. Applied staged RPC/table migrations 70000–90000 to disposable PostgreSQL only; transactional, privilege/RLS, idempotency and payment-vs-invoice billing claim SQL tests passed; two-session payment reconciliation concurrency test passed.
+- CRM synthetic validation #260: SUCCESS. Synthetic endpoint tests passed, Square integration TypeScript scope passed, and Next.js production build with synthetic/no production credentials passed.
+- These CI results are on code commit `8435d71...`; current PR head after continuity/manual documentation commits is `7d3d1ef30e33bbd939e15864be6e7b939fda088c`.
+- Remaining external verification: Square Sandbox OAuth seller connection and actual Orders API/CreateInvoice calls have not been exercised end-to-end because Sandbox credentials are not configured. Existing Square connection must reconnect to grant `ORDERS_WRITE` and `INVOICES_WRITE`. No invoice has been created, published, or sent in Square.
+- Vercel contexts remain failed due account/platform deployment rate limit `api-deployments-free-per-day` / `api-deployments-flood`; GitHub Actions build is green but this is not a Vercel deployment. PR #88 remains open, Draft and unmerged. All Square migrations remain staged/unapplied.
