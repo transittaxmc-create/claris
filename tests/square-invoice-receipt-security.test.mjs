@@ -12,6 +12,7 @@ const invoiceDraft = readFileSync(new URL("../app/api/square/invoices/draft/rout
 const invoiceDraftMigration = readFileSync(new URL("../supabase/migrations/20261129080000_claris_square_invoice_drafts.sql", import.meta.url), "utf8")
 const billingClaimMigration = readFileSync(new URL("../supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql", import.meta.url), "utf8")
 const paymentCreateRoute = readFileSync(new URL("../app/api/square/payments/create/route.ts", import.meta.url), "utf8")
+const paymentCashRoute = readFileSync(new URL("../app/api/square/payments/cash/route.ts", import.meta.url), "utf8")
 
 test("Invoice listing is authenticated, Sandbox-only, owner-bound and requires INVOICES_READ", () => {
   assert.match(invoices, /supabase\.auth\.getClaims\(\)/)
@@ -159,4 +160,8 @@ test("A reservation can be claimed for payment or invoice, never both", () => {
   assert.match(paymentCreateRoute, /p_idempotency_key: "payment:" \+ reservation\.id/)
   assert.match(paymentCreateRoute, /priorPayment\.idempotency_key !== body\.idempotencyKey/)
   assert.match(paymentCreateRoute, /reservation_billing_mode_conflict/)
+  assert.match(paymentCashRoute, /crm_square_claim_reservation_billing_mode/)
+  assert.match(paymentCashRoute, /p_billing_mode: "payment"/)
+  assert.match(paymentCashRoute, /p_idempotency_key: "payment:" \\+ reservation\\.id/)
+  assert.match(paymentCashRoute, /reservation_has_square_invoice_draft/)
 })
