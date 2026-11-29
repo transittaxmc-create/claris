@@ -1,3 +1,4 @@
+import "server-only"
 import { randomUUID } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { decryptSquareTokens, encryptSquareTokens, squareSandboxConfig } from "@/lib/square/oauth"
