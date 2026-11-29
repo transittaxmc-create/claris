@@ -648,3 +648,10 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - CRM synthetic push validation #265 is queued for this test-only commit at checkpoint time. Re-fetch before claiming completion. Existing CI at the prior code checkpoint `71b00d8617f053802c997e98bfe2080bb1069907`: Square security run #400 PASS, disposable PostgreSQL run #91 PASS, CRM validation #264 PASS; all are before the new SQL assertions.
 - Review caveat: invoice-mode reservation claim is intentionally exclusive and remains in place on failures/ambiguous provider outcomes to prevent duplicate billing. Operational recovery/release must require a verified provider reconciliation; do not add a blind release path.
 - No migrations applied to CRM Supabase, no OAuth connection, no Sandbox Orders/Invoice API calls, no publishing/sending, no deploy, no merge, no live payment.
+
+
+## Test-harness correction — 2026-11-29
+
+- PostgreSQL workflow #95 failed because the added invoice-claim SQL block executed after the synthetic service role was reset. Logs were reviewed; no database migration outside the disposable CI database was involved.
+- Test corrected to set and reset the synthetic role around invoice claim assertions. Commit `57e4852e59d396cb492870273a40aabf91a816ac`.
+- Square security #404 passed; PostgreSQL #97 and CRM synthetic #268 are in progress. Refresh their terminal results before declaring the latest checkpoint green.
