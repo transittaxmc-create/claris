@@ -6,6 +6,8 @@ const statusRoute = readFileSync(new URL("../app/api/square/status/route.ts", im
 const panel = readFileSync(new URL("../components/copiloto/crm/square-panel.tsx", import.meta.url), "utf8")
 const settings = readFileSync(new URL("../components/copiloto/crm/ajustes.tsx", import.meta.url), "utf8")
 const clients = readFileSync(new URL("../components/copiloto/crm/clientes.tsx", import.meta.url), "utf8")
+const cardCheckout = readFileSync(new URL("../components/copiloto/crm/square-card-checkout.tsx", import.meta.url), "utf8")
+const paySheet = readFileSync(new URL("../components/copiloto/crm/sheets.tsx", import.meta.url), "utf8")
 const sheets = readFileSync(new URL("../components/copiloto/crm/sheets.tsx", import.meta.url), "utf8")
 
 test("Square status endpoint requires authenticated CRM claims and returns no credentials", () => {
@@ -42,4 +44,23 @@ test("Cash collection records in Square Sandbox before marking the reservation p
   assert.match(sheets, /Square Sandbox/)
   assert.match(sheets, /CONFIRM CASH IN CLARIS ONLY/)
   assert.match(sheets, /provider_unknown|status === 202/)
+})
+
+test("Card checkout uses the Square Sandbox Web Payments SDK, tokenization and buyer verification", () => {
+  assert.match(cardCheckout, /https:\/\/sandbox\.web\.squarecdn\.com\/v1\/square\.js/)
+  assert.match(cardCheckout, /card\.tokenize\(\)/)
+  assert.match(cardCheckout, /verifyBuyer\(/)
+  assert.match(cardCheckout, /sourceId: tokenized\.token/)
+  assert.match(cardCheckout, /verificationToken/)
+  assert.doesNotMatch(cardCheckout, /cardNumber|cvv|pan|expiryMonth|expiryYear/i)
+})
+
+test("PaySheet no longer simulates Square approval and persists one idempotency key per reservation attempt", () => {
+  assert.match(paySheet, /<SquareCardCheckout/)
+  assert.match(paySheet, /squareAttempt/)
+  assert.match(paySheet, /crypto\.randomUUID\(\)/)
+  assert.match(paySheet, /ctx\.refreshCloud\(\)/)
+  assert.doesNotMatch(paySheet, /SQ-SIM-|Simulate approved payment in Square/)
+  assert.match(cardCheckout, /paymentUnconfirmed/)
+  assert.match(cardCheckout, /Do not retry/)
 })
