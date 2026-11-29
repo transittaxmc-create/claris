@@ -2153,7 +2153,7 @@ export function HowItWorksScreen() {
           including the Next.js source build with synthetic/no production credentials. Vercel
           preview/deploy contexts still fail because of the platform <B>build-rate-limit</B>;
           no deployment success is claimed. No Square Sandbox secrets are configured, and no
-          end-to-end payment has been executed. All five Square migrations remain staged.
+          end-to-end payment has been executed. All six Square migrations remain staged.
         </P>
         <P>
           <B>Webhook checkpoint (2026-11-29):</B> <B>POST /api/square/webhooks</B> validates
@@ -2181,15 +2181,12 @@ export function HowItWorksScreen() {
           as additional regression coverage.
         </P>
         <P>
-          <B>CI checkpoint:</B> Square security run #232 passed on commit
-          <B> 713a0fbd</B>, including executable webhook tests. CRM synthetic validation run #149
-          passed its synthetic endpoint tests; the scoped Square TypeScript check and Next.js build
-          were still running at the last check. Vercel contexts remain blocked
+          <B>CI checkpoint:</B> Square security run #235 passed on exact PR head <B>5f741bfd</B>. CRM synthetic validation run #151 also passed on that exact head, including the scoped Square TypeScript check and Next.js source build. Vercel contexts remain blocked
           by platform build-rate-limit, so no Vercel deployment is claimed. No end-to-end
           Sandbox webhook or payment was executed.
         </P>
         <P>
-          <B>Next sequence:</B> verify the exact-head Next.js build, then integrate Square
+          <B>Next sequence:</B> the exact-head Next.js build and Square security suite are now verified. Next integrate Square
           invoices and receipt retrieval into the existing Claris workflows. Keep receipt
           sending and real SMS/email/print disabled until a controlled Sandbox path is
           configured. All six Square migrations remain staged and unapplied.
