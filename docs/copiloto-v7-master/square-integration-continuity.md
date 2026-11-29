@@ -540,3 +540,16 @@ Implementation commits:
 
 ### Next action
 Proceed with controlled Sandbox draft invoice creation from an owner-scoped Claris reservation. Confirm the reservation-to-order line-item mapping, request only `ORDERS_WRITE` and `INVOICES_WRITE` when required, create a Square Order and an unpublished Invoice, and persist their IDs with idempotency and tenant isolation. Do not call PublishInvoice or send an invoice. Add duplicate-draft, amount-reconciliation, customer-mapping and cross-tenant tests. Keep all seven migrations staged pending explicit approval.
+
+
+## Exact-head hardening checkpoint — 50976d17ec4a
+
+- PR #88 remains open, Draft and unmerged on `feat/claris-square-customer-payments`.
+- Exact code head before this checkpoint (`0c99dc4a0d159c3b00fcc466c03999ff0e7e9981`) had successful GitHub Actions runs: Square payment/OAuth security #303, disposable PostgreSQL reconciliation #4, and CRM synthetic validation #195.
+- The PR discussion also contains a Vercel Preview marked Ready, but the current combined GitHub status contexts for the latest pre-hardening head still report `build-rate-limit`. Treat preview readiness and commit status contexts separately; do not claim a verified production deployment.
+- Added database-level monotonic payment-state enforcement to `crm_square_reconcile_payment`: lower-ranked states and transitions away from terminal `completed`, `failed`, or `cancelled` now return `stale`, even if a privileged caller supplies the current compare-and-swap snapshot.
+- Added a disposable PostgreSQL regression assertion proving a completed payment cannot be downgraded to approved through the RPC.
+- Commits: migration hardening `7101ca37a46c44b74f4721437e1e1af13b203df5`; SQL regression `50976d17ec4a859a3ed66d7ceda9fb43d45d7067`.
+- CI for the new exact head must be refreshed before treating this additional change as verified.
+- Important remaining gaps: a genuine two-session concurrent PostgreSQL race test has not yet been added; a reservation already paid under a different Square payment reference is not surfaced as a distinct reconciliation conflict; no configured Square Sandbox OAuth/payment/webhook E2E has been executed; no invoice draft creation; all seven migrations remain unapplied.
+- Security boundary unchanged: CRM Supabase `mimgwleghecseoymgdug` only; never use legacy `zrcnpmipdhpjdjkfrrgt`; no real charges, refunds, customer communications, receipt delivery, production deployment, migration application or merge without separate explicit authorization.
