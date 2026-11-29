@@ -1,0 +1,33 @@
+name: Square payment security tests
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-payment-security.test.mjs"
+      - "package.json"
+      - ".github/workflows/square-payment-security.yml"
+  push:
+    branches:
+      - "feat/claris-square-customer-payments"
+    paths:
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-payment-security.test.mjs"
+      - "package.json"
+      - ".github/workflows/square-payment-security.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  square-payment-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Square payment security regression tests
+        run: npm run test:square-security
