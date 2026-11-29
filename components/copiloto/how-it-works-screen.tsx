@@ -2064,6 +2064,14 @@ export function HowItWorksScreen() {
         <P><B>Verification blocked:</B> the latest Vercel commit checks returned build-rate-limit failure links; this is not evidence of a successful build. No GitHub Actions run was reported for this commit. Compilation, tests, mobile review and integration configuration remain unverified. Details in docs/copiloto-v7-master/reservation-scanner-hardening-checkpoint-2026-11-29.md.</P>
       </Section>
 
+
+      <Section title="§31 — Continuity and full task status report (2026-11-29)">
+        <P><B>Latest code change:</B> commit 09b7d8c1 adds server-side decoded image signature validation for JPEG/PNG/WebP, size checks and bounded/sanitized extracted fields. The scanner implementation is still not certified by a successful build or test run.</P>
+        <P><B>Current status:</B> tasks remain open. Vercel checks for the PR checkpoint were blocked by the deployment rate limit (retry in 24 hours); no successful CI/build evidence was obtained. This is a quota block, not proof of code failure or success.</P>
+        <P><B>Pending verification:</B> build/typecheck; synthetic scanner fixtures and multi-image deduplication; BOOKINGS/TODAY/AGENDA end-to-end; client match confirmation; shared serverless rate limiting; full image decoder safety; EN/ES, iPhone/mobile and accessibility/visual audit; payment sandbox/API/webhook and reconciliation tests. Square is simulation-only; other payment methods are manual/QR flows; On Account is receivables.</P>
+        <P><B>Safeguards:</B> no live client records, real payments, production migration, deploy, merge or activation. Do not mark complete without evidence and explicit authorization for production steps.</P>
+        <P><B>Continuity report:</B> docs/copiloto-v7-master/continuity-report-2026-11-29.md. Tracking remains Issue #87 and Draft PR #89.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
