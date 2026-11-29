@@ -150,7 +150,7 @@ export async function POST(request: Request) {
   }
 
   const finish = async (status: "processed" | "ignored" | "failed", errorCode?: string, userId?: string) => {
-    await admin.from("crm_square_webhook_events").update({
+    const { error } = await admin.from("crm_square_webhook_events").update({
       processing_status: status,
       ...(userId ? { user_id: userId } : {}),
       processed_at: status === "processed" || status === "ignored" ? new Date().toISOString() : null,
@@ -158,11 +158,12 @@ export async function POST(request: Request) {
       processing_lock_until: null,
       error_code: errorCode || null,
     }).eq("event_id", eventId).eq("processing_lock_id", lockId)
+    return !error
   }
 
   try {
     if (!isPaymentEvent || !paymentId || !payment) {
-      await finish("ignored", "unsupported_event")
+      if (!await finish("ignored", "unsupported_event")) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
 
@@ -174,14 +175,14 @@ export async function POST(request: Request) {
 
     if (ownerError) throw new Error("merchant_lookup_failed")
     if (!owners || owners.length !== 1) {
-      await finish("ignored", owners?.length ? "ambiguous_merchant_owner" : "merchant_not_connected")
+      if (!await finish("ignored", owners?.length ? "ambiguous_merchant_owner" : "merchant_not_connected")) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
     const userId = owners[0].user_id as string
 
     if (process.env.SQUARE_SANDBOX_LOCATION_ID
       && payment.location_id !== process.env.SQUARE_SANDBOX_LOCATION_ID) {
-      await finish("ignored", "location_mismatch", userId)
+      if (!await finish("ignored", "location_mismatch", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
 
@@ -204,7 +205,7 @@ export async function POST(request: Request) {
     const { data: ledger, error: ledgerError } = await ledgerQuery.maybeSingle()
     if (ledgerError) throw new Error("payment_ledger_lookup_failed")
     if (!ledger || (ledger.square_payment_id && ledger.square_payment_id !== paymentId)) {
-      await finish("ignored", "payment_ledger_not_found", userId)
+      if (!await finish("ignored", "payment_ledger_not_found", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
 
@@ -212,19 +213,24 @@ export async function POST(request: Request) {
     if (payment.amount_money?.amount !== Number(ledger.amount_minor)
       || payment.amount_money?.currency !== ledger.currency
       || payment.source_type !== expectedSource) {
-      await finish("ignored", "payment_payload_mismatch", userId)
+      if (!await finish("ignored", "payment_payload_mismatch", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
 
     const incomingUpdatedAt = safeTimestamp(payment.updated_at) || safeTimestamp(event.created_at)
     const priorSnapshot = (ledger.square_response || {}) as Record<string, unknown>
     const priorUpdatedAt = safeTimestamp(typeof priorSnapshot.updated_at === "string" ? priorSnapshot.updated_at : undefined)
-    if (incomingUpdatedAt && priorUpdatedAt && Date.parse(incomingUpdatedAt) <= Date.parse(priorUpdatedAt)) {
-      await finish("processed", "stale_event_ignored", userId)
+    const status = paymentStatus(payment.status)
+    const rank: Record<string, number> = { unknown: -1, pending: 0, approved: 1, completed: 2, failed: 2, cancelled: 2 }
+    const olderEvent = Boolean(incomingUpdatedAt && priorUpdatedAt && Date.parse(incomingUpdatedAt) < Date.parse(priorUpdatedAt))
+    const sameTimeNonAdvancingEvent = Boolean(incomingUpdatedAt && priorUpdatedAt
+      && Date.parse(incomingUpdatedAt) === Date.parse(priorUpdatedAt)
+      && rank[status] <= rank[ledger.status])
+    const completedCannotRegress = ledger.status === "completed" && status !== "completed"
+    if (olderEvent || sameTimeNonAdvancingEvent || completedCannotRegress) {
+      if (!await finish("processed", "stale_event_ignored", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, stale: true })
     }
-
-    const status = paymentStatus(payment.status)
     const providerChange = payment.cash_details?.change_back_money?.amount
     const cashChangeMinor = ledger.payment_method === "cash" && Number.isSafeInteger(providerChange) && Number(providerChange) >= 0
       ? Number(providerChange)
@@ -278,7 +284,7 @@ export async function POST(request: Request) {
       }
     }
 
-    await finish("processed", undefined, userId)
+    if (!await finish("processed", undefined, userId)) throw new Error("event_finish_failed")
     return response({ ok: true, status, reservationUpdated })
   } catch (error) {
     const errorCode = error instanceof Error ? error.message.slice(0, 80) : "webhook_processing_failed"
