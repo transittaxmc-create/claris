@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { calculateChargeMinor, createSquarePayment } from "@/lib/square/payment-service"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -47,6 +48,38 @@ export async function POST(request: Request) {
   if (reservationError) return NextResponse.json({ error: "reservation_read_failed" }, { status: 502 })
   if (!reservation) return NextResponse.json({ error: "reservation_not_found" }, { status: 404 })
   if (reservation.paid) return NextResponse.json({ error: "already_paid" }, { status: 409 })
+
+  const admin = crmSupabaseAdmin()
+  if (!admin) return NextResponse.json({ error: "crm_server_not_configured" }, { status: 503 })
+  const { data: invoiceDraft, error: invoiceDraftError } = await admin.from("crm_square_invoice_drafts")
+    .select("id,status")
+    .eq("user_id", userId)
+    .eq("reservation_id", reservation.id)
+    .in("status", ["pending", "order_created", "draft", "unknown"])
+    .maybeSingle()
+  if (invoiceDraftError) return NextResponse.json({ error: "invoice_draft_lookup_failed" }, { status: 503 })
+  if (invoiceDraft) return NextResponse.json({ error: "reservation_has_square_invoice_draft" }, { status: 409 })
+
+  const { data: priorPayment, error: priorPaymentError } = await admin.from("crm_square_payments")
+    .select("idempotency_key,status")
+    .eq("user_id", userId)
+    .eq("reservation_id", reservation.id)
+    .in("status", ["pending", "approved", "completed", "unknown"])
+    .maybeSingle()
+  if (priorPaymentError) return NextResponse.json({ error: "payment_ledger_lookup_failed" }, { status: 503 })
+  if (priorPayment && priorPayment.idempotency_key !== body.idempotencyKey) {
+    return NextResponse.json({ error: "reservation_has_square_payment" }, { status: 409 })
+  }
+
+  const { data: billingClaim, error: billingClaimError } = await admin.rpc("crm_square_claim_reservation_billing_mode", {
+    p_user_id: userId,
+    p_reservation_id: reservation.id,
+    p_billing_mode: "payment",
+    p_idempotency_key: "payment:" + reservation.id,
+  })
+  if (billingClaimError) return NextResponse.json({ error: "reservation_billing_claim_unavailable" }, { status: 503 })
+  if (billingClaim !== "claimed") return NextResponse.json({ error: "reservation_billing_mode_conflict" }, { status: 409 })
+
   if (body.clientId && reservation.client_id && body.clientId !== reservation.client_id) {
     return NextResponse.json({ error: "client_reservation_mismatch" }, { status: 400 })
   }
