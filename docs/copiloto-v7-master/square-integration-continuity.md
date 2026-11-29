@@ -655,3 +655,11 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - PostgreSQL workflow #95 failed because the added invoice-claim SQL block executed after the synthetic service role was reset. Logs were reviewed; no database migration outside the disposable CI database was involved.
 - Test corrected to set and reset the synthetic role around invoice claim assertions. Commit `57e4852e59d396cb492870273a40aabf91a816ac`.
 - Square security #404 passed; PostgreSQL #97 and CRM synthetic #268 are in progress. Refresh their terminal results before declaring the latest checkpoint green.
+
+
+## Invoice claim test suite verified — 2026-11-29
+
+- Corrected test commit `57e4852e59d396cb492870273a40aabf91a816ac` passed Square security workflow #404, CRM synthetic validation #268 (synthetic tests, scoped Square TypeScript check and Next.js build), and disposable PostgreSQL workflow #97 (including SQL assertions and concurrency).
+- This verification applies to code commit 57e4852e; subsequent documentation-only commits are not claimed as separately re-run.
+- Test suite verifies invoice-mode claim idempotency, cross-mode exclusion and cross-tenant rejection, in addition to previously verified security, RLS/privilege and payment concurrency coverage.
+- No CRM migration was applied, no Square Sandbox OAuth/Orders/Invoice API E2E was executed, and no invoice publish/send, real payment, deployment or merge occurred.
