@@ -37,7 +37,10 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   function openForm(item:Extracted) {
     const prefill:any={}
     for(const k of keys) if(item[k]!=null && k!=="sourcePlatform" && k!=="onlineBy" && k!=="distance" && k!=="duration" && k!=="reference") prefill[k]=["passengers","fare","tolls"].includes(k)?Number(item[k]):item[k]
-    const phoneDigits=String(item.passengerPhone||"").replace(/\\D/g,"")\n    const matched=ctx.clients.find(client=>phoneDigits.length>=7&&client.phone.replace(/\\D/g,"")===phoneDigits)||ctx.clients.find(client=>String(item.passengerName||"").trim().length>2&&client.name.trim().toLowerCase()===String(item.passengerName).trim().toLowerCase())\n    if(matched)prefill.clientId=matched.id\n    prefill.notes=[String(item.notes||""),item.onlineBy?("Online by: "+item.onlineBy):"",item.distance?("Distance: "+item.distance):"",item.duration?("Duration: "+item.duration):"",item.reference?("Reference: "+item.reference):"",item.sourcePlatform?("Platform: "+item.sourcePlatform):""].filter(Boolean).join("\\n")
+    const phoneDigits=String(item.passengerPhone||"").replace(/\D/g,"")
+    const matched=ctx.clients.find(client=>phoneDigits.length>=7&&client.phone.replace(/\D/g,"")===phoneDigits)||ctx.clients.find(client=>String(item.passengerName||"").trim().length>2&&client.name.trim().toLowerCase()===String(item.passengerName).trim().toLowerCase())
+    if(matched)prefill.clientId=matched.id
+    prefill.notes=[String(item.notes||""),item.onlineBy?("Online by: "+item.onlineBy):"",item.distance?("Distance: "+item.distance):"",item.duration?("Duration: "+item.duration):"",item.reference?("Reference: "+item.reference):"",item.sourcePlatform?("Platform: "+item.sourcePlatform):""].filter(Boolean).join("\\n")
     ctx.openReservationForm({prefill})
   }
   return <div className="card" style={{padding:12,marginTop:10}}>
