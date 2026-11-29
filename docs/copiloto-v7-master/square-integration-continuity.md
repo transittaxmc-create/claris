@@ -457,3 +457,30 @@ PR #88 remains open, draft and unmerged.
 - Exact-head CI for the fix has not yet been observed; refresh and verify.
 - Remaining webhook concurrency gap remains: ledger CAS is not transactional with reservation. No DB RPC/transaction testing yet.
 - No migrations applied, no real or Sandbox payment executed, no merge/deployment; CRM project remains `mimgwleghecseoymgdug` only.
+
+
+## Progress checkpoint — read-only Square invoices and receipt retrieval (2026-11-29)
+
+Implementation checkpoint verified by GitHub Actions at commit `8015bc1e9bf505ddf9cef086e2db429c80d0e343`.
+
+### Added
+- OAuth requests the least-privilege `INVOICES_READ` scope. Existing Square connections without this scope are prompted in CRM Settings to reconnect and approve invoice read access.
+- `GET /api/square/invoices` lists invoices for the configured Sandbox location, paginates with Square's cursor, and returns only allowlisted invoice metadata and the hosted Square invoice URL.
+- The existing `SquareInvoicesPanel` is integrated into the CRM Charges workspace. It supports refresh, pagination and opening the Square-hosted invoice page; it does not create, publish or send invoices.
+- `GET /api/square/payments/receipt?paymentId=...` first verifies that the requested Square payment exists in the authenticated user's CRM ledger and is completed. It then retrieves the Square Payment, checks the ledger reference, amount, currency, tender and configured Sandbox location, and stores only a safe receipt snapshot/URL.
+- `SquareReceiptButton` is shown for Square-paid reservations in Charges. It retrieves and opens the receipt URL only; no email, SMS, print or other delivery is initiated.
+- Invoice/receipt security regression tests are included in `npm run test:square`.
+
+### Verification
+- GitHub Actions `Square payment and OAuth security tests`, run #268, commit `8015bc1e9bf505ddf9cef086e2db429c80d0e343`: SUCCESS.
+- GitHub Actions `CRM synthetic push validation`, run #172, same commit: SUCCESS. Synthetic endpoint tests, scoped Square TypeScript check and Next.js source build all passed with no production credentials.
+- Vercel preview/deploy contexts remain subject to the platform `build-rate-limit`; no Vercel deployment is claimed.
+
+### Remaining gaps
+- Invoice list/detail is read-only. Draft invoice creation, order creation, invoice update, publish/send and reconciliation with the existing Claris reservation/client workflows are not implemented.
+- Receipt retrieval is implemented, but receipt delivery through Square or any SMS/email/print channel is intentionally not implemented.
+- No OAuth reconnection for `INVOICES_READ`, Sandbox invoice list or receipt retrieval has been tested end-to-end because the required server-only Sandbox credentials are not configured.
+- All six Square migrations remain staged and unapplied; PR #88 remains open, draft and unmerged.
+
+### Next action
+Implement controlled Sandbox draft invoice creation from an owner-scoped Claris reservation. First inspect the reservation-to-order line-item mapping, request the minimum additional OAuth scopes (`ORDERS_WRITE` and `INVOICES_WRITE` only when needed), create a Square Order and an unpublished Invoice, and persist the Square order/invoice IDs in a tenant-safe ledger. Do not call PublishInvoice or send any invoice. Add idempotency and tests for duplicate draft creation, amount reconciliation, customer mapping and cross-tenant isolation.
