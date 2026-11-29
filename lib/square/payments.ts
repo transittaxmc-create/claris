@@ -28,9 +28,11 @@ export type CashPaymentResult =
   | { ok: true; paymentId: string; squarePaymentId: string; status: "completed" | "approved"; changeMinor: number; duplicate?: boolean }
   | { ok: false; reason: "server_not_configured" | "not_connected" | "invalid_reference" | "invalid_amount" | "duplicate_in_progress" | "provider_failed" | "provider_unknown" | "save_failed" }
 
-function mapStatus(status?: string): "completed" | "approved" | "unknown" {
+function mapStatus(status?: string): "completed" | "approved" | "failed" | "cancelled" | "unknown" {
   if (status === "COMPLETED") return "completed"
   if (status === "APPROVED") return "approved"
+  if (status === "FAILED") return "failed"
+  if (status === "CANCELED") return "cancelled"
   return "unknown"
 }
 
@@ -210,6 +212,7 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
 
   if (updateError) return { ok: false, reason: "save_failed" }
   if (status === "unknown") return { ok: false, reason: "provider_unknown" }
+  if (status === "failed" || status === "cancelled") return { ok: false, reason: "provider_failed" }
 
   return { ok: true, paymentId: inserted.id, squarePaymentId: payment.id, status, changeMinor }
 }
