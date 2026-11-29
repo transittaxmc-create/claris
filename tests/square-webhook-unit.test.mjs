@@ -8,7 +8,7 @@ import {
   shouldIgnoreStalePaymentEvent,
   squarePaymentMatchesLedger,
   verifySquareWebhookSignature,
-} from "../lib/square/webhook-security.ts"
+} from "../lib/square/webhook-security.mjs"
 
 test("Square signature matches exact URL and raw body, and rejects tampering", () => {
   const url = "https://example.test/api/square/webhooks"
