@@ -6,6 +6,10 @@ on:
       - "supabase/migrations/*square*.sql"
       - "tests/square-payment-security.test.mjs"
       - "tests/square-oauth-security.test.mjs"
+      - "app/api/square/**"
+      - "lib/square/**"
+      - "lib/crm/supabase-admin.ts"
+      - "tests/square-oauth-security.test.mjs"
       - "package.json"
       - ".github/workflows/square-payment-security.yml"
   push:
