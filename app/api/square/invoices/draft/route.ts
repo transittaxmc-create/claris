@@ -166,6 +166,7 @@ export async function POST(request: Request) {
     }
     draft = existing
   }
+  if (!draft) return responseError("invoice_draft_ledger_unavailable", 503)
 
   if (draft.error_code === "square_order_amount_mismatch" || draft.error_code === "square_invoice_state_mismatch") {
     return responseError("square_provider_reconciliation_required", 409)
