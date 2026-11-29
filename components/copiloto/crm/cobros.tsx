@@ -12,6 +12,7 @@ import { addDaysKey, money, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { chargeTotal } from "./sheets"
 import { payLabel } from "./types"
+import { SquareInvoicesPanel } from "./square-invoices"
 
 export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
   const today = todayKey()
@@ -35,6 +36,7 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
 
   return (
     <>
+      <SquareInvoicesPanel signedIn={ctx.signedIn} />
       <p className="lab" style={{ margin: "2px 0 6px", fontSize: 13 }}>{tx("LAST 7 DAYS — COLLECTED")}</p>
       <div className="card">
         <div className="bars">
