@@ -2104,6 +2104,12 @@ export function HowItWorksScreen() {
           bounded provider request. GitHub Actions <B>Square payment and OAuth security tests</B>
           run #28 passed for commit <B>106b027</B>. Vercel is still blocked by build-rate-limit.
           No OAuth secrets are configured and no end-to-end Sandbox connection has been tested.
+          A server-side customer linking foundation is also staged: exact email/phone search,
+          stable idempotent Square customer creation, tenant-scoped CRM lookup and refusal to
+          auto-link ambiguous matches. A database trigger prevents browser sessions from forging
+          Square customer IDs or sync status. GitHub Actions <B>Square payment and OAuth security
+          tests</B> run #38 passed, including five new customer-sync security tests. The customer
+          endpoint is <B>POST /api/square/customers/sync</B>; it is not yet connected to the UI.
         </P>
         <P>
           <B>Next sequence:</B> validate migrations and tests; inspect repository auth/API
