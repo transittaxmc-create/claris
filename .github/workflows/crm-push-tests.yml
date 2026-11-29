@@ -15,8 +15,10 @@ on:
       - "app/api/crm/reservation-scan/route.ts"
       - "lib/crm/reservation-scan-validation.ts"
       - "tests/reservation-scan-validation.test.ts"
-      - "tests/zapclaw-webhook.test.ts"
+      - "tests/zapclaw-webhook.test.ts tests/whatsapp-lane-routing.test.ts"
       - "lib/crm/zapclaw-webhook.ts"
+      - "tests/whatsapp-lane-routing.test.ts"
+      - "lib/crm/whatsapp-lane-routing.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
