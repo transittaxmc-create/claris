@@ -91,4 +91,6 @@ test("Transactional RPC supports safe retry after an already-completed payment",
   assert.match(rpc, /elsif v_payment\.status = p_new_status/)
   assert.match(rpc, /v_payment\.square_payment_id = p_square_payment_id/)
   assert.match(rpc, /if p_new_status = 'completed' and v_payment\.reservation_id is not null/)
+  assert.match(route, /repairError/)
+  assert.match(route, /payment_reconciliation_retry_failed/)
 })
