@@ -663,3 +663,13 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - This verification applies to code commit 57e4852e; subsequent documentation-only commits are not claimed as separately re-run.
 - Test suite verifies invoice-mode claim idempotency, cross-mode exclusion and cross-tenant rejection, in addition to previously verified security, RLS/privilege and payment concurrency coverage.
 - No CRM migration was applied, no Square Sandbox OAuth/Orders/Invoice API E2E was executed, and no invoice publish/send, real payment, deployment or merge occurred.
+
+
+## 2026-11-29 — Preflight sequencing correction and CI verification (HEAD 48cd5db3)
+
+- Security review identified a reservation-lock sequencing concern: invoice-mode claim was made before Sandbox connection, scope, location and token preflight, so a configuration failure could reserve invoice mode without a Square mutation.
+- Corrected in `68c3edda7ee55ac12e105afa06ad6a4387ca40e9`: Sandbox connection/scopes/location/token preflight now precedes the reservation claim; the claim remains before Order/Invoice provider mutations. Conservative claim retention for ambiguous provider outcomes remains unchanged.
+- Added a synthetic sequence regression in `48cd5db394fd3f4e78d655775e4b3b36d27cac70`.
+- Verified workflows on code HEAD `48cd5db394fd3f4e78d655775e4b3b36d27cac70`: CRM synthetic validation #272 SUCCESS; disposable PostgreSQL #101 SUCCESS; Square payment/OAuth security #410 SUCCESS. This is CI evidence only, not provider E2E.
+- PR #88 remains OPEN/DRAFT/UNMERGED. No CRM migration applied, Sandbox OAuth/API operation, secrets configuration, publish/send, live payment, deployment or merge.
+- Next: prepare the precise Sandbox setup/reauthorization checklist; only proceed to configuration with separate explicit approval, then perform controlled Sandbox E2E and reconciliation tests.
