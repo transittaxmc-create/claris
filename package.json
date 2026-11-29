@@ -17,7 +17,7 @@
     "test:square-customer": "node --test tests/square-customer-security.test.mjs",
     "test:square-ui": "node --test tests/square-ui-security.test.mjs",
     "test:square-payment-api": "node --test tests/square-payment-api-security.test.mjs",
-    "test:square-webhook": "node --experimental-strip-types --test tests/square-webhook-executable.test.ts tests/square-webhook-unit.test.mjs tests/square-webhook-security.test.mjs"
+    "test:square-webhook": "node --experimental-strip-types --test tests/square-webhook-security.test.mjs tests/square-webhook-unit.test.mjs tests/square-webhook-executable.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
