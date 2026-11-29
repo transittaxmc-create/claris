@@ -11,6 +11,7 @@ export const SQUARE_SCOPES = [
 export const SQUARE_OAUTH_STATE_COOKIE = "claris_square_oauth_state"
 export const SQUARE_OAUTH_VERIFIER_COOKIE = "claris_square_oauth_verifier"
 export const SQUARE_OAUTH_COOKIE_MAX_AGE = 10 * 60
+export const SQUARE_API_VERSION = "2026-11-18"
 
 export type SquareEnvironment = "sandbox"
 
