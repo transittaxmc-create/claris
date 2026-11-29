@@ -196,3 +196,33 @@ Latest branch head after the package/test command update: `f1c7154a38f3c9b97b931
 
 ### Next action
 Add the connection status API/UI, then version-aware customer update behavior and end-to-end Sandbox tests after secrets are safely configured. Keep all operations behind authenticated CRM ownership and server-only service-role writes.
+
+
+## Progress checkpoint — Customer sync API and browser-forgery guard (2026-11-28)
+
+Implementation commit for the current customer-sync work: `d4044bdd7944ae0592ae49a400bdd99fa26f8baa`.
+Latest PR head before this documentation checkpoint: `4d147f137c1c5f6a0a25d98391a7ec8229c8750c`.
+PR #88 remains open, draft, unmerged. 18 changed files.
+
+### Current implementation scope
+- Four staged migrations: customer/payment foundation, payment security hardening, OAuth encrypted connection vault + refresh lease fields, and server-only Square customer-link guard.
+- Server-only CRM admin client pinned to `mimgwleghecseoymgdug.supabase.co`.
+- Sandbox-only OAuth PKCE connect/callback, AES-256-GCM token encryption/decryption and serialized single-use refresh-token rotation.
+- `POST /api/square/customers/sync`: accepts only a CRM client UUID, reads actual data through the authenticated RLS session, searches exact email and phone in Square Sandbox, refuses ambiguous matches, and creates with a stable idempotency key.
+- Database trigger blocks authenticated browser sessions from setting or changing Square linkage ID/status fields.
+- No UI wiring yet.
+
+### Latest CI evidence
+- GitHub Actions `Square payment and OAuth security tests`, run #42, latest PR head `4d147f137c1c5f6a0a25d98391a7ec8229c8750c`: SUCCESS.
+- GitHub Actions `CRM synthetic push validation`, run #45: synthetic endpoint test job SUCCESS; Next.js source build job was still IN PROGRESS at last check. Re-check before claiming full build success.
+- Earlier CRM synthetic validation run #44 for commit `f1c7154a38f3c9b97b93199a163eb85fa08edfbb`: SUCCESS.
+- Vercel preview/deploy checks still fail due platform `build-rate-limit`; no Vercel deployment success is claimed.
+
+### Still blocked / not verified
+- No required secrets configured or verified: `CRM_SUPABASE_SERVICE_ROLE_KEY`, `SQUARE_SANDBOX_APPLICATION_ID`, `SQUARE_SANDBOX_REDIRECT_URI`, `SQUARE_TOKEN_ENCRYPTION_KEY`, `SQUARE_ENVIRONMENT=sandbox`.
+- No migration applied; no OAuth handshake or customer sync executed against Square Sandbox.
+- No UI connect/status/disconnect, version-aware Square customer update, payments, receipts or webhooks yet.
+- No production or live Square activity.
+
+### Next action
+Verify the current Next.js source build result. Then add the connection status UI and version-aware update of an already-linked Square Customer. Only after approved server secrets and the registered Sandbox callback are configured should the OAuth/customer flow be tested end-to-end in Sandbox.
