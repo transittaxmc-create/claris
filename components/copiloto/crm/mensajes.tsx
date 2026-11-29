@@ -607,6 +607,8 @@ function ReservationScanDetail({ ctx, message }: { ctx: CrmCtx; message: CRMMess
         </div>
         {message.reservationId ? (
           <div className="notebox">{tx("This source is already linked to a reservation. It cannot create another reservation.")}</div>
+        ) : message.sourceReviewState === "dismissed" ? (
+          <div className="notebox">{tx("This scanner source was dismissed and will not create a reservation.")}</div>
         ) : (
           <div className="sheet-actions sticky">
             <button type="button" className="btn" onClick={() => { ctx.saveMessage({ ...message, status: "discarded", sourceReviewState: "dismissed", updatedAt: new Date().toISOString() }); ctx.patchUi({ msgSel: null }) }}>{tx("Dismiss scan")}</button>
