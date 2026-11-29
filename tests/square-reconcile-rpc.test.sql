@@ -111,7 +111,7 @@ $$;
 
 -- The database RPC independently rejects terminal-state downgrades even if a
 -- privileged caller supplies the current snapshot and bypasses route helpers.
-do $
+do $test$
 declare
   v_result record;
 begin
@@ -130,7 +130,7 @@ begin
     raise exception 'terminal payment downgrade was not rejected: %', v_result.outcome;
   end if;
 end
-$;
+$test$;
 
 -- A different CRM user cannot address another owner's ledger row.
 do $$
