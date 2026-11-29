@@ -32,8 +32,11 @@ export async function POST(req: Request) {
   const userId = (claims?.claims as { sub?: string } | undefined)?.sub
   if (authError || !userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 })
 
+  let rawBody = ""
+  try { rawBody = await req.text() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
+  if (rawBody.length > 32 * 1024 * 1024) return NextResponse.json({ error: "request_too_large" }, { status: 413 })
   let body: RequestBody
-  try { body = await req.json() as RequestBody } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
+  try { body = JSON.parse(rawBody) as RequestBody } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
   if (!Array.isArray(body.images) || body.images.length < 1 || body.images.length > MAX_IMAGES) {
     return NextResponse.json({ error: "select_1_to_8_evidence_images" }, { status: 400 })
   }
