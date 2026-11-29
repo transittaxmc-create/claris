@@ -134,10 +134,15 @@ export async function POST(req: Request) {
     if (inserted.error.code === "23514" || inserted.error.code === "42703" || inserted.error.code === "42P01") {
       return NextResponse.json({ error: "scanner_schema_not_ready", detail: "The approved scanner columns and lane constraint are not yet available. No source was saved." }, { status: 409 })
     }
-    if (inserted.error.code === "23505" && dedupeKey) {
-      const duplicate = await supabase.from("crm_messages").select("*")
-        .eq("user_id", userId).eq("source_type", "reservation_scan").eq("dedupe_key", dedupeKey).maybeSingle()
-      if (duplicate.data) return NextResponse.json({ ok: true, duplicate: true, message: duplicate.data })
+    if (inserted.error.code === "23505") {
+      const retryDuplicate = await supabase.from("crm_messages").select("*")
+        .eq("user_id", userId).eq("source_type", "reservation_scan").eq("scan_attempt_key", attemptKey).maybeSingle()
+      if (retryDuplicate.data) return NextResponse.json({ ok: true, duplicate: true, message: retryDuplicate.data })
+      if (dedupeKey) {
+        const bookingDuplicate = await supabase.from("crm_messages").select("*")
+          .eq("user_id", userId).eq("source_type", "reservation_scan").eq("dedupe_key", dedupeKey).maybeSingle()
+        if (bookingDuplicate.data) return NextResponse.json({ ok: true, duplicate: true, message: bookingDuplicate.data })
+      }
     }
     return NextResponse.json({ error: "scanner_message_save_failed" }, { status: 502 })
   }
