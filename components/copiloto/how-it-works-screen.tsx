@@ -43,6 +43,7 @@ export function HowItWorksScreen() {
           <li>§27 WHOLE-APP INVENTORY FIXES — one home for every number (2026-11-28)</li>
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
           <li>§29–§32 CRM Reservation Scanner, security hardening, visual audit and payment readiness (2026-11-29; implementation and verification status tracked in Issue #87 / PR #89)</li>
+          <li>§33 SMS/Amani and WhatsApp Business/ZapClaw channel audit, safe webhook parser and pending data-model approval (2026-11-29)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-neutral-300">
@@ -2084,6 +2085,17 @@ export function HowItWorksScreen() {
         <P><B>Square PR #88 cross-check:</B> its latest head passed Square security workflow #421, disposable PostgreSQL workflow #112 and CRM synthetic workflow #283. These are synthetic/code tests only; Sandbox OAuth/provider E2E remains unperformed and the PR is not wired into this checkout. No CRM migration, live payment, merge or production deployment.</P>
         <P><B>Next:</B> finish scanner source/provenance and deduplication contract, build synthetic tests, complete On Account and payment reconciliation/receipt lifecycle, review Square PR #88 for safe wiring, then run build/CI and rendered visual/mobile/accessibility tests. See docs/copiloto-v7-master/continuity-report-2026-11-29.md and Issue #87.</P>
       </Section>
+
+      <Section title="§33 — SMS/Amani and WhatsApp Business/ZapClaw integration audit (2026-11-29)">
+        <P><B>SMS/Amani:</B> preserve the existing paired Samsung → Amani/Muse SMS path and number; do not replace it with Twilio. It is an external phone/agent path, not a verified direct CRM carrier integration. In this feature branch, /api/crm/send queues but does not send, /api/crm/send/dispatch returns 501, and the CRM has no automatic inbound SMS webhook. Recover and verify the authenticated Amani callback contract before re-enabling dispatch.</P>
+        <P><B>WhatsApp Business:</B> preserve the current ZapClaw / Meta Coexistence connection. No unlink, migration, re-registration, number replacement or account change. ZapClaw supports a native webhook for all connected Business numbers; account.phone_number_id identifies each sender.</P>
+        <P><B>WhatsApp Personal:</B> regular personal WhatsApp is not the Business App Coexistence product. Keep a separate/manual CRM lane; do not convert or migrate a personal number. Coexistence does not carry group messages, and it does not echo messages sent from WhatsApp for Windows or WearOS. Business App Android/iOS and WhatsApp Web echoes are supported when enabled.</P>
+        <P><B>Provider contract:</B> ZapClaw events are message.received, message.echo (opt-in), message.status and account.*. Verify X-ZapClaw-Signature as HMAC-SHA256 over the exact raw body using constant-time comparison. Use data.message_id for idempotency, data.user_id (BSUID) as durable contact identity and data.from/to as optional phone/display fields. A 201 send response is not delivery confirmation; wait for message.status. Use Idempotency-Key on outbound calls.</P>
+        <P><B>Code added:</B> lib/crm/zapclaw-webhook.ts (commit 75e81a9) adds isolated signature verification and event parsing. tests/zapclaw-webhook.test.ts (commit b00bb5b) adds synthetic tests. package/CI updates are in bfaa105, db14aa6 and c66bfae. Latest CI has not yet been verified.</P>
+        <P><B>Live schema/config check:</B> CRM Supabase mimgwleghecseoymgdug has crm_messages with RLS, but the live table lacks lane, ext_source, ext_id, direction and provider identity. The prepared lane migration is not in migration history. Vercel has no ZAPCLAW_* or TWILIO_* variables; CRM_SUPABASE_SERVICE_ROLE_KEY is Preview-only. No secrets were decrypted or displayed. No message was sent, no external account was changed, no migration/deploy occurred.</P>
+        <P><B>Approval required before DDL:</B> proposed consolidated model adds message direction/provider/external IDs, append-only provider events, sender connection mapping and per-channel consent records. Webhook ingestion must use a narrowly scoped server-only authorization path. SMS and WhatsApp remain separate adapters; timeline may be unified and every outbound send still requires Miguel&apos;s approval. Full model and details are in docs/copiloto-v7-master/continuity-report-2026-11-29.md.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
