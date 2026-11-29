@@ -9,7 +9,7 @@ on:
       - "app/api/crm/push/subscribe/route.ts"
       - "app/api/crm/push/test/route.ts"
       - "app/api/crm/send/dispatch/route.ts"
-      - "components/copiloto/crm-screen.tsx"
+      - "components/copiloto/crm-screen.tsx" # client → reservation → scanner-message sync ordering
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
       - "app/api/crm/reservation-scan/route.ts"
