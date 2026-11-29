@@ -541,7 +541,12 @@ export const I18N_PAIRS: [string, string][] = [
 ['Cargar más facturas','Load more invoices'],
 ['Actualizar','Refresh'],
 ['Método de entrega','Delivery method'],
-['Abrir página de factura de Square','Open Square invoice page']
+['Abrir página de factura de Square','Open Square invoice page'],
+['Cargando recibo…','Loading receipt…'],
+['Obtener recibo','Get receipt'],
+['Abrir recibo','Open receipt'],
+['No hay recibo disponible','No receipt available'],
+['Falló la consulta del recibo','Receipt lookup failed']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
