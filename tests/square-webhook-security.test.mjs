@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 const route = readFileSync(new URL("../app/api/square/webhooks/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261129060000_claris_square_webhook_inbox.sql", import.meta.url), "utf8")
 const paymentService = readFileSync(new URL("../lib/square/payment-service.ts", import.meta.url), "utf8")
-const security = readFileSync(new URL("../lib/square/webhook-security.ts", import.meta.url), "utf8")
+const security = readFileSync(new URL("../lib/square/webhook-security.mjs", import.meta.url), "utf8")
 
 test("Square webhook validates HMAC-SHA256 against configured notification URL plus exact raw body", () => {
   assert.match(security, /createHmac\("sha256", signatureKey\)/)
