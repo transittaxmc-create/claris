@@ -6,6 +6,7 @@ const route = readFileSync(new URL("../app/api/square/payments/cash/route.ts", i
 const service = readFileSync(new URL("../lib/square/payments.ts", import.meta.url), "utf8")
 
 test("Cash payment endpoint requires authenticated CRM claims and owner-scoped reservation/client reads", () => {
+  assert.match(route, /origin !== new URL\(request\.url\)\.origin/)
   assert.match(route, /supabase\.auth\.getClaims\(\)/)
   assert.match(route, /\.eq\("user_id", userId\)/)
   assert.match(route, /client_reservation_mismatch/)
@@ -35,6 +36,7 @@ test("Payment records are server-managed, idempotent, and bind retries to the sa
   assert.match(service, /existing\.cash_tendered_minor/)
   assert.match(service, /existing\.client_id/)
   assert.match(service, /existing\.reservation_id/)
+  assert.match(service, /existing\.source_snapshot\?\.square_customer_id/)
   assert.match(service, /referenceId: inserted\.id/)
 })
 
