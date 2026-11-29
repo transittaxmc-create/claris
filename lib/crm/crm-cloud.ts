@@ -390,6 +390,7 @@ export type CrmMessageRow = {
   evidence_hashes?: string[]
   dedupe_key?: string | null
   source_review_state?: string
+  scan_attempt_key?: string | null
   created_at: string
   updated_at: string
 }
@@ -436,6 +437,7 @@ export type CrmMessageLike = {
   evidenceHashes?: string[]
   dedupeKey?: string | null
   sourceReviewState?: string
+  scanAttemptKey?: string | null
 }
 
 export function messageToRow(m: CrmMessageLike): CrmMessageRow {
@@ -479,6 +481,7 @@ export function messageToRow(m: CrmMessageLike): CrmMessageRow {
       evidence_hashes: m.evidenceHashes || [],
       dedupe_key: m.dedupeKey || null,
       source_review_state: m.sourceReviewState || "pending",
+      scan_attempt_key: m.scanAttemptKey || null,
     } : {}),
     created_at: m.createdAt || new Date().toISOString(),
     updated_at: m.updatedAt || new Date().toISOString(),
@@ -527,6 +530,7 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
       evidenceHashes: r.evidence_hashes || [],
       dedupeKey: r.dedupe_key || null,
       sourceReviewState: r.source_review_state || "pending",
+      scanAttemptKey: r.scan_attempt_key || null,
     } : {}),
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
