@@ -7,6 +7,7 @@ const connect = readFileSync(new URL("../app/api/square/connect/route.ts", impor
 const callback = readFileSync(new URL("../app/api/square/callback/route.ts", import.meta.url), "utf8")
 const admin = readFileSync(new URL("../lib/crm/supabase-admin.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261129030000_claris_square_oauth_connections.sql", import.meta.url), "utf8")
+const tokenService = readFileSync(new URL("../lib/square/token-service.ts", import.meta.url), "utf8")
 
 test("Square integration is hard-pinned to Sandbox", () => {
   assert.match(oauth, /environment !== "sandbox"/)
@@ -57,4 +58,20 @@ test("OAuth connection vault is inaccessible to browser roles and stores encrypt
   assert.match(migration, /encrypted_tokens text not null/i)
   assert.match(migration, /environment text not null default 'sandbox' check \(environment = 'sandbox'\)/i)
   assert.doesNotMatch(migration, /access_token text|refresh_token text/i)
+})
+
+test("PKCE refresh-token rotation is serialized with an atomic database lease", () => {
+  assert.match(migration, /refresh_lock_id uuid/i)
+  assert.match(migration, /refresh_lock_until timestamptz/i)
+  assert.match(tokenService, /\.is\("refresh_lock_until", null\)/)
+  assert.match(tokenService, /\.lt\("refresh_lock_until"/)
+  assert.match(tokenService, /\.eq\("refresh_lock_id", lockId\)/)
+})
+
+test("Refresh uses the prior PKCE token once and persists the rotated encrypted pair", () => {
+  assert.match(tokenService, /grant_type: "refresh_token"/)
+  assert.match(tokenService, /refresh_token: current\.refresh_token/)
+  assert.match(tokenService, /encryptSquareTokens\(userId/)
+  assert.match(tokenService, /refresh_token_expires_at: new Date\(Date\.now\(\) \+ 90 \* 24 \* 60 \* 60 \* 1000\)/)
+  assert.match(tokenService, /AbortSignal\.timeout\(20_000\)/)
 })
