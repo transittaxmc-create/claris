@@ -86,7 +86,7 @@ test("Transactional RPC locks ledger and reservation rows, is owner-scoped and s
   assert.match(rpc, /auth\.role\(\) is distinct from 'service_role'/)
   assert.match(rpc, /where id = p_payment_ledger_id\s+and user_id = p_user_id\s+for update/i)
   assert.match(rpc, /where id = v_payment\.reservation_id\s+and user_id = p_user_id\s+for update/i)
-  assert.match(rpc, /revoke all on function .* from public, anon, authenticated/i)
+  assert.match(rpc, /revoke all on function[\s\S]*?from public, anon, authenticated/i)
   assert.match(rpc, /grant execute .* to service_role/i)
 })
 
