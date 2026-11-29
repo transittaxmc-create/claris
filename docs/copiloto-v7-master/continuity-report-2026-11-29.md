@@ -287,3 +287,34 @@ The existing procedures manual says WhatsApp Business Coexistence does not carry
 - GitHub Actions run #46315657190: synthetic test job completed SUCCESS with **31/31 tests, 0 failures**, including the new parser test for chat_id/chat_name/chat_type and dispatch/customer routing checklist tests.
 - Next.js build job was still running at last poll; do not mark the complete workflow successful until it concludes.
 - PR remains open/Draft/unmerged. Vercel deployment checks remain blocked by the existing build-rate-limit; they are not a substitute for GitHub Actions source build.
+
+
+## Latest PR-head CI verification — 2026-11-29 17:05 EST
+
+- PR #89 feature branch head: `0710e0dc93763eabeae30e98e0ef0aa912e0637b` (documentation index update after the scanner/payment checkpoint).
+- GitHub Actions run `46315744310` ran on PR merge ref `25e5ac0eacbffe7e6b68dbb0206fe0946c180472`, which includes the stated PR head and the current base.
+- Both jobs completed SUCCESS:
+  - Synthetic push endpoint tests: **31/31 passed, 0 failed**. Coverage includes 4 push-validation, 7 reservation-scan validation, 8 ZapClaw webhook, 6 WhatsApp lane-routing and 5 WhatsApp chat-routing tests.
+  - Next.js production source build with no production credentials: **PASS**. The build log explicitly says TypeScript validation is skipped by the project build configuration; do not describe this run as a typecheck.
+- The preceding code checkpoint run `46315657190` also completed both jobs SUCCESS on the change set containing commit `28a2731ce8836c531b570c5a3969c26059271815`.
+- Vercel deployment checks remain blocked by the deployment-rate quota. GitHub Actions success is not a Vercel preview or production deployment.
+- PR #89 remains OPEN / DRAFT / UNMERGED. PR #88 remains separate and must be reviewed before any checkout integration. No merge, deployment, migration, secret configuration, live payment, or customer contact occurred.
+
+## Next authorized development sequence — reservation scanner native inbox
+
+1. Replace the current scanner-to-form-only handoff with a native pending CRM message in the Transport reservation-review lane.
+2. Retain original screenshot evidence in private CRM Storage under the authenticated owner's folder; store only private object paths and bounded metadata in the message. Evidence must be viewable only through owner-authorized short-lived signed URLs.
+3. Add explicit source type/platform/reference and structured extraction payload; keep the original message/source immutable while allowing the extracted draft fields to be corrected.
+4. Add deterministic deduplication: exact screenshot SHA-256 plus a conservative booking fingerprint when stable identifying fields exist. Ambiguous matches must be flagged for owner review, not silently merged or discarded.
+5. Reservation creation must open the existing reservation form from the scanner message and require the owner's normal save action. Link the source message to the reservation only after that save succeeds. No automatic client or reservation creation.
+6. Prepare the additive CRM schema migration and storage-path policy review as a proposal. **Do not execute SQL or alter live Supabase** until Miguel reviews and explicitly authorizes the exact migration.
+7. Add synthetic tests for duplicate images, complementary screenshots, same booking across scans, insufficient identity, evidence upload failure, duplicate-key races, and confirm-only reservation linkage.
+8. Then complete the rendered iPhone/desktop and EN/ES accessibility audit and the payment/Square Sandbox gates.
+
+## Current blockers carried forward
+
+- Native scanner message persistence requires the additive schema proposal to be reviewed and approved; no migration has been executed.
+- Private Storage bucket policy is owner-folder scoped. Scanner evidence paths must remain under the authenticated user's first folder segment; no public bucket or public URL.
+- Square PR #88 has no configured/verified Sandbox seller connection in this work. Do not configure secrets or invoke provider operations without specific authorization.
+- Payment-method lifecycle, On Account reconciliation, receipt delivery/reprint, and end-to-end status callbacks remain unverified.
+- Rendered UI certification remains NOT DONE. A source build does not establish visual, mobile, accessibility or translation quality.
