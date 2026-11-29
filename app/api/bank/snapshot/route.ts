@@ -168,11 +168,15 @@ const UPSTREAM = "https://islandcity-register1.vercel.app/api/bank/snapshot"
 
 async function fromPlaid(): Promise<Response | null> {
   if (!plaidConfigured()) return null
-  const items = await listPlaidItems()
-  if (!items.length) return null
-  // Same-origin internal call keeps one code path for mapping.
-  const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"
+  // FIX 2026-11-28: listPlaidItems() quedaba FUERA del try/catch — si el
+  // fetch a la Supabase bloqueada rechazaba a nivel de red, el handler
+  // reventaba y la ruta devolvía un 500 con cuerpo vacío. Ahora cualquier
+  // fallo aquí es simplemente "esta fuente no dio nada" (null).
   try {
+    const items = await listPlaidItems()
+    if (!items.length) return null
+    // Same-origin internal call keeps one code path for mapping.
+    const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"
     const r = await fetch(`${origin}/api/plaid/sync`, { cache: "no-store" })
     if (!r.ok) return null
     const body = await r.text()
@@ -183,42 +187,74 @@ async function fromPlaid(): Promise<Response | null> {
   } catch { return null }
 }
 
+// FIX 2026-11-28 (orden de Miguel): esta ruta NUNCA devuelve un 500 con
+// cuerpo vacío. Si TODAS las fuentes fallan (Blob suspendido, cuota de
+// Supabase agotada, Plaid caído, upstream legacy en 500), responde 200 con
+// la forma válida vacía + feedDown: true, para que el cliente distinga
+// "la cuenta no tiene datos" de "el feed está caído" y pinte su última
+// copia buena marcada como vieja. No se inventa ningún dato bancario.
+function feedDownResponse(): Response {
+  return NextResponse.json(
+    {
+      as_of: null,
+      generated_at: new Date().toISOString(),
+      age_seconds: null,
+      stale: true,
+      freshness: "stale",
+      total_balance: null,
+      accounts: [],
+      transactions: [],
+      source: "none",
+      feedDown: true,
+      error: "bank feed unavailable",
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  )
+}
+
 export async function GET() {
-  // Blob primero (Fase 2): es el snapshot fresco que publica el sync de
-  // la VM tras cada bajada de Plaid — el registro completo, al día.
-  const blobRes = await fromBlob()
-  if (blobRes) return blobRes
-
-  // Supabase: tiene los datos completos del daily sync (7 cuentas), pero
-  // quedó congelado el 2026-11-10 (cuota de egress); solo es respaldo.
-  // Plaid directo (via plaid_items) puede estar incompleto si no se conectaron todos los bancos en el app.
-  const sbRes = await fromSupabase()
-  if (sbRes) return sbRes
-
-  const plaidRes = await fromPlaid()
-  if (plaidRes) return plaidRes
-
-  // Legacy proxy (BANK_FEED_KEY) — still works until Plaid is linked.
-  const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), 12000)
+  // FIX 2026-11-28: TODO el handler va envuelto — ninguna excepción sin
+  // capturar puede volver a convertirse en un 500 con cuerpo vacío; el
+  // peor caso es la forma válida con feedDown: true.
   try {
+    // Blob primero (Fase 2): es el snapshot fresco que publica el sync de
+    // la VM tras cada bajada de Plaid — el registro completo, al día.
+    const blobRes = await fromBlob()
+    if (blobRes) return blobRes
+
+    // Supabase: tiene los datos completos del daily sync (7 cuentas), pero
+    // quedó congelado el 2026-11-10 (cuota de egress); solo es respaldo.
+    // Plaid directo (via plaid_items) puede estar incompleto si no se conectaron todos los bancos en el app.
+    const sbRes = await fromSupabase()
+    if (sbRes) return sbRes
+
+    const plaidRes = await fromPlaid()
+    if (plaidRes) return plaidRes
+
+    // Legacy proxy (BANK_FEED_KEY) — still works until Plaid is linked.
+    // Solo se reenvía una respuesta BUENA del upstream: su 500 vacío era
+    // justo lo que llegaba al teléfono como "la lista no abre".
     const key = process.env.BANK_FEED_KEY
-    if (!key) {
-      return NextResponse.json({ error: "bank feed not configured" }, { status: 503 })
+    if (!key) return feedDownResponse()
+    const ctrl = new AbortController()
+    const t = setTimeout(() => ctrl.abort(), 12000)
+    try {
+      const r = await fetch(`${UPSTREAM}?key=${encodeURIComponent(key)}`, {
+        cache: "no-store",
+        signal: ctrl.signal,
+      })
+      if (!r.ok) return feedDownResponse()
+      const body = await r.text()
+      return new NextResponse(body, {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      })
+    } catch {
+      return feedDownResponse()
+    } finally {
+      clearTimeout(t)
     }
-    const r = await fetch(`${UPSTREAM}?key=${encodeURIComponent(key)}`, {
-      cache: "no-store",
-      signal: ctrl.signal,
-    })
-    const body = await r.text()
-    return new NextResponse(body, {
-      status: r.status,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-    })
-  } catch (e: any) {
-    const msg = e?.name === "AbortError" ? "bank snapshot timeout" : e?.message || "bank proxy failed"
-    return NextResponse.json({ error: msg }, { status: 502 })
-  } finally {
-    clearTimeout(t)
+  } catch {
+    return feedDownResponse()
   }
 }
