@@ -9,6 +9,7 @@ type CashPaymentInput = {
   userId: string
   clientId: string | null
   reservationId: string | null
+  squareCustomerId?: string | null
   amountMinor: number
   cashTenderedMinor: number
   idempotencyKey: string
@@ -38,6 +39,7 @@ async function squareCreateCashPayment(accessToken: string, input: {
   cashTenderedMinor: number
   idempotencyKey: string
   referenceId: string
+  customerId?: string
 }) {
   return fetch(SQUARE_API_BASE + "/payments", {
     method: "POST",
@@ -57,6 +59,7 @@ async function squareCreateCashPayment(accessToken: string, input: {
         buyer_supplied_money: { amount: input.cashTenderedMinor, currency: "USD" },
       },
       reference_id: input.referenceId,
+      ...(input.customerId ? { customer_id: input.customerId } : {}),
       autocomplete: true,
     }),
   })
@@ -79,23 +82,29 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
 
   const { data: existing, error: existingError } = await admin
     .from("crm_square_payments")
-    .select("id,square_payment_id,status,cash_change_minor")
+    .select("id,square_payment_id,status,cash_change_minor,amount_minor,cash_tendered_minor,payment_method")
     .eq("user_id", input.userId)
     .eq("idempotency_key", input.idempotencyKey)
     .maybeSingle()
 
   if (existingError) return { ok: false, reason: "save_failed" }
-  if (existing) {
-    if (existing.square_payment_id && ["completed", "approved"].includes(existing.status)) {
-      return {
-        ok: true,
-        paymentId: existing.id,
-        squarePaymentId: existing.square_payment_id,
-        status: existing.status,
-        changeMinor: Number(existing.cash_change_minor || 0),
-        duplicate: true,
-      }
+  if (existing && (
+    Number(existing.amount_minor) !== input.amountMinor
+    || Number(existing.cash_tendered_minor) !== input.cashTenderedMinor
+    || existing.payment_method !== "cash"
+  )) return { ok: false, reason: "duplicate_in_progress" }
+
+  if (existing?.square_payment_id && ["completed", "approved"].includes(existing.status)) {
+    return {
+      ok: true,
+      paymentId: existing.id,
+      squarePaymentId: existing.square_payment_id,
+      status: existing.status,
+      changeMinor: Number(existing.cash_change_minor || 0),
+      duplicate: true,
     }
+  }
+  if (existing && !["pending", "unknown"].includes(existing.status)) {
     return { ok: false, reason: "duplicate_in_progress" }
   }
 
@@ -104,42 +113,37 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
     return { ok: false, reason: token.reason === "server_not_configured" ? "server_not_configured" : "not_connected" }
   }
 
-  const { data: inserted, error: insertError } = await admin
-    .from("crm_square_payments")
-    .insert({
-      user_id: input.userId,
-      client_id: input.clientId,
-      reservation_id: input.reservationId,
-      idempotency_key: input.idempotencyKey,
-      amount_minor: input.amountMinor,
-      currency: "USD",
-      payment_method: "cash",
-      status: "pending",
-      cash_tendered_minor: input.cashTenderedMinor,
-      cash_change_minor: input.cashTenderedMinor - input.amountMinor,
-      source_snapshot: {
-        source: "claris",
-        payment_method: "cash",
+  let paymentRowId = existing?.id as string | undefined
+  if (!existing) {
+    const { data: inserted, error: insertError } = await admin
+      .from("crm_square_payments")
+      .insert({
+        user_id: input.userId,
         client_id: input.clientId,
         reservation_id: input.reservationId,
-      },
-      receipt_choice: "none",
-      receipt_status: "not_requested",
-    })
-    .select("id")
-    .single()
+        idempotency_key: input.idempotencyKey,
+        amount_minor: input.amountMinor,
+        currency: "USD",
+        payment_method: "cash",
+        status: "pending",
+        cash_tendered_minor: input.cashTenderedMinor,
+        cash_change_minor: input.cashTenderedMinor - input.amountMinor,
+        source_snapshot: {
+          source: "claris",
+          payment_method: "cash",
+          client_id: input.clientId,
+          reservation_id: input.reservationId,
+        },
+        receipt_choice: "none",
+        receipt_status: "not_requested",
+      })
+      .select("id")
+      .single()
 
-  if (insertError || !inserted) {
-    const { data: raced } = await admin.from("crm_square_payments")
-      .select("id,square_payment_id,status,cash_change_minor")
-      .eq("user_id", input.userId)
-      .eq("idempotency_key", input.idempotencyKey)
-      .maybeSingle()
-    if (raced?.square_payment_id && ["completed", "approved"].includes(raced.status)) {
-      return { ok: true, paymentId: raced.id, squarePaymentId: raced.square_payment_id, status: raced.status, changeMinor: Number(raced.cash_change_minor || 0), duplicate: true }
-    }
-    return { ok: false, reason: "duplicate_in_progress" }
+    if (insertError || !inserted) return { ok: false, reason: "duplicate_in_progress" }
+    paymentRowId = inserted.id
   }
+  const inserted = { id: paymentRowId! }
 
   const response = await (async () => {
     try {
@@ -148,6 +152,7 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
         cashTenderedMinor: input.cashTenderedMinor,
         idempotencyKey: input.idempotencyKey,
         referenceId: inserted.id,
+        customerId: input.squareCustomerId || undefined,
       })
     } catch {
       return null
