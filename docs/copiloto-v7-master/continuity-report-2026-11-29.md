@@ -436,3 +436,35 @@ The user-provided shared conversation confirms these requirements; it is a speci
 - **Visual audit:** the full rendered audit remains NOT DONE: TODAY, CLIENTS, BOOKINGS, AGENDA, MESSAGES, CHARGES, SETTINGS, forms/modals, typography, spacing, alignment, iPhone, accessibility and EN/ES.
 - **Payments:** all six methods remain in scope — Cash, Zelle, Venmo, Cash App, Square and On account. Square code is integrated but no provider E2E has run; Cash, external manual methods, On account and receipt lifecycle still need end-to-end certification.
 - Design changes recorded in `reservation-scanner-provenance-dedup-proposal-2026-11-29.md` and Copilot → How This Works §42. No live migration or provider operation was performed.
+
+
+## AI Reservation Scanner native CRM message implementation — owner-approved design checkpoint (2026-11-29)
+
+### Approval boundary
+Miguel approved the provenance/origin/deduplication model and exact SQL proposal for implementation in the non-production PR #89 branch. This approval does NOT authorize applying/executing SQL, production changes, secrets, provider operations, merge or deployment. A separate explicit migration-execution authorization is still required after a read-only audit of actual CRM schema, migration history, RLS and Storage policies.
+
+### Implemented on `feat/copiloto-v7-reservation-scanner-audit`
+- Added `lib/crm/reservation-scan-provenance.ts`: owner-scoped SHA-256 booking fingerprint, exact image hash, human-readable source summary and same-batch retry idempotency key.
+- Extended extraction allow-list and Gemini prompt to preserve booking creation time, Online by, pickup time and estimated arrival separately.
+- Added `POST /api/crm/reservation-scan/persist`: cookie-authenticated user identity, RLS-only database/storage access, schema preflight, one native message per booking, private original screenshot upload under `<auth.uid()>/reservation-scans/<message_id>/...`, SHA-256 evidence metadata, conservative dedupe and retry idempotency. Partial uploads are removed if any upload or message insert fails. Same screenshot can be attached to distinct bookings in the same batch; cross-batch overlap is flagged `needs_review`.
+- The endpoint returns 409 and saves nothing while the new schema/lane constraint is absent. No service-role key.
+- Extended `CRMMessage`, cloud row mapping and `MESSAGE_EXTRA_FIELDS` so provenance survives cloud pulls/merges. CRM state sync refuses the legacy fallback if it would strip scanner provenance.
+- Added a dedicated AI Scanner inbox lane and detail sheet, with no suggested-reply or Approve & Queue actions. Evidence is shown only through owner-authorized 5-minute signed URLs. Original AI extraction is preserved separately from reviewed extraction.
+- UI requires explicit per-booking image grouping before saving. No client/reservation is created by extraction or source-message persistence. Existing reservation form remains the only reservation creation surface; the owner selects a client and saves. Only after Save does the source receive `reservation_id` and `source_review_state=linked`; UI blocks relinking an already-linked source.
+- SQL proposal now includes one-to-one source/reservation link state and a unique owner-scoped index preventing multiple scanner sources from linking to the same reservation.
+- Updated EN/ES strings, CI path coverage and changed-scope TypeScript gate to include the new route, helper, cloud mapping, classifier, CRM context and inbox files.
+- Updated Copilot → How This Works §43 and the provenance design proposal.
+
+### Verification
+- GitHub Actions CRM synthetic run `46321462856`: **44/44 PASS** (synthetic push validation job).
+- Square security run `46321462839`: SUCCESS.
+- Next.js source build and changed-scope TypeScript gate were still IN PROGRESS at the time of this handoff; verify exact run completion before claiming build PASS.
+- No live CRM schema/RLS/Storage inspection was performed in this implementation pass. No migration was executed. The new persistence route is intentionally schema-gated (409) until migration execution is separately approved and completed.
+- No real passenger screenshots, live Gemini extraction, private Storage upload, signed URL, database persistence or reservation-link E2E was run.
+- No client/reservation, live CRM row or Storage object was created. No secret, payment, customer contact, PR merge or deployment occurred.
+
+### Next step
+1. Complete/inspect workflow `46321462856` source-build job and resolve any changed-scope TypeScript errors.
+2. Add route-level synthetic tests for schema-not-ready, auth, upload compensation, duplicate key, same-batch retry and evidence overlap (without live Supabase).
+3. Run read-only CRM schema/migration/RLS/Storage policy audit; reconcile the migration proposal with actual state. Do not execute DDL.
+4. Continue visual audit and remaining payment/WhatsApp E2E work.
