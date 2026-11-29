@@ -21,7 +21,12 @@ type SquarePayment = {
   created_at?: string
   order_id?: string
   receipt_url?: string
-  cash_details?: { change_back_money?: { amount?: number; currency?: string } }
+  source_type?: string
+  amount_money?: { amount?: number; currency?: string }
+  cash_details?: {
+    buyer_supplied_money?: { amount?: number; currency?: string }
+    change_back_money?: { amount?: number; currency?: string }
+  }
 }
 
 export type CashPaymentResult =
@@ -189,6 +194,24 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
     return { ok: false, reason: "provider_unknown" }
   }
 
+  const returnedAmount = payment.amount_money?.amount
+  const returnedCurrency = payment.amount_money?.currency
+  const returnedSource = payment.source_type
+  if (returnedAmount !== input.amountMinor || returnedCurrency !== "USD" || returnedSource !== "CASH") {
+    await admin.from("crm_square_payments").update({
+      square_payment_id: payment.id,
+      status: "unknown",
+      square_response: {
+        id: payment.id,
+        status: payment.status || "UNKNOWN",
+        amount_minor: Number.isSafeInteger(returnedAmount) ? returnedAmount : null,
+        currency: returnedCurrency || null,
+        source_type: returnedSource || null,
+      },
+    }).eq("id", inserted.id).eq("user_id", input.userId)
+    return { ok: false, reason: "provider_unknown" }
+  }
+
   const status = mapStatus(payment.status)
   const squareChange = Number(payment.cash_details?.change_back_money?.amount)
   const changeMinor = Number.isSafeInteger(squareChange) && squareChange >= 0
@@ -200,6 +223,9 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
     ...(payment.created_at ? { created_at: payment.created_at } : {}),
     ...(payment.order_id ? { order_id: payment.order_id } : {}),
     ...(payment.receipt_url ? { receipt_url: payment.receipt_url } : {}),
+    amount_minor: returnedAmount,
+    currency: returnedCurrency,
+    source_type: returnedSource,
     cash_change_minor: changeMinor,
   }
 
