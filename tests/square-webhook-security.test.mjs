@@ -77,3 +77,10 @@ test("Concurrent events use a ledger compare-and-swap and leave losing events re
   assert.match(route, /finish\("failed", "payment_ledger_race"\)/)
   assert.match(route, /response\(\{ ok: true, retry: true \}, 202\)/)
 })
+
+test("A retried stale completed event repairs reservation state after a prior partial failure", () => {
+  assert.match(route, /status === "completed" && ledger\.status === "completed" && ledger\.reservation_id/)
+  assert.match(route, /reservationRechecked/)
+  assert.match(route, /reservation\.pay_ref === paymentId/)
+  assert.match(route, /payment_ledger_race/)
+})
