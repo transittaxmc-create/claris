@@ -458,7 +458,10 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 ### Verification
 - GitHub Actions CRM synthetic run `46321462856`: **44/44 PASS** (synthetic push validation job).
 - Square security run `46321462839`: SUCCESS.
-- Next.js source build and changed-scope TypeScript gate were still IN PROGRESS at the time of this handoff; verify exact run completion before claiming build PASS.
+- Disposable PostgreSQL reconciliation run `46321462811`: SUCCESS.
+- Next.js source build on code checkpoint `a32579b65ae60e41ce0c3f120e32e31c3affa055`: **SUCCESS**, compiled successfully and included `/api/crm/reservation-scan/persist`.
+- Changed-scope TypeScript gate: **no errors** in scanner persistence route, scanner provenance helper, CRM cloud mapping, classifier, CRM types/context/inbox/forms/i18n, state route or Square integration. Repository-wide tsc still reports unrelated legacy errors outside the changed scope.
+- Documentation-only commits followed the tested code checkpoint; no claim is made that the latest documentation head itself received a new build run.
 - No live CRM schema/RLS/Storage inspection was performed in this implementation pass. No migration was executed. The new persistence route is intentionally schema-gated (409) until migration execution is separately approved and completed.
 - No real passenger screenshots, live Gemini extraction, private Storage upload, signed URL, database persistence or reservation-link E2E was run.
 - No client/reservation, live CRM row or Storage object was created. No secret, payment, customer contact, PR merge or deployment occurred.
