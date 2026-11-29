@@ -14,6 +14,9 @@ export type ZapClawMessageEvent = {
   sequence: number | null
   phoneNumberId: string | null
   businessPhone: string | null
+  chatId: string | null
+  chatName: string | null
+  chatType: string | null
 }
 
 export type ZapClawStatusEvent = {
@@ -120,6 +123,9 @@ export function parseZapClawWebhook(rawBody: string): ZapClawParsedEvent | null 
         sequence: typeof sequence === "number" && Number.isSafeInteger(sequence) && sequence >= 0 ? sequence : null,
         phoneNumberId: text(account?.phone_number_id, 120),
         businessPhone: text(account?.display_phone_number, 80),
+        chatId: text(data.chat_id ?? data.conversation_id ?? data.thread_id, 240),
+        chatName: text(data.chat_name ?? data.conversation_name, 160),
+        chatType: text(data.chat_type ?? (data.is_group === true ? "group" : data.is_group === false ? "direct" : null), 40),
       },
     }
   }
