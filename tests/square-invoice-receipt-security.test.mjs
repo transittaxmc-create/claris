@@ -165,3 +165,14 @@ test("A reservation can be claimed for payment or invoice, never both", () => {
   assert.match(paymentCashRoute, /p_idempotency_key: "payment:" \+ reservation\.id/)
   assert.match(paymentCashRoute, /reservation_has_square_invoice_draft/)
 })
+
+
+test("Draft invoice billing claim is made only after Sandbox connection, scopes, location and usable token preflight", () => {
+  const connection = invoiceDraft.indexOf('.from("crm_square_connections")')
+  const scopeCheck = invoiceDraft.indexOf('square_invoice_write_scopes_required')
+  const location = invoiceDraft.indexOf('const locationId = process.env.SQUARE_SANDBOX_LOCATION_ID')
+  const token = invoiceDraft.indexOf('const token = await getSquareSandboxAccessToken(userId)')
+  const claim = invoiceDraft.indexOf('crm_square_claim_reservation_billing_mode')
+  const orderCall = invoiceDraft.indexOf('squarePost(token.accessToken, "/orders"')
+  assert.ok(connection >= 0 && scopeCheck > connection && location > scopeCheck && token > location && claim > token && orderCall > claim)
+})
