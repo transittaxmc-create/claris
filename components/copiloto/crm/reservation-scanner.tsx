@@ -1,12 +1,14 @@
 "use client"
 import { useState } from "react"
 import type { CrmCtx } from "./ctx"
+import { rowToMessage } from "@/lib/crm/crm-cloud"
+import type { CRMMessage } from "./types"
 import { tx } from "./i18n"
 
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
-const keys = ["sourcePlatform","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","pickupAddress","stopAddress","dropoffAddress","passengers","fare","tolls","distance","duration","reference","notes"] as const
-const labels:Record<string,string>={passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",passengers:"Passengers",fare:"Fare",tolls:"Tolls",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
+const keys = ["sourcePlatform","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupAddress","stopAddress","dropoffAddress","passengers","fare","tolls","distance","duration","reference","notes"] as const
+const labels:Record<string,string>={passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",passengers:"Passengers",fare:"Fare",tolls:"Tolls",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
 function readFile(file: File): Promise<Img> {
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("file_read_failed"));reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result),name:file.name});reader.readAsDataURL(file)})
 }
@@ -16,6 +18,9 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState("")
   const [review,setReview]=useState(false)
+  const [batchId,setBatchId]=useState("")
+  const [savingIndex,setSavingIndex]=useState<number|null>(null)
+  const [savedItems,setSavedItems]=useState<Record<number,string>>({})
   async function upload(files: FileList|null) {
     if(!files)return
     setError("")
@@ -29,33 +34,79 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       const res=await fetch("/api/crm/reservation-scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({images:images.map(({mimeType,data})=>({mimeType,data}))})})
       const body=await res.json()
       if(!res.ok)throw new Error(body.error||"scan_failed")
-      setItems(Array.isArray(body.bookings)?body.bookings:[]);setReview(true)
+      setItems(Array.isArray(body.bookings)?body.bookings:[]);setSavedItems({});setBatchId(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));setReview(true)
     } catch(e) {setError(tx("Scan failed. Check connection and configuration, then try again.")) }
     finally {setBusy(false)}
   }
   function change(i:number,k:string,v:string) {setItems(old=>old.map((item,n)=>n===i?{...item,[k]:v}:item))}
-  function openForm(item:Extracted) {
-    const prefill:any={}
-    for(const k of keys) if(item[k]!=null && k!=="sourcePlatform" && k!=="onlineBy" && k!=="distance" && k!=="duration" && k!=="reference") prefill[k]=["passengers","fare","tolls"].includes(k)?Number(item[k]):item[k]
-    const phoneDigits=String(item.passengerPhone||"").replace(/\D/g,"")
-    const matched=ctx.clients.find(client=>phoneDigits.length>=7&&client.phone.replace(/\D/g,"")===phoneDigits)||ctx.clients.find(client=>String(item.passengerName||"").trim().length>2&&client.name.trim().toLowerCase()===String(item.passengerName).trim().toLowerCase())
-    if(matched)prefill.clientId=matched.id
-    prefill.notes=[String(item.notes||""),item.onlineBy?("Online by: "+item.onlineBy):"",item.distance?("Distance: "+item.distance):"",item.duration?("Duration: "+item.duration):"",item.reference?("Reference: "+item.reference):"",item.sourcePlatform?("Platform: "+item.sourcePlatform):""].filter(Boolean).join("\n")
-    ctx.openReservationForm({prefill})
+  function changeImageGroup(i:number,imageIndex:number,checked:boolean) {
+    setItems(old=>old.map((item,n)=>{
+      if(n!==i)return item
+      const current=Array.isArray(item.imageIndices)?item.imageIndices as number[]:[]
+      const next=checked?[...new Set([...current,imageIndex])]:current.filter(x=>x!==imageIndex)
+      return {...item,imageIndices:next.sort((a,b)=>a-b)}
+    }))
+  }
+  async function saveToInbox(i:number) {
+    const item=items[i]
+    if(!ctx.signedIn||!ctx.ownerId){setError(tx("Sign in to save private scanner evidence."));return}
+    const selected=Array.isArray(item.imageIndices)?item.imageIndices as number[]:[]
+    if(!selected.length){setError(tx("Confirm at least one screenshot for this booking."));return}
+    setSavingIndex(i);setError("")
+    try {
+      const selectedImages=selected.map(index=>images[index-1]).filter(Boolean)
+      if(selectedImages.length!==selected.length)throw new Error("missing_selected_evidence")
+      const response=await fetch("/api/crm/reservation-scan/persist",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          scanBatchId:batchId,
+          booking:item,
+          images:selectedImages.map((im,n)=>({imageIndex:selected[n],mimeType:im.mimeType,name:im.name,data:im.data}))
+        })
+      })
+      const result=await response.json()
+      if(!response.ok) {
+        if(response.status===409)throw new Error("scanner_schema_not_ready")
+        throw new Error(result.error||"scanner_save_failed")
+      }
+      const message=rowToMessage(result.message) as CRMMessage
+      ctx.saveMessage(message)
+      setSavedItems(old=>({...old,[i]:message.id}))
+      if(result.duplicate)ctx.toast(tx("Possible duplicate found. Existing source opened for review."))
+      else ctx.toast(tx("Saved to AI Scanner inbox with private evidence."))
+      ctx.goTab("messages")
+      ctx.patchUi({laneView:"scanner",msgSel:message.id})
+    } catch(e) {
+      const code=e instanceof Error?e.message:"scanner_save_failed"
+      setError(code==="scanner_schema_not_ready"
+        ? tx("Scanner database migration is not applied yet. Your extraction remains here; no source was saved.")
+        : tx("Could not save the source or all private evidence. Nothing was marked as saved; retry is available."))
+    } finally {setSavingIndex(null)}
   }
   return <div className="card" style={{padding:12,marginTop:10}}>
     <div className="lab">{tx("AI RESERVATION SCANNER")}</div>
     <p style={{fontSize:12,color:"var(--muted)"}}>{tx("Upload dispatch screenshots in batches. Review and edit every extracted field before saving.")}</p>
     <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{void upload(e.target.files);e.currentTarget.value=""}} />
-    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setReview(false)}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
+    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setReview(false);setSavedItems({});setBatchId("")}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
     {error&&<p style={{color:"var(--red)",fontSize:12}}>{error}</p>}
     <button className="btn primary" style={{marginTop:8}} disabled={!images.length||busy} onClick={()=>void scan()}>{busy?tx("Scanning…"):tx("Extract bookings")}</button>
+    {!ctx.signedIn&&<p style={{fontSize:12,color:"var(--muted)"}}>{tx("Sign in is required to save private source evidence.")}</p>}
     {review&&items.map((item,i)=><div key={i} style={{borderTop:"1px solid var(--line)",marginTop:12,paddingTop:10}}>
       <strong>{tx("Booking")} {i+1} · {String(item.sourcePlatform||tx("Platform unknown"))}</strong>
       {Array.isArray(item.missingFields)&&item.missingFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Missing")}: {item.missingFields.join(", ")}</p>}
       {Array.isArray(item.uncertainFields)&&item.uncertainFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Needs verification")}: {item.uncertainFields.join(", ")}</p>}
       {keys.filter(k=>k!=="sourcePlatform").map(k=><div key={k} className="fld"><label>{tx(labels[k]||"Platform")}</label><input value={item[k]==null?"":String(item[k])} onChange={e=>change(i,k,e.target.value)} /></div>)}
-      <button className="btn primary" onClick={()=>openForm(item)}>{tx("Review in reservation form")}</button>
+      <div className="fld">
+        <label>{tx("Confirm screenshots belonging to this booking")}</label>
+        {images.map((image,n)=><label key={n} style={{display:"flex",gap:8,alignItems:"center",fontSize:12}}>
+          <input type="checkbox" checked={Array.isArray(item.imageIndices)&&(item.imageIndices as number[]).includes(n+1)} onChange={e=>changeImageGroup(i,n+1,e.target.checked)} />
+          {tx("Image")} {n+1} · {image.name}
+        </label>)}
+      </div>
+      {savedItems[i] ? <div className="notebox">{tx("Saved to AI Scanner inbox.")}</div> :
+        <button className="btn primary" disabled={!ctx.signedIn||savingIndex!==null||!Array.isArray(item.imageIndices)||(item.imageIndices as number[]).length===0} onClick={()=>void saveToInbox(i)}>
+          {savingIndex===i?tx("Saving private evidence…"):tx("Save to AI Scanner inbox")}
+        </button>}
     </div>)}
     {review&&items.length===0&&<p>{tx("No bookings detected.")}</p>}
   </div>
