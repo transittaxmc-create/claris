@@ -25,7 +25,18 @@ begin;
 alter table public.crm_messages
   add column if not exists lane text,
   add column if not exists fn text,
-  add column if not exists direction text not null default 'inbound';
+  add column if not exists direction text,
+  add column if not exists source_type text not null default 'conversation',
+  add column if not exists source_platform text not null default '',
+  add column if not exists source_reference text not null default '',
+  add column if not exists source_metadata jsonb not null default '{}'::jsonb,
+  add column if not exists extraction_original jsonb not null default '{}'::jsonb,
+  add column if not exists extraction_reviewed jsonb not null default '{}'::jsonb,
+  add column if not exists evidence jsonb not null default '[]'::jsonb,
+  add column if not exists evidence_hashes text[] not null default '{}'::text[],
+  add column if not exists dedupe_key text,
+  add column if not exists scan_attempt_key text,
+  add column if not exists source_review_state text not null default 'not_applicable';
 
 -- Preserve old lane values while allowing the canonical business lanes.
 -- Empty strings are the app's historical "unassigned" representation;
@@ -65,7 +76,10 @@ end $$;
 
 -- Normalize nullable legacy columns only to their documented defaults.
 update public.crm_messages
-set direction = 'inbound'
+set direction = case
+  when status in ('approved', 'sent') or sent_at is not null then 'outbound'
+  else 'inbound'
+end
 where direction is null or direction = '';
 
 update public.crm_messages
@@ -145,19 +159,7 @@ alter table public.crm_messages
 alter table public.crm_messages
   validate constraint crm_messages_lane_check;
 
--- First-class scanner source and human-review state.
-alter table public.crm_messages
-  add column if not exists source_type text not null default 'conversation',
-  add column if not exists source_platform text not null default '',
-  add column if not exists source_reference text not null default '',
-  add column if not exists source_metadata jsonb not null default '{}'::jsonb,
-  add column if not exists extraction_original jsonb not null default '{}'::jsonb,
-  add column if not exists extraction_reviewed jsonb not null default '{}'::jsonb,
-  add column if not exists evidence jsonb not null default '[]'::jsonb,
-  add column if not exists evidence_hashes text[] not null default '{}'::text[],
-  add column if not exists dedupe_key text,
-  add column if not exists scan_attempt_key text,
-  add column if not exists source_review_state text not null default 'not_applicable';
+-- Scanner source columns were added in the initial ALTER above, before backfill/validation.
 
 do $$
 declare
@@ -195,6 +197,15 @@ begin
     raise exception 'Unexpected scanner provenance JSON shape; inspect rows before migration';
   end if;
 end $$;
+
+alter table public.crm_messages
+  drop constraint if exists crm_messages_direction_check,
+  drop constraint if exists crm_messages_source_type_check,
+  drop constraint if exists crm_messages_source_review_state_check,
+  drop constraint if exists crm_messages_source_metadata_object_check,
+  drop constraint if exists crm_messages_extraction_original_object_check,
+  drop constraint if exists crm_messages_extraction_reviewed_object_check,
+  drop constraint if exists crm_messages_evidence_array_check;
 
 alter table public.crm_messages
   add constraint crm_messages_direction_check
@@ -267,6 +278,9 @@ begin
 end $$;
 
 alter table public.crm_messages
+  drop constraint if exists crm_messages_scanner_link_state_check;
+
+alter table public.crm_messages
   add constraint crm_messages_scanner_link_state_check
   check (
     source_type <> 'reservation_scan'
@@ -290,8 +304,10 @@ commit;
 
 -- Post-migration verification (read-only):
 -- 1) Confirm the new columns and CHECK constraints exist.
--- 2) Confirm crm_messages RLS remains enabled and all four owner-scoped
---    policies remain unchanged.
+-- 2) Confirm crm_messages RLS remains enabled and the four authenticated
+--    owner-scoped policies remain unchanged. The pre-existing anon INSERT
+--    policy is a separate security finding and must be resolved before production;
+--    this scanner migration intentionally does not alter webhook policy behavior.
 -- 3) Confirm crm-client-photos is private and Storage SELECT/INSERT/UPDATE/
 --    DELETE policies still restrict the first folder to auth.uid().
 -- 4) Confirm ordinary conversation rows default to source_type=conversation
