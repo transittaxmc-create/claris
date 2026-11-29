@@ -49,7 +49,7 @@ test("Out-of-order events cannot regress a newer payment snapshot", () => {
   assert.match(route, /priorUpdatedAt/)
   assert.match(route, /Date\.parse\(incomingUpdatedAt\) < Date\.parse\(priorUpdatedAt\)/)
   assert.match(route, /sameTimeNonAdvancingEvent/)
-  assert.match(route, /completedCannotRegress/)
+  assert.match(route, /terminalCannotChange/)
   assert.match(route, /if \(!await finish\("processed"/)
   assert.match(route, /stale_event_ignored/)
 })
