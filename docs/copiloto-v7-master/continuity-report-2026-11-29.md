@@ -205,3 +205,11 @@ Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and
 - Corrected workflow run `46314273027` is now running on the latest workflow/docs head at the time of check. Its synthetic test job completed **25/25 PASS**, including all 6 new WhatsApp lane resolver tests, all 8 ZapClaw webhook parser/signature tests, 7 reservation scanner tests and 4 CRM push validation tests.
 - The separate Next.js source-build job was still `in_progress` at the time of this note. Do not mark the overall run fully successful until that job completes.
 - The resolver remains pure logic only: no real sender IDs configured, no database mapping/persistence, no provider webhook setup or message send.
+
+
+### Final CI result — WhatsApp lane resolver + source build PASS
+- GitHub Actions run `46314273027` completed with both jobs **SUCCESS** on the source containing resolver/workflow commits `f22e707`, `18ed8c4`, `d6fd94b`, `a382de9`, `36a188e` and `1947553`.
+- Synthetic test job: **25/25 PASS** (4 CRM push + 7 reservation scanner + 8 ZapClaw webhook + 6 WhatsApp lane routing).
+- Next.js source build with synthetic/no production credentials: **PASS**.
+- Subsequent commits `82443e8` and `2719dc0` update continuity/How This Works documentation only; they do not change the tested application code or test command.
+- This confirms parser, signature validation, sender-lane resolver unit tests and source compilation. It does not prove a real WhatsApp number is connected, mapped, receiving, sending, or persisting in CRM.
