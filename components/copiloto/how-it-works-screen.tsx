@@ -2110,6 +2110,10 @@ export function HowItWorksScreen() {
           Square customer IDs or sync status. GitHub Actions <B>Square payment and OAuth security
           tests</B> run #38 passed, including five new customer-sync security tests. The customer
           endpoint is <B>POST /api/square/customers/sync</B>; it is not yet connected to the UI.
+          GitHub Actions <B>Square payment and OAuth security tests</B> run #42 passed on the
+          latest PR head. CRM synthetic endpoint tests also passed; the Next.js source build in
+          run #45 was still running at the last check and must be verified before claiming a
+          successful build. Vercel remains blocked by build-rate-limit.
         </P>
         <P>
           <B>Next sequence:</B> validate migrations and tests; inspect repository auth/API
