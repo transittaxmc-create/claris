@@ -168,6 +168,7 @@ export async function POST(request: Request) {
       .select("user_id")
       .eq("merchant_id", merchantId)
       .eq("environment", "sandbox")
+      .eq("connection_status", "connected")
       .limit(2)
 
     if (ownerError) throw new Error("merchant_lookup_failed")
