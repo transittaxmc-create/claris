@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { reservationScanAttemptKey, reservationScanDedupeKey, reservationScanImageHash } from "../lib/crm/reservation-scan-provenance.ts"
 import { msgViewKey } from "../lib/crm/classify-inbound.ts"
+import { signReservationScanResult, verifyReservationScanToken } from "../lib/crm/reservation-scan-token.ts"
 import {
   matchesReservationImageSignature,
   parseReservationScanResponse,
@@ -123,4 +124,14 @@ test("scanner same-batch retry key is stable but distinguishes two bookings on o
   assert.equal(reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes), reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes))
   assert.notEqual(reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes), reservationScanAttemptKey("owner", "batch-12345678", second, imageHashes))
   assert.notEqual(reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes), reservationScanAttemptKey("owner", "batch-87654321", first, imageHashes))
+})
+
+test("signed scanner extraction snapshot is owner-bound, tamper-evident and short-lived", () => {
+  const bookings = [{ passengerName: "Original AI name", imageIndices: [1] }]
+  const token = signReservationScanResult("owner-a", bookings, "synthetic-secret", 1_000_000)
+  assert.deepEqual(verifyReservationScanToken(token, "owner-a", "synthetic-secret", 0, 1_000_100), bookings[0])
+  assert.equal(verifyReservationScanToken(token, "owner-b", "synthetic-secret", 0, 1_000_100), null)
+  assert.equal(verifyReservationScanToken(token + "x", "owner-a", "synthetic-secret", 0, 1_000_100), null)
+  assert.equal(verifyReservationScanToken(token, "owner-a", "synthetic-secret", 1, 1_000_100), null)
+  assert.equal(verifyReservationScanToken(token, "owner-a", "synthetic-secret", 0, 1_000_000 + 30 * 60 * 1000 + 1), null)
 })
