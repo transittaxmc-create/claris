@@ -98,32 +98,43 @@ begin
        and user_id = p_user_id
      for update;
 
-    if found and (not coalesce(v_reservation.paid, false)
-      or v_reservation.pay_ref = p_square_payment_id) then
-      update public.crm_reservations
-         set paid = true,
-             paid_at = pg_catalog.now(),
-             status = 'Completed',
-             payment_method = case when v_payment.payment_method = 'cash' then 'Efectivo' else 'Square' end,
-             pay_ref = p_square_payment_id,
-             pay_via = case
-               when v_payment.payment_method = 'cash' then 'Square Cash Record (Sandbox)'
-               else 'Square Sandbox API'
-             end,
-             cash_tendered = case
-               when v_payment.payment_method = 'cash' then coalesce(v_payment.cash_tendered_minor, v_payment.amount_minor)::numeric / 100
-               else null
-             end,
-             cash_change = case
-               when v_payment.payment_method = 'cash' then coalesce(p_cash_change_minor, 0)::numeric / 100
-               else null
-             end,
-             receipt_choice = v_payment.receipt_choice,
-             updated_at = pg_catalog.now()
-       where id = v_payment.reservation_id
-         and user_id = p_user_id;
-      v_reservation_updated := true;
+    if not found then
+      return query select 'reservation_not_found'::text, false;
+      return;
     end if;
+
+    if coalesce(v_reservation.paid, false)
+       and v_reservation.pay_ref is distinct from p_square_payment_id then
+      -- The Square payment itself is real/completed, but this reservation is
+      -- already settled by a different reference. Surface a permanent conflict
+      -- instead of silently claiming full reconciliation or retrying forever.
+      return query select 'reservation_payment_conflict'::text, false;
+      return;
+    end if;
+
+    update public.crm_reservations
+       set paid = true,
+           paid_at = pg_catalog.now(),
+           status = 'Completed',
+           payment_method = case when v_payment.payment_method = 'cash' then 'Efectivo' else 'Square' end,
+           pay_ref = p_square_payment_id,
+           pay_via = case
+             when v_payment.payment_method = 'cash' then 'Square Cash Record (Sandbox)'
+             else 'Square Sandbox API'
+           end,
+           cash_tendered = case
+             when v_payment.payment_method = 'cash' then coalesce(v_payment.cash_tendered_minor, v_payment.amount_minor)::numeric / 100
+             else null
+           end,
+           cash_change = case
+             when v_payment.payment_method = 'cash' then coalesce(p_cash_change_minor, 0)::numeric / 100
+             else null
+           end,
+           receipt_choice = v_payment.receipt_choice,
+           updated_at = pg_catalog.now()
+     where id = v_payment.reservation_id
+       and user_id = p_user_id;
+    v_reservation_updated := true;
   end if;
 
   return query select 'applied'::text, v_reservation_updated;
