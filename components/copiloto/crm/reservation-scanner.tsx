@@ -25,6 +25,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   async function upload(files: FileList|null) {
     if(!files)return
     setError("")
+    if(review){setItems([]);setScanToken("");setReview(false);setSavedItems({});setBatchId("")}
     try { const selected=Array.from(files); const room=Math.max(0,8-images.length); if(selected.length>room){setError(tx("You can add up to 8 images per scan."));return} if(selected.some(file=>!["image/jpeg","image/png","image/webp"].includes(file.type))){setError(tx("Use JPEG, PNG or WebP images."));return} const next=await Promise.all(selected.map(readFile)); setImages(old=>[...old,...next]) }
     catch { setError(tx("One or more images could not be read.")) }
   }
