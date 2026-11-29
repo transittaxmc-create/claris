@@ -116,7 +116,7 @@ The scanner must use `transport_reservations`, not pretend that a screenshot is 
 7. Only after Save succeeds does the CRM link `message.reservation_id` and set `source_review_state='linked'`.
 8. Dismissal is explicit and preserves the source/evidence according to the retention policy.
 
-The source message remains the provenance record. The reservation link is one-to-one for a scanner message; the UI and server must prevent a second reservation from being created from an already-linked source.
+The source message remains the provenance record. The reservation link is one-to-one in both directions: the UI/server prevent a second reservation from the same source, and the SQL proposal adds a check that `linked` always has a reservation ID plus a unique owner-scoped partial index preventing multiple scanner sources from linking to the same reservation.
 
 ## 8. Migration and verification gates
 
@@ -145,4 +145,4 @@ Synthetic tests required before E2E:
 
 No migration has been applied or executed. No live CRM rows or Storage objects were changed. No new bucket or policy was created. No client/reservation was created. No live Gemini screenshot containing real passenger data was processed. No merge, deployment, payment or customer communication occurred.
 
-**Approval requested:** review the source/provenance/deduplication model and the exact SQL proposal. Execution remains blocked until explicit approval.
+**Design approval received:** Miguel approved the source/provenance/deduplication model and exact SQL proposal on 2026-11-29. This authorizes implementation in the non-production PR branch only. It does NOT authorize SQL execution, migration application, production changes, deployment, secrets or provider actions. Migration execution remains blocked pending read-only schema/RLS/Storage audit, reconciliation and a separate explicit execution approval.
