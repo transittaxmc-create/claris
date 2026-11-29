@@ -41,6 +41,7 @@ export async function GET(request: Request) {
   const { data: connection, error: connectionError } = await admin.from("crm_square_connections")
     .select("environment,connection_status,scopes")
     .eq("user_id", userId)
+    .eq("environment", "sandbox")
     .maybeSingle()
   if (connectionError) return NextResponse.json({ error: "square_connection_unavailable" }, { status: 503 })
   if (!connection || connection.connection_status !== "connected" || connection.environment !== "sandbox") {
