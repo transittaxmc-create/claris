@@ -503,10 +503,10 @@ export const I18N_PAIRS: [string, string][] = [
 ['La ubicación de pagos de Square Sandbox todavía no está configurada.','Square Sandbox payment location is not configured yet.'],
 ['Square pudo haber recibido este pago, pero la respuesta no está confirmada. No reintentes ni inicies otro cobro. Verifica primero el registro en Square Sandbox.','Square may have received this payment, but its response is not confirmed. Do not retry or start another charge. Check the Square Sandbox payment record first.'],
 ['Square devolvió un estado ','Square returned '],
-['. La reserva no se marcó como pagada. No reintentes hasta verificar el estado del pago.','. The reservation has not been marked paid. Do not retry until the payment status is checked.']
+['. La reserva no se marcó como pagada. No reintentes hasta verificar el estado del pago.','. The reservation has not been marked paid. Do not retry until the payment status is checked.'],
 ['Registrando efectivo en Square…','Recording cash in Square…'],
 ['Registrar efectivo en Square Sandbox','Record cash in Square Sandbox'],
-['CONFIRMAR EFECTIVO MANUALMENTE','CONFIRM CASH MANUALLY']
+['CONFIRMAR EFECTIVO MANUALMENTE','CONFIRM CASH MANUALLY'],
 ['No se pudo cargar el estado de conexión de Square.','Could not load Square connection status.'],
 ['Conectar Square Sandbox','Connect Square Sandbox'],
 ['Actualizar estado','Refresh status'],
