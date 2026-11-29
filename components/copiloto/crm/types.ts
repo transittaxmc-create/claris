@@ -145,6 +145,7 @@ export type CRMMessage = {
   evidenceHashes?: string[]
   dedupeKey?: string | null
   sourceReviewState?: "not_applicable" | "pending" | "needs_review" | "linked" | "dismissed"
+  scanAttemptKey?: string | null
 }
 
 export const MESSAGE_EXTRA_FIELDS = [
