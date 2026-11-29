@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { randomUUID } from "node:crypto"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { matchesReservationImageSignature, sanitizeReservationScanBooking } from "@/lib/crm/reservation-scan-validation"
-import { reservationScanDedupeKey, reservationScanImageHash, reservationScanMessageBody } from "@/lib/crm/reservation-scan-provenance"
+import { reservationScanAttemptKey, reservationScanDedupeKey, reservationScanImageHash, reservationScanMessageBody } from "@/lib/crm/reservation-scan-provenance"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -55,6 +55,8 @@ export async function POST(req: Request) {
   const selected = decoded.filter((item) => selectedIndices.includes(item.image.imageIndex))
   const hashes = selected.map((item) => reservationScanImageHash(item.bytes!))
   const dedupeKey = reservationScanDedupeKey(userId, booking)
+  const scanBatchId = typeof body.scanBatchId === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(body.scanBatchId) ? body.scanBatchId : randomUUID()
+  const attemptKey = reservationScanAttemptKey(userId, scanBatchId, booking, hashes)
 
   // Fail closed until the approved schema migration has been applied.
   const schema = await supabase.from("crm_messages")
@@ -64,6 +66,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "scanner_schema_not_ready", detail: "Apply and verify the separately approved CRM migration before saving scanner messages." }, { status: 409 })
   }
 
+  const retry = await supabase.from("crm_messages").select("*")
+    .eq("user_id", userId).eq("source_type", "reservation_scan").eq("source_metadata->>scanItemKey", attemptKey).maybeSingle()
+  if (retry.error) return NextResponse.json({ error: "scanner_retry_check_failed" }, { status: 502 })
+  if (retry.data) return NextResponse.json({ ok: true, duplicate: true, message: retry.data })
+
   if (dedupeKey) {
     const duplicate = await supabase.from("crm_messages").select("*")
       .eq("user_id", userId).eq("source_type", "reservation_scan").eq("dedupe_key", dedupeKey).maybeSingle()
@@ -72,11 +79,10 @@ export async function POST(req: Request) {
   }
 
   const overlap = await supabase.from("crm_messages").select("id")
-    .eq("user_id", userId).eq("source_type", "reservation_scan").overlaps("evidence_hashes", hashes).limit(1)
+    .eq("user_id", userId).eq("source_type", "reservation_scan").neq("source_metadata->>scanBatchId", scanBatchId).overlaps("evidence_hashes", hashes).limit(1)
   if (overlap.error) return NextResponse.json({ error: "scanner_evidence_check_failed" }, { status: 502 })
 
   const messageId = randomUUID()
-  const scanBatchId = typeof body.scanBatchId === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(body.scanBatchId) ? body.scanBatchId : randomUUID()
   const evidence: Record<string, unknown>[] = []
   const uploadedPaths: string[] = []
   for (const item of selected) {
@@ -104,7 +110,7 @@ export async function POST(req: Request) {
   const sourceMetadata = {
     scanBatchId, scanner: "gemini-2.5-flash", promptVersion: "reservation-scan-v2",
     receivedAt: now, ingestedAt: now, captureTime: null, selectedImageIndices: selectedIndices,
-    evidenceCount: evidence.length,
+    evidenceCount: evidence.length, scanItemKey: attemptKey,
   }
   const sourceReviewState = overlap.data?.length ? "needs_review" : "pending"
   const row = {
