@@ -95,6 +95,15 @@ export async function POST(request: Request) {
   // invoice-associated orders to be paid through the invoice, not CreatePayment.
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ error: "crm_server_not_configured" }, { status: 503 })
+  const { data: billingClaim, error: billingClaimError } = await admin.rpc("crm_square_claim_reservation_billing_mode", {
+    p_user_id: userId,
+    p_reservation_id: reservation.id,
+    p_billing_mode: "payment",
+    p_idempotency_key: body.idempotencyKey,
+  })
+  if (billingClaimError) return NextResponse.json({ error: "reservation_billing_claim_unavailable" }, { status: 503 })
+  if (billingClaim !== "claimed") return NextResponse.json({ error: "reservation_billing_mode_conflict" }, { status: 409 })
+
   const { data: invoiceDraft, error: invoiceDraftError } = await admin.from("crm_square_invoice_drafts")
     .select("id,status")
     .eq("user_id", userId)
