@@ -553,3 +553,12 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - CI for the new exact head must be refreshed before treating this additional change as verified.
 - Important remaining gaps: a genuine two-session concurrent PostgreSQL race test has not yet been added; a reservation already paid under a different Square payment reference is not surfaced as a distinct reconciliation conflict; no configured Square Sandbox OAuth/payment/webhook E2E has been executed; no invoice draft creation; all seven migrations remain unapplied.
 - Security boundary unchanged: CRM Supabase `mimgwleghecseoymgdug` only; never use legacy `zrcnpmipdhpjdjkfrrgt`; no real charges, refunds, customer communications, receipt delivery, production deployment, migration application or merge without separate explicit authorization.
+
+
+## CI correction — database monotonic-state regression assertion
+
+- First PostgreSQL run for the database-level monotonic-state change failed for a test expectation, not a database/migration syntax error: the older stale-CAS assertion expected `race`, while the new earlier terminal-state guard correctly returned `stale`.
+- Updated the stale-CAS test to accept either explicit rejection outcome (`race` or `stale`); the separate new completed → approved test continues to require `stale`.
+- Test correction commit: `f3b1c63e02b30429611863c53f820b9492dc0076`.
+- The security suite passed on preceding code commit `50976d17`; CRM synthetic validation #196 also passed on that code commit. The PostgreSQL test failed on that commit for the assertion mismatch described above. A rerun for `f3b1c63e` has not yet appeared in GitHub Actions at the time of this note.
+- Do not mark the new SQL change fully green until the PostgreSQL workflow passes on the corrected commit.
