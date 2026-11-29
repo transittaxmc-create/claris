@@ -19,10 +19,14 @@
 --   6 MiB per-image limit and JPEG/PNG/WebP signature validation.
 --
 -- Still required before execution:
--- 1) Reconcile the full branch/live migration history and review any prepared
---    20261128143000 / 20261128190000 migration files; do not blindly replay.
+-- 1) The read-only audit confirms prepared migrations 20261128143000 and
+--    20261128190000 are NOT applied. This scanner migration is self-contained
+--    for lane/fn/direction + provenance columns; do not replay the prepared
+--    batches as part of this scanner step.
 -- 2) Review duplicates and rollback/recovery plan; verify all SQL against the
 --    exact live schema one final time. Obtain separate explicit execution approval.
+-- 3) Resolve the separate anon INSERT/webhook security finding before any
+--    production enablement; this proposal deliberately leaves that policy untouched.
 --
 -- Design: reuse crm_messages and the existing private crm-client-photos
 -- bucket. Evidence object paths use:
