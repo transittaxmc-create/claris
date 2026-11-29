@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { reservationScanDedupeKey, reservationScanImageHash } from "../lib/crm/reservation-scan-provenance.ts"
+import { reservationScanAttemptKey, reservationScanDedupeKey, reservationScanImageHash } from "../lib/crm/reservation-scan-provenance.ts"
 import { msgViewKey } from "../lib/crm/classify-inbound.ts"
 import {
   matchesReservationImageSignature,
@@ -114,4 +114,13 @@ test("preserves booking creation, Online by, pickup and estimated arrival as sep
 test("classifies reservation scans into the native AI Scanner lane, not WhatsApp", () => {
   assert.equal(msgViewKey({ sourceType: "reservation_scan", lane: "transport_reservations", direction: "inbound" }), "scanner")
   assert.equal(msgViewKey({ sourceType: "reservation_scan", lane: "transport_reservations", direction: "outbound" }), "scanner")
+})
+
+test("scanner same-batch retry key is stable but distinguishes two bookings on one screenshot", () => {
+  const imageHashes = ["hash-a"]
+  const first = { passengerName: "Alex", serviceDate: "2026-12-01", pickupTime: "08:00", imageIndices: [1] }
+  const second = { passengerName: "Sam", serviceDate: "2026-12-01", pickupTime: "08:15", imageIndices: [1] }
+  assert.equal(reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes), reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes))
+  assert.notEqual(reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes), reservationScanAttemptKey("owner", "batch-12345678", second, imageHashes))
+  assert.notEqual(reservationScanAttemptKey("owner", "batch-12345678", first, imageHashes), reservationScanAttemptKey("owner", "batch-87654321", first, imageHashes))
 })
