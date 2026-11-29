@@ -41,18 +41,18 @@ export async function POST(req: Request) {
   if (!Array.isArray(body.images) || body.images.length < 1 || body.images.length > MAX_IMAGES) {
     return NextResponse.json({ error: "select_1_to_8_evidence_images" }, { status: 400 })
   }
-  const decoded = body.images.map((image) => ({ image, bytes: decodeImage(image) }))
-  if (decoded.some((item) => !item.bytes)) return NextResponse.json({ error: "invalid_evidence_image" }, { status: 400 })
-  const indices = decoded.map((item) => item.image.imageIndex)
-  if (new Set(indices).size !== indices.length || indices.some((n) => !Number.isInteger(n) || n < 1 || n > 8)) {
-    return NextResponse.json({ error: "invalid_evidence_indices" }, { status: 400 })
-  }
   const key = process.env.GEMINI_API_KEY || ""
   const verifiedOriginal = verifyReservationScanToken(String(body.scanToken || ""), userId, key, Number(body.bookingIndex))
   const booking = sanitizeReservationScanBooking(body.booking, 8)
   const originalBooking = sanitizeReservationScanBooking(verifiedOriginal, 8)
   if (!booking || !originalBooking) return NextResponse.json({ error: "invalid_or_expired_scan_token" }, { status: 400 })
   const selectedIndices = booking.imageIndices as number[]
+  const decoded = body.images.map((image) => ({ image, bytes: decodeImage(image) }))
+  if (decoded.some((item) => !item.bytes)) return NextResponse.json({ error: "invalid_evidence_image" }, { status: 400 })
+  const indices = decoded.map((item) => item.image.imageIndex)
+  if (new Set(indices).size !== indices.length || indices.some((n) => !Number.isInteger(n) || n < 1 || n > 8)) {
+    return NextResponse.json({ error: "invalid_evidence_indices" }, { status: 400 })
+  }
   if (!selectedIndices.length || selectedIndices.some((n) => !indices.includes(n))) {
     return NextResponse.json({ error: "confirm_booking_image_grouping" }, { status: 400 })
   }
