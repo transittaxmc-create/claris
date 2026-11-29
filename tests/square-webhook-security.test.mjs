@@ -62,10 +62,14 @@ test("Out-of-order events cannot regress a newer payment snapshot", () => {
 })
 
 test("Only a completed Square payment can mark its owned reservation paid", () => {
-  assert.match(route, /status === "completed" && ledger\.reservation_id/)
-  assert.match(route, /reservation\.pay_ref === paymentId/)
-  assert.match(route, /paid: true/)
-  assert.match(route, /pay_via: isCash \? "Square Cash Record \(Sandbox\)" : "Square Sandbox API"/)
+  const rpc = readFileSync(new URL("../supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql", import.meta.url), "utf8")
+  assert.match(route, /p_new_status: status/)
+  assert.match(route, /p_square_payment_id: paymentId/)
+  assert.match(rpc, /if p_new_status = 'completed' and v_payment\.reservation_id is not null/)
+  assert.match(rpc, /pay_ref = p_square_payment_id/)
+  assert.match(rpc, /paid = true/)
+  assert.match(rpc, /Square Cash Record \(Sandbox\)/)
+  assert.match(rpc, /Square Sandbox API/)
 })
 
 
