@@ -1,0 +1,74 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {
+  matchesReservationImageSignature,
+  parseReservationScanResponse,
+  sanitizeReservationScanBooking,
+} from "../lib/crm/reservation-scan-validation.ts"
+
+test("accepts supported JPEG, PNG and WebP signatures", () => {
+  assert.equal(matchesReservationImageSignature(Uint8Array.from([0xff, 0xd8, 0xff, 0x00]), "image/jpeg"), true)
+  assert.equal(matchesReservationImageSignature(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), "image/png"), true)
+  assert.equal(matchesReservationImageSignature(Uint8Array.from([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80]), "image/webp"), true)
+})
+
+test("rejects MIME/signature mismatches and truncated images", () => {
+  assert.equal(matchesReservationImageSignature(Uint8Array.from([0xff, 0xd8, 0xff]), "image/png"), false)
+  assert.equal(matchesReservationImageSignature(Uint8Array.from([0x52, 0x49]), "image/webp"), false)
+  assert.equal(matchesReservationImageSignature(new Uint8Array(), "image/jpeg"), false)
+})
+
+test("sanitizes extracted fields to the allow-list and bounds text", () => {
+  const result = sanitizeReservationScanBooking({
+    passengerName: "  Alex Rider  ",
+    notes: "x".repeat(2500),
+    unexpectedAdminField: "must not pass",
+    missingFields: ["date", 7, "pickup"],
+    uncertainFields: ["pickupTime"],
+    imageIndices: [1, 2, 0, 9, "3"],
+  }, 2)
+  assert.equal(result?.passengerName, "Alex Rider")
+  assert.equal((result?.notes as string).length, 2000)
+  assert.equal("unexpectedAdminField" in (result || {}), false)
+  assert.deepEqual(result?.missingFields, ["date", "pickup"])
+  assert.deepEqual(result?.uncertainFields, ["pickupTime"])
+  assert.deepEqual(result?.imageIndices, [1, 2])
+})
+
+test("rejects invalid numeric values instead of coercing them", () => {
+  const result = sanitizeReservationScanBooking({
+    passengers: -1,
+    fare: Number.NaN,
+    tolls: 125.5,
+  }, 1)
+  assert.equal(result?.passengers, null)
+  assert.equal(result?.fare, null)
+  assert.equal(result?.tolls, 125.5)
+})
+
+test("parses and sanitizes a valid multi-booking response", () => {
+  const result = parseReservationScanResponse(JSON.stringify({
+    bookings: [
+      { passengerName: "One", pickupTime: "05:30", onlineBy: "05:00", imageIndices: [1] },
+      { passengerName: "Two", serviceDate: "2026-12-01", imageIndices: [2] },
+    ],
+  }), 2)
+  assert.equal(result.length, 2)
+  assert.equal(result[0].pickupTime, "05:30")
+  assert.equal(result[0].onlineBy, "05:00")
+  assert.deepEqual(result[1].imageIndices, [2])
+})
+
+test("rejects malformed response shape and too many bookings", () => {
+  assert.throws(() => parseReservationScanResponse("not json", 1))
+  assert.throws(() => parseReservationScanResponse(JSON.stringify({ bookings: {} }), 1))
+  assert.throws(() => parseReservationScanResponse(JSON.stringify({ bookings: Array(9).fill({}) }), 1, 8))
+})
+
+test("drops non-object booking entries and rejects array entries", () => {
+  const result = parseReservationScanResponse(JSON.stringify({
+    bookings: [null, "bad", [], { sourcePlatform: "Uber" }],
+  }), 1)
+  assert.equal(result.length, 1)
+  assert.equal(result[0].sourcePlatform, "Uber")
+})
