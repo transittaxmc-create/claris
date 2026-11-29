@@ -13,6 +13,7 @@ test("Square webhook validates HMAC-SHA256 against configured notification URL p
   assert.match(route, /x-square-hmacsha256-signature/i)
   assert.match(route, /SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY/)
   assert.match(route, /SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL/)
+  assert.match(route, /verifySquareSignature\(rawBody, signature, notificationUrl, signatureKey\)/)
   assert.match(route, /request\.text\(\)/)
 })
 
@@ -31,6 +32,7 @@ test("Webhook processing is limited to payment events and one Sandbox merchant o
   assert.match(route, /\.eq\("environment", "sandbox"\)/)
   assert.match(route, /\.limit\(2\)/)
   assert.match(route, /owners\.length !== 1/)
+  assert.match(route, /payment\.location_id !== process\.env\.SQUARE_SANDBOX_LOCATION_ID/)
 })
 
 test("Webhook reconciles only the matching owner ledger row and validates amount, currency, and tender", () => {
@@ -45,7 +47,10 @@ test("Webhook reconciles only the matching owner ledger row and validates amount
 test("Out-of-order events cannot regress a newer payment snapshot", () => {
   assert.match(route, /incomingUpdatedAt/)
   assert.match(route, /priorUpdatedAt/)
-  assert.match(route, /Date\.parse\(incomingUpdatedAt\) <= Date\.parse\(priorUpdatedAt\)/)
+  assert.match(route, /Date\.parse\(incomingUpdatedAt\) < Date\.parse\(priorUpdatedAt\)/)
+  assert.match(route, /sameTimeNonAdvancingEvent/)
+  assert.match(route, /completedCannotRegress/)
+  assert.match(route, /if \(!await finish\("processed"/)
   assert.match(route, /stale_event_ignored/)
 })
 
