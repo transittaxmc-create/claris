@@ -5,6 +5,7 @@ on:
     paths:
       - "supabase/migrations/*square*.sql"
       - "tests/square-payment-security.test.mjs"
+      - "tests/square-oauth-security.test.mjs"
       - "package.json"
       - ".github/workflows/square-payment-security.yml"
   push:
@@ -30,4 +31,4 @@ jobs:
         with:
           node-version: 22
       - name: Run Square payment security regression tests
-        run: npm run test:square-security
+        run: npm run test:square
