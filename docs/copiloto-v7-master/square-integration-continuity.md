@@ -66,3 +66,34 @@ Claris is the primary operations console. Square remains the connected payment p
 ## Handoff rule for every new chat
 
 Resume from PR #88 and this document. First fetch the current PR, branch head, changed files, CI status and current versions of these instructions. Never assume the SHAs above are still current. Then continue with the next incomplete step without asking the owner to repeat these rules. Do not merge, apply migrations, deploy, enable live Square, charge/refund, or send real communications without fresh explicit approval.
+
+## Progress checkpoint — 2026-11-28
+
+Latest verified PR head after this work: `3539b9634a5dba748e2be1af4925c8aba0e5a41f`.
+PR #88 remains open, draft, unmerged. Seven files are changed in the PR.
+
+### Work committed
+- Security hardening migration: `20261129020000_claris_square_payment_security.sql`.
+- Static regression suite: `tests/square-payment-security.test.mjs` (six checks).
+- Package command: `npm run test:square-security`.
+- GitHub Actions workflow: `.github/workflows/square-payment-security.yml`.
+- This continuity file and the Copiloto → How This Works §29 have been updated.
+
+### Verification evidence
+- GitHub Actions `Square payment security tests`: SUCCESS, run #2.
+- GitHub Actions `CRM synthetic push validation`: SUCCESS, run #22.
+- The four Vercel contexts (`copiloto-v7-review`, `claris-lime`, `deploy`, `claris`) report failure with a `build-rate-limit` upgrade URL. Treat these as blocked by the Vercel build limit; they are not green and do not prove a code build succeeded.
+- No migration has been applied to Supabase. No Square credentials or Sandbox OAuth connection have been configured. No live payment or communication has occurred.
+
+### Current technical decision
+Use Square OAuth PKCE rather than a browser-held token or a shared plaintext token. Square's current official documentation states PKCE token refresh tokens are single-use and expire after 90 days; refresh must therefore rotate and persist the newly returned refresh token safely. Store encrypted token material in a separate service-role-only connection table, never in `crm_square_payments` or client-visible rows. OAuth state and PKCE verifier must be protected with short-lived HttpOnly cookies and validated on callback. Use only the least-privilege scopes actually needed.
+
+Official Square references reviewed:
+- https://developer.squareup.com/docs/oauth-api/overview
+- https://developer.squareup.com/docs/oauth-api/square-permissions
+- https://developer.squareup.com/docs/oauth-api/receive-and-manage-tokens
+- https://developer.squareup.com/docs/webhooks/step3validate
+- https://developer.squareup.com/docs/payments-api/take-payments
+
+### Next action
+Continue by reviewing exact current Square scope names and payment/webhook request contracts, then implement a dedicated encrypted `crm_square_connections` table migration and server-only OAuth PKCE routes. Before writing privileged database code, inspect existing environment-variable names and preserve per-request user authentication using `auth.getClaims()`. Never configure or expose a secret key in a `NEXT_PUBLIC_*` variable. Keep all work on this PR branch and update this checkpoint after each verified stage.
