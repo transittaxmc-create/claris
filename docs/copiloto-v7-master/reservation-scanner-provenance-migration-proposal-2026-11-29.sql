@@ -63,9 +63,68 @@ begin
   end if;
 end $$;
 
+-- Normalize nullable legacy columns only to their documented defaults.
+update public.crm_messages
+set direction = 'inbound'
+where direction is null or direction = '';
+
+update public.crm_messages
+set source_type = 'conversation'
+where source_type is null or source_type = '';
+
+update public.crm_messages
+set source_platform = ''
+where source_platform is null;
+
+update public.crm_messages
+set source_reference = ''
+where source_reference is null;
+
+update public.crm_messages
+set source_metadata = '{}'::jsonb
+where source_metadata is null;
+
+update public.crm_messages
+set extraction_original = '{}'::jsonb
+where extraction_original is null;
+
+update public.crm_messages
+set extraction_reviewed = '{}'::jsonb
+where extraction_reviewed is null;
+
+update public.crm_messages
+set evidence = '[]'::jsonb
+where evidence is null;
+
+update public.crm_messages
+set evidence_hashes = '{}'::text[]
+where evidence_hashes is null;
+
+update public.crm_messages
+set source_review_state = 'not_applicable'
+where source_review_state is null or source_review_state = '';
+
 alter table public.crm_messages
   alter column direction set default 'inbound',
-  alter column direction set not null;
+  alter column direction set not null,
+  alter column source_type set default 'conversation',
+  alter column source_type set not null,
+  alter column source_platform set default '',
+  alter column source_platform set not null,
+  alter column source_reference set default '',
+  alter column source_reference set not null,
+  alter column source_metadata set default '{}'::jsonb,
+  alter column source_metadata set not null,
+  alter column extraction_original set default '{}'::jsonb,
+  alter column extraction_original set not null,
+  alter column extraction_reviewed set default '{}'::jsonb,
+  alter column extraction_reviewed set not null,
+  alter column evidence set default '[]'::jsonb,
+  alter column evidence set not null,
+  alter column evidence_hashes set default '{}'::text[],
+  alter column evidence_hashes set not null,
+  alter column source_review_state set default 'not_applicable',
+  alter column source_review_state set not null;
 
 alter table public.crm_messages
   drop constraint if exists crm_messages_lane_check;
@@ -127,16 +186,18 @@ begin
   if exists (
     select 1
     from public.crm_messages
-    where jsonb_typeof(source_metadata) <> 'object'
-       or jsonb_typeof(extraction_original) <> 'object'
-       or jsonb_typeof(extraction_reviewed) <> 'object'
-       or jsonb_typeof(evidence) <> 'array'
+    where jsonb_typeof(source_metadata) is distinct from 'object'
+       or jsonb_typeof(extraction_original) is distinct from 'object'
+       or jsonb_typeof(extraction_reviewed) is distinct from 'object'
+       or jsonb_typeof(evidence) is distinct from 'array'
   ) then
     raise exception 'Unexpected scanner provenance JSON shape; inspect rows before migration';
   end if;
 end $$;
 
 alter table public.crm_messages
+  add constraint crm_messages_direction_check
+    check (direction in ('inbound', 'outbound')) not valid,
   add constraint crm_messages_source_type_check
     check (source_type in ('conversation', 'reservation_scan', 'job_offer')) not valid,
   add constraint crm_messages_source_review_state_check
@@ -153,6 +214,7 @@ alter table public.crm_messages
     check (jsonb_typeof(evidence) = 'array') not valid;
 
 alter table public.crm_messages
+  validate constraint crm_messages_direction_check,
   validate constraint crm_messages_source_type_check,
   validate constraint crm_messages_source_review_state_check,
   validate constraint crm_messages_source_metadata_object_check,
