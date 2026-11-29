@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { tx } from "./i18n"
+import { SquareInvoicesPanel } from "./square-invoices-panel"
 
 type SquareStatus = {
   ok?: boolean
@@ -64,6 +65,15 @@ export function SquareConnectionPanel({ signedIn }: { signedIn: boolean }) {
               <div className="kv"><span>{tx("Access expires")}</span><b>{new Date(status.connection.accessTokenExpiresAt).toLocaleString()}</b></div>
               {!status.paymentsReady && <div className="notebox">{tx("Square is connected, but its Sandbox payment location ID is missing from the server configuration.")}</div>}
               <div className="notebox">{tx("Tokens are stored encrypted on the server. No card numbers or security codes are stored in Claris.")}</div>
+              {!status.connection.scopes.includes("INVOICES_READ") && (
+                <div className="notebox">
+                  {tx("Reconnect Square Sandbox to grant invoice read access. No invoice will be sent by reconnecting.")}
+                  <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => window.location.assign("/api/square/connect")}>
+                    {tx("Reconnect Square for invoices")}
+                  </button>
+                </div>
+              )}
+              <SquareInvoicesPanel enabled={status.connection.scopes.includes("INVOICES_READ")} />
             </>
           )}
           {!busy && status && !status.connected && status.ready && (
