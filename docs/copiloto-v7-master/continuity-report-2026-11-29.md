@@ -280,3 +280,10 @@ The existing procedures manual says WhatsApp Business Coexistence does not carry
 - No real ZapClaw messages, broadcast/group messages, provider payload or account permissions were tested. Chat routing is helper-level synthetic logic only.
 - No DDL/migration, live DB change, secret/number configuration, message send, job acceptance, reservation creation, merge or deployment occurred.
 - Owner approval is confirmed for proceeding with this design and technical implementation; actual DDL still requires the live schema/migration audit and a separately explicit execution confirmation because no live migration was applied.
+
+
+### CI follow-up for Transport WhatsApp source routing
+- Latest test commit: `28a2731ce8836c531b570c5a3969c26059271815`.
+- GitHub Actions run #46315657190: synthetic test job completed SUCCESS with **31/31 tests, 0 failures**, including the new parser test for chat_id/chat_name/chat_type and dispatch/customer routing checklist tests.
+- Next.js build job was still running at last poll; do not mark the complete workflow successful until it concludes.
+- PR remains open/Draft/unmerged. Vercel deployment checks remain blocked by the existing build-rate-limit; they are not a substitute for GitHub Actions source build.
