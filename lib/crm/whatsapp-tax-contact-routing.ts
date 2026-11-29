@@ -56,28 +56,28 @@ export function resolveTaxContact(
     item.label === "tax_client",
   )
 
-  if (providerContactId) {
-    const byId = scoped.filter((item) => clean(item.providerContactId, 180) === providerContactId)
-    if (byId.length > 1) {
-      return { status: "needs_review", senderAccountId, reason: "ambiguous_contact" }
-    }
-    if (byId.length === 1) {
-      return byId[0].enabled === false
-        ? { status: "disabled", senderAccountId, matchedBy: "provider_contact_id" }
-        : { status: "classified", senderAccountId, matchedBy: "provider_contact_id", label: "tax_client" }
-    }
+  const byId = providerContactId
+    ? scoped.filter((item) => clean(item.providerContactId, 180) === providerContactId)
+    : []
+  const byPhone = phoneE164
+    ? scoped.filter((item) => normalizeContactPhone(item.phoneE164) === phoneE164)
+    : []
+
+  // Any duplicate or disagreement between the two identifiers is ambiguous.
+  // Do not let a unique BSUID hide a phone number enrolled on multiple records.
+  if (byId.length > 1 || byPhone.length > 1) {
+    return { status: "needs_review", senderAccountId, reason: "ambiguous_contact" }
+  }
+  if (byId.length === 1 && byPhone.length === 1 && byId[0] !== byPhone[0]) {
+    return { status: "needs_review", senderAccountId, reason: "ambiguous_contact" }
   }
 
-  if (phoneE164) {
-    const byPhone = scoped.filter((item) => normalizeContactPhone(item.phoneE164) === phoneE164)
-    if (byPhone.length > 1) {
-      return { status: "needs_review", senderAccountId, reason: "ambiguous_contact" }
-    }
-    if (byPhone.length === 1) {
-      return byPhone[0].enabled === false
-        ? { status: "disabled", senderAccountId, matchedBy: "phone" }
-        : { status: "classified", senderAccountId, matchedBy: "phone", label: "tax_client" }
-    }
+  const match = byId[0] ?? byPhone[0]
+  if (match) {
+    const matchedBy = byId.length === 1 ? "provider_contact_id" : "phone"
+    return match.enabled === false
+      ? { status: "disabled", senderAccountId, matchedBy }
+      : { status: "classified", senderAccountId, matchedBy, label: "tax_client" }
   }
 
   return { status: "needs_review", senderAccountId, reason: "unknown_contact" }
