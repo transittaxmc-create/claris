@@ -6,6 +6,7 @@ on:
       - feat/claris-square-customer-payments
     paths:
       - "supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql"
+      - "supabase/migrations/20261129080000_claris_square_invoice_drafts.sql"
       - "tests/square-reconcile-*.sql"
       - "tests/square-reconcile-*.sh"
       - ".github/workflows/square-reconcile-postgres.yml"
