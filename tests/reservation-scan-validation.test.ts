@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { reservationScanDedupeKey, reservationScanImageHash } from "../lib/crm/reservation-scan-provenance.ts"
+import { msgViewKey } from "../lib/crm/classify-inbound.ts"
 import {
   matchesReservationImageSignature,
   parseReservationScanResponse,
@@ -95,4 +96,22 @@ test("scanner fallback fingerprint requires a complete conservative identity", (
 test("scanner image hash is stable and content-sensitive", () => {
   assert.equal(reservationScanImageHash(Uint8Array.from([1, 2, 3])), reservationScanImageHash(Uint8Array.from([1, 2, 3])))
   assert.notEqual(reservationScanImageHash(Uint8Array.from([1, 2, 3])), reservationScanImageHash(Uint8Array.from([1, 2, 4])))
+})
+
+test("preserves booking creation, Online by, pickup and estimated arrival as separate fields", () => {
+  const result = sanitizeReservationScanBooking({
+    bookingCreatedAt: "2026-11-29 08:10",
+    onlineBy: "2026-11-29 08:20",
+    pickupTime: "2026-11-29 08:45",
+    estimatedArrival: "2026-11-29 09:30",
+  }, 1)
+  assert.equal(result?.bookingCreatedAt, "2026-11-29 08:10")
+  assert.equal(result?.onlineBy, "2026-11-29 08:20")
+  assert.equal(result?.pickupTime, "2026-11-29 08:45")
+  assert.equal(result?.estimatedArrival, "2026-11-29 09:30")
+})
+
+test("classifies reservation scans into the native AI Scanner lane, not WhatsApp", () => {
+  assert.equal(msgViewKey({ sourceType: "reservation_scan", lane: "transport_reservations", direction: "inbound" }), "scanner")
+  assert.equal(msgViewKey({ sourceType: "reservation_scan", lane: "transport_reservations", direction: "outbound" }), "scanner")
 })
