@@ -562,3 +562,5 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - Test correction commit: `f3b1c63e02b30429611863c53f820b9492dc0076`.
 - The security suite passed on preceding code commit `50976d17`; CRM synthetic validation #196 also passed on that code commit. The PostgreSQL test failed on that commit for the assertion mismatch described above. A rerun for `f3b1c63e` has not yet appeared in GitHub Actions at the time of this note.
 - Do not mark the new SQL change fully green until the PostgreSQL workflow passes on the corrected commit.
+
+- Follow-up SQL syntax fix: the added regression block had a malformed dollar-quote delimiter (`do $`); changed it to the explicit `$test$` delimiter in commit `762b0b39c41ee1ccbdf3f430ba2da609635b3b6f`. This fixes the SQL parse error reported by PostgreSQL run #12. New-head CI must be checked.
