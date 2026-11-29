@@ -7,6 +7,7 @@ type SquareStatus = {
   ok?: boolean
   ready?: boolean
   connected?: boolean
+  paymentsReady?: boolean
   reason?: string
   connection?: {
     merchantId: string
@@ -61,6 +62,7 @@ export function SquareConnectionPanel({ signedIn }: { signedIn: boolean }) {
               </div>
               <div className="kv"><span>{tx("Merchant ID")}</span><b>{status.connection.merchantId}</b></div>
               <div className="kv"><span>{tx("Access expires")}</span><b>{new Date(status.connection.accessTokenExpiresAt).toLocaleString()}</b></div>
+              {!status.paymentsReady && <div className="notebox">{tx("Square is connected, but its Sandbox payment location ID is missing from the server configuration.")}</div>}
               <div className="notebox">{tx("Tokens are stored encrypted on the server. No card numbers or security codes are stored in Claris.")}</div>
             </>
           )}
