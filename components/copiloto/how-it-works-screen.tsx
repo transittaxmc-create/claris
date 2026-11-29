@@ -2105,6 +2105,14 @@ export function HowItWorksScreen() {
         <P><B>Resolver de carriles:</B> se añadieron lib/crm/whatsapp-lane-routing.ts y tests/whatsapp-lane-routing.test.ts para asignar el phone_number_id de cada número Business a Taxes o Transport Reservations. Remitente desconocido, faltante o duplicado queda sin asignar para revisión; nunca se clasifica por el texto. GitHub Actions #46314273027 pasó ambos jobs: 25/25 pruebas sintéticas y build Next.js con credenciales sintéticas. Esto valida el código, no una conexión real de WhatsApp.</P>
       </Section>
 
+      <Section title="§35 — WhatsApp ingestion schema proposal and safety gate (2026-11-29)">
+        <P><B>Repository audit:</B> crm_messages already exists. Prepared migration 20261128143000 adds lane/fn/ext_source/ext_id, but its CHECK currently allows sms_transport / wa_business_transport / wa_personal and does not match the new resolver's taxes / transport_reservations values. Another prepared migration adds direction/chat/status fields. The generic /api/crm/incoming endpoint does not verify ZapClaw HMAC or resolve sender phone_number_id; it cannot be reused as the ZapClaw Business endpoint without a security redesign.</P>
+        <P><B>Proposed model:</B> reuse crm_messages; add provider/sender identity/provider timestamp/media/routing/delivery metadata; add owner-managed crm_channel_connections for exact phone_number_id → lane mapping; append-only crm_message_events for delivery/account callbacks; and crm_channel_consents for per-business/per-channel opt-in and revocation. Idempotency includes owner + provider + sender ID + external message ID.</P>
+        <P><B>Business boundary:</B> canonical lanes are taxes, transport_reservations, sms_transport and wa_personal. Tax messages must not link to Transport crm_clients/reservations or run reservation extraction; Tax client/document storage requires its own separately authorized domain. Unknown/duplicate sender IDs go to quarantine, never guessed from text.</P>
+        <P><B>Security:</B> exact raw-body HMAC verification, bounded parsing, server-only sender lookup and narrowly scoped webhook database permissions. Do not grant anonymous broad INSERT access or expose service-role credentials. Outbound remains explicit-owner-approval only; provider accepted/delivered/read remain separate statuses.</P>
+        <P><B>Approval gate:</B> complete design proposal is docs/copiloto-v7-master/whatsapp-ingestion-schema-proposal-2026-11-29.md. Design only: no DDL/migration, live DB change, ZapClaw configuration, secret/number change, message send, merge or deployment. Miguel's explicit approval is required before any DDL.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
