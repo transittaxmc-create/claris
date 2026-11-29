@@ -2333,6 +2333,16 @@ export function HowItWorksScreen() {
           <B>Invoice claim SQL regression — VERIFIED:</B> the test-harness issue was fixed in commit <B>57e4852e</B> by setting/resetting the synthetic service-role claim around invoice assertions. On that exact code commit, Square security suite <B>#404</B>, CRM synthetic validation <B>#268</B> (synthetic tests, Square-scoped TypeScript and Next.js build), and disposable PostgreSQL workflow <B>#97</B> all passed, including transactional SQL tests and concurrency. Documentation-only commits followed; these CI results apply to code commit 57e4852e. No live Supabase migration, Square Sandbox API call, invoice publish/send, merge or deployment occurred.
         </P>
         <P>
+          <B>Preflight sequencing correction — VERIFIED CI:</B> commit <B>68c3edda</B> moved the
+          reservation invoice-mode claim after Sandbox connection/scopes/location/token preflight,
+          while retaining the claim before Square Order/Invoice mutations and conservative locks
+          for ambiguous provider results. Regression test commit <B>48cd5db3</B> verifies the
+          sequence. On code HEAD <B>48cd5db394fd3f4e78d655775e4b3b36d27cac70</B>, CRM synthetic
+          validation <B>#272</B>, disposable PostgreSQL <B>#101</B>, and Square security
+          <B>#410</B> all passed. This checkpoint is CI-only: no OAuth, provider E2E, migrations,
+          secret configuration, publish/send, payment, deployment or merge.
+        </P>
+        <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
           instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
