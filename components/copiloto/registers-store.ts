@@ -281,7 +281,12 @@ export function buildRegisters(snapshotAccounts: SnapshotAccount[]): RegisterAcc
   return regs.filter((r) => {
     if (r.isMain) return true
     if (r.pinned) return true
-    if (r.source === "manual") return Math.abs(Number(r.manualBalance) || 0) >= 0.005
+    // Cuentas manuales: se quedan SIEMPRE en la lista, así tengan $0 —
+    // Miguel (2026-11-28): sus switches en DATA → ACCOUNTS tienen que
+    // funcionar "aunque no tengan balance"; la regla anterior las hacía
+    // desaparecer al llegar a $0 y una cuenta que no aparece es una
+    // cuenta que no se puede prender ni apagar.
+    if (r.source === "manual") return true
     // Cuentas del banco: se muestran SIEMPRE que el feed las traiga, así
     // tengan $0 — la regla anterior (ocultar si el balance es < $0.005)
     // hizo desaparecer a PayPal, Uber Pro y Square Checking en cuanto
