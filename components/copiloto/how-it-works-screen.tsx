@@ -42,6 +42,7 @@ export function HowItWorksScreen() {
           <li>§26 CRM REPAIR BATCH P0–P4 — sync integrity, data that travels, function and finish (2026-11-28)</li>
           <li>§27 WHOLE-APP INVENTORY FIXES — one home for every number (2026-11-28)</li>
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
+          <li>§29–§32 CRM Reservation Scanner, security hardening, visual audit and payment readiness (2026-11-29; implementation and verification status tracked in Issue #87 / PR #89)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-neutral-300">
@@ -2071,6 +2072,16 @@ export function HowItWorksScreen() {
         <P><B>Pending verification:</B> build/typecheck; synthetic scanner fixtures and multi-image deduplication; BOOKINGS/TODAY/AGENDA end-to-end; client match confirmation; shared serverless rate limiting; full image decoder safety; EN/ES, iPhone/mobile and accessibility/visual audit; payment sandbox/API/webhook and reconciliation tests. Square is simulation-only; other payment methods are manual/QR flows; On Account is receivables.</P>
         <P><B>Safeguards:</B> no live client records, real payments, production migration, deploy, merge or activation. Do not mark complete without evidence and explicit authorization for production steps.</P>
         <P><B>Continuity report:</B> docs/copiloto-v7-master/continuity-report-2026-11-29.md. Tracking remains Issue #87 and Draft PR #89.</P>
+      </Section>
+
+
+      <Section title="§32 — Live CRM audit and payment safety correction (2026-11-29)">
+        <P><B>Repository state:</B> Issue #87 remains open. PR #89 (scanner/UI/payments) and PR #88 (Square foundation) remain Draft, open and unmerged. This branch is non-production.</P>
+        <P><B>Payment safety correction:</B> the CRM checkout no longer offers a simulated Square approval that could mark a reservation paid with an SQ-SIM reference. Square checkout is explicitly unavailable until its Sandbox integration is wired and verified. Zelle, Venmo and Cash App remain manual instructions; the checkout now warns that it cannot verify receipt and requires the operator to attest that payment was checked. Cash is manually confirmed. On Account is a receivable, not a collected payment.</P>
+        <P><B>Receipt truthfulness:</B> the UI no longer labels a print-dialog request as printed, a queued text as delivered, or a mailto draft as sent. Status wording now says print requested, text queued/delivery unconfirmed, and email draft requested/not automatically sent.</P>
+        <P><B>Scanner and visual audit:</B> scanner code is present but remains a review-to-form prefill, not yet the requested AI-generated inbox message with retained source evidence and confirmed reservation linkage. No rendered iPhone/desktop visual or accessibility certification has been performed; code inspection alone is not a visual pass.</P>
+        <P><B>Verification:</B> commits 82bb8b3 and 33f825a contain the checkout and EN/ES wording corrections. Build, typecheck, automated tests and browser/device review have not yet been run successfully on these commits. No production migration, merge, deployment, live charge or customer communication was performed.</P>
+        <P><B>Next:</B> finish scanner source/provenance and deduplication contract, build synthetic tests, complete On Account and payment reconciliation/receipt lifecycle, review Square PR #88 for safe wiring, then run build/CI and rendered visual/mobile/accessibility tests. See docs/copiloto-v7-master/continuity-report-2026-11-29.md and Issue #87.</P>
       </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
