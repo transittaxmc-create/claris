@@ -10,11 +10,10 @@
  * App = enlace con monto), SEND BY TEXT enseña el texto exacto antes
  * de encolarlo y COPY PAYMENT INFO.
  *
- * Square [PC-SQ1/2/3]: el cobro real abre la app de Square con Miguel
- * conectado (él entra una sola vez y teclea el código del Terminal);
- * el token vive solo en el servidor. Hasta ese paso — que se hace con
- * Miguel presente — el popup marca el PUNTO DE CONEXIÓN y simula el
- * regreso aprobado; ningún cargo real sale de aquí todavía.
+ * Square: the previous simulated approval path has been removed.
+ * This branch keeps checkout disabled until the secure Square Sandbox
+ * component from PR #88 is wired in. No payment is processed and no
+ * reservation can be marked paid from the placeholder popup.
  *
  * Estado PAGADO (flujo de Miguel, 2026-11-28 10:15 EST): al pasar el
  * pago, la hoja muestra PAGADO con la referencia y la pregunta del
@@ -428,7 +427,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </div>
             <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
             <div className="notebox">
-              {tx("Connection point (PC-SQ): the real charge opens Square signed in as Miguel — he signs in once and types the Terminal pairing code, with him present. Until that step, this popup simulates the approved return; no real charge leaves from here.")}
+              {tx("The previous simulated approval path has been removed. No payment is processed here.")}
             </div>
             <div className="notebox" role="status">
               {tx("Square is not connected to this CRM checkout yet. No payment has been processed, and this screen cannot mark the reservation as paid.")}
