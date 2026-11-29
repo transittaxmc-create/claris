@@ -92,7 +92,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     <div className="lab">{tx("AI RESERVATION SCANNER")}</div>
     <p style={{fontSize:12,color:"var(--muted)"}}>{tx("Upload dispatch screenshots in batches. Review and edit every extracted field before saving.")}</p>
     <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{void upload(e.target.files);e.currentTarget.value=""}} />
-    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setOriginalItems([]);setReview(false);setSavedItems({});setBatchId("")}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
+    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setReview(false);setSavedItems({});setBatchId("")}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
     {error&&<p style={{color:"var(--red)",fontSize:12}}>{error}</p>}
     <button className="btn primary" style={{marginTop:8}} disabled={!images.length||busy} onClick={()=>void scan()}>{busy?tx("Scanning…"):tx("Extract bookings")}</button>
     {!ctx.signedIn&&<p style={{fontSize:12,color:"var(--muted)"}}>{tx("Sign in is required to save private source evidence.")}</p>}
