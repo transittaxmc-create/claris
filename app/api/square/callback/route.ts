@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto"
 import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import {
@@ -21,8 +22,9 @@ function safeEqual(a: string, b: string) {
 
 function finish(request: Request, result: "connected" | "error") {
   const response = NextResponse.redirect(new URL(`/?square=${result}`, request.url))
-  response.cookies.delete(SQUARE_OAUTH_STATE_COOKIE)
-  response.cookies.delete(SQUARE_OAUTH_VERIFIER_COOKIE)
+  const cookieOptions = { path: "/api/square/callback", maxAge: 0, httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production" }
+  response.cookies.set(SQUARE_OAUTH_STATE_COOKIE, "", cookieOptions)
+  response.cookies.set(SQUARE_OAUTH_VERIFIER_COOKIE, "", cookieOptions)
   response.headers.set("Cache-Control", "no-store")
   return response
 }
@@ -39,8 +41,7 @@ export async function GET(request: Request) {
   const providerError = url.searchParams.get("error")
   const code = url.searchParams.get("code")
   const returnedState = url.searchParams.get("state")
-  const cookieState = (await import("next/headers")).cookies
-  const cookieStore = await cookieState()
+  const cookieStore = await cookies()
   const expectedState = cookieStore.get(SQUARE_OAUTH_STATE_COOKIE)?.value || ""
   const verifier = cookieStore.get(SQUARE_OAUTH_VERIFIER_COOKIE)?.value || ""
 
