@@ -3,17 +3,30 @@
 -- Target: dedicated CRM Supabase project mimgwleghecseoymgdug ONLY.
 -- This proposal does not touch the legacy finance project.
 --
--- Prerequisites before execution:
--- 1) Read-only inspect live CRM migration history, crm_messages columns,
---    lane values/constraints, RLS and private Storage policies.
--- 2) Reconcile existing migration-history drift; do not blindly replay
---    20261128143000 or 20261128190000.
--- 3) Review duplicate data and the rollback/recovery plan.
+-- Read-only audit completed 2026-11-29:
+-- - Applied migrations: 20261126024701, 20261126033314, 20261126035245,
+--   20261127224018, 20261127224752 (five total).
+-- - crm_messages currently has no lane/fn/direction or scanner provenance columns.
+-- - crm_messages RLS is enabled; four authenticated owner-scoped policies exist.
+-- - A separate legacy crm_messages_anon_insert policy + anon INSERT grant
+--   (WITH CHECK true) and SECURITY DEFINER owner-fill trigger were found.
+--   This is a production security blocker; this scanner migration does not
+--   modify it. Resolve it separately with an approved webhook authentication design.
+-- - crm-client-photos is private and has authenticated owner-folder policies
+--   for SELECT/INSERT/UPDATE/DELETE. No Storage policy change is needed here.
+-- - Bucket has no size/MIME restrictions; the application enforces the scanner
+--   6 MiB per-image limit and JPEG/PNG/WebP signature validation.
+--
+-- Still required before execution:
+-- 1) Reconcile the full branch/live migration history and review any prepared
+--    20261128143000 / 20261128190000 migration files; do not blindly replay.
+-- 2) Review duplicates and rollback/recovery plan; verify all SQL against the
+--    exact live schema one final time. Obtain separate explicit execution approval.
 --
 -- Design: reuse crm_messages and the existing private crm-client-photos
 -- bucket. Evidence object paths use:
 --   <user_id>/reservation-scans/<message_id>/<evidence_id>.<ext>
--- The existing bucket's owner-folder RLS policy must be verified before use.
+-- The live owner-folder policies were read-only verified; the migration does not alter them.
 --
 -- No Storage policy is broadened here. No public bucket is created.
 
@@ -305,9 +318,9 @@ commit;
 -- Post-migration verification (read-only):
 -- 1) Confirm the new columns and CHECK constraints exist.
 -- 2) Confirm crm_messages RLS remains enabled and the four authenticated
---    owner-scoped policies remain unchanged. The pre-existing anon INSERT
---    policy is a separate security finding and must be resolved before production;
---    this scanner migration intentionally does not alter webhook policy behavior.
+--    owner-scoped policies remain unchanged. Verify the pre-existing anon INSERT
+--    policy has been separately hardened before production. This migration
+--    intentionally does not alter webhook policy behavior.
 -- 3) Confirm crm-client-photos is private and Storage SELECT/INSERT/UPDATE/
 --    DELETE policies still restrict the first folder to auth.uid().
 -- 4) Confirm ordinary conversation rows default to source_type=conversation
