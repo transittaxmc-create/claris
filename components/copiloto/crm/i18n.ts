@@ -476,8 +476,8 @@ export const I18N_PAIRS: [string, string][] = [
 ['PENDIENTE','PENDING'],
 ['ESPERANDO TU CONFIRMACIÓN','WAITING FOR YOUR OK'],
 ['SIN TU DECISIÓN','YOUR CALL'],
-['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.']
-[
+['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.'],
+
 ['AI RESERVATION SCANNER','ESCÁNER IA DE RESERVAS'],
 ['Upload dispatch screenshots in batches. Review and edit every extracted field before saving.','Sube capturas de órdenes en lote. Revisa y edita cada campo extraído antes de guardar.'],
 ['One or more images could not be read.','No se pudieron leer una o más imágenes.'],
