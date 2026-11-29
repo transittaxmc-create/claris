@@ -10,7 +10,8 @@
     "preview:cloudflare": "wrangler dev",
     "deploy:cloudflare": "opennextjs-cloudflare deploy",
     "start": "next start",
-    "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts"
+    "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts",
+    "test:square-security": "node --test tests/square-payment-security.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
