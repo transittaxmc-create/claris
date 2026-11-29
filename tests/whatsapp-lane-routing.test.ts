@@ -57,3 +57,64 @@ test("does not accept unsupported lane values", () => {
     { status: "unmapped", phoneNumberId: "synthetic-bad-sender", reason: "sender_not_configured" },
   )
 })
+
+
+// Tax contact labels are scoped to the exact Business sender account.
+// A contact is classified once; messages are never classified by their text.
+import { resolveTaxContact, type TaxContactLabel } from "../lib/crm/whatsapp-tax-contact-routing.ts"
+
+const taxLabels: TaxContactLabel[] = [
+  { senderAccountId: "synthetic-tax-account", providerContactId: "BSUID-CLIENT-1", phoneE164: "+15168526314", label: "tax_client" },
+]
+
+test("routes a labeled Tax client by durable provider contact ID", () => {
+  assert.deepEqual(
+    resolveTaxContact("synthetic-tax-account", "BSUID-CLIENT-1", null, taxLabels),
+    { status: "classified", senderAccountId: "synthetic-tax-account", matchedBy: "provider_contact_id", label: "tax_client" },
+  )
+})
+
+test("uses a unique phone fallback when the provider contact ID is not enrolled", () => {
+  assert.deepEqual(
+    resolveTaxContact("synthetic-tax-account", "BSUID-ROTATED", "+1 (516) 852-6314", taxLabels),
+    { status: "classified", senderAccountId: "synthetic-tax-account", matchedBy: "phone", label: "tax_client" },
+  )
+})
+
+test("never carries a Tax label across different Business sender accounts", () => {
+  assert.deepEqual(
+    resolveTaxContact("synthetic-transport-account", "BSUID-CLIENT-1", "+15168526314", taxLabels),
+    { status: "needs_review", senderAccountId: "synthetic-transport-account", reason: "unknown_contact" },
+  )
+})
+
+test("unknown and missing sender identities remain in manual review", () => {
+  assert.deepEqual(
+    resolveTaxContact("synthetic-tax-account", "UNKNOWN", null, taxLabels),
+    { status: "needs_review", senderAccountId: "synthetic-tax-account", reason: "unknown_contact" },
+  )
+  assert.deepEqual(
+    resolveTaxContact(null, "BSUID-CLIENT-1", "+15168526314", taxLabels),
+    { status: "needs_review", senderAccountId: null, reason: "missing_sender_account" },
+  )
+})
+
+test("duplicate provider IDs or phone matches are ambiguous, never auto-routed", () => {
+  assert.equal(resolveTaxContact("synthetic-tax-account", "BSUID-CLIENT-1", null, [
+    ...taxLabels,
+    { ...taxLabels[0] },
+  ]).status, "needs_review")
+  assert.equal(resolveTaxContact("synthetic-tax-account", "OTHER", "+15168526314", [
+    ...taxLabels,
+    { ...taxLabels[0], providerContactId: "OTHER" },
+  ]).status, "needs_review")
+})
+
+test("disabled Tax contact classification is not applied", () => {
+  assert.deepEqual(
+    resolveTaxContact("synthetic-tax-account", "BSUID-CLIENT-1", null, [
+      { ...taxLabels[0], enabled: false },
+    ]),
+    { status: "disabled", senderAccountId: "synthetic-tax-account", matchedBy: "provider_contact_id" },
+  )
+})
