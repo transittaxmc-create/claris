@@ -370,3 +370,38 @@ Subsequent payment UI, translation, and CI commits: `d346a2bc88099294414158f5123
 
 ### Next action
 Verify the latest CI runs #115/#116. Then add signed Square webhooks and server-side payment reconciliation, followed by receipt workflows. Only after secrets are configured and the Sandbox handshake succeeds should end-to-end test payments be run.
+
+
+## Progress checkpoint — executable webhook verification and reconciliation guards (2026-11-29)
+
+Implementation commits:
+- Private webhook inbox migration: `9f568e137225466b222be727abadd613ac6c8f6c`.
+- Signed webhook receiver: `5286d168103b8df4e0184b98a153ce5e9016c824`.
+- Executable signature, ownership, lock-recovery, ledger-match and stale-state helpers: `92c7d14a66f37031c60e26da9be2a4da99a7cd7c`.
+- Webhook route wired to the shared guards: `a640ad1f2c7d5cca47a971460df5cbdeb8616194`.
+- Terminal status regression guard: `782a78776345c71ae3c2ddecd1614b73002a8c77`.
+- Executable tests and CI wiring: `7820ef6ac9d9742649991d973c5722c9efcf591c`, `688952681ada928af6ce8a5b8f3202f29f8541c2`, `d8a4e28dff9bb60f0f1eac47431094e91df619d1`, `d5c7be59d325534b2c04f1fcd796f8ec9bab1559`.
+
+### Added
+- `POST /api/square/webhooks` verifies the `x-square-hmacsha256-signature` header with HMAC-SHA256 over the exact configured notification URL concatenated with the raw request body. It uses constant-time comparison and rejects oversized or malformed requests.
+- Required server-only webhook configuration: `SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY`, `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL`, and `SQUARE_SANDBOX_LOCATION_ID`. The notification URL must be the exact HTTPS URL registered for the Square Sandbox webhook subscription.
+- `lib/square/webhook-security.ts` contains pure executable guards for signature validation, one-owner merchant resolution, event lock/recovery, amount/currency/tender/location matching and monotonic payment-state transitions.
+- Migration `20261129060000_claris_square_webhook_inbox.sql` creates a private service-role-only event inbox with unique event IDs, processing leases and retry state. It stores allowlisted event metadata only; no raw webhook body, card data or credentials.
+- Receiver handles only `payment.created` and `payment.updated`, maps the signed merchant ID to exactly one Sandbox CRM owner, checks the configured Sandbox location and matches the payment's `reference_id` to the Claris payment-ledger row.
+- Reconciliation verifies amount, currency and CASH/CARD tender against the owner-scoped ledger. It rejects stale events and terminal-state regressions. Only a verified `COMPLETED` payment can mark its matching reservation paid; an already-paid reservation with a different payment reference is not overwritten.
+- `tests/square-webhook-executable.test.ts` executes real HMAC generation/verification and tests duplicate/lease handling, merchant ownership, payload matching and stale/terminal status rules. Static route/migration regression tests remain in `tests/square-webhook-security.test.mjs`.
+
+### Verification
+- GitHub Actions `Square payment and OAuth security tests`, run #201, commit `d5c7be59d325534b2c04f1fcd796f8ec9bab1559`: SUCCESS, including executable webhook tests.
+- CRM synthetic validation run #134 for the same commit: synthetic endpoint tests SUCCESS; scoped Square TypeScript check SUCCESS; Next.js build was still IN PROGRESS at the last check. Re-fetch before claiming the build passed.
+- Earlier full Next.js source build and scoped Square type-check passed in CRM validation run #114 on checkpoint `d346a2bc88099294414158f512346a488197bbc4`; that is earlier evidence, not a substitute for the current-head build.
+- Vercel preview/deploy contexts remain blocked by platform `build-rate-limit`; no Vercel deployment is claimed.
+
+### Still not configured or executed
+- No webhook signature key, registered Sandbox webhook subscription or notification URL has been configured/verified.
+- No end-to-end webhook delivery or Sandbox payment has been executed.
+- All six Square migrations (`20261129010000` through `20261129060000`) remain staged and unapplied. PR #88 remains open, draft and unmerged.
+- No Square invoices, actual receipt delivery, SMS/email/print, live payments, refunds or production actions.
+
+### Next action
+Complete and verify CRM validation run #134 on the exact current head. Then implement Square invoice and receipt retrieval/management in the existing Claris screens, keeping receipt delivery disabled until an explicit Sandbox test path is configured. Before any end-to-end webhook/payment test, configure the server-only Sandbox credentials and register the exact notification URL in Square Developer Dashboard. Never apply migrations, merge, deploy or enable live mode without fresh explicit approval.
