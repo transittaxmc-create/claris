@@ -62,3 +62,21 @@ export function reservationScanMessageBody(booking: Record<string, unknown>): st
   ].filter(Boolean)
   return "AI reservation scan · " + parts.join(" · ")
 }
+
+/** Idempotency for a retry of the same booking in the same scan batch.
+ * Different bookings may legitimately cite the same screenshot; the normalized
+ * booking payload keeps those as separate scan attempts. */
+export function reservationScanAttemptKey(
+  ownerId: string,
+  scanBatchId: string,
+  booking: Record<string, unknown>,
+  imageHashes: string[],
+): string {
+  const stableBooking = Object.keys(booking).sort().map((key) => [key, booking[key]])
+  return digest(JSON.stringify({
+    owner: normalized(ownerId),
+    batch: normalized(scanBatchId),
+    booking: stableBooking,
+    images: [...imageHashes].sort(),
+  }))
+}
