@@ -53,3 +53,36 @@ Master tracking Issue #87: https://github.com/transittaxmc-create/claris/issues/
 
 ## Additional verification attempt
 - Attempted to clone the public branch into a local temporary workspace to run tests/build outside Vercel. The runtime could not resolve/connect to github.com (network/DNS unavailable), so no repository checkout, npm install, build or tests could be run here. This is a separate environment/network blocker.
+
+
+## Live continuation checkpoint — 2026-11-29 (after repository reinspection)
+
+### Repository state verified
+- Master Issue #87 remains open.
+- PR #89 remains open, Draft and unmerged; feature branch: `feat/copiloto-v7-reservation-scanner-audit`.
+- Separate PR #88 remains open, Draft and unmerged; its Square integration work is not yet wired into this branch's CRM payment sheet.
+- The scanner endpoint and UI exist, but the current scanner is a review-to-form prefill, not the originally requested CRM-native AI message/inbox card with a source attachment and confirmed booking/audit linkage.
+- The reservation model has no explicit booking-origin/source field. The scanner currently carries source/platform and Online by/distance/duration/reference in notes; these fields are not first-class persisted fields.
+- The server extraction endpoint authenticates with CRM Supabase claims and keeps the Gemini key server-side. It has request/image size guards, JPEG/PNG/WebP signature checks and output allow-listing. No shared serverless rate limit or complete image decode/re-encode safety layer is present or verified.
+- The repository has no scanner-specific synthetic test script visible in package.json; package scripts currently expose build and CRM push validation only. No build/typecheck/test was run in this continuation because this execution environment has not checked out dependencies or a local working tree. Vercel quota failures are not treated as build evidence.
+
+### Payment checkout safety correction committed
+- Commit `82bb8b319a430dad8eea2bc7712fad430c73d39e`: removed the Square simulated-success action from the CRM payment sheet. Square checkout now states that it is not connected in this branch and cannot mark a reservation paid. This prevents a simulated `SQ-SIM-` reference from being recorded as a real paid transaction.
+- Commit `33f825a45e1da71b66abc685813c10c6bc97a892`: added Spanish translations for the new safety/status messages.
+- Receipt labels were corrected to avoid false delivery claims: print is a requested print dialog, text is queued with delivery unconfirmed, and email is a draft request rather than an automatically sent receipt.
+- Zelle/Venmo/Cash App now display an explicit manual-verification warning before the user marks a payment paid; the action label requires the operator to attest that receipt was verified. These remain manual flows, not provider-connected payment APIs.
+- Cash remains a manual cash-tender/change confirmation. On Account remains an accounts-receivable state, not immediate collection.
+
+### Current audit verdict — not complete
+1. **Visual certification:** NOT VERIFIED. Code inspection is not a rendered visual audit. No device/browser screenshots, viewport matrix, or accessibility run has been performed. No claim of polished/finished typography or layout is made.
+2. **Scanner:** PARTIAL. Existing extraction/review code is present. Missing: scanner-native inbox message/provenance attachment, explicit source-type model, reliable duplicate/complementary screenshot grouping tests, confirmation and durable link into BOOKINGS/TODAY/AGENDA, first-class Online by/time fields, client-match confirmation UX, shared rate limiting, complete image decoder pipeline and synthetic E2E evidence.
+3. **Payments:** PARTIAL / SAFE-BLOCKED. Cash and wallet instructions/manual attestation exist. Square false-success control removed in this branch; the actual Sandbox foundation is separate PR #88 and is not wired or E2E verified here. On Account lifecycle and reconciliation remain unverified. Receipt generation/delivery/reprint/persistence are not end-to-end certified.
+4. **Build and tests:** NOT VERIFIED in this execution. No successful build, typecheck, scanner synthetic test, or browser test is claimed for the new commits.
+5. **Production readiness:** NOT READY. No migration, merge, deployment, live payment, customer activation, or external communication was performed.
+
+### Required next work
+- Create scanner domain contract/tests before adding persisted source metadata; inspect and align existing CRM reservation and message schemas/cloud mappers. Present any schema/migration plan for approval before DDL.
+- Implement scanner provenance/message inbox workflow and only persist a reservation after explicit human confirmation; add duplicate grouping and synthetic fixtures.
+- Complete payment reconciliation/receipt lifecycle and connect Square Sandbox code only after reviewing PR #88 against this branch; keep provider credentials and OAuth setup owner-controlled.
+- Run automated checks in a real build environment and perform rendered 390px iPhone and desktop visual/accessibility/EN-ES review. Record screenshots/findings and fix/retest each defect.
+- Continue updates in Issue #87, PR #89 and How This Works. No production steps without separate approval.
