@@ -87,7 +87,7 @@ test("Transactional RPC locks ledger and reservation rows, is owner-scoped and s
   assert.match(rpc, /where id = p_payment_ledger_id\s+and user_id = p_user_id\s+for update/i)
   assert.match(rpc, /where id = v_payment\.reservation_id\s+and user_id = p_user_id\s+for update/i)
   assert.match(rpc, /revoke all on function[\s\S]*?from public, anon, authenticated/i)
-  assert.match(rpc, /grant execute .* to service_role/i)
+  assert.match(rpc, /grant execute on function[\s\S]*?to service_role/i)
 })
 
 test("Transactional RPC supports safe retry after an already-completed payment", () => {
