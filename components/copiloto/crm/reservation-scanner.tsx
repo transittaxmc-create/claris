@@ -40,7 +40,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     const phoneDigits=String(item.passengerPhone||"").replace(/\D/g,"")
     const matched=ctx.clients.find(client=>phoneDigits.length>=7&&client.phone.replace(/\D/g,"")===phoneDigits)||ctx.clients.find(client=>String(item.passengerName||"").trim().length>2&&client.name.trim().toLowerCase()===String(item.passengerName).trim().toLowerCase())
     if(matched)prefill.clientId=matched.id
-    prefill.notes=[String(item.notes||""),item.onlineBy?("Online by: "+item.onlineBy):"",item.distance?("Distance: "+item.distance):"",item.duration?("Duration: "+item.duration):"",item.reference?("Reference: "+item.reference):"",item.sourcePlatform?("Platform: "+item.sourcePlatform):""].filter(Boolean).join("\\n")
+    prefill.notes=[String(item.notes||""),item.onlineBy?("Online by: "+item.onlineBy):"",item.distance?("Distance: "+item.distance):"",item.duration?("Duration: "+item.duration):"",item.reference?("Reference: "+item.reference):"",item.sourcePlatform?("Platform: "+item.sourcePlatform):""].filter(Boolean).join("\n")
     ctx.openReservationForm({prefill})
   }
   return <div className="card" style={{padding:12,marginTop:10}}>
