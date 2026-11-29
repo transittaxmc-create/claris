@@ -46,8 +46,8 @@ test("Merchant ownership must resolve to exactly one Sandbox CRM user", () => {
 })
 
 test("Webhook payment must match ledger amount, currency, tender and configured location", () => {
-  const ledgerCash = { payment_method: "cash", amount_minor: 1250, currency: "USD" }
-  const cash = { source_type: "CASH", amount_money: { amount: 1250, currency: "USD" }, location_id: "LOC-1" }
+  const ledgerCash = { payment_method: "cash", amount_minor: 1250, currency: "USD", cash_tendered_minor: 1500, cash_change_minor: 250 }
+  const cash = { source_type: "CASH", amount_money: { amount: 1250, currency: "USD" }, location_id: "LOC-1", cash_details: { buyer_supplied_money: { amount: 1500, currency: "USD" }, change_back_money: { amount: 250, currency: "USD" } } }
   assert.equal(squarePaymentMatchesLedger(cash, ledgerCash, "LOC-1"), true)
   assert.equal(squarePaymentMatchesLedger({ ...cash, location_id: "LOC-2" }, ledgerCash, "LOC-1"), false)
   assert.equal(squarePaymentMatchesLedger({ ...cash, amount_money: { amount: 1251, currency: "USD" } }, ledgerCash, "LOC-1"), false)
