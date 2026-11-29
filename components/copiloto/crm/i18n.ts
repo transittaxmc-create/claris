@@ -527,7 +527,19 @@ export const I18N_PAIRS: [string, string][] = [
 ['Conecta Square Sandbox en Configuración antes de registrar este pago.','Connect Square Sandbox in Settings before recording this payment.'],
 ['Este pago ya se está procesando. Actualiza su estado antes de volver a intentarlo.','This payment is already being processed. Refresh its status before trying again.'],
 ['Falló el pago en efectivo de Square Sandbox. La reserva no se marcó como pagada.','Square Sandbox cash payment failed. The reservation was not marked paid.'],
-['Registrar efectivo en Square Sandbox requiere una sesión del CRM iniciada y una sola reserva.','Square Sandbox cash recording requires a signed-in CRM session and one reservation.']
+['Registrar efectivo en Square Sandbox requiere una sesión del CRM iniciada y una sola reserva.','Square Sandbox cash recording requires a signed-in CRM session and one reservation.'],
+['FACTURAS DE SQUARE SANDBOX','SQUARE SANDBOX INVOICES'],
+['Inicia sesión en la nube del CRM para ver las facturas de Square.','Sign in to the CRM cloud to view Square invoices.'],
+['Cargando facturas de Square…','Loading Square invoices…'],
+['No se pudieron cargar las facturas de Square.','Square invoices could not be loaded.'],
+['Reconecta Square Sandbox y aprueba el permiso de lectura de facturas.','Reconnect Square Sandbox and approve invoice read permission.'],
+['No se encontraron facturas de Square Sandbox.','No Square Sandbox invoices were found.'],
+['Factura de Square','Square invoice'],
+['Factura','Invoice'],
+['Estado','Status'],
+['Vence','Due'],
+['Cargar más facturas','Load more invoices'],
+['Actualizar','Refresh']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
