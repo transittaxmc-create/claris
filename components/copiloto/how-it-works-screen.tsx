@@ -2078,7 +2078,7 @@ export function HowItWorksScreen() {
           <B> supabase/migrations/20261129020000_claris_square_payment_security.sql</B>
           (commit <B>5900f24</B>). It revokes authenticated writes, grants server-role writes,
           adds owner-matched composite references, cash consistency checks and updated_at trigger.
-          It has NOT been applied to Supabase. The latest PR head is <B>3539b96</B>. GitHub Actions
+          It has NOT been applied to Supabase. The test-verified implementation checkpoint is <B>3539b96</B> (later commits only update documentation). GitHub Actions
           <B> Square payment security tests</B> passed (run #2) and CRM synthetic push validation
           passed (run #22). Vercel preview/deploy contexts remain blocked by a build-rate-limit failure;
           they are not green and no successful Vercel build is claimed.
