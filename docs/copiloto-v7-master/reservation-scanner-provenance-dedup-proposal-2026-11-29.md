@@ -146,3 +146,23 @@ Synthetic tests required before E2E:
 No migration has been applied or executed. No live CRM rows or Storage objects were changed. No new bucket or policy was created. No client/reservation was created. No live Gemini screenshot containing real passenger data was processed. No merge, deployment, payment or customer communication occurred.
 
 **Design approval received:** Miguel approved the source/provenance/deduplication model and exact SQL proposal on 2026-11-29. This authorizes implementation in the non-production PR branch only. It does NOT authorize SQL execution, migration application, production changes, deployment, secrets or provider actions. Migration execution remains blocked pending read-only schema/RLS/Storage audit, reconciliation and a separate explicit execution approval.
+
+
+## 10. Implementation checkpoint — design approved, migration still gated (2026-11-29)
+
+Miguel approved the design and exact SQL proposal in chat on 2026-11-29. This authorizes implementation on the non-production PR #89 branch, not execution of the SQL.
+
+Implemented on the feature branch:
+- A dedicated authenticated persistence endpoint creates one native `crm_messages` row per confirmed extracted booking, with `channel=Other`, `lane=transport_reservations`, `fn=transport`, `direction=inbound`, `source_type=reservation_scan`, `status=pending` and `source_review_state=pending`.
+- Original screenshots are uploaded to the existing private `crm-client-photos` bucket under the authenticated owner's folder. Uploads use `upsert=false`; partial upload or row-insert failures remove already-uploaded objects. Evidence metadata stores path, filename, MIME, size, SHA-256 and image index; no base64 bytes are persisted in PostgreSQL.
+- The endpoint fails closed with HTTP 409 while the approved schema/lane constraint is absent. It uses the authenticated cookie session and RLS; no service-role key.
+- The UI requires explicit per-booking screenshot grouping before saving. AI extraction remains editable; original and reviewed extraction are separate. The native AI Scanner inbox is distinct from SMS/WhatsApp, has no reply/approve/send actions, and shows owner-authorized 5-minute signed evidence URLs.
+- Strong booking fingerprints use platform + external reference, or a conservative composite requiring identity/date/time/pickup/drop-off. Weak identity yields NULL. Same-batch retries use an additional attempt fingerprint; distinct bookings can legitimately cite the same screenshot. Cross-batch exact-image overlap becomes `needs_review`, never silent merge.
+- The existing reservation form remains the only creation surface. The scanner does not create a client or reservation. The source is linked and marked `linked` only after the owner saves a reservation; the UI blocks a second reservation from the same source. SQL proposal now also enforces one-to-one scanner-source/reservation linkage.
+- CRM type/mapping/state sync preserves scanner provenance; it refuses legacy fallback that would silently strip scanner fields. Added EN/ES labels and synthetic tests.
+
+Not yet verified:
+- Live CRM schema/migration history, lane constraint, RLS and Storage policies have not been inspected in this continuation.
+- No migration applied; the persistence endpoint therefore remains schema-gated and will not write scanner messages until migration is separately authorized and applied.
+- No live screenshots, Gemini processing of real passenger data, private Storage upload, signed URL, DB persistence or reservation-link E2E was run.
+- The build/typecheck for the latest scanner implementation is pending; the exact code checkpoint `4c2e9ac20fa68fb56b2665e8a969067cf2a0a53f` had a successful source build and 44 synthetic tests on later branch changes are pending fresh build evidence.
