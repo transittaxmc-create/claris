@@ -471,3 +471,13 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 2. Add route-level synthetic tests for schema-not-ready, auth, upload compensation, duplicate key, same-batch retry and evidence overlap (without live Supabase).
 3. Run read-only CRM schema/migration/RLS/Storage policy audit; reconcile the migration proposal with actual state. Do not execute DDL.
 4. Continue visual audit and remaining payment/WhatsApp E2E work.
+
+
+## Follow-up hardening: durable concurrent retry idempotency — 2026-11-29
+
+- Added `scan_attempt_key` as a separate schema field from `dedupe_key`. Weak booking identity continues to leave `dedupe_key=NULL`, while repeated requests for the same booking payload + selected evidence in the same scan batch have a stable attempt key.
+- Added unique partial index `crm_messages_reservation_scan_attempt_uidx` on `(user_id, scan_attempt_key)` for scanner rows. The API now looks up and resolves unique-index races by attempt key first, then by strong booking fingerprint.
+- Updated CRM message types, cloud row mapping and `MESSAGE_EXTRA_FIELDS` so the attempt key survives sync/merge. The migration remains a proposal only.
+- Latest code-bearing checkpoint: `99eef1618b48026449cc5866bf3eb3f1edefe710`.
+- Exact-head workflows on that code checkpoint: CRM synthetic `46321829323` **44/44 PASS**; Square security `46321829331` **SUCCESS**; disposable PostgreSQL `46321829506` **SUCCESS**; Next.js source build **SUCCESS** including `/api/crm/reservation-scan/persist`; changed-scope TypeScript gate found no errors in changed CRM/Scanner/Square files. Unrelated repository-wide TypeScript errors remain outside scope.
+- No migration or live Supabase inspection was performed. Persistence remains gated by the schema preflight. No real evidence upload or customer data processing.
