@@ -415,3 +415,11 @@ No live DDL, secrets, ZapClaw settings, number/provider/account changes, custome
 - The resolver was strengthened to reject conflicts when the provider contact ID and phone resolve to different Tax contact records; the corresponding regression test is included in the 38/38 run.
 - Vercel deployment checks still fail due the platform build-rate quota. CI success does not equal a Vercel preview deployment or provider E2E.
 - No ZapClaw webhook, dashboard configuration, secret, live message, SMS/Amani dispatch, database migration, merge or production deployment was performed.
+
+
+## Documentation head / numbering reconciliation — 2026-11-29
+
+- Latest observed PR #89 branch head before this reconciliation: `926a4b7189e6f4b499642fd122577b724dffdfe1`; it contains the verified code checkpoint `12f083b015bfea088860e80823bc5f6c838a46dc` plus subsequent documentation/How This Works updates.
+- The code checkpoint's CI evidence remains: CRM synthetic 38/38 PASS (#46317778129), Square security PASS (#46317778133), disposable PostgreSQL PASS (#46317778128), Next.js source build PASS and changed CRM/Square scoped type-check PASS. No new CI run is recorded for the subsequent documentation-only commits.
+- Reconciled Copilot → How This Works numbering to unique sequential sections: §39 Square integration overview, §40 WhatsApp Tax client workflow, §41 exact-head Square/CRM CI verification. This avoids duplicate §39/§40 headings from parallel continuity updates.
+- The AI Scanner native-message implementation remains pending. Design and SQL proposal are ready for owner review; no DDL was executed. No Sandbox secrets, OAuth or provider E2E were performed.
