@@ -53,3 +53,60 @@ begin
   end if;
 end
 $invoice_drafts$;
+
+
+set request.jwt.claim.role = 'service_role';
+do $billing_claim$
+declare
+  v_outcome text;
+begin
+  select public.crm_square_claim_reservation_billing_mode(
+    '11111111-1111-4111-8111-111111111111',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'payment',
+    'payment-attempt-claim-1'
+  ) into v_outcome;
+  if v_outcome <> 'claimed' then
+    raise exception 'first payment billing claim failed: %', v_outcome;
+  end if;
+
+  select public.crm_square_claim_reservation_billing_mode(
+    '11111111-1111-4111-8111-111111111111',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'payment',
+    'payment-attempt-claim-1'
+  ) into v_outcome;
+  if v_outcome <> 'claimed' then
+    raise exception 'idempotent billing claim retry failed: %', v_outcome;
+  end if;
+
+  select public.crm_square_claim_reservation_billing_mode(
+    '11111111-1111-4111-8111-111111111111',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'invoice',
+    'invoice:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  ) into v_outcome;
+  if v_outcome <> 'conflict' then
+    raise exception 'invoice mode was allowed after payment claim: %', v_outcome;
+  end if;
+
+  select public.crm_square_claim_reservation_billing_mode(
+    '22222222-2222-4222-8222-222222222222',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'payment',
+    'cross-tenant-claim'
+  ) into v_outcome;
+  if v_outcome <> 'not_found' then
+    raise exception 'cross-tenant billing claim was not rejected: %', v_outcome;
+  end if;
+
+  if has_function_privilege('authenticated', 'public.crm_square_claim_reservation_billing_mode(uuid,uuid,text,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.crm_square_claim_reservation_billing_mode(uuid,uuid,text,text)', 'EXECUTE') then
+    raise exception 'untrusted role can execute billing claim RPC';
+  end if;
+  if not has_function_privilege('service_role', 'public.crm_square_claim_reservation_billing_mode(uuid,uuid,text,text)', 'EXECUTE') then
+    raise exception 'service_role cannot execute billing claim RPC';
+  end if;
+end
+$billing_claim$;
+reset request.jwt.claim.role;
