@@ -510,3 +510,33 @@ Verify CRM validation run #178. Then plan draft invoice creation with explicit S
 - Updated `tests/square-webhook-security.test.mjs` to assert RPC wiring, owner/row locking, service-only execution and retry handling.
 - This is code/migration staged only. Tests on the exact latest head have not yet been verified. No database migration applied, no Sandbox payment/webhook executed, no merge/deploy.
 - Next verify latest CI exact head, including tests and scoped type/build. Then evaluate RPC behavior in a controlled database test using synthetic fixtures, before requesting approval to apply migrations.
+
+
+## Progress checkpoint — transactional webhook reconciliation and PostgreSQL integration test (2026-11-29)
+
+Implementation commits:
+- Transactional RPC migration: `2080e3202de2c5844ace9cd0a2516d54b4133634`.
+- Webhook route uses the transactional RPC for normal reconciliation and stale completed-event repair: `c750d53838ddd7b902061be32ee8c22503de023a` and subsequent branch head.
+- RPC security/regression test updates: `32659fc6a0eff251294de27a8c71626a45134ea5`, `de72126e7f30c4b56cc0bf87b3a819e37590af06`, `a175bf2ec1f79670183fad437d59fabdc1bd1c6a`.
+- Disposable PostgreSQL bootstrap and transactional SQL test: `6693adec5d3384dd3f20a9c2947514313397a5e1`, `24b08dc2e19fdedb4567d4b0b923d5f6f9173551`.
+- PostgreSQL CI workflow: `cbf399fcf2e28a25dde9d790f998a69b4b3fe3f6`.
+
+### Added
+- Migration `20261129070000_claris_square_payment_reconcile_rpc.sql` adds service-role-only `crm_square_reconcile_payment`. It locks the owner-matched payment ledger row and reservation row with `FOR UPDATE`, validates a compare-and-swap snapshot, updates the ledger and reservation in one PostgreSQL transaction, and supports idempotent replay after a prior commit.
+- The webhook route now calls this RPC for both normal signed payment reconciliation and retries of stale completed events. If a competing event already committed the same completed payment, the RPC re-runs reservation reconciliation without overwriting a newer payment snapshot. A race or conflict remains retryable (HTTP 202); no reservation is updated from an unverified or stale ledger read.
+- Added a disposable PostgreSQL 16 integration test harness. It creates only synthetic auth/users, CRM payment and reservation tables, then applies migration 70000 and verifies initial atomic reconciliation, idempotent replay, stale compare-and-swap rejection, cross-tenant isolation, service-role execute restrictions, and rollback of the ledger write when the reservation update is forced to fail.
+- The PostgreSQL test runs in a dedicated GitHub Actions workflow and does not connect to the real CRM Supabase project.
+
+### Verification
+- Square security suite run #300, commit `24b08dc2e19fdedb4567d4b0b923d5f6f9173551`: SUCCESS.
+- CRM synthetic validation run #192, same commit: SUCCESS, including synthetic endpoint tests, scoped Square TypeScript check and Next.js source build with no production credentials.
+- Disposable PostgreSQL workflow runs #1 (push) and #2 (pull request), commit `cbf399fcf2e28a25dde9d790f998a69b4b3fe3f6`: SUCCESS. The migration applied to the disposable PostgreSQL service and all transactional SQL assertions passed.
+- Vercel preview/deploy contexts remain failures due to platform `build-rate-limit`; no deployment is claimed.
+
+### Remaining gaps
+- Migration 70000 and the other six Square migrations remain staged and unapplied to CRM Supabase. The PostgreSQL test uses a synthetic schema and does not establish that the migration has been applied to or tested against the actual CRM project.
+- No Square OAuth handshake, Sandbox payment, webhook delivery, invoice read or receipt retrieval has been executed end-to-end; required Sandbox secrets and webhook subscription are not configured.
+- Invoice list and receipt retrieval remain read-only; draft invoice creation and publish/send are not implemented. No SMS/email/print receipt delivery.
+
+### Next action
+Proceed with controlled Sandbox draft invoice creation from an owner-scoped Claris reservation. Confirm the reservation-to-order line-item mapping, request only `ORDERS_WRITE` and `INVOICES_WRITE` when required, create a Square Order and an unpublished Invoice, and persist their IDs with idempotency and tenant isolation. Do not call PublishInvoice or send an invoice. Add duplicate-draft, amount-reconciliation, customer-mapping and cross-tenant tests. Keep all seven migrations staged pending explicit approval.
