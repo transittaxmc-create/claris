@@ -202,6 +202,10 @@ export async function POST(req: Request) {
       const rows = body.upsertMessages.map((m) => ({ ...messageToRow(m), user_id: userId, updated_at: now }))
       const { error } = await supabase.from("crm_messages").upsert(rows, { onConflict: "id" })
       if (error) {
+        // Scanner evidence/provenance must never silently degrade to a
+        // plain conversation row. The dedicated persistence endpoint is
+        // schema-gated; preserve this fail-closed rule for later edits too.
+        if (rows.some((row) => row.source_type === "reservation_scan" || row.source_type === "job_offer")) throw error
         // Degradación en cascada, la sync de mensajes NO se cae por una
         // columna que aún no exista:
         // 1) sin las columnas del despacho SMS (pre-migración
