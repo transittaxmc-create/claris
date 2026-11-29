@@ -43,10 +43,11 @@ test("Webhook reconciles only the matching owner ledger row and validates amount
   assert.match(route, /payment\.reference_id/)
   assert.match(route, /\.eq\("user_id", userId\)/)
   assert.match(route, /squarePaymentMatchesLedger\(payment, ledger, locationId\)/)
-  assert.match(security, /payment\.amount_money\?\.amount === Number\(ledger\.amount_minor\)/)
+  assert.match(security, /payment\.amount_money\?\.amount === amountMinor/)
   assert.match(security, /payment\.amount_money\?\.currency === ledger\.currency/)
   assert.match(security, /payment\.source_type === expectedSource/)
-  assert.match(security, /providerChange !== expectedChange/)
+  assert.match(security, /actualTender\?\.amount === expectedTender/)
+  assert.match(security, /actualChange === expectedChange/)
   assert.match(paymentService, /reference_id: paymentLedgerId/)
 })
 
