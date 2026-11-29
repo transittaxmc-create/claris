@@ -573,3 +573,12 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - Session A attempts `completed`; session B attempts `approved`. Expected outcomes: A returns `applied`, B waits for the row lock and then returns `stale`; final assertions verify the ledger remains completed and the reservation remains paid with the same Square payment reference.
 - This is an actual two-connection PostgreSQL test, unlike the earlier sequential compare-and-swap assertion. It has been added but is not yet verified green on CI.
 - CI wiring commit: `4348883fff81e461bbd95483e757956730e8446e`; concurrency script commit: `4f3f0fbc3256b6cfe4e02ee31d1faa95bc7b0835`.
+
+
+## Concurrency test JSON correction — 33de7e24ca6
+
+- PostgreSQL workflow run #21 applied the RPC migration and passed all sequential transactional SQL assertions, then failed in the new two-session script before the lock/race assertions could run.
+- Root cause from the job log: the SQL command-line quoting stripped JSON double quotes, so PostgreSQL received invalid JSON `{status:APPROVED}`.
+- Corrected the competing session's payload to use `jsonb_build_object('status', 'APPROVED')`, avoiding shell/SQL JSON quoting entirely. Commit: `33de7e24ca6b6530eccb6fae486b78d4b1ab7222`.
+- Square security and CRM synthetic validation both passed on the preceding source/test checkpoint `4f3f0fbc3256b6cfe4e02ee31d1faa95bc7b0835`; the PostgreSQL workflow failed only in the concurrency script as described. The corrected commit has not yet produced a visible PR workflow run; do not claim the race test passed until a new run executes it.
+- PR #88 remains open and Draft. Vercel checks remain affected by platform deployment rate limits. All seven migrations remain staged and unapplied; no Sandbox E2E or production operation is authorized.
