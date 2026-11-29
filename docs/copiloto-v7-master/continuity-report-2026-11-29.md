@@ -185,3 +185,11 @@ Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and
 - GitHub Actions run `46313874865` on that head completed successfully. Synthetic validation: **19/19 passed** (4 CRM push, 7 reservation scanner, 8 ZapClaw webhook). Next.js source build with synthetic/no production credentials: **PASS**.
 - Build output confirms the existing `/api/crm/incoming` route is present, but no dedicated ZapClaw webhook persistence route or WhatsApp outbound sender exists yet. A passing source build does not mean WhatsApp is connected.
 - Issue #87 comment `7263123378` records the Tax-vs-Transport WhatsApp requirement and links the routing design.
+
+
+### Deterministic WhatsApp business-lane resolver added (CI pending)
+- Added `lib/crm/whatsapp-lane-routing.ts` (commit `f22e707d77e352405b5a07256b3edf554bb6f9d6`). It resolves a ZapClaw Business `phone_number_id` to exactly one of `taxes` or `transport_reservations`; missing, unknown or duplicate mappings return an explicit review/unmapped state. It never inspects message text to infer the business.
+- Added `tests/whatsapp-lane-routing.test.ts` (commit `18ed8c42ec6f87e59fad10e86f52415ec4e4125a`) for Tax mapping, Transport mapping, unknown/missing sender, duplicate sender mapping and unsupported lane values.
+- Added package script `test:whatsapp-lane-routing` and wired the tests/path filters into `.github/workflows/crm-push-tests.yml` (commits `d6fd94b2760985482117b15afb4cfa4d0fc6996d`, `a382de91182ece94a8f8741b623a294872ba5e5e`).
+- Latest observed branch head at this note: `a382de91182ece94a8f8741b623a294872ba5e5e`. GitHub Actions run for this head was not yet visible in the Actions lookup; Vercel statuses still show the known daily build-rate-limit failures. Do not claim the new lane-resolver tests passed until a matching run completes.
+- No real sender IDs were entered, no WhatsApp number was mapped/configured, no webhook or outbound send occurred, and no DDL was applied.
