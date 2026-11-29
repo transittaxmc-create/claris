@@ -32,6 +32,13 @@ import {
   setPrimaryAccount,
 } from "./account-flags"
 import { loadShotTxs, pendingShotsSum, SHOTS_CHANGED_EVENT } from "./screenshot-txs"
+import {
+  fetchBankSnapshot,
+  isFeedDownSnapshot,
+  loadBankSnapshotCache,
+  saveBankSnapshotCache,
+  snapshotDateLabel,
+} from "./bank-snapshot-cache"
 
 interface SnapAccount {
   name?: string
@@ -51,23 +58,36 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
   const [snapAccounts, setSnapAccounts] = useState<SnapAccount[]>([])
   const [snapTxs, setSnapTxs] = useState<SnapTx[]>([])
   const [feedError, setFeedError] = useState(false)
+  // Fecha de la copia guardada cuando el feed está caído (null = en vivo).
+  const [staleFrom, setStaleFrom] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
 
-  // Mismo feed que usa MONEY: el snapshot del banco.
+  // Mismo feed que usa MONEY: el snapshot del banco, con timeout. Si el
+  // feed está caído (falla la red o la ruta avisa feedDown), se pinta la
+  // ÚLTIMA COPIA BUENA guardada en el teléfono, marcada con su fecha —
+  // la lista de cuentas y sus switches nunca desaparecen (Miguel,
+  // 2026-11-28: la lista "trabada" era este snapshot en 500).
   useEffect(() => {
     let vivo = true
-    fetch(`/api/bank/snapshot?refresh=${Date.now()}`, {
-      cache: "no-store",
-      headers: { "Cache-Control": "no-cache" },
-    })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("bank feed failed"))))
+    fetchBankSnapshot(12000)
       .then((j) => {
         if (!vivo) return
+        if (isFeedDownSnapshot(j)) throw new Error("bank feed down")
         setSnapAccounts(Array.isArray(j.accounts) ? j.accounts : [])
         setSnapTxs(Array.isArray(j.transactions) ? j.transactions : [])
+        setFeedError(false)
+        setStaleFrom(null)
+        saveBankSnapshotCache(j)
       })
       .catch(() => {
-        if (vivo) setFeedError(true)
+        if (!vivo) return
+        const cache = loadBankSnapshotCache()
+        if (cache) {
+          setSnapAccounts(cache.accounts as SnapAccount[])
+          setSnapTxs(cache.transactions as SnapTx[])
+          setStaleFrom(cache.as_of || cache.savedAt)
+        }
+        setFeedError(true)
       })
     return () => {
       vivo = false
@@ -255,12 +275,17 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
         )}
       </div>
 
-      {feedError && (
+      {feedError && staleFrom ? (
+        <p className="mt-2 text-[10px] font-semibold leading-tight text-amber-300">
+          Showing last bank data from {snapshotDateLabel(staleFrom)} — bank feed is down. Switches
+          and ★ still save and apply when the feed returns.
+        </p>
+      ) : feedError ? (
         <p className="mt-2 text-[10px] font-semibold leading-tight text-amber-300">
           Bank feed unavailable right now — showing the accounts saved on this phone. Switches and ★
           still save and apply when the feed returns.
         </p>
-      )}
+      ) : null}
     </section>
   )
 }
