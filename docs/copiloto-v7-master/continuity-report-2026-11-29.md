@@ -493,3 +493,32 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - The scanner inbox now counts review state (pending/needs_review/linked/dismissed) separately from send status, so linked records do not remain falsely counted as pending messages.
 - The workflow's changed-scope TypeScript grep was corrected to match actual `.ts/.tsx` paths. The previous run exposed and fixed a stale `setOriginalItems` reference; latest exact-head build/typecheck has no changed-scope errors.
 - No live schema/RLS/Storage audit, migration, private evidence upload, signed URL or reservation-link E2E was run. Endpoint remains schema-gated. No production deployment or merge.
+
+
+## Read-only live CRM schema reconciliation — 2026-11-29
+
+### Project and applied migration history
+- Supabase CRM project `mimgwleghecseoymgdug` is ACTIVE, PostgreSQL 17, US East 2.
+- Five applied migrations only: `20261126024701_crm_auth_clients_reservations_rls`, `20261126033314_crm_reservations_owner_fk_index`, `20261126035245_crm_database_hardening_airport_validation`, `20261127224018_copiloto_v7_agent_gateway_core`, `20261127224752_copiloto_v7_agent_gateway_recovery_state`.
+- Prepared branch migrations `20261128143000_crm_lanes_and_payments.sql` and `20261128190000_crm_lote_p0_p4.sql` are NOT in live migration history and have not been executed.
+- Live `crm_messages` currently has its base fields (id/user_id/client_id/reservation_id/channel/from_name/from_phone/body/draft_reply/status/approved_at/sent_at/created_at/updated_at/needs_follow_up/send_state/send_error/send_via/dispatched_at). It does not yet have lane, fn, direction or scanner provenance columns.
+- Live `crm_reservations` does not yet have fare/tolls/payment/toll_hits columns from the prepared migration batches. Scanner fare/tolls remain structured in the linked source message until those migrations are separately approved/applied.
+
+### RLS and Storage audit
+- RLS is enabled on crm_messages, crm_clients, crm_reservations and storage.objects. Four authenticated owner-scoped policies exist for each CRM core table.
+- The private `crm-client-photos` bucket exists. Authenticated Storage SELECT/INSERT/UPDATE/DELETE policies constrain the first folder to `auth.uid()`; the proposed path `<user_id>/reservation-scans/<message_id>/<evidence_id>.<ext>` matches. No Storage policy/bucket change is needed.
+- The bucket has no configured file-size or MIME restriction. The scanner route enforces JPEG/PNG/WebP signature validation and a 6 MiB per-image limit itself.
+- **High-priority separate security finding:** `crm_messages_anon_insert` grants role `anon` INSERT with `WITH CHECK (true)`, and anon has table INSERT privilege. A SECURITY DEFINER `crm_messages_fill_owner` trigger fills owner ID when `user_id` is null, but returns a supplied user_id unchanged. This can permit unauthenticated message injection and bypass the app route's `CRM_WEBHOOK_SECRET` if the table is reachable via Data API. The exact Data API exposure setting was not confirmed in this SQL audit. No policy/trigger/grant was changed. Finding: `docs/copiloto-v7-master/crm-messages-anon-insert-security-finding-2026-11-29.md`. Resolve with a separately approved secure webhook design before production.
+- The scanner endpoint itself requires verified authenticated claims and uses the authenticated owner RLS policy; it does not rely on the anon insert policy.
+
+### Migration proposal reconciliation
+- Fixed the scanner SQL proposal so all scanner source columns are added before backfill/validation (the prior draft ordered source-field updates before column creation).
+- Scanner insert payload and CRM mapping now omit unrelated WhatsApp external-identity/delivery columns that do not exist in the live schema. The scanner requires only lane/fn/direction plus the new provenance columns.
+- `/api/crm/reservation-scan/persist` preflight now checks lane/fn/direction and provenance columns and returns 409 before any evidence upload if any are absent.
+- `/api/crm/state` sync now splits scanner source rows from regular conversation rows: regular rows keep legacy cascade fallback, while scanner provenance rows fail closed and are never downgraded/stripped.
+- The scanner migration proposal does not change RLS or Storage policies. It is still only a reviewed proposal, not a migration in `supabase/migrations/` and not executed.
+
+### Remaining gates
+- Read-only schema, applied migration history, RLS policies, trigger definition, grants and Storage policies were inspected. No customer/client/reservation/message row content was read.
+- No SQL DDL/DML, migration, secret configuration, Storage upload, signed URL creation, webhook operation, payment, deployment, merge or customer contact occurred.
+- Need a separate approval for the anon-insert/webhook security remediation; the AI Scanner design approval does not authorize it.
