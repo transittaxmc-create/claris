@@ -1,5 +1,5 @@
 -- Copiloto V7 Reservation Scanner provenance schema
--- STATUS: PROPOSAL ONLY. DO NOT EXECUTE until Miguel reviews and explicitly approves.
+-- STATUS: DESIGN APPROVED; EXECUTION NOT AUTHORIZED. DO NOT EXECUTE until Miguel separately authorizes migration execution after read-only schema/RLS/Storage audit.
 -- Target: dedicated CRM Supabase project mimgwleghecseoymgdug ONLY.
 -- This proposal does not touch the legacy finance project.
 --
