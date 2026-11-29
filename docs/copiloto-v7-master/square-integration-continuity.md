@@ -448,3 +448,12 @@ PR #88 remains open, draft and unmerged.
 - Important limitations: this is optimistic concurrency control at the ledger write, not a full transaction covering ledger plus reservation. Sandbox/database-backed concurrency tests have not been executed. Validate JSON equality filters against Supabase/PostgREST in a test environment; if this CAS query is unsupported or reservation-side atomicity is insufficient, the next step is a database RPC/transactional reconciler. Do not claim end-to-end atomicity.
 - No migrations applied, no payments performed, no merge or deployment.
 - Next: verify exact-head CI, inspect CAS query behavior, then implement a transactional ledger/reservation reconciliation RPC if testing indicates reservation consistency needs atomicity. Keep invoices/receipts pending.
+
+
+## Exact-head checkpoint — invoice security regression repair (2026-11-29)
+
+- PR #88 head before fix `528d467a8a0bf82396836ffaae0d65dbe8a26e49` failed Square suite run #262: 5/6 invoice/receipt tests passed; the failing assertion required explicit `.eq("environment", "sandbox")` in invoice connection lookup. The implementation had checked `connection.environment !== "sandbox"` after fetching; this was safe but test-required explicit database filtering.
+- Fix committed `51771837f67c3e8745ac6f91ff3e25f6a62a3c4b`: invoice route now filters both owner and Sandbox environment at query time. This is a defensive improvement and resolves the test expectation without broadening access.
+- Exact-head CI for the fix has not yet been observed; refresh and verify.
+- Remaining webhook concurrency gap remains: ledger CAS is not transactional with reservation. No DB RPC/transaction testing yet.
+- No migrations applied, no real or Sandbox payment executed, no merge/deployment; CRM project remains `mimgwleghecseoymgdug` only.
