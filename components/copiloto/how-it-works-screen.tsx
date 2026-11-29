@@ -2156,10 +2156,29 @@ export function HowItWorksScreen() {
           end-to-end payment has been executed. All five Square migrations remain staged.
         </P>
         <P>
-          <B>Next sequence:</B> implement Square webhook signature validation and idempotent
-          payment reconciliation, including tenant-safe merchant mapping, duplicate event
-          handling and stale-event protection. Then complete invoice/receipt integration. Keep
-          Sandbox-only and update the continuity document after each verified stage.
+          <B>Webhook checkpoint (2026-11-29):</B> the receiver is implemented at
+          <B> app/api/square/webhooks/route.ts</B>. It verifies HMAC-SHA256 against the exact
+          configured notification URL plus raw body using constant-time comparison, records
+          event IDs in a private deduplication inbox, locks processing, resolves exactly one
+          Sandbox merchant owner, checks location (when configured), tenant ledger,
+          amount/currency/tender, and allowlists provider snapshot fields. It protects against
+          stale/out-of-order events and marks reservations paid only for verified completed
+          payments. Migration <B>20261129060000_claris_square_webhook_inbox.sql</B> remains
+          staged; raw payloads are not stored.
+        </P>
+        <P>
+          <B>CI checkpoint:</B> Square security run #166 and CRM synthetic validation #114
+          passed on code checkpoint <B>d346a2bc</B>, including scoped Square type-check and
+          Next.js build. The later PaySheet commit is <B>d34b433f</B>; its exact-head
+          verification remains to be refreshed. Vercel contexts still fail due to platform
+          build-rate-limit, so no Vercel deployment is claimed. No end-to-end Sandbox webhook
+          or payment was executed.
+        </P>
+        <P>
+          <B>Next sequence:</B> audit webhook edge cases and add executable tests for signature
+          generation, event deduplication/lock recovery, merchant isolation, mismatched
+          payloads and stale-state protections. Then integrate Square invoices and receipts
+          into existing Claris workflows. Keep Sandbox-only and update continuity records.
         </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
