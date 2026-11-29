@@ -7,6 +7,7 @@ export const SQUARE_SCOPES = [
   "MERCHANT_PROFILE_READ",
   "PAYMENTS_READ",
   "PAYMENTS_WRITE",
+  "INVOICES_READ",
 ] as const
 
 export const SQUARE_OAUTH_STATE_COOKIE = "claris_square_oauth_state"
