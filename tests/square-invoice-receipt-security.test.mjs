@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs"
 const invoices = readFileSync(new URL("../app/api/square/invoices/route.ts", import.meta.url), "utf8")
 const receipt = readFileSync(new URL("../app/api/square/payments/receipt/route.ts", import.meta.url), "utf8")
 const oauth = readFileSync(new URL("../lib/square/oauth.ts", import.meta.url), "utf8")
+const invoicePanel = readFileSync(new URL("../components/copiloto/crm/square-invoices.tsx", import.meta.url), "utf8")
+const charges = readFileSync(new URL("../components/copiloto/crm/cobros.tsx", import.meta.url), "utf8")
 
 test("Invoice listing is authenticated, Sandbox-only, owner-bound and requires INVOICES_READ", () => {
   assert.match(invoices, /supabase\.auth\.getClaims\(\)/)
@@ -41,4 +43,17 @@ test("Receipt retrieval never sends email/SMS/print and stores only a safe recei
   assert.match(receipt, /receipt_url: receiptUrl/)
   assert.doesNotMatch(receipt, /sendEmail|sendSms|printReceipt|delivery_method:\s*"EMAIL"/)
   assert.doesNotMatch(receipt, /response\.text\(\)|console\.(log|error)/)
+})
+
+test("Square invoice list is displayed in the Claris Charges workspace with pagination", () => {
+  assert.match(invoicePanel, /fetch\("\/api\/square\/invoices"/)
+  assert.match(invoicePanel, /nextCursor/)
+  assert.match(invoicePanel, /Load more invoices/)
+  assert.match(charges, /<SquareInvoicesPanel signedIn=\{ctx\.signedIn\}/)
+})
+
+test("Invoice UI is read-only and does not publish or send invoices", () => {
+  assert.doesNotMatch(invoicePanel, /publish|sendInvoice|sendEmail|sendSms|delivery_method/)
+  assert.match(invoicePanel, /Refresh/)
+  assert.match(invoicePanel, /No Square Sandbox invoices were found/)
 })
