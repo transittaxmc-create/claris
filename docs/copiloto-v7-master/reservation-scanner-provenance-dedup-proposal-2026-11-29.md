@@ -62,6 +62,7 @@ Additive fields on `crm_messages`:
 - `evidence`: JSON array of private Storage object metadata: evidence ID, object path, original filename, MIME type, byte size, SHA-256 and image index.
 - `evidence_hashes`: SHA-256 values for exact screenshot duplicate detection.
 - `dedupe_key`: server-computed high-confidence booking fingerprint; nullable when identity is insufficient.
+- `scan_attempt_key`: unique owner-scoped key for retrying the same booking payload and selected evidence within one scan batch; separate from the cross-batch booking fingerprint so weak identity can keep `dedupe_key=NULL`.
 - `source_review_state`: `not_applicable` for ordinary conversations; scanner states `pending`, `needs_review`, `linked`, or `dismissed`.
 
 The existing `crm_messages.reservation_id` remains the source-to-reservation link. It is written only after the existing reservation form's explicit Save succeeds. No client or reservation is created by extraction or by opening the form.
@@ -157,7 +158,7 @@ Implemented on the feature branch:
 - Original screenshots are uploaded to the existing private `crm-client-photos` bucket under the authenticated owner's folder. Uploads use `upsert=false`; partial upload or row-insert failures remove already-uploaded objects. Evidence metadata stores path, filename, MIME, size, SHA-256 and image index; no base64 bytes are persisted in PostgreSQL.
 - The endpoint fails closed with HTTP 409 while the approved schema/lane constraint is absent. It uses the authenticated cookie session and RLS; no service-role key.
 - The UI requires explicit per-booking screenshot grouping before saving. AI extraction remains editable; original and reviewed extraction are separate. The native AI Scanner inbox is distinct from SMS/WhatsApp, has no reply/approve/send actions, and shows owner-authorized 5-minute signed evidence URLs.
-- Strong booking fingerprints use platform + external reference, or a conservative composite requiring identity/date/time/pickup/drop-off. Weak identity yields NULL. Same-batch retries use an additional attempt fingerprint; distinct bookings can legitimately cite the same screenshot. Cross-batch exact-image overlap becomes `needs_review`, never silent merge.
+- Strong booking fingerprints use platform + external reference, or a conservative composite requiring identity/date/time/pickup/drop-off. Weak identity yields NULL. Same-batch retries use `scan_attempt_key` with a unique partial index, so concurrent retries resolve to one source message even when booking identity is too weak for `dedupe_key`; distinct bookings can legitimately cite the same screenshot. Cross-batch exact-image overlap becomes `needs_review`, never silent merge.
 - The existing reservation form remains the only creation surface. The scanner does not create a client or reservation. The source is linked and marked `linked` only after the owner saves a reservation; the UI blocks a second reservation from the same source. SQL proposal now also enforces one-to-one scanner-source/reservation linkage.
 - CRM type/mapping/state sync preserves scanner provenance; it refuses legacy fallback that would silently strip scanner fields. Added EN/ES labels and synthetic tests.
 
