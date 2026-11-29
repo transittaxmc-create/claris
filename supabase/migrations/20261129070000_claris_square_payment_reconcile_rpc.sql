@@ -50,6 +50,21 @@ begin
     return;
   end if;
 
+  -- Enforce monotonic Square payment states inside the database transaction as
+  -- defense in depth; callers cannot downgrade a completed/failed/cancelled row.
+  if (case v_payment.status
+        when 'unknown' then -1 when 'pending' then 0 when 'approved' then 1
+        when 'completed' then 2 when 'failed' then 2 when 'cancelled' then 2
+        else -1 end)
+     > (case p_new_status
+        when 'unknown' then -1 when 'pending' then 0 when 'approved' then 1
+        when 'completed' then 2 when 'failed' then 2 when 'cancelled' then 2
+        else -1 end)
+     or (v_payment.status in ('completed','failed','cancelled') and p_new_status <> v_payment.status) then
+    return query select 'stale'::text, false;
+    return;
+  end if;
+
   if v_payment.square_payment_id is not null
      and v_payment.square_payment_id <> p_square_payment_id then
     return query select 'payment_id_conflict'::text, false;
