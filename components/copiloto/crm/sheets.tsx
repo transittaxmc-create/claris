@@ -144,9 +144,9 @@ export function MoneyField({
 }
 
 const RECEIPT_LABEL: Record<string, string> = {
-  print: "Printed",
-  text: "Sent by text to the client",
-  email: "Sent by email to the client",
+  print: "Print dialog requested — printing not confirmed",
+  text: "Queued for text — delivery not confirmed",
+  email: "Email draft requested — not sent automatically",
   none: "No receipt",
 }
 
@@ -430,13 +430,16 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <div className="notebox">
               {tx("Connection point (PC-SQ): the real charge opens Square signed in as Miguel — he signs in once and types the Terminal pairing code, with him present. Until that step, this popup simulates the approved return; no real charge leaves from here.")}
             </div>
+            <div className="notebox" role="status">
+              {tx("Square is not connected to this CRM checkout yet. No payment has been processed, and this screen cannot mark the reservation as paid.")}
+            </div>
             <button
               type="button"
-              className="btn green"
+              className="btn"
               style={{ marginTop: 12, width: "100%" }}
-              onClick={() => markPaid({ paymentMethod: "Square", payVia: "Square Terminal", payRef: "SQ-SIM-" + Date.now().toString(36).toUpperCase() })}
+              disabled
             >
-              ✓ {tx("Simulate approved payment in Square")}
+              {tx("Square checkout unavailable")}
             </button>
             <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
               {tx("Back")}
@@ -494,6 +497,9 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="zbig">{appId || "—"}</p>
             {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
+            <div className="notebox">
+              {tx("Manual confirmation only: this screen cannot verify a bank or wallet payment. Check your receiving account before you mark the reservation as paid.")}
+            </div>
             {method === "Zelle" && (
               <div className="notebox">{tx("Zelle does not allow pre-filling the amount — the client enters it in their bank app.")}</div>
             )}
@@ -538,7 +544,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   style={{ marginTop: 8, width: "100%" }}
                   onClick={() => markPaid({ paymentMethod: method, payVia: payLabel(method) + " (manual confirm)" })}
                 >
-                  {tx("MARK AS PAID")}
+                  {tx("I VERIFIED RECEIPT — MARK AS PAID")}
                 </button>
                 <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
                   {tx("Close")}
