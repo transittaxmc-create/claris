@@ -404,3 +404,14 @@ No live DDL, secrets, ZapClaw settings, number/provider/account changes, custome
 - Nine Square migrations `20261129010000` through `20261129090000` are staged in the branch and have NOT been applied. Required server-side Sandbox secrets remain unconfigured. No OAuth, customer sync, card/cash payment, webhook delivery, invoice or receipt E2E has run against a Square Sandbox seller.
 - Reservation Scanner still does not create native pending CRM messages or persist private screenshot evidence. The design and exact SQL review proposal are documented in `reservation-scanner-provenance-dedup-proposal-2026-11-29.md` and `reservation-scanner-provenance-migration-proposal-2026-11-29.sql`. The SQL is outside `supabase/migrations/`, unexecuted and requires Miguel's explicit approval after read-only live schema/migration-history and Storage-policy reconciliation.
 - No live migration, secret configuration, OAuth, real payment/refund, invoice publish/send, customer contact, merge or deployment occurred.
+
+### CI verification update — 2026-11-29 (after Tax resolver changes)
+- PR #89 checkpoint commit `12f083b015bfea088860e80823bc5f6c838a46dc`:
+  - CRM synthetic workflow #46317778129: **38/38 tests PASS**, 0 failures. The run includes the WhatsApp Tax resolver cases and ZapClaw parser tests.
+  - Scoped CRM/Square TypeScript check: PASS.
+  - Next.js source build with synthetic/no production credentials: PASS.
+  - Disposable PostgreSQL reconciliation workflow #46317778128: PASS.
+  - Square payment/OAuth security workflow #46317778133: PASS.
+- The resolver was strengthened to reject conflicts when the provider contact ID and phone resolve to different Tax contact records; the corresponding regression test is included in the 38/38 run.
+- Vercel deployment checks still fail due the platform build-rate quota. CI success does not equal a Vercel preview deployment or provider E2E.
+- No ZapClaw webhook, dashboard configuration, secret, live message, SMS/Amani dispatch, database migration, merge or production deployment was performed.
