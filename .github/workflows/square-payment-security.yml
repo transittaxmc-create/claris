@@ -8,6 +8,7 @@ on:
       - "app/api/square/**"
       - "lib/square/**"
       - "lib/crm/supabase-admin.ts"
+      - "components/copiloto/crm/**"
       - "package.json"
       - ".github/workflows/square-payment-security.yml"
   push:
