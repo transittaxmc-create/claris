@@ -56,7 +56,10 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
 export function pendingByView(ctx: CrmCtx): Record<LaneViewKey, number> {
   const out: Record<LaneViewKey, number> = { sms: 0, wab: 0, taxes: 0, work: 0, quar: 0, scanner: 0 }
   for (const m of ctx.messages) {
-    if (m.status !== "pending" || !isConversationMsg(m)) continue
+    const isPending = m.sourceType === "reservation_scan"
+      ? m.sourceReviewState === "pending" || m.sourceReviewState === "needs_review"
+      : m.status === "pending"
+    if (!isPending || !isConversationMsg(m)) continue
     const k = msgViewKey(m)
     if (k) out[k]++
   }
@@ -73,8 +76,8 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const list = ctx.messages
     .filter((m) => isConversationMsg(m) && msgViewKey(m) === view)
     .sort((a, b) => {
-      const pa = a.status === "pending" ? 0 : 1
-      const pb = b.status === "pending" ? 0 : 1
+      const pa = (a.sourceType === "reservation_scan" ? a.sourceReviewState === "pending" || a.sourceReviewState === "needs_review" : a.status === "pending") ? 0 : 1
+      const pb = (b.sourceType === "reservation_scan" ? b.sourceReviewState === "pending" || b.sourceReviewState === "needs_review" : b.status === "pending") ? 0 : 1
       if (pa !== pb) return pa - pb
       return pa === 0 ? (a.createdAt || "").localeCompare(b.createdAt || "") : (b.createdAt || "").localeCompare(a.createdAt || "")
     })
@@ -118,7 +121,9 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       </div>
       {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
       {list.map((m) => {
-        const chip = deliveryChip(m)
+        const chip = m.sourceType === "reservation_scan" ? null : deliveryChip(m)
+        const statusLabel = m.sourceType === "reservation_scan" ? (m.sourceReviewState || "pending") : m.status
+        const statusClass = m.sourceType === "reservation_scan" ? (m.sourceReviewState === "linked" ? "sent" : m.sourceReviewState === "dismissed" ? "discarded" : "pending") : m.status
         return (
           <div key={m.id}>
             <button type="button" className="row msgrow" onClick={() => ctx.openMessage(m.id)}>
@@ -134,7 +139,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 {m.refCode ? <small>{m.refCode}</small> : null}
               </span>
               <span className="msgst">
-                <span className={"stchip st-" + m.status}>{tx(m.status.toUpperCase())}</span>
+                <span className={"stchip st-" + statusClass}>{tx(statusLabel.toUpperCase())}</span>
               </span>
               {m.needsFollowUp && (
                 <span className="flagrow">
@@ -579,7 +584,7 @@ function ReservationScanDetail({ ctx, message }: { ctx: CrmCtx; message: CRMMess
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
           <span className="chip">AI Scanner · Transport</span>
-          <span className={"stchip " + (message.sourceReviewState === "needs_review" ? "st-pending" : message.sourceReviewState === "linked" ? "st-sent" : "st-pending")}>{tx((message.sourceReviewState || "pending").toUpperCase())}</span>
+          <span className={"stchip " + (message.sourceReviewState === "linked" ? "st-sent" : message.sourceReviewState === "dismissed" ? "st-discarded" : "st-pending")}>{tx((message.sourceReviewState || "pending").toUpperCase())}</span>
           <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)" }}>{fmtDateTime(message.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
         </div>
         {message.sourceReviewState === "needs_review" && <div className="notebox">{tx("Possible duplicate evidence detected. Review the source before linking a reservation.")}</div>}
