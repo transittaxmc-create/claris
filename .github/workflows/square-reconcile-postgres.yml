@@ -7,6 +7,7 @@ on:
     paths:
       - "supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql"
       - "supabase/migrations/20261129080000_claris_square_invoice_drafts.sql"
+      - "supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql"
       - "tests/square-reconcile-*.sql"
       - "tests/square-reconcile-*.sh"
       - ".github/workflows/square-reconcile-postgres.yml"
@@ -59,6 +60,7 @@ jobs:
             -f tests/square-reconcile-bootstrap.sql \
             -f supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql \
             -f supabase/migrations/20261129080000_claris_square_invoice_drafts.sql \
+            -f supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql \
             -f tests/square-reconcile-rpc.test.sql \
             -f tests/square-invoice-drafts.test.sql
 
