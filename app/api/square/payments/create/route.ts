@@ -127,5 +127,6 @@ export async function POST(request: Request) {
     cashChangeMinor: result.cashChangeMinor,
     receiptUrl: result.receiptUrl,
     replayed: result.replayed,
-  }, { headers: { "Cache-Control": "no-store" } })
+    reservationUpdated: result.reservationUpdated,
+  }, { status: result.status === "completed" ? 200 : 202, headers: { "Cache-Control": "no-store" } })
 }
