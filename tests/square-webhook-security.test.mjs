@@ -69,18 +69,26 @@ test("Only a completed Square payment can mark its owned reservation paid", () =
 })
 
 
-test("Concurrent events use a ledger compare-and-swap and leave losing events retryable", () => {
-  assert.match(route, /\.eq\("status", ledger\.status\)/)
-  assert.match(route, /\.eq\("square_response", ledger\.square_response\)/)
-  assert.match(route, /paymentUpdate\.is\("square_response", null\)/)
-  assert.match(route, /if \(!paymentUpdated\)/)
-  assert.match(route, /finish\("failed", "payment_ledger_race"\)/)
+test("Webhook uses transactional ledger/reservation RPC and retries race conflicts", () => {
+  assert.match(route, /admin\.rpc\("crm_square_reconcile_payment"/)
+  assert.match(route, /p_expected_status: ledger\.status/)
+  assert.match(route, /p_expected_square_response: ledger\.square_response/)
+  assert.match(route, /result\.outcome !== "applied"/)
   assert.match(route, /response\(\{ ok: true, retry: true \}, 202\)/)
 })
 
-test("A retried stale completed event repairs reservation state after a prior partial failure", () => {
-  assert.match(route, /status === "completed" && ledger\.status === "completed" && ledger\.reservation_id/)
-  assert.match(route, /reservationRechecked/)
-  assert.match(route, /reservation\.pay_ref === paymentId/)
-  assert.match(route, /payment_ledger_race/)
+test("Transactional RPC locks ledger and reservation rows, is owner-scoped and service-only", () => {
+  const rpc = readFileSync(new URL("../supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql", import.meta.url), "utf8")
+  assert.match(rpc, /auth\.role\(\) is distinct from 'service_role'/)
+  assert.match(rpc, /where id = p_payment_ledger_id\s+and user_id = p_user_id\s+for update/i)
+  assert.match(rpc, /where id = v_payment\.reservation_id\s+and user_id = p_user_id\s+for update/i)
+  assert.match(rpc, /revoke all on function .* from public, anon, authenticated/i)
+  assert.match(rpc, /grant execute .* to service_role/i)
+})
+
+test("Transactional RPC supports safe retry after an already-completed payment", () => {
+  const rpc = readFileSync(new URL("../supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql", import.meta.url), "utf8")
+  assert.match(rpc, /elsif v_payment\.status = p_new_status/)
+  assert.match(rpc, /v_payment\.square_payment_id = p_square_payment_id/)
+  assert.match(rpc, /if p_new_status = 'completed' and v_payment\.reservation_id is not null/)
 })
