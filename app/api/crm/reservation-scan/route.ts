@@ -19,7 +19,10 @@ export async function POST(req: Request) {
   if (!key) return NextResponse.json({ error: "AI extraction is not configured" }, { status: 503 })
 
   let body: { images?: { mimeType?: string; data?: string }[] }
-  try { body = await req.json() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
+  let rawBody = ""
+  try { rawBody = await req.text() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
+  if (rawBody.length > 30 * 1024 * 1024) return NextResponse.json({ error: "request_too_large" }, { status: 413 })
+  try { body = JSON.parse(rawBody) } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
   const images = body.images
   if (!Array.isArray(images) || images.length < 1 || images.length > MAX_IMAGES)
     return NextResponse.json({ error: "upload_1_to_8_images" }, { status: 400 })
