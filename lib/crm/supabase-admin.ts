@@ -11,6 +11,16 @@ export function crmSupabaseAdmin() {
   const serviceRoleKey = process.env.CRM_SUPABASE_SERVICE_ROLE_KEY
   if (!url || !serviceRoleKey) return null
 
+  // Hard stop if the configured URL is not the dedicated Copiloto V7 CRM.
+  // This prevents an accidental credential mix-up from targeting legacy finance.
+  let parsedUrl: URL
+  try {
+    parsedUrl = new URL(url)
+  } catch {
+    return null
+  }
+  if (parsedUrl.hostname !== "mimgwleghecseoymgdug.supabase.co") return null
+
   return createClient(url, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
