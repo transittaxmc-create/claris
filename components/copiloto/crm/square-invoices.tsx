@@ -82,7 +82,11 @@ export function SquareInvoicesPanel({ signedIn, reservations, clients }: { signe
             ? "Reconnect Square Sandbox and approve Orders and Invoices write permissions."
             : result.error === "reservation_already_paid"
               ? "This reservation is already paid; no invoice draft was created."
-              : "Square could not create the invoice draft. You can safely retry."
+              : result.error === "reservation_has_square_payment" || result.error === "reservation_billing_mode_conflict"
+                ? "This reservation already has a Square payment or invoice attempt. Do not create a second billing route."
+                : result.error === "reservation_not_completed"
+                  ? "Only completed reservations can be invoiced."
+                  : "Square could not create the invoice draft. You can safely retry."
         throw new Error(message)
       }
       setDraftMessage("Draft saved in Square Sandbox. It has not been published or sent.")
