@@ -17,9 +17,7 @@ on:
       - "tests/reservation-scan-validation.test.ts"
       - "tests/zapclaw-webhook.test.ts"
       - "lib/crm/zapclaw-webhook.ts"
-      - "tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts"
-      - "lib/crm/whatsapp-chat-routing.ts"
-      - "tests/whatsapp-chat-routing.test.ts"
+      - "tests/whatsapp-lane-routing.test.ts"
       - "lib/crm/whatsapp-lane-routing.ts"
       - "lib/crm/whatsapp-chat-routing.ts"
       - "tests/whatsapp-chat-routing.test.ts"
@@ -38,6 +36,8 @@ on:
       - "tests/zapclaw-webhook.test.ts"
       - "lib/crm/whatsapp-lane-routing.ts"
       - "tests/whatsapp-lane-routing.test.ts"
+      - "lib/crm/whatsapp-chat-routing.ts"
+      - "tests/whatsapp-chat-routing.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/whatsapp-lane-routing.test.ts
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts
 
   source-build:
     name: Next.js source build (no production credentials)
