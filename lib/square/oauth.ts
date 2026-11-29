@@ -27,8 +27,13 @@ export function squareSandboxConfig() {
   }
 
   const parsedRedirect = new URL(redirectUri)
-  if (parsedRedirect.protocol !== "https:" && parsedRedirect.hostname !== "localhost") {
+  const isLocalDevelopment = process.env.NODE_ENV !== "production" && parsedRedirect.hostname === "localhost"
+  if (parsedRedirect.protocol !== "https:" && !isLocalDevelopment) {
     throw new Error("square_redirect_uri_must_use_https")
+  }
+
+  if (parsedRedirect.pathname !== "/api/square/callback" || parsedRedirect.search || parsedRedirect.hash) {
+    throw new Error("square_redirect_uri_must_match_callback_route")
   }
 
   return {
