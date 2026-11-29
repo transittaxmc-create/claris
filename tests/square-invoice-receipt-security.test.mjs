@@ -10,6 +10,8 @@ const charges = readFileSync(new URL("../components/copiloto/crm/cobros.tsx", im
 const receiptButton = readFileSync(new URL("../components/copiloto/crm/square-receipt.tsx", import.meta.url), "utf8")
 const invoiceDraft = readFileSync(new URL("../app/api/square/invoices/draft/route.ts", import.meta.url), "utf8")
 const invoiceDraftMigration = readFileSync(new URL("../supabase/migrations/20261129080000_claris_square_invoice_drafts.sql", import.meta.url), "utf8")
+const billingClaimMigration = readFileSync(new URL("../supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql", import.meta.url), "utf8")
+const paymentCreateRoute = readFileSync(new URL("../app/api/square/payments/create/route.ts", import.meta.url), "utf8")
 
 test("Invoice listing is authenticated, Sandbox-only, owner-bound and requires INVOICES_READ", () => {
   assert.match(invoices, /supabase\.auth\.getClaims\(\)/)
@@ -136,4 +138,19 @@ test("Charges workspace exposes draft creation only for completed unpaid reserva
   assert.match(invoicePanel, /has not been published or sent/)
   assert.match(invoicePanel, /Reconnect Square Sandbox and approve Orders and Invoices write permissions/)
   assert.match(charges, /reservations=\{ctx\.reservations\} clients=\{ctx\.clients\}/)
+})
+
+
+test("A reservation can be claimed for payment or invoice, never both", () => {
+  assert.match(billingClaimMigration, /crm_square_claim_reservation_billing_mode/)
+  assert.match(billingClaimMigration, /for update/)
+  assert.match(billingClaimMigration, /on conflict \(user_id, reservation_id\) do nothing/)
+  assert.match(billingClaimMigration, /return 'conflict'/)
+  assert.match(billingClaimMigration, /return 'claimed'/)
+  assert.match(billingClaimMigration, /grant execute .* to service_role/)
+  assert.match(invoiceDraft, /p_billing_mode: "invoice"/)
+  assert.match(invoiceDraft, /p_idempotency_key: "invoice:" \+ reservation\.id/)
+  assert.match(paymentCreateRoute, /p_billing_mode: "payment"/)
+  assert.match(paymentCreateRoute, /p_idempotency_key: body\.idempotencyKey/)
+  assert.match(paymentCreateRoute, /reservation_billing_mode_conflict/)
 })
