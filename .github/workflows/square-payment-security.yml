@@ -5,6 +5,7 @@ on:
     paths:
       - "supabase/migrations/*square*.sql"
       - "tests/square-*.test.mjs"
+      - "tests/square-webhook-executable.test.ts"
       - "app/api/square/**"
       - "lib/square/**"
       - "lib/crm/supabase-admin.ts"
