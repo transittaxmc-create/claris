@@ -82,7 +82,7 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
 
   const { data: existing, error: existingError } = await admin
     .from("crm_square_payments")
-    .select("id,square_payment_id,status,cash_change_minor,amount_minor,cash_tendered_minor,payment_method")
+    .select("id,square_payment_id,status,cash_change_minor,amount_minor,cash_tendered_minor,payment_method,client_id,reservation_id")
     .eq("user_id", input.userId)
     .eq("idempotency_key", input.idempotencyKey)
     .maybeSingle()
@@ -92,6 +92,8 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
     Number(existing.amount_minor) !== input.amountMinor
     || Number(existing.cash_tendered_minor) !== input.cashTenderedMinor
     || existing.payment_method !== "cash"
+    || (existing.client_id || null) !== input.clientId
+    || (existing.reservation_id || null) !== input.reservationId
   )) return { ok: false, reason: "duplicate_in_progress" }
 
   if (existing?.square_payment_id && ["completed", "approved"].includes(existing.status)) {
@@ -133,6 +135,7 @@ export async function createSquareSandboxCashPayment(input: CashPaymentInput): P
           payment_method: "cash",
           client_id: input.clientId,
           reservation_id: input.reservationId,
+          square_customer_id: input.squareCustomerId || null,
         },
         receipt_choice: "none",
         receipt_status: "not_requested",
