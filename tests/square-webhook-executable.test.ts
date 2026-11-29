@@ -8,7 +8,7 @@ import {
   shouldIgnoreStalePaymentEvent,
   squarePaymentMatchesLedger,
   verifySquareWebhookSignature,
-} from "../lib/square/webhook-security.ts"
+} from "../lib/square/webhook-security.mjs"
 
 test("Square HMAC validates the exact configured notification URL and raw body", () => {
   const rawBody = '{"event_id":"evt-123","type":"payment.updated"}'
