@@ -2272,6 +2272,24 @@ export function HowItWorksScreen() {
           PR #88 remains Draft; all seven migrations remain unapplied.
         </P>
 
+        <P>
+          <B>Concurrency test verified:</B> the corrected disposable PostgreSQL workflow
+          passed on <B>33de7e24</B>. Two independent sessions exercised the same payment row:
+          session A applied <B>completed</B>; session B waited for the lock and returned
+          <B>stale</B>; final assertions confirmed the ledger and reservation remained consistent.
+          Square security suite #317 and CRM synthetic validation #208 also passed on that
+          checkpoint.
+        </P>
+        <P>
+          <B>Reservation reference conflict hardening — CI pending:</B> review found that a
+          reservation already paid under a different reference could previously be silently
+          skipped while the webhook was marked processed. The RPC now returns explicit
+          <B>reservation_payment_conflict</B> or <B>reservation_not_found</B>; webhook handling
+          marks these permanent exceptions ignored with an auditable reason, rather than retrying
+          forever. A PostgreSQL regression test protects the existing pay_ref from overwrite.
+          Commits <B>e940ba8a</B>, <B>2cd3e583</B> and <B>fcd338b5</B>. Awaiting CI on the latest
+          code checkpoint; do not mark this change verified yet.
+        </P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
           instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
