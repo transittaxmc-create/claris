@@ -6,6 +6,7 @@ const route = readFileSync(new URL("../app/api/square/payments/create/route.ts",
 const cashRoute = readFileSync(new URL("../app/api/square/payments/cash/route.ts", import.meta.url), "utf8")
 const service = readFileSync(new URL("../lib/square/payment-service.ts", import.meta.url), "utf8")
 const guard = readFileSync(new URL("../supabase/migrations/20261129050000_claris_square_reservation_payment_guard.sql", import.meta.url), "utf8")
+const paySheet = readFileSync(new URL("../components/copiloto/crm/sheets.tsx", import.meta.url), "utf8")
 
 test("Payment API authenticates CRM user and reads reservation through owner-scoped RLS", () => {
   assert.match(route, /supabase\.auth\.getClaims\(\)/)
@@ -65,4 +66,13 @@ test("Payment service and privileged database access remain server-only", () => 
   assert.match(service, /^import "server-only"/)
   const admin = readFileSync(new URL("../lib/crm/supabase-admin.ts", import.meta.url), "utf8")
   assert.match(admin, /^import "server-only"/)
+})
+
+test("Square cash UI trusts server-side reservation update instead of browser-side paid mutation", () => {
+  const start = paySheet.indexOf("async function recordCashInSquare")
+  const end = paySheet.indexOf("return (", start)
+  const cashHandler = paySheet.slice(start, end)
+  assert.match(cashHandler, /fetch\("\/api\/square\/payments\/cash"/)
+  assert.match(cashHandler, /ctx\.refreshCloud\(\)/)
+  assert.doesNotMatch(cashHandler, /markPaid\(/)
 })
