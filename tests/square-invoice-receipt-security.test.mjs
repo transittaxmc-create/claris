@@ -7,6 +7,7 @@ const receipt = readFileSync(new URL("../app/api/square/payments/receipt/route.t
 const oauth = readFileSync(new URL("../lib/square/oauth.ts", import.meta.url), "utf8")
 const invoicePanel = readFileSync(new URL("../components/copiloto/crm/square-invoices.tsx", import.meta.url), "utf8")
 const charges = readFileSync(new URL("../components/copiloto/crm/cobros.tsx", import.meta.url), "utf8")
+const receiptButton = readFileSync(new URL("../components/copiloto/crm/square-receipt.tsx", import.meta.url), "utf8")
 
 test("Invoice listing is authenticated, Sandbox-only, owner-bound and requires INVOICES_READ", () => {
   assert.match(invoices, /supabase\.auth\.getClaims\(\)/)
@@ -56,4 +57,18 @@ test("Invoice UI is read-only and does not publish or send invoices", () => {
   assert.doesNotMatch(invoicePanel, /publish|sendInvoice|sendEmail|sendSms|delivery_method/)
   assert.match(invoicePanel, /Refresh/)
   assert.match(invoicePanel, /No Square Sandbox invoices were found/)
+})
+
+test("Receipt URLs are restricted to HTTPS Square receipt domains", () => {
+  assert.match(receipt, /function safeSquareReceiptUrl/)
+  assert.match(receipt, /url\.protocol !== "https:"/)
+  assert.match(receipt, /squareup\.com/)
+  assert.match(receipt, /square\.site/)
+})
+
+test("Square receipt button is available from payment history without sending or printing", () => {
+  assert.match(receiptButton, /\/api\/square\/payments\/receipt\?paymentId=/)
+  assert.match(receiptButton, /target="_blank"/)
+  assert.match(charges, /<SquareReceiptButton paymentId=\{r\.payRef\}/)
+  assert.doesNotMatch(receiptButton, /sendEmail|sendSms|printReceipt/)
 })
