@@ -423,3 +423,16 @@ No live DDL, secrets, ZapClaw settings, number/provider/account changes, custome
 - The code checkpoint's CI evidence remains: CRM synthetic 38/38 PASS (#46317778129), Square security PASS (#46317778133), disposable PostgreSQL PASS (#46317778128), Next.js source build PASS and changed CRM/Square scoped type-check PASS. No new CI run is recorded for the subsequent documentation-only commits.
 - Reconciled Copilot → How This Works numbering to unique sequential sections: §39 Square integration overview, §40 WhatsApp Tax client workflow, §41 exact-head Square/CRM CI verification. This avoids duplicate §39/§40 headings from parallel continuity updates.
 - The AI Scanner native-message implementation remains pending. Design and SQL proposal are ready for owner review; no DDL was executed. No Sandbox secrets, OAuth or provider E2E were performed.
+
+
+## Shared conversation decisions incorporated — 2026-11-29
+
+The user-provided shared conversation confirms these requirements; it is a specification, not proof that implementation is complete:
+
+- **Origin distinction:** AI Scanner imports platform bookings from screenshots (Uber/Lyft/other), while direct customer requests remain conversation-origin records. Platform imports must not require or invent a passenger phone when the source does not expose one. Direct customer reservations retain the contact details required for follow-up. The current Client save permits a blank phone, but the reservation form does not yet enforce origin-aware contact requirements.
+- **Source/time fidelity:** retain platform, external reference, `Online by`, booking time, pickup time and estimated arrival as distinct structured fields. One booking may span complementary screenshots; one screenshot may contain multiple bookings. Human confirmation of grouping is required.
+- **WhatsApp separation:** Tax Preparation and Transport use separate Business numbers and CRM lanes. Route by exact `phone_number_id`/sender-account identity, never by message text/display name. Tax contact identity prefers BSUID/provider ID and uses unique normalized phone only as fallback; duplicates, conflicts, unknown or disabled contacts remain in review.
+- **Transport job offers:** dispatch/job offers are separate from direct customer booking requests and require a dedicated review queue. No automatic client/reservation creation. ZapClaw Coexistence documents group messages as unsupported; group-only offers need a group-capable approved provider path.
+- **Visual audit:** the full rendered audit remains NOT DONE: TODAY, CLIENTS, BOOKINGS, AGENDA, MESSAGES, CHARGES, SETTINGS, forms/modals, typography, spacing, alignment, iPhone, accessibility and EN/ES.
+- **Payments:** all six methods remain in scope — Cash, Zelle, Venmo, Cash App, Square and On account. Square code is integrated but no provider E2E has run; Cash, external manual methods, On account and receipt lifecycle still need end-to-end certification.
+- Design changes recorded in `reservation-scanner-provenance-dedup-proposal-2026-11-29.md` and Copilot → How This Works §42. No live migration or provider operation was performed.
