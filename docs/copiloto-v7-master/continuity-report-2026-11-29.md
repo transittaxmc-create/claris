@@ -252,3 +252,31 @@ Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and
 - **Owner approval is required before any DDL/migration.** The complete design is ready for review; no schema change is being applied in this continuation.
 - After design approval: read-only confirm live CRM migration history and duplicate data; finalize compatibility/backfill; implement the isolated webhook route and scoped ingestion permission; then run synthetic and provider sandbox E2E.
 - SMS/Amani remains separate and unchanged; exact authenticated Amani callback contract remains pending.
+
+
+## Owner-approved WhatsApp workflow clarification — 2026-11-29
+
+Miguel approved proceeding with the WhatsApp design and clarified the Transport use case as two independent operational flows under the Transport Business account:
+
+1. **Transport Job Search / Dispatch Offers:** monitor specifically configured dispatcher chats, groups or broadcast sources. Each detected offer becomes a Job Offer Review draft with original source evidence and an evaluation checklist: dispatcher/company, date/time, pickup, destination/stops, passengers, vehicle/service requirements, compensation/tolls/wait terms, availability/conflicts, and owner decision accept/decline/clarify. Explicit owner acceptance is required before creating a work/reservation record.
+2. **Transport Customer Inbox:** designated direct customer chats requesting rides/services, changes or confirmations. These create Customer Request / Reservation Review drafts, not dispatch-offer cards. Explicit owner confirmation is required before durable reservation create/update.
+3. **Tax inbox:** remains its own Brakha Group Tax workflow, never runs Transport job/reservation extraction.
+
+The routing is two-level: Business `phone_number_id` maps to Taxes or Transport; then exact provider chat/conversation ID maps Transport messages to `job_broadcast` or `customer_inbox`. Missing/unknown/duplicate chat IDs are quarantined for manual routing. Message text is never used alone to infer the source purpose.
+
+### Code added in this continuation
+- `lib/crm/zapclaw-webhook.ts` now captures optional `chat_id` / `conversation_id` / `thread_id`, chat name and chat type fields when present in the provider payload.
+- Added `lib/crm/whatsapp-chat-routing.ts`: deterministic mapping of explicitly configured Transport chat IDs to `job_broadcast` or `customer_inbox`; unknown, missing, disabled or duplicate mappings require review.
+- Added `createTransportJobOfferDraft`: source-linked draft plus 9-item acceptance checklist. It does not accept work, create reservations or send messages.
+- Added `tests/whatsapp-chat-routing.test.ts` with synthetic cases for dispatch broadcast, customer inbox, unknown/missing/disabled/duplicate sources and owner acceptance checklist.
+- Added package script `test:whatsapp-chat-routing` and updated CRM CI filters/test command. Workflow correction verified in source: both new helper and test file are in PR and push path filters, and test file is in Node test command.
+- Commits in this implementation segment: parser `034226a`, chat router `ce82c2f`, tests `75455dd`, package script `9a8f511`, corrected CI workflow `764dc1c`.
+
+### Important provider capability constraint
+The existing procedures manual says WhatsApp Business Coexistence does not carry group messages. Therefore, do not promise automatic group/broadcast monitoring until the exact ZapClaw/Meta capability, chat ID and webhook payload for the user's dispatch sources are verified. If unsupported, offer a supported forwarding/manual share flow or another explicitly authorized integration. No personal WhatsApp scraping or bypass. The two Transport queues remain distinct even if provider source types differ.
+
+### Verification status
+- Source changes are committed to PR #89 branch; synthetic CI run for the latest head is pending.
+- No real ZapClaw messages, broadcast/group messages, provider payload or account permissions were tested. Chat routing is helper-level synthetic logic only.
+- No DDL/migration, live DB change, secret/number configuration, message send, job acceptance, reservation creation, merge or deployment occurred.
+- Owner approval is confirmed for proceeding with this design and technical implementation; actual DDL still requires the live schema/migration audit and a separately explicit execution confirmation because no live migration was applied.
