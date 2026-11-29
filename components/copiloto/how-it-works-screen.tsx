@@ -2188,7 +2188,7 @@ export function HowItWorksScreen() {
       <Section title="§44 — CRM sync dependency ordering for scanner reservation links (2026-11-29)">
         <P><B>Foreign-key-safe order:</B> CRM sync now ensures the selected client exists in Supabase before a reservation is upserted, and ensures both client and reservation are confirmed in the cloud before a linked scanner source message is upserted. Order is Client → Reservation → linked source message.</P>
         <P><B>Fail-closed behavior:</B> if parent hydration or sync is incomplete, the linked scanner message remains dirty and is not marked as synced. Scanner source rows are processed separately from legacy conversation rows and never pass through the column-stripping fallback.</P>
-        <P><B>Verification:</B> this ordering is code-complete on the feature branch; the exact-head CRM synthetic/build/typecheck workflow is being rerun. No live row, migration or customer record was created.</P>
+        <P><B>Verification:</B> this ordering is code-complete on the feature branch; the verified code checkpoint f74216a4b039eaed5efc243b754a981cd4efc9fe passed CRM synthetic 45/45, Square security, disposable PostgreSQL reconciliation, Next.js build and changed-scope TypeScript (no changed CRM/Scanner/Square errors). A later small messagesPending retry guard is committed in c1a2a8f558116a3727c32b699404f41a8893e957 and awaits its own exact-head run. No live row, migration or customer record was created.</P>
       </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
