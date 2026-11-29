@@ -2123,6 +2123,18 @@ export function HowItWorksScreen() {
         <P><B>Code:</B> parser now captures optional chat/conversation ID, name and type. whatsapp-chat-routing.ts resolves only configured source IDs; createTransportJobOfferDraft creates a source-linked review checklist and never accepts work. Synthetic tests added and CI updated; latest PR-head CI is pending. No live provider/group test, DB migration, message send, job acceptance, reservation save, merge or deployment has occurred.</P>
         <P><B>Schema:</B> updated proposal adds crm_whatsapp_chat_sources and provider chat provenance to crm_messages. Full details: docs/copiloto-v7-master/whatsapp-ingestion-schema-proposal-2026-11-29.md.</P>
       </Section>
+
+
+      <Section title="§37 — Mandatory session continuity and chat handoff (2026-11-29)">
+        <P><B>Owner requirement:</B> before every Copiloto V7 chat/session ends, leave a durable continuity handoff so the next chat can resume from verified state without repeating completed work or losing decisions.</P>
+        <P><B>Every handoff records:</B> repository, active branch, Issue/PR and exact HEAD SHA; files inspected/changed; actual tests/workflow run IDs, tested commits and outcomes; implemented vs proposed/unverified work; decisions, blockers and authorization gates; exact next action and work not to repeat.</P>
+        <P><B>Close procedure:</B> re-fetch the real branch head and CI; append a dated report entry; update this screen; comment on master Issue #87 and the active PR; re-fetch and verify every write; provide the exact commit and links. If a write or verification fails, say so. Never claim saved documentation without evidence.</P>
+        <P><B>Safety:</B> continuity documentation does not authorize merge, deployment, migration/DDL, secret changes, live payment, customer communication or external account/number changes. Keep work on non-production branches unless Miguel separately authorizes a specific action.</P>
+        <P><B>Current handoff:</B> repository transittaxmc-create/claris; PR #89 OPEN/DRAFT/UNMERGED; observed head 0710e0dc93763eabeae30e98e0ef0aa912e0637b. Do not reset to older checkpoint 3dfa723b7d1e2ce3fdc95dc9906f86982646f429. PR #88 Square foundation remains separate; passing CI is not Sandbox provider E2E. Current session inspected scanner UI, CRM message save/sync path and CRM photo storage. Photo uploads may remain device-only when upload fails; this is not yet scanner source-evidence provenance. No product logic, schema, secret, provider or payment changes were made in this session.</P>
+        <P><B>Next:</B> read the continuity report, Issue #87 and latest PR discussions; re-fetch actual head/CI; define scanner source provenance and deduplication; present any SQL/RLS migration for approval; implement native CRM scanner review with private evidence and human confirmation; integrate Square Sandbox; complete payment lifecycle and rendered mobile/desktop EN/ES/accessibility E2E. Update this screen and the continuity report at every meaningful stage.</P>
+        <P><B>Full handoff record:</B> docs/copiloto-v7-master/continuity-report-2026-11-29.md.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
