@@ -67,3 +67,13 @@ test("Only a completed Square payment can mark its owned reservation paid", () =
   assert.match(route, /paid: true/)
   assert.match(route, /pay_via: isCash \? "Square Cash Record \(Sandbox\)" : "Square Sandbox API"/)
 })
+
+
+test("Concurrent events use a ledger compare-and-swap and leave losing events retryable", () => {
+  assert.match(route, /\.eq\("status", ledger\.status\)/)
+  assert.match(route, /\.eq\("square_response", ledger\.square_response\)/)
+  assert.match(route, /paymentUpdate\.is\("square_response", null\)/)
+  assert.match(route, /if \(!paymentUpdated\)/)
+  assert.match(route, /finish\("failed", "payment_ledger_race"\)/)
+  assert.match(route, /response\(\{ ok: true, retry: true \}, 202\)/)
+})
