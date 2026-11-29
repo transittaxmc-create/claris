@@ -2159,10 +2159,11 @@ export function HowItWorksScreen() {
           <B>Webhook checkpoint (2026-11-29):</B> <B>POST /api/square/webhooks</B> validates
           Square's HMAC-SHA256 signature over the exact configured notification URL plus raw
           request body using constant-time comparison. It deduplicates event IDs in the private
-          inbox, uses processing leases, maps the merchant to exactly one Sandbox CRM owner,
+          inbox, uses processing leases, maps the merchant to exactly one currently connected Sandbox CRM owner,
           checks the configured Sandbox location, matches the Square reference ID to the Claris
-          ledger, and validates amount, currency and tender. Stale events and terminal payment
-          state regressions are rejected. Only a verified <B>COMPLETED</B> payment can mark its
+          ledger, and validates amount, currency, source type, buyer-supplied cash tender and change.
+          Stale events and payment-status regressions are rejected even when timestamps are newer
+          or missing. Only a verified <B>COMPLETED</B> payment can mark its
           matching reservation paid. Migration
           <B> 20261129060000_claris_square_webhook_inbox.sql</B> remains staged; raw event bodies
           are not stored. Required server-only settings are
@@ -2175,13 +2176,15 @@ export function HowItWorksScreen() {
           generates real HMAC signatures and exercises valid/invalid signatures, exact URL/body
           binding, event duplicate and lease recovery decisions, one-owner merchant mapping,
           payment amount/currency/tender/location matching and stale/terminal state transitions.
-          The static route/migration tests remain as additional regression coverage.
+          The additional `tests/square-webhook-unit.test.mjs` covers cash tender/change equality and
+          status regression with newer or missing timestamps. Static route/migration tests remain
+          as additional regression coverage.
         </P>
         <P>
-          <B>CI checkpoint:</B> Square security run #201 passed on commit
-          <B> d5c7be59</B>, including the executable webhook tests. CRM synthetic validation
-          run #134 had passed its synthetic endpoint tests and scoped Square TypeScript check;
-          the Next.js build was still running at the last check. Vercel contexts remain blocked
+          <B>CI checkpoint:</B> Square security run #232 passed on commit
+          <B> 713a0fbd</B>, including executable webhook tests. CRM synthetic validation run #149
+          passed its synthetic endpoint tests; the scoped Square TypeScript check and Next.js build
+          were still running at the last check. Vercel contexts remain blocked
           by platform build-rate-limit, so no Vercel deployment is claimed. No end-to-end
           Sandbox webhook or payment was executed.
         </P>
