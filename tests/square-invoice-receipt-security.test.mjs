@@ -62,8 +62,9 @@ test("Square invoice list is displayed in the Claris Charges workspace with pagi
   assert.match(charges, /<SquareInvoicesPanel signedIn=\{ctx\.signedIn\}/)
 })
 
-test("Invoice UI is read-only and does not publish or send invoices", () => {
-  assert.doesNotMatch(invoicePanel, /publish|sendInvoice|sendEmail|sendSms|delivery_method/)
+test("Invoice UI creates drafts but exposes no publish or delivery action", () => {
+  assert.doesNotMatch(invoicePanel, /PublishInvoice|publishInvoice|sendInvoice|sendEmail|sendSms|delivery_method/)
+  assert.match(invoicePanel, /Create draft/)
   assert.match(invoicePanel, /Refresh/)
   assert.match(invoicePanel, /No Square Sandbox invoices were found/)
 })
