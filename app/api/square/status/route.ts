@@ -26,6 +26,7 @@ export async function GET() {
       ok: true,
       ready: false,
       connected: false,
+      paymentsReady: false,
       reason: "crm_server_credentials_not_configured",
     }, { headers: { "Cache-Control": "no-store" } })
   }
@@ -35,6 +36,7 @@ export async function GET() {
       ok: true,
       ready: false,
       connected: false,
+      paymentsReady: false,
       reason: "square_sandbox_configuration_incomplete",
     }, { headers: { "Cache-Control": "no-store" } })
   }
@@ -53,6 +55,9 @@ export async function GET() {
     ok: true,
     ready: true,
     connected: connection?.connection_status === "connected",
+    paymentsReady: Boolean(process.env.SQUARE_SANDBOX_LOCATION_ID),
+    applicationId: process.env.SQUARE_SANDBOX_APPLICATION_ID || null,
+    locationId: process.env.SQUARE_SANDBOX_LOCATION_ID || null,
     connection: connection ? {
       merchantId: connection.merchant_id,
       environment: connection.environment,
