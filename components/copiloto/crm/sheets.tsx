@@ -29,6 +29,7 @@ import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
 import { tx } from "./i18n"
 import { PayLogo } from "./logos"
+import { SquareCardCheckout } from "./square-card-checkout"
 import { PAYMENT_METHODS, payLabel, type CRMReservation } from "./types"
 
 export function QrSvg({ text, size = 180 }: { text: string; size?: number }) {
@@ -162,6 +163,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [method, setMethod] = useState("")
   const [popup, setPopup] = useState<null | "square" | "cash" | "app">(null)
   const [done, setDone] = useState(false)
+  const [squarePaymentRef, setSquarePaymentRef] = useState("")
+  const [squareReservationUpdated, setSquareReservationUpdated] = useState<boolean | null>(null)
   const [priceEdit, setPriceEdit] = useState(false)
   const [tenderedN, setTenderedN] = useState(0)
   const [cashPaymentBusy, setCashPaymentBusy] = useState(false)
@@ -207,7 +210,15 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("Choose a payment method first."))
       return
     }
-    if (method === "Square") setPopup("square")
+    if (method === "Square") {
+      if (group) {
+        ctx.toast(tx("Square group payments are not enabled yet. Charge each reservation separately."))
+        return
+      }
+      setSquarePaymentRef("")
+      setSquareReservationUpdated(null)
+      setPopup("square")
+    }
     else if (method === "Efectivo") setPopup("cash")
     else if (method === "Cuenta") {
       for (const t of targets) {
@@ -413,8 +424,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </p>
             <p className="kv" style={{ justifyContent: "center", gap: 8 }}>
               <span>{payLabel(r.paymentMethod || method)}</span>
-              {r.payRef ? <b>{r.payRef}</b> : null}
+              {(squarePaymentRef || r.payRef) ? <b>{squarePaymentRef || r.payRef}</b> : null}
             </p>
+            {squareReservationUpdated === false && (
+              <div className="notebox">{tx("Square completed the payment, but Claris could not update the reservation. Refresh the CRM before attempting another charge.")}</div>
+            )}
             {!receiptChoice ? (
               <>
                 <p className="lab" style={{ marginTop: 14 }}>{tx("RECEIPT?")}</p>
@@ -470,33 +484,19 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         />
       )}
 
-      {popup === "square" && (
-        <div className="sheetwrap" style={{ zIndex: 80 }}>
-          <div className="sheet pay">
-            <div className="sheet-h">
-              <b>Square</b>
-              <button type="button" className="x" aria-label={tx("Close")} onClick={() => setPopup(null)}>✕</button>
-            </div>
-            <div style={{ width: 64, height: 64, margin: "6px auto" }}>
-              <PayLogo method="Square" />
-            </div>
-            <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
-            <div className="notebox">
-              {tx("Connection point (PC-SQ): the real charge opens Square signed in as Miguel — he signs in once and types the Terminal pairing code, with him present. Until that step, this popup simulates the approved return; no real charge leaves from here.")}
-            </div>
-            <button
-              type="button"
-              className="btn green"
-              style={{ marginTop: 12, width: "100%" }}
-              onClick={() => markPaid({ paymentMethod: "Square", payVia: "Square Terminal", payRef: "SQ-SIM-" + Date.now().toString(36).toUpperCase() })}
-            >
-              ✓ {tx("Simulate approved payment in Square")}
-            </button>
-            <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
-              {tx("Back")}
-            </button>
-          </div>
-        </div>
+      {popup === "square" && !group && (
+        <SquareCardCheckout
+          amountMinor={Math.round(total * 100)}
+          reservationId={r.id}
+          onClose={() => setPopup(null)}
+          onPaid={(paymentId, reservationUpdated) => {
+            setSquarePaymentRef(paymentId)
+            setSquareReservationUpdated(reservationUpdated)
+            ctx.refreshCloud()
+            setPopup(null)
+            setDone(true)
+          }}
+        />
       )}
 
       {popup === "cash" && (
