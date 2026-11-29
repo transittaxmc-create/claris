@@ -484,3 +484,20 @@ Implementation checkpoint verified by GitHub Actions at commit `8015bc1e9bf505dd
 
 ### Next action
 Implement controlled Sandbox draft invoice creation from an owner-scoped Claris reservation. First inspect the reservation-to-order line-item mapping, request the minimum additional OAuth scopes (`ORDERS_WRITE` and `INVOICES_WRITE` only when needed), create a Square Order and an unpublished Invoice, and persist the Square order/invoice IDs in a tenant-safe ledger. Do not call PublishInvoice or send any invoice. Add idempotency and tests for duplicate draft creation, amount reconciliation, customer mapping and cross-tenant isolation.
+
+
+## Invoice and receipt retrieval checkpoint — 2026-11-29
+
+Implementation checkpoint: `dde4f7606f8012bfa0b6110fcf39ce0bd6d8211d`.
+
+- `GET /api/square/invoices` lists the connected user's Sandbox invoices with pagination and requires the `INVOICES_READ` OAuth scope. Only allowlisted invoice fields are returned; hosted invoice URLs are restricted to HTTPS Square domains.
+- `SquareInvoicesPanel` is now visible in the Claris Charges workspace, with refresh and load-more controls. It is read-only: no invoice publish/send action exists.
+- `GET /api/square/payments/receipt?paymentId=...` first proves the payment belongs to the authenticated user's CRM ledger and is completed, then retrieves the Square payment, validates its reference/amount/currency/source/location and stores only a safe receipt snapshot.
+- Receipt URLs are accepted only over HTTPS from Square domains (`squareup.com` / `square.site`). `SquareReceiptButton` is now available beside Square-originated payments in Claris payment history.
+- Receipt lookup reports `delivery: not_sent`; it does not send email/SMS or print. Receipt status may be available/not_available only; delivery is not implemented.
+- GitHub Actions Square security suite run #276 on this checkpoint: SUCCESS, including invoice and receipt regression tests.
+- CRM synthetic validation run #178: synthetic endpoint tests passed; Next.js source build was still running at last check. Re-check before claiming the build succeeded.
+- All six migrations remain staged and unapplied. No Square secrets or end-to-end Sandbox invoice/receipt operations have been configured or executed. Vercel remains blocked by `build-rate-limit`.
+
+### Next action
+Verify CRM validation run #178. Then plan draft invoice creation with explicit Square Orders/Invoices scopes and server-only idempotency. Keep invoice publishing, receipt delivery, SMS/email and print disabled until a controlled Sandbox test is authorized.
