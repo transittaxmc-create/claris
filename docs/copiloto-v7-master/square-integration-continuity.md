@@ -725,3 +725,37 @@ External settings registration, secret inspection/configuration, OAuth initiatio
 - Square OAuth overview and Sandbox separation: https://developer.squareup.com/docs/oauth-api/overview
 - Square access-token handling: https://developer.squareup.com/docs/build-basics/access-tokens
 - Sandbox authorization walkthrough: https://developer.squareup.com/docs/oauth-api/walkthrough
+
+
+## Progress checkpoint — Preview URL identified and Sandbox configuration plan (2026-11-29)
+
+### Verified branch Preview
+Vercel deployment record inspected for exact PR branch `feat/claris-square-customer-payments` and project `claris`. READY deployment ID `dpl_FoiqQ2ACRb5cBTg9bAtCuQpgkb24`, commit `3d4352a48568230eae23f7a63489d0aa5fc61e0a`, source Git metadata matches the branch. Its branch alias is:
+- Preview host: `https://claris-git-feat-claris-square-customer-payments-island-city.vercel.app`
+- OAuth callback: `https://claris-git-feat-claris-square-customer-payments-island-city.vercel.app/api/square/callback`
+- Webhook notification URL: `https://claris-git-feat-claris-square-customer-payments-island-city.vercel.app/api/square/webhooks`
+
+The deployment is READY and branch alias is reported. Vercel API `target` was null, so Preview classification is supported by branch-specific alias/source metadata rather than a target label. Confirm access/protection and callback reachability before registration. Do not use production domains.
+
+### Preview-only variable inventory (secret values must stay secret)
+Create/check these in Vercel project `claris`, **Preview only**, and if supported restrict branch scope to `feat/claris-square-customer-payments`. Never Production:
+1. `CRM_SUPABASE_SERVICE_ROLE_KEY` — CRM project `mimgwleghecseoymgdug` server-side service-role secret.
+2. `SQUARE_ENVIRONMENT` — literal `sandbox`.
+3. `SQUARE_SANDBOX_APPLICATION_ID` — owner-provided Sandbox app ID.
+4. `SQUARE_SANDBOX_LOCATION_ID` — verified Sandbox location ID.
+5. `SQUARE_SANDBOX_REDIRECT_URI` — exact callback above; register identical URI in Sandbox app.
+6. `SQUARE_TOKEN_ENCRYPTION_KEY` — 32 random bytes, base64-encoded; generated later and stored as Preview secret only.
+7. `SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY` — Sandbox webhook signature secret, secure channel only.
+8. `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL` — exact webhook URL above; identical to registered notification URL.
+
+### Ordered configuration and verification
+- **A — CRM key:** securely provision; non-revealing presence/project-host check; never echo/decrypt; server-only, not NEXT_PUBLIC.
+- **B — Sandbox identity:** set Sandbox literal and app/location IDs; verify location belongs to the intended Sandbox seller/app and Preview scope.
+- **C — OAuth callback:** register/provision exact HTTPS callback; verify exact URL/path and Preview reachability/protection.
+- **D — token encryption key:** later generate 32 cryptographically random bytes and base64 encode; store in Preview secret; verify format/length without disclosure. No generation/provisioning yet.
+- **E — webhook:** register Sandbox subscription and relevant implemented events using exact URL; securely store signature key; verify subscription details, URL/key presence, signature checks and deduplication.
+- **F — audit:** verify presence/scope/format for all eight names without reading values, branch Preview scope, Production absence; synthetic fixtures only.
+- **G — controlled E2E after audit:** OAuth and token persistence; synthetic CRM customer sync; one synthetic Sandbox payment; signed webhook/reconciliation; invoice creation confirmed DRAFT; receipt URL retrieval/display. Verify expected IDs/states, retries/idempotency, failure paths, invalid signatures and redacted logs. No invoice publishing/sending, real charges, production changes or migration without separate authorization.
+
+### Status
+Preview alias and URLs identified and documented. No secrets created/read/decrypted/changed, no Square settings changed, no OAuth started, no migration applied and no provider E2E executed. Owner supplies app/location through secure channel. Key generation/configuration awaits explicit authorization for those exact actions. E2E follows only after secure Preview audit passes.
