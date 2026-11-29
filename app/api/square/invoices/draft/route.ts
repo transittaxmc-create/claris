@@ -145,7 +145,7 @@ export async function POST(request: Request) {
     currency: "USD",
     status: "pending",
     source_snapshot: { reservation_id: reservation.id, client_id: client.id, amount_minor: amountMinor, currency: "USD" },
-  }).select("id,idempotency_key,order_idempotency_key,invoice_idempotency_key,square_order_id,square_invoice_id,amount_minor,status,square_customer_id").maybeSingle()
+  }).select("id,idempotency_key,order_idempotency_key,invoice_idempotency_key,square_order_id,square_invoice_id,amount_minor,status,square_customer_id,error_code").maybeSingle()
 
   let draft = inserted
   if (insertError || !draft) {
@@ -165,6 +165,10 @@ export async function POST(request: Request) {
       }, { headers: { "Cache-Control": "no-store" } })
     }
     draft = existing
+  }
+
+  if (draft.error_code === "square_order_amount_mismatch" || draft.error_code === "square_invoice_state_mismatch") {
+    return responseError("square_provider_reconciliation_required", 409)
   }
 
   let orderId = draft.square_order_id as string | null
@@ -192,13 +196,13 @@ export async function POST(request: Request) {
       await admin.from("crm_square_invoice_drafts").update({ status: "failed", error_code: "square_order_create_failed" }).eq("id", draft.id).eq("user_id", userId)
       return responseError("square_order_create_failed", 502)
     }
-    let orderPayload: { order?: { id?: string; state?: string; total_money?: { amount?: number; currency?: string } } }
+    let orderPayload: { order?: { id?: string; state?: string; location_id?: string; customer_id?: string; reference_id?: string; total_money?: { amount?: number; currency?: string } } }
     try { orderPayload = await orderResponse.json() } catch {
       await admin.from("crm_square_invoice_drafts").update({ status: "unknown", error_code: "square_order_response_invalid" }).eq("id", draft.id).eq("user_id", userId)
       return responseError("square_order_response_invalid", 202)
     }
     orderId = orderPayload.order?.id || null
-    if (!orderId || orderPayload.order?.total_money?.amount !== amountMinor || orderPayload.order?.total_money?.currency !== "USD") {
+    if (!orderId || orderPayload.order?.location_id !== locationId || orderPayload.order?.customer_id !== client.square_customer_id || orderPayload.order?.reference_id !== reservation.id || orderPayload.order?.total_money?.amount !== amountMinor || orderPayload.order?.total_money?.currency !== "USD") {
       await admin.from("crm_square_invoice_drafts").update({
         square_order_id: orderId,
         status: "unknown",
@@ -239,13 +243,13 @@ export async function POST(request: Request) {
     return responseError("square_invoice_create_failed", 502)
   }
 
-  let invoicePayload: { invoice?: { id?: string; status?: string; order_id?: string; version?: number } }
+  let invoicePayload: { invoice?: { id?: string; status?: string; order_id?: string; location_id?: string; primary_recipient?: { customer_id?: string }; version?: number } }
   try { invoicePayload = await invoiceResponse.json() } catch {
     await admin.from("crm_square_invoice_drafts").update({ status: "unknown", error_code: "square_invoice_response_invalid" }).eq("id", draft.id).eq("user_id", userId)
     return responseError("square_invoice_response_invalid", 202)
   }
   const invoice = invoicePayload.invoice
-  if (!invoice?.id || invoice.status !== "DRAFT" || invoice.order_id !== orderId) {
+  if (!invoice?.id || invoice.status !== "DRAFT" || invoice.order_id !== orderId || invoice.location_id !== locationId || invoice.primary_recipient?.customer_id !== client.square_customer_id) {
     await admin.from("crm_square_invoice_drafts").update({
       square_invoice_id: invoice?.id || null,
       status: "unknown",
