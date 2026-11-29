@@ -2330,7 +2330,7 @@ export function HowItWorksScreen() {
           No invoice was created, published or sent. All migrations remain unapplied; PR #88 remains
           open, Draft and unmerged. Vercel deploy checks remain blocked by platform deployment limits.
         </P>
-          <B>Invoice billing-claim SQL regression extension — 2026-11-29:</B> added synthetic PostgreSQL assertions for initial invoice-mode claim, same-key retry, rejection of direct-payment mode after an invoice claim, and cross-tenant rejection. Test-only commit <B>f8dc22ff</B>. Square security suite #401 passed; PostgreSQL workflow #93 and CRM synthetic validation #265 were still running at this documentation checkpoint. Do not claim those two runs green until refreshed. No live Supabase migration, Square Sandbox API call, invoice publish/send, merge or deployment occurred.
+          <B>Invoice claim SQL test correction — 2026-11-29:</B> the first PostgreSQL run exposed a test-harness error: the invoice-mode DO block ran after resetting the synthetic service-role claim. The SQL test was corrected to set and reset the role around that block in commit <B>57e4852e</B>. Square security suite <B>#404</B> passed; CRM validation <B>#268</B> and PostgreSQL workflow <B>#97</B> are still running. Do not mark the latest source fully green until refreshed. No live Supabase migration, Square Sandbox API call, invoice publish/send, merge or deployment occurred.
         </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
