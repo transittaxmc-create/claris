@@ -5,7 +5,7 @@
 // Detail: that account's register. Flat navigation, editable rows.
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react"
-import { RefreshCw } from "lucide-react"
+import { RefreshCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   LEDGER_KEY,
@@ -68,6 +68,13 @@ import {
   type BankTx,
 } from "./account-registers"
 import { FINANCE_SYNCED_EVENT } from "./finance-sync"
+import {
+  fetchBankSnapshot,
+  isFeedDownSnapshot,
+  loadBankSnapshotCache,
+  saveBankSnapshotCache,
+  snapshotDateLabel,
+} from "./bank-snapshot-cache"
 
 interface CashFlowRegisterProps {
   startingActualBalance: number
@@ -126,6 +133,13 @@ export function CashFlowRegister({
   const [bankLoading, setBankLoading] = useState(false)
   const [bankError, setBankError] = useState(false)
   const [bankUpdatedAt, setBankUpdatedAt] = useState<string | null>(null)
+  // Feed caído pintando la última copia buena: fecha de esos datos.
+  const [bankStaleFrom, setBankStaleFrom] = useState<string | null>(null)
+  // La primera lectura del banco ya terminó (bien o mal): recién ahí se
+  // puede juzgar si un pedido de abrir cuenta es imposible de cumplir.
+  const [bankSettled, setBankSettled] = useState(false)
+  // Pedido de abrir una cuenta que no se pudo cumplir: aviso visible.
+  const [openMiss, setOpenMiss] = useState(false)
 
   // Reconciliación diaria: reporte + aprobación de Miguel. Nada se aplica solo.
   const [reconReport, setReconReport] = useState<ReconReport | null>(null)
@@ -136,20 +150,33 @@ export function CashFlowRegister({
     setBankLoading(true)
     setBankError(false)
     try {
-      const r = await fetch(`/api/bank/snapshot?refresh=${Date.now()}`, {
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache" },
-      })
-      if (!r.ok) throw new Error("bank feed failed")
-      const j = await r.json()
+      // Con timeout (nunca cuelga) y distinguiendo "feed caído" de "sin
+      // cuentas": la ruta avisa feedDown cuando todas sus fuentes fallan.
+      const j = await fetchBankSnapshot(15000)
+      if (isFeedDownSnapshot(j)) throw new Error("bank feed down")
       setBankTotal(typeof j.total_balance === "number" ? j.total_balance : null)
       setBankAccounts(Array.isArray(j.accounts) ? j.accounts : [])
       setBankTxs(Array.isArray(j.transactions) ? j.transactions : [])
       setBankUpdatedAt(typeof j.as_of === "string" ? j.as_of : new Date().toISOString())
+      setBankStaleFrom(null)
+      // Esta es la última copia BUENA: queda guardada en el teléfono.
+      saveBankSnapshotCache(j)
     } catch {
+      // Feed caído: pintar la última copia buena, marcada con su fecha,
+      // en vez de dejar las cuentas del banco fuera de toda lista
+      // (Miguel, 2026-11-28: la lista "trabada" era este 500).
+      const cache = loadBankSnapshotCache()
+      if (cache) {
+        setBankTotal(cache.total_balance)
+        setBankAccounts(cache.accounts as SnapshotAccount[])
+        setBankTxs(cache.transactions as BankTx[])
+        setBankUpdatedAt(cache.as_of || cache.savedAt)
+        setBankStaleFrom(cache.as_of || cache.savedAt)
+      }
       setBankError(true)
     } finally {
       setBankLoading(false)
+      setBankSettled(true)
     }
   }, [])
 
@@ -291,14 +318,24 @@ export function CashFlowRegister({
   )
 
   // Pedido de abrir un register desde DATA → ACCOUNTS: se consume cuando
-  // la cuenta ya existe en la lista (el snapshot pudo tardar más).
+  // la cuenta ya existe en la lista (el snapshot pudo tardar más). Si la
+  // primera lectura del banco ya terminó y la cuenta NO está (vino del
+  // feed y el feed está caído, sin copia que la traiga), el toque NUNCA
+  // muere en silencio: se avisa en pantalla y el pedido se limpia
+  // (Miguel, 2026-11-28 — antes el toque no hacía nada y la lista se
+  // sentía "trabada").
   useEffect(() => {
     const openId = peekOpenAccount()
-    if (openId && registers.some((r) => r.id === openId)) {
+    if (!openId) return
+    if (registers.some((r) => r.id === openId)) {
       clearOpenAccount()
+      setOpenMiss(false)
       setView({ kind: "account", id: openId })
+    } else if (bankSettled) {
+      clearOpenAccount()
+      setOpenMiss(true)
     }
-  }, [registers])
+  }, [registers, bankSettled])
 
   // Plan B (Miguel, 2026-10-25): el balance de cada cuenta del banco se
   // CALCULA — Plaid + los provisionales de screenshot que Plaid aún no
@@ -746,6 +783,29 @@ export function CashFlowRegister({
           </button>
         </div>
       </div>
+
+      {bankStaleFrom && (
+        <p className="mx-2 mt-2 rounded-lg border border-amber-800/60 bg-amber-950/40 px-2.5 py-1.5 text-[10px] font-semibold leading-tight text-amber-300">
+          Showing last bank data from {snapshotDateLabel(bankStaleFrom)} — bank feed is down.
+        </p>
+      )}
+
+      {openMiss && (
+        <div className="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-amber-800/60 bg-amber-950/40 px-2.5 py-1.5">
+          <p className="flex-1 text-[10px] font-semibold leading-tight text-amber-300">
+            That account comes from the bank and the bank feed is down right now — it can&apos;t be
+            opened until the feed returns.
+          </p>
+          <button
+            type="button"
+            onClick={() => setOpenMiss(false)}
+            aria-label="Dismiss"
+            className="shrink-0 rounded p-0.5 text-amber-300 active:scale-90"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
 
       <div className="mt-2">
         {view.kind === "home" && (
