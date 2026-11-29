@@ -13,7 +13,8 @@
     "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts",
     "test:square-security": "node --test tests/square-payment-security.test.mjs",
     "test:square-oauth": "node --test tests/square-oauth-security.test.mjs",
-    "test:square": "npm run test:square-security && npm run test:square-oauth"
+    "test:square": "npm run test:square-security && npm run test:square-oauth && npm run test:square-customer",
+    "test:square-customer": "node --test tests/square-customer-security.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
