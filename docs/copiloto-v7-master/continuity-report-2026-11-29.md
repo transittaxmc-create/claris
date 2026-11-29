@@ -193,3 +193,9 @@ Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and
 - Added package script `test:whatsapp-lane-routing` and wired the tests/path filters into `.github/workflows/crm-push-tests.yml` (commits `d6fd94b2760985482117b15afb4cfa4d0fc6996d`, `a382de91182ece94a8f8741b623a294872ba5e5e`).
 - Latest observed branch head at this note: `a382de91182ece94a8f8741b623a294872ba5e5e`. GitHub Actions run for this head was not yet visible in the Actions lookup; Vercel statuses still show the known daily build-rate-limit failures. Do not claim the new lane-resolver tests passed until a matching run completes.
 - No real sender IDs were entered, no WhatsApp number was mapped/configured, no webhook or outbound send occurred, and no DDL was applied.
+
+
+### CI workflow correction — WhatsApp lane tests (2026-11-29)
+- Run `46314142255` on intermediate head `1e9e20ed1bd5d093162e4b9cc67f55bfa02e7e9f` passed its then-configured 19/19 tests and the build was still running when first inspected. Inspection of the workflow log/config revealed the newly added lane resolver test was not yet included in the actual test command (the path filter line had been edited instead).
+- Corrected `.github/workflows/crm-push-tests.yml` in commits `36a188e6cc8a6cbcd3503b1ba7738739fa708ccb` and `19475536a9ba87ed7a4524339c017b5522404620`: the new test is now an individual PR path, included in the Node test command, and included in main push path filters.
+- Latest workflow-correction head at this note: `19475536a9ba87ed7a4524339c017b5522404620`. A matching Actions run was not yet visible. **The new lane resolver tests are not yet verified by CI.** Do not reuse the earlier 19/19 result as evidence for these six new tests.
