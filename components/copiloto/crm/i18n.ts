@@ -539,7 +539,9 @@ export const I18N_PAIRS: [string, string][] = [
 ['Estado','Status'],
 ['Vence','Due'],
 ['Cargar más facturas','Load more invoices'],
-['Actualizar','Refresh']
+['Actualizar','Refresh'],
+['Método de entrega','Delivery method'],
+['Abrir página de factura de Square','Open Square invoice page']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
