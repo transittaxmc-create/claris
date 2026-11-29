@@ -314,10 +314,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         ok?: boolean
         error?: string
         squarePaymentId?: string
+        status?: string
         changeMinor?: number
         duplicate?: boolean
       }
-      if (response.ok && result.ok && result.squarePaymentId) {
+      if (response.ok && result.ok && result.status === "completed" && result.squarePaymentId) {
         markPaid({
           paymentMethod: "Efectivo",
           payVia: "Square Sandbox",
@@ -326,7 +327,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
           cashChange: (result.changeMinor || 0) / 100,
         })
         ctx.toast(tx("Cash payment recorded in Square Sandbox."))
-      } else if (response.status === 202 || result.error === "provider_unknown") {
+      } else if (response.status === 202 || result.error === "provider_unknown" || result.status === "approved" || result.status === "pending" || result.status === "unknown") {
         ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
       } else if (result.error === "not_connected") {
         ctx.toast(tx("Connect Square Sandbox in Settings before recording this payment."))
