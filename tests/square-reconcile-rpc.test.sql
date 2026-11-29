@@ -6,7 +6,8 @@ insert into auth.users (id) values
 insert into public.crm_reservations (id, user_id, paid, status)
 values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', false, 'Reserved'),
-  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '11111111-1111-4111-8111-111111111111', false, 'Reserved');
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '11111111-1111-4111-8111-111111111111', false, 'Reserved'),
+  ('99999999-9999-4999-8999-999999999999', '11111111-1111-4111-8111-111111111111', true, 'Completed');
 
 insert into public.crm_square_payments (
   id, user_id, reservation_id, status, amount_minor, currency,
@@ -15,7 +16,9 @@ insert into public.crm_square_payments (
   ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '11111111-1111-4111-8111-111111111111',
    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'pending', 3500, 'USD', 'cash', 4000, 500, 'none'),
   ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '11111111-1111-4111-8111-111111111111',
-   'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'pending', 2200, 'USD', 'cash', 2500, 300, 'none');
+   'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'pending', 2200, 'USD', 'cash', 2500, 300, 'none'),
+  ('88888888-8888-4888-8888-888888888888', '11111111-1111-4111-8111-111111111111',
+   '99999999-9999-4999-8999-999999999999', 'pending', 1200, 'USD', 'cash', 1500, 300, 'none');
 
 set request.jwt.claim.role = 'service_role';
 
@@ -131,6 +134,43 @@ begin
   end if;
 end
 $test$;
+
+-- A completed Square payment must surface a permanent conflict when its
+-- reservation is already paid using a different payment reference.
+do $conflict$
+declare
+  v_result record;
+  v_payment public.crm_square_payments%rowtype;
+  v_reservation public.crm_reservations%rowtype;
+  v_snapshot jsonb := '{"status":"COMPLETED","updated_at":"2026-11-29T12:02:00Z","amount_minor":1200,"currency":"USD","source_type":"CASH","cash_change_minor":300}'::jsonb;
+begin
+  select * into v_result
+    from public.crm_square_reconcile_payment(
+      '11111111-1111-4111-8111-111111111111',
+      '88888888-8888-4888-8888-888888888888',
+      'pending',
+      null,
+      'sq-payment-conflict',
+      'completed',
+      300,
+      v_snapshot
+    );
+  if v_result.outcome <> 'reservation_payment_conflict'
+     or v_result.reservation_updated is distinct from false then
+    raise exception 'reservation payment conflict was not surfaced: %, %', v_result.outcome, v_result.reservation_updated;
+  end if;
+  select * into v_payment from public.crm_square_payments
+   where id = '88888888-8888-4888-8888-888888888888';
+  select * into v_reservation from public.crm_reservations
+   where id = '99999999-9999-4999-8999-999999999999';
+  if v_payment.status <> 'completed' or v_payment.square_payment_id <> 'sq-payment-conflict' then
+    raise exception 'verified Square payment completion was not retained in ledger';
+  end if;
+  if v_reservation.pay_ref <> 'preexisting-payment-ref' or not v_reservation.paid then
+    raise exception 'preexisting reservation payment reference was overwritten';
+  end if;
+end
+$conflict$;
 
 -- A different CRM user cannot address another owner's ledger row.
 do $$
