@@ -582,3 +582,19 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - Corrected the competing session's payload to use `jsonb_build_object('status', 'APPROVED')`, avoiding shell/SQL JSON quoting entirely. Commit: `33de7e24ca6b6530eccb6fae486b78d4b1ab7222`.
 - Square security and CRM synthetic validation both passed on the preceding source/test checkpoint `4f3f0fbc3256b6cfe4e02ee31d1faa95bc7b0835`; the PostgreSQL workflow failed only in the concurrency script as described. The corrected commit has not yet produced a visible PR workflow run; do not claim the race test passed until a new run executes it.
 - PR #88 remains open and Draft. Vercel checks remain affected by platform deployment rate limits. All seven migrations remain staged and unapplied; no Sandbox E2E or production operation is authorized.
+
+
+## Verified two-session concurrency test — commit 33de7e24ca
+
+- Corrected the concurrency test JSON quoting by constructing the payload with `jsonb_build_object` (commit `33de7e24ca6b6530eccb6fae486b78d4b1ab7222`).
+- GitHub Actions PostgreSQL reconciliation run #24: SUCCESS. The sequential SQL/RPC assertions passed and the separate two-session concurrency step passed. Session A returned `applied`; session B, after waiting on the row lock with a stale snapshot, returned `stale`; final ledger/reservation consistency assertions passed.
+- Square security suite #317: SUCCESS. CRM synthetic validation #208: SUCCESS. These results are on commit `33de7e24...`; do not conflate them with later reservation-conflict hardening commits.
+
+## Reservation payment-reference conflict hardening — pending CI
+
+- Review found the RPC silently returned `applied, reservation_updated=false` when a reservation was already paid with a different `pay_ref`. The webhook then marked the event processed, hiding a permanent ledger/reservation mismatch.
+- Updated the RPC to return explicit permanent outcomes `reservation_payment_conflict` or `reservation_not_found` after preserving the verified Square ledger state. The webhook now marks those inbox events `ignored` with the explicit reason and returns HTTP 200, avoiding an endless retry loop while retaining an auditable exception.
+- Added a PostgreSQL regression fixture/test: a completed Square payment cannot overwrite an existing reservation payment reference; the ledger retains the verified Square completion and the RPC reports the permanent conflict.
+- Commits: RPC `e940ba8a49926578dad207889c79f2fa109d4a8a`; webhook handling `2cd3e5831cc1a34558a01b7afb28350762697ceb`; SQL regression `fcd338b58373afca7439eb4821b8cffb37c8019f`.
+- CI for the conflict-handling changes is still running; do not mark them verified until PostgreSQL, security, CRM synthetic validation and the scoped build finish on the latest source checkpoint.
+- PR #88 remains open, Draft and unmerged. Vercel combined statuses continue to show platform `build-rate-limit`; no Vercel deploy is claimed. All seven migrations remain staged and unapplied; no Square Sandbox E2E has been executed.
