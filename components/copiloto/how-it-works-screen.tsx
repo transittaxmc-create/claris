@@ -2156,29 +2156,40 @@ export function HowItWorksScreen() {
           end-to-end payment has been executed. All five Square migrations remain staged.
         </P>
         <P>
-          <B>Webhook checkpoint (2026-11-29):</B> the receiver is implemented at
-          <B> app/api/square/webhooks/route.ts</B>. It verifies HMAC-SHA256 against the exact
-          configured notification URL plus raw body using constant-time comparison, records
-          event IDs in a private deduplication inbox, locks processing, resolves exactly one
-          Sandbox merchant owner, checks location (when configured), tenant ledger,
-          amount/currency/tender, and allowlists provider snapshot fields. It protects against
-          stale/out-of-order events and marks reservations paid only for verified completed
-          payments. Migration <B>20261129060000_claris_square_webhook_inbox.sql</B> remains
-          staged; raw payloads are not stored.
+          <B>Webhook checkpoint (2026-11-29):</B> <B>POST /api/square/webhooks</B> validates
+          Square's HMAC-SHA256 signature over the exact configured notification URL plus raw
+          request body using constant-time comparison. It deduplicates event IDs in the private
+          inbox, uses processing leases, maps the merchant to exactly one Sandbox CRM owner,
+          checks the configured Sandbox location, matches the Square reference ID to the Claris
+          ledger, and validates amount, currency and tender. Stale events and terminal payment
+          state regressions are rejected. Only a verified <B>COMPLETED</B> payment can mark its
+          matching reservation paid. Migration
+          <B> 20261129060000_claris_square_webhook_inbox.sql</B> remains staged; raw event bodies
+          are not stored. Required server-only settings are
+          <B> SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY</B> and
+          <B> SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL</B>, plus the configured
+          <B> SQUARE_SANDBOX_LOCATION_ID</B>.
         </P>
         <P>
-          <B>CI checkpoint:</B> Square security run #166 and CRM synthetic validation #114
-          passed on code checkpoint <B>d346a2bc</B>, including scoped Square type-check and
-          Next.js build. The later PaySheet commit is <B>d34b433f</B>; its exact-head
-          verification remains to be refreshed. Vercel contexts still fail due to platform
-          build-rate-limit, so no Vercel deployment is claimed. No end-to-end Sandbox webhook
-          or payment was executed.
+          <B>Executable verification:</B> <B>tests/square-webhook-executable.test.ts</B> now
+          generates real HMAC signatures and exercises valid/invalid signatures, exact URL/body
+          binding, event duplicate and lease recovery decisions, one-owner merchant mapping,
+          payment amount/currency/tender/location matching and stale/terminal state transitions.
+          The static route/migration tests remain as additional regression coverage.
         </P>
         <P>
-          <B>Next sequence:</B> audit webhook edge cases and add executable tests for signature
-          generation, event deduplication/lock recovery, merchant isolation, mismatched
-          payloads and stale-state protections. Then integrate Square invoices and receipts
-          into existing Claris workflows. Keep Sandbox-only and update continuity records.
+          <B>CI checkpoint:</B> Square security run #201 passed on commit
+          <B> d5c7be59</B>, including the executable webhook tests. CRM synthetic validation
+          run #134 had passed its synthetic endpoint tests and scoped Square TypeScript check;
+          the Next.js build was still running at the last check. Vercel contexts remain blocked
+          by platform build-rate-limit, so no Vercel deployment is claimed. No end-to-end
+          Sandbox webhook or payment was executed.
+        </P>
+        <P>
+          <B>Next sequence:</B> verify the exact-head Next.js build, then integrate Square
+          invoices and receipt retrieval into the existing Claris workflows. Keep receipt
+          sending and real SMS/email/print disabled until a controlled Sandbox path is
+          configured. All six Square migrations remain staged and unapplied.
         </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
