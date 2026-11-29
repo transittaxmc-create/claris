@@ -226,3 +226,31 @@ PR #88 remains open, draft, unmerged. 18 changed files.
 
 ### Next action
 Verify the current Next.js source build result. Then add the connection status UI and version-aware update of an already-linked Square Customer. Only after approved server secrets and the registered Sandbox callback are configured should the OAuth/customer flow be tested end-to-end in Sandbox.
+
+
+## Progress checkpoint — Square connection and customer UI wiring (2026-11-28)
+
+Implementation commit for current UI work: `b9e88047dd3165f6dc296e151509a2d20a58a738`.
+Latest PR head before this documentation update: `b9e88047dd3165f6dc296e151509a2d20a58a738`.
+
+### Added
+- `GET /api/square/status`: authenticated CRM-only status endpoint. It reports Sandbox readiness, connection status, merchant ID, authorized scopes and token expiry timestamps. It never returns encrypted or plaintext tokens.
+- `components/copiloto/crm/square-panel.tsx`: bilingual Square Sandbox connection card in CRM Settings. It displays configuration readiness, connected state and safe metadata; it only starts OAuth through `/api/square/connect`.
+- `components/copiloto/crm/ajustes.tsx`: integrates the Square panel below the CRM cloud account card.
+- `components/copiloto/crm/clientes.tsx`: adds a per-client “Sync customer to Square” action. It sends only the client UUID to the server; all customer data is re-read through authenticated CRM RLS.
+- Added bilingual English/Spanish labels and four UI security regression tests. `npm run test:square` now runs payment, OAuth, customer-sync and UI checks.
+
+### CI evidence
+- GitHub Actions `Square payment and OAuth security tests`, run #52, commit `b9e88047dd3165f6dc296e151509a2d20a58a738`: SUCCESS.
+- GitHub Actions `CRM synthetic push validation`, run #53: synthetic endpoint tests SUCCESS; Next.js source build was still running at the last check. Re-check before claiming full build success.
+- Vercel contexts still report `build-rate-limit`; not green.
+- No Sandbox credentials configured and no real OAuth/customer sync performed.
+
+### Remaining limitations
+- Connection UI does not yet offer revoke/disconnect; Square OAuth revocation needs the seller app secret and an explicit safe revoke flow.
+- Customer sync links exact matches or creates new customers; version-aware update of existing Square customer profiles remains pending.
+- No actual Square OAuth handshake, Sandbox customer search/create, payments, receipts or webhooks have been executed.
+- Migrations remain staged and unapplied.
+
+### Next action
+Verify run #53's Next.js build. Then add version-aware updates for already-linked Square customers and proceed to the payment foundation. Keep UI status read-only regarding provider tokens and continue to require server-only credentials.
