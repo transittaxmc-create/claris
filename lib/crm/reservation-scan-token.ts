@@ -36,6 +36,7 @@ export function verifyReservationScanToken(
   const parts = token.split(".")
   if (parts.length !== 2) return null
   const [encoded, supplied] = parts
+  if (!/^[A-Za-z0-9_-]+$/.test(encoded) || !/^[A-Za-z0-9_-]{43}$/.test(supplied)) return null
   const expected = createHmac("sha256", signingKey(secret)).update(encoded).digest()
   let actual: Buffer
   try { actual = Buffer.from(supplied, "base64url") } catch { return null }
