@@ -438,3 +438,13 @@ PR #88 remains open, draft and unmerged.
 - Vercel preview/deploy contexts still fail only with the platform `build-rate-limit` URL; no Vercel deployment is claimed.
 - No Square secrets or Sandbox OAuth/webhook configuration have been verified. No end-to-end Square customer sync, payment or webhook delivery has occurred.
 - Continue with invoice read/create-draft capability and receipt retrieval in Claris. Keep invoice publishing and receipt delivery disabled until controlled Sandbox verification. Preserve all environment and approval boundaries above.
+
+
+## Concurrency audit — webhook ledger CAS (2026-11-29)
+
+- Freshly refreshed PR head was `5f741bfda6a89f5496b42607579eeec0e7ddccab`; inspection identified that inbox locks are per event ID, so separate events for the same Square payment can race while reading/updating the ledger.
+- Added optimistic compare-and-swap to webhook ledger reconciliation in commit `0dd24533f0da633e85baae36511bd01d9ea12366`: the update is conditional on the previously read ledger status and `square_response` snapshot. The update returns the row; if no row is returned, the competing handler is treated as a race loser, does not proceed to update reservation state from its stale read, and returns HTTP 202 retryable after marking its inbox event failed with `payment_ledger_race`.
+- Added a regression assertion to `tests/square-webhook-security.test.mjs` in commit `aa0a514a67cead52415b6a505bcf88b01e020c13` for both snapshot/status CAS filters and the retry path.
+- Important limitations: this is optimistic concurrency control at the ledger write, not a full transaction covering ledger plus reservation. Sandbox/database-backed concurrency tests have not been executed. Validate JSON equality filters against Supabase/PostgREST in a test environment; if this CAS query is unsupported or reservation-side atomicity is insufficient, the next step is a database RPC/transactional reconciler. Do not claim end-to-end atomicity.
+- No migrations applied, no payments performed, no merge or deployment.
+- Next: verify exact-head CI, inspect CAS query behavior, then implement a transactional ledger/reservation reconciliation RPC if testing indicates reservation consistency needs atomicity. Keep invoices/receipts pending.
