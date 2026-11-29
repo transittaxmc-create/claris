@@ -221,3 +221,34 @@ Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and
 - Synthetic test log: **25 tests, 25 pass, 0 fail**, including six Tax/Transport WhatsApp lane-routing tests.
 - Next.js source build with synthetic/no production credentials: **SUCCESS**.
 - Vercel checks remain rate-limit failures and are separate from this successful GitHub Actions source build. No Vercel deployment, merge, DDL, real provider configuration or external message send occurred.
+
+
+## WhatsApp ingestion schema audit and proposal — 2026-11-29
+
+### Newly verified repository facts
+- `crm_messages` is already defined in `20261126120000_crm_account_photos_messages.sql` with owner-scoped RLS and links to Transport `crm_clients` / `crm_reservations`.
+- Prepared migration `20261128143000_crm_lanes_and_payments.sql` adds `lane`, `fn`, `ext_source`, `ext_id` and a uniqueness index on `(user_id, ext_source, ext_id)`. Its lane CHECK currently permits only `sms_transport`, `wa_business_transport`, `wa_personal`.
+- Prepared migration `20261128190000_crm_lote_p0_p4.sql` adds `direction`, `chat_id`, `chat_name`, `ref_code`, `approved_reply`, `delivered_at`, `read_at` and other unrelated CRM fields. These are repository definitions, not proof of live application.
+- Existing `POST /api/crm/incoming` accepts a generic `x-webhook-secret`, maps generic SMS/WhatsApp channel keys, runs reservation text parsing and inserts a pending message. It does not verify ZapClaw's exact raw-body HMAC, identify `phone_number_id`, enforce Taxes vs Transport routing, preserve provider message/contact identity or record provider status/media.
+- `lib/crm/whatsapp-lane-routing.ts` correctly returns `taxes` or `transport_reservations`, which exposes a schema mismatch with the prepared migration's current lane CHECK. This must be reconciled in one controlled migration; do not add a second lane vocabulary.
+- The server Supabase helper uses the CRM publishable key plus user session/RLS; it is not an authorized webhook ingestion credential. Do not expose service-role keys or grant broad anonymous writes to solve this.
+
+### Design proposal created
+- Added `docs/copiloto-v7-master/whatsapp-ingestion-schema-proposal-2026-11-29.md`.
+- Reuse `crm_messages`; add provider/sender identity, provider timestamp, media metadata, routing and delivery fields; create owner-managed sender registry `crm_channel_connections`; append-only callback ledger `crm_message_events`; and per-purpose/per-channel `crm_channel_consents`.
+- Canonical lanes proposed: `taxes`, `transport_reservations`, `sms_transport`, `wa_personal`. Tax messages must not link to Transport client/reservation rows. A separate Tax client/document domain and private storage boundary is required before Tax customer records/documents are persisted.
+- Idempotency key: owner + provider + sender `phone_number_id` + external message ID.
+- Inbound ZapClaw path: verify raw-body HMAC, map sender ID without reading message body, quarantine missing/unknown/duplicate senders, persist normalized message/event using a narrowly scoped server-only database permission.
+- Outbound: explicit owner approval, consent and provider policy checks; provider accepted, sent, delivered and read are separate states.
+- Migration steps and explicit owner approval gate are in the proposal.
+
+### Latest CI verification
+- PR #89 head verified as `86394e392831783cf75a0e4cbbdd3357b0e49b92`; PR remains OPEN / DRAFT / UNMERGED.
+- GitHub Actions run #46314479825 completed SUCCESS. Both jobs completed SUCCESS: synthetic validation tests and Next.js source build with synthetic/no production credentials. The synthetic test command covers 25 tests (CRM push, scanner, ZapClaw parser and WhatsApp lane resolver).
+- This verifies the code/build at that PR head, not a real ZapClaw connection, live database schema, provider E2E or production deployment.
+
+### Approval and remaining work
+- No DDL/migration, live database change, ZapClaw webhook setup, secret update, sender-number change, message send, merge or deployment was performed.
+- **Owner approval is required before any DDL/migration.** The complete design is ready for review; no schema change is being applied in this continuation.
+- After design approval: read-only confirm live CRM migration history and duplicate data; finalize compatibility/backfill; implement the isolated webhook route and scoped ingestion permission; then run synthetic and provider sandbox E2E.
+- SMS/Amani remains separate and unchanged; exact authenticated Amani callback contract remains pending.
