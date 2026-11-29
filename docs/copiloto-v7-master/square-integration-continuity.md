@@ -598,3 +598,11 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - Commits: RPC `e940ba8a49926578dad207889c79f2fa109d4a8a`; webhook handling `2cd3e5831cc1a34558a01b7afb28350762697ceb`; SQL regression `fcd338b58373afca7439eb4821b8cffb37c8019f`.
 - CI for the conflict-handling changes is still running; do not mark them verified until PostgreSQL, security, CRM synthetic validation and the scoped build finish on the latest source checkpoint.
 - PR #88 remains open, Draft and unmerged. Vercel combined statuses continue to show platform `build-rate-limit`; no Vercel deploy is claimed. All seven migrations remain staged and unapplied; no Square Sandbox E2E has been executed.
+
+
+## Reservation conflict regression verification checkpoint — 2026-11-29
+
+- On code commit `fcd338b58373afca7439eb4821b8cffb37c8019f`, PostgreSQL reconciliation workflow #33 completed SUCCESS. The sequential transactional SQL tests, including the new `reservation_payment_conflict` regression, and the independent two-session concurrency test all passed.
+- Square payment/OAuth security suite #325 completed SUCCESS on the same code commit.
+- CRM synthetic validation run #214: synthetic endpoint tests passed and the scoped Square TypeScript check passed; its production build step was still in progress at the last poll. Do not claim the complete CRM validation/build is green until the run finishes.
+- The latest branch head may include documentation-only commits after `fcd338b`; the code/test results above are specifically for `fcd338b...`.
