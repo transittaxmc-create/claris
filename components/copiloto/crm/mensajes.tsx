@@ -594,6 +594,10 @@ function ReservationScanDetail({ ctx, message }: { ctx: CrmCtx; message: CRMMess
           {Array.isArray(reviewed.uncertainFields) && reviewed.uncertainFields.length > 0 && <div className="notebox">{tx("Needs verification")}: {(reviewed.uncertainFields as string[]).join(", ")}</div>}
           {Array.isArray(reviewed.imageIndices) && <div className="row-s">{tx("Confirmed screenshot grouping")}: {(reviewed.imageIndices as number[]).join(", ")}</div>}
         </div>
+        <details className="card" style={{ padding: 10, marginBottom: 10 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 12 }}>{tx("Original AI extraction")}</summary>
+          <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 11, color: "var(--muted)", marginTop: 8 }}>{JSON.stringify(message.extractionOriginal || {}, null, 2)}</pre>
+        </details>
         <div className="lab">{tx("PRIVATE SOURCE EVIDENCE")}</div>
         {loadingEvidence && <p className="row-s">{tx("Loading private evidence…")}</p>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(112px,1fr))", gap: 8 }}>
