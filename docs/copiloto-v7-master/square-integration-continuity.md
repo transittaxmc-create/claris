@@ -639,3 +639,12 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - These CI results are on code commit `8435d71...`; current PR head after continuity/manual documentation commits is `7d3d1ef30e33bbd939e15864be6e7b939fda088c`.
 - Remaining external verification: Square Sandbox OAuth seller connection and actual Orders API/CreateInvoice calls have not been exercised end-to-end because Sandbox credentials are not configured. Existing Square connection must reconnect to grant `ORDERS_WRITE` and `INVOICES_WRITE`. No invoice has been created, published, or sent in Square.
 - Vercel contexts remain failed due account/platform deployment rate limit `api-deployments-free-per-day` / `api-deployments-flood`; GitHub Actions build is green but this is not a Vercel deployment. PR #88 remains open, Draft and unmerged. All Square migrations remain staged/unapplied.
+
+
+## 2026-11-29 — invoice claim SQL regression extension
+
+- Reviewed the existing Draft Invoice Creation endpoint, staged invoice ledger and reservation billing-mode RPC. These were already present in the PR branch; no Sandbox credentials or provider calls were used in this review.
+- Added synthetic SQL assertions in `tests/square-invoice-drafts.test.sql` for the invoice-mode claim: initial claim, same-key retry, payment-mode conflict, and cross-tenant rejection. Commit: `f8dc22ff478727f2f1f664e3cf0dc77122648441`.
+- CRM synthetic push validation #265 is queued for this test-only commit at checkpoint time. Re-fetch before claiming completion. Existing CI at the prior code checkpoint `71b00d8617f053802c997e98bfe2080bb1069907`: Square security run #400 PASS, disposable PostgreSQL run #91 PASS, CRM validation #264 PASS; all are before the new SQL assertions.
+- Review caveat: invoice-mode reservation claim is intentionally exclusive and remains in place on failures/ambiguous provider outcomes to prevent duplicate billing. Operational recovery/release must require a verified provider reconciliation; do not add a blind release path.
+- No migrations applied to CRM Supabase, no OAuth connection, no Sandbox Orders/Invoice API calls, no publishing/sending, no deploy, no merge, no live payment.
