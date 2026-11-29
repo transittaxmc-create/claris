@@ -15,7 +15,7 @@ on:
       - "app/api/crm/reservation-scan/route.ts"
       - "lib/crm/reservation-scan-validation.ts"
       - "tests/reservation-scan-validation.test.ts"
-      - "tests/zapclaw-webhook.test.ts tests/whatsapp-lane-routing.test.ts"
+      - "tests/zapclaw-webhook.test.ts"
       - "lib/crm/zapclaw-webhook.ts"
       - "tests/whatsapp-lane-routing.test.ts"
       - "lib/crm/whatsapp-lane-routing.ts"
@@ -50,7 +50,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/whatsapp-lane-routing.test.ts
 
   source-build:
     name: Next.js source build (no production credentials)
