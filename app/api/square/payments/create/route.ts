@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { createSquarePayment } from "@/lib/square/payment-service"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -89,6 +90,19 @@ export async function POST(request: Request) {
   if (reservationError) return NextResponse.json({ error: "crm_reservation_read_failed" }, { status: 502 })
   if (!reservation) return NextResponse.json({ error: "reservation_not_found" }, { status: 404 })
   if (reservation.paid) return NextResponse.json({ error: "reservation_already_paid" }, { status: 409 })
+
+  // An unpublished Square invoice owns its Square order. Square requires
+  // invoice-associated orders to be paid through the invoice, not CreatePayment.
+  const admin = crmSupabaseAdmin()
+  if (!admin) return NextResponse.json({ error: "crm_server_not_configured" }, { status: 503 })
+  const { data: invoiceDraft, error: invoiceDraftError } = await admin.from("crm_square_invoice_drafts")
+    .select("id,status")
+    .eq("user_id", userId)
+    .eq("reservation_id", reservation.id)
+    .in("status", ["pending", "order_created", "draft", "unknown"])
+    .maybeSingle()
+  if (invoiceDraftError) return NextResponse.json({ error: "invoice_draft_lookup_failed" }, { status: 503 })
+  if (invoiceDraft) return NextResponse.json({ error: "reservation_has_square_invoice_draft" }, { status: 409 })
 
   let squareCustomerId: string | null = null
   if (reservation.client_id) {
