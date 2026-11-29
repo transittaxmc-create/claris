@@ -2370,6 +2370,19 @@ export function HowItWorksScreen() {
           registration and E2E are not done. Keep Production untouched.
         </P>
 
+        <P>
+          <B>Preview access verification — BLOCKED (2026-11-29):</B> a non-decrypting
+          Vercel environment query filtered to the exact Square feature branch returned no
+          variables; all eight required names are absent in that result. An authenticated
+          request to the identified Preview status endpoint returned HTTP 401
+          <B> deployment_authentication_required</B>; the generated share-link fetch also failed.
+          Thus the branch URL is identified but runtime reachability is not yet verified.
+          No variables, secrets or Square settings were changed. Obtain an approved working
+          Preview access method, then configure only branch-scoped Preview secrets. Do not
+          weaken deployment protection broadly or touch Production. Issue #87 checkpoint
+          comment <B>7257001642</B>; continuity doc commit <B>62eebcb4</B>.
+        </P>
+
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-neutral-600">
