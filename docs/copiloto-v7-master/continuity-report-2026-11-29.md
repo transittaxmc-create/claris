@@ -287,3 +287,48 @@ The existing procedures manual says WhatsApp Business Coexistence does not carry
 - GitHub Actions run #46315657190: synthetic test job completed SUCCESS with **31/31 tests, 0 failures**, including the new parser test for chat_id/chat_name/chat_type and dispatch/customer routing checklist tests.
 - Next.js build job was still running at last poll; do not mark the complete workflow successful until it concludes.
 - PR remains open/Draft/unmerged. Vercel deployment checks remain blocked by the existing build-rate-limit; they are not a substitute for GitHub Actions source build.
+
+
+## Mandatory chat/session handoff rule — 2026-11-29
+
+Miguel explicitly requires that every Copiloto V7 work session leave a durable continuity handoff before the chat/session ends, so a new chat can resume without redoing work or losing context.
+
+### Required handoff contents
+- Repository, active branch, PR/Issue and exact verified HEAD commit.
+- Files inspected/changed and concise description of each change.
+- Commands/checks/workflows actually run, exact run IDs and commits tested, results and failures.
+- What is implemented vs merely proposed, code-inspected, or awaiting runtime/provider verification.
+- Decisions/approvals, unresolved questions, blockers, and all safety/authorization gates.
+- Exact next action, files/functions to continue from, and work explicitly not to repeat.
+- Links to relevant GitHub records and this report.
+
+### Session close procedure
+1. Stop before any unapproved merge, deployment, migration, secret/config change, live payment, customer communication or external account/number change.
+2. Re-fetch the actual branch/PR head and relevant CI status; never assume the last remembered SHA is current.
+3. Append a dated entry to this continuity report and update Copilot → How This Works with the same verified state.
+4. Add a concise handoff comment to master Issue #87 and the active implementation PR when relevant.
+5. Re-fetch the written files/comments to verify the handoff was actually saved. Report exact resulting commit(s) and links.
+6. If any write or verification fails, state that explicitly; never claim the handoff was saved.
+
+### Current session handoff — 2026-11-29
+- User reiterated the mandatory continuity requirement. This rule is now being recorded in this report and How This Works.
+- Repository: `transittaxmc-create/claris`.
+- PR #89 is OPEN / DRAFT / UNMERGED. Actual head observed: `0710e0dc93763eabeae30e98e0ef0aa912e0637b`. Do not reset it to the older checkpoint `3dfa723b7d1e2ce3fdc95dc9906f86982646f429`.
+- PR #88 remains the separate Square foundation; its CI evidence is not provider Sandbox E2E and its code is not yet verified wired into PR #89 checkout.
+- Latest Actions run observed for current PR head: #46315744310 and #46315657190; both report completed SUCCESS for synthetic push endpoint tests and Next.js source build. These runs verify those workflow jobs at the corresponding run heads only; inspect run metadata/head SHA before attributing them to any later commit.
+- Additional repository inspection identified existing CRM photo storage code in `lib/crm/crm-photos.ts`: localStorage is the device cache; private Supabase Storage upload is attempted when a CRM session exists; upload errors return null and can leave a photo device-only. How This Works already warns that another device may not see it. This is not the requested scanner evidence attachment workflow and must not be represented as durable scanner provenance.
+- CRM message save logic is in `components/copiloto/crm-screen.tsx`; it queues message IDs as dirty for cloud sync. The current scanner UI and reservation form still require a native CRM message/provenance workflow and explicit human confirmation before durable reservation creation.
+- This session has not modified application logic, database schema, secrets, providers, payment flows or production. No migration, merge, deployment, live payment, customer message or external account change was performed.
+- A documentation-only branch was created from the observed PR #89 head: `docs/copiloto-v7-session-continuity-2026-11-29`. Documentation commits must remain separate from product implementation until reviewed; no PR or merge has been created.
+
+### Exact next steps for the next chat
+1. Read this report, Issue #87, latest PR #89/PR #88 discussions and How This Works before editing.
+2. Re-fetch current PR #89 head and Actions runs; branch may have moved after this handoff.
+3. Inspect scanner message model, client-side save/cloud sync, CRM photo upload behavior and reservation cloud mapping together. Define source provenance and duplicate/complementary screenshot grouping before changing persistence.
+4. Present the proposed SQL/migration and RLS/owner isolation design to Miguel for approval before executing any DDL.
+5. Build the CRM-native scanner review message with private source evidence, review/edit fields, possible client match, and explicit human confirmation before create/update reservation.
+6. Review PR #88 Square foundation against PR #89 and implement Sandbox-only checkout integration without production secrets or live charges; then finish manual payment/on-account states, reconciliation and truthful receipt statuses.
+7. Run exact-head CI, synthetic E2E and rendered iPhone/desktop visual/accessibility/EN-ES audit. Record evidence and failures.
+8. Update this report, How This Works, Issue #87 and the active PR at the end of each meaningful stage and before ending the chat.
+
+**Handoff status:** continuity rule documented in this branch; awaiting write verification and issue/PR handoff comments. No product task is declared complete by this documentation update.
