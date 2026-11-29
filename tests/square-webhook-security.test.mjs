@@ -33,7 +33,9 @@ test("Webhook processing is limited to payment events and one Sandbox merchant o
   assert.match(route, /\.eq\("environment", "sandbox"\)/)
   assert.match(route, /\.limit\(2\)/)
   assert.match(route, /hasSingleMerchantOwner\(owners\.length\)/)
-  assert.match(route, /payment\.location_id !== process\.env\.SQUARE_SANDBOX_LOCATION_ID/)
+  assert.match(route, /const locationId = process\.env\.SQUARE_SANDBOX_LOCATION_ID/)
+  assert.match(route, /payment\.location_id !== locationId/)
+  assert.match(route, /if \(!signatureKey \|\| !notificationUrl \|\| !locationId\)/)
 })
 
 test("Webhook reconciles only the matching owner ledger row and validates amount, currency, and tender", () => {
@@ -52,6 +54,8 @@ test("Out-of-order events cannot regress a newer payment snapshot", () => {
   assert.match(route, /shouldIgnoreStalePaymentEvent\(ledger\.status, status, priorUpdatedAt, incomingUpdatedAt\)/)
   assert.match(route, /if \(!await finish\("processed"/)
   assert.match(route, /stale_event_ignored/)
+  assert.match(security, /if \(incomingRank < currentRank\) return true/)
+  assert.match(security, /incomingRank <= currentRank/)
 })
 
 test("Only a completed Square payment can mark its owned reservation paid", () => {
