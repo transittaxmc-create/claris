@@ -2,7 +2,7 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
-import { canRecoverWebhookEvent, hasSingleMerchantOwner, isWebhookEventLocked, shouldIgnoreStalePaymentEvent, squarePaymentMatchesLedger, verifySquareWebhookSignature } from "@/lib/square/webhook-security"
+import { canRecoverWebhookEvent, hasSingleMerchantOwner, isWebhookEventLocked, shouldIgnoreStalePaymentEvent, squarePaymentMatchesLedger, verifySquareWebhookSignature } from "@/lib/square/webhook-security.mjs"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
