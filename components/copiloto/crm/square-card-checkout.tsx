@@ -28,14 +28,18 @@ export function SquareCardCheckout({
   amountMinor,
   reservationId,
   idempotencyKey,
+  paymentUnconfirmed: paymentUnconfirmedProp,
   onPaid,
+  onUnconfirmed,
   onDefiniteFailure,
   onClose,
 }: {
   amountMinor: number
   reservationId: string
   idempotencyKey: string
+  paymentUnconfirmed: boolean
   onPaid: (paymentId: string, reservationUpdated: boolean | null) => void
+  onUnconfirmed: () => void
   onDefiniteFailure: () => void
   onClose: () => void
 }) {
@@ -44,7 +48,7 @@ export function SquareCardCheckout({
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
-  const [paymentUnconfirmed, setPaymentUnconfirmed] = useState(false)
+  const [paymentUnconfirmed, setPaymentUnconfirmed] = useState(paymentUnconfirmedProp)
 
   useEffect(() => {
     let cancelled = false
@@ -144,6 +148,7 @@ export function SquareCardCheckout({
       if (!response.ok || !result.ok || !result.paymentId) {
         if (result.error === "provider_unknown") {
           setPaymentUnconfirmed(true)
+          onUnconfirmed()
           setMessage("Square may have received this payment, but its response is not confirmed. Do not retry or start another charge. Check the Square Sandbox payment record first.")
           return
         }
@@ -152,6 +157,7 @@ export function SquareCardCheckout({
       }
       if (result.status !== "completed") {
         setPaymentUnconfirmed(true)
+        onUnconfirmed()
         setMessage("Square returned " + (result.status || "an unconfirmed status") + ". The reservation has not been marked paid. Do not retry until the payment status is checked.")
         return
       }
