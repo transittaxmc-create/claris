@@ -617,6 +617,8 @@ export const I18N_PAIRS: [string, string][] = [
 ['Guardado en la bandeja AI Scanner con evidencia privada.','Saved to AI Scanner inbox with private evidence.'],
 ['Este origen del scanner fue descartado y no creará una reservación.','This scanner source was dismissed and will not create a reservation.'],
 ['Extracción original de IA','Original AI extraction'],
+['La firma de extracción falta. Ejecuta el escaneo otra vez.','The extraction signature is missing. Run the scan again.'],
+['La extracción firmada expiró. Ejecuta el escaneo otra vez.','The signed extraction expired. Run the scan again.'],
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
