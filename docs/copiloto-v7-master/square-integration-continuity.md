@@ -673,3 +673,55 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - Verified workflows on code HEAD `48cd5db394fd3f4e78d655775e4b3b36d27cac70`: CRM synthetic validation #272 SUCCESS; disposable PostgreSQL #101 SUCCESS; Square payment/OAuth security #410 SUCCESS. This is CI evidence only, not provider E2E.
 - PR #88 remains OPEN/DRAFT/UNMERGED. No CRM migration applied, Sandbox OAuth/API operation, secrets configuration, publish/send, live payment, deployment or merge.
 - Next: prepare the precise Sandbox setup/reauthorization checklist; only proceed to configuration with separate explicit approval, then perform controlled Sandbox E2E and reconciliation tests.
+
+
+## Sandbox OAuth/configuration preflight checklist — prepared, not configured (2026-11-29)
+
+This checklist is a documentation/preparation step only. No credentials have been entered, no external application setting changed, and no OAuth connection or provider request initiated.
+
+### Environment and application identity
+- Confirm in Square Developer Console that the selected app and environment are explicitly Sandbox; verify the Sandbox application ID and never mix Production credentials, token or host.
+- Confirm a Sandbox seller test account and its target Location ID. Verify the location belongs to the intended test seller and is active/usable.
+- Keep the application ID as a configuration value; application secret and OAuth tokens must be secrets, not source code or client-side values.
+
+### Exact callback / OAuth expectations
+- Inspect the deployed non-production app's actual callback route and derive the exact redirect URI from that implementation/preview; do not guess or register a placeholder.
+- Register that exact URI only in the Sandbox application's OAuth settings after explicit authorization to change external settings. Square documents HTTPS callback requirements (localhost exceptions for local testing).
+- OAuth state must be unpredictable, validated on callback and single-use/expiring. Follow the implementation's supported flow and use the Sandbox authorization host only.
+- Review requested permissions against features and least privilege. Draft invoice creation requires ORDERS_WRITE and INVOICES_WRITE; any additional scopes must be justified by the specific API paths and reviewed before authorization.
+- Reauthorization is required if the seller has not granted the needed scopes. Reauthorization must stay Sandbox-only and be approved before initiating the seller-facing OAuth flow.
+
+### Secret names (values remain unset/unverified)
+- CRM_SUPABASE_SERVICE_ROLE_KEY — CRM server secret; never reveal or place in client code.
+- SQUARE_ENVIRONMENT=sandbox
+- SQUARE_SANDBOX_APPLICATION_ID
+- SQUARE_SANDBOX_LOCATION_ID
+- SQUARE_SANDBOX_REDIRECT_URI
+- SQUARE_TOKEN_ENCRYPTION_KEY
+- SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY
+- SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL
+
+Do not infer that any variable exists or is correctly populated; verify presence without displaying its value, and only after explicit approval to inspect/configure secrets.
+
+### Webhook registration and verification
+- Confirm the exact webhook URL from the implementation and non-production host; do not register a URL until explicitly approved.
+- Configure only relevant events and confirm signature validation uses the correct Square webhook signature key and exact notification URL. Reject invalid signatures; deduplicate events and reconcile server-side provider state. Never log secrets or raw sensitive payloads.
+- Include authorization-revocation event handling if supported/implemented, and verify behavior without altering an existing external subscription.
+
+### Controlled Sandbox E2E plan (requires separate explicit approval)
+1. Inspect secret/config presence safely; never echo values.
+2. Confirm app, seller, location, scopes and callback all Sandbox-only and exact.
+3. Start OAuth and validate state/callback/token storage/refresh handling and revocation behavior.
+4. Create a single synthetic reservation/customer fixture and draft invoice; verify stable idempotency, persisted Order and Invoice identifiers, and provider status DRAFT.
+5. Test retry/duplicate request, insufficient scopes, invalid location/customer/amount, timeout/ambiguous provider outcome and reconciliation; avoid blind claim release or duplicate invoice creation.
+6. Confirm no publish/send operation, live transaction, real customer data, production deployment or migration.
+7. Capture redacted logs/evidence and update issue #87, PR #88 and this continuity record.
+
+### Approval gates
+External settings registration, secret inspection/configuration, OAuth initiation, provider E2E, migrations, invoice publish/send, production deployment and PR merge each require explicit authorization as applicable. This checklist itself authorizes none of them.
+
+### Reference documentation consulted
+- Square OAuth authorization URL/redirect registration: https://developer.squareup.com/docs/oauth-api/create-urls-for-square-authorization
+- Square OAuth overview and Sandbox separation: https://developer.squareup.com/docs/oauth-api/overview
+- Square access-token handling: https://developer.squareup.com/docs/build-basics/access-tokens
+- Sandbox authorization walkthrough: https://developer.squareup.com/docs/oauth-api/walkthrough
