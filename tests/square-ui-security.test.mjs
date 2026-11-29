@@ -6,6 +6,7 @@ const statusRoute = readFileSync(new URL("../app/api/square/status/route.ts", im
 const panel = readFileSync(new URL("../components/copiloto/crm/square-panel.tsx", import.meta.url), "utf8")
 const settings = readFileSync(new URL("../components/copiloto/crm/ajustes.tsx", import.meta.url), "utf8")
 const clients = readFileSync(new URL("../components/copiloto/crm/clientes.tsx", import.meta.url), "utf8")
+const sheets = readFileSync(new URL("../components/copiloto/crm/sheets.tsx", import.meta.url), "utf8")
 
 test("Square status endpoint requires authenticated CRM claims and returns no credentials", () => {
   assert.match(statusRoute, /supabase\.auth\.getClaims\(\)/)
@@ -31,4 +32,14 @@ test("Client detail sends only the client UUID to the server-side Square sync en
   assert.match(clients, /fetch\("\/api\/square\/customers\/sync"/)
   assert.match(clients, /JSON\.stringify\(\{ clientId: c\.id \}\)/)
   assert.match(clients, /disabled=\{squareSyncing\}/)
+})
+
+test("Cash collection records in Square Sandbox before marking the reservation paid", () => {
+  assert.match(sheets, /fetch\("\/api\/square\/payments\/cash"/)
+  assert.match(sheets, /amountMinor: Math\.round\(total \* 100\)/)
+  assert.match(sheets, /idempotencyKey: key/)
+  assert.match(sheets, /markPaid\(\{/)
+  assert.match(sheets, /Square Sandbox/)
+  assert.match(sheets, /CONFIRM CASH IN CLARIS ONLY/)
+  assert.match(sheets, /provider_unknown|status === 202/)
 })
