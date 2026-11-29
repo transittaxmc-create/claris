@@ -11,7 +11,19 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
+      - "components/copiloto/crm/**"
+      - "app/api/square/**"
+      - "lib/square/**"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-*.test.mjs"
       - "tests/crm-push-validation.test.ts"
+      - "components/copiloto/crm/**"
+      - "app/api/square/**"
+      - "lib/square/**"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-*.test.mjs"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -54,5 +66,7 @@ jobs:
         run: npm install --global pnpm@12.3.4
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Type-check source
+        run: pnpm exec tsc --noEmit
       - name: Build with synthetic/no production credentials
         run: pnpm run build
