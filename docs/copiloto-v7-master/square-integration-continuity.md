@@ -564,3 +564,12 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - Do not mark the new SQL change fully green until the PostgreSQL workflow passes on the corrected commit.
 
 - Follow-up SQL syntax fix: the added regression block had a malformed dollar-quote delimiter (`do $`); changed it to the explicit `$test$` delimiter in commit `762b0b39c41ee1ccbdf3f430ba2da609635b3b6f`. This fixes the SQL parse error reported by PostgreSQL run #12. New-head CI must be checked.
+
+
+## Two-session PostgreSQL concurrency test added
+
+- Added `tests/square-reconcile-concurrency.sh` and wired it into `.github/workflows/square-reconcile-postgres.yml`.
+- The disposable CI test creates a synthetic pending payment/reservation, pauses session A after it acquires the ledger row lock, and starts session B with the same stale snapshot while A is in-flight.
+- Session A attempts `completed`; session B attempts `approved`. Expected outcomes: A returns `applied`, B waits for the row lock and then returns `stale`; final assertions verify the ledger remains completed and the reservation remains paid with the same Square payment reference.
+- This is an actual two-connection PostgreSQL test, unlike the earlier sequential compare-and-swap assertion. It has been added but is not yet verified green on CI.
+- CI wiring commit: `4348883fff81e461bbd95483e757956730e8446e`; concurrency script commit: `4f3f0fbc3256b6cfe4e02ee31d1faa95bc7b0835`.
