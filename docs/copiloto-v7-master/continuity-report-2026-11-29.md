@@ -199,3 +199,9 @@ Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and
 - Run `46314142255` on intermediate head `1e9e20ed1bd5d093162e4b9cc67f55bfa02e7e9f` passed its then-configured 19/19 tests and the build was still running when first inspected. Inspection of the workflow log/config revealed the newly added lane resolver test was not yet included in the actual test command (the path filter line had been edited instead).
 - Corrected `.github/workflows/crm-push-tests.yml` in commits `36a188e6cc8a6cbcd3503b1ba7738739fa708ccb` and `19475536a9ba87ed7a4524339c017b5522404620`: the new test is now an individual PR path, included in the Node test command, and included in main push path filters.
 - Latest workflow-correction head at this note: `19475536a9ba87ed7a4524339c017b5522404620`. A matching Actions run was not yet visible. **The new lane resolver tests are not yet verified by CI.** Do not reuse the earlier 19/19 result as evidence for these six new tests.
+
+
+### WhatsApp lane resolver synthetic tests — PASS (source build pending)
+- Corrected workflow run `46314273027` is now running on the latest workflow/docs head at the time of check. Its synthetic test job completed **25/25 PASS**, including all 6 new WhatsApp lane resolver tests, all 8 ZapClaw webhook parser/signature tests, 7 reservation scanner tests and 4 CRM push validation tests.
+- The separate Next.js source-build job was still `in_progress` at the time of this note. Do not mark the overall run fully successful until that job completes.
+- The resolver remains pure logic only: no real sender IDs configured, no database mapping/persistence, no provider webhook setup or message send.
