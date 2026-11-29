@@ -97,3 +97,48 @@ Official Square references reviewed:
 
 ### Next action
 Continue by reviewing exact current Square scope names and payment/webhook request contracts, then implement a dedicated encrypted `crm_square_connections` table migration and server-only OAuth PKCE routes. Before writing privileged database code, inspect existing environment-variable names and preserve per-request user authentication using `auth.getClaims()`. Never configure or expose a secret key in a `NEXT_PUBLIC_*` variable. Keep all work on this PR branch and update this checkpoint after each verified stage.
+
+
+## Progress checkpoint — Square OAuth PKCE foundation (2026-11-28)
+
+Latest implementation commit: `e737af063b99d550c13eb17a9ac4749063f7687a`.
+PR #88 remains open, draft and unmerged. The branch now contains 13 changed files.
+
+### Implemented in GitHub
+- Added staged migration `20261129030000_claris_square_oauth_connections.sql` for a private per-user Square connection vault. RLS is enabled; anon/authenticated have no table privileges; only `service_role` has database access. Tokens are stored only as encrypted ciphertext, IV and authentication tag.
+- Added `lib/crm/supabase-admin.ts`, a server-only privileged CRM client. It requires `CRM_SUPABASE_SERVICE_ROLE_KEY` and hard-rejects any Supabase hostname except `mimgwleghecseoymgdug.supabase.co`, preventing accidental use of legacy finance.
+- Added `lib/square/oauth.ts` with Sandbox-only host configuration, allowlisted scopes, PKCE S256 generation and AES-256-GCM token encryption with per-user associated data.
+- Added authenticated routes `GET /api/square/connect` and `GET /api/square/callback`. Connect verifies Supabase claims, stores short-lived HttpOnly/SameSite=Lax state and verifier cookies, and redirects to Square Sandbox. Callback checks state in constant time, exchanges the authorization code server-side, encrypts tokens, and stores them through the CRM-only admin client. Tokens are never returned to the browser.
+- Redirect URI must be HTTPS outside local development and must use `/api/square/callback`.
+- Added seven static OAuth security regression tests and wired them with payment security tests into GitHub Actions.
+
+### Required server environment configuration — NOT SET/VERIFIED
+- `CRM_SUPABASE_SERVICE_ROLE_KEY`: service-role key for CRM project `mimgwleghecseoymgdug` only; server-only, never NEXT_PUBLIC.
+- `SQUARE_ENVIRONMENT=sandbox`.
+- `SQUARE_SANDBOX_APPLICATION_ID`: Sandbox Application ID from Square Developer Dashboard.
+- `SQUARE_SANDBOX_REDIRECT_URI`: exact HTTPS callback URL ending in `/api/square/callback`, registered in Square Sandbox OAuth settings.
+- `SQUARE_TOKEN_ENCRYPTION_KEY`: base64-encoded cryptographically random 32-byte key, server-only.
+- Existing `NEXT_PUBLIC_CRM_SUPABASE_URL` and publishable key remain the user-session client configuration. Do not substitute finance project credentials.
+- No secrets were added to GitHub. No Vercel environment variables were changed. OAuth has NOT been connected or end-to-end tested.
+
+### Square documentation basis
+- Sandbox authorization and token hosts use `connect.squareupsandbox.com`.
+- Requested scopes are limited to `CUSTOMERS_READ`, `CUSTOMERS_WRITE`, `MERCHANT_PROFILE_READ`, `PAYMENTS_READ`, `PAYMENTS_WRITE`.
+- PKCE token exchange sends `client_id`, `grant_type=authorization_code`, `code`, `code_verifier` and the registered `redirect_uri`.
+- Access tokens expire after 30 days. PKCE refresh tokens are single-use and expire after 90 days; refresh rotation must be implemented before any long-lived connection is relied on.
+- Official reference: https://developer.squareup.com/reference/square/o-auth-api/obtain-token
+- Official reference: https://developer.squareup.com/docs/oauth-api/create-urls-for-square-authorization
+- Official reference: https://developer.squareup.com/docs/oauth-api/square-permissions
+
+### CI at checkpoint
+- GitHub Actions run #19 (`Square payment and OAuth security tests`) and run #33 (`CRM synthetic push validation`) were in progress at the time of this checkpoint; re-fetch before claiming a result.
+- Vercel contexts still report `build-rate-limit`; not green.
+- No Supabase migration applied; no Sandbox OAuth connection; no real Square operation.
+
+### Next actions
+1. Wait for and inspect the current GitHub Actions runs; fix any failing tests.
+2. Add a safe token decrypt/refresh service that handles Square PKCE single-use refresh-token rotation without concurrent refresh races.
+3. Add a connection-status/disconnect server route and a UI entry point only after auth and secret configuration are in place.
+4. Add customer search/upsert with tenant-safe Square customer mapping.
+5. Continue payments, signed webhooks, receipts and UI integration.
+6. Update this document and How This Works after every verified stage.
