@@ -30,7 +30,7 @@ export type SquarePaymentInput = {
 
 export type SquarePaymentResult =
   | { ok: true; paymentId: string; status: "approved" | "completed" | "pending" | "unknown"; amountMinor: number; cashChangeMinor: number | null; receiptUrl: string | null; replayed: boolean; reservationUpdated: boolean | null }
-  | { ok: false; reason: "server_not_configured" | "not_connected" | "invalid_amount" | "amount_mismatch" | "invalid_cash_tender" | "already_paid" | "idempotency_conflict" | "square_payment_failed" | "ledger_write_failed" }
+  | { ok: false; reason: "server_not_configured" | "not_connected" | "invalid_amount" | "amount_mismatch" | "invalid_cash_tender" | "already_paid" | "idempotency_conflict" | "square_payment_failed" | "ledger_write_failed" | "provider_unknown" }
 
 const SQUARE_API_BASE = "https://connect.squareupsandbox.com/v2"
 
@@ -229,7 +229,9 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       signal: AbortSignal.timeout(25_000),
     })
   } catch {
-    return { ok: false, reason: "square_payment_failed" }
+    await admin.from("crm_square_payments").update({ status: "unknown" })
+      .eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
+    return { ok: false, reason: "provider_unknown" }
   }
 
   if (!response.ok) {
@@ -245,7 +247,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     return { ok: false, reason: "square_payment_failed" }
   }
 
-  const payload = await response.json() as {
+  let payload: {
     payment?: {
       id?: string
       status?: string
@@ -256,8 +258,19 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       cash_details?: { change_back_money?: { amount?: number } }
     }
   }
+  try {
+    payload = await response.json()
+  } catch {
+    await admin.from("crm_square_payments").update({ status: "unknown" })
+      .eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
+    return { ok: false, reason: "provider_unknown" }
+  }
   const payment = payload.payment
-  if (!payment?.id) return { ok: false, reason: "square_payment_failed" }
+  if (!payment?.id) {
+    await admin.from("crm_square_payments").update({ status: "unknown" })
+      .eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
+    return { ok: false, reason: "provider_unknown" }
+  }
 
   const status = mapSquareStatus(payment.status)
   const providerChange = payment.cash_details?.change_back_money?.amount
@@ -277,7 +290,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     },
   }).eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
 
-  if (updateError) return { ok: false, reason: "ledger_write_failed" }
+  if (updateError) return { ok: false, reason: "provider_unknown" }
   if (status === "failed" || status === "cancelled") return { ok: false, reason: "square_payment_failed" }
   const reservationUpdated = status === "completed"
     ? await markReservationPaid(admin, input, payment.id, cashChangeMinor)
