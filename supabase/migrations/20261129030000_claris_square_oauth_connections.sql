@@ -14,6 +14,8 @@ create table if not exists public.crm_square_connections (
   scopes text[] not null default '{}'::text[],
   access_token_expires_at timestamptz not null,
   refresh_token_expires_at timestamptz not null,
+  refresh_lock_id uuid,
+  refresh_lock_until timestamptz,
   connected_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
