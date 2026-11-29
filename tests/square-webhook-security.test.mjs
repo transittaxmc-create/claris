@@ -5,11 +5,13 @@ import { readFileSync } from "node:fs"
 const route = readFileSync(new URL("../app/api/square/webhooks/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261129060000_claris_square_webhook_inbox.sql", import.meta.url), "utf8")
 const paymentService = readFileSync(new URL("../lib/square/payment-service.ts", import.meta.url), "utf8")
+const security = readFileSync(new URL("../lib/square/webhook-security.ts", import.meta.url), "utf8")
 
 test("Square webhook validates HMAC-SHA256 against configured notification URL plus exact raw body", () => {
-  assert.match(route, /createHmac\("sha256", signatureKey\)/)
-  assert.match(route, /\.update\(notificationUrl \+ rawBody, "utf8"\)/)
-  assert.match(route, /timingSafeEqual\(received, expected\)/)
+  assert.match(security, /createHmac\("sha256", signatureKey\)/)
+  assert.match(security, /\.update\(notificationUrl \+ rawBody, "utf8"\)/)
+  assert.match(security, /timingSafeEqual\(received, expected\)/)
+  assert.match(route, /verifySquareWebhookSignature\(rawBody, signature, notificationUrl, signatureKey\)/)
   assert.match(route, /x-square-hmacsha256-signature/i)
   assert.match(route, /SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY/)
   assert.match(route, /SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL/)
@@ -31,7 +33,7 @@ test("Webhook processing is limited to payment events and one Sandbox merchant o
   assert.match(route, /eventType === "payment\.created" \|\| eventType === "payment\.updated"/)
   assert.match(route, /\.eq\("environment", "sandbox"\)/)
   assert.match(route, /\.limit\(2\)/)
-  assert.match(route, /owners\.length !== 1/)
+  assert.match(route, /hasSingleMerchantOwner\(owners\.length\)/)
   assert.match(route, /payment\.location_id !== process\.env\.SQUARE_SANDBOX_LOCATION_ID/)
 })
 
@@ -47,9 +49,7 @@ test("Webhook reconciles only the matching owner ledger row and validates amount
 test("Out-of-order events cannot regress a newer payment snapshot", () => {
   assert.match(route, /incomingUpdatedAt/)
   assert.match(route, /priorUpdatedAt/)
-  assert.match(route, /Date\.parse\(incomingUpdatedAt\) < Date\.parse\(priorUpdatedAt\)/)
-  assert.match(route, /sameTimeNonAdvancingEvent/)
-  assert.match(route, /terminalCannotChange/)
+  assert.match(route, /shouldIgnoreStalePaymentEvent\(ledger\.status, status, priorUpdatedAt, incomingUpdatedAt\)/)
   assert.match(route, /if \(!await finish\("processed"/)
   assert.match(route, /stale_event_ignored/)
 })
