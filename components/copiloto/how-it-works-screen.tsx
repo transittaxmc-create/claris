@@ -2051,6 +2051,50 @@ export function HowItWorksScreen() {
         <P><B>Governance kept:</B> the redesign changes the skin and the intake, not the rules — schedules the AI proposes still wait for Miguel&apos;s &quot;sí&quot; before applying, bank matches and expense corrections still report what they actually changed, and if the AI claims something was saved when nothing was, the screen still flags it. The conversation history stays on the device as before (receipt photos themselves are not stored in the chat history — the archived receipt is).</P>
       </Section>
 
+      <Section title="29. CLARIS ↔ SQUARE — INTEGRATION BUILD & SAFETY (2026-11-28)">
+        <P>
+          <B>Owner rule:</B> Claris is the main operations console; Square is the connected
+          customer/payment system. Keep customer profiles, invoices, supported payments, receipts
+          and reconciliation organized in Claris. Continue on PR #88 and its existing branch.
+        </P>
+        <P>
+          <B>Environment boundary:</B> use only the new CRM Supabase project
+          <B> mimgwleghecseoymgdug</B>. Never touch the legacy finance database
+          <B> zrcnpmipdhpjdjkfrrgt</B>. Migrations stay staged until separately approved. Sandbox
+          only: no live charges, refunds, OAuth, or customer communications during development.
+        </P>
+        <P>
+          <B>Payment security:</B> only trusted server code may create or update payment records,
+          Square IDs, provider responses or payment status. Browser sessions may read only their
+          own ledger. Enforce owner-matched client/reservation foreign keys. Never store PAN, CVV,
+          raw card data, OAuth tokens or unfiltered provider payloads. Card-on-file requires
+          explicit buyer consent and Square's secure flow. Webhooks require signature verification
+          and idempotent processing.
+        </P>
+        <P>
+          <B>Verified starting point:</B> PR #88 is open, draft and unmerged. The original SQL
+          foundation was reviewed and its client-writable payment status and weak tenant
+          relationships were identified. A follow-up hardening migration is staged at
+          <B> supabase/migrations/20261129020000_claris_square_payment_security.sql</B>
+          (commit <B>5900f24</B>). It revokes authenticated writes, grants server-role writes,
+          adds owner-matched composite references, cash consistency checks and updated_at trigger.
+          It has NOT been applied to Supabase.
+        </P>
+        <P>
+          <B>Next sequence:</B> validate migrations and tests; inspect repository auth/API
+          conventions; implement server-only Square OAuth and Sandbox client; customer
+          search/upsert; idempotent cash/card payments; signed webhooks; receipts; then wire the
+          existing Claris screens. Record exact SHAs, test evidence, remaining gaps and next action
+          in <B>docs/copiloto-v7-master/square-integration-continuity.md</B> after each stage.
+        </P>
+        <P>
+          <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
+          then read the continuity document and continue without asking Miguel to repeat these
+          instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
+          or send real communications without fresh explicit approval.
+        </P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
