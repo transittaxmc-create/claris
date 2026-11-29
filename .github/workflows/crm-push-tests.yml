@@ -21,6 +21,7 @@ on:
       - "lib/crm/crm-cloud.ts"
       - "lib/crm/classify-inbound.ts"
       - "components/copiloto/crm/ctx.ts"
+      - "components/copiloto/crm-screen.tsx"
       - "tests/reservation-scan-validation.test.ts"
       - "tests/zapclaw-webhook.test.ts"
       - "lib/crm/zapclaw-webhook.ts"
@@ -107,7 +108,7 @@ jobs:
           pnpm exec tsc --noEmit --pretty false > /tmp/tsc.log 2>&1
           tsc_status=$?
           cat /tmp/tsc.log
-          if grep -E '(app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts)|app/api/crm/reservation-scan/|app/api/crm/state/route\.ts|lib/crm/(reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
+          if grep -E '(app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/(crm-screen\\.tsx|crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts)|app/api/crm/reservation-scan/|app/api/crm/state/route\.ts|lib/crm/(reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
             echo "TypeScript errors found in changed CRM/Square integration files."
             exit 1
           fi
