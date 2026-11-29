@@ -110,6 +110,18 @@ test("duplicate provider IDs or phone matches are ambiguous, never auto-routed",
   ]).status, "needs_review")
 })
 
+
+test("does not route when provider ID and phone resolve to different Tax contacts", () => {
+  const twoContacts: TaxContactLabel[] = [
+    { senderAccountId: "synthetic-tax-account", providerContactId: "BSUID-ONE", phoneE164: "+15168526314", label: "tax_client" },
+    { senderAccountId: "synthetic-tax-account", providerContactId: "BSUID-TWO", phoneE164: "+19175550123", label: "tax_client" },
+  ]
+  assert.deepEqual(
+    resolveTaxContact("synthetic-tax-account", "BSUID-ONE", "+19175550123", twoContacts),
+    { status: "needs_review", senderAccountId: "synthetic-tax-account", reason: "ambiguous_contact" },
+  )
+})
+
 test("disabled Tax contact classification is not applied", () => {
   assert.deepEqual(
     resolveTaxContact("synthetic-tax-account", "BSUID-CLIENT-1", null, [
