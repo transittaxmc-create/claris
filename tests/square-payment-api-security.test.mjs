@@ -53,3 +53,10 @@ test("Ambiguous provider timeout is marked unknown and retries retain the same S
   assert.match(service, /duplicate_in_progress/)
   assert.match(service, /input\.idempotencyKey/)
 })
+
+test("Square response must match the expected USD amount and CASH tender before success", () => {
+  assert.match(service, /returnedAmount !== input\.amountMinor/)
+  assert.match(service, /returnedCurrency !== "USD"/)
+  assert.match(service, /returnedSource !== "CASH"/)
+  assert.match(service, /status: "unknown"/)
+})
