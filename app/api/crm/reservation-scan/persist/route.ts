@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { matchesReservationImageSignature, sanitizeReservationScanBooking } from "@/lib/crm/reservation-scan-validation"
 import { reservationScanAttemptKey, reservationScanDedupeKey, reservationScanImageHash, reservationScanMessageBody } from "@/lib/crm/reservation-scan-provenance"
+import { verifyReservationScanToken } from "@/lib/crm/reservation-scan-token"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -12,7 +13,7 @@ const MAX_IMAGE_BYTES = 6 * 1024 * 1024
 const MIME_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }
 
 type InputImage = { imageIndex: number; mimeType: string; name: string; data: string }
-type RequestBody = { booking?: unknown; originalBooking?: unknown; images?: InputImage[]; scanBatchId?: string }
+type RequestBody = { booking?: unknown; scanToken?: string; bookingIndex?: number; images?: InputImage[]; scanBatchId?: string }
 
 function decodeImage(image: InputImage): Uint8Array | null {
   if (!image || !MIME_EXT[image.mimeType] || typeof image.data !== "string") return null
@@ -46,9 +47,11 @@ export async function POST(req: Request) {
   if (new Set(indices).size !== indices.length || indices.some((n) => !Number.isInteger(n) || n < 1 || n > 8)) {
     return NextResponse.json({ error: "invalid_evidence_indices" }, { status: 400 })
   }
+  const key = process.env.GEMINI_API_KEY || ""
+  const verifiedOriginal = verifyReservationScanToken(String(body.scanToken || ""), userId, key, Number(body.bookingIndex))
   const booking = sanitizeReservationScanBooking(body.booking, 8)
-  const originalBooking = sanitizeReservationScanBooking(body.originalBooking ?? body.booking, 8)
-  if (!booking || !originalBooking) return NextResponse.json({ error: "invalid_booking" }, { status: 400 })
+  const originalBooking = sanitizeReservationScanBooking(verifiedOriginal, 8)
+  if (!booking || !originalBooking) return NextResponse.json({ error: "invalid_or_expired_scan_token" }, { status: 400 })
   const selectedIndices = booking.imageIndices as number[]
   if (!selectedIndices.length || selectedIndices.some((n) => !indices.includes(n))) {
     return NextResponse.json({ error: "confirm_booking_image_grouping" }, { status: 400 })
