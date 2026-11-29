@@ -2412,11 +2412,14 @@ export function HowItWorksScreen() {
           A new Preview redeploy is required after the classification update.
         </P>
         <P>
-          <B>Next:</B> finish Sandbox webhook registration and signature-key provisioning, review
-          the encryption-key metadata warning, validate runtime configuration, then run OAuth,
-          synthetic customer sync, Sandbox payment, signed webhook/reconciliation, invoice DRAFT
-          and receipt retrieval. Keep PR #88 Draft/unmerged, Production untouched, migrations
-          unapplied, and never publish/send invoices. Replace the Sandbox Access Token that was
+          <B>Next:</B> finish Sandbox webhook registration and signature-key provisioning, validate
+          runtime configuration, then run OAuth, synthetic customer sync, Sandbox payment, signed
+          webhook/reconciliation, invoice DRAFT and receipt retrieval. A redeploy after the key's
+          sensitive-classification correction was blocked by Vercel HTTP 402
+          <B> api-deployments-free-per-day</B> (24-hour retry window); the current READY Preview is
+          still deployment <B>dpl_5EfqKAhzS1mzpfZcvQtwY6aqQK2R</B>. Retry after the quota resets or
+          have the owner redeploy from Vercel. Keep PR #88 Draft/unmerged, Production untouched,
+          migrations unapplied, and never publish/send invoices. Replace the Sandbox Access Token
           accidentally pasted into chat; do not search for or use it.
         </P>
 
