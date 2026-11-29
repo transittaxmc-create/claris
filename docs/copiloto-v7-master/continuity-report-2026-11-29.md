@@ -178,3 +178,10 @@ Preferred deterministic routing maps each WhatsApp Business `phone_number_id` to
 Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and How This Works §34. This records the owner's clarification and implementation contract only. It does not authorize a migration, secret/config change, webhook setup or outbound test.
 
 **Current status:** ZapClaw parser/signature verification and synthetic CI are verified; sender-to-lane mapping, durable CRM inbound persistence, Tax workflow, Transport reservation detection E2E, WhatsApp outbound/status callbacks and real provider setup remain pending. No WhatsApp or SMS message was sent, no existing number/account was changed, and no migration/deployment was performed.
+
+
+### WhatsApp lane-routing documentation CI checkpoint
+- Final documentation branch head for this checkpoint: `5a9714634511293285c444f5e7b55240e6926873` (PR #89, open/draft/unmerged).
+- GitHub Actions run `46313874865` on that head completed successfully. Synthetic validation: **19/19 passed** (4 CRM push, 7 reservation scanner, 8 ZapClaw webhook). Next.js source build with synthetic/no production credentials: **PASS**.
+- Build output confirms the existing `/api/crm/incoming` route is present, but no dedicated ZapClaw webhook persistence route or WhatsApp outbound sender exists yet. A passing source build does not mean WhatsApp is connected.
+- Issue #87 comment `7263123378` records the Tax-vs-Transport WhatsApp requirement and links the routing design.
