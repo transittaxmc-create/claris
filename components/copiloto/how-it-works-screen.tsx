@@ -2051,6 +2051,14 @@ export function HowItWorksScreen() {
         <P><B>Governance kept:</B> the redesign changes the skin and the intake, not the rules — schedules the AI proposes still wait for Miguel&apos;s &quot;sí&quot; before applying, bank matches and expense corrections still report what they actually changed, and if the AI claims something was saved when nothing was, the screen still flags it. The conversation history stays on the device as before (receipt photos themselves are not stored in the chat history — the archived receipt is).</P>
       </Section>
 
+      <Section title="§29 CRM V7 — Reservation Scanner (implementation checkpoint 2026-11-29)">
+        <P><B>Bookings scanner:</B> the isolated audit branch adds a batch screenshot scanner with authenticated server-side AI extraction. The scanner supports review/edit and transfers data into the existing reservation form; extraction does not save bookings automatically.</P>
+        <P><B>Security boundary:</B> endpoint requires a verified CRM session and a server-held AI key. This is a development checkpoint, not deployment approval. Tests, rate limiting, byte-level file validation, retention review and mobile validation remain pending.</P>
+        <P><B>Data mapping:</B> fields supported by the current reservation form are prefilled; source platform, Online by, distance, duration and reference are carried in notes. Review and confirm manually. No automatic client creation or real passenger data in testing.</P>
+        <P><B>Payment audit:</B> Square is currently evidenced as a simulated approval path; Zelle, Venmo and Cash App settings are destination/message/QR features without verified payment confirmation; Cash is manual and On Account is receivable tracking. No live payment test was performed.</P>
+        <P><B>Continuity:</B> details and remaining gates are in docs/copiloto-v7-master/reservation-scanner-implementation-checkpoint-2026-11-29.md and PR #89. This section must be updated when verification progresses.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
