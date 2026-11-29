@@ -215,14 +215,41 @@ export async function POST(request: Request) {
     const priorSnapshot = (ledger.square_response || {}) as Record<string, unknown>
     const priorUpdatedAt = safeTimestamp(typeof priorSnapshot.updated_at === "string" ? priorSnapshot.updated_at : undefined)
     const status = paymentStatus(payment.status)
-    if (shouldIgnoreStalePaymentEvent(ledger.status, status, priorUpdatedAt, incomingUpdatedAt)) {
-      if (!await finish("processed", "stale_event_ignored", userId)) throw new Error("event_finish_failed")
-      return response({ ok: true, stale: true })
-    }
     const providerChange = payment.cash_details?.change_back_money?.amount
     const cashChangeMinor = ledger.payment_method === "cash" && Number.isSafeInteger(providerChange) && Number(providerChange) >= 0
       ? Number(providerChange)
       : ledger.cash_change_minor
+    if (shouldIgnoreStalePaymentEvent(ledger.status, status, priorUpdatedAt, incomingUpdatedAt)) {
+      // A previous handler may have committed the completed ledger row and then
+      // failed before updating the reservation. Retry the idempotent reservation
+      // reconciliation from that already-verified completed ledger state.
+      if (status === "completed" && ledger.status === "completed" && ledger.reservation_id) {
+        const { data: reservation, error: reservationError } = await admin.from("crm_reservations")
+          .select("paid,pay_ref")
+          .eq("id", ledger.reservation_id)
+          .eq("user_id", userId)
+          .maybeSingle()
+        if (reservationError) throw new Error("reservation_lookup_failed")
+        if (reservation && (!reservation.paid || reservation.pay_ref === paymentId)) {
+          const isCash = ledger.payment_method === "cash"
+          const { error: reservationUpdateError } = await admin.from("crm_reservations").update({
+            paid: true,
+            paid_at: new Date().toISOString(),
+            status: "Completed",
+            payment_method: isCash ? "Efectivo" : "Square",
+            pay_ref: paymentId,
+            pay_via: isCash ? "Square Cash Record (Sandbox)" : "Square Sandbox API",
+            cash_tendered: isCash ? Number(ledger.cash_tendered_minor || 0) / 100 : null,
+            cash_change: isCash ? Number(cashChangeMinor || 0) / 100 : null,
+            receipt_choice: ledger.receipt_choice,
+            updated_at: new Date().toISOString(),
+          }).eq("id", ledger.reservation_id).eq("user_id", userId)
+          if (reservationUpdateError) throw new Error("reservation_update_failed")
+        }
+      }
+      if (!await finish("processed", "stale_event_ignored", userId)) throw new Error("event_finish_failed")
+      return response({ ok: true, stale: true, reservationRechecked: status === "completed" && ledger.status === "completed" })
+    }
     const safeResponse = {
       status: payment.status || "UNKNOWN",
       receipt_url: typeof payment.receipt_url === "string" ? payment.receipt_url : null,
