@@ -351,8 +351,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           ok?: boolean
           written?: Record<string, string[]>
           deleted?: Record<string, string[]>
+          messagesPending?: boolean
         }
-        if (!res.ok || !data.ok) throw new Error("push failed")
+        if (!res.ok || !data.ok || (kind === "messages" && data.messagesPending)) throw new Error("push failed")
         const writtenIds = data.written?.[kind]
         const deletedIds = data.deleted?.[kind]
         // Sin confirmación por ids (ruta vieja) NO se marca nada: la
