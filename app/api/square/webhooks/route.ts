@@ -235,13 +235,25 @@ export async function POST(request: Request) {
       cash_change_minor: cashChangeMinor,
     }
 
-    const { error: paymentUpdateError } = await admin.from("crm_square_payments").update({
+    // Optimistic compare-and-swap: different event IDs for the same payment can
+    // race. Only update if the status and snapshot we read are still current.
+    let paymentUpdate = admin.from("crm_square_payments").update({
       square_payment_id: paymentId,
       status,
       cash_change_minor: cashChangeMinor,
       square_response: safeResponse,
-    }).eq("id", ledger.id).eq("user_id", userId)
+    }).eq("id", ledger.id).eq("user_id", userId).eq("status", ledger.status)
+    paymentUpdate = ledger.square_response === null
+      ? paymentUpdate.is("square_response", null)
+      : paymentUpdate.eq("square_response", ledger.square_response)
+    const { data: paymentUpdated, error: paymentUpdateError } = await paymentUpdate.select("id").maybeSingle()
     if (paymentUpdateError) throw new Error("payment_ledger_update_failed")
+    if (!paymentUpdated) {
+      // Another event won the ledger race. Do not write reservation state from
+      // this stale read; leave this event retryable for a fresh reconciliation.
+      await finish("failed", "payment_ledger_race")
+      return response({ ok: true, retry: true }, 202)
+    }
 
     let reservationUpdated: boolean | null = null
     if (status === "completed" && ledger.reservation_id) {
