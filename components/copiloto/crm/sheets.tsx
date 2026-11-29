@@ -317,23 +317,24 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         status?: string
         changeMinor?: number
         duplicate?: boolean
+        reservationUpdated?: boolean | null
       }
       if (response.ok && result.ok && result.status === "completed" && result.squarePaymentId) {
-        markPaid({
-          paymentMethod: "Efectivo",
-          payVia: "Square Sandbox",
-          payRef: result.squarePaymentId,
-          cashTendered: cashT || total,
-          cashChange: (result.changeMinor || 0) / 100,
-        })
+        setSquarePaymentRef(result.squarePaymentId)
+        setSquareReservationUpdated(result.reservationUpdated ?? null)
+        setCashPaymentKey("")
+        ctx.refreshCloud()
+        setPopup(null)
+        setDone(true)
         ctx.toast(tx("Cash payment recorded in Square Sandbox."))
       } else if (response.status === 202 || result.error === "provider_unknown" || result.status === "approved" || result.status === "pending" || result.status === "unknown") {
         ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
       } else if (result.error === "not_connected") {
         ctx.toast(tx("Connect Square Sandbox in Settings before recording this payment."))
-      } else if (result.error === "duplicate_in_progress") {
+      } else if (result.error === "idempotency_conflict" || result.error === "duplicate_in_progress") {
         ctx.toast(tx("This payment is already being processed. Refresh its status before trying again."))
       } else {
+        if (result.error === "square_payment_failed") setCashPaymentKey(crypto.randomUUID())
         ctx.toast(tx("Square Sandbox cash payment failed. The reservation was not marked paid."))
       }
     } catch {
