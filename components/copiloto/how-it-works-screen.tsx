@@ -401,6 +401,26 @@ export function HowItWorksScreen() {
             It refreshes automatically every 5 minutes in the app.
           </li>
           <li>
+            <B>Bank feed down — the accounts list never gets stuck (Miguel, 2026-11-28):</B> the
+            snapshot route{" "}
+            <code className="rounded bg-neutral-800 px-1 text-[11px] text-yellow-300">/api/bank/snapshot</code>{" "}
+            never answers an empty 500 again: if every source fails (Blob suspended, Supabase quota
+            used up, Plaid down), it answers a valid empty snapshot flagged{" "}
+            <code className="rounded bg-neutral-800 px-1 text-[11px] text-yellow-300">feedDown</code>.
+            The phone keeps the <B>last good snapshot</B> it received (
+            <code className="rounded bg-neutral-800 px-1 text-[11px] text-yellow-300">
+              claris_bank_snapshot_cache_v1
+            </code>
+            ) and, while the feed is down, MONEY and DATA → ACCOUNTS paint that copy with its date —
+            “Showing last bank data from Nov 18 — bank feed is down” — instead of dropping the bank
+            accounts from every list. Tapping an account that only exists in the bank feed while it
+            is down shows that same explanation on screen (the tap never dies in silence anymore),
+            and every account <B>switch keeps working with or without a balance and with or without
+            the feed</B> — manual accounts stay listed even at $0; the ★ primary still only moves by
+            making another account primary first. Snapshot reads on the phone also carry a timeout,
+            so they can never hang forever.
+          </li>
+          <li>
             <B>Google Drive tokens:</B> Vercel Blob —{" "}
             <code className="rounded bg-neutral-800 px-1 text-[11px] text-yellow-300">gdrive-tokens.json</code>
             . Only the server reads them; the phone only sees whether it is connected or not.
