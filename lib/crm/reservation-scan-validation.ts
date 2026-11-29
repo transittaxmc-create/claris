@@ -1,6 +1,6 @@
 export const RESERVATION_SCAN_TEXT_FIELDS = [
   "sourcePlatform", "passengerName", "passengerPhone", "serviceDate", "pickupTime",
-  "onlineBy", "pickupAddress", "stopAddress", "dropoffAddress", "distance", "duration",
+  "onlineBy", "bookingCreatedAt", "estimatedArrival", "pickupAddress", "stopAddress", "dropoffAddress", "distance", "duration",
   "reference", "notes",
 ] as const
 
