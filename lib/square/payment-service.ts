@@ -29,7 +29,7 @@ export type SquarePaymentInput = {
 }
 
 export type SquarePaymentResult =
-  | { ok: true; paymentId: string; status: "approved" | "completed" | "pending" | "unknown"; amountMinor: number; cashChangeMinor: number | null; receiptUrl: string | null; replayed: boolean }
+  | { ok: true; paymentId: string; status: "approved" | "completed" | "pending" | "unknown"; amountMinor: number; cashChangeMinor: number | null; receiptUrl: string | null; replayed: boolean; reservationUpdated: boolean | null }
   | { ok: false; reason: "server_not_configured" | "not_connected" | "invalid_amount" | "amount_mismatch" | "invalid_cash_tender" | "already_paid" | "idempotency_conflict" | "square_payment_failed" | "ledger_write_failed" }
 
 const SQUARE_API_BASE = "https://connect.squareupsandbox.com/v2"
@@ -59,6 +59,32 @@ function mapSquareStatus(status: string | undefined): "approved" | "completed" |
   if (status === "FAILED") return "failed"
   if (status === "CANCELED") return "cancelled"
   return "unknown"
+}
+
+async function markReservationPaid(
+  admin: NonNullable<ReturnType<typeof crmSupabaseAdmin>>,
+  input: SquarePaymentInput,
+  paymentId: string,
+  cashChangeMinor: number | null,
+) {
+  const now = new Date()
+  const patch = {
+    paid: true,
+    paid_at: now.toISOString(),
+    status: "Completed",
+    payment_method: input.method === "cash" ? "Efectivo" : "Square",
+    pay_ref: paymentId,
+    pay_via: input.method === "cash" ? "Square Cash Record (Sandbox)" : "Square Sandbox API",
+    cash_tendered: input.method === "cash" ? (input.cashTenderedMinor ?? input.expectedAmountMinor) / 100 : null,
+    cash_change: input.method === "cash" ? (cashChangeMinor ?? 0) / 100 : null,
+    receipt_choice: input.receiptChoice,
+    updated_at: now.toISOString(),
+  }
+  const { error } = await admin.from("crm_reservations")
+    .update(patch)
+    .eq("id", input.reservation.id)
+    .eq("user_id", input.userId)
+  return !error
 }
 
 /**
@@ -96,7 +122,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
 
   const { data: existing, error: existingError } = await admin
     .from("crm_square_payments")
-    .select("id,square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,receipt_choice")
+    .select("id,square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,cash_change_minor,receipt_choice")
     .eq("user_id", input.userId)
     .eq("idempotency_key", input.idempotencyKey)
     .maybeSingle()
@@ -113,6 +139,10 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       return { ok: false, reason: "idempotency_conflict" }
     }
     if (existing.square_payment_id && existing.status !== "pending") {
+      if (existing.status === "failed" || existing.status === "cancelled") return { ok: false, reason: "square_payment_failed" }
+      const reservationUpdated = existing.status === "completed"
+        ? await markReservationPaid(admin, input, existing.square_payment_id, existing.cash_change_minor ?? cashChangeMinor)
+        : null
       return {
         ok: true,
         paymentId: existing.square_payment_id,
@@ -121,6 +151,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
         cashChangeMinor,
         receiptUrl: null,
         replayed: true,
+        reservationUpdated,
       }
     }
   } else {
@@ -142,7 +173,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     if (insertError) {
       // A concurrent retry may have inserted the same user-scoped key.
       const { data: raced } = await admin.from("crm_square_payments")
-        .select("square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,receipt_choice")
+        .select("square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,cash_change_minor,receipt_choice")
         .eq("user_id", input.userId)
         .eq("idempotency_key", input.idempotencyKey)
         .maybeSingle()
@@ -151,6 +182,10 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
         return { ok: false, reason: "idempotency_conflict" }
       }
       if (raced.square_payment_id && raced.status !== "pending") {
+        if (raced.status === "failed" || raced.status === "cancelled") return { ok: false, reason: "square_payment_failed" }
+        const reservationUpdated = raced.status === "completed"
+          ? await markReservationPaid(admin, input, raced.square_payment_id, raced.cash_change_minor ?? cashChangeMinor)
+          : null
         return {
           ok: true,
           paymentId: raced.square_payment_id,
@@ -159,6 +194,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
           cashChangeMinor,
           receiptUrl: null,
           replayed: true,
+          reservationUpdated,
         }
       }
     }
@@ -243,6 +279,9 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
 
   if (updateError) return { ok: false, reason: "ledger_write_failed" }
   if (status === "failed" || status === "cancelled") return { ok: false, reason: "square_payment_failed" }
+  const reservationUpdated = status === "completed"
+    ? await markReservationPaid(admin, input, payment.id, cashChangeMinor)
+    : null
   return {
     ok: true,
     paymentId: payment.id,
@@ -251,5 +290,6 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     cashChangeMinor,
     receiptUrl: payment.receipt_url || null,
     replayed: false,
+    reservationUpdated,
   }
 }
