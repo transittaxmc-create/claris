@@ -220,32 +220,21 @@ export async function POST(request: Request) {
       ? Number(providerChange)
       : ledger.cash_change_minor
     if (shouldIgnoreStalePaymentEvent(ledger.status, status, priorUpdatedAt, incomingUpdatedAt)) {
-      // A previous handler may have committed the completed ledger row and then
-      // failed before updating the reservation. Retry the idempotent reservation
-      // reconciliation from that already-verified completed ledger state.
+      // Repair reservation state only through the transactional reconciler.
       if (status === "completed" && ledger.status === "completed" && ledger.reservation_id) {
-        const { data: reservation, error: reservationError } = await admin.from("crm_reservations")
-          .select("paid,pay_ref")
-          .eq("id", ledger.reservation_id)
-          .eq("user_id", userId)
-          .maybeSingle()
-        if (reservationError) throw new Error("reservation_lookup_failed")
-        if (reservation && (!reservation.paid || reservation.pay_ref === paymentId)) {
-          const isCash = ledger.payment_method === "cash"
-          const { error: reservationUpdateError } = await admin.from("crm_reservations").update({
-            paid: true,
-            paid_at: new Date().toISOString(),
-            status: "Completed",
-            payment_method: isCash ? "Efectivo" : "Square",
-            pay_ref: paymentId,
-            pay_via: isCash ? "Square Cash Record (Sandbox)" : "Square Sandbox API",
-            cash_tendered: isCash ? Number(ledger.cash_tendered_minor || 0) / 100 : null,
-            cash_change: isCash ? Number(cashChangeMinor || 0) / 100 : null,
-            receipt_choice: ledger.receipt_choice,
-            updated_at: new Date().toISOString(),
-          }).eq("id", ledger.reservation_id).eq("user_id", userId)
-          if (reservationUpdateError) throw new Error("reservation_update_failed")
-        }
+        const { data: repair, error: repairError } = await admin.rpc("crm_square_reconcile_payment", {
+          p_user_id: userId,
+          p_payment_ledger_id: ledger.id,
+          p_expected_status: ledger.status,
+          p_expected_square_response: ledger.square_response,
+          p_square_payment_id: paymentId,
+          p_new_status: "completed",
+          p_cash_change_minor: cashChangeMinor,
+          p_square_response: ledger.square_response,
+        })
+        if (repairError) throw new Error("payment_reconciliation_retry_failed")
+        const repairResult = Array.isArray(repair) ? repair[0] : repair
+        if (!repairResult || repairResult.outcome !== "applied") return response({ ok: true, retry: true }, 202)
       }
       if (!await finish("processed", "stale_event_ignored", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, stale: true, reservationRechecked: status === "completed" && ledger.status === "completed" })
