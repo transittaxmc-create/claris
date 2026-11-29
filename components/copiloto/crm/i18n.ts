@@ -488,7 +488,15 @@ export const I18N_PAIRS: [string, string][] = [
 ['Square Sandbox aún no está configurado en el servidor. Es necesario agregar las credenciales de forma segura antes de conectar.','Square Sandbox is not configured on the server yet. Required secrets must be added securely before connecting.'],
 ['No se pudo cargar el estado de conexión de Square.','Could not load Square connection status.'],
 ['Conectar Square Sandbox','Connect Square Sandbox'],
-['Actualizar estado','Refresh status']
+['Actualizar estado','Refresh status'],
+['Sincronizando con Square…','Syncing with Square…'],
+['Sincronizar cliente con Square','Sync customer to Square'],
+['Cliente de Square creado y vinculado.','Square customer created and linked.'],
+['Cliente de Square vinculado.','Square customer linked.'],
+['Conecta Square Sandbox primero desde Configuración.','Connect Square Sandbox in Settings first.'],
+['Hay más de un cliente de Square coincidente. Revisa los registros antes de vincular.','More than one Square customer matches. Review the records before linking.'],
+['Square Sandbox aún no está configurado en el servidor.','Square Sandbox is not configured on the server yet.'],
+['No se pudo sincronizar el cliente con Square.','Square customer sync failed.']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
