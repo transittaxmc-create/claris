@@ -587,7 +587,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['Obtener recibo','Get receipt'],
 ['Abrir recibo','Open receipt'],
 ['No hay recibo disponible','No receipt available'],
-['Falló la consulta del recibo','Receipt lookup failed']
+['Falló la consulta del recibo','Receipt lookup failed'],
 ['Confirmar las capturas que pertenecen a esta reservación','Confirm screenshots belonging to this booking'],
 ['Guardar en la bandeja AI Scanner','Save to AI Scanner inbox'],
 ['Guardado en la bandeja AI Scanner.','Saved to AI Scanner inbox.'],
