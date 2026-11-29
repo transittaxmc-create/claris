@@ -44,13 +44,14 @@ export function canRecoverWebhookEvent(status: string, lockUntil: string | null,
 export function squarePaymentMatchesLedger(
   payment: SquareWebhookPayment,
   ledger: SquareLedgerPayment,
-  configuredLocationId?: string,
+  configuredLocationId: string,
 ): boolean {
   const expectedSource = ledger.payment_method === "cash" ? "CASH" : "CARD"
   return payment.amount_money?.amount === Number(ledger.amount_minor)
     && payment.amount_money?.currency === ledger.currency
     && payment.source_type === expectedSource
-    && (!configuredLocationId || payment.location_id === configuredLocationId)
+    && Boolean(configuredLocationId)
+    && payment.location_id === configuredLocationId
 }
 
 const STATUS_RANK: Record<string, number> = {
@@ -68,12 +69,18 @@ export function shouldIgnoreStalePaymentEvent(
   currentUpdatedAt: string | null,
   incomingUpdatedAt: string | null,
 ): boolean {
+  const currentRank = STATUS_RANK[currentStatus] ?? -1
+  const incomingRank = STATUS_RANK[incomingStatus] ?? -1
+  // Status must never move backwards, even when the provider omits timestamps
+  // or delivers a delayed event with a misleadingly newer timestamp.
+  if (incomingRank < currentRank) return true
+
   if (currentUpdatedAt && incomingUpdatedAt) {
     const currentMs = Date.parse(currentUpdatedAt)
     const incomingMs = Date.parse(incomingUpdatedAt)
     if (Number.isFinite(currentMs) && Number.isFinite(incomingMs)) {
       if (incomingMs < currentMs) return true
-      if (incomingMs === currentMs && (STATUS_RANK[incomingStatus] ?? -1) <= (STATUS_RANK[currentStatus] ?? -1)) return true
+      if (incomingMs === currentMs && incomingRank <= currentRank) return true
     }
   }
   const terminal = ["completed", "failed", "cancelled"]
