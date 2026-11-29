@@ -200,34 +200,35 @@ export async function POST(req: Request) {
   try {
     if (Array.isArray(body.upsertMessages) && body.upsertMessages.length) {
       const rows = body.upsertMessages.map((m) => ({ ...messageToRow(m), user_id: userId, updated_at: now }))
-      const { error } = await supabase.from("crm_messages").upsert(rows, { onConflict: "id" })
-      if (error) {
-        // Scanner evidence/provenance must never silently degrade to a
-        // plain conversation row. The dedicated persistence endpoint is
-        // schema-gated; preserve this fail-closed rule for later edits too.
-        if (rows.some((row) => row.source_type === "reservation_scan" || row.source_type === "job_offer")) throw error
-        // Degradación en cascada, la sync de mensajes NO se cae por una
-        // columna que aún no exista:
-        // 1) sin las columnas del despacho SMS (pre-migración
-        //    20261126180000): el estado de la cola de salida queda en el
-        //    dispositivo hasta que la migración se aplique.
-        const noDelivery = rows.map(({ send_state: _p, send_error: _s, send_via: _e, dispatched_at: _u, ...rest }) => rest)
-        const retry = await supabase.from("crm_messages").upsert(noDelivery, { onConflict: "id" })
-        if (retry.error) {
-          // 2) tampoco sin needs_follow_up (pre-migración 20261126170000):
-          //    la marca de seguimiento queda en el dispositivo.
-          const legacyRows = noDelivery.map(({ needs_follow_up: _f, ...rest }) => rest)
-          const retry2 = await supabase.from("crm_messages").upsert(legacyRows, { onConflict: "id" })
-          if (retry2.error) {
-            // 3) tampoco sin las columnas del lote P1-03 ni las de
-            //    carril de PC-1: el mensaje viaja con la forma base.
-            const baseRows = legacyRows.map(({ lane: _l, fn: _fn, direction: _d, ext_id: _ei, ext_source: _es, chat_id: _ci, chat_name: _cn, ref_code: _rc, approved_reply: _ar, delivered_at: _da, read_at: _ra, campaign_ref: _cr, ...rest }) => rest)
-            const retry3 = await supabase.from("crm_messages").upsert(baseRows, { onConflict: "id" })
-            if (retry3.error) throw retry3.error
+      const scannerRows = rows.filter((row) => row.source_type === "reservation_scan" || row.source_type === "job_offer")
+      const regularRows = rows.filter((row) => row.source_type !== "reservation_scan" && row.source_type !== "job_offer")
+
+      // Legacy conversation rows keep their pre-migration fallback behavior.
+      if (regularRows.length) {
+        const { error } = await supabase.from("crm_messages").upsert(regularRows, { onConflict: "id" })
+        if (error) {
+          const noDelivery = regularRows.map(({ send_state: _p, send_error: _s, send_via: _e, dispatched_at: _u, ...rest }) => rest)
+          const retry = await supabase.from("crm_messages").upsert(noDelivery, { onConflict: "id" })
+          if (retry.error) {
+            const legacyRows = noDelivery.map(({ needs_follow_up: _f, ...rest }) => rest)
+            const retry2 = await supabase.from("crm_messages").upsert(legacyRows, { onConflict: "id" })
+            if (retry2.error) {
+              const baseRows = legacyRows.map(({ lane: _l, fn: _fn, direction: _d, ext_id: _ei, ext_source: _es, chat_id: _ci, chat_name: _cn, ref_code: _rc, approved_reply: _ar, delivered_at: _da, read_at: _ra, campaign_ref: _cr, ...rest }) => rest)
+              const retry3 = await supabase.from("crm_messages").upsert(baseRows, { onConflict: "id" })
+              if (retry3.error) throw retry3.error
+            }
           }
         }
+        written.messages = regularRows.map((row) => row.id)
       }
-      written.messages = body.upsertMessages.map((m) => m.id)
+
+      // Scanner provenance is never downgraded or stripped. If any required
+      // scanner column is absent, report pending and leave the row untouched.
+      if (scannerRows.length) {
+        const { error } = await supabase.from("crm_messages").upsert(scannerRows, { onConflict: "id" })
+        if (error) throw error
+        written.messages.push(...scannerRows.map((row) => row.id))
+      }
     }
     if (Array.isArray(body.deleteMessageIds) && body.deleteMessageIds.length) {
       const { error } = await supabase.from("crm_messages").delete().eq("user_id", userId).in("id", body.deleteMessageIds)
