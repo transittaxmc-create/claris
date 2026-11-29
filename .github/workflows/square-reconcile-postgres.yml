@@ -9,6 +9,7 @@ on:
       - "supabase/migrations/20261129080000_claris_square_invoice_drafts.sql"
       - "supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql"
       - "tests/square-reconcile-*.sql"
+      - "tests/square-invoice-drafts.test.sql"
       - "tests/square-reconcile-*.sh"
       - ".github/workflows/square-reconcile-postgres.yml"
   pull_request:
@@ -19,7 +20,6 @@ on:
       - "supabase/migrations/20261129080000_claris_square_invoice_drafts.sql"
       - "supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql"
       - "tests/square-reconcile-*.sql"
-      - "tests/square-invoice-drafts.test.sql"
       - "tests/square-invoice-drafts.test.sql"
       - "tests/square-reconcile-*.sh"
       - ".github/workflows/square-reconcile-postgres.yml"
