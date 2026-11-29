@@ -150,6 +150,8 @@ export type CRMMessage = {
 export const MESSAGE_EXTRA_FIELDS = [
   "lane", "fn", "direction", "extId", "extSource", "chatId", "chatName",
   "refCode", "approvedReply", "deliveredAt", "readAt", "campaignRef",
+  "sourceType", "sourcePlatform", "sourceReference", "sourceMetadata", "extractionOriginal",
+  "extractionReviewed", "evidence", "evidenceHashes", "dedupeKey", "sourceReviewState",
 ] as const
 
 export type CrmGroup = {
