@@ -104,6 +104,7 @@ export async function getSquareSandboxAccessToken(userId: string): Promise<Squar
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
       body: JSON.stringify({
         client_id: config.applicationId,
         grant_type: "refresh_token",
@@ -117,7 +118,7 @@ export async function getSquareSandboxAccessToken(userId: string): Promise<Squar
         const body = await response.json() as { errors?: { code?: string }[] }
         providerCode = body.errors?.[0]?.code || ""
       } catch {}
-      await releaseLock(providerCode === "INVALID_GRANT" ? "reauth_required" : undefined)
+      await releaseLock(providerCode.toUpperCase() === "INVALID_GRANT" ? "reauth_required" : undefined)
       return { ok: false, reason: providerCode === "INVALID_GRANT" ? "reauth_required" : "refresh_failed" }
     }
 
