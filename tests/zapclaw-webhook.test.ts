@@ -104,6 +104,28 @@ test("parses account alerts and safely identifies unsupported event types", () =
   assert.deepEqual(unknown, { kind: "unsupported", event: "future.event" })
 })
 
+
+test("captures optional provider chat identity for dispatch/customer source routing", () => {
+  const event = parseZapClawWebhook(JSON.stringify({
+    event: "message.received",
+    data: {
+      from: "+15551234567",
+      message_id: "wamid.chat-source",
+      type: "text",
+      text: { body: "Synthetic dispatch notice" },
+      chat_id: "synthetic-dispatch-group",
+      chat_name: "Synthetic Dispatch",
+      chat_type: "group",
+    },
+    account: { phone_number_id: "synthetic-transport-sender" },
+  }))
+  assert.equal(event?.kind, "message")
+  if (event?.kind !== "message") return
+  assert.equal(event.value.chatId, "synthetic-dispatch-group")
+  assert.equal(event.value.chatName, "Synthetic Dispatch")
+  assert.equal(event.value.chatType, "group")
+})
+
 test("rejects malformed JSON, missing message IDs and non-object payloads", () => {
   assert.equal(parseZapClawWebhook("not-json"), null)
   assert.equal(parseZapClawWebhook("[]"), null)
