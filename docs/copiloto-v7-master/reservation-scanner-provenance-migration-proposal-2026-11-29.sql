@@ -156,6 +156,7 @@ alter table public.crm_messages
   add column if not exists evidence jsonb not null default '[]'::jsonb,
   add column if not exists evidence_hashes text[] not null default '{}'::text[],
   add column if not exists dedupe_key text,
+  add column if not exists scan_attempt_key text,
   add column if not exists source_review_state text not null default 'not_applicable';
 
 do $$
@@ -242,6 +243,13 @@ end $$;
 create unique index if not exists crm_messages_reservation_scan_dedupe_uidx
   on public.crm_messages (user_id, dedupe_key)
   where source_type = 'reservation_scan' and dedupe_key is not null;
+
+-- Same-batch retry idempotency is separate from the booking dedupe key:
+-- weak booking identity keeps dedupe_key NULL, while a repeated save request
+-- from the same confirmed scan attempt still resolves to one source message.
+create unique index if not exists crm_messages_reservation_scan_attempt_uidx
+  on public.crm_messages (user_id, scan_attempt_key)
+  where source_type = 'reservation_scan' and scan_attempt_key is not null;
  
 -- A scanner source can be linked only after the owner saves a reservation.
 -- Enforce one source ↔ one reservation at the database boundary as well.
