@@ -2254,6 +2254,14 @@ export function HowItWorksScreen() {
           delimiter, committed as <B>762b0b39</B>. Awaiting the corrected exact-head PostgreSQL run.
         </P>
         <P>
+          <B>Two-session concurrency test added:</B> CI now starts two independent PostgreSQL
+          sessions against the same synthetic payment. Session A holds the ledger row lock while
+          reconciling to completed; session B submits a stale approved event and must wait, then
+          receive <B>stale</B>. Final assertions verify the payment ledger and reservation remain
+          consistent. Implemented in <B>tests/square-reconcile-concurrency.sh</B> and wired into
+          the disposable PostgreSQL workflow. Added, not yet CI-verified.
+        </P>
+        <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
           instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
