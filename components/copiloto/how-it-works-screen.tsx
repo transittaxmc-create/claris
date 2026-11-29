@@ -2186,10 +2186,40 @@ export function HowItWorksScreen() {
           Sandbox webhook or payment was executed.
         </P>
         <P>
-          <B>Transactional webhook hardening update (2026-11-29):</B> migration <B>20261129070000</B> contains the service-only reconciler RPC with owner-scoped row locks and idempotent retry. Webhook route is now wired to that RPC for ledger and reservation reconciliation, including stale-completed repair; static tests assert the route/RPC contract and service-only row locking. This closes the code-path split between ledger and reservation writes, but transaction behavior still needs controlled database validation. The migration remains unapplied; no payments, merge or deployment occurred.
+          <B>Transactional webhook reconciliation (2026-11-29):</B> migration
+          <B> 20261129070000_claris_square_payment_reconcile_rpc.sql</B> adds a service-role-only
+          PostgreSQL RPC. It locks the payment ledger row and its owner-matched reservation with
+          <B> FOR UPDATE</B>, validates the expected status/snapshot, and updates both records
+          inside one database transaction. The webhook route uses it for normal reconciliation
+          and stale completed-event repair. Duplicate retries are idempotent; competing stale
+          writes return a retryable race result.
         </P>
         <P>
-          <B>Next sequence:</B> invoice Sandbox filtering was fixed in commit <B>51771837</B> after run #262 exposed the regression assertion; exact-head CI still needs refreshing. Then pursue transactional webhook reconciliation tests/RPC to close ledger/reservation atomicity. No migrations have been applied; invoices/receipt delivery remain Sandbox-only and disabled for sending.
+          <B>Disposable database verification:</B> a GitHub Actions workflow applies the RPC
+          migration to a disposable PostgreSQL 16 service and runs SQL integration assertions
+          for successful reconciliation, idempotent retry, stale compare-and-swap rejection,
+          cross-tenant isolation, service-only execution privileges, and rollback of the ledger
+          write when the reservation update is forced to fail. Push and pull-request PostgreSQL
+          runs #1 and #2 passed on commit <B>cbf399fc</B>. Square security run #300 and CRM
+          synthetic validation run #192 also passed on code checkpoint <B>24b08dc2</B>,
+          including scoped Square type-check and Next.js source build. No actual CRM Supabase
+          migration has been applied.
+        </P>
+        <P>
+          <B>Invoices and receipts:</B> the CRM Charges workspace now lists Square Sandbox
+          invoices read-only and retrieves receipt URLs for completed Square payments. The
+          hosted invoice/receipt links are URL-validated. Claris does not create or publish
+          invoices and does not send receipts by email, SMS or print. Existing Square
+          connections must reconnect to grant <B>INVOICES_READ</B>.
+        </P>
+        <P>
+          <B>Next sequence:</B> implement controlled Sandbox draft invoice creation from an
+          owner-scoped Claris reservation. Add only the required <B>ORDERS_WRITE</B> and
+          <B>INVOICES_WRITE</B> scopes when the order/invoice flow is ready. Create the order
+          and unpublished invoice, persist their IDs idempotently, and never call
+          <B>PublishInvoice</B> or send a customer communication during this phase. All seven
+          migrations remain staged and unapplied. Vercel remains blocked by platform
+          <B> build-rate-limit</B>; no deployment is claimed.
         </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
