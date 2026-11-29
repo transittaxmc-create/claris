@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs"
 const route = readFileSync(new URL("../app/api/square/customers/sync/route.ts", import.meta.url), "utf8")
 const service = readFileSync(new URL("../lib/square/customer-sync.ts", import.meta.url), "utf8")
 const guard = readFileSync(new URL("../supabase/migrations/20261129040000_claris_square_customer_link_guard.sql", import.meta.url), "utf8")
+const customerService = readFileSync(new URL("../lib/square/customer-sync.ts", import.meta.url), "utf8")
+const tokenService = readFileSync(new URL("../lib/square/token-service.ts", import.meta.url), "utf8")
 
 test("Customer sync requires a verified CRM user and reads client data through owner-scoped RLS", () => {
   assert.match(route, /supabase\.auth\.getClaims\(\)/)
@@ -47,4 +49,9 @@ test("Existing Square customer updates use optimistic concurrency with the Squar
   assert.match(customerSync, /version: current\.version/)
   assert.match(customerSync, /accessToken, patch, "PUT"/)
   assert.match(customerSync, /updateExistingSquareCustomer\(squareCustomerId, client, token\.accessToken\)/)
+})
+
+test("Privileged Square token and customer services are marked server-only", () => {
+  assert.match(customerService, /^import "server-only"/)
+  assert.match(tokenService, /^import "server-only"/)
 })
