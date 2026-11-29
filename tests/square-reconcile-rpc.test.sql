@@ -3,11 +3,11 @@ insert into auth.users (id) values
   ('11111111-1111-4111-8111-111111111111'),
   ('22222222-2222-4222-8222-222222222222');
 
-insert into public.crm_reservations (id, user_id, paid, status)
+insert into public.crm_reservations (id, user_id, paid, status, pay_ref)
 values
-  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', false, 'Reserved'),
-  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '11111111-1111-4111-8111-111111111111', false, 'Reserved'),
-  ('99999999-9999-4999-8999-999999999999', '11111111-1111-4111-8111-111111111111', true, 'Completed');
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', false, 'Reserved', null),
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '11111111-1111-4111-8111-111111111111', false, 'Reserved', null),
+  ('99999999-9999-4999-8999-999999999999', '11111111-1111-4111-8111-111111111111', true, 'Completed', 'preexisting-payment-ref');
 
 insert into public.crm_square_payments (
   id, user_id, reservation_id, status, amount_minor, currency,
