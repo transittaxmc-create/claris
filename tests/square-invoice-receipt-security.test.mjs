@@ -148,7 +148,7 @@ test("A reservation can be claimed for payment or invoice, never both", () => {
   assert.match(billingClaimMigration, /on conflict \(user_id, reservation_id\) do nothing/)
   assert.match(billingClaimMigration, /return 'conflict'/)
   assert.match(billingClaimMigration, /return 'claimed'/)
-  assert.match(billingClaimMigration, /grant execute[\\s\\S]*to service_role/)
+  assert.match(billingClaimMigration, /grant execute[\s\S]*to service_role/)
   assert.match(invoiceDraft, /p_billing_mode: "invoice"/)
   assert.match(invoiceDraft, /p_idempotency_key: "invoice:" \+ reservation\.id/)
   assert.match(paymentCreateRoute, /p_billing_mode: "payment"/)
