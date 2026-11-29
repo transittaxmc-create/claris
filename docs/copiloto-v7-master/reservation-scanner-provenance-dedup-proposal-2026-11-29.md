@@ -32,6 +32,25 @@ A scanner result becomes one message per extracted booking:
 
 The Messages workspace gets a distinct **AI Scanner** view. Scanner messages do not show a suggested-reply composer or Approve & Queue action. They show the source platform/reference, extracted fields, uncertainty/missing fields, private screenshot evidence, duplicate warnings and a **Review reservation** action.
 
+## 2A. Origin classes and contact requirements (confirmed in the shared specification)
+
+Keep three distinct Transport/CRM origins; do not infer them from message wording:
+
+1. **Direct customer request** — a real customer contacts the Transport WhatsApp Business number or another direct channel. It is a conversation (`source_type=conversation`) in the Transport reservation lane. Preserve the contact details needed to manage/follow up with that customer.
+2. **Platform-imported reservation** — Uber, Lyft or another dispatch platform is represented by a screenshot uploaded to AI Scanner (`source_type=reservation_scan`). It is not a WhatsApp conversation. Do not require or invent a passenger phone number when the platform screenshot does not show one or the platform does not expose it. The owner must still explicitly select/create the required CRM client file; a minimal platform client record may have a visible passenger name/reference and a blank phone. The current Client type/save path permits a blank phone, but the reservation form's validation is not yet origin-aware; implementation must make direct-customer contact requirements distinct from platform-import requirements.
+3. **Dispatch/job offer** — a platform/group offer (`source_type=job_offer`) goes to a separate job-offer review queue. It is not automatically a customer reservation and must never create a client or reservation without owner confirmation.
+
+For platform imports, retain `Online by`, platform name/reference, booking/created time, pickup time, estimated arrival, passenger count, addresses, fare/tolls and source image indices as structured extraction data. Do not collapse `Online by`, pickup time and estimated arrival into one timestamp or bury all provenance in notes. One booking may use several complementary screenshots; one screenshot may contain more than one booking. Confirm image-to-booking grouping before saving.
+
+## 2B. WhatsApp business separation
+
+The Tax Preparation and Transport WhatsApp Business numbers are separate businesses and must remain separate CRM lanes:
+- Route by the provider's exact `phone_number_id`/sender-account identity, never by message text or display name.
+- Tax uses the owner-enrolled CLIENTE TAX registry; prefer provider contact ID/BSUID, with normalized phone only as a unique fallback. Unknown, duplicate, disabled or conflicting identity remains in review.
+- Transport customer booking/change/confirmation messages stay in the Transport conversation/reservation flow.
+- Dispatch/job offers are separately classified for review, not treated as direct customer requests.
+- ZapClaw Coexistence currently documents group messages as unsupported. If job offers arrive only in WhatsApp groups, a group-capable approved provider/API path is required; do not claim those group offers are ingested.
+
 ## 3. Source and extraction provenance
 
 Additive fields on `crm_messages`:
