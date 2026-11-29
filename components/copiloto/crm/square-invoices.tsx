@@ -8,6 +8,7 @@ type SquareInvoiceRow = {
   status: string
   title: string
   invoiceNumber: string
+  publicUrl: string | null
   dueDate: string | null
   publicUrl: string | null
   deliveryMethod: string | null
@@ -81,6 +82,7 @@ export function SquareInvoicesPanel({ signedIn }: { signedIn: boolean }) {
               {invoice.deliveryMethod ? " · " + tx("Delivery method") + " " + invoice.deliveryMethod : ""}
             </span>
             <span className="row-s" style={{ fontSize: 10 }}>{invoice.id}</span>
+        {invoice.publicUrl && <a className="row-s" href={invoice.publicUrl} target="_blank" rel="noopener noreferrer">{tx("Open Square invoice page")}</a>}
             {invoice.publicUrl && (
               <a className="btn" href={invoice.publicUrl} target="_blank" rel="noreferrer" style={{ display: "inline-flex", marginTop: 6 }}>
                 {tx("Open Square invoice page")}
