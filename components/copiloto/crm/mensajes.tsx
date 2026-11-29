@@ -53,7 +53,7 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
 }
 
 export function pendingByView(ctx: CrmCtx): Record<LaneViewKey, number> {
-  const out: Record<LaneViewKey, number> = { sms: 0, wab: 0, taxes: 0, work: 0, quar: 0 }
+  const out: Record<LaneViewKey, number> = { sms: 0, wab: 0, taxes: 0, work: 0, quar: 0, scanner: 0 }
   for (const m of ctx.messages) {
     if (m.status !== "pending" || !isConversationMsg(m)) continue
     const k = msgViewKey(m)
@@ -95,6 +95,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   return (
     <>
       <div className="lanepills">
+        {laneBtn("scanner", "AI Scanner")}
         {laneBtn("sms", "SMS")}
         {laneBtn("wab", "WhatsApp Business")}
         <button type="button" className="lanemore" onClick={() => ctx.patchUi({ laneSheet: true })} aria-label={tx("More lanes")}>
@@ -111,7 +112,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
           </button>
         )}
         <span className="chip" style={{ alignSelf: "center" }}>
-          {tx(laneShortLabel({ lane: view === "sms" ? "sms_transport" : view === "wab" ? "wa_business_transport" : "wa_personal", fn: view === "taxes" ? "taxes" : view === "work" ? "work_groups" : view === "quar" ? "" : "transport" }))}
+          {tx(laneShortLabel({ sourceType: view === "scanner" ? "reservation_scan" : undefined, lane: view === "sms" ? "sms_transport" : view === "wab" ? "wa_business_transport" : "wa_personal", fn: view === "taxes" ? "taxes" : view === "work" ? "work_groups" : view === "quar" ? "" : "transport" }))}
         </span>
       </div>
       {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
