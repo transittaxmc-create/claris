@@ -169,3 +169,30 @@ Latest branch/PR head at the time of this documentation update: `106b0272369101f
 
 ### Next action
 Build a secure connection status/disconnect flow and then customer search/upsert. Before any OAuth test, configure the above secrets only in the server-side environment for the CRM project and register the exact Sandbox redirect URL. Never paste secrets into chat or commit them.
+
+
+## Progress checkpoint — Square customer linking backend (2026-11-28)
+
+Implementation commit for the customer sync endpoint and tests: `d4044bdd7944ae0592ae49a400bdd99fa26f8baa`.
+Latest branch head after the package/test command update: `f1c7154a38f3c9b97b93199a163eb85fa08edfbb` (documentation updates may advance it; always refresh).
+
+### Added
+- Migration `20261129040000_claris_square_customer_link_guard.sql` adds a database trigger that prevents authenticated browser sessions from setting or changing `square_customer_id`, `square_sync_state`, or `square_synced_at`. Only `service_role` writes can change those fields.
+- `lib/square/customer-sync.ts` uses the authenticated caller's CRM user ID, a server-only Square Sandbox access token, exact email/phone searches, and a stable idempotency key for customer creation. If more than one Square profile matches, it refuses to guess and returns `multiple_matches`.
+- `POST /api/square/customers/sync` accepts only a Claris client UUID. It reads the actual customer fields through the cookie-backed Supabase session/RLS, never accepts customer details or user ID from the request body, and returns only the Square customer ID and outcome.
+- Square REST requests use API version `2026-11-18`, Sandbox-only host and no-store behavior.
+- Added five customer-sync security regression tests. The Square workflow now runs payment, OAuth and customer-link tests through `npm run test:square`.
+
+### Verification
+- GitHub Actions `Square payment and OAuth security tests`, run #38, for commit `d4044bdd7944ae0592ae49a400bdd99fa26f8baa`: SUCCESS.
+- A later pull-request run #37 for the customer API route at commit `cc71d42b2e3956526f7f1bdc59557d2b9b79bf35`: SUCCESS.
+- Vercel remains blocked by `build-rate-limit`; no build/deployment success is claimed.
+- CRM synthetic validation run #39 for the previous documentation checkpoint was in progress; re-check current state before claiming it passed.
+
+### Not yet verified / remaining work
+- No server secrets configured, no migration applied, no Square OAuth session established, and no live or Sandbox customer sync executed end-to-end.
+- The sync backend links an existing exact match or creates a new Square customer. It does not yet update the fields of an already-linked Square customer; that needs a separate version-aware UpdateCustomer flow.
+- UI entry point, status/disconnect UI, receipt workflow, payments and signed webhook processing are still pending.
+
+### Next action
+Add the connection status API/UI, then version-aware customer update behavior and end-to-end Sandbox tests after secrets are safely configured. Keep all operations behind authenticated CRM ownership and server-only service-role writes.
