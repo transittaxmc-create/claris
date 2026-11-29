@@ -22,6 +22,7 @@ import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, initials, phoneKey } from "./helpers"
 import { tx } from "./i18n"
+import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { emptyMessage, type CRMMessage } from "./types"
 
 export function deliveryChip(m: CRMMessage): { text: string; cls: string } | null {
@@ -250,6 +251,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     setLocalDraft(false)
   }, [cloudDraft])
   if (!m) return null
+  if (m.sourceType === "reservation_scan") return <ReservationScanDetail ctx={ctx} message={m} />
   const client = ctx.clients.find((c) => c.id === m.clientId)
   // Fallo B: si el mensaje no trae fromName, el nombre se lee del
   // propio texto ("Hi, this is Laura Bennett") para el encabezado.
@@ -503,6 +505,115 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               </button>
             ))}
         </div>
+      </div>
+    </div>
+  )
+}
+
+
+function ReservationScanDetail({ ctx, message }: { ctx: CrmCtx; message: CRMMessage }) {
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({})
+  const [loadingEvidence, setLoadingEvidence] = useState(false)
+  const reviewed = message.extractionReviewed || message.extractionOriginal || {}
+  const evidence = message.evidence || []
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      const sb = crmSupabaseBrowser()
+      if (!sb || !ctx.ownerId || evidence.length === 0) return
+      setLoadingEvidence(true)
+      const next: Record<string, string> = {}
+      for (const item of evidence) {
+        if (!item.path.startsWith(ctx.ownerId + "/reservation-scans/")) continue
+        const { data, error } = await sb.storage.from("crm-client-photos").createSignedUrl(item.path, 300)
+        if (!error && data?.signedUrl) next[item.evidenceId] = data.signedUrl
+      }
+      if (active) { setSignedUrls(next); setLoadingEvidence(false) }
+    }
+    void load()
+    return () => { active = false }
+  }, [ctx.ownerId, message.id])
+
+  const fields: [string, string][] = [
+    ["Platform", "sourcePlatform"], ["Platform reference", "reference"],
+    ["Passenger", "passengerName"], ["Passenger phone", "passengerPhone"],
+    ["Booking created", "bookingCreatedAt"], ["Online by", "onlineBy"],
+    ["Service date", "serviceDate"], ["Pickup time", "pickupTime"],
+    ["Estimated arrival", "estimatedArrival"], ["Passengers", "passengers"],
+    ["Pickup", "pickupAddress"], ["Stop", "stopAddress"], ["Drop-off", "dropoffAddress"],
+    ["Fare", "fare"], ["Tolls", "tolls"], ["Distance", "distance"], ["Duration", "duration"],
+  ]
+  const value = (key: string) => {
+    const v = reviewed[key]
+    return v == null || v === "" ? "—" : String(v)
+  }
+  function reviewReservation() {
+    if (message.reservationId) {
+      ctx.openReservation(message.reservationId, "messages")
+      return
+    }
+    const prefill: Partial<import("./types").CRMReservation> = {
+      clientId: message.clientId || "",
+      passengerName: value("passengerName") === "—" ? "" : value("passengerName"),
+      passengerPhone: value("passengerPhone") === "—" ? "" : value("passengerPhone"),
+      serviceDate: value("serviceDate") === "—" ? "" : value("serviceDate"),
+      pickupTime: value("pickupTime") === "—" ? "" : value("pickupTime"),
+      passengers: Number(reviewed.passengers) > 0 ? Number(reviewed.passengers) : 1,
+      pickupAddress: value("pickupAddress") === "—" ? "" : value("pickupAddress"),
+      stopAddress: value("stopAddress") === "—" ? "" : value("stopAddress"),
+      dropoffAddress: value("dropoffAddress") === "—" ? "" : value("dropoffAddress"),
+      fare: Number(reviewed.fare) || 0,
+      tolls: Number(reviewed.tolls) || 0,
+      notes: typeof reviewed.notes === "string" ? reviewed.notes : "",
+    }
+    ctx.openReservationForm({ clientId: prefill.clientId, prefill })
+    ctx.patchUi({ resFromMessage: message.id })
+  }
+  return (
+    <div className="sheetwrap">
+      <div className="sheet">
+        <div className="sheet-h">
+          <b>{tx("AI Scanner source")}</b>
+          <button type="button" className="x" aria-label={tx("Close")} onClick={() => ctx.patchUi({ msgSel: null })}>✕</button>
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+          <span className="chip">AI Scanner · Transport</span>
+          <span className={"stchip " + (message.sourceReviewState === "needs_review" ? "st-pending" : message.sourceReviewState === "linked" ? "st-sent" : "st-pending")}>{tx((message.sourceReviewState || "pending").toUpperCase())}</span>
+          <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)" }}>{fmtDateTime(message.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
+        </div>
+        {message.sourceReviewState === "needs_review" && <div className="notebox">{tx("Possible duplicate evidence detected. Review the source before linking a reservation.")}</div>}
+        <div className="lab">{tx("SOURCE AND EXTRACTED DATA")}</div>
+        <div className="card" style={{ padding: 10, marginBottom: 10 }}>
+          {fields.map(([label, key]) => (
+            <div key={key} className="kv" style={{ margin: "4px 0" }}>
+              <span>{tx(label)}</span><b style={{ textAlign: "right", maxWidth: "62%", overflowWrap: "anywhere" }}>{value(key)}</b>
+            </div>
+          ))}
+          {Array.isArray(reviewed.missingFields) && reviewed.missingFields.length > 0 && <div className="notebox">{tx("Missing fields")}: {(reviewed.missingFields as string[]).join(", ")}</div>}
+          {Array.isArray(reviewed.uncertainFields) && reviewed.uncertainFields.length > 0 && <div className="notebox">{tx("Needs verification")}: {(reviewed.uncertainFields as string[]).join(", ")}</div>}
+          {Array.isArray(reviewed.imageIndices) && <div className="row-s">{tx("Confirmed screenshot grouping")}: {(reviewed.imageIndices as number[]).join(", ")}</div>}
+        </div>
+        <div className="lab">{tx("PRIVATE SOURCE EVIDENCE")}</div>
+        {loadingEvidence && <p className="row-s">{tx("Loading private evidence…")}</p>}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(112px,1fr))", gap: 8 }}>
+          {evidence.map((item) => (
+            <div key={item.evidenceId} className="card" style={{ padding: 6 }}>
+              {signedUrls[item.evidenceId] ? <img src={signedUrls[item.evidenceId]} alt={item.filename} style={{ width: "100%", height: 116, objectFit: "contain", borderRadius: 8 }} /> : <div style={{ height: 116, display: "grid", placeItems: "center", color: "var(--muted)" }}>🔒</div>}
+              <div style={{ fontSize: 11, overflowWrap: "anywhere" }}>{item.filename}</div>
+              <div className="row-s">Image {item.imageIndex} · {Math.ceil(item.byteSize / 1024)} KB</div>
+            </div>
+          ))}
+        </div>
+        {message.reservationId ? (
+          <div className="notebox">{tx("This source is already linked to a reservation. It cannot create another reservation.")}</div>
+        ) : (
+          <div className="sheet-actions sticky">
+            <button type="button" className="btn" onClick={() => { ctx.saveMessage({ ...message, status: "discarded", sourceReviewState: "dismissed", updatedAt: new Date().toISOString() }); ctx.patchUi({ msgSel: null }) }}>{tx("Dismiss scan")}</button>
+            <button type="button" className="btn primary" onClick={reviewReservation}>{tx("Review reservation")}</button>
+          </div>
+        )}
+        <div className="row-s" style={{ marginTop: 10 }}>{tx("Original AI extraction is preserved separately from owner-reviewed values.")}</div>
       </div>
     </div>
   )
