@@ -516,7 +516,8 @@ export const I18N_PAIRS: [string, string][] = [
 ['Referencia','reference'],
 ['Notas','notes'],
 ['Puedes añadir hasta 8 imágenes por escaneo.','You can add up to 8 images per scan.'],
-['Usa imágenes JPEG, PNG o WebP.','Use JPEG, PNG or WebP images.']];
+['Usa imágenes JPEG, PNG o WebP.','Use JPEG, PNG or WebP images.']['La ruta de aprobación simulada anterior fue eliminada. Aquí no se procesa ningún pago.','The previous simulated approval path has been removed. No payment is processed here.'],
+];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
 
