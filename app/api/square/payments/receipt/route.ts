@@ -4,6 +4,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getSquareSandboxAccessToken } from "@/lib/square/token-service"
 import { SQUARE_API_VERSION } from "@/lib/square/oauth"
+import { squarePaymentMatchesLedger } from "@/lib/square/webhook-security.mjs"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -17,6 +18,10 @@ type SquarePaymentReceipt = {
   location_id?: string
   created_at?: string
   updated_at?: string
+  source_type?: string
+  reference_id?: string
+  amount_money?: { amount?: number; currency?: string }
+  cash_details?: { buyer_supplied_money?: { amount?: number; currency?: string }; change_back_money?: { amount?: number; currency?: string } }
 }
 
 export async function GET(request: Request) {
@@ -34,12 +39,16 @@ export async function GET(request: Request) {
   // Prove the requested Square payment belongs to this CRM user's ledger
   // before making any provider request.
   const { data: ledger, error: ledgerError } = await supabase.from("crm_square_payments")
-    .select("id,user_id,square_payment_id,status,square_response,receipt_status")
+    .select("id,user_id,square_payment_id,status,square_response,receipt_status,amount_minor,currency,payment_method,cash_tendered_minor,cash_change_minor")
     .eq("user_id", userId)
     .eq("square_payment_id", paymentId)
     .maybeSingle()
   if (ledgerError) return NextResponse.json({ error: "payment_ledger_unavailable" }, { status: 503 })
   if (!ledger) return NextResponse.json({ error: "payment_not_found" }, { status: 404 })
+
+  if (ledger.status !== "completed") return NextResponse.json({ error: "payment_not_completed" }, { status: 409 })
+  const locationId = process.env.SQUARE_SANDBOX_LOCATION_ID
+  if (!locationId) return NextResponse.json({ error: "square_location_not_configured" }, { status: 503 })
 
   const stored = ledger.square_response && typeof ledger.square_response === "object"
     ? ledger.square_response as Record<string, unknown>
@@ -81,7 +90,8 @@ export async function GET(request: Request) {
     const payload = await response.json() as { payment?: SquarePaymentReceipt }
     payment = payload.payment
   } catch {}
-  if (!payment?.id || payment.id !== paymentId) {
+  if (!payment?.id || payment.id !== paymentId || payment.reference_id !== ledger.id
+    || !squarePaymentMatchesLedger(payment, ledger, locationId)) {
     return NextResponse.json({ error: "square_receipt_response_invalid" }, { status: 502 })
   }
 
@@ -92,6 +102,11 @@ export async function GET(request: Request) {
     location_id: payment.location_id || stored.location_id || null,
     created_at: payment.created_at || stored.created_at || null,
     updated_at: payment.updated_at || stored.updated_at || null,
+    amount_minor: Number(payment.amount_money?.amount),
+    currency: payment.amount_money?.currency || null,
+    source_type: payment.source_type || null,
+    reference_id: payment.reference_id,
+    cash_change_minor: ledger.cash_change_minor ?? null,
   }
 
   const admin = crmSupabaseAdmin()
