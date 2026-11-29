@@ -108,6 +108,30 @@ begin
 end
 $$;
 
+
+-- The database RPC independently rejects terminal-state downgrades even if a
+-- privileged caller supplies the current snapshot and bypasses route helpers.
+do $
+declare
+  v_result record;
+begin
+  select * into v_result
+    from public.crm_square_reconcile_payment(
+      '11111111-1111-4111-8111-111111111111',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      'completed',
+      '{"status":"COMPLETED","updated_at":"2026-11-29T12:00:00Z","amount_minor":3500,"currency":"USD","source_type":"CASH","cash_change_minor":500}'::jsonb,
+      'sq-payment-1',
+      'approved',
+      500,
+      '{"status":"APPROVED"}'::jsonb
+    );
+  if v_result.outcome <> 'stale' then
+    raise exception 'terminal payment downgrade was not rejected: %', v_result.outcome;
+  end if;
+end
+$;
+
 -- A different CRM user cannot address another owner's ledger row.
 do $$
 declare
