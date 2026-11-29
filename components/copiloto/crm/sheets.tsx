@@ -10,10 +10,9 @@
  * App = enlace con monto), SEND BY TEXT enseña el texto exacto antes
  * de encolarlo y COPY PAYMENT INFO.
  *
- * Square: the previous simulated approval path has been removed.
- * This branch keeps checkout disabled until the secure Square Sandbox
- * component from PR #88 is wired in. No payment is processed and no
- * reservation can be marked paid from the placeholder popup.
+ * Square checkout uses the secure Sandbox card component and server
+ * payment routes. There is no simulated approval. A reservation is
+ * marked paid only after a verified COMPLETED provider result.
  *
  * Estado PAGADO (flujo de Miguel, 2026-11-28 10:15 EST): al pasar el
  * pago, la hoja muestra PAGADO con la referencia y la pregunta del
@@ -28,6 +27,7 @@ import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
 import { tx } from "./i18n"
 import { PayLogo } from "./logos"
+import { SquareCardCheckout } from "./square-card-checkout"
 import { PAYMENT_METHODS, payLabel, type CRMReservation } from "./types"
 
 export function QrSvg({ text, size = 180 }: { text: string; size?: number }) {
@@ -161,12 +161,17 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [method, setMethod] = useState("")
   const [popup, setPopup] = useState<null | "square" | "cash" | "app">(null)
   const [done, setDone] = useState(false)
+  const [squarePaymentRef, setSquarePaymentRef] = useState("")
+  const [squareReservationUpdated, setSquareReservationUpdated] = useState<boolean | null>(null)
+  const [squareAttempt, setSquareAttempt] = useState<{ reservationId: string; key: string; uncertain: boolean } | null>(null)
   const [priceEdit, setPriceEdit] = useState(false)
   const [tenderedN, setTenderedN] = useState(0)
+  const [cashPaymentBusy, setCashPaymentBusy] = useState(false)
+  const [cashPaymentKey, setCashPaymentKey] = useState<{ reservationId: string; key: string } | null>(null)
   const [textPreview, setTextPreview] = useState("")
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
-  const client = ctx.clients.find((c) => c.id === r.clientId)
+  const client = ctx.clients.find((c) => c.id === r!.clientId)
   const total = group ? roundMoney(targets.reduce((s, x) => s + chargeTotal(x), 0)) : chargeTotal(r)
   const fareSum = roundMoney(targets.reduce((s, x) => s + (Number(x.fare) || 0), 0))
   // P26: en una reserva todo-incluido los peajes y la espera NO entran
@@ -174,9 +179,9 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
-  const firstName = (r.passengerName || client?.name || "there").split(" ")[0]
+  const firstName = (r!.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
-  const receiptChoice = r.receiptChoice || ""
+  const receiptChoice = r!.receiptChoice || ""
 
   function markPaid(patch: Partial<CRMReservation>) {
     targets.forEach((t, i) => {
@@ -204,7 +209,18 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("Choose a payment method first."))
       return
     }
-    if (method === "Square") setPopup("square")
+    if (method === "Square") {
+      if (group) {
+        ctx.toast(tx("Square group payments are not enabled yet. Charge each reservation separately."))
+        return
+      }
+      setSquarePaymentRef("")
+      setSquareReservationUpdated(null)
+      if (!squareAttempt || squareAttempt.reservationId !== r!.id) {
+        setSquareAttempt({ reservationId: r!.id, key: crypto.randomUUID(), uncertain: false })
+      }
+      setPopup("square")
+    }
     else if (method === "Efectivo") setPopup("cash")
     else if (method === "Cuenta") {
       for (const t of targets) {
@@ -272,6 +288,60 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const cashT = tenderedN
   const cashChange = roundMoney(cashT - total)
 
+  async function recordCashInSquare() {
+    if (!ctx.signedIn || group) {
+      ctx.toast(tx("Square Sandbox cash recording requires a signed-in CRM session and one reservation."))
+      return
+    }
+    const key = cashPaymentKey?.reservationId === r!.id ? cashPaymentKey.key : crypto.randomUUID()
+    setCashPaymentKey({ reservationId: r!.id, key })
+    setCashPaymentBusy(true)
+    try {
+      const response = await fetch("/api/square/payments/cash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: r!.clientId || null,
+          reservationId: r!.id,
+          amountMinor: Math.round(total * 100),
+          cashTenderedMinor: Math.round((cashT || total) * 100),
+          idempotencyKey: key,
+        }),
+      })
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean
+        error?: string
+        squarePaymentId?: string
+        status?: string
+        changeMinor?: number
+        duplicate?: boolean
+        reservationUpdated?: boolean | null
+      }
+      if (response.ok && result.ok && result.status === "completed" && result.squarePaymentId) {
+        setSquarePaymentRef(result.squarePaymentId)
+        setSquareReservationUpdated(result.reservationUpdated ?? null)
+        setCashPaymentKey(null)
+        ctx.refreshCloud()
+        setPopup(null)
+        setDone(true)
+        ctx.toast(tx("Cash payment recorded in Square Sandbox."))
+      } else if (response.status === 202 || result.error === "provider_unknown" || result.status === "approved" || result.status === "pending" || result.status === "unknown") {
+        ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
+      } else if (result.error === "not_connected") {
+        ctx.toast(tx("Connect Square Sandbox in Settings before recording this payment."))
+      } else if (result.error === "idempotency_conflict" || result.error === "duplicate_in_progress") {
+        ctx.toast(tx("This payment is already being processed. Refresh its status before trying again."))
+      } else {
+        if (result.error === "square_payment_failed") setCashPaymentKey({ reservationId: r!.id, key: crypto.randomUUID() })
+        ctx.toast(tx("Square Sandbox cash payment failed. The reservation was not marked paid."))
+      }
+    } catch {
+      ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
+    } finally {
+      setCashPaymentBusy(false)
+    }
+  }
+
   return (
     <div className="sheetwrap">
       <div className="sheet pay">
@@ -292,7 +362,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             {group ? (
               <>
                 <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{client?.name || r.passengerName || "—"}</b> · {targets.length} {tx("trips")}
+                  <b>{client?.name || r!.passengerName || "—"}</b> · {targets.length} {tx("trips")}
                 </p>
                 {targets.map((t) => (
                   <p key={t.id} className="kv">
@@ -304,10 +374,10 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             ) : (
               <>
                 <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{r.passengerName || client?.name || "—"}</b> · {r.serviceDate}
+                  <b>{r!.passengerName || client?.name || "—"}</b> · {r!.serviceDate}
                 </p>
                 <p className="kv" style={{ textAlign: "center" }}>
-                  {r.pickupAddress || "—"} → {r.dropoffAddress || "—"}
+                  {r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}
                 </p>
               </>
             )}
@@ -349,17 +419,20 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         ) : (
           <div style={{ textAlign: "center", padding: "10px 4px 4px" }}>
             <p className="lab" style={{ fontSize: 13 }}>{tx("TRIP FINISHED")}</p>
-            <p style={{ font: "700 26px var(--display)", margin: "10px 0 0" }}>{r.passengerName || client?.name || "—"}</p>
+            <p style={{ font: "700 26px var(--display)", margin: "10px 0 0" }}>{r!.passengerName || client?.name || "—"}</p>
             <p style={{ color: "var(--muted)", fontWeight: 600, margin: "4px 0 0" }}>
-              {group ? `${targets.length} ${tx("trips")} · ${client?.name || ""}` : `${r.pickupAddress || ""} → ${r.dropoffAddress || ""}`}
+              {group ? `${targets.length} ${tx("trips")} · ${client?.name || ""}` : `${r!.pickupAddress || ""} → ${r!.dropoffAddress || ""}`}
             </p>
             <p className="digits" style={{ marginTop: 12 }}>
               {tx("PAID")} {money(total)}
             </p>
             <p className="kv" style={{ justifyContent: "center", gap: 8 }}>
-              <span>{payLabel(r.paymentMethod || method)}</span>
-              {r.payRef ? <b>{r.payRef}</b> : null}
+              <span>{payLabel(r!.paymentMethod || method)}</span>
+              {(squarePaymentRef || r!.payRef) ? <b>{squarePaymentRef || r!.payRef}</b> : null}
             </p>
+            {squareReservationUpdated === false && (
+              <div className="notebox">{tx("Square completed the payment, but Claris could not update the reservation. Refresh the CRM before attempting another charge.")}</div>
+            )}
             {!receiptChoice ? (
               <>
                 <p className="lab" style={{ marginTop: 14 }}>{tx("RECEIPT?")}</p>
@@ -390,7 +463,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
       {priceEdit && (
         <PriceEditPopup
-          value={Number(r.fare) || 0}
+          value={Number(r!.fare) || 0}
           onClose={() => setPriceEdit(false)}
           onApply={(n) => {
             // P26: el marcador todo-incluido sigue al precio — si el
@@ -399,52 +472,40 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             // número es decisión manual de Miguel y manda el camino
             // estándar (fare + tolls + espera).
             let fareAllIn = false
-            if (client && r.pickupAddress.trim() && r.dropoffAddress.trim()) {
+            if (client && r!.pickupAddress.trim() && r!.dropoffAddress.trim()) {
               const ff: FareForm = {
-                pickupKind: r.pickupKind, airport: r.airport, pickupAddress: r.pickupAddress,
-                dropoffAddress: r.dropoffAddress, stopAddress: r.stopAddress,
-                serviceDate: r.serviceDate, pickupTime: r.pickupTime, waitMinutes: r.waitMinutes,
+                pickupKind: r!.pickupKind, airport: r!.airport, pickupAddress: r!.pickupAddress,
+                dropoffAddress: r!.dropoffAddress, stopAddress: r!.stopAddress,
+                serviceDate: r!.serviceDate, pickupTime: r!.pickupTime, waitMinutes: r!.waitMinutes,
               }
               const c = calcPrice(ff)
               const sf = specialFareMatch(client, c.za, c.zb) || specialFareProp(client, ff, c)
               const sfPrice = sf ? ("price" in sf ? sf.price : sf.prop) : 0
               fareAllIn = sfPrice > 0 && n === sfPrice
             }
-            ctx.updateReservation(r.id, { fare: n, fareAllIn, updatedAt: new Date().toISOString() })
+            ctx.updateReservation(r!.id, { fare: n, fareAllIn, updatedAt: new Date().toISOString() })
           }}
         />
       )}
 
-      {popup === "square" && (
-        <div className="sheetwrap" style={{ zIndex: 80 }}>
-          <div className="sheet pay">
-            <div className="sheet-h">
-              <b>Square</b>
-              <button type="button" className="x" aria-label={tx("Close")} onClick={() => setPopup(null)}>✕</button>
-            </div>
-            <div style={{ width: 64, height: 64, margin: "6px auto" }}>
-              <PayLogo method="Square" />
-            </div>
-            <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
-            <div className="notebox">
-              {tx("The previous simulated approval path has been removed. No payment is processed here.")}
-            </div>
-            <div className="notebox" role="status">
-              {tx("Square is not connected to this CRM checkout yet. No payment has been processed, and this screen cannot mark the reservation as paid.")}
-            </div>
-            <button
-              type="button"
-              className="btn"
-              style={{ marginTop: 12, width: "100%" }}
-              disabled
-            >
-              {tx("Square checkout unavailable")}
-            </button>
-            <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
-              {tx("Back")}
-            </button>
-          </div>
-        </div>
+      {popup === "square" && !group && (
+        <SquareCardCheckout
+          amountMinor={Math.round(total * 100)}
+          reservationId={r!.id}
+          idempotencyKey={squareAttempt?.reservationId === r!.id ? squareAttempt.key : ""}
+          paymentUnconfirmed={squareAttempt?.reservationId === r!.id ? squareAttempt.uncertain : false}
+          onUnconfirmed={() => setSquareAttempt((current) => current?.reservationId === r!.id ? { ...current, uncertain: true } : current)}
+          onDefiniteFailure={() => setSquareAttempt({ reservationId: r!.id, key: crypto.randomUUID(), uncertain: false })}
+          onClose={() => setPopup(null)}
+          onPaid={(paymentId, reservationUpdated) => {
+            setSquarePaymentRef(paymentId)
+            setSquareReservationUpdated(reservationUpdated)
+            setSquareAttempt(null)
+            ctx.refreshCloud()
+            setPopup(null)
+            setDone(true)
+          }}
+        />
       )}
 
       {popup === "cash" && (
@@ -466,14 +527,25 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   : tx("Still missing:") + " " + money(-cashChange)
                 : tx("Leave it empty if the client paid the exact amount.")}
             </p>
+            {!group && ctx.signedIn && (
+              <button
+                type="button"
+                className="btn green"
+                style={{ height: 48, borderRadius: 8, width: "100%" }}
+                disabled={cashPaymentBusy || total <= 0 || (cashT > 0 && cashChange < 0)}
+                onClick={() => void recordCashInSquare()}
+              >
+                {cashPaymentBusy ? tx("Recording in Square…") : tx("RECORD CASH IN SQUARE SANDBOX")}
+              </button>
+            )}
             <button
               type="button"
-              className="btn green"
-              style={{ height: 48, borderRadius: 8, width: "100%" }}
-              disabled={cashT > 0 && cashChange < 0}
-              onClick={() => markPaid({ paymentMethod: "Efectivo", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}
+              className="btn"
+              style={{ height: 48, borderRadius: 8, width: "100%", marginTop: 8 }}
+              disabled={cashPaymentBusy || (cashT > 0 && cashChange < 0)}
+              onClick={() => markPaid({ paymentMethod: "Efectivo", payVia: "Claris manual", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}
             >
-              {tx("CONFIRM CASH")}
+              {tx("CONFIRM CASH IN CLARIS ONLY")}
             </button>
             <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
               {tx("Cancel")}
@@ -543,7 +615,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   style={{ marginTop: 8, width: "100%" }}
                   onClick={() => markPaid({ paymentMethod: method, payVia: payLabel(method) + " (manual confirm)" })}
                 >
-                  {tx("I VERIFIED RECEIPT — MARK AS PAID")}
+                  {tx("MARK AS PAID")}
                 </button>
                 <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
                   {tx("Close")}

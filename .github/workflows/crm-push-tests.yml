@@ -11,7 +11,7 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
-      - "tests/crm-push-validation.test.ts"
+      - "components/copiloto/crm/**"
       - "app/api/crm/reservation-scan/route.ts"
       - "lib/crm/reservation-scan-validation.ts"
       - "tests/reservation-scan-validation.test.ts"
@@ -21,6 +21,13 @@ on:
       - "lib/crm/whatsapp-lane-routing.ts"
       - "lib/crm/whatsapp-chat-routing.ts"
       - "tests/whatsapp-chat-routing.test.ts"
+      - "app/api/square/**"
+      - "lib/square/**"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-*.test.mjs"
+      - "tests/square-webhook-executable.test.ts"
+      - "tests/crm-push-validation.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -28,16 +35,30 @@ on:
       - main
     paths:
       - "lib/crm/push-validation.ts"
-      - "tests/crm-push-validation.test.ts"
+      - "lib/crm-push.ts"
+      - "lib/crm/push-auth.ts"
+      - "app/api/crm/push/subscribe/route.ts"
+      - "app/api/crm/push/test/route.ts"
+      - "app/api/crm/send/dispatch/route.ts"
+      - "components/copiloto/crm-screen.tsx"
+      - "components/copiloto/how-it-works-screen.tsx"
+      - "components/copiloto/crm/**"
       - "app/api/crm/reservation-scan/route.ts"
       - "lib/crm/reservation-scan-validation.ts"
       - "tests/reservation-scan-validation.test.ts"
-      - "lib/crm/zapclaw-webhook.ts"
       - "tests/zapclaw-webhook.test.ts"
-      - "lib/crm/whatsapp-lane-routing.ts"
+      - "lib/crm/zapclaw-webhook.ts"
       - "tests/whatsapp-lane-routing.test.ts"
+      - "lib/crm/whatsapp-lane-routing.ts"
       - "lib/crm/whatsapp-chat-routing.ts"
       - "tests/whatsapp-chat-routing.test.ts"
+      - "app/api/square/**"
+      - "lib/square/**"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-*.test.mjs"
+      - "tests/square-webhook-executable.test.ts"
+      - "tests/crm-push-validation.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -72,5 +93,21 @@ jobs:
         run: npm install --global pnpm@12.3.4
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Type-check changed CRM/Square scopes
+        shell: bash
+        run: |
+          set +e
+          pnpm exec tsc --noEmit --pretty false > /tmp/tsc.log 2>&1
+          tsc_status=$?
+          cat /tmp/tsc.log
+          if grep -E '(app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx)|app/api/crm/reservation-scan/|lib/crm/reservation-scan-validation\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
+            echo "TypeScript errors found in changed CRM/Square integration files."
+            exit 1
+          fi
+          if [ "$tsc_status" -ne 0 ]; then
+            echo "Existing TypeScript errors remain outside the changed integration scope; continuing with production build."
+          else
+            echo "TypeScript check passed."
+          fi
       - name: Build with synthetic/no production credentials
         run: pnpm run build
