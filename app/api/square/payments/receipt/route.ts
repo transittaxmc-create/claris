@@ -11,6 +11,20 @@ export const runtime = "nodejs"
 
 const SQUARE_API_BASE = "https://connect.squareupsandbox.com/v2"
 
+function safeSquareReceiptUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 2048) return null
+  try {
+    const url = new URL(value)
+    const allowed = ["squareup.com", "square.site"]
+    if (url.protocol !== "https:" || !allowed.some((host) => url.hostname === host || url.hostname.endsWith("." + host))) {
+      return null
+    }
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 type SquarePaymentReceipt = {
   id?: string
   status?: string
@@ -53,7 +67,7 @@ export async function GET(request: Request) {
   const stored = ledger.square_response && typeof ledger.square_response === "object"
     ? ledger.square_response as Record<string, unknown>
     : {}
-  const storedReceipt = typeof stored.receipt_url === "string" ? stored.receipt_url : null
+  const storedReceipt = safeSquareReceiptUrl(stored.receipt_url)
   if (storedReceipt) {
     return NextResponse.json({
       ok: true,
@@ -95,7 +109,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "square_receipt_response_invalid" }, { status: 502 })
   }
 
-  const receiptUrl = typeof payment.receipt_url === "string" ? payment.receipt_url : null
+  const receiptUrl = safeSquareReceiptUrl(payment.receipt_url)
   const safeSnapshot = {
     status: payment.status || ledger.status,
     receipt_url: receiptUrl,
