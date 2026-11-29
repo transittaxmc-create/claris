@@ -60,7 +60,7 @@ psql "$DATABASE_URL" -X -A -t -q -v ON_ERROR_STOP=1 -c "
     '11111111-1111-4111-8111-111111111111',
     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
     'pending', null, 'sq-concurrent-payment',
-    'approved', 200, '{"status":"APPROVED"}'::jsonb
+    'approved', 200, jsonb_build_object('status', 'APPROVED')
   );" >"$tmpdir/session-b.out"
 
 wait "$pid_a"
