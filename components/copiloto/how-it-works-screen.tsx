@@ -2357,6 +2357,19 @@ export function HowItWorksScreen() {
           instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
           or send real communications without fresh explicit approval.
         </P>
+        <P>
+          <B>Preview callback/webhook endpoint — verified branch alias (2026-11-29):</B>
+          Vercel branch metadata identifies READY Preview for PR #88 branch
+          <B> feat/claris-square-customer-payments</B>. Preview URL:
+          <B> https://claris-git-feat-claris-square-customer-payments-island-city.vercel.app</B>.
+          OAuth callback: <B>/api/square/callback</B>; webhook URL: <B>/api/square/webhooks</B>
+          on that host. Vercel target label was null; alias and Git branch metadata support the
+          Preview identification. URLs and ordered Preview-only configuration plan are recorded
+          in square-integration-continuity.md and Issue #87. Eight variables are enumerated;
+          no secrets have been configured, read or exposed. Key generation, OAuth, webhook
+          registration and E2E are not done. Keep Production untouched.
+        </P>
+
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-neutral-600">
