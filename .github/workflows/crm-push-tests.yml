@@ -11,7 +11,20 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
+      - "components/copiloto/crm/**"
+      - "app/api/square/**"
+      - "lib/square/**"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-*.test.mjs"
+      - "tests/square-webhook-executable.test.ts"
       - "tests/crm-push-validation.test.ts"
+      - "components/copiloto/crm/**"
+      - "app/api/square/**"
+      - "lib/square/**"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/*square*.sql"
+      - "tests/square-*.test.mjs"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -54,5 +67,21 @@ jobs:
         run: npm install --global pnpm@12.3.4
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Type-check Square integration scope
+        shell: bash
+        run: |
+          set +e
+          pnpm exec tsc --noEmit --pretty false > /tmp/tsc.log 2>&1
+          tsc_status=$?
+          cat /tmp/tsc.log
+          if grep -E '(app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts))' /tmp/tsc.log; then
+            echo "TypeScript errors found in Square integration files."
+            exit 1
+          fi
+          if [ "$tsc_status" -ne 0 ]; then
+            echo "Existing TypeScript errors remain outside the Square integration scope; continuing with production build."
+          else
+            echo "TypeScript check passed."
+          fi
       - name: Build with synthetic/no production credentials
         run: pnpm run build

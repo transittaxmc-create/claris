@@ -2051,6 +2051,380 @@ export function HowItWorksScreen() {
         <P><B>Governance kept:</B> the redesign changes the skin and the intake, not the rules — schedules the AI proposes still wait for Miguel&apos;s &quot;sí&quot; before applying, bank matches and expense corrections still report what they actually changed, and if the AI claims something was saved when nothing was, the screen still flags it. The conversation history stays on the device as before (receipt photos themselves are not stored in the chat history — the archived receipt is).</P>
       </Section>
 
+      <Section title="29. CLARIS ↔ SQUARE — INTEGRATION BUILD & SAFETY (2026-11-28)">
+        <P>
+          <B>Owner rule:</B> Claris is the main operations console; Square is the connected
+          customer/payment system. Keep customer profiles, invoices, supported payments, receipts
+          and reconciliation organized in Claris. Continue on PR #88 and its existing branch.
+        </P>
+        <P>
+          <B>Environment boundary:</B> use only the new CRM Supabase project
+          <B> mimgwleghecseoymgdug</B>. Never touch the legacy finance database
+          <B> zrcnpmipdhpjdjkfrrgt</B>. Migrations stay staged until separately approved. Sandbox
+          only: no live charges, refunds, OAuth, or customer communications during development.
+        </P>
+        <P>
+          <B>Payment security:</B> only trusted server code may create or update payment records,
+          Square IDs, provider responses or payment status. Browser sessions may read only their
+          own ledger. Enforce owner-matched client/reservation foreign keys. Never store PAN, CVV,
+          raw card data, OAuth tokens or unfiltered provider payloads. Card-on-file requires
+          explicit buyer consent and Square's secure flow. Webhooks require signature verification
+          and idempotent processing.
+        </P>
+        <P>
+          <B>Verified starting point:</B> PR #88 is open, draft and unmerged. The original SQL
+          foundation was reviewed and its client-writable payment status and weak tenant
+          relationships were identified. A follow-up hardening migration is staged at
+          <B> supabase/migrations/20261129020000_claris_square_payment_security.sql</B>
+          (commit <B>5900f24</B>). It revokes authenticated writes, grants server-role writes,
+          adds owner-matched composite references, cash consistency checks and updated_at trigger.
+          It has NOT been applied to Supabase. The test-verified implementation checkpoint is <B>3539b96</B> (later commits only update documentation). GitHub Actions
+          <B> Square payment security tests</B> passed (run #2) and CRM synthetic push validation
+          passed (run #22). Vercel preview/deploy contexts remain blocked by a build-rate-limit failure;
+          they are not green and no successful Vercel build is claimed.
+        </P>
+        <P>
+          <B>Square OAuth PKCE foundation added:</B> staged migration
+          <B> 20261129030000_claris_square_oauth_connections.sql</B> creates a private encrypted
+          connection vault with no browser-role access. Added server-only admin client pinned to
+          CRM Supabase host <B>mimgwleghecseoymgdug.supabase.co</B>, Sandbox-only OAuth helper,
+          authenticated <B>/api/square/connect</B> and <B>/api/square/callback</B> routes,
+          PKCE S256, short-lived HttpOnly state/verifier cookies and AES-256-GCM token encryption.
+          Seven OAuth security regression tests are wired into GitHub Actions.
+        </P>
+        <P>
+          <B>Not yet configured or verified:</B> no Square secrets were added. The required
+          server-only variables are <B>CRM_SUPABASE_SERVICE_ROLE_KEY</B> (CRM project only),
+          <B> SQUARE_ENVIRONMENT=sandbox</B>, <B>SQUARE_SANDBOX_APPLICATION_ID</B>,
+          <B>SQUARE_SANDBOX_REDIRECT_URI</B> and <B>SQUARE_TOKEN_ENCRYPTION_KEY</B>. No OAuth
+          connection or end-to-end Sandbox test has occurred. The migration remains staged.
+          PKCE refresh-token rotation has now been implemented in
+          <B> lib/square/token-service.ts</B>, using encrypted token decryption, a database lease
+          to prevent concurrent use of one-time refresh tokens, token rotation persistence and a
+          bounded provider request. GitHub Actions <B>Square payment and OAuth security tests</B>
+          run #28 passed for commit <B>106b027</B>. Vercel is still blocked by build-rate-limit.
+          No OAuth secrets are configured and no end-to-end Sandbox connection has been tested.
+          A server-side customer linking foundation is also staged: exact email/phone search,
+          stable idempotent Square customer creation, tenant-scoped CRM lookup and refusal to
+          auto-link ambiguous matches. A database trigger prevents browser sessions from forging
+          Square customer IDs or sync status. GitHub Actions <B>Square payment and OAuth security
+          tests</B> run #38 passed, including five new customer-sync security tests. The customer
+          endpoint is <B>POST /api/square/customers/sync</B> and is now wired to a per-client
+          action in the Client detail. Settings includes a bilingual Square Sandbox connection
+          panel backed by authenticated <B>GET /api/square/status</B>; it never returns tokens.
+          The Square security workflow run #52 passed including the UI checks. Existing
+          Square customer profiles are now updated with optimistic concurrency using the
+          Square customer <B>version</B> field, and all privileged OAuth/token/customer modules
+          are explicitly marked server-only. Regression tests for these protections passed in
+          Square workflow run #71. CRM source build run #53 passed for the preceding UI stage;
+          the latest source build run #61 was still running at the last check. CRM synthetic
+          endpoint tests passed; the Next.js source build in run #53 was still running at the last
+          check and must be re-checked. Vercel remains blocked by build-rate-limit.
+          GitHub Actions <B>Square payment and OAuth security tests</B> run #42 passed on the
+          latest PR head. CRM synthetic endpoint tests also passed; the Next.js source build in
+          run #45 was still running at the last check and must be verified before claiming a
+          successful build. Vercel remains blocked by build-rate-limit.
+        </P>
+        <P>
+          <B>Square Sandbox payments added (2026-11-29):</B> the server-only
+          <B> lib/square/payment-service.ts</B> calculates the charge from the CRM reservation
+          itself (fare, tolls, waiting and the all-inclusive fare rule); the browser amount is
+          checked but never trusted. <B>POST /api/square/payments/cash</B> records cash with
+          Square's CASH tender and buyer-supplied amount. <B>POST /api/square/payments/create</B>
+          accepts a Square Web Payments SDK card token and optional buyer-verification token.
+          The browser uses Square's Sandbox hosted card fields and never sends PAN/CVV to Claris.
+          The authenticated status route exposes only the non-secret Sandbox application/location
+          identifiers needed by that SDK. <B>SQUARE_SANDBOX_LOCATION_ID</B> is a required
+          server-side setting.
+        </P>
+        <P>
+          <B>Reservation payment protection:</B> the server marks a reservation paid only after
+          Square reports <B>COMPLETED</B>. APPROVED, PENDING and uncertain responses do not mark
+          it paid. Idempotency is preserved across retry attempts to prevent duplicate charges.
+          Cash still has a separate “Claris only” manual option, which is not represented as a
+          Square payment. Staged migration
+          <B> supabase/migrations/20261129050000_claris_square_reservation_payment_guard.sql</B>
+          prevents browser clients from forging Square-originated reservation payment state.
+          It has NOT been applied.
+        </P>
+        <P>
+          <B>Verified CI:</B> Square security workflow run #138 passed after the payment service,
+          card UI and security regression suite changes. CRM synthetic validation run #95 passed,
+          including the Next.js source build with synthetic/no production credentials. Vercel
+          preview/deploy contexts still fail because of the platform <B>build-rate-limit</B>;
+          no deployment success is claimed. No Square Sandbox secrets are configured, and no
+          end-to-end payment has been executed. All six Square migrations remain staged.
+        </P>
+        <P>
+          <B>Webhook checkpoint (2026-11-29):</B> <B>POST /api/square/webhooks</B> validates
+          Square's HMAC-SHA256 signature over the exact configured notification URL plus raw
+          request body using constant-time comparison. It deduplicates event IDs in the private
+          inbox, uses processing leases, maps the merchant to exactly one currently connected Sandbox CRM owner,
+          checks the configured Sandbox location, matches the Square reference ID to the Claris
+          ledger, and validates amount, currency, source type, buyer-supplied cash tender and change.
+          Stale events and payment-status regressions are rejected even when timestamps are newer
+          or missing. Only a verified <B>COMPLETED</B> payment can mark its
+          matching reservation paid. Migration
+          <B> 20261129060000_claris_square_webhook_inbox.sql</B> remains staged; raw event bodies
+          are not stored. Required server-only settings are
+          <B> SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY</B> and
+          <B> SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL</B>, plus the configured
+          <B> SQUARE_SANDBOX_LOCATION_ID</B>.
+        </P>
+        <P>
+          <B>Executable verification:</B> <B>tests/square-webhook-executable.test.ts</B> now
+          generates real HMAC signatures and exercises valid/invalid signatures, exact URL/body
+          binding, event duplicate and lease recovery decisions, one-owner merchant mapping,
+          payment amount/currency/tender/location matching and stale/terminal state transitions.
+          The additional `tests/square-webhook-unit.test.mjs` covers cash tender/change equality and
+          status regression with newer or missing timestamps. Static route/migration tests remain
+          as additional regression coverage.
+        </P>
+        <P>
+          <B>CI checkpoint:</B> Square security run #235 passed on exact PR head <B>5f741bfd</B>. CRM synthetic validation run #151 also passed on that exact head, including the scoped Square TypeScript check and Next.js source build. Vercel contexts remain blocked
+          by platform build-rate-limit, so no Vercel deployment is claimed. No end-to-end
+          Sandbox webhook or payment was executed.
+        </P>
+        <P>
+          <B>Transactional webhook reconciliation (2026-11-29):</B> migration
+          <B> 20261129070000_claris_square_payment_reconcile_rpc.sql</B> adds a service-role-only
+          PostgreSQL RPC. It locks the payment ledger row and its owner-matched reservation with
+          <B> FOR UPDATE</B>, validates the expected status/snapshot, and updates both records
+          inside one database transaction. The webhook route uses it for normal reconciliation
+          and stale completed-event repair. Duplicate retries are idempotent; competing stale
+          writes return a retryable race result.
+        </P>
+        <P>
+          <B>Disposable database verification:</B> a GitHub Actions workflow applies the RPC
+          migration to a disposable PostgreSQL 16 service and runs SQL integration assertions
+          for successful reconciliation, idempotent retry, stale compare-and-swap rejection,
+          cross-tenant isolation, service-only execution privileges, and rollback of the ledger
+          write when the reservation update is forced to fail. Push and pull-request PostgreSQL
+          runs #1 and #2 passed on commit <B>cbf399fc</B>. Square security run #300 and CRM
+          synthetic validation run #192 also passed on code checkpoint <B>24b08dc2</B>,
+          including scoped Square type-check and Next.js source build. No actual CRM Supabase
+          migration has been applied.
+        </P>
+        <P>
+          <B>Invoices and receipts:</B> the CRM Charges workspace now lists Square Sandbox
+          invoices read-only and retrieves receipt URLs for completed Square payments. The
+          hosted invoice/receipt links are URL-validated. Claris does not create or publish
+          invoices and does not send receipts by email, SMS or print. Existing Square
+          connections must reconnect to grant <B>INVOICES_READ</B>.
+        </P>
+        <P>
+          <B>Next sequence:</B> implement controlled Sandbox draft invoice creation from an
+          owner-scoped Claris reservation. Add only the required <B>ORDERS_WRITE</B> and
+          <B>INVOICES_WRITE</B> scopes when the order/invoice flow is ready. Create the order
+          and unpublished invoice, persist their IDs idempotently, and never call
+          <B>PublishInvoice</B> or send a customer communication during this phase. All seven
+          migrations remain staged and unapplied. Vercel remains blocked by platform
+          <B> build-rate-limit</B>; no deployment is claimed.
+        </P>
+
+        <P>
+          <B>Database-level payment-state hardening (latest PR checkpoint):</B> the transactional
+          reconciliation RPC now independently rejects lower-ranked payment states and any
+          transition away from terminal <B>completed</B>, <B>failed</B> or <B>cancelled</B>
+          statuses. This duplicates the webhook route's monotonic-state guard at the database
+          boundary, so a privileged caller cannot downgrade a payment by supplying a fresh CAS
+          snapshot. A disposable PostgreSQL regression assertion was added for completed → approved.
+          Commits: <B>7101ca37</B> and <B>50976d17</B>. The new commit's CI is pending verification.
+        </P>
+        <P>
+          <B>Still open:</B> the SQL suite has not yet exercised two genuinely simultaneous
+          PostgreSQL sessions; reservation-paid-by-a-different-payment conflict handling needs
+          explicit review; Square Sandbox OAuth/payment/webhook E2E and invoice draft creation
+          remain incomplete. The PR remains Draft. All seven migrations are staged and unapplied;
+          no production payment, customer communication, receipt delivery, merge or production
+          deployment is authorized by this work.
+        </P>
+
+        <P>
+          <B>CI correction:</B> the first PostgreSQL run after adding the database-level state
+          guard exposed an outdated assertion: the new guard correctly returned <B>stale</B>
+          where the older test expected <B>race</B>. The test now accepts either rejection result,
+          while the dedicated completed → approved test still requires <B>stale</B>. Correction
+          commit <B>f3b1c63e</B>. The corrected PostgreSQL workflow must pass before this SQL
+          hardening is considered verified.
+        </P>
+        <P>
+          <B>SQL test syntax correction:</B> PostgreSQL run #12 identified a malformed dollar
+          quote in the added regression block. The block now uses the explicit <B>$test$</B>
+          delimiter, committed as <B>762b0b39</B>. Awaiting the corrected exact-head PostgreSQL run.
+        </P>
+        <P>
+          <B>Two-session concurrency test added:</B> CI now starts two independent PostgreSQL
+          sessions against the same synthetic payment. Session A holds the ledger row lock while
+          reconciling to completed; session B submits a stale approved event and must wait, then
+          receive <B>stale</B>. Final assertions verify the payment ledger and reservation remain
+          consistent. Implemented in <B>tests/square-reconcile-concurrency.sh</B> and wired into
+          the disposable PostgreSQL workflow. Added, not yet CI-verified.
+        </P>
+        <P>
+        <P>
+          <B>Concurrency CI correction:</B> the first two-session PostgreSQL run reached the new
+          concurrency script but failed before exercising the lock race: shell quoting stripped
+          JSON property quotes from the competing session payload. Replaced the raw JSON literal
+          with <B>jsonb_build_object('status', 'APPROVED')</B> to avoid shell/SQL quoting. Fix
+          commit <B>33de7e24</B>. The migration and sequential SQL assertions passed in that run;
+          the actual concurrent outcome is still unverified until CI reruns on the corrected head.
+          PR #88 remains Draft; all seven migrations remain unapplied.
+        </P>
+
+        <P>
+          <B>Concurrency test verified:</B> the corrected disposable PostgreSQL workflow
+          passed on <B>33de7e24</B>. Two independent sessions exercised the same payment row:
+          session A applied <B>completed</B>; session B waited for the lock and returned
+          <B>stale</B>; final assertions confirmed the ledger and reservation remained consistent.
+          Square security suite #317 and CRM synthetic validation #208 also passed on that
+          checkpoint.
+        </P>
+        <P>
+          <B>Reservation reference conflict hardening — CI pending:</B> review found that a
+          reservation already paid under a different reference could previously be silently
+          skipped while the webhook was marked processed. The RPC now returns explicit
+          <B>reservation_payment_conflict</B> or <B>reservation_not_found</B>; webhook handling
+          marks these permanent exceptions ignored with an auditable reason, rather than retrying
+          forever. A PostgreSQL regression test protects the existing pay_ref from overwrite.
+          Commits <B>e940ba8a</B>, <B>2cd3e583</B> and <B>fcd338b5</B>. Awaiting CI on the latest
+          code checkpoint; do not mark this change verified yet.
+        </P>
+        <P>
+          <B>Square invoice drafts — implementation added, CI pending:</B> Charges now includes
+          a draft-invoice action for completed, unpaid reservations. The server derives the amount
+          from the reservation, requires an owner-linked Square customer and Sandbox write scopes,
+          creates an Orders API order plus an Invoices API <B>DRAFT</B>, and verifies the provider
+          returned matching location, customer, reservation reference, order amount and invoice
+          order. Delivery is <B>SHARE_MANUALLY</B>; no publish, email, SMS, charge or delivery call
+          exists. New migrations <B>20261129080000</B> (invoice draft ledger) and
+          <B>20261129090000</B> (atomic reservation billing-mode claim) are staged only.
+        </P>
+        <P>
+          <B>Double-billing protection:</B> a service-only RPC locks the owner-matched reservation
+          and claims either the direct-payment path or invoice path. The two endpoints use stable
+          idempotent mode keys; an active/unknown payment attempt prevents invoice creation and an
+          existing invoice draft prevents direct CreatePayment. The Square OAuth scope set now
+          includes <B>ORDERS_WRITE</B> and <B>INVOICES_WRITE</B>; existing connections must reconnect
+          to grant them. The Charges UI prompts to sync a client with Square if no Square customer
+          link exists.
+        </P>
+        <P>
+        <P>
+          <B>Cash route parity:</B> the separate Square cash-payment endpoint now uses the same
+          atomic reservation billing-mode claim as the card/direct-payment endpoint. It checks for
+          an existing invoice draft and active payment attempt, then claims payment mode only
+          after validating the client and server-derived amount. Regression coverage includes both
+          direct payment entry points.
+        </P>
+          <B>Verification checkpoint — passed:</B> on code commit <B>8435d71f</B>, Square
+          security suite <B>#396</B> passed; disposable PostgreSQL workflow <B>#87</B> passed,
+          including migrations 70000–90000, RLS/privilege/idempotency tests, billing-mode exclusivity
+          and two-session reconciliation concurrency; CRM synthetic validation <B>#260</B> passed,
+          including Square-scoped TypeScript and Next.js production build with synthetic/no
+          production credentials. The cash route parity change is included in this checkpoint.
+          Earlier bootstrap issues (CRM client fixture, auth.uid helper and dollar quoting) and
+          nullable invoice-ledger narrowing were corrected. Actual Square Sandbox OAuth/Orders/
+          CreateInvoice E2E remains untested because Sandbox credentials are not configured; existing
+          Square connections must reconnect to grant <B>ORDERS_WRITE</B> and <B>INVOICES_WRITE</B>.
+          No invoice was created, published or sent. All migrations remain unapplied; PR #88 remains
+          open, Draft and unmerged. Vercel deploy checks remain blocked by platform deployment limits.
+        </P>
+          <B>Invoice claim SQL regression — VERIFIED:</B> the test-harness issue was fixed in commit <B>57e4852e</B> by setting/resetting the synthetic service-role claim around invoice assertions. On that exact code commit, Square security suite <B>#404</B>, CRM synthetic validation <B>#268</B> (synthetic tests, Square-scoped TypeScript and Next.js build), and disposable PostgreSQL workflow <B>#97</B> all passed, including transactional SQL tests and concurrency. Documentation-only commits followed; these CI results apply to code commit 57e4852e. No live Supabase migration, Square Sandbox API call, invoice publish/send, merge or deployment occurred.
+        </P>
+        <P>
+          <B>Preflight sequencing correction — VERIFIED CI:</B> commit <B>68c3edda</B> moved the
+          reservation invoice-mode claim after Sandbox connection/scopes/location/token preflight,
+          while retaining the claim before Square Order/Invoice mutations and conservative locks
+          for ambiguous provider results. Regression test commit <B>48cd5db3</B> verifies the
+          sequence. On code HEAD <B>48cd5db394fd3f4e78d655775e4b3b36d27cac70</B>, CRM synthetic
+          validation <B>#272</B>, disposable PostgreSQL <B>#101</B>, and Square security
+          <B>#410</B> all passed. This checkpoint is CI-only: no OAuth, provider E2E, migrations,
+          secret configuration, publish/send, payment, deployment or merge.
+        </P>
+
+        <P>
+          <B>Square Sandbox OAuth checklist — PREPARED, NOT CONFIGURED:</B> Environment/app identity,
+          callback registration review, least-privilege scopes, secret names (values unset/unverified),
+          webhook verification, and a controlled draft-invoice E2E test plan are documented. Square's
+          OAuth redirect and Sandbox environment separation were checked against official documentation.
+          External settings, secrets, OAuth, provider E2E and webhook registration still require explicit
+          approval; no settings or credentials have been changed and no provider call was made.
+        </P>
+        <P>
+          <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
+          then read the continuity document and continue without asking Miguel to repeat these
+          instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
+          or send real communications without fresh explicit approval.
+        </P>
+        <P>
+          <B>Preview callback/webhook endpoint — verified branch alias (2026-11-29):</B>
+          Vercel branch metadata identifies READY Preview for PR #88 branch
+          <B> feat/claris-square-customer-payments</B>. Preview URL:
+          <B> https://claris-git-feat-claris-square-customer-payments-island-city.vercel.app</B>.
+          OAuth callback: <B>/api/square/callback</B>; webhook URL: <B>/api/square/webhooks</B>
+          on that host. Vercel target label was null; alias and Git branch metadata support the
+          Preview identification. URLs and ordered Preview-only configuration plan are recorded
+          in square-integration-continuity.md and Issue #87. Eight variables are enumerated;
+          no secrets have been configured, read or exposed. Key generation, OAuth, webhook
+          registration and E2E are not done. Keep Production untouched.
+        </P>
+
+        <P>
+          <B>Preview access verification — BLOCKED (2026-11-29):</B> a non-decrypting
+          Vercel environment query filtered to the exact Square feature branch returned no
+          variables; all eight required names are absent in that result. An authenticated
+          request to the identified Preview status endpoint returned HTTP 401
+          <B> deployment_authentication_required</B>; the generated share-link fetch also failed.
+          Thus the branch URL is identified but runtime reachability is not yet verified.
+          No variables, secrets or Square settings were changed. Obtain an approved working
+          Preview access method, then configure only branch-scoped Preview secrets. Do not
+          weaken deployment protection broadly or touch Production. Issue #87 checkpoint
+          comment <B>7257001642</B>; continuity doc commit <B>62eebcb4</B>.
+        </P>
+        <P>
+          <B>Square Sandbox Preview — redeploy READY; 7 of 8 secrets present (2026-11-29):</B>
+          The feature-branch Preview was redeployed from PR #88 HEAD <B>e6a6d4ad</B> and Vercel reports
+          <B> READY</B>. A non-decrypting Vercel audit found seven required integration variables,
+          each exactly once and Preview-only; the eighth, <B>SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY</B>,
+          is still absent. No secret values were decrypted or displayed. The initial Vercel
+          <B> readable-secret</B> warning on <B>SQUARE_TOKEN_ENCRYPTION_KEY</B> was corrected:
+          its type is now <B>sensitive/secret</B>, Preview-only, with no metadata security warning.
+          The CRM public URL and publishable-key prerequisites are present across environments;
+          the privileged CRM service key is also sensitive/secret and Preview-only.
+        </P>
+        <P>
+          <B>Square webhook subscription — exact event types:</B> <B>payment.created</B> and
+          <B>payment.updated</B>. The handler ignores all other event types as
+          <B> unsupported_event</B>. Register only these two events on the Sandbox webhook using
+          the documented branch Preview URL. Miguel must place the generated signature key directly
+          in Vercel Preview, never in chat. Amani reports the webhook responds after temporary SSO
+          disablement; this connector still receives a Vercel-layer 401 share-link error, not an
+          app-level response. Issue #87 records the exact contract and audit.
+        </P>
+        <P>
+          <B>Square integration CI — PASS:</B> on code/docs checkpoint <B>5017ae4</B>, Square
+          security workflow <B>#418</B>, CRM synthetic validation <B>#280</B> (including
+          TypeScript scope and Next.js build), and disposable PostgreSQL reconciliation
+          <B> #109</B> all passed. This evidence applies to commit 5017ae4; later documentation
+          commits are not implied to have rerun those checks. The token-encryption key was
+          reclassified in Vercel as <B>sensitive/secret</B> without reading or changing its value.
+          A new Preview redeploy is required after the classification update.
+        </P>
+        <P>
+          <B>Next:</B> finish Sandbox webhook registration and signature-key provisioning, validate
+          runtime configuration, then run OAuth, synthetic customer sync, Sandbox payment, signed
+          webhook/reconciliation, invoice DRAFT and receipt retrieval. A redeploy after the key's
+          sensitive-classification correction was blocked by Vercel HTTP 402
+          <B> api-deployments-free-per-day</B> (24-hour retry window); the current READY Preview is
+          still deployment <B>dpl_5EfqKAhzS1mzpfZcvQtwY6aqQK2R</B>. Retry after the quota resets or
+          have the owner redeploy from Vercel. Keep PR #88 Draft/unmerged, Production untouched,
+          migrations unapplied, and never publish/send invoices. Replace the Sandbox Access Token
+          accidentally pasted into chat; do not search for or use it.
+        </P>
+
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
