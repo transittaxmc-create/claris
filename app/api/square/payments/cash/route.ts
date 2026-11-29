@@ -49,6 +49,16 @@ export async function POST(request: Request) {
   if (!reservation) return NextResponse.json({ error: "reservation_not_found" }, { status: 404 })
   if (reservation.paid) return NextResponse.json({ error: "already_paid" }, { status: 409 })
 
+
+  if (body.clientId && reservation.client_id && body.clientId !== reservation.client_id) {
+    return NextResponse.json({ error: "client_reservation_mismatch" }, { status: 400 })
+  }
+
+  const expectedAmountMinor = calculateChargeMinor(reservation)
+  if (Number(body.amountMinor) !== expectedAmountMinor) {
+    return NextResponse.json({ error: "amount_mismatch" }, { status: 409 })
+  }
+
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ error: "crm_server_not_configured" }, { status: 503 })
   const { data: invoiceDraft, error: invoiceDraftError } = await admin.from("crm_square_invoice_drafts")
@@ -79,15 +89,6 @@ export async function POST(request: Request) {
   })
   if (billingClaimError) return NextResponse.json({ error: "reservation_billing_claim_unavailable" }, { status: 503 })
   if (billingClaim !== "claimed") return NextResponse.json({ error: "reservation_billing_mode_conflict" }, { status: 409 })
-
-  if (body.clientId && reservation.client_id && body.clientId !== reservation.client_id) {
-    return NextResponse.json({ error: "client_reservation_mismatch" }, { status: 400 })
-  }
-
-  const expectedAmountMinor = calculateChargeMinor(reservation)
-  if (Number(body.amountMinor) !== expectedAmountMinor) {
-    return NextResponse.json({ error: "amount_mismatch" }, { status: 409 })
-  }
 
   let squareCustomerId: string | null = null
   if (reservation.client_id) {
