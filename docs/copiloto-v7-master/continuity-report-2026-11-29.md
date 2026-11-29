@@ -112,3 +112,47 @@ Master tracking Issue #87: https://github.com/transittaxmc-create/claris/issues/
 - CRM synthetic validation workflow #283: PASS.
 - These are code/security/transaction tests, not provider end-to-end tests. No Square Sandbox seller OAuth connection, real provider API call, webhook delivery, live payment, invoice publish/send, CRM Supabase migration, merge or production deploy was verified or performed.
 - PR #88 remains OPEN / DRAFT / UNMERGED. Its Square foundation is still separate from the CRM payment sheet in PR #89; integration between those branches is an outstanding task.
+
+
+## Messaging channels — SMS/Amani and WhatsApp/ZapClaw audit (2026-11-29)
+
+### Preserve existing channels and identities
+- **SMS/Amani:** the existing user-reported SMS path is the paired Samsung phone → Amani/Muse bridge. Keep its current number/provider and do not replace it with Twilio. This is an external phone/agent path, not a verified direct carrier integration inside the CRM.
+- The current CRM branch's `POST /api/crm/send` only validates and queues an approved draft; it does not contact a carrier. `POST /api/crm/send/dispatch` is deliberately disabled (501) until the real authenticated Amani callback contract is recovered and verified. The CRM inbox still has manual logging/entry and does not have a provider inbound webhook. Therefore, SMS is active in the external phone/Amani workflow but not fully wired end-to-end into the CRM inbox/outbox in this branch.
+- **WhatsApp Business:** the existing number remains connected externally through ZapClaw / Meta Coexistence. Do not unlink, migrate, re-register, replace the number, change accounts or disable the existing app connection.
+- **WhatsApp Personal:** regular WhatsApp personal accounts are not the same as the WhatsApp Business App and are not eligible for ZapClaw's Business App Coexistence connection. Keep a separate CRM lane/manual source unless a separately approved, supported integration is identified. Do not move a personal number into Business as part of this work.
+- Multiple WhatsApp Business numbers can be delivered to one ZapClaw native webhook; each is identified by `account.phone_number_id`. This is the path for additional Business senders, not personal accounts.
+
+### ZapClaw provider contract verified from its current official docs
+- Inbound event: `message.received`; phone-app/WhatsApp Web outbound echo: `message.echo` (must be explicitly enabled in ZapClaw's webhook event settings); delivery updates: `message.status`; account restrictions/disconnection alerts: `account.*`.
+- Webhook signature: `X-ZapClaw-Signature`, HMAC-SHA256 over the exact raw request body, prefixed `sha256=`; compare in constant time. Acknowledge valid events with a 2xx response.
+- Message identity: `data.message_id` (Meta WAMID); inbound contact identity: `data.user_id` (BSUID, durable) and optional `data.from` phone; profile name is untrusted display data. Echoes use `data.to` for the customer. Status events use the same message ID.
+- ZapClaw redeliveries retain the original message ID and include `X-ZapClaw-Redelivery`. Persist idempotently; do not create duplicate CRM message rows.
+- Outbound API: `POST https://api.zapclaw.app/api/v1/send/text`, API key only in `X-API-Key`, with an `Idempotency-Key`. A 201 means the provider accepted/sent the message, not that the recipient received it; wait for `message.status` before recording delivered/read/failed. A 202 indeterminate result must not be treated as success or blindly retried.
+- Coexistence constraints: group messages are not supported through the API; messages sent from WhatsApp for Windows or WearOS are not echoed. Messages sent from the Business app on Android/iOS and WhatsApp Web can be echoed.
+- WhatsApp policy: capture WhatsApp-specific opt-in separately from SMS; free-form replies only inside the 24-hour customer-service window; outside it use an approved template. All outbound messages still require Miguel's explicit approval.
+
+Official references:
+- https://zapclaw.app/docs.html
+- https://zapclaw.app/whatsapp-official-api.html
+- https://github.com/zapclaw/whatsapp-api-examples
+
+### Live repository/database/configuration verification
+- PR #89 feature branch has no ZapClaw webhook route or outbound sender yet.
+- Added pure helper `lib/crm/zapclaw-webhook.ts` (commit `75e81a9`) for raw-body HMAC verification and safe parsing of inbound, echo, status and account events.
+- Added synthetic tests `tests/zapclaw-webhook.test.ts` (commit `b00bb5b`) for signature validity/tampering, missing/short signatures, inbound text, username-only contacts, app echoes/media, delivery status, account alerts, unknown and malformed payloads.
+- Added the test script and CI path/command coverage in commits `bfaa105`, `db14aa6`, `c66bfae`. CI for the latest head is pending; do not claim these tests passed until a new Actions run completes.
+- Read-only live CRM schema check on project `mimgwleghecseoymgdug`: `public.crm_messages` exists with RLS enabled and 12 rows; its current columns include base channel/body/status and SMS outbox fields, but not `lane`, `ext_source`, `ext_id`, direction or provider identity. No row contents were read.
+- The prepared migration `20261128143000_crm_lanes_and_payments.sql` is not in the live migration history and its `lane/ext_source/ext_id` columns are not present in the live table. Do not assume it has been applied.
+- Vercel environment metadata was read with decrypt=false. `CRM_SUPABASE_SERVICE_ROLE_KEY` is Preview-only; no `ZAPCLAW_*` or `TWILIO_*` variables were found. No secret values were decrypted, printed, changed or requested.
+- No webhook was configured in ZapClaw; no WhatsApp message was sent; no external account/number was changed; no database migration or deployment was performed.
+
+### Consolidated model requiring Miguel's approval before SQL/DDL
+1. Extend `crm_messages` with explicit `direction`, `lane`, provider, sender/account identity, external message ID, external contact BSUID, provider timestamp/sequence, media metadata, and delivery state. Unique identity must be scoped by owner + provider + business phone_number_id + external message ID.
+2. Add an append-only `crm_message_events` table for delivery/status/redelivery/account events with event idempotency and minimal, redacted provider metadata.
+3. Add `crm_channel_connections` to map each existing WhatsApp Business sender (phone_number_id) to its CRM owner and lane. Signing/API secrets remain server-side environment secrets, never database plaintext or frontend.
+4. Add `crm_channel_consents` to track separate per-client, per-channel (SMS vs WhatsApp) transactional/marketing consent, source, timestamp, evidence reference and opt-out/revocation. No consent = outbound blocked.
+5. Keep all data owner-scoped with RLS. Webhook signature validation happens before parsing/persistence. Provider webhook uses a narrowly scoped server-only ingestion path; no service-role key is exposed to an agent or client.
+6. Preserve SMS/Amani and WhatsApp/ZapClaw as separate providers/adapters while presenting a unified, channel-labelled CRM timeline. AI may draft only; Miguel approves each outbound send.
+
+**Approval gate:** this is a proposed model only. No SQL/migration file was created or applied. Before any DDL, Miguel must approve the consolidated model and the server-side webhook ingestion authorization pattern.
