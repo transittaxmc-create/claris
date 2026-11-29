@@ -327,3 +327,46 @@ Payment implementation commits:
 
 ### Next action
 Audit webhook edge cases and add executable tests (not only static assertions) for signature generation/validation, event deduplication/lock recovery, merchant isolation, mismatched amount/currency/tender, stale state and completed-state protection. Then investigate and integrate Square invoices/receipt workflows in the existing Claris UI, remaining Sandbox-only.
+
+
+## Progress checkpoint — Square Sandbox card and cash payment foundation (2026-11-28)
+
+Implementation commit for payment backend and reservation guard: `5024548a8a540fa58bef2bc0b9d5df3d70eac43f`.
+Subsequent payment UI, translation, and CI commits: `d346a2bc88099294414158f512346a488197bbc4`, `130fe0ccf501327a97c7f53247d5bf1fcdd2d0de`, `d34b433f5985aaed4fd703d164b0ba2ad7dbc8dd`, `d76ac73e7d706ed119f0a00b71a780506eedffed`.
+
+### Added
+- Migration `20261129050000_claris_square_reservation_payment_guard.sql`: authenticated browser sessions cannot forge or modify Square-originated reservation paid state; only trusted `service_role` updates it. Existing manual cash/Zelle/etc. workflows remain separate.
+- `lib/square/payment-service.ts`: server-only payment service. It calculates amount from the owned reservation (fare, tolls, wait and fare-all-in rule), compares the UI preview, validates cash tender, enforces user-scoped idempotency, and sends requests only to Square Sandbox.
+- Card payments accept only one-time Web Payments SDK token and optional buyer verification token. No PAN/CVV/raw card data is accepted or persisted.
+- Cash payments use Square's cash source and buyer-supplied tender details.
+- Only a Square `COMPLETED` response updates the CRM reservation as paid. Approved/pending/unknown statuses do not mark it paid. Provider timeouts are recorded as unknown and retain the same idempotency key to prevent duplicate charges.
+- `POST /api/square/payments/create` is the authenticated card/cash API. The existing `POST /api/square/payments/cash` endpoint now wraps the same server-derived amount logic; it no longer trusts browser totals.
+- `components/copiloto/crm/square-card-checkout.tsx` loads the Sandbox Web Payments SDK, tokenizes card data and runs buyer verification. PaySheet no longer simulates a Square approval.
+- Existing cash sheet has a Square Sandbox recording action; its success path refreshes CRM data and does not call browser-side `markPaid`.
+- Settings now shows if the Sandbox payment location ID is missing. Public app/location identifiers are returned only to the authenticated status endpoint; secrets/tokens are never returned.
+
+### Required server environment (still NOT configured/verified)
+- `CRM_SUPABASE_SERVICE_ROLE_KEY` — only for CRM Supabase project `mimgwleghecseoymgdug`, server-only.
+- `SQUARE_ENVIRONMENT=sandbox`.
+- `SQUARE_SANDBOX_APPLICATION_ID`.
+- `SQUARE_SANDBOX_LOCATION_ID`.
+- `SQUARE_SANDBOX_REDIRECT_URI` — exact HTTPS callback ending `/api/square/callback`, registered in Square Sandbox.
+- `SQUARE_TOKEN_ENCRYPTION_KEY` — base64-encoded random 32-byte key, server-only.
+- Never paste secrets in chat or commit them.
+
+### Verification
+- GitHub Actions CRM synthetic validation run #114 for commit `d346a2bc88099294414158f512346a488197bbc4`: SUCCESS. Both synthetic endpoint tests and Next.js source build passed. The Square integration scoped TypeScript gate passed; the repository still has unrelated pre-existing TypeScript errors outside this integration scope.
+- GitHub Actions Square security suite run #166 for the same commit: SUCCESS.
+- Latest status-panel/test runs #115/#116 were in progress at this checkpoint; re-fetch before claiming their results.
+- Vercel remains blocked by platform `build-rate-limit`; no Vercel deployment success is claimed.
+
+### Limitations / not done
+- All four Square migrations remain staged and unapplied.
+- No Square secrets configured; no OAuth handshake, Sandbox payment or customer sync executed end-to-end.
+- No real payments, refunds, receipts or customer communications.
+- Square group payments are intentionally not enabled yet; charge one reservation at a time.
+- Receipt preference can be recorded, but actual print/text/email delivery is not implemented.
+- Signed webhooks and payment reconciliation are not implemented yet.
+
+### Next action
+Verify the latest CI runs #115/#116. Then add signed Square webhooks and server-side payment reconciliation, followed by receipt workflows. Only after secrets are configured and the Sandbox handshake succeeds should end-to-end test payments be run.
