@@ -2059,6 +2059,11 @@ export function HowItWorksScreen() {
         <P><B>Continuity:</B> details and remaining gates are in docs/copiloto-v7-master/reservation-scanner-implementation-checkpoint-2026-11-29.md and PR #89. This section must be updated when verification progresses.</P>
       </Section>
 
+      <Section title="§30 Scanner hardening update — 2026-11-29">
+        <P>Image selection now matches the API allow-list (JPEG, PNG, WebP), with batch count and size checks, base64 validation, a request-body cap, timeout and provider-response validation. Numeric reservation values are normalized before form prefill. Existing clients may be matched by normalized phone or exact name; otherwise the user must choose an existing client manually.</P>
+        <P><B>Verification blocked:</B> the latest Vercel commit checks returned build-rate-limit failure links; this is not evidence of a successful build. No GitHub Actions run was reported for this commit. Compilation, tests, mobile review and integration configuration remain unverified. Details in docs/copiloto-v7-master/reservation-scanner-hardening-checkpoint-2026-11-29.md.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
