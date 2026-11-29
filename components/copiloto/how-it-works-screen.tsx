@@ -2290,6 +2290,35 @@ export function HowItWorksScreen() {
           Commits <B>e940ba8a</B>, <B>2cd3e583</B> and <B>fcd338b5</B>. Awaiting CI on the latest
           code checkpoint; do not mark this change verified yet.
         </P>
+        <P>
+          <B>Square invoice drafts — implementation added, CI pending:</B> Charges now includes
+          a draft-invoice action for completed, unpaid reservations. The server derives the amount
+          from the reservation, requires an owner-linked Square customer and Sandbox write scopes,
+          creates an Orders API order plus an Invoices API <B>DRAFT</B>, and verifies the provider
+          returned matching location, customer, reservation reference, order amount and invoice
+          order. Delivery is <B>SHARE_MANUALLY</B>; no publish, email, SMS, charge or delivery call
+          exists. New migrations <B>20261129080000</B> (invoice draft ledger) and
+          <B>20261129090000</B> (atomic reservation billing-mode claim) are staged only.
+        </P>
+        <P>
+          <B>Double-billing protection:</B> a service-only RPC locks the owner-matched reservation
+          and claims either the direct-payment path or invoice path. The two endpoints use stable
+          idempotent mode keys; an active/unknown payment attempt prevents invoice creation and an
+          existing invoice draft prevents direct CreatePayment. The Square OAuth scope set now
+          includes <B>ORDERS_WRITE</B> and <B>INVOICES_WRITE</B>; existing connections must reconnect
+          to grant them. The Charges UI prompts to sync a client with Square if no Square customer
+          link exists.
+        </P>
+        <P>
+          <B>Verification checkpoint:</B> Square security suite #381/#382 passed on earlier code
+          checkpoints. PostgreSQL CI exposed missing synthetic bootstrap dependencies and invalid
+          dollar quoting; the bootstrap was corrected with a minimal CRM client fixture and
+          <B>auth.uid()</B> helper. A TypeScript check also found nullable invoice-ledger row
+          narrowing; an explicit guard was added in <B>1a5bbf08</B>. Await the latest PostgreSQL,
+          scoped TypeScript and build runs before marking invoice draft creation verified. All
+          migrations remain unapplied; PR #88 remains Draft and no Sandbox E2E or customer delivery
+          has been run.
+        </P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
           instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
