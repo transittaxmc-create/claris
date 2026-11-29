@@ -619,3 +619,12 @@ Proceed with controlled Sandbox draft invoice creation from an owner-scoped Clar
 - New static security coverage added to `tests/square-invoice-receipt-security.test.mjs`; PostgreSQL workflow applies migrations 80000 and 90000 plus SQL RLS/privilege/idempotency/claim tests in disposable DB. Test bootstrap now includes a minimal synthetic `crm_clients` table and Supabase `auth.uid()` helper.
 - Square security suite #381/#382 passed on code checkpoint `a587d999...` / `d9efa5a4...`. The first PostgreSQL attempts exposed missing synthetic bootstrap dependencies (crm_clients, auth.uid) and malformed dollar quoting; fixes were made. The latest PostgreSQL workflow after these fixes and latest TypeScript/build validation are still pending. A prior CRM type-check identified nullable draft-row typing errors, now guarded explicitly in commit `1a5bbf08...`; re-run CI before calling this phase green.
 - Current PR head at documentation checkpoint: `1a5bbf08af876606ecd207df4c329d69fdbd4227`. PR #88 remains open and Draft. Migrations 80000/90000 and all earlier Square migrations remain staged/unapplied. No Square Sandbox E2E, production deploy, invoice publishing/delivery, live charges/refunds or real customer communications have occurred.
+
+
+## Cash endpoint parity and latest test checkpoint — 2026-11-29
+
+- Audited all direct Square payment entry points and found the legacy `POST /api/square/payments/cash` route bypassed the new billing-mode RPC. Added the same invoice-draft exclusion, active-payment/idempotency check, and stable `payment:<reservation UUID>` claim after request amount/client validation. This closes the alternate cash endpoint bypass; direct card/cash route now use the same reservation billing claim.
+- Added static regression assertions for the cash route to `tests/square-invoice-receipt-security.test.mjs`.
+- Latest Square security suite #396: SUCCESS on commit `8435d71fe51e88c0cd9e7f031464b1a78eb16b2b`. The preceding attempt on `a7e152a...` failed only because the new cash-route regex assertion was double-escaped; corrected in #8435.
+- On earlier code checkpoint `1a5bbf08...`, PostgreSQL workflow #81 passed all migrations/SQL assertions and the two-session concurrency test; CRM synthetic validation #254 passed including Square scoped TypeScript and production build. Those checks predate the cash endpoint parity change.
+- PostgreSQL workflow #87 and CRM validation #260 are running for the cash endpoint parity code commit `8435d71...`; do not claim this latest change green until both finish.
