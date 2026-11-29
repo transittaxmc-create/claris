@@ -142,3 +142,30 @@ PR #88 remains open, draft and unmerged. The branch now contains 13 changed file
 4. Add customer search/upsert with tenant-safe Square customer mapping.
 5. Continue payments, signed webhooks, receipts and UI integration.
 6. Update this document and How This Works after every verified stage.
+
+
+## Progress checkpoint — PKCE refresh-token rotation (2026-11-28)
+
+Implementation commit containing token refresh and regression coverage: `106b0272369101faef9d4cb73679533136a92987`.
+Latest branch/PR head at the time of this documentation update: `106b0272369101faef9d4cb73679533136a92987` (verify live head before resuming).
+
+### Added
+- `lib/square/token-service.ts`: server-only helper to return a Sandbox access token to trusted backend code. It decrypts the stored AES-GCM token pair, reuses access tokens with more than five minutes remaining, and refreshes expired/near-expiry access tokens.
+- PKCE refresh-token rotation uses a database lease (`refresh_lock_id`, `refresh_lock_until`) to serialize concurrent refresh attempts across server instances. It submits the old refresh token once, encrypts the newly returned access/refresh pair, persists the new access expiry and advances the 90-day refresh expiry.
+- Lease acquisition uses atomic conditional updates for an unlocked or expired lease; refresh requests have a 20-second timeout. Invalid-grant responses mark the connection `reauth_required`.
+- Migration `20261129030000_claris_square_oauth_connections.sql` now includes the refresh lease fields. Still staged only.
+
+### CI evidence
+- GitHub Actions `Square payment and OAuth security tests`, run #28, for commit `106b0272369101faef9d4cb73679533136a92987`: SUCCESS. The workflow's test step completed successfully.
+- The earlier OAuth-only run #22 also passed, but run #28 is the relevant later verification for refresh-token rotation.
+- Vercel remains blocked by `build-rate-limit`; no successful Vercel build/deployment is claimed.
+- Re-fetch CRM synthetic push validation separately before claiming its latest status.
+
+### Remaining blockers / not done
+- Required server secrets are still not configured/verified: `CRM_SUPABASE_SERVICE_ROLE_KEY` (CRM project only), `SQUARE_SANDBOX_APPLICATION_ID`, `SQUARE_SANDBOX_REDIRECT_URI`, `SQUARE_TOKEN_ENCRYPTION_KEY`, and `SQUARE_ENVIRONMENT=sandbox`.
+- No migration applied, no OAuth seller authorization performed, and no Sandbox API call verified end-to-end.
+- No UI connect/status/disconnect screen, customer sync, payments, webhooks or receipts yet.
+- Do not enable live mode. Keep Square host hard-pinned to Sandbox.
+
+### Next action
+Build a secure connection status/disconnect flow and then customer search/upsert. Before any OAuth test, configure the above secrets only in the server-side environment for the CRM project and register the exact Sandbox redirect URL. Never paste secrets into chat or commit them.
