@@ -2342,6 +2342,15 @@ export function HowItWorksScreen() {
           <B>#410</B> all passed. This checkpoint is CI-only: no OAuth, provider E2E, migrations,
           secret configuration, publish/send, payment, deployment or merge.
         </P>
+
+        <P>
+          <B>Square Sandbox OAuth checklist — PREPARED, NOT CONFIGURED:</B> Environment/app identity,
+          callback registration review, least-privilege scopes, secret names (values unset/unverified),
+          webhook verification, and a controlled draft-invoice E2E test plan are documented. Square's
+          OAuth redirect and Sandbox environment separation were checked against official documentation.
+          External settings, secrets, OAuth, provider E2E and webhook registration still require explicit
+          approval; no settings or credentials have been changed and no provider call was made.
+        </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
