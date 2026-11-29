@@ -264,6 +264,11 @@ export async function POST(request: Request) {
     })
     if (reconciliationError) throw new Error("payment_reconciliation_failed")
     const result = Array.isArray(reconciliation) ? reconciliation[0] : reconciliation
+    if (result?.outcome === "reservation_payment_conflict" || result?.outcome === "reservation_not_found") {
+      const errorCode = result.outcome
+      if (!await finish("ignored", errorCode, userId)) throw new Error("event_finish_failed")
+      return response({ ok: true, ignored: true, reason: errorCode, status }, 200)
+    }
     if (!result || result.outcome !== "applied") {
       await finish("failed", result?.outcome === "race" ? "payment_ledger_race" : "payment_reconciliation_conflict", userId)
       return response({ ok: true, retry: true }, 202)
