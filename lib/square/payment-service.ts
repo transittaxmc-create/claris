@@ -1,0 +1,248 @@
+import "server-only"
+
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
+import { getSquareSandboxAccessToken } from "@/lib/square/token-service"
+import { SQUARE_API_VERSION } from "@/lib/square/oauth"
+
+type ReservationForPayment = {
+  id: string
+  client_id: string | null
+  fare: number | string | null
+  tolls: number | string | null
+  fare_all_in: boolean | null
+  wait_minutes: string | null
+  pickup_kind: string | null
+  paid: boolean
+}
+
+export type SquarePaymentInput = {
+  userId: string
+  reservation: ReservationForPayment
+  squareCustomerId?: string | null
+  method: "cash" | "card"
+  sourceId?: string
+  verificationToken?: string
+  cashTenderedMinor?: number
+  idempotencyKey: string
+  receiptChoice: "print" | "text" | "email" | "none"
+}
+
+export type SquarePaymentResult =
+  | { ok: true; paymentId: string; status: "approved" | "completed" | "pending" | "unknown"; amountMinor: number; cashChangeMinor: number | null; receiptUrl: string | null; replayed: boolean }
+  | { ok: false; reason: "server_not_configured" | "not_connected" | "invalid_amount" | "invalid_cash_tender" | "already_paid" | "idempotency_conflict" | "square_payment_failed" | "ledger_write_failed" }
+
+const SQUARE_API_BASE = "https://connect.squareupsandbox.com/v2"
+
+function moneyToMinor(value: unknown) {
+  const amount = typeof value === "string" ? Number(value) : Number(value ?? 0)
+  if (!Number.isFinite(amount) || amount < 0) return 0
+  return Math.round((amount + Number.EPSILON) * 100)
+}
+
+function calculateChargeMinor(reservation: ReservationForPayment) {
+  const fare = Number(reservation.fare) || 0
+  const tolls = Number(reservation.tolls) || 0
+  const wait = Number(reservation.wait_minutes) || 0
+  const grace = reservation.pickup_kind === "airport" ? 30 : 15
+  const waitFee = Math.max(0, wait - grace)
+  const total = reservation.fare_all_in
+    ? fare
+    : fare + tolls + waitFee
+  return moneyToMinor(total)
+}
+
+function mapSquareStatus(status: string | undefined): "approved" | "completed" | "pending" | "unknown" {
+  if (status === "APPROVED") return "approved"
+  if (status === "COMPLETED") return "completed"
+  if (status === "PENDING") return "pending"
+  return "unknown"
+}
+
+/**
+ * Server-only CreatePayment. The amount is calculated from the owned
+ * reservation, never accepted from the browser. Card source IDs must be
+ * one-time Web Payments SDK tokens; raw card data is never accepted.
+ */
+export async function createSquarePayment(input: SquarePaymentInput): Promise<SquarePaymentResult> {
+  if (input.reservation.paid) return { ok: false, reason: "already_paid" }
+  const amountMinor = calculateChargeMinor(input.reservation)
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) return { ok: false, reason: "invalid_amount" }
+
+  let cashTenderedMinor: number | null = null
+  let cashChangeMinor: number | null = null
+  if (input.method === "cash") {
+    cashTenderedMinor = input.cashTenderedMinor ?? amountMinor
+    if (!Number.isSafeInteger(cashTenderedMinor) || cashTenderedMinor < amountMinor) {
+      return { ok: false, reason: "invalid_cash_tender" }
+    }
+    cashChangeMinor = cashTenderedMinor - amountMinor
+  } else if (!input.sourceId || input.sourceId.length > 2048) {
+    return { ok: false, reason: "square_payment_failed" }
+  }
+
+  const admin = crmSupabaseAdmin()
+  if (!admin) return { ok: false, reason: "server_not_configured" }
+  const token = await getSquareSandboxAccessToken(input.userId)
+  if (!token.ok) {
+    return { ok: false, reason: token.reason === "server_not_configured" ? "server_not_configured" : "not_connected" }
+  }
+
+  const { data: existing, error: existingError } = await admin
+    .from("crm_square_payments")
+    .select("id,square_payment_id,status,amount_minor,payment_method,reservation_id")
+    .eq("user_id", input.userId)
+    .eq("idempotency_key", input.idempotencyKey)
+    .maybeSingle()
+
+  if (existingError) return { ok: false, reason: "ledger_write_failed" }
+  if (existing) {
+    if (
+      Number(existing.amount_minor) !== amountMinor ||
+      existing.payment_method !== input.method ||
+      existing.reservation_id !== input.reservation.id
+    ) {
+      return { ok: false, reason: "idempotency_conflict" }
+    }
+    if (existing.square_payment_id && existing.status !== "pending") {
+      return {
+        ok: true,
+        paymentId: existing.square_payment_id,
+        status: existing.status === "approved" || existing.status === "completed" || existing.status === "pending" ? existing.status : "unknown",
+        amountMinor,
+        cashChangeMinor,
+        receiptUrl: null,
+        replayed: true,
+      }
+    }
+  } else {
+    const { error: insertError } = await admin.from("crm_square_payments").insert({
+      user_id: input.userId,
+      client_id: input.reservation.client_id,
+      reservation_id: input.reservation.id,
+      idempotency_key: input.idempotencyKey,
+      amount_minor: amountMinor,
+      currency: "USD",
+      payment_method: input.method,
+      status: "pending",
+      cash_tendered_minor: cashTenderedMinor,
+      cash_change_minor: cashChangeMinor,
+      receipt_choice: input.receiptChoice,
+      receipt_status: "not_requested",
+      source_snapshot: { reservation_id: input.reservation.id, payment_method: input.method },
+    })
+    if (insertError) {
+      // A concurrent retry may have inserted the same user-scoped key.
+      const { data: raced } = await admin.from("crm_square_payments")
+        .select("square_payment_id,status,amount_minor,payment_method,reservation_id")
+        .eq("user_id", input.userId)
+        .eq("idempotency_key", input.idempotencyKey)
+        .maybeSingle()
+      if (!raced) return { ok: false, reason: "ledger_write_failed" }
+      if (Number(raced.amount_minor) !== amountMinor || raced.payment_method !== input.method || raced.reservation_id !== input.reservation.id) {
+        return { ok: false, reason: "idempotency_conflict" }
+      }
+      if (raced.square_payment_id && raced.status !== "pending") {
+        return {
+          ok: true,
+          paymentId: raced.square_payment_id,
+          status: raced.status === "approved" || raced.status === "completed" || raced.status === "pending" ? raced.status : "unknown",
+          amountMinor,
+          cashChangeMinor,
+          receiptUrl: null,
+          replayed: true,
+        }
+      }
+    }
+  }
+
+  const locationId = process.env.SQUARE_SANDBOX_LOCATION_ID
+  if (!locationId) return { ok: false, reason: "server_not_configured" }
+
+  const requestBody: Record<string, unknown> = {
+    source_id: input.method === "cash" ? "CASH" : input.sourceId,
+    idempotency_key: input.idempotencyKey,
+    amount_money: { amount: amountMinor, currency: "USD" },
+    location_id: locationId,
+    autocomplete: true,
+    reference_id: input.reservation.id,
+    ...(input.squareCustomerId ? { customer_id: input.squareCustomerId } : {}),
+    ...(input.verificationToken && input.method === "card" ? { verification_token: input.verificationToken } : {}),
+    ...(input.method === "cash" ? {
+      cash_details: { buyer_supplied_money: { amount: cashTenderedMinor, currency: "USD" } },
+    } : {}),
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${SQUARE_API_BASE}/payments`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token.accessToken}`,
+        "Square-Version": SQUARE_API_VERSION,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(requestBody),
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    })
+  } catch {
+    return { ok: false, reason: "square_payment_failed" }
+  }
+
+  if (!response.ok) {
+    let errorCode = "SQUARE_ERROR"
+    try {
+      const body = await response.json() as { errors?: { code?: string }[] }
+      errorCode = body.errors?.[0]?.code || errorCode
+    } catch {}
+    await admin.from("crm_square_payments").update({
+      status: "failed",
+      square_response: { error_code: errorCode },
+    }).eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
+    return { ok: false, reason: "square_payment_failed" }
+  }
+
+  const payload = await response.json() as {
+    payment?: {
+      id?: string
+      status?: string
+      receipt_url?: string
+      location_id?: string
+      created_at?: string
+      updated_at?: string
+      cash_details?: { change_back_money?: { amount?: number } }
+    }
+  }
+  const payment = payload.payment
+  if (!payment?.id) return { ok: false, reason: "square_payment_failed" }
+
+  const status = mapSquareStatus(payment.status)
+  const providerChange = payment.cash_details?.change_back_money?.amount
+  if (input.method === "cash" && typeof providerChange === "number" && providerChange >= 0) {
+    cashChangeMinor = providerChange
+  }
+  const { error: updateError } = await admin.from("crm_square_payments").update({
+    square_payment_id: payment.id,
+    status,
+    cash_change_minor: cashChangeMinor,
+    square_response: {
+      status: payment.status || "UNKNOWN",
+      receipt_url: payment.receipt_url || null,
+      location_id: payment.location_id || locationId,
+      created_at: payment.created_at || null,
+      updated_at: payment.updated_at || null,
+    },
+  }).eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
+
+  if (updateError) return { ok: false, reason: "ledger_write_failed" }
+  return {
+    ok: true,
+    paymentId: payment.id,
+    status,
+    amountMinor,
+    cashChangeMinor,
+    receiptUrl: payment.receipt_url || null,
+    replayed: false,
+  }
+}
