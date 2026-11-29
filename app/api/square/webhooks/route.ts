@@ -1,7 +1,8 @@
 import "server-only"
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
+import { canRecoverWebhookEvent, hasSingleMerchantOwner, isWebhookEventLocked, shouldIgnoreStalePaymentEvent, squarePaymentMatchesLedger, verifySquareWebhookSignature } from "@/lib/square/webhook-security"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -27,14 +28,6 @@ type SquareWebhookEvent = {
       }
     }
   }
-}
-
-function verifySquareSignature(rawBody: string, signature: string, notificationUrl: string, signatureKey: string) {
-  const expected = createHmac("sha256", signatureKey)
-    .update(notificationUrl + rawBody, "utf8")
-    .digest()
-  const received = Buffer.from(signature, "base64")
-  return received.length === expected.length && timingSafeEqual(received, expected)
 }
 
 function paymentStatus(status?: string): "pending" | "approved" | "completed" | "failed" | "cancelled" | "unknown" {
@@ -83,7 +76,7 @@ export async function POST(request: Request) {
   if (Buffer.byteLength(rawBody, "utf8") > 1_000_000) return response({ error: "payload_too_large" }, 413)
 
   const signature = request.headers.get("x-square-hmacsha256-signature") || request.headers.get("X-Square-HmacSha256-Signature")
-  if (!signature || !verifySquareSignature(rawBody, signature, notificationUrl, signatureKey)) {
+  if (!signature || !verifySquareWebhookSignature(rawBody, signature, notificationUrl, signatureKey)) {
     return response({ error: "invalid_signature" }, 401)
   }
 
@@ -128,10 +121,13 @@ export async function POST(request: Request) {
       .eq("event_id", eventId)
       .maybeSingle()
     if (priorError || !prior) return response({ error: "event_inbox_unavailable" }, 503)
-    if (prior.processing_status === "processed" || prior.processing_status === "ignored") {
-      return response({ ok: true, duplicate: true })
+    if (isWebhookEventLocked(prior.processing_status, prior.processing_lock_until, now.getTime())) {
+      if (prior.processing_status === "processed" || prior.processing_status === "ignored") {
+        return response({ ok: true, duplicate: true })
+      }
+      return response({ ok: true, retry: true }, 202)
     }
-    if (prior.processing_status === "processing" && prior.processing_lock_until && Date.parse(prior.processing_lock_until) > now.getTime()) {
+    if (!canRecoverWebhookEvent(prior.processing_status, prior.processing_lock_until, now.getTime())) {
       return response({ ok: true, retry: true }, 202)
     }
 
@@ -174,7 +170,7 @@ export async function POST(request: Request) {
       .limit(2)
 
     if (ownerError) throw new Error("merchant_lookup_failed")
-    if (!owners || owners.length !== 1) {
+    if (!owners || !hasSingleMerchantOwner(owners.length)) {
       if (!await finish("ignored", owners?.length ? "ambiguous_merchant_owner" : "merchant_not_connected")) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
@@ -209,10 +205,7 @@ export async function POST(request: Request) {
       return response({ ok: true, ignored: true })
     }
 
-    const expectedSource = ledger.payment_method === "cash" ? "CASH" : "CARD"
-    if (payment.amount_money?.amount !== Number(ledger.amount_minor)
-      || payment.amount_money?.currency !== ledger.currency
-      || payment.source_type !== expectedSource) {
+    if (!squarePaymentMatchesLedger(payment, ledger, process.env.SQUARE_SANDBOX_LOCATION_ID)) {
       if (!await finish("ignored", "payment_payload_mismatch", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
@@ -221,13 +214,7 @@ export async function POST(request: Request) {
     const priorSnapshot = (ledger.square_response || {}) as Record<string, unknown>
     const priorUpdatedAt = safeTimestamp(typeof priorSnapshot.updated_at === "string" ? priorSnapshot.updated_at : undefined)
     const status = paymentStatus(payment.status)
-    const rank: Record<string, number> = { unknown: -1, pending: 0, approved: 1, completed: 2, failed: 2, cancelled: 2 }
-    const olderEvent = Boolean(incomingUpdatedAt && priorUpdatedAt && Date.parse(incomingUpdatedAt) < Date.parse(priorUpdatedAt))
-    const sameTimeNonAdvancingEvent = Boolean(incomingUpdatedAt && priorUpdatedAt
-      && Date.parse(incomingUpdatedAt) === Date.parse(priorUpdatedAt)
-      && rank[status] <= rank[ledger.status])
-    const terminalCannotChange = ["completed", "failed", "cancelled"].includes(ledger.status) && status !== ledger.status
-    if (olderEvent || sameTimeNonAdvancingEvent || terminalCannotChange) {
+    if (shouldIgnoreStalePaymentEvent(ledger.status, status, priorUpdatedAt, incomingUpdatedAt)) {
       if (!await finish("processed", "stale_event_ignored", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, stale: true })
     }
