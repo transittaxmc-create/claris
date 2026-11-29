@@ -13,6 +13,7 @@ import { tx } from "./i18n"
 import { chargeTotal } from "./sheets"
 import { payLabel } from "./types"
 import { SquareInvoicesPanel } from "./square-invoices"
+import { SquareReceiptButton } from "./square-receipt"
 
 export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
   const today = todayKey()
@@ -86,8 +87,8 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
       <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13 }}>{tx("PAYMENT HISTORY")}</p>
       {history.length === 0 && <div className="empty">{tx("No payments recorded yet.")}</div>}
       {history.map((r) => (
-        <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "charges")}>
-          <span className="row-main">
+        <div key={r.id} className="row">
+          <button type="button" className="row-main" style={{ textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer" }} onClick={() => ctx.openReservation(r.id, "charges")}>
             <span className="row-t">
               {r.passengerName || clientName(r.clientId)} — {money(chargeTotal(r))}
             </span>
@@ -96,9 +97,10 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
               {r.payRef ? ` · ${r.payRef}` : ""}
               {r.receiptChoice ? ` · ${tx("Receipt:")} ${tx(r.receiptChoice)}` : ""}
             </span>
-          </span>
+          </button>
+          {r.payVia?.startsWith("Square") && r.payRef && <SquareReceiptButton paymentId={r.payRef} />}
           <span className="stchip st-sent">{tx("PAID")}</span>
-        </button>
+        </div>
       ))}
     </>
   )
