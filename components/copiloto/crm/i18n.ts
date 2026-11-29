@@ -588,6 +588,31 @@ export const I18N_PAIRS: [string, string][] = [
 ['Abrir recibo','Open receipt'],
 ['No hay recibo disponible','No receipt available'],
 ['Falló la consulta del recibo','Receipt lookup failed']
+['Confirmar las capturas que pertenecen a esta reservación','Confirm screenshots belonging to this booking'],
+['Guardar en la bandeja AI Scanner','Save to AI Scanner inbox'],
+['Guardado en la bandeja AI Scanner.','Saved to AI Scanner inbox.'],
+['Guardar evidencia privada…','Saving private evidence…'],
+['Inicia sesión para guardar evidencia privada del scanner.','Sign in is required to save private source evidence.'],
+['Inicia sesión para guardar evidencia privada del scanner.','Sign in to save private scanner evidence.'],
+['Selecciona al menos una captura para esta reservación.','Confirm at least one screenshot for this booking.'],
+['La migración de la base de datos del scanner aún no está aplicada. La extracción permanece aquí; no se guardó ninguna fuente.','Scanner database migration is not applied yet. Your extraction remains here; no source was saved.'],
+['No se pudo guardar la fuente o toda la evidencia privada. No se marcó como guardada; puedes intentarlo otra vez.','Could not save the source or all private evidence. Nothing was marked as saved; retry is available.'],
+['Fuente del AI Scanner','AI Scanner source'],
+['FUENTE Y DATOS EXTRAÍDOS','SOURCE AND EXTRACTED DATA'],
+['EVIDENCIA PRIVADA DE ORIGEN','PRIVATE SOURCE EVIDENCE'],
+['Cargando evidencia privada…','Loading private evidence…'],
+['Reserva ya vinculada','LINKED'],
+['Campos faltantes','Missing fields'],
+['Necesita verificación','Needs verification'],
+['Agrupación de capturas confirmada','Confirmed screenshot grouping'],
+['Imagen','Image'],
+['Este origen ya está vinculado a una reservación. No puede crear otra.','This source is already linked to a reservation. It cannot create another reservation.'],
+['Posible evidencia duplicada detectada. Revisa el origen antes de vincular una reservación.','Possible duplicate evidence detected. Review the source before linking a reservation.'],
+['Descartar escaneo','Dismiss scan'],
+['Revisar reservación','Review reservation'],
+['La extracción original de IA se conserva separada de los valores revisados por el propietario.','Original AI extraction is preserved separately from owner-reviewed values.'],
+['Este origen del scanner ya está vinculado a otra reservación.','This scanner source is already linked to another reservation.'],
+['Plataforma','Platform'],['Referencia de plataforma','Platform reference'],['Pasajero','Passenger'],['Teléfono del pasajero','Passenger phone'],['Reservación creada','Booking created'],['Online by','Online by'],['Fecha del servicio','Service date'],['Hora de recogida','Pickup time'],['Llegada estimada','Estimated arrival'],['Pasajeros','Passengers'],['Recogida','Pickup'],['Parada','Stop'],['Destino','Drop-off'],['Tarifa','Fare'],['Peajes','Tolls'],['Distancia','Distance'],['Duración','Duration']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
