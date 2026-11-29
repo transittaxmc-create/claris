@@ -2310,6 +2310,13 @@ export function HowItWorksScreen() {
           link exists.
         </P>
         <P>
+        <P>
+          <B>Cash route parity:</B> the separate Square cash-payment endpoint now uses the same
+          atomic reservation billing-mode claim as the card/direct-payment endpoint. It checks for
+          an existing invoice draft and active payment attempt, then claims payment mode only
+          after validating the client and server-derived amount. Regression coverage includes both
+          direct payment entry points.
+        </P>
           <B>Verification checkpoint:</B> Square security suite #381/#382 passed on earlier code
           checkpoints. PostgreSQL CI exposed missing synthetic bootstrap dependencies and invalid
           dollar quoting; the bootstrap was corrected with a minimal CRM client fixture and
