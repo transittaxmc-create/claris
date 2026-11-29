@@ -1,4 +1,4 @@
-import { createCipheriv, createHash, randomBytes } from "node:crypto"
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto"
 
 export const SQUARE_SCOPES = [
   "CUSTOMERS_READ",
@@ -74,4 +74,29 @@ export function encryptSquareTokens(userId: string, tokens: { access_token: stri
     encryption_iv: iv.toString("base64"),
     encryption_tag: cipher.getAuthTag().toString("base64"),
   }
+}
+
+export function decryptSquareTokens(
+  userId: string,
+  encrypted: { encrypted_tokens: string; encryption_iv: string; encryption_tag: string },
+): { access_token: string; refresh_token: string } {
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    encryptionKey(),
+    Buffer.from(encrypted.encryption_iv, "base64"),
+  )
+  decipher.setAAD(Buffer.from(`claris-square:${userId}:sandbox`, "utf8"))
+  decipher.setAuthTag(Buffer.from(encrypted.encryption_tag, "base64"))
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(encrypted.encrypted_tokens, "base64")),
+    decipher.final(),
+  ])
+  const parsed = JSON.parse(plaintext.toString("utf8")) as {
+    access_token?: string
+    refresh_token?: string
+  }
+  if (!parsed.access_token || !parsed.refresh_token) {
+    throw new Error("square_token_payload_invalid")
+  }
+  return { access_token: parsed.access_token, refresh_token: parsed.refresh_token }
 }
