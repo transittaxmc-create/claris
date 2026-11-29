@@ -242,6 +242,34 @@ end $$;
 create unique index if not exists crm_messages_reservation_scan_dedupe_uidx
   on public.crm_messages (user_id, dedupe_key)
   where source_type = 'reservation_scan' and dedupe_key is not null;
+ 
+-- A scanner source can be linked only after the owner saves a reservation.
+-- Enforce one source ↔ one reservation at the database boundary as well.
+do $
+begin
+  if exists (
+    select 1 from public.crm_messages
+    where source_type = 'reservation_scan'
+      and reservation_id is not null
+    group by user_id, reservation_id
+    having count(*) > 1
+  ) then
+    raise exception 'A reservation is already linked to multiple scanner sources; reconcile before creating unique index';
+  end if;
+end $;
+
+alter table public.crm_messages
+  add constraint crm_messages_scanner_link_state_check
+  check (
+    source_type <> 'reservation_scan'
+    or ((source_review_state = 'linked') = (reservation_id is not null))
+  ) not valid;
+alter table public.crm_messages
+  validate constraint crm_messages_scanner_link_state_check;
+
+create unique index if not exists crm_messages_reservation_scan_reservation_uidx
+  on public.crm_messages (user_id, reservation_id)
+  where source_type = 'reservation_scan' and reservation_id is not null;
 
 create index if not exists crm_messages_reservation_scan_review_idx
   on public.crm_messages (user_id, source_review_state, created_at desc)
