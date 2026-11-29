@@ -10,7 +10,6 @@ type SquareInvoiceRow = {
   invoiceNumber: string
   publicUrl: string | null
   dueDate: string | null
-  publicUrl: string | null
   deliveryMethod: string | null
   scheduledAt: string | null
   createdAt: string | null
