@@ -2084,6 +2084,23 @@ export function HowItWorksScreen() {
           they are not green and no successful Vercel build is claimed.
         </P>
         <P>
+          <B>Square OAuth PKCE foundation added:</B> staged migration
+          <B> 20261129030000_claris_square_oauth_connections.sql</B> creates a private encrypted
+          connection vault with no browser-role access. Added server-only admin client pinned to
+          CRM Supabase host <B>mimgwleghecseoymgdug.supabase.co</B>, Sandbox-only OAuth helper,
+          authenticated <B>/api/square/connect</B> and <B>/api/square/callback</B> routes,
+          PKCE S256, short-lived HttpOnly state/verifier cookies and AES-256-GCM token encryption.
+          Seven OAuth security regression tests are wired into GitHub Actions.
+        </P>
+        <P>
+          <B>Not yet configured or verified:</B> no Square secrets were added. The required
+          server-only variables are <B>CRM_SUPABASE_SERVICE_ROLE_KEY</B> (CRM project only),
+          <B> SQUARE_ENVIRONMENT=sandbox</B>, <B>SQUARE_SANDBOX_APPLICATION_ID</B>,
+          <B>SQUARE_SANDBOX_REDIRECT_URI</B> and <B>SQUARE_TOKEN_ENCRYPTION_KEY</B>. No OAuth
+          connection or end-to-end Sandbox test has occurred. The migration remains staged.
+          PKCE refresh-token rotation is not implemented yet.
+        </P>
+        <P>
           <B>Next sequence:</B> validate migrations and tests; inspect repository auth/API
           conventions; implement server-only Square OAuth and Sandbox client; customer
           search/upsert; idempotent cash/card payments; signed webhooks; receipts; then wire the
