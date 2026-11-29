@@ -1,3 +1,4 @@
+import "server-only"
 import { createHash } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getSquareSandboxAccessToken } from "@/lib/square/token-service"
