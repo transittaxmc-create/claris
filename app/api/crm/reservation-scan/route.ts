@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { signReservationScanResult } from "@/lib/crm/reservation-scan-token"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { matchesReservationImageSignature, parseReservationScanResponse } from "@/lib/crm/reservation-scan-validation"
 
@@ -64,7 +65,8 @@ export async function POST(req: Request) {
   const raw = (payload as any)?.candidates?.[0]?.content?.parts?.[0]?.text || ""
   try {
     const bookings = parseReservationScanResponse(raw, images.length, MAX_IMAGES)
-    return NextResponse.json({ ok: true, bookings })
+    const scanToken = signReservationScanResult(userId, bookings, key)
+    return NextResponse.json({ ok: true, bookings, scanToken })
   } catch {
     return NextResponse.json({ error: "invalid_extraction_response" }, { status: 502 })
   }
