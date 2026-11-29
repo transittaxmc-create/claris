@@ -176,6 +176,7 @@ font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webki
 .gcx .row{display:flex;gap:8px;align-items:flex-end}
 .gcx .row.me{justify-content:flex-end}
 .gcx .mini-avatar{width:26px;height:26px;flex:0 0 26px;border-radius:50%;overflow:hidden;border:1.5px solid var(--gold);background:#0D1730;display:flex;align-items:flex-start;justify-content:center}
+.gcx .mini-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .gcx .bubble{max-width:78%;padding:10px 13px;border-radius:18px;font-size:14.5px;line-height:1.4;overflow-wrap:break-word;white-space:pre-wrap}
 .gcx .bubble.agent{background:var(--card2);border:1px solid var(--border);border-bottom-left-radius:6px}
 .gcx .bubble.me{background:var(--gold);color:#131313;font-weight:600;border-bottom-right-radius:6px}
@@ -1291,7 +1292,7 @@ export function AIScreen({
         </div>
         <div className="head-titles">
           <div className="head-title">
-            GEMINI COPILOTO <span className="online-dot" />
+            AMANI COPILOT <span className="online-dot" />
             <span className="online-txt">ONLINE</span>
           </div>
           <div className="head-sub">Accounting &amp; Tax Assistant</div>
@@ -1333,6 +1334,13 @@ export function AIScreen({
                 </div>
               )}
               <div className={`bubble ${isUser ? "me" : "agent"}`}>{m.content}</div>
+              {isUser && (
+                <div className="mini-avatar">
+                  {/* Avatar de Miguel en SUS mensajes (orden suya, 2026-11-28):
+                      "si soy yo el que estoy mandando el mensaje, soy yo". */}
+                  <img src="/logos/miguel-avatar.svg" alt="Miguel" />
+                </div>
+              )}
             </div>
           )
         })}
