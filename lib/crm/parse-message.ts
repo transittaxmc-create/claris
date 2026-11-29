@@ -23,6 +23,12 @@ export type ParsedReservation = {
   flightNumber?: string
   flightDate?: string
   terminal?: string
+  // Extracción compartida (2026-11-28, fallos A y B): el MISMO parser
+  // alimenta el auto-llenado del formulario Y el borrador de respuesta
+  // que la app genera localmente cuando draft_reply viene vacío.
+  senderName?: string
+  senderPhone?: string
+  priceAsked?: boolean
 }
 
 const MONTHS: Record<string, number> = {
@@ -38,6 +44,41 @@ const AIRLINE_NAMES: Record<string, string> = {
 }
 const AIRPORT_CODES = ["JFK", "LGA", "EWR", "ISP", "BDL", "HPN", "HVN", "SWF"]
 
+const MONTHS_ES: Record<string, number> = {
+  enero: 0, febrero: 1, marzo: 2, abril: 3, mayo: 4, junio: 5,
+  julio: 6, agosto: 7, septiembre: 8, octubre: 9, noviembre: 10, diciembre: 11,
+}
+const WEEKDAYS_ES: Record<string, number> = {
+  domingo: 0, lunes: 1, martes: 2, miércoles: 3, jueves: 4, viernes: 5, sábado: 6,
+  miercoles: 3, sabado: 6,
+}
+/** Aeropuertos por NOMBRE (el cliente escribe "Newark Airport", no "EWR"). */
+const AIRPORT_NAMES: Array<{ re: RegExp; code: string }> = [
+  { re: /\bnewark\b/i, code: "EWR" },
+  { re: /\b(?:jfk|kennedy)\b/i, code: "JFK" },
+  { re: /\blaguardia\b/i, code: "LGA" },
+  { re: /\bmacarthur\b/i, code: "ISP" },
+  { re: /\bwestchester county\b/i, code: "HPN" },
+]
+const WORD_NUMBERS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+  un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8,
+}
+/** Palabras que NUNCA son parte de un nombre de remitente válido. */
+const NAME_STOP = new Set([
+  "here", "writing", "calling", "asking", "looking", "interested", "wondering",
+  "espero", "quiero", "necesito",
+])
+
+function plausibleName(raw: string): string | undefined {
+  const name = raw.replace(/[\s.,;:!¡¿?]+$/, "").trim()
+  const words = name.split(/\s+/)
+  if (words.length < 1 || words.length > 3) return undefined
+  if (words.some((w) => NAME_STOP.has(w.toLowerCase()))) return undefined
+  if (!/^[A-ZÁÉÍÓÚÑ]/.test(words[0])) return undefined
+  return name
+}
+
 function dateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
@@ -46,6 +87,9 @@ function cleanPlace(s: string): string {
   return s
     .replace(/\s+on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b.*$/i, "")
     .replace(/\s+(?:please|thank you|thanks|gracias)\b.*$/i, "")
+    // Nada después de un "?" es parte de una dirección ("…to JFK
+    // Airport? We are 3 passengers" dejaba el destino sucio).
+    .replace(/\?[\s\S]*$/, "")
     .replace(/[\s.]+$/, "")
     .trim()
 }
@@ -55,6 +99,24 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   const out: ParsedReservation = {}
   if (!text) return out
 
+  // ---- Remitente: nombre y teléfono DENTRO del texto ----
+  // Fallo B (2026-11-28): los mensajes de la nube llegan con fromName
+  // vacío — el nombre vive solo en el cuerpo ("Hi, this is Laura
+  // Bennett", "Hello, Daniel Okafor here", "Buenas, soy Roberto
+  // Delgado"). Sin esto, el formulario nacía sin nombre ni cliente.
+  const nameMatch =
+    /\b(?:this is|my name is|i am|i'm)\s+([A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+(?:\s+[A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+){0,2})/.exec(text) ||
+    /^[\s¡!]*(?:hello|hi|hey)?[\s,]*([A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+(?:\s+[A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+){0,2})\s+here\b/i.exec(text) ||
+    /\b(?:soy|me llamo|habla)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,2})/.exec(text)
+  if (nameMatch) out.senderName = plausibleName(nameMatch[1])
+  const phoneMatch = /(\+?1[\s.\-]?)?(\(\d{3}\)|\d{3})[\s.\-]\d{3}[\s.\-]\d{4}\b/.exec(text)
+  if (phoneMatch && !out.flightNumber) out.senderPhone = phoneMatch[0].trim()
+
+  // ---- ¿El cliente PIDIÓ precio? (el borrador solo habla de precio si él lo pidió) ----
+  if (/\bhow much\b|\bwhat(?:'s| is) (?:the )?(?:price|fare|cost)\b|cu[aá]nto (?:cuesta|sale|ser[ií]a)\b|\bprecio\b[^.]{0,30}\?/i.test(text)) {
+    out.priceAsked = true
+  }
+
   // ---- Pasajeros ----
   const pax =
     /\b(\d{1,2})\s*(?:passengers?|people|persons?|travelers?|pax|pasajeros)\b/i.exec(text) ||
@@ -62,6 +124,14 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   if (pax) {
     const n = parseInt(pax[1], 10)
     if (n >= 1 && n <= 20) out.passengers = n
+  }
+  if (!out.passengers) {
+    // En palabras: "one passenger", "somos dos", "we are three".
+    const wp =
+      /\b(one|two|three|four|five|six|seven|eight|uno|una|un|dos|tres|cuatro|cinco|seis|siete|ocho)\s+(?:passengers?|people|persons?|travelers?|pasajeros|personas)\b/i.exec(text) ||
+      /\b(?:we are|somos)\s+(one|two|three|four|five|six|seven|eight|uno|dos|tres|cuatro|cinco|seis|siete|ocho)\b/i.exec(text)
+    if (wp) out.passengers = WORD_NUMBERS[wp[1].toLowerCase()]
+    else if (/\bjust me\b|\bsolo yo\b|\bvoy solo\b/i.test(text)) out.passengers = 1
   }
 
   // ---- Hora ----
@@ -71,14 +141,23 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
     if (ampm[3].toLowerCase() === "p") h += 12
     out.pickupTime = `${String(h).padStart(2, "0")}:${ampm[2] || "00"}`
   } else {
-    const h24 = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text)
-    if (h24) out.pickupTime = `${String(parseInt(h24[1], 10)).padStart(2, "0")}:${h24[2]}`
+    // Español sin am/pm: "a las 8 de la mañana / de la tarde / de la noche".
+    const esTime = /\b(\d{1,2})(?::(\d{2}))?\s*de la (mañana|tarde|noche)\b/i.exec(text)
+    if (esTime) {
+      let h = parseInt(esTime[1], 10) % 12
+      if (esTime[3].toLowerCase() !== "mañana") h += 12
+      out.pickupTime = `${String(h).padStart(2, "0")}:${esTime[2] || "00"}`
+    } else {
+      const h24 = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text)
+      if (h24) out.pickupTime = `${String(parseInt(h24[1], 10)).padStart(2, "0")}:${h24[2]}`
+    }
   }
 
   // ---- Fecha ----
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const iso = /\b(20\d{2})-(\d{2})-(\d{2})\b/.exec(text)
   const monthName = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(20\d{2}))?\b/i.exec(text)
+  const monthNameEs = /\b(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(?:\s+de\s+(20\d{2}))?\b/i.exec(text)
   if (iso) {
     out.serviceDate = `${iso[1]}-${iso[2]}-${iso[3]}`
   } else if (monthName) {
@@ -87,14 +166,26 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
     let year = monthName[3] ? parseInt(monthName[3], 10) : now.getFullYear()
     if (!monthName[3] && new Date(year, month, day) < today) year += 1
     out.serviceDate = dateKey(new Date(year, month, day))
-  } else if (/\btomorrow\b/i.test(text)) {
+  } else if (monthNameEs) {
+    const month = MONTHS_ES[monthNameEs[2].toLowerCase()]
+    const day = parseInt(monthNameEs[1], 10)
+    let year = monthNameEs[3] ? parseInt(monthNameEs[3], 10) : now.getFullYear()
+    if (!monthNameEs[3] && new Date(year, month, day) < today) year += 1
+    out.serviceDate = dateKey(new Date(year, month, day))
+  } else if (/\btomorrow\b|(?<!de la )(?<!por la )mañana\b/i.test(text)) {
+    // "mañana" = tomorrow, pero "de la mañana" = in the morning (no es fecha).
     out.serviceDate = dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1))
-  } else if (/\b(?:today|tonight)\b/i.test(text)) {
+  } else if (/\b(?:today|tonight)\b|\bhoy\b|\besta noche\b/i.test(text)) {
     out.serviceDate = dateKey(today)
   } else {
     const wd = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i.exec(text)
+    const wdEs = /\b(domingo|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado)\b/i.exec(text)
     if (wd) {
       const target = WEEKDAYS[wd[1].toLowerCase()]
+      const delta = (target - today.getDay() + 7) % 7
+      out.serviceDate = dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + delta))
+    } else if (wdEs) {
+      const target = WEEKDAYS_ES[wdEs[1].toLowerCase()]
       const delta = (target - today.getDay() + 7) % 7
       out.serviceDate = dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + delta))
     }
@@ -105,6 +196,14 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   if (fromTo) {
     out.pickupAddress = cleanPlace(fromTo[1]) || undefined
     out.dropoffAddress = cleanPlace(fromTo[2]) || undefined
+  }
+  if (!out.pickupAddress || !out.dropoffAddress) {
+    // Español: "desde X hasta Y".
+    const desde = /\bdesde\s+(.+?)\s+hasta\s+(.+?)(?=(?:\s+a las\s+\d)|[.,;!\n]|$)/i.exec(text)
+    if (desde) {
+      if (!out.pickupAddress) out.pickupAddress = cleanPlace(desde[1]) || undefined
+      if (!out.dropoffAddress) out.dropoffAddress = cleanPlace(desde[2]) || undefined
+    }
   }
   if (!out.pickupAddress) {
     const labeled = /(?:pickup|pick-up|pick up|recogida)\s*[:\-]\s*(.+?)(?=[.;!\n]|$)/i.exec(text)
@@ -123,6 +222,26 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
     const takeMe = /\btake me to\s+(.+?)(?=[.;!\n]|$)/i.exec(text)
     if (takeMe) out.dropoffAddress = cleanPlace(takeMe[1]) || undefined
   }
+  if (!out.pickupAddress) {
+    // Español: "recógeme en X" / "me recogen en X".
+    const recogeme = /\brec[oó]geme\s+(?:en|de)\s+(.+?)(?=[.;!\n]|$)/i.exec(text)
+    if (recogeme) out.pickupAddress = cleanPlace(recogeme[1]) || undefined
+  }
+  if (!out.dropoffAddress) {
+    // Fallo B: la forma de Daniel — "I need a car tomorrow at 5:30 AM
+    // to Newark Airport, Terminal C" — sin "from": el destino va tras
+    // el verbo del viaje. Solo se acepta si lo capturado NO empieza
+    // por una hora (eso sería la hora, no un lugar).
+    const rideTo = /\b(?:ride|car|trip|drive|go|going|head|heading|travel)\b[^.;!\n]{0,60}?\bto\s+(.+?)(?=(?:\s+at\s+\d)|[.,;!\n]|$)/i.exec(text)
+    if (rideTo) {
+      const place = cleanPlace(rideTo[1])
+      if (place && !/^\d/.test(place) && !/^(?:at|on)\b/i.test(place)) out.dropoffAddress = place
+    }
+  }
+  if (!out.dropoffAddress) {
+    const llevame = /\bll[eé]vame\s+a\s+(.+?)(?=[.;!\n]|$)/i.exec(text)
+    if (llevame) out.dropoffAddress = cleanPlace(llevame[1]) || undefined
+  }
 
   // ---- Vuelo / aeropuerto ----
   const flight = /\b(AA|DL|UA|B6|WN|AS|NK|F9|HA)\s?-?(\d{1,4})\b/.exec(text)
@@ -135,6 +254,16 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   }
   const airport = new RegExp(`\\b(${AIRPORT_CODES.join("|")})\\b`).exec(text)
   if (airport) out.airport = airport[1]
+  if (!out.airport) {
+    // Por nombre: "Newark Airport" fija el código aunque el cliente no
+    // escriba EWR — el campo airport del formulario lo necesita.
+    for (const a of AIRPORT_NAMES) {
+      if (a.re.test(text)) {
+        out.airport = a.code
+        break
+      }
+    }
+  }
   const terminal = /\bterminal\s+([A-Za-z0-9]+)\b/i.exec(text)
   if (terminal) out.terminal = terminal[1].toUpperCase()
 

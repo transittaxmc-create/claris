@@ -167,8 +167,14 @@ console.log("\n== CONTRATO PUSH CLIENTE \u2194 RUTA (P0-01, lote 2026-11-28) =="
   check("el cliente NO envía las claves rotas", screen.includes("body.deletedClientIds") || screen.includes("body.deletedReservationIds") || screen.includes("body.deletedMessageIds"), false)
   check("la ruta confirma por ids (written/deleted)", route.includes("written") && route.includes("deleted"), true)
   // P0-02: approveMessage manda el cuerpo completo que la ruta exige.
+  // (2026-11-28, arreglo del encolado: la llamada vive ahora en
+  // lib/crm/outbox.ts y el "to" es el destino RESUELTO — antes se
+  // mandaba m.fromPhone tal cual y con el campo vacío la ruta
+  // respondía 400 invalid_phone siempre. El camino completo, con la
+  // respuesta simulada del servidor, se prueba en _test-crm-outbox.mjs.)
   const sendRoute = readFileSync(join(ROOT, "app/api/crm/send/route.ts"), "utf8")
-  check("approveMessage envía to y text", screen.includes("to: m.fromPhone, text: reply"), true)
+  const outbox = readFileSync(join(ROOT, "lib/crm/outbox.ts"), "utf8")
+  check("approveMessage envía to y text", screen.includes("queueApproval({") && outbox.includes("to: phone, text: args.reply"), true)
   check("la ruta /send exige to y text", sendRoute.includes("body.to") && sendRoute.includes("body.text"), true)
 }
 

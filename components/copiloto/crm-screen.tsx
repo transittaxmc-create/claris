@@ -43,6 +43,7 @@ import type { Session } from "@supabase/supabase-js"
 import { clientToRow, messageToRow, reservationToRow } from "@/lib/crm/crm-cloud"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
+import { queueApproval } from "@/lib/crm/outbox"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { loadHeaderPlace, refreshHeaderPlace, type HeaderPlace } from "@/components/copiloto/geo"
 import { appendNote, detectNewTolls, formatTollNote } from "@/components/copiloto/toll-detect"
@@ -633,36 +634,49 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const approveMessage = useCallback(
     async (m: CRMMessage, reply: string): Promise<boolean> => {
       const nowIso = new Date().toISOString()
-      const approved: CRMMessage = { ...m, draftReply: reply, approvedReply: reply, status: "approved", approvedAt: nowIso, sendState: "", updatedAt: nowIso }
+      const approved: CRMMessage = { ...m, draftReply: reply, approvedReply: reply, status: "approved", approvedAt: nowIso, sendState: "", sendError: "", updatedAt: nowIso }
       saveMessage(approved)
-      try {
-        const res = await fetch("/api/crm/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          // P0-02: la ruta exige messageId + to + text (como hacía
-          // producción); con solo messageId respondía 400 SIEMPRE y el
-          // chip "queued" se pintaba sin cola real detrás.
-          body: JSON.stringify({ messageId: m.id, to: m.fromPhone, text: reply }),
-        })
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
-        if (!res.ok || !data.ok) throw new Error("queue failed")
-        saveMessage({ ...approved, sendState: "queued" })
+      // La decisión de encolado vive en lib/crm/outbox.ts (probada
+      // por scripts/_test-crm-outbox.mjs). Fallo 2026-11-28: aquí se
+      // mandaba m.fromPhone tal cual y los mensajes de la nube llegan
+      // con ese campo VACÍO — la ruta respondía 400 invalid_phone
+      // siempre y el aviso genérico invitaba a reintentar lo
+      // imposible. Ahora el destino se resuelve (mensaje → ficha →
+      // texto), el motivo exacto queda ESCRITO en sendError y el
+      // chip solo dice "IN OUTBOX" cuando la cola confirmó.
+      const { outcome, phone } = await queueApproval({
+        message: m,
+        clients,
+        reply,
+        isSynced: synced.current.messages.has(m.id),
+        fetchFn: (url, init) => fetch(url, init),
+      })
+      const stamped: CRMMessage = { ...approved, ...(phone && phone !== m.fromPhone ? { fromPhone: phone } : {}), updatedAt: new Date().toISOString() }
+      if (outcome.kind === "queued") {
+        saveMessage({ ...stamped, sendState: "queued" })
         toast(tx("Approved — in the outbox. It sends from your phone; SMS does not confirm delivery."))
         return true
-      } catch {
-        if (!synced.current.messages.has(m.id)) {
-          // Mensaje creado en este teléfono y aún no subido: la
-          // aprobación queda registrada y entra a la cola al
-          // sincronizar (el push lo lleva con su send_state).
-          saveMessage({ ...approved, sendState: "queued" })
-          toast(tx("Approved — it enters the outbox when the cloud syncs."))
-          return true
-        }
-        toast(tx("Could not queue the send. The approval is saved; try again."))
-        return false
       }
+      if (outcome.kind === "queued_on_sync") {
+        // La fila aún no está en la nube: la aprobación entra a la
+        // cola cuando la sync la suba (el push lleva su send_state).
+        saveMessage({ ...stamped, sendState: "queued" })
+        toast(tx("Approved — it enters the outbox when the cloud syncs."))
+        return true
+      }
+      const why =
+        outcome.kind === "no_phone"
+          ? tx("No phone number for this message — the approval is saved, but the send can't be queued until the client has a phone on file.")
+          : outcome.reason === "too_long"
+            ? tx("The reply is too long to queue (1,600 characters max). The approval is saved; shorten it and approve again.")
+            : outcome.reason === "bad_phone"
+              ? tx("That phone number can't be dialed — the approval is saved. Fix the client's phone and approve again.")
+              : tx("Could not queue the send. The approval is saved; try again.")
+      saveMessage({ ...stamped, sendError: why })
+      toast(why)
+      return false
     },
-    [saveMessage, toast],
+    [saveMessage, toast, clients],
   )
 
   const queueOutgoing = useCallback(

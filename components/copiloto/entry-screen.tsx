@@ -291,9 +291,11 @@ export function EntryScreen({
   const [geoError, setGeoError] = useState<string | null>(null)
   const [lowAccuracy, setLowAccuracy] = useState<{ which: "pickup" | "dropoff"; accuracy: number; errorMsg: string } | null>(null)
   const [storageSaved, setStorageSaved] = useState(false)
-  // REGISTER sin monto en TODAY (Miguel, 2026-11-28, inventario punto 1):
-  // en esta fila vive SOLO el total de hoy; el total completo de todos los
-  // viajes vive en EARNINGS, que es su sitio. REGISTER queda como etiqueta.
+  // TODAY sin REGISTER (Miguel, 2026-11-28): en esta fila vive SOLO el
+  // total de hoy. Primero salió el MONTO de REGISTER (inventario punto 1)
+  // y después el LETRERO completo (~19:38: "Quita lo que dice register").
+  // El total completo de todos los viajes vive en EARNINGS, que es su
+  // sitio; la pantalla REGISTER como tal no cambia.
   // TODAY siempre visible, sin puntitos (orden de Miguel, 2026-11-20).
   // Bombillito de mensajes (Miguel, 2026-11-26): cuenta los mensajes del
   // CRM que siguen PENDIENTES en este aparato — la misma copia local
@@ -661,14 +663,18 @@ export function EntryScreen({
               2026-11-28 ~18:19): ya no es pastilla grande que compite
               con el encabezado — queda pequeño y discreto, icono con su
               etiqueta corta "DASH", en la misma fila limpia (logo azul,
-              sobre con número y este acceso). La función no cambia. */}
+              sobre con número y este acceso). La función no cambia.
+              DESPLAZADO un poco más a la derecha (Miguel, 2026-11-28
+              ~19:13: "no se movió para la derecha un poquito más"):
+              translate-x-2 (8px), solo posición visual; ni la función
+              ni el sobre de mensajes se tocan. */}
           {onGoDashboard ? (
             <button
               type="button"
               onClick={onGoDashboard}
               title="Open the DASHBOARD"
               aria-label="Open the DASHBOARD"
-              className="flex items-center gap-1 rounded-full border border-neutral-700 bg-neutral-800/40 px-2 py-1 text-[8px] font-bold tracking-[0.08em] text-neutral-300"
+              className="flex translate-x-2 items-center gap-1 rounded-full border border-neutral-700 bg-neutral-800/40 px-2 py-1 text-[8px] font-bold tracking-[0.08em] text-neutral-300"
             >
               <Gauge className="size-3" />
               DASH
@@ -735,7 +741,10 @@ export function EntryScreen({
         </p>
       </div>
 
-      {/* TODAY + REGISTER — juntos en una línea, bien cuadrado */}
+      {/* SOLO TODAY en esta línea (Miguel, 2026-11-28 ~19:38): el
+          letrero REGISTER salió por completo de esta pantalla — primero
+          perdió el monto (inventario punto 1) y ahora la etiqueta. La
+          fila queda solo con TODAY y su total, a todo el ancho. */}
       <div className="flex shrink-0 items-stretch border-b border-neutral-800/60 bg-black sm:px-8">
         <div className="flex flex-1 items-center justify-between gap-2 px-4 py-1.5">
           <span className="flex items-center gap-1">
@@ -761,14 +770,6 @@ export function EntryScreen({
               </span>
             )}
           </span>
-        </div>
-        <div className="w-px bg-neutral-800/60" />
-        {/* REGISTER como etiqueta, SIN monto (Miguel, 2026-11-28,
-            inventario punto 1): el bruto de TODOS los viajes sin filtro
-            de fecha ya no se pinta aquí junto al de hoy; ese total vive
-            solo en EARNINGS. */}
-        <div className="flex flex-1 items-center justify-between gap-2 px-4 py-1.5">
-          <span className="text-[10px] font-bold tracking-[0.15em] text-sky-300/70">REGISTER</span>
         </div>
       </div>
 

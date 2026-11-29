@@ -475,7 +475,8 @@ export const I18N_PAIRS: [string, string][] = [
 ['EN CURSO','IN PROGRESS'],
 ['PENDIENTE','PENDING'],
 ['ESPERANDO TU CONFIRMACIÓN','WAITING FOR YOUR OK'],
-['SIN TU DECISIÓN','YOUR CALL']
+['SIN TU DECISIÓN','YOUR CALL'],
+['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))

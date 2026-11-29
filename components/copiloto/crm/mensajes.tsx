@@ -15,8 +15,9 @@
  * regla es que ningún mensaje desaparece por un remonte — borrar
  * solo ocurre con el botón Delete de esta vista, explícito.
  */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
+import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, initials, phoneKey } from "./helpers"
@@ -41,7 +42,12 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
   }
   if (m.status === "approved") {
     if (m.sendState === "sending") return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
-    return { text: "IN OUTBOX — NOT SENT YET", cls: "st-approved" }
+    if (m.sendState === "queued") return { text: "IN OUTBOX — NOT SENT YET", cls: "st-approved" }
+    // Aprobado pero la cola NO confirmó (sendState vacío: el
+    // encolado falló y el motivo quedó en sendError, que la hoja
+    // pinta debajo). Pintar "IN OUTBOX" aquí sería mentir — fue
+    // justo lo que pasó el 2026-11-28 con el mensaje de Laura.
+    return { text: "APPROVED — NOT IN OUTBOX YET", cls: "st-pending" }
   }
   return null
 }
@@ -72,7 +78,12 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       return pa === 0 ? (a.createdAt || "").localeCompare(b.createdAt || "") : (b.createdAt || "").localeCompare(a.createdAt || "")
     })
   const clientName = (m: CRMMessage) =>
-    ctx.clients.find((c) => c.id === m.clientId)?.name || m.fromName || m.chatName || "—"
+    ctx.clients.find((c) => c.id === m.clientId)?.name ||
+    m.fromName ||
+    // Fallo B: nombre leído del propio texto cuando la fila no lo trae.
+    parseMessageForReservation(m.body || "", new Date()).senderName ||
+    m.chatName ||
+    "—"
 
   const laneBtn = (key: LaneViewKey, label: string) => (
     <button key={key} type="button" className={"laneseg" + (view === key ? " on" : "")} onClick={() => setView(key)}>
@@ -204,12 +215,45 @@ export function LaneSheet({ ctx, go }: { ctx: CrmCtx; go: (v: LaneViewKey) => vo
 export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const m = ctx.messages.find((x) => x.id === ctx.ui.msgSel)
   const [draft, setDraft] = useState("")
+  // Fallo A (punto 36): el borrador visible puede venir de la nube
+  // (draftReply), de la generación LOCAL de la app (draft-reply.ts) o
+  // de la mano de Miguel. editedRef manda: si él ya tocó el texto,
+  // ningún borrador que llegue después lo pisa.
+  const [localDraft, setLocalDraft] = useState(false)
+  const editedRef = useRef(false)
   useEffect(() => {
-    setDraft(m?.draftReply || "")
+    editedRef.current = false
+    if (!m || m.direction === "outbound") {
+      setDraft(m?.draftReply || "")
+      setLocalDraft(false)
+      return
+    }
+    if ((m.draftReply || "").trim()) {
+      setDraft(m.draftReply)
+      setLocalDraft(false)
+      return
+    }
+    // Sin borrador de la nube: la app lo compone AQUÍ, del texto del
+    // mensaje, en el idioma del cliente — ya no hay "Draft on its
+    // way…" eterno esperando a que alguien lo escriba desde fuera.
+    setDraft(buildDraftReply({ body: m.body || "", fromName: m.fromName || "" }))
+    setLocalDraft(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ui.msgSel])
+  // Si el draft_reply REAL llega de la nube con la hoja abierta, el
+  // textarea se re-sincroniza — SOLO si Miguel no ha editado el texto.
+  const cloudDraft = m?.draftReply || ""
+  useEffect(() => {
+    if (!cloudDraft.trim() || editedRef.current) return
+    setDraft((d) => (d === cloudDraft ? d : cloudDraft))
+    setLocalDraft(false)
+  }, [cloudDraft])
   if (!m) return null
   const client = ctx.clients.find((c) => c.id === m.clientId)
+  // Fallo B: si el mensaje no trae fromName, el nombre se lee del
+  // propio texto ("Hi, this is Laura Bennett") para el encabezado.
+  const bodyName = !m.fromName && !client ? parseMessageForReservation(m.body || "", new Date()).senderName : undefined
+  const displayName = client?.name || m.fromName || bodyName || m.chatName || ""
   const chip = deliveryChip(m)
   // P2-16: el hilo une por cliente Y teléfono dentro del mismo carril
   // (antes era O: dos fichas con el mismo número se mezclaban). Una
@@ -228,11 +272,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const threadCut = threadAll.length > thread.length
   const close = () => ctx.patchUi({ msgSel: null })
   const draftDirty = draft !== (m.draftReply || "")
-  // P2-23: sin borrador NO se pinta una caja vacía muda — se distingue
-  // "en camino" (mensaje recién llegado, el pipeline de Amani aún lo
-  // prepara) de "sin borrador" (ya no viene; Miguel escribe el suyo).
+  // P2-23 + fallo A: sin borrador NO se pinta una caja vacía muda. El
+  // antiguo "Draft on its way…" (por edad <15 min, sin temporizador)
+  // desaparece: al abrir, la app YA generó la sugerencia localmente;
+  // este aviso solo queda si Miguel vacía el texto a mano.
   const draftMissing = !(m.draftReply || "").trim() && !draft.trim()
-  const draftOnItsWay = draftMissing && Date.now() - new Date(m.createdAt || 0).getTime() < 15 * 60 * 1000
   // P3-13: el caso de la bandeja se lee de un vistazo (sin ficha / con
   // ficha / entrante ya enlazado a una reserva).
   const sheetCase = m.reservationId ? "Reservation linked" : client ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
@@ -246,13 +290,21 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // notas: la nota es solo para comentarios libres y para el
     // registro GPS de peajes que la app añade durante el viaje.
     const parsed = parseMessageForReservation(m!.body || "", new Date())
-    const c = client || ctx.findOrCreateClient(m!.fromName, m!.fromPhone)
+    // Fallo B (2026-11-28): el formulario se trae TODA la información
+    // del texto — la extracción compartida también lee el nombre y el
+    // teléfono DENTRO del cuerpo (los mensajes de la nube llegan con
+    // fromName vacío; antes solo viajaban la terminal y la hora).
+    const { senderName, senderPhone, priceAsked: _priceAsked, ...resFields } = parsed
+    void _priceAsked
+    const name = m!.fromName || senderName || client?.name || ""
+    const phone = m!.fromPhone || senderPhone || client?.phone || ""
+    const c = client || ctx.findOrCreateClient(name, phone)
     ctx.openReservationForm({
       clientId: c?.id || m!.clientId,
       prefill: {
-        passengerName: m!.fromName || c?.name || "",
-        passengerPhone: m!.fromPhone || c?.phone || "",
-        ...(parsed as Partial<import("./types").CRMReservation>),
+        passengerName: name || c?.name || "",
+        passengerPhone: phone || c?.phone || "",
+        ...(resFields as Partial<import("./types").CRMReservation>),
       },
     })
     ctx.patchUi({ resFromMessage: m!.id })
@@ -264,9 +316,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         <div className="sheet-h">
           <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
             <span className="avatar" style={{ width: 38, height: 38, fontSize: 14 }} aria-hidden="true">
-              {initials(client?.name || m.fromName || m.chatName || "?")}
+              {initials(displayName || "?")}
             </span>
-            <b>{client?.name || m.fromName || m.chatName || tx("Message")}</b>
+            <b>{displayName || tx("Message")}</b>
           </span>
           <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
         </div>
@@ -319,18 +371,24 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 style={{
                   background: "var(--surface-2)", border: "1px solid var(--line)", borderRadius: 10,
                   padding: "8px 10px", fontSize: 13, fontWeight: 600, marginBottom: 6,
-                  color: draftOnItsWay ? "var(--ink)" : "var(--muted)",
+                  color: "var(--muted)",
                 }}
               >
-                {draftOnItsWay
-                  ? tx("⏳ Draft on its way — the suggested reply is being prepared. You can write your own below meanwhile.")
-                  : tx("No draft yet — no suggested reply has arrived for this message. Write your reply below.")}
+                {tx("No draft yet — no suggested reply has arrived for this message. Write your reply below.")}
+              </div>
+            )}
+            {localDraft && draft.trim() && (
+              <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, marginBottom: 6 }}>
+                {tx("✎ Suggested reply prepared here, from this message — edit it right on the text.")}
               </div>
             )}
             <textarea
               rows={4}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                editedRef.current = true
+                setDraft(e.target.value)
+              }}
               placeholder={tx("Write the reply…")}
             />
             </div>

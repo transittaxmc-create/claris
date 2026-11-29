@@ -89,11 +89,11 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
       </div>
       <div className="grid grid-cols-3 gap-2">
         <div className="flex flex-col gap-0.5">
-          <span className="text-[9px] font-bold text-neutral-500">EXPECTED</span>
+          <span className="text-[9px] font-bold text-neutral-500">ESPERADO</span>
           <span className="text-sm font-extrabold text-neutral-200">{money(summary.expected)}</span>
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className="text-[9px] font-bold text-neutral-500">RECEIVED</span>
+          <span className="text-[9px] font-bold text-neutral-500">RECIBIDO</span>
           <span className="text-sm font-extrabold text-neutral-200">{money(summary.received)}</span>
         </div>
         <div className="flex flex-col gap-0.5">
@@ -117,7 +117,7 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
         )}
         {summary.okCount > 0 && (
           <span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.ok.border, RECON_TONE.ok.text)}>
-            {summary.okCount} matched
+            {summary.okCount} cuadran
           </span>
         )}
       </div>
@@ -206,7 +206,7 @@ function TripCard({
                   : "border-green-400/60 text-green-400",
               )}
             >
-              {trip.status === "pending" ? "Pending" : "Matched"}
+              {trip.status === "pending" ? "Pendiente" : "Matched"}
             </span>
           ) : (
             <>
@@ -216,7 +216,7 @@ function TripCard({
                   RECON_TONE[recon.state].border,
                   RECON_TONE[recon.state].text,
                 )}
-                title={`Expected ${money(recon.expected)} · received ${money(recon.received ?? 0)}`}
+                title={`Esperado ${money(recon.expected)} · received ${money(recon.received ?? 0)}`}
               >
                 {recon.state === "ok" ? "Cuadra" : signed(recon.diff)}
               </span>
@@ -273,7 +273,7 @@ function PlatformGroupBlock({
             </span>
           </div>
           <p className="text-[10px] text-neutral-500">
-            Gross <span className="font-bold text-yellow-400/90">{money(group.gross)}</span> · net{" "}
+            Bruto <span className="font-bold text-yellow-400/90">{money(group.gross)}</span> · neto{" "}
             <span className="font-bold text-green-400">{money(group.net)}</span>
           </p>
         </div>
@@ -593,6 +593,18 @@ export function RegisterScreen({
               </button>
             </div>
             <div className="flex flex-col gap-2">
+              {/* REGISTER RESET vive ARRIBA de la hoja (orden de Miguel, 2026-11-28):
+                  antes estaba al fondo; solo cambió el sitio, no su función. */}
+              <button
+                type="button"
+                onClick={() => {
+                  onResetStorage()
+                  setShowActions(false)
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-900/60 bg-rose-950/20 py-3.5 text-xs font-bold text-rose-300"
+              >
+                REGISTER RESET
+              </button>
               <div className="flex justify-center py-1">
                 <BreakButton />
               </div>
@@ -623,7 +635,7 @@ export function RegisterScreen({
                   onClick={() => fileInputRef.current?.click()}
                   className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-neutral-800 bg-neutral-900/50 py-3 text-xs font-bold text-neutral-300"
                 >
-                  <Upload className="size-4" /> IMPORT JSON
+                  <Upload className="size-4" /> IMPORTAR JSON
                 </button>
                 <button
                   type="button"
@@ -633,19 +645,9 @@ export function RegisterScreen({
                   }}
                   className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-neutral-800 bg-neutral-900/50 py-3 text-xs font-bold text-neutral-300"
                 >
-                  <Download className="size-4" /> EXPORT JSON
+                  <Download className="size-4" /> EXPORTAR JSON
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onResetStorage()
-                  setShowActions(false)
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-900/60 bg-rose-950/20 py-2.5 text-xs font-bold text-rose-300"
-              >
-                REGISTER RESET
-              </button>
             </div>
             <input
               ref={fileInputRef}

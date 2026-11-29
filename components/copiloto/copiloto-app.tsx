@@ -1030,6 +1030,8 @@ export function CopilotoApp() {
               onApplyBankMatches={applyBankMatches}
               onApplyExpenseUpdates={applyExpenseUpdates}
               onApplySchedules={applySchedules}
+              onSaveExpense={saveExpense}
+              onBack={() => setTab("ENTRY")}
             />
           )}
           {tab === "DATA" && (
