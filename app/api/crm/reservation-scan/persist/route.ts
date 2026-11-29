@@ -64,7 +64,7 @@ export async function POST(req: Request) {
 
   // Fail closed until the approved schema migration has been applied.
   const schema = await supabase.from("crm_messages")
-    .select("id,source_type,source_platform,source_reference,source_metadata,extraction_original,extraction_reviewed,evidence,evidence_hashes,dedupe_key,scan_attempt_key,source_review_state")
+    .select("id,lane,fn,direction,source_type,source_platform,source_reference,source_metadata,extraction_original,extraction_reviewed,evidence,evidence_hashes,dedupe_key,scan_attempt_key,source_review_state")
     .eq("user_id", userId).limit(1)
   if (schema.error) {
     return NextResponse.json({ error: "scanner_schema_not_ready", detail: "Apply and verify the separately approved CRM migration before saving scanner messages." }, { status: 409 })
@@ -125,8 +125,6 @@ export async function POST(req: Request) {
     approved_at: null, sent_at: null, needs_follow_up: false,
     send_state: "", send_error: "", send_via: "", dispatched_at: null,
     lane: "transport_reservations", fn: "transport", direction: "inbound",
-    ext_id: "", ext_source: sourcePlatform, chat_id: "", chat_name: "",
-    ref_code: sourceReference, approved_reply: "", delivered_at: null, read_at: null, campaign_ref: "",
     source_type: "reservation_scan", source_platform: sourcePlatform, source_reference: sourceReference,
     source_metadata: sourceMetadata, extraction_original: originalBooking, extraction_reviewed: booking,
     evidence, evidence_hashes: hashes, dedupe_key: dedupeKey, scan_attempt_key: attemptKey, source_review_state: sourceReviewState,
