@@ -425,3 +425,16 @@ Latest verified code checkpoint: `713a0fbd9423fc7b77fab3c1c4b78275c0a96feb`.
 
 ### Next action
 Verify CRM validation run #149 on the exact head. Then continue Square invoice and receipt retrieval/management in Claris, with actual print/SMS/email delivery disabled until a controlled Sandbox test is authorized. Do not merge, deploy, apply migrations or enable live Square.
+
+
+## Exact-head CI verification — 2026-11-29
+
+Latest verified PR head: `5f741bfda6a89f5496b42607579eeec0e7ddccab`.
+PR #88 remains open, draft and unmerged.
+
+- Square security suite run #235 on this exact head: SUCCESS.
+- CRM synthetic validation run #151 on this exact head: SUCCESS. Both synthetic endpoint tests and the scoped Square TypeScript gate passed, and the Next.js production source build passed with synthetic/no production credentials.
+- All six Square migrations remain staged and unapplied.
+- Vercel preview/deploy contexts still fail only with the platform `build-rate-limit` URL; no Vercel deployment is claimed.
+- No Square secrets or Sandbox OAuth/webhook configuration have been verified. No end-to-end Square customer sync, payment or webhook delivery has occurred.
+- Continue with invoice read/create-draft capability and receipt retrieval in Claris. Keep invoice publishing and receipt delivery disabled until controlled Sandbox verification. Preserve all environment and approval boundaries above.
