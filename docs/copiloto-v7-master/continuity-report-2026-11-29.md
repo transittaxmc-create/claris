@@ -213,3 +213,11 @@ Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and
 - Next.js source build with synthetic/no production credentials: **PASS**.
 - Subsequent commits `82443e8` and `2719dc0` update continuity/How This Works documentation only; they do not change the tested application code or test command.
 - This confirms parser, signature validation, sender-lane resolver unit tests and source compilation. It does not prove a real WhatsApp number is connected, mapped, receiving, sending, or persisting in CRM.
+
+
+### Latest PR-head verification — 2026-11-29
+- PR #89 latest head at verification: `1d16269724409e17f1836c0dc64ba7e6461dac46` (open, Draft, unmerged).
+- GitHub Actions run `46314393689` on that head: both jobs **SUCCESS**.
+- Synthetic test log: **25 tests, 25 pass, 0 fail**, including six Tax/Transport WhatsApp lane-routing tests.
+- Next.js source build with synthetic/no production credentials: **SUCCESS**.
+- Vercel checks remain rate-limit failures and are separate from this successful GitHub Actions source build. No Vercel deployment, merge, DDL, real provider configuration or external message send occurred.
