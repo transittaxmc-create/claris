@@ -477,6 +477,37 @@ export const I18N_PAIRS: [string, string][] = [
 ['ESPERANDO TU CONFIRMACIÓN','WAITING FOR YOUR OK'],
 ['SIN TU DECISIÓN','YOUR CALL'],
 ['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.']
+[
+['AI RESERVATION SCANNER','ESCÁNER IA DE RESERVAS'],
+['Upload dispatch screenshots in batches. Review and edit every extracted field before saving.','Sube capturas de órdenes en lote. Revisa y edita cada campo extraído antes de guardar.'],
+['One or more images could not be read.','No se pudieron leer una o más imágenes.'],
+['Scan failed. Check connection and configuration, then try again.','El escaneo falló. Revisa la conexión y la configuración e inténtalo de nuevo.'],
+['images selected','imágenes seleccionadas'],
+['Clear','Vaciar'],
+['Scanning…','Analizando…'],
+['Extract bookings','Extraer reservas'],
+['Booking','Reserva'],
+['Platform unknown','Plataforma desconocida'],
+['Missing','Faltan'],
+['Needs verification','Necesita verificación'],
+['Review in reservation form','Revisar en el formulario de reserva'],
+['No bookings detected.','No se detectaron reservas.'],
+['sourcePlatform','Plataforma'],
+['passengerName','Nombre del pasajero'],
+['passengerPhone','Teléfono del pasajero'],
+['serviceDate','Fecha del servicio'],
+['pickupTime','Hora de recogida'],
+['onlineBy','Estar en línea antes de'],
+['pickupAddress','Dirección de recogida'],
+['stopAddress','Parada'],
+['dropoffAddress','Dirección de destino'],
+['passengers','Pasajeros'],
+['fare','Tarifa'],
+['tolls','Peajes'],
+['distance','Distancia'],
+['duration','Duración'],
+['reference','Referencia'],
+['notes','Notas']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
