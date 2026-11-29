@@ -12,6 +12,9 @@ on:
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "tests/crm-push-validation.test.ts"
+      - "app/api/crm/reservation-scan/route.ts"
+      - "lib/crm/reservation-scan-validation.ts"
+      - "tests/reservation-scan-validation.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -20,6 +23,9 @@ on:
     paths:
       - "lib/crm/push-validation.ts"
       - "tests/crm-push-validation.test.ts"
+      - "app/api/crm/reservation-scan/route.ts"
+      - "lib/crm/reservation-scan-validation.ts"
+      - "tests/reservation-scan-validation.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -38,7 +44,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts
+        run: pnpm run test:crm-push && pnpm run test:reservation-scan
 
   source-build:
     name: Next.js source build (no production credentials)
