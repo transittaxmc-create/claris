@@ -164,6 +164,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [done, setDone] = useState(false)
   const [priceEdit, setPriceEdit] = useState(false)
   const [tenderedN, setTenderedN] = useState(0)
+  const [cashPaymentBusy, setCashPaymentBusy] = useState(false)
+  const [cashPaymentKey, setCashPaymentKey] = useState("")
   const [textPreview, setTextPreview] = useState("")
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
@@ -272,6 +274,58 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const appPhone = payPhoneOf(ctx.vehicle, method)
   const cashT = tenderedN
   const cashChange = roundMoney(cashT - total)
+
+  async function recordCashInSquare() {
+    if (!ctx.signedIn || group) {
+      ctx.toast(tx("Square Sandbox cash recording requires a signed-in CRM session and one reservation."))
+      return
+    }
+    const key = cashPaymentKey || crypto.randomUUID()
+    setCashPaymentKey(key)
+    setCashPaymentBusy(true)
+    try {
+      const response = await fetch("/api/square/payments/cash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: r.clientId || null,
+          reservationId: r.id,
+          amountMinor: Math.round(total * 100),
+          cashTenderedMinor: Math.round((cashT || total) * 100),
+          idempotencyKey: key,
+        }),
+      })
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean
+        error?: string
+        squarePaymentId?: string
+        changeMinor?: number
+        duplicate?: boolean
+      }
+      if (response.ok && result.ok && result.squarePaymentId) {
+        markPaid({
+          paymentMethod: "Efectivo",
+          payVia: "Square Sandbox",
+          payRef: result.squarePaymentId,
+          cashTendered: cashT || total,
+          cashChange: (result.changeMinor || 0) / 100,
+        })
+        ctx.toast(tx("Cash payment recorded in Square Sandbox."))
+      } else if (response.status === 202 || result.error === "provider_unknown") {
+        ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
+      } else if (result.error === "not_connected") {
+        ctx.toast(tx("Connect Square Sandbox in Settings before recording this payment."))
+      } else if (result.error === "duplicate_in_progress") {
+        ctx.toast(tx("This payment is already being processed. Refresh its status before trying again."))
+      } else {
+        ctx.toast(tx("Square Sandbox cash payment failed. The reservation was not marked paid."))
+      }
+    } catch {
+      ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
+    } finally {
+      setCashPaymentBusy(false)
+    }
+  }
 
   return (
     <div className="sheetwrap">
@@ -464,14 +518,25 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   : tx("Still missing:") + " " + money(-cashChange)
                 : tx("Leave it empty if the client paid the exact amount.")}
             </p>
+            {!group && ctx.signedIn && (
+              <button
+                type="button"
+                className="btn green"
+                style={{ height: 48, borderRadius: 8, width: "100%" }}
+                disabled={cashPaymentBusy || (cashT > 0 && cashChange < 0)}
+                onClick={() => void recordCashInSquare()}
+              >
+                {cashPaymentBusy ? tx("Recording in Square…") : tx("RECORD CASH IN SQUARE SANDBOX")}
+              </button>
+            )}
             <button
               type="button"
-              className="btn green"
-              style={{ height: 48, borderRadius: 8, width: "100%" }}
-              disabled={cashT > 0 && cashChange < 0}
-              onClick={() => markPaid({ paymentMethod: "Efectivo", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}
+              className="btn"
+              style={{ height: 48, borderRadius: 8, width: "100%", marginTop: 8 }}
+              disabled={cashPaymentBusy || (cashT > 0 && cashChange < 0)}
+              onClick={() => markPaid({ paymentMethod: "Efectivo", payVia: "Claris manual", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}
             >
-              {tx("CONFIRM CASH")}
+              {tx("CONFIRM CASH IN CLARIS ONLY")}
             </button>
             <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
               {tx("Cancel")}
