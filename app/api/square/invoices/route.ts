@@ -10,6 +10,20 @@ export const runtime = "nodejs"
 
 const SQUARE_API_BASE = "https://connect.squareupsandbox.com/v2"
 
+function safeSquareInvoiceUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 2048) return null
+  try {
+    const url = new URL(value)
+    const allowed = ["squareup.com", "square.site"]
+    if (url.protocol !== "https:" || !allowed.some((host) => url.hostname === host || url.hostname.endsWith("." + host))) {
+      return null
+    }
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 type SquareInvoice = {
   id?: string
   status?: string
@@ -94,7 +108,7 @@ export async function GET(request: Request) {
       invoiceNumber: invoice.invoice_number || "",
       orderId: invoice.order_id || null,
       customerId: invoice.primary_recipient?.customer_id || null,
-      publicUrl: invoice.public_url || null,
+      publicUrl: safeSquareInvoiceUrl(invoice.public_url),
       deliveryMethod: invoice.delivery_method || null,
       dueDate: invoice.due_date || null,
       scheduledAt: invoice.scheduled_at || null,
