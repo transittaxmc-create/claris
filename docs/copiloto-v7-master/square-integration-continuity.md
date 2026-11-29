@@ -759,3 +759,11 @@ Create/check these in Vercel project `claris`, **Preview only**, and if supporte
 
 ### Status
 Preview alias and URLs identified and documented. No secrets created/read/decrypted/changed, no Square settings changed, no OAuth started, no migration applied and no provider E2E executed. Owner supplies app/location through secure channel. Key generation/configuration awaits explicit authorization for those exact actions. E2E follows only after secure Preview audit passes.
+
+
+## Progress checkpoint — Preview access and branch-scoped variable audit (2026-11-29)
+
+- Re-queried Vercel environment variables with `decrypt=false` and exact Git branch filter `feat/claris-square-customer-payments`. The query returned zero variables; all eight required variable names are absent in that branch-filtered result. No values were accessed or displayed.
+- Attempted an authenticated fetch of the branch Preview `/api/square/status`. Vercel returned HTTP 401 `deployment_authentication_required`; its generated share-link path also failed authentication. Therefore the URL is identified, but Preview runtime reachability and endpoint behavior are NOT verified. Before OAuth/webhook registration or E2E, Amani/owner must grant a working Preview access method or adjust Preview protection through an approved Vercel control; do not weaken protection broadly.
+- No variables created or modified in this step; no credentials or external Square settings changed; no deployment triggered; no OAuth/provider API call, migration, payment, invoice or receipt action performed.
+- Next: obtain secure CRM service-role key and owner-provided Sandbox Application ID/Location ID through the designated secure channel; resolve Preview access; then provision secrets as branch-specific Preview variables only. Generate the 32-byte Base64 AES key only after explicit approval for that exact action. Register callback/webhook only after Preview access and exact URL checks succeed.
