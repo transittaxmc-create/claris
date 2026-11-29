@@ -483,6 +483,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['Square Sandbox conectado','Square Sandbox connected'],
 ['ID del comercio','Merchant ID'],
 ['El acceso vence','Access expires'],
+['Square está conectado, pero falta el ID de ubicación de pagos Sandbox en la configuración del servidor.','Square is connected, but its Sandbox payment location ID is missing from the server configuration.'],
 ['Los tokens se guardan cifrados en el servidor. Claris no guarda números de tarjeta ni códigos de seguridad.','Tokens are stored encrypted on the server. No card numbers or security codes are stored in Claris.'],
 ['Square Sandbox está listo. Conecta la cuenta de prueba del comercio para continuar.','Square Sandbox is ready. Connect the test seller account to continue.'],
 ['Square Sandbox aún no está configurado en el servidor. Es necesario agregar las credenciales de forma segura antes de conectar.','Square Sandbox is not configured on the server yet. Required secrets must be added securely before connecting.'],
