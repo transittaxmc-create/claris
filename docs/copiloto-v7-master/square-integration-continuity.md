@@ -281,3 +281,40 @@ Regression-test commit: `b3c407eecdafe6cf0b03eef3ba2f415d0f424a00`.
 
 ### Next action
 Verify run #61's Next.js source build. Then move to the payment backend foundation with server-only CreatePayment, amount/currency validation, stable idempotency, payment ledger writes and tests that browser users cannot forge payment outcomes.
+
+
+## Progress checkpoint — Square Sandbox cash/card payments and reservation safeguards (2026-11-29)
+
+Payment implementation commits:
+- Unified server payment service and card/cash request routes: `99962db226138522399686d6db0f40725b8f1428`, `0dcecf45d8d2cf3d04fe57745729315fbdb106e0`.
+- Web Payments SDK card form and non-secret Sandbox app/location status: `f29f58fda994d903160dad4c5ebac39458895e17`, `01fea8781c28821f9db5e6d039f8704dcd76d9cf`.
+- Reservation payment database guard: migration `20261129050000_claris_square_reservation_payment_guard.sql`.
+- Duplicate/ambiguous outcome protections: `93f142f583a8cbc10150c9c82c6205eab6f05c8b`, `e584efa86a49572a4f92f3c0c224b824ae90595c`, `a342a15168f74f1388d07bc6aae9c17c167b929b`, `abd733a604b09b75e276f781bbdbec2bf2eba505`.
+- Same-origin payment request checks and completed-only cash UI confirmation: `ebd511f5c2a7140314c8bc5a28e38b313e802921`, `9a91e45cccc6844be89d740762995b82f2996ea5`, `7ea3e6c5786b436b5507cbc1be7182ba462b5f89`.
+- Unified payment security regression suite: `cd6865b21f464b620978e45dbe42aeda14faa5d6`; duplicate unused payment service removed in `3abcdda95383f9230fab1a44b518946a8f48d192`.
+
+### Added
+- `lib/square/payment-service.ts` creates Sandbox Payments API payments for cash and card. It calculates the amount from the owner-scoped CRM reservation in server code (fare, tolls, wait fee, and all-inclusive fare rule); the browser's amount is only a consistency check.
+- Cash uses Square's `source_id: CASH` and `cash_details.buyer_supplied_money`. Card uses a one-time Web Payments SDK token and optional buyer verification token. Claris never receives or stores PAN/CVV/raw card data.
+- `POST /api/square/payments/cash` and `POST /api/square/payments/create` authenticate CRM claims, read the reservation/client through RLS, reject already-paid reservations and use user-scoped idempotency.
+- `components/copiloto/crm/square-card-checkout.tsx` loads the Square Sandbox Web Payments SDK, tokenizes card details in Square's hosted fields, calls `verifyBuyer`, and submits only the one-time token to the server.
+- `components/copiloto/crm/sheets.tsx` connects the existing cash and card collection surfaces to the Sandbox payment routes. Cash can still be recorded locally in Claris only as a separate manual path; it is not represented as a Square payment.
+- A reservation is marked paid by privileged server code only after Square returns `COMPLETED`. `APPROVED`, `PENDING`, or uncertain outcomes do not mark it paid. Network-ambiguous outcomes remain `unknown` and preserve the same idempotency attempt to avoid a second charge.
+- `SQUARE_SANDBOX_LOCATION_ID` is required in the server environment. The authenticated status endpoint returns only the non-secret Sandbox application ID and location ID needed by the browser SDK.
+- Migration `20261129050000_claris_square_reservation_payment_guard.sql` blocks authenticated browser clients from forging or changing Square-originated payment state on reservations.
+
+### Verification
+- GitHub Actions `Square payment and OAuth security tests`, run #138, commit `3abcdda95383f9230fab1a44b518946a8f48d192`: SUCCESS.
+- GitHub Actions `Square payment and OAuth security tests`, run #137, commit `7c25d3ec7dc79950c7df92408d536776da44a844`: SUCCESS.
+- GitHub Actions `CRM synthetic push validation`, run #95, commit `7c25d3ec7dc79950c7df92408d536776da44a844`: SUCCESS, including the Next.js source build with synthetic/no production credentials.
+- Latest Vercel contexts remain failures due to platform `build-rate-limit`; this is not a source build pass and no deployment is claimed.
+- No required Sandbox secrets are configured or verified; no live or Sandbox payment was executed end-to-end.
+
+### Remaining gaps
+- Webhook signature validation and idempotent payment reconciliation are not implemented yet.
+- The invoice/receipt workflow is not yet integrated with Square; the current receipt selection remains a Claris-side choice and no SMS/email/print is sent by this payment integration.
+- Card/cash code has automated/static CI and source-build evidence, but no end-to-end Sandbox transaction because app/location/secrets are not configured.
+- All five Square migrations remain staged and unapplied; PR #88 remains open, draft and unmerged.
+
+### Next action
+Implement the Square Sandbox webhook receiver: validate HMAC-SHA256 against the exact configured notification URL and raw request body using constant-time comparison; deduplicate event IDs; map the verified merchant to one CRM owner; reconcile only allowlisted payment fields; and mark the reservation paid only for a verified completed payment. Add tests for invalid signatures, duplicate events, cross-tenant merchant mapping and stale/out-of-order events. Then update both continuity records and verify CI again.
