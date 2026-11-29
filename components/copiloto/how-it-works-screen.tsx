@@ -2239,6 +2239,15 @@ export function HowItWorksScreen() {
           no production payment, customer communication, receipt delivery, merge or production
           deployment is authorized by this work.
         </P>
+
+        <P>
+          <B>CI correction:</B> the first PostgreSQL run after adding the database-level state
+          guard exposed an outdated assertion: the new guard correctly returned <B>stale</B>
+          where the older test expected <B>race</B>. The test now accepts either rejection result,
+          while the dedicated completed → approved test still requires <B>stale</B>. Correction
+          commit <B>f3b1c63e</B>. The corrected PostgreSQL workflow must pass before this SQL
+          hardening is considered verified.
+        </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
