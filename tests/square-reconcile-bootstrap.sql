@@ -27,17 +27,17 @@ create or replace function auth.role()
 returns text
 language sql
 stable
-as $
+as $role$
   select current_setting('request.jwt.claim.role', true)
-$;
+$role$;
 
 create or replace function auth.uid()
 returns uuid
 language sql
 stable
-as $
+as $uid$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$;
+$uid$;
 
 create table public.crm_square_payments (
   id uuid primary key,
