@@ -523,7 +523,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 type="button"
                 className="btn green"
                 style={{ height: 48, borderRadius: 8, width: "100%" }}
-                disabled={cashPaymentBusy || (cashT > 0 && cashChange < 0)}
+                disabled={cashPaymentBusy || total <= 0 || (cashT > 0 && cashChange < 0)}
                 onClick={() => void recordCashInSquare()}
               >
                 {cashPaymentBusy ? tx("Recording in Square…") : tx("RECORD CASH IN SQUARE SANDBOX")}
