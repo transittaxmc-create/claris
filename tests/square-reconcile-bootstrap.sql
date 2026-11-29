@@ -48,6 +48,11 @@ create table public.crm_square_payments (
   updated_at timestamptz not null default now()
 );
 
+create table public.crm_clients (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id)
+);
+
 create table public.crm_reservations (
   id uuid primary key,
   user_id uuid not null references auth.users(id),
@@ -64,5 +69,5 @@ create table public.crm_reservations (
 );
 
 grant usage on schema auth, public to anon, authenticated, service_role;
-grant all on auth.users, public.crm_square_payments, public.crm_reservations to service_role;
+grant all on auth.users, public.crm_clients, public.crm_square_payments, public.crm_reservations to service_role;
 grant execute on function auth.role() to public, anon, authenticated, service_role;
