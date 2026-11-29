@@ -549,3 +549,14 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Code checkpoint `f74216a4b039eaed5efc243b754a981cd4efc9fe` passed CRM synthetic workflow `46323668634` (45/45), Square security `46323668726`, disposable PostgreSQL `46323668549`, Next.js source build and changed-scope TypeScript check with no errors in `components/copiloto/crm-screen.tsx`.
 - Added an additional guard in code commit `c1a2a8f558116a3727c32b699404f41a8893e957`: `pushCollection("messages")` now treats server `messagesPending` as a sync failure so scanner messages remain dirty and the cloud-error retry effect can run. This small follow-up is not yet covered by a fresh exact-head run.
 - CI workflow path and changed-scope matcher include `components/copiloto/crm-screen.tsx`; latest workflow comment commit is `557e4b75fa42b7cd9f5aff1311ad4cd0b3a89682`.
+
+
+## Final exact-head verification for CRM sync ordering — 2026-11-29
+
+- Latest code checkpoint `557e4b75fa42b7cd9f5aff1311ad4cd0b3a89682` includes the Client → Reservation → linked scanner source ordering and the `messagesPending` guard.
+- CRM synthetic workflow `46323839138`: **45/45 PASS**.
+- Square security workflow `46323839243`: **SUCCESS**.
+- Disposable PostgreSQL reconciliation workflow `46323839150`: **SUCCESS**.
+- Next.js source build job `141537938030`: **SUCCESS**, compiled successfully and included `/api/crm/reservation-scan/persist`.
+- Changed-scope TypeScript gate: no errors in changed scanner persistence/token/provenance files, CRM cloud/state/sync files, scanner inbox/forms/i18n or `components/copiloto/crm-screen.tsx`. Repository-wide legacy TypeScript errors remain outside changed scope.
+- No production database migration, Storage upload, customer data processing, signed URL, webhook, payment, deployment or merge.
