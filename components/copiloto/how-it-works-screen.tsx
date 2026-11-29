@@ -2113,6 +2113,16 @@ export function HowItWorksScreen() {
         <P><B>Approval gate:</B> complete design proposal is docs/copiloto-v7-master/whatsapp-ingestion-schema-proposal-2026-11-29.md. Design only: no DDL/migration, live DB change, ZapClaw configuration, secret/number change, message send, merge or deployment. Miguel's explicit approval is required before any DDL.</P>
       </Section>
 
+
+      <Section title="§36 — Transport WhatsApp: dispatch job offers vs customer requests (2026-11-29)">
+        <P><B>Owner clarification:</B> Transport WhatsApp has two separate work queues, distinct from Tax: (1) job-search / dispatcher broadcast sources where other companies or dispatchers announce work for the driver to accept; (2) direct Transport customer conversations where customers request, change or confirm a ride/service.</P>
+        <P><B>Two-level routing:</B> first map the Business phone_number_id to Transport; then map the exact provider chat/conversation ID to job_broadcast or customer_inbox. Do not classify by message wording. Unknown, missing, disabled or duplicate chat IDs go to manual routing review.</P>
+        <P><B>Job Offer Review:</B> capture original message/source and build a checklist: dispatcher/company, date/time, pickup, destination/stops, passengers, vehicle/service needs, fare/tolls/wait terms, availability/conflicts, and owner accept/decline/clarify decision. AI may prepare a draft only. Explicit owner acceptance is required before creating a work/reservation record.</P>
+        <P><B>Customer Request Review:</B> direct customer messages create a separate request/reservation draft with missing details and possible client match. Owner confirms before saving/updating a reservation. Tax messages never enter either Transport queue.</P>
+        <P><B>Provider limitation:</B> existing procedures note that WhatsApp Business Coexistence does not carry group messages. Automatic monitoring of dispatch groups/broadcast lists is therefore conditional on verifying ZapClaw/Meta support for each exact source and its stable chat ID/webhook events. If unsupported, use a provider-supported forwarding/manual-share path or separately approved integration; never scrape personal chats or bypass provider controls.</P>
+        <P><B>Code:</B> parser now captures optional chat/conversation ID, name and type. whatsapp-chat-routing.ts resolves only configured source IDs; createTransportJobOfferDraft creates a source-linked review checklist and never accepts work. Synthetic tests added and CI updated; latest PR-head CI is pending. No live provider/group test, DB migration, message send, job acceptance, reservation save, merge or deployment has occurred.</P>
+        <P><B>Schema:</B> updated proposal adds crm_whatsapp_chat_sources and provider chat provenance to crm_messages. Full details: docs/copiloto-v7-master/whatsapp-ingestion-schema-proposal-2026-11-29.md.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
