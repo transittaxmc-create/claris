@@ -534,3 +534,11 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Changed-scope TypeScript check: no errors in changed CRM/Scanner/Square files; unrelated repository-wide TypeScript errors remain outside scope.
 - Documentation-only updates followed; no new build is claimed for the latest docs head.
 - The SQL proposal is corrected but remains a documentation proposal. No DDL was executed.
+
+
+## CRM sync ordering for reservation-linked scanner sources — 2026-11-29
+
+- Added explicit dependency ordering to CRM sync: before reservation upsert, ensure the selected client is confirmed in the cloud; before a scanner source message with `reservationId` is upserted, ensure its client and reservation parent rows are confirmed in the cloud.
+- Required order is Client → Reservation → linked source message. If any parent is not hydrated or not successfully written, the scanner source message remains dirty and is not marked synced.
+- Scanner rows are upserted separately and strictly; legacy conversation rows retain their existing fallback path. This avoids both foreign-key races and accidental stripping of scanner provenance.
+- Implementation is in `components/copiloto/crm-screen.tsx`; CI workflow path/typecheck coverage now explicitly includes this file. Exact-head CI is pending.
