@@ -2098,7 +2098,12 @@ export function HowItWorksScreen() {
           <B> SQUARE_ENVIRONMENT=sandbox</B>, <B>SQUARE_SANDBOX_APPLICATION_ID</B>,
           <B>SQUARE_SANDBOX_REDIRECT_URI</B> and <B>SQUARE_TOKEN_ENCRYPTION_KEY</B>. No OAuth
           connection or end-to-end Sandbox test has occurred. The migration remains staged.
-          PKCE refresh-token rotation is not implemented yet.
+          PKCE refresh-token rotation has now been implemented in
+          <B> lib/square/token-service.ts</B>, using encrypted token decryption, a database lease
+          to prevent concurrent use of one-time refresh tokens, token rotation persistence and a
+          bounded provider request. GitHub Actions <B>Square payment and OAuth security tests</B>
+          run #28 passed for commit <B>106b027</B>. Vercel is still blocked by build-rate-limit.
+          No OAuth secrets are configured and no end-to-end Sandbox connection has been tested.
         </P>
         <P>
           <B>Next sequence:</B> validate migrations and tests; inspect repository auth/API
