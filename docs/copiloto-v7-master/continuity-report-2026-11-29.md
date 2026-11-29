@@ -102,3 +102,13 @@ Master tracking Issue #87: https://github.com/transittaxmc-create/claris/issues/
 - Next.js source build with synthetic/no production credentials: PASS.
 - Tested code commit: `2f49c42f2f9a9a38e93081f921873fff982a4634`.
 - Vercel deployment checks still show the provider daily deployment quota. GitHub Actions is the verified build evidence; no deployment was made.
+
+
+## Square PR CI cross-check — 2026-11-29
+
+- Rechecked PR #88 current head `2cc13e4af41eaffb6f19a23eb1aa0f680a7c2d08`.
+- GitHub Actions Square security workflow #421: PASS.
+- Disposable PostgreSQL reconciliation workflow #112: PASS.
+- CRM synthetic validation workflow #283: PASS.
+- These are code/security/transaction tests, not provider end-to-end tests. No Square Sandbox seller OAuth connection, real provider API call, webhook delivery, live payment, invoice publish/send, CRM Supabase migration, merge or production deploy was verified or performed.
+- PR #88 remains OPEN / DRAFT / UNMERGED. Its Square foundation is still separate from the CRM payment sheet in PR #89; integration between those branches is an outstanding task.
