@@ -17,11 +17,24 @@ The WhatsApp lane resolver helper currently resolves `taxes` and `transport_rese
 
 Use exactly these CRM message lanes:
 - `taxes` — Brakha Group Tax Return client communications.
-- `transport_reservations` — WhatsApp Business intake for Transport jobs and reservations.
+- `transport_reservations` — the Transport Business number/account. Within it, every conversation is further classified by an explicit chat/source registry into job broadcasts or customer requests.
 - `sms_transport` — existing Samsung → Muse/Amani SMS adapter; preserve its identity and behavior.
 - `wa_personal` — manually logged personal WhatsApp only; no ZapClaw Business Coexistence assumption.
 
 Retire/avoid the ambiguous `wa_business_transport` label after a controlled compatibility/backfill plan. The WhatsApp Business provider is represented separately by `provider='zapclaw'`; it is not itself a business lane.
+
+
+## 2A. Transport WhatsApp has two distinct operational queues
+
+The owner clarified that the Transport WhatsApp receives two fundamentally different classes of conversations. They must not be mixed in one reservation queue:
+
+1. **Job search / dispatch broadcasts** — designated dispatcher chats, groups or broadcast sources announce work available to accept. Configure each supported provider conversation ID in a `crm_whatsapp_chat_sources` registry with purpose `job_broadcast`. A detected message creates a **Job Offer Review** item, not a customer reservation. Preserve source chat/message IDs, sender/dispatcher, received time, original text and media references. AI may extract a structured draft and confidence/missing fields; the owner checklist must verify company/dispatcher, date, pickup time/address, destination/stops, passengers, vehicle/service requirements, fare/tolls/wait/waiting terms, availability/conflicts and accept/decline/clarify decision. Acceptance requires an explicit owner action; only then may a separate approved workflow create the resulting work/reservation record. No auto-accept, driver assignment, quote, charge or reply.
+2. **Transport customer conversations** — designated direct customer chats configured with purpose `customer_inbox`. These create a **Customer Request / Reservation Review** item. AI extracts requested service date/time, pickup/dropoff, passengers, contact and notes; it may suggest a client match. A confirmed request becomes a reservation only after owner approval. It is not treated as a dispatch offer to accept.
+3. **Unknown conversations** — missing or unmapped chat IDs, unsupported group/broadcast events and duplicate mappings go to manual routing review. Never infer job-vs-customer purpose from message text alone.
+
+The phone number's `phone_number_id` first determines the Transport business lane. Then the exact provider conversation/chat ID determines `job_broadcast` versus `customer_inbox`. These are two separate routing levels. Add `chat_id`, `chat_name` and `chat_type` (when supplied by the provider) to normalized message provenance. A `crm_whatsapp_chat_sources` registry should be owner-managed, unique per provider + sender account + chat ID, purpose-limited, enabled/disabled, and RLS-protected. Preserve a job-offer source reference independently of any reservation ID.
+
+**Provider capability gate:** do not assume ZapClaw/Meta Coexistence exposes group, broadcast-list or all community messages. The current manual notes that Coexistence does not carry group messages. Before promising automatic monitoring of any broadcast/group source, verify the exact supported source type, event payload (including stable chat ID), echo behavior, media retrieval and account permissions with the connected provider. If unsupported, provide a supported forward-to-inbox/manual share workflow or a separately authorized integration path; do not scrape personal chats or bypass WhatsApp controls.
 
 ## 3. Reuse `crm_messages`; do not create a second message inbox
 
@@ -30,6 +43,8 @@ Retain current message table and existing IDs. Proposed additive fields:
 - `provider_account_id` / `sender_phone_number_id` — exact WhatsApp Business `phone_number_id` that received/sent the message.
 - `provider_message_id` — canonical external message identity; retain `ext_source` / `ext_id` compatibility during migration.
 - `provider_contact_id` — ZapClaw BSUID when supplied; phone remains optional/display-only.
+- `provider_chat_id`, `provider_chat_name`, `provider_chat_type` — source conversation provenance, when supplied by the provider.
+- `transport_message_purpose` (nullable; `job_broadcast` / `customer_inbox`) — assigned only by exact chat-source registry mapping, never inferred from text.
 - `provider_timestamp` — provider-origin timestamp; keep database `created_at` as ingestion time.
 - `message_type`, `media_metadata` JSONB, `provider_sequence`.
 - `routing_status` (`mapped`, `needs_review`, `rejected`) and `routing_reason`; store the lane only after deterministic mapping.
@@ -41,7 +56,8 @@ Idempotency must be unique on owner + provider + sender account + external messa
 
 ## 4. Sender connection registry
 
-Add `crm_channel_connections`:
+Add `crm_channel_connections` and `crm_whatsapp_chat_sources`:
+- `crm_whatsapp_chat_sources`: owner, provider, sender account/phone_number_id, exact provider chat ID, optional display name/type, purpose (`job_broadcast` or `customer_inbox`), enabled flag and audit timestamps. Unique by provider + sender account + chat ID. Owner-only RLS; webhook access limited to exact lookup.
 - UUID primary key; `user_id`; provider; channel; external sender/account ID; display phone/name; lane; enabled/disabled state; created/updated timestamps.
 - Unique constraint on `(provider, external_sender_id)` to prevent one WhatsApp Business sender being assigned twice, plus owner-scoped uniqueness as needed.
 - CHECK lane/provider combinations: ZapClaw Business may map only to `taxes` or `transport_reservations`; Amani SMS only to `sms_transport`; personal/manual only to `wa_personal`.
@@ -88,14 +104,17 @@ A unified inbox may display both lanes to an authorized owner, but all queries, 
 ## 9. Human approval workflow
 
 - Tax inbound: create a Tax-lane inbox item for manual review; no transport extraction.
-- Transport inbound: preserve message + source metadata/media reference; AI may produce a reservation-intent draft with missing/uncertain fields and a possible client match. No durable reservation create/update, driver assignment, quote/charge or outbound reply until owner confirms.
+- Transport inbound from a mapped `job_broadcast` source: create a Job Offer Review draft with source evidence and a structured acceptance checklist. Explicit owner acceptance is required before creating the corresponding work/reservation.
+- Transport inbound from a mapped `customer_inbox` source: create a Customer Request / Reservation Review draft with missing/uncertain fields and possible client match. No durable reservation create/update until owner confirms.
+- Unknown/unsupported chat source: manual routing review. Never merge the job-offer queue with the customer-reservation queue.
 - Outbound: draft → owner approval → provider request with idempotency key → provider status callback. Keep queued/accepted/sent/delivered/read/failed distinct.
 - A message from the same phone can relate to two separate business records; linking requires explicit selection/confirmation.
 
 ## 10. Migration sequence (proposal only)
 
 A. Confirm actual live schema/migration history and identify which prepared migrations are applied; do not infer from repository files.  
-B. Approve the canonical lane values and compatibility/backfill for existing rows.  
+B. Approve the canonical lane values and compatibility/backfill for existing rows.
+B1. Confirm which dispatch broadcast/group/direct sources ZapClaw can actually expose under the existing Coexistence connection; register only supported stable chat IDs. Do not assume group support.  
 C. Add nullable message fields and new connection/event/consent tables with RLS and least-privilege grants.  
 D. Add unique indexes only after duplicate audit; preserve existing message IDs and SMS history.  
 E. Configure per-number mappings and webhook secret only after owner supplies/approves sender identities and provider setup.  
@@ -104,4 +123,4 @@ G. Only after separate authorization, apply migration to CRM Supabase. No migrat
 
 ## 11. Explicitly not done
 
-No DDL, migration, live database change, ZapClaw webhook configuration, secret update, number/account change, message send, customer activation, production deployment or merge. Existing SMS/Amani integration has not been replaced. This document is a review proposal only.
+No DDL, migration, live database change, ZapClaw webhook configuration, secret update, number/account change, message send, customer activation, production deployment or merge. No provider group/broadcast capability has yet been demonstrated; automatic capture from such sources remains conditional on provider support. Existing SMS/Amani integration has not been replaced. This document is a review proposal only.
