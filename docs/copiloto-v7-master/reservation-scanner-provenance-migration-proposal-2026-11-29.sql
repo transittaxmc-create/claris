@@ -1,6 +1,7 @@
 -- Copiloto V7 Reservation Scanner provenance schema
 -- STATUS: DESIGN APPROVED; EXECUTION NOT AUTHORIZED. DO NOT EXECUTE until Miguel separately authorizes migration execution after read-only schema/RLS/Storage audit.
 -- Target: dedicated CRM Supabase project mimgwleghecseoymgdug ONLY.
+-- Related security finding: docs/copiloto-v7-master/crm-messages-anon-insert-security-finding-2026-11-29.md
 -- This proposal does not touch the legacy finance project.
 --
 -- Read-only audit completed 2026-11-29:
