@@ -825,3 +825,11 @@ Source file: `app/api/square/webhooks/route.ts`.
 - Exact Square Sandbox webhook events remain `payment.created` and `payment.updated` only. Miguel still needs to register the webhook on the branch Preview URL and put its generated signature key directly into Vercel as `sensitive/secret`, Preview-only.
 - Runtime encrypted-value format/consumption remains unverified by our connector: its fetch calls still fail at Vercel share-link authentication (HTTP 401), while Amani reports the webhook URL responds from the app. Do not confuse the connector-layer 401 with an application webhook response.
 - No OAuth handshake, customer sync, provider payment, webhook registration, invoice, receipt, migration, Production change, or PR merge has occurred. The accidentally pasted Sandbox Access Token remains prohibited; Miguel must replace it in Square Credentials.
+
+
+## Deployment quota follow-up — 2026-11-29
+
+- A redeploy was attempted after the sensitive-key classification change, using the latest documentation/security checkpoint. Vercel rejected the deployment creation request with HTTP 402 `payment_required`, resource `api-deployments-free-per-day`, retry-after 24 hours. No deployment was created by that failed request.
+- Existing READY Preview deployment remains `dpl_5EfqKAhzS1mzpfZcvQtwY6aqQK2R`, sourced from PR code HEAD `e6a6d4ad4d07b44ab4ec44dde9d4f88fb98dad68`. The encryption-key change was metadata classification only (`encrypted` → `sensitive`); the value was not changed or read. No Production deployment.
+- No local Vercel CLI/project checkout is available in this execution environment for the documented CLI fallback. Do not create a paid sandbox or change team billing/security settings automatically. Retry Preview deployment after the quota window or have the owner initiate the Preview redeploy from the linked project.
+- Issue #87 checkpoint comment: `7257424695`.
