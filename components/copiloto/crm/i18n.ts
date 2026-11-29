@@ -616,6 +616,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['Se detectó una posible duplicación. Se abrió el origen existente para revisión.','Possible duplicate found. Existing source opened for review.'],
 ['Guardado en la bandeja AI Scanner con evidencia privada.','Saved to AI Scanner inbox with private evidence.'],
 ['Este origen del scanner fue descartado y no creará una reservación.','This scanner source was dismissed and will not create a reservation.'],
+['Extracción original de IA','Original AI extraction'],
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
