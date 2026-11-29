@@ -103,8 +103,7 @@ export async function syncSquareCustomer(userId: string, client: ClarisCustomer)
     .eq("user_id", userId)
 
   if (client.square_customer_id) {
-    const existing = await squareFetch(`/customers/${encodeURIComponent(client.square_customer_id)}`, token.accessToken)
-    if (existing.ok) {
+    try {
       await updateExistingSquareCustomer(client.square_customer_id, client, token.accessToken)
       const { error } = await admin.from("crm_clients").update({
         square_sync_state: "synced",
@@ -113,9 +112,10 @@ export async function syncSquareCustomer(userId: string, client: ClarisCustomer)
       return error
         ? { ok: false, reason: "save_failed" }
         : { ok: true, squareCustomerId: client.square_customer_id, outcome: "already_linked" }
+    } catch {
+      await admin.from("crm_clients").update({ square_sync_state: "failed" }).eq("id", client.id).eq("user_id", userId)
+      return { ok: false, reason: "square_request_failed" }
     }
-    await admin.from("crm_clients").update({ square_sync_state: "failed" }).eq("id", client.id).eq("user_id", userId)
-    return { ok: false, reason: "square_request_failed" }
   }
 
   const matches = new Map<string, SquareCustomer>()
