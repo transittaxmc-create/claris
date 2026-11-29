@@ -2109,7 +2109,12 @@ export function HowItWorksScreen() {
           auto-link ambiguous matches. A database trigger prevents browser sessions from forging
           Square customer IDs or sync status. GitHub Actions <B>Square payment and OAuth security
           tests</B> run #38 passed, including five new customer-sync security tests. The customer
-          endpoint is <B>POST /api/square/customers/sync</B>; it is not yet connected to the UI.
+          endpoint is <B>POST /api/square/customers/sync</B> and is now wired to a per-client
+          action in the Client detail. Settings includes a bilingual Square Sandbox connection
+          panel backed by authenticated <B>GET /api/square/status</B>; it never returns tokens.
+          The Square security workflow run #52 passed including the new UI checks. CRM synthetic
+          endpoint tests passed; the Next.js source build in run #53 was still running at the last
+          check and must be re-checked. Vercel remains blocked by build-rate-limit.
           GitHub Actions <B>Square payment and OAuth security tests</B> run #42 passed on the
           latest PR head. CRM synthetic endpoint tests also passed; the Next.js source build in
           run #45 was still running at the last check and must be verified before claiming a
