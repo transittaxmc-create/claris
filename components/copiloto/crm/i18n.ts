@@ -496,7 +496,16 @@ export const I18N_PAIRS: [string, string][] = [
 ['Conecta Square Sandbox primero desde Configuración.','Connect Square Sandbox in Settings first.'],
 ['Hay más de un cliente de Square coincidente. Revisa los registros antes de vincular.','More than one Square customer matches. Review the records before linking.'],
 ['Square Sandbox aún no está configurado en el servidor.','Square Sandbox is not configured on the server yet.'],
-['No se pudo sincronizar el cliente con Square.','Square customer sync failed.']
+['No se pudo sincronizar el cliente con Square.','Square customer sync failed.'],
+['Registrar efectivo en Square Sandbox','RECORD CASH IN SQUARE SANDBOX'],
+['Confirmar efectivo solo en Claris','CONFIRM CASH IN CLARIS ONLY'],
+['Registrando en Square…','Recording in Square…'],
+['El pago en efectivo se registró en Square Sandbox.','Cash payment recorded in Square Sandbox.'],
+['El estado del pago en Square no está claro. Reintenta esta misma acción; no inicies otro pago.','Square payment status is uncertain. Retry this same action; do not start another payment.'],
+['Conecta Square Sandbox en Configuración antes de registrar este pago.','Connect Square Sandbox in Settings before recording this payment.'],
+['Este pago ya se está procesando. Actualiza su estado antes de volver a intentarlo.','This payment is already being processed. Refresh its status before trying again.'],
+['Falló el pago en efectivo de Square Sandbox. La reserva no se marcó como pagada.','Square Sandbox cash payment failed. The reservation was not marked paid.'],
+['Registrar efectivo en Square Sandbox requiere una sesión del CRM iniciada y una sola reserva.','Square Sandbox cash recording requires a signed-in CRM session and one reservation.']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
