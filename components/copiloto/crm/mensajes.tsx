@@ -225,7 +225,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const editedRef = useRef(false)
   useEffect(() => {
     editedRef.current = false
-    if (!m || m.direction === "outbound") {
+    if (!m || m.direction === "outbound" || m.sourceType === "reservation_scan") {
       setDraft(m?.draftReply || "")
       setLocalDraft(false)
       return
