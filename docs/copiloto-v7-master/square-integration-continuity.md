@@ -352,24 +352,26 @@ Subsequent payment UI, translation, and CI commits: `d346a2bc88099294414158f5123
 - `SQUARE_SANDBOX_LOCATION_ID`.
 - `SQUARE_SANDBOX_REDIRECT_URI` — exact HTTPS callback ending `/api/square/callback`, registered in Square Sandbox.
 - `SQUARE_TOKEN_ENCRYPTION_KEY` — base64-encoded random 32-byte key, server-only.
+- `SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY` — signature key configured for the Sandbox webhook subscription.
+- `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL` — exact HTTPS URL registered in Square Sandbox.
 - Never paste secrets in chat or commit them.
 
 ### Verification
 - GitHub Actions CRM synthetic validation run #114 for commit `d346a2bc88099294414158f512346a488197bbc4`: SUCCESS. Both synthetic endpoint tests and Next.js source build passed. The Square integration scoped TypeScript gate passed; the repository still has unrelated pre-existing TypeScript errors outside this integration scope.
 - GitHub Actions Square security suite run #166 for the same commit: SUCCESS.
-- Latest status-panel/test runs #115/#116 were in progress at this checkpoint; re-fetch before claiming their results.
+- Later webhook suite run #201 passed for commit `d5c7be59d325534b2c04f1fcd796f8ec9bab1559`. New executable webhook unit tests were added afterward; verify their latest CI run before treating them as green.
 - Vercel remains blocked by platform `build-rate-limit`; no Vercel deployment success is claimed.
 
 ### Limitations / not done
-- All four Square migrations remain staged and unapplied.
+- All six Square migrations remain staged and unapplied.
 - No Square secrets configured; no OAuth handshake, Sandbox payment or customer sync executed end-to-end.
 - No real payments, refunds, receipts or customer communications.
 - Square group payments are intentionally not enabled yet; charge one reservation at a time.
 - Receipt preference can be recorded, but actual print/text/email delivery is not implemented.
-- Signed webhooks and payment reconciliation are not implemented yet.
+- The signed webhook receiver, private event inbox and server-side payment reconciliation are implemented in code. They have not yet been exercised end-to-end with configured Sandbox webhook secrets.
 
 ### Next action
-Verify the latest CI runs #115/#116. Then add signed Square webhooks and server-side payment reconciliation, followed by receipt workflows. Only after secrets are configured and the Sandbox handshake succeeds should end-to-end test payments be run.
+Verify the latest CRM source build and executable webhook unit-test runs after the status-regression and cash-change checks. Then continue with Square invoice and receipt workflows, and execute Sandbox end-to-end tests only after server secrets and the webhook subscription are configured.
 
 
 ## Progress checkpoint — executable webhook verification and reconciliation guards (2026-11-29)
