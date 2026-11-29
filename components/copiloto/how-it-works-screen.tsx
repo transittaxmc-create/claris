@@ -2221,6 +2221,24 @@ export function HowItWorksScreen() {
           migrations remain staged and unapplied. Vercel remains blocked by platform
           <B> build-rate-limit</B>; no deployment is claimed.
         </P>
+
+        <P>
+          <B>Database-level payment-state hardening (latest PR checkpoint):</B> the transactional
+          reconciliation RPC now independently rejects lower-ranked payment states and any
+          transition away from terminal <B>completed</B>, <B>failed</B> or <B>cancelled</B>
+          statuses. This duplicates the webhook route's monotonic-state guard at the database
+          boundary, so a privileged caller cannot downgrade a payment by supplying a fresh CAS
+          snapshot. A disposable PostgreSQL regression assertion was added for completed → approved.
+          Commits: <B>7101ca37</B> and <B>50976d17</B>. The new commit's CI is pending verification.
+        </P>
+        <P>
+          <B>Still open:</B> the SQL suite has not yet exercised two genuinely simultaneous
+          PostgreSQL sessions; reservation-paid-by-a-different-payment conflict handling needs
+          explicit review; Square Sandbox OAuth/payment/webhook E2E and invoice draft creation
+          remain incomplete. The PR remains Draft. All seven migrations are staged and unapplied;
+          no production payment, customer communication, receipt delivery, merge or production
+          deployment is authorized by this work.
+        </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
