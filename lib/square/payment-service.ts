@@ -52,11 +52,12 @@ function calculateChargeMinor(reservation: ReservationForPayment) {
   return moneyToMinor(total)
 }
 
-function mapSquareStatus(status: string | undefined): "approved" | "completed" | "pending" | "unknown" {
+function mapSquareStatus(status: string | undefined): "approved" | "completed" | "pending" | "failed" | "cancelled" | "unknown" {
   if (status === "APPROVED") return "approved"
   if (status === "COMPLETED") return "completed"
   if (status === "PENDING") return "pending"
-  if (status === "FAILED" || status === "CANCELED") return "unknown"
+  if (status === "FAILED") return "failed"
+  if (status === "CANCELED") return "cancelled"
   return "unknown"
 }
 
@@ -82,6 +83,9 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
   } else if (!input.sourceId || input.sourceId.length > 2048) {
     return { ok: false, reason: "square_payment_failed" }
   }
+
+  const locationId = process.env.SQUARE_SANDBOX_LOCATION_ID
+  if (!locationId) return { ok: false, reason: "server_not_configured" }
 
   const admin = crmSupabaseAdmin()
   if (!admin) return { ok: false, reason: "server_not_configured" }
@@ -159,9 +163,6 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       }
     }
   }
-
-  const locationId = process.env.SQUARE_SANDBOX_LOCATION_ID
-  if (!locationId) return { ok: false, reason: "server_not_configured" }
 
   const requestBody: Record<string, unknown> = {
     source_id: input.method === "cash" ? "CASH" : input.sourceId,
@@ -241,7 +242,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
   }).eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
 
   if (updateError) return { ok: false, reason: "ledger_write_failed" }
-  if (payment.status === "FAILED" || payment.status === "CANCELED") return { ok: false, reason: "square_payment_failed" }
+  if (status === "failed" || status === "cancelled") return { ok: false, reason: "square_payment_failed" }
   return {
     ok: true,
     paymentId: payment.id,
