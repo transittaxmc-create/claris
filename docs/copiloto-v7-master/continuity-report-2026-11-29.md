@@ -385,3 +385,22 @@ Source: https://zapclaw.app/docs.html
 
 ### Safety gates unchanged
 No live DDL, secrets, ZapClaw settings, number/provider/account changes, customer communications, SMS/WhatsApp sends, production deployment or merge without the required separate explicit authorization. Never use the financial Supabase project zrcnpmipdhpjdjkfrrgt for CRM work.
+
+
+## Square foundation integrated into PR #89 — verified CI checkpoint 2026-11-29 17:27 EST
+
+- Non-production feature commit `8e4a629bddf33a85a927ec046759a825043f75da` copied the 54 changed-file Square foundation from PR #88 into the PR #89 scanner branch. This is a normal feature-branch integration commit; no PR was merged and the base remains `main`.
+- Current PR #89 head at this checkpoint: `12f083b015bfea088860e80823bc5f6c838a46dc`. PR #89 remains OPEN / DRAFT / UNMERGED; PR #88 remains separately OPEN / DRAFT / UNMERGED.
+- Checkout uses PR #88's `SquareCardCheckout` Sandbox component and server payment routes. Charges now renders Square Sandbox invoice list, unpublished DRAFT creation and completed-payment receipt retrieval. Settings includes the connection panel; Client detail includes explicit customer sync. Cash distinguishes Square Sandbox recording from Claris-only manual confirmation. Zelle/Venmo/Cash App warnings and honest receipt labels from PR #89 were preserved. Stale simulated Square approval copy was removed.
+- Merged 70 Square i18n pairs, Square package scripts, and CRM workflow path coverage. The workflow now runs scanner/WhatsApp/Square synthetic tests, a scoped changed-file TypeScript gate and Next.js production build; Square security and disposable PostgreSQL reconciliation run as separate workflows.
+- GitHub Actions on exact current head:
+  - CRM synthetic push validation run `46317778129`: **SUCCESS**, **38/38 tests passed**.
+  - Square payment/OAuth security run `46317778133`: **SUCCESS**.
+  - Square transactional reconciliation on disposable PostgreSQL run `46317778128`: **SUCCESS**.
+  - Next.js source build within CRM synthetic run: **SUCCESS**; routes include the Square checkout, customer, invoice, receipt and webhook endpoints.
+  - Scoped TypeScript check found no errors in the changed CRM/Square integration scope. The repository-wide TypeScript command still reports unrelated legacy errors outside that scope; the workflow explicitly records and excludes those from this scoped gate.
+- Earlier integrated CI attempt failed one duplicate Tax-contact test and exposed a malformed i18n separator. Fixed in commits `ccdc4133d4eb5924e3c10e51e051033b72d36699`, `57dc0785e863ef9b18763ec36d673ba59391a774` and `4d1a79ab553be60d21b8b7b89c57f6ea30a09960`. The current 38/38 run verifies duplicate/ambiguous sender identity handling and the corrected bilingual dictionary.
+- Vercel preview/deploy checks remain blocked by platform build-rate quota. GitHub Actions success is not a Vercel deployment or provider E2E.
+- Nine Square migrations `20261129010000` through `20261129090000` are staged in the branch and have NOT been applied. Required server-side Sandbox secrets remain unconfigured. No OAuth, customer sync, card/cash payment, webhook delivery, invoice or receipt E2E has run against a Square Sandbox seller.
+- Reservation Scanner still does not create native pending CRM messages or persist private screenshot evidence. The design and exact SQL review proposal are documented in `reservation-scanner-provenance-dedup-proposal-2026-11-29.md` and `reservation-scanner-provenance-migration-proposal-2026-11-29.sql`. The SQL is outside `supabase/migrations/`, unexecuted and requires Miguel's explicit approval after read-only live schema/migration-history and Storage-policy reconciliation.
+- No live migration, secret configuration, OAuth, real payment/refund, invoice publish/send, customer contact, merge or deployment occurred.
