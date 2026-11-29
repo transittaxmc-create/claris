@@ -2126,11 +2126,40 @@ export function HowItWorksScreen() {
           successful build. Vercel remains blocked by build-rate-limit.
         </P>
         <P>
-          <B>Next sequence:</B> validate migrations and tests; inspect repository auth/API
-          conventions; implement server-only Square OAuth and Sandbox client; customer
-          search/upsert; idempotent cash/card payments; signed webhooks; receipts; then wire the
-          existing Claris screens. Record exact SHAs, test evidence, remaining gaps and next action
-          in <B>docs/copiloto-v7-master/square-integration-continuity.md</B> after each stage.
+          <B>Square Sandbox payments added (2026-11-29):</B> the server-only
+          <B> lib/square/payment-service.ts</B> calculates the charge from the CRM reservation
+          itself (fare, tolls, waiting and the all-inclusive fare rule); the browser amount is
+          checked but never trusted. <B>POST /api/square/payments/cash</B> records cash with
+          Square's CASH tender and buyer-supplied amount. <B>POST /api/square/payments/create</B>
+          accepts a Square Web Payments SDK card token and optional buyer-verification token.
+          The browser uses Square's Sandbox hosted card fields and never sends PAN/CVV to Claris.
+          The authenticated status route exposes only the non-secret Sandbox application/location
+          identifiers needed by that SDK. <B>SQUARE_SANDBOX_LOCATION_ID</B> is a required
+          server-side setting.
+        </P>
+        <P>
+          <B>Reservation payment protection:</B> the server marks a reservation paid only after
+          Square reports <B>COMPLETED</B>. APPROVED, PENDING and uncertain responses do not mark
+          it paid. Idempotency is preserved across retry attempts to prevent duplicate charges.
+          Cash still has a separate “Claris only” manual option, which is not represented as a
+          Square payment. Staged migration
+          <B> supabase/migrations/20261129050000_claris_square_reservation_payment_guard.sql</B>
+          prevents browser clients from forging Square-originated reservation payment state.
+          It has NOT been applied.
+        </P>
+        <P>
+          <B>Verified CI:</B> Square security workflow run #138 passed after the payment service,
+          card UI and security regression suite changes. CRM synthetic validation run #95 passed,
+          including the Next.js source build with synthetic/no production credentials. Vercel
+          preview/deploy contexts still fail because of the platform <B>build-rate-limit</B>;
+          no deployment success is claimed. No Square Sandbox secrets are configured, and no
+          end-to-end payment has been executed. All five Square migrations remain staged.
+        </P>
+        <P>
+          <B>Next sequence:</B> implement Square webhook signature validation and idempotent
+          payment reconciliation, including tenant-safe merchant mapping, duplicate event
+          handling and stale-event protection. Then complete invoice/receipt integration. Keep
+          Sandbox-only and update the continuity document after each verified stage.
         </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
