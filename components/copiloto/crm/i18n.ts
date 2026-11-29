@@ -613,6 +613,9 @@ export const I18N_PAIRS: [string, string][] = [
 ['La extracción original de IA se conserva separada de los valores revisados por el propietario.','Original AI extraction is preserved separately from owner-reviewed values.'],
 ['Este origen del scanner ya está vinculado a otra reservación.','This scanner source is already linked to another reservation.'],
 ['Plataforma','Platform'],['Referencia de plataforma','Platform reference'],['Pasajero','Passenger'],['Teléfono del pasajero','Passenger phone'],['Reservación creada','Booking created'],['Online by','Online by'],['Fecha del servicio','Service date'],['Hora de recogida','Pickup time'],['Llegada estimada','Estimated arrival'],['Pasajeros','Passengers'],['Recogida','Pickup'],['Parada','Stop'],['Destino','Drop-off'],['Tarifa','Fare'],['Peajes','Tolls'],['Distancia','Distance'],['Duración','Duration']
+['Se detectó una posible duplicación. Se abrió el origen existente para revisión.','Possible duplicate found. Existing source opened for review.'],
+['Guardado en la bandeja AI Scanner con evidencia privada.','Saved to AI Scanner inbox with private evidence.'],
+['Este origen del scanner fue descartado y no creará una reservación.','This scanner source was dismissed and will not create a reservation.'],
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
