@@ -249,7 +249,7 @@ export function BlockFormSheet({ ctx }: { ctx: CrmCtx }) {
           <label>{isNoDisp ? tx("Reason (required)") : tx("Note")}</label>
           <textarea rows={2} value={draft.note} onChange={(e) => set({ note: e.target.value })} />
         </div>
-        {error && <div className="mini" style={{ color: "var(--red)" }}>{error}</div>}
+        {error && <div className="err">{error}</div>}
         <div className="sheet-actions">
           {editing && (
             <button

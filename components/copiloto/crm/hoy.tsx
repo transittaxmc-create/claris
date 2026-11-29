@@ -19,6 +19,19 @@ import { chargeTotal } from "./sheets"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import type { CRMReservation } from "./types"
 
+/** Inventario punto 27 (Miguel, 2026-11-28): la fecha de un viaje se
+ *  pinta en UN solo formato en toda la pantalla — el relativo del hero:
+ *  "Today" / "Tomorrow", y para días más lejanos el día corto sin año
+ *  ("Sun, Nov 29"). Nunca el ISO crudo con año ("2026-11-29"). */
+export function relDayLabel(serviceDate: string | undefined, today: string, tomorrow: string): string {
+  if (!serviceDate) return ""
+  if (serviceDate === today) return tx("Today")
+  if (serviceDate === tomorrow) return tx("Tomorrow")
+  const [y, mo, d] = serviceDate.split("-").map(Number)
+  if (!y) return serviceDate
+  return new Date(y, (mo || 1) - 1, d || 1).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+}
+
 export function resWhenTs(r: CRMReservation): number {
   const t = parseTimeParts(r.pickupTime)
   const [y, mo, d] = (r.serviceDate || "").split("-").map(Number)
@@ -110,8 +123,12 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   const pastOpen = reservations
     .filter((r) => r.status !== "Completed" && r.status !== "Cancelled" && r.serviceDate && r.serviceDate < today)
     .sort((a, b) => (a.serviceDate || "").localeCompare(b.serviceDate || ""))
+  // Inventario punto 25 (Miguel, 2026-11-28): el viaje que ya es el
+  // "Next" (hero) NO se repite como fila en "Upcoming" — mismo criterio
+  // que ya excluía al hero de Reminders (arriba).
   const upcoming = reservations
     .filter((r) => r.status !== "Completed" && r.status !== "Cancelled" && r.serviceDate && resWhenTs(r) >= now - 3 * 3600e3)
+    .filter((r) => r.id !== current?.id)
     .sort((a, b) => resWhenTs(a) - resWhenTs(b))
     .slice(0, 6)
   const clientOf = (r: CRMReservation) => clients.find((c) => c.id === r.clientId)
@@ -121,7 +138,23 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   return (
     <>
       {current && (
-        <section className="hero" aria-label={tx("Current trip")}>
+        <section
+          className="hero"
+          aria-label={tx("Current trip")}
+          style={{ cursor: "pointer" }}
+          onClick={(e) => {
+            // Requisito de Miguel (2026-11-28, ligado al punto 25):
+            // la tarjeta hero abre la reservación completa al
+            // tocarla — el MISMO destino que tenía la fila de
+            // Upcoming (ctx.openReservation(id, "today")). Los
+            // botones y enlaces internos conservan su toque propio:
+            // si el toque nace dentro de un <button> o un <a> (Set
+            // fare, etapa .go, Navigate, Call, CAR MODE), el detalle
+            // NO se abre.
+            if ((e.target as HTMLElement).closest("button, a")) return
+            ctx.openReservation(current.id, "today")
+          }}
+        >
           <p className="state">
             {tx("Next")} · {current.serviceDate === today ? tx("Today") : current.serviceDate === tomorrow ? tx("Tomorrow") : current.serviceDate} {current.pickupTime || ""}
           </p>
@@ -151,7 +184,15 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
           </ol>
           <div className="chips">
             <span className="chip">{gpsChipInner(ctx)}</span>
-            <span className="chip">{money(Number(current.fare) || 0)}</span>
+            {/* P26: sin precio fijado NO se pinta $0.00 — la guarda
+                "Set fare" abre la edición, igual que en el detalle. */}
+            {(Number(current.fare) || 0) > 0 ? (
+              <span className="chip">{money(Number(current.fare) || 0)}</span>
+            ) : (
+              <button type="button" className="chip" style={{ cursor: "pointer" }} onClick={() => ctx.openReservationForm({ id: current.id })}>
+                ✎ {tx("Set fare")}
+              </button>
+            )}
             {(Number(current.tolls) || 0) > 0 && <span className="chip">🛣️ {money(current.tolls)}</span>}
             <span className="chip">
               <span style={{ width: 16, height: 16, display: "inline-flex", verticalAlign: "-3px", marginRight: 4 }}>
@@ -253,12 +294,15 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
           </button>
         </div>
         <div className="list">
-          {upcoming.length === 0 && <p className="mini" style={{ padding: "4px 2px" }}>{tx("No upcoming reservations.")}</p>}
+          {upcoming.length === 0 && <p className="empty" style={{ margin: 0 }}>{tx("No upcoming reservations.")}</p>}
           {upcoming.map((r) => (
             <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "today")}>
               <span className="time">
                 {r.pickupTime || ""}
-                <small>{r.serviceDate}</small>
+                {/* Punto 27: mismo formato relativo que el hero
+                    (Today / Tomorrow / día corto sin año) — antes
+                    aquí se pintaba el ISO crudo "2026-11-29". */}
+                <small>{relDayLabel(r.serviceDate, today, tomorrow)}</small>
               </span>
               <span className="rt">
                 <b>{r.passengerName || clientOf(r)?.name || "—"}</b>
@@ -266,7 +310,9 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
                   {r.pickupAddress || ""} → {r.dropoffAddress || ""}
                 </small>
               </span>
-              <span className="fare">{money(Number(r.fare) || 0)}</span>
+              {/* P26: fare en 0 no se pinta como $0.00; la fila abre el
+                  detalle, donde vive la guarda "Set fare". */}
+              <span className="fare">{(Number(r.fare) || 0) > 0 ? money(Number(r.fare) || 0) : tx("Set fare")}</span>
             </button>
           ))}
         </div>
@@ -290,7 +336,7 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
     return (
       <div className="carview">
         <div className="cartitle">{tx("CURRENT TRIP")}</div>
-        <p className="mini" style={{ marginTop: 18 }}>{tx("No active trip.")}</p>
+        <p style={{ marginTop: 18, color: "var(--muted)" }}>{tx("No active trip.")}</p>
         <button type="button" className="cexit" onClick={() => ctx.patchUi({ car: false })}>
           {tx("EXIT")}
         </button>
@@ -300,7 +346,10 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
   const client = ctx.clients.find((c) => c.id === trip.clientId)
   const stage = trip.stage || ""
   const legAddr = stage === "onboard" ? trip.dropoffAddress : trip.pickupAddress
-  const total = (Number(trip.fare) || 0) + (Number(trip.tolls) || 0)
+  // P26: CAR MODE usa el MISMO chargeTotal que el cobro (antes sumaba
+  // fare+tolls a mano: en una reserva todo-incluido cobraba los peajes
+  // dos veces en pantalla y nunca contaba la espera).
+  const total = chargeTotal(trip)
 
   function advance() {
     if (stage === "onboard") {
@@ -324,7 +373,11 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
       </div>
       <div className="cfare">
         {money(total)}
-        {(Number(trip.tolls) || 0) > 0 ? ` · 🛣️ ${money(trip.tolls)}` : ""}
+        {trip.fareAllIn
+          ? ` · 🎖️ ${tx("All-inclusive")}`
+          : (Number(trip.tolls) || 0) > 0
+            ? ` · 🛣️ ${money(trip.tolls)}`
+            : ""}
       </div>
       {stepsBar(trip)}
       <p className="locline">{locLineText(ctx)}</p>

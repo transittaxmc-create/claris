@@ -24,15 +24,15 @@ export function CrmCloudPanel({ ctx }: { ctx: CrmCtx }) {
             <span className="gpsdot on" />
             <b>{tx("Synced")}</b>
           </div>
-          <div className="mini" style={{ marginTop: 4 }}>
+          <div className="notebox" style={{ margin: "4px 0 0" }}>
             {tx("Your clients, reservations and messages are in your CRM cloud.")}
           </div>
           {ctx.messagesPending && (
-            <div className="mini" style={{ color: "var(--red)", marginTop: 4 }}>
+            <div className="err" style={{ marginTop: 4 }}>
               {tx("Messages could not load from the cloud yet. The rest of the CRM is fine; messages will appear once the cloud answers.")}
             </div>
           )}
-          {ctx.cloudError && <div className="mini" style={{ color: "var(--red)", marginTop: 4 }}>{ctx.cloudError}</div>}
+          {ctx.cloudError && <div className="err" style={{ marginTop: 4 }}>{ctx.cloudError}</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <button type="button" className="btn" disabled={ctx.cloudBusy} onClick={() => ctx.refreshCloud()}>
               {ctx.cloudBusy ? tx("Refreshing…") : tx("Refresh from cloud")}
@@ -44,7 +44,7 @@ export function CrmCloudPanel({ ctx }: { ctx: CrmCtx }) {
         </>
       ) : (
         <>
-          <div className="mini">{tx("Sign in with your CRM account to see your clients, reservations and messages on this phone.")}</div>
+          <div className="notebox">{tx("Sign in with your CRM account to see your clients, reservations and messages on this phone.")}</div>
           <div className="fld">
             <label>{tx("Email")}</label>
             <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -54,7 +54,7 @@ export function CrmCloudPanel({ ctx }: { ctx: CrmCtx }) {
             <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           {(localError || ctx.cloudError) && (
-            <div className="mini" style={{ color: "var(--red)" }}>{localError || ctx.cloudError}</div>
+            <div className="err">{localError || ctx.cloudError}</div>
           )}
           <button
             type="button"

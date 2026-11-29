@@ -68,6 +68,10 @@ export type CrmReservationRow = {
   photos?: CrmPhoto[]
   // P1-01 (PC-1 + migración 20261128190000): tarifa/pago/etapa/peajes.
   fare?: number | null
+  // P26 (migración 20261128200000, preparada): tarifa preferencial =
+  // precio cerrado todo incluido. Sin la columna, la ruta de estado
+  // reintenta sin ella y el marcador queda en el dispositivo.
+  fare_all_in?: boolean
   tolls?: number | null
   toll_hits?: string[]
   paid?: boolean
@@ -135,6 +139,7 @@ export type CrmReservationLike = {
   tolls?: number
   tollHits?: string[]
   fare?: number
+  fareAllIn?: boolean
   waitMinutes?: string
   paymentMethod?: string
   paid?: boolean
@@ -263,6 +268,7 @@ export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
     notes: r.notes || "",
     photos: cleanPhotos(r.photos),
     fare: typeof r.fare === "number" ? r.fare : null,
+    fare_all_in: !!r.fareAllIn,
     tolls: typeof r.tolls === "number" ? r.tolls : null,
     toll_hits: Array.isArray(r.tollHits) ? r.tollHits : [],
     paid: !!r.paid,
@@ -308,6 +314,7 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     notes: r.notes || "",
     photos: cleanPhotos(r.photos),
     fare: typeof r.fare === "number" ? r.fare : 0,
+    fareAllIn: !!r.fare_all_in,
     tolls: typeof r.tolls === "number" ? r.tolls : 0,
     tollHits: Array.isArray(r.toll_hits) ? r.toll_hits : [],
     paid: !!r.paid,

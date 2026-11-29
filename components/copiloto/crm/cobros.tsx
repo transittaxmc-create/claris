@@ -53,7 +53,7 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
       </div>
 
       <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13 }}>🔴 {tx("OUTSTANDING")} · {money(owedTotal)}</p>
-      {owed.length === 0 && <div className="mini" style={{ padding: "6px 2px" }}>{tx("Nothing outstanding. Every completed trip is paid.")}</div>}
+      {owed.length === 0 && <div className="empty">{tx("Nothing outstanding. Every completed trip is paid.")}</div>}
       {[...byClient.entries()].map(([cid, rs]) => (
         <div key={cid || "none"} className="card">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -82,7 +82,7 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
       ))}
 
       <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13 }}>{tx("PAYMENT HISTORY")}</p>
-      {history.length === 0 && <div className="mini" style={{ padding: "6px 2px" }}>{tx("No payments recorded yet.")}</div>}
+      {history.length === 0 && <div className="empty">{tx("No payments recorded yet.")}</div>}
       {history.map((r) => (
         <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "charges")}>
           <span className="row-main">

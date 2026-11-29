@@ -127,10 +127,10 @@ export function CrmPhotosBlock({
         </button>
       </div>
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void handleFiles(e.target.files); e.target.value = "" }} />
-      <div className="mini" style={{ marginTop: 6 }}>
+      <div className="notebox" style={{ margin: "6px 0 0" }}>
         {tx("Saved on this device right away; they upload to your cloud when you are signed in.")}
       </div>
-      {note && <div className="mini" style={{ color: "var(--red, #E64B55)" }}>{note}</div>}
+      {note && <div className="err">{note}</div>}
     </div>
   )
 }

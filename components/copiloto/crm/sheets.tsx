@@ -23,6 +23,7 @@
  * recibo por texto crean mensajes en la cola aprobada (outbox).
  */
 import { useMemo, useState } from "react"
+import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
@@ -32,7 +33,7 @@ import { PAYMENT_METHODS, payLabel, type CRMReservation } from "./types"
 
 export function QrSvg({ text, size = 180 }: { text: string; size?: number }) {
   const qr = useMemo(() => qrSvgPath(text), [text])
-  if (!qr) return <div className="mini">{tx("The payment link is too long for a QR — use SEND BY TEXT or COPY.")}</div>
+  if (!qr) return <div className="notebox">{tx("The payment link is too long for a QR — use SEND BY TEXT or COPY.")}</div>
   return (
     <svg width={size} height={size} viewBox={`0 0 ${qr.total} ${qr.total}`} role="img" aria-label="QR" style={{ background: "#fff", borderRadius: 8 }}>
       <rect width={qr.total} height={qr.total} fill="#fff" />
@@ -97,8 +98,17 @@ export function waitFeeOf(r: CRMReservation): number {
   const grace = r.pickupKind === "airport" ? 30 : 15
   return Math.max(0, wait - grace) * 1
 }
+/** P26 (decisión de Miguel, 2026-11-28): el hogar único del precio es
+ *  el campo `fare`. Si la reserva lleva la tarifa preferencial del
+ *  cliente (fareAllIn), el precio es CERRADO TODO INCLUIDO: el total
+ *  es SOLO el fare — los tolls se registran en la reserva y en sus
+ *  notas (registro de Miguel) pero NO se suman encima, y la espera
+ *  tampoco. Sin el marcador, el camino estándar: fare + tolls +
+ *  espera. TODAS las superficies de cobro pasan por aquí. */
 export const chargeTotal = (r: CRMReservation): number =>
-  roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r))
+  r.fareAllIn
+    ? roundMoney(Number(r.fare) || 0)
+    : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r))
 
 /** Campo de dinero del CRM (P3-15, regla de Miguel): los decimales se
  *  ven MIENTRAS se escribe — el texto tecleado se conserva tal cual
@@ -160,8 +170,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const client = ctx.clients.find((c) => c.id === r.clientId)
   const total = group ? roundMoney(targets.reduce((s, x) => s + chargeTotal(x), 0)) : chargeTotal(r)
   const fareSum = roundMoney(targets.reduce((s, x) => s + (Number(x.fare) || 0), 0))
-  const tollsSum = roundMoney(targets.reduce((s, x) => s + (Number(x.tolls) || 0), 0))
-  const waitSum = roundMoney(targets.reduce((s, x) => s + waitFeeOf(x), 0))
+  // P26: en una reserva todo-incluido los peajes y la espera NO entran
+  // al desglose del cobro (quedan en el registro de la reserva).
+  const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
+  const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
+  const anyAllIn = targets.some((x) => x.fareAllIn)
   const firstName = (r.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
   const receiptChoice = r.receiptChoice || ""
@@ -311,6 +324,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               <span>{tx("Waiting")}</span>
               <b>{money(waitSum)}</b>
             </p>
+            {anyAllIn && (
+              <p className="notebox" style={{ margin: "6px 0 0" }}>
+                🎖️ {tx("Preferential rate — all-inclusive: the total is the flat fare; tolls are not added on top.")}
+              </p>
+            )}
             <p className="lab" style={{ marginTop: 12 }}>{tx("METHOD")}</p>
             <div className="seg wrap">
               {PAYMENT_METHODS.map((p) => (
@@ -361,7 +379,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               </>
             ) : (
               <>
-                <p className="mini" style={{ marginTop: 10 }}>{tx(RECEIPT_LABEL[receiptChoice] || "")}</p>
+                <p style={{ marginTop: 10, color: "var(--muted)" }}>{tx(RECEIPT_LABEL[receiptChoice] || "")}</p>
                 <button type="button" className="btn green" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={close}>
                   {tx("CLOSE")}
                 </button>
@@ -375,7 +393,26 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         <PriceEditPopup
           value={Number(r.fare) || 0}
           onClose={() => setPriceEdit(false)}
-          onApply={(n) => ctx.updateReservation(r.id, { fare: n, updatedAt: new Date().toISOString() })}
+          onApply={(n) => {
+            // P26: el marcador todo-incluido sigue al precio — si el
+            // precio tecleado ES la tarifa preferencial del cliente
+            // para esta ruta, el cobro queda cerrado; cualquier otro
+            // número es decisión manual de Miguel y manda el camino
+            // estándar (fare + tolls + espera).
+            let fareAllIn = false
+            if (client && r.pickupAddress.trim() && r.dropoffAddress.trim()) {
+              const ff: FareForm = {
+                pickupKind: r.pickupKind, airport: r.airport, pickupAddress: r.pickupAddress,
+                dropoffAddress: r.dropoffAddress, stopAddress: r.stopAddress,
+                serviceDate: r.serviceDate, pickupTime: r.pickupTime, waitMinutes: r.waitMinutes,
+              }
+              const c = calcPrice(ff)
+              const sf = specialFareMatch(client, c.za, c.zb) || specialFareProp(client, ff, c)
+              const sfPrice = sf ? ("price" in sf ? sf.price : sf.prop) : 0
+              fareAllIn = sfPrice > 0 && n === sfPrice
+            }
+            ctx.updateReservation(r.id, { fare: n, fareAllIn, updatedAt: new Date().toISOString() })
+          }}
         />
       )}
 
@@ -420,7 +457,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               <label>{tx("Cash received ($)")}</label>
               <MoneyField value={tenderedN} onChange={setTenderedN} placeholder={total.toFixed(2)} />
             </div>
-            <p className="mini">
+            <p style={{ color: "var(--muted)", fontWeight: 600 }}>
               {cashT > 0
                 ? cashChange >= 0
                   ? tx("Change:") + " " + money(cashChange)
@@ -455,7 +492,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </div>
             <p className="lab" style={{ textAlign: "center" }}>{tx("Send payment to")}</p>
             <p className="zbig">{appId || "—"}</p>
-            {appPhone && <p className="mini" style={{ textAlign: "center" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
+            {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
             {method === "Zelle" && (
               <div className="notebox">{tx("Zelle does not allow pre-filling the amount — the client enters it in their bank app.")}</div>

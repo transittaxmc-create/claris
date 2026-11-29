@@ -912,7 +912,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
               {tab === "messages" && <MensajesTab ctx={ctx} />}
               {tab === "charges" && <CobrosTab ctx={ctx} />}
               {!crmCloudConfigured() && (
-                <p className="mini" style={{ marginTop: 10 }}>
+                <p className="notebox" style={{ margin: "10px 0 0" }}>
                   {tx("CRM cloud: not configured in this build — records stay on this device.")}
                 </p>
               )}

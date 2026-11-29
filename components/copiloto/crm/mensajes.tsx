@@ -99,7 +99,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
             📣 {tx("BROADCAST")}
           </button>
         )}
-        <span className="mini" style={{ alignSelf: "center" }}>
+        <span className="chip" style={{ alignSelf: "center" }}>
           {tx(laneShortLabel({ lane: view === "sms" ? "sms_transport" : view === "wab" ? "wa_business_transport" : "wa_personal", fn: view === "taxes" ? "taxes" : view === "work" ? "work_groups" : view === "quar" ? "" : "transport" }))}
         </span>
       </div>
@@ -148,7 +148,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
         )
       })}
       {ctx.messagesPending && (
-        <div className="mini" style={{ color: "var(--red)", marginTop: 8 }}>
+        <div className="err" style={{ marginTop: 8 }}>
           {tx("Messages could not load from the cloud yet — the rest of the CRM is fine.")}
         </div>
       )}
@@ -239,6 +239,12 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const actionBtnStyle = { width: "auto", flex: "1 1 auto", padding: "8px 10px", fontSize: 13, borderRadius: 10 } as const
 
   function createReservation() {
+    // P26 (decisión de Miguel, 2026-11-28): de un mensaje, cada dato
+    // va a SU campo — vuelo al campo de vuelo, hora de recogida a su
+    // campo y precio al campo fare (la tarifa preferencial la copia el
+    // formulario al guardar). NINGUNO se duplica como texto en las
+    // notas: la nota es solo para comentarios libres y para el
+    // registro GPS de peajes que la app añade durante el viaje.
     const parsed = parseMessageForReservation(m!.body || "", new Date())
     const c = client || ctx.findOrCreateClient(m!.fromName, m!.fromPhone)
     ctx.openReservationForm({
@@ -300,7 +306,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         {chip && (
           <div>
             <span className={"stchip " + chip.cls}>{tx(chip.text)}</span>
-            {m.sendError && <div className="mini" style={{ color: "var(--red)" }}>{m.sendError}</div>}
+            {m.sendError && <div className="err">{m.sendError}</div>}
           </div>
         )}
 
@@ -329,7 +335,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             />
             </div>
             {m.status === "approved" && draftDirty && (
-              <div className="mini" style={{ color: "#B97A0F" }}>
+              <div className="notebox">
                 {tx("You edited the approved text: approving again queues the NEW text.")}
               </div>
             )}
@@ -603,7 +609,7 @@ export function BroadcastSheet({ ctx }: { ctx: CrmCtx }) {
           <label>{tx("Message")}</label>
           <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={tx("E.g.: Tax season is open — book your appointment…")} />
         </div>
-        <div className="mini">
+        <div className="notebox">
           {targets.length} {tx("clients will receive it, each as their own queued message. Nothing sends without the outbox.")}
         </div>
         <div className="sheet-actions">

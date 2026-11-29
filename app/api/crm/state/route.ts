@@ -155,7 +155,16 @@ export async function POST(req: Request) {
     if (Array.isArray(body.upsertReservations) && body.upsertReservations.length) {
       const rows = body.upsertReservations.map((r) => ({ ...reservationToRow(r), user_id: userId }))
       const { error } = await supabase.from("crm_reservations").upsert(rows, { onConflict: "id" })
+      let resDone = !error
       if (error) {
+        // Sin fare_all_in (pre-migración 20261128200000): SOLO el
+        // marcador todo-incluido queda en el dispositivo; la tarifa y
+        // el resto de columnas viajan igual que siempre.
+        const noAllInRows = rows.map(({ fare_all_in: _fai, ...rest }) => rest)
+        const retry0 = await supabase.from("crm_reservations").upsert(noAllInRows, { onConflict: "id" })
+        resDone = !retry0.error
+      }
+      if (!resDone) {
         // Sin photos y sin stop_address (pre-migración 20261126190000):
         // la parada queda en el dispositivo hasta que la columna exista.
         const legacyRows = rows.map(({ photos: _p, stop_address: _s, ...rest }) => rest)
@@ -164,7 +173,7 @@ export async function POST(req: Request) {
           // Sin las columnas de pago/tarifa de PC-1 ni toll_hits del
           // lote: la reserva viaja con la forma base y los importes
           // quedan en el dispositivo hasta pegar las migraciones.
-          const baseRows = legacyRows.map(({ fare: _f, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, ...rest }) => rest)
+          const baseRows = legacyRows.map(({ fare: _f, fare_all_in: _fai, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, ...rest }) => rest)
           const retry2 = await supabase.from("crm_reservations").upsert(baseRows, { onConflict: "id" })
           if (retry2.error) throw retry2.error
         }

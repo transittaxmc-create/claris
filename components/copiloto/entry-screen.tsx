@@ -291,9 +291,10 @@ export function EntryScreen({
   const [geoError, setGeoError] = useState<string | null>(null)
   const [lowAccuracy, setLowAccuracy] = useState<{ which: "pickup" | "dropoff"; accuracy: number; errorMsg: string } | null>(null)
   const [storageSaved, setStorageSaved] = useState(false)
-  // REGISTER oculto al abrir (privacidad ante el cliente): se muestra con un toque.
+  // REGISTER sin monto en TODAY (Miguel, 2026-11-28, inventario punto 1):
+  // en esta fila vive SOLO el total de hoy; el total completo de todos los
+  // viajes vive en EARNINGS, que es su sitio. REGISTER queda como etiqueta.
   // TODAY siempre visible, sin puntitos (orden de Miguel, 2026-11-20).
-  const [showRegister, setShowRegister] = useState(false)
   // Bombillito de mensajes (Miguel, 2026-11-26): cuenta los mensajes del
   // CRM que siguen PENDIENTES en este aparato — la misma copia local
   // (claris_crm_messages_v1) que alimenta el contador de la pestaña
@@ -620,10 +621,6 @@ export function EntryScreen({
   const hourlyRate = perHourToday > 0 ? perHourToday : null
   const goal = shift.hourlyGoal || 30
 
-  function toggleRegister() {
-    setShowRegister((v) => !v)
-  }
-
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* Header FIJO (shrink-0, nunca scrollea): modelo del clon V8
@@ -637,8 +634,16 @@ export function EntryScreen({
           también crecieron a pedido suyo ese día (rápidos 16→24,
           desplegable 20→28); la letra del nombre no cambió. Después
           pasaron a cajas rectangulares anchas (SelectorLogo) con el
-          logo completo y centrado, sin el recorte del círculo. */}
-      <div className="shrink-0 px-4 pb-2 pt-[18px] sm:px-8 sm:pt-3">
+          logo completo y centrado, sin el recorte del círculo.
+          MARGEN SUPERIOR (Puntos 3+34, Miguel 2026-11-28): el pt-[18px]
+          era un SEGUNDO dueño del safe-area (la raíz ya aporta el inset)
+          y aun así el banner quedaba bajo la sombra de la isla. La
+          compensación se mudó a la raíz de copiloto-app.tsx — ÚNICO
+          dueño: env(safe-area-inset-top) + 10px de respiro — y este
+          header conserva solo su relleno de diseño, pt-[14px], el mismo
+          que el header del CRM. Total arriba: inset + 10 + 14 (antes
+          inset + 18): el encabezado baja 6px más y se ve completo. */}
+      <div className="shrink-0 px-4 pb-2 pt-[14px] sm:px-8 sm:pt-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             {/* Logo de la compañía en TODAY (Miguel, 2026-11-28 ~18:16):
@@ -758,17 +763,13 @@ export function EntryScreen({
           </span>
         </div>
         <div className="w-px bg-neutral-800/60" />
-        <button
-          type="button"
-          onClick={toggleRegister}
-          title={showRegister ? "Tap to hide the amount" : "Tap to show the amount"}
-          className="flex flex-1 items-center justify-between gap-2 px-4 py-1.5"
-        >
+        {/* REGISTER como etiqueta, SIN monto (Miguel, 2026-11-28,
+            inventario punto 1): el bruto de TODOS los viajes sin filtro
+            de fecha ya no se pinta aquí junto al de hoy; ese total vive
+            solo en EARNINGS. */}
+        <div className="flex flex-1 items-center justify-between gap-2 px-4 py-1.5">
           <span className="text-[10px] font-bold tracking-[0.15em] text-sky-300/70">REGISTER</span>
-          <span className="font-mono text-base font-black tabular-nums text-sky-300">
-            {showRegister ? `$${trips.reduce((total, trip) => total + grossOf(trip), 0).toFixed(2)}` : "••••••"}
-          </span>
-        </button>
+        </div>
       </div>
 
       {/* Body: la parte de ENTRADAS (plataforma, ECONOMY, LOCATIONS) cabe

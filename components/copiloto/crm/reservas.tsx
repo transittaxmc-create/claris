@@ -262,19 +262,26 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
       <div className="card" style={{ padding: 10, marginBottom: 8 }}>
         <div className="lab" style={{ marginTop: 0 }}>{tx("FARE & PAYMENT")}</div>
-        <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Fare")}</span><b>{money(Number(r.fare) || 0)}</b>
-          {/* Auditoría Claude p.5: con tarifa en 0, un chip-guarda
-              "Set fare" abre la edición. Es SOLO la guarda: la raíz
-              es P1-01 (el campo fare ya viaja y se guarda). */}
+        <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Fare")}</span><b>{(Number(r.fare) || 0) > 0 ? money(Number(r.fare) || 0) : "—"}</b>
+          {/* Auditoría Claude p.5 + P26: con tarifa en 0 NO se pinta
+              $0.00 como si fuera un precio — solo la guarda "Set fare"
+              que abre la edición (con su lápiz en el formulario). La
+              raíz era P1-01 (el campo fare ya viaja y se guarda) y la
+              copia automática de la tarifa preferencial es P26. */}
           {(Number(r.fare) || 0) === 0 && (
             <button type="button" className="stchip" style={{ cursor: "pointer" }} onClick={() => ctx.openReservationForm({ id: r.id })}>
-              {tx("Set fare")}
+              ✎ {tx("Set fare")}
             </button>
           )}
         </div>
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>
         {waitFeeOf(r) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")}</span><b>{money(waitFeeOf(r))}</b></div>}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Total")}</span><b>{money(total)}</b></div>
+        {r.fareAllIn && (
+          <div className="notebox" style={{ margin: "4px 0" }}>
+            🎖️ {tx("Preferential rate — all-inclusive: the total is the flat fare. Tolls stay recorded in the trip notes and are not added on top.")}
+          </div>
+        )}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Method")}</span><b>{r.paymentMethod ? payLabel(r.paymentMethod) : "—"}</b></div>
         {r.paid && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Paid on")}</span><b>{r.paidAt || "—"}{r.payRef ? ` · ${r.payRef}` : ""}</b></div>}
         {r.paymentMethod === "Efectivo" && r.paid && (Number(r.cashTendered) || 0) > 0 && (
@@ -420,7 +427,33 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
       setError(tx("Complete the required fields (green dot) before saving."))
       return
     }
-    const out: CRMReservation = { ...draft, updatedAt: new Date().toISOString() }
+    let out: CRMReservation = { ...draft, updatedAt: new Date().toISOString() }
+    // P26 (decisión de Miguel, 2026-11-28): el precio vive SOLO en el
+    // campo fare. Si el cliente tiene tarifa preferencial para esta
+    // ruta, al guardar queda copiada en fare — también cuando el
+    // auto-relleno visual no corrió (p. ej. el campo quedó en 0) — y
+    // la reserva nace marcada TODO INCLUIDO (fareAllIn): el total a
+    // cobrar es la tarifa plana, sin sumar peajes encima. Si Miguel
+    // tecleó OTRO precio a mano, manda su número y el camino estándar.
+    // Al editar sin tocar precio ni ruta, el marcador se conserva.
+    const sfPrice = special ? special.price : prop ? prop.prop : 0
+    const fareChanged = !editing || (Number(editing.fare) || 0) !== (Number(out.fare) || 0)
+    const routeChanged =
+      !editing ||
+      editing.clientId !== out.clientId ||
+      editing.pickupKind !== out.pickupKind ||
+      editing.airport !== out.airport ||
+      editing.pickupAddress !== out.pickupAddress ||
+      editing.dropoffAddress !== out.dropoffAddress
+    if (sfPrice > 0 && (fareChanged || routeChanged)) {
+      if ((Number(out.fare) || 0) === 0 && !fareTouched.current) {
+        out = { ...out, fare: sfPrice, fareAllIn: true }
+      } else {
+        out = { ...out, fareAllIn: (Number(out.fare) || 0) === sfPrice }
+      }
+    } else if (sfPrice === 0 && (fareChanged || routeChanged)) {
+      out = { ...out, fareAllIn: false }
+    }
     ctx.saveReservation(out)
     if (ctx.ui.resFromMessage) {
       const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)

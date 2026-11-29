@@ -114,11 +114,11 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8, width: "100%" }}>
             {!photoSrc && (
-              <div className="mini" style={{ display: "block", width: "100%", boxSizing: "border-box", margin: 0, borderRadius: 10 }}>
+              <div className="notebox" style={{ margin: 0 }}>
                 {photoLabel}
               </div>
             )}
-            <div className="mini" style={{ display: "block", width: "100%", boxSizing: "border-box", margin: 0, borderRadius: 10 }}>
+            <div className="notebox" style={{ margin: 0 }}>
               {tx("Upload your own photo, or keep the press photo for the 2025 Toyota Grand Highlander.")}
             </div>
           </div>
@@ -146,7 +146,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
 
         <div className="lab">💳 {tx("PAYMENT INFO")}</div>
-        <div className="mini">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
+        <div className="notebox">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
         <div className="fld">
           <label>Zelle — {tx("email")}</label>
           <input type="email" value={draft.zelle} onChange={(e) => set({ zelle: e.target.value })} />

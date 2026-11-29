@@ -63,7 +63,7 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
           </button>
         ))}
       </div>
-      {list.length === 0 && <div className="mini" style={{ padding: "6px 2px" }}>{tx("No clients match.")}</div>}
+      {list.length === 0 && <div className="empty">{tx("No clients match.")}</div>}
       {list.map((c) => {
         const v = clientValue(ctx, c.id)
         return (
@@ -100,7 +100,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <button type="button" className="btn" onClick={() => ctx.patchUi({ clientSel: null })}>
           ‹ {tx("Back")}
         </button>
-        <div className="mini" style={{ padding: "6px 2px" }}>{tx("This client no longer exists.")}</div>
+        <div className="empty">{tx("This client no longer exists.")}</div>
       </>
     )
   }
@@ -129,7 +129,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {c.name}
               {c.vip ? " ⭐" : ""}
             </div>
-            <div className="mini">
+            <div style={{ color: "var(--muted)", fontSize: 13, fontWeight: 600 }}>
               {tx("Client value")} <b>{money(v.value)}</b> · {v.trips} {tx("trips")}
             </div>
           </div>
@@ -142,7 +142,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <button type="button" className="btn" onClick={() => ctx.assignAccountNumber(c.id)}>
                 {tx("Assign account number")}
               </button>
-              <span className="mini" style={{ alignSelf: "center" }}>
+              <span style={{ alignSelf: "center", color: "var(--muted)", fontSize: 12.5 }}>
                 {tx("No account number yet — it is assigned only when you tap the button (a phone number must be on file).")}
               </span>
             </>
@@ -183,7 +183,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div className="kv"><span>{tx("Referred by")}</span><b>{(c as Client & { referredBy?: string }).referredBy}</b></div>
         )}
         {c.nextContact && <div className="kv"><span>{tx("Next contact")}</span><b>{c.nextContact}</b></div>}
-        {c.notes && <div className="mini" style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{c.notes}</div>}
+        {c.notes && <div className="notebox" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{c.notes}</div>}
       </div>
 
       <div className="card">
@@ -191,13 +191,13 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {c.specialFare ? (
           <>
             <div style={{ font: "700 17px var(--cond)" }}>{c.specialFare}</div>
-            {c.fareReason && <div className="mini" style={{ marginTop: 2 }}>{tx("Internal reason:")} {c.fareReason}</div>}
-            <div className="mini" style={{ marginTop: 4 }}>
+            {c.fareReason && <div style={{ marginTop: 2, color: "var(--muted)", fontSize: 13 }}>{tx("Internal reason:")} {c.fareReason}</div>}
+            <div style={{ marginTop: 4, color: "var(--muted)", fontSize: 13 }}>
               {tx("This client's quotes use this rate. The reason never appears in messages to the client.")}
             </div>
           </>
         ) : (
-          <div className="mini">{tx("No preferential rate — quotes use the standard formula + market.")}</div>
+          <div style={{ color: "var(--muted)", fontSize: 13 }}>{tx("No preferential rate — quotes use the standard formula + market.")}</div>
         )}
       </div>
 
@@ -241,7 +241,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       </div>
 
       <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13 }}>{tx("RESERVATIONS")}</p>
-      {res.length === 0 && <div className="mini" style={{ padding: "6px 2px" }}>{tx("No reservations yet.")}</div>}
+      {res.length === 0 && <div className="empty">{tx("No reservations yet.")}</div>}
       {res.map((r) => (
         <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "clients")}>
           <span className="row-main">
@@ -253,7 +253,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       ))}
 
       <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13 }}>{tx("MESSAGE HISTORY")}</p>
-      {msgs.length === 0 && <div className="mini" style={{ padding: "6px 2px" }}>{tx("No messages yet.")}</div>}
+      {msgs.length === 0 && <div className="empty">{tx("No messages yet.")}</div>}
       {msgs.map((m) => (
         <button key={m.id} type="button" className="row" onClick={() => ctx.openMessage(m.id)}>
           <span className="row-main">
@@ -368,7 +368,7 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
             <input value={draft.accountNumber} onChange={(e) => set({ accountNumber: e.target.value })} placeholder="ACT-0-###" />
           </div>
         </div>
-        <div className="mini">{tx("Leave it empty: the number is assigned from the client file, with its button, when the client becomes recurring.")}</div>
+        <div className="notebox">{tx("Leave it empty: the number is assigned from the client file, with its button, when the client becomes recurring.")}</div>
         <div className="fld">
           <label>{tx("Referred by (who referred this client)")}</label>
           <input value={referredBy} onChange={(e) => setReferredBy(e.target.value)} placeholder={tx("E.g.: another client, a driver…")} />
@@ -398,7 +398,7 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
           <label>{tx("Notes")}</label>
           <textarea rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
         </div>
-        {error && <div className="mini" style={{ color: "var(--red)" }}>{error}</div>}
+        {error && <div className="err">{error}</div>}
         {dupId && (
           <button
             type="button"

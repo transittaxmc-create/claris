@@ -931,10 +931,20 @@ export function CopilotoApp() {
     )
   }
 
+  // MARGEN SUPERIOR DE TODA LA APP — UN SOLO DUEÑO (Puntos 3+34 del
+  // inventario, Miguel 2026-11-28 ~19:05 EST: "bájalo la página un poco
+  // más… el banner de arriba, que no se meta debajo de la sombra"): esta
+  // raíz es la ÚNICA que conoce el safe-area — env(safe-area-inset-top)
+  // más 10px fijos de respiro para que ningún encabezado quede debajo
+  // de la isla/notch. Ninguna pantalla suma su propio env() encima: el
+  // header de TODAY bajó su pt fijo de compensación a relleno de diseño
+  // (14px, igual que el header del CRM) y el CRM, que se monta DENTRO
+  // de esta raíz, no declara inset propio. Total arriba en TODAY y en
+  // el CRM: inset + 10 + 14.
   return (
     <div
       className="flex h-[100dvh] flex-col overflow-x-clip bg-black text-white"
-      style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+      style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)" }}
     >
       {copiaVieja && !avisoCerrado && (
         <div className="flex items-center gap-2 border-b border-amber-500/40 bg-amber-950/80 px-3 py-2 text-[11px] text-amber-200">
