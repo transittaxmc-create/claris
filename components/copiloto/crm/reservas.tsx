@@ -456,10 +456,37 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     } else if (sfPrice === 0 && (fareChanged || routeChanged)) {
       out = { ...out, fareAllIn: false }
     }
+    const sourceMessage = ctx.ui.resFromMessage
+      ? ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
+      : undefined
+    if (sourceMessage?.sourceType === "reservation_scan" && sourceMessage.reservationId && sourceMessage.reservationId !== out.id) {
+      setError(tx("This scanner source is already linked to another reservation."))
+      return
+    }
     ctx.saveReservation(out)
-    if (ctx.ui.resFromMessage) {
-      const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
-      if (m) ctx.saveMessage({ ...m, reservationId: out.id, updatedAt: new Date().toISOString() })
+    if (sourceMessage) {
+      const priorReviewed = sourceMessage.extractionReviewed || sourceMessage.extractionOriginal || {}
+      const reviewed = sourceMessage.sourceType === "reservation_scan" ? {
+        ...priorReviewed,
+        passengerName: out.passengerName,
+        passengerPhone: out.passengerPhone,
+        serviceDate: out.serviceDate,
+        pickupTime: out.pickupTime,
+        passengers: out.passengers,
+        pickupAddress: out.pickupAddress,
+        stopAddress: out.stopAddress,
+        dropoffAddress: out.dropoffAddress,
+        fare: out.fare,
+        tolls: out.tolls,
+        notes: out.notes,
+      } : priorReviewed
+      ctx.saveMessage({
+        ...sourceMessage,
+        clientId: out.clientId,
+        reservationId: out.id,
+        ...(sourceMessage.sourceType === "reservation_scan" ? { extractionReviewed: reviewed, sourceReviewState: "linked" as const } : {}),
+        updatedAt: new Date().toISOString(),
+      })
     }
     close()
     ctx.toast(tx("Reservation saved."))
