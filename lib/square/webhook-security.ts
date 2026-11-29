@@ -4,7 +4,7 @@ export type SquareWebhookPayment = {
   source_type?: string
   amount_money?: { amount?: number; currency?: string }
   location_id?: string
-  cash_details?: { change_back_money?: { amount?: number }
+  cash_details?: { change_back_money?: { amount?: number } }
 }
 
 export type SquareLedgerPayment = {
