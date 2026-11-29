@@ -165,6 +165,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [done, setDone] = useState(false)
   const [squarePaymentRef, setSquarePaymentRef] = useState("")
   const [squareReservationUpdated, setSquareReservationUpdated] = useState<boolean | null>(null)
+  const [squareAttempt, setSquareAttempt] = useState<{ reservationId: string; key: string } | null>(null)
   const [priceEdit, setPriceEdit] = useState(false)
   const [tenderedN, setTenderedN] = useState(0)
   const [cashPaymentBusy, setCashPaymentBusy] = useState(false)
@@ -217,6 +218,9 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       }
       setSquarePaymentRef("")
       setSquareReservationUpdated(null)
+      if (!squareAttempt || squareAttempt.reservationId !== r.id) {
+        setSquareAttempt({ reservationId: r.id, key: crypto.randomUUID() })
+      }
       setPopup("square")
     }
     else if (method === "Efectivo") setPopup("cash")
@@ -488,10 +492,13 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         <SquareCardCheckout
           amountMinor={Math.round(total * 100)}
           reservationId={r.id}
+          idempotencyKey={squareAttempt?.reservationId === r.id ? squareAttempt.key : ""}
+          onDefiniteFailure={() => setSquareAttempt({ reservationId: r.id, key: crypto.randomUUID() })}
           onClose={() => setPopup(null)}
           onPaid={(paymentId, reservationUpdated) => {
             setSquarePaymentRef(paymentId)
             setSquareReservationUpdated(reservationUpdated)
+            setSquareAttempt(null)
             ctx.refreshCloud()
             setPopup(null)
             setDone(true)
