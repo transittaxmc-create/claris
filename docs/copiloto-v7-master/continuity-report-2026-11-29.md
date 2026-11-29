@@ -335,3 +335,53 @@ The existing procedures manual says WhatsApp Business Coexistence does not carry
 - Last verified PR #89 code-bearing checkpoint `c7e2d6abd6c6f1c0da936c60c8892e31eb04160c`: GitHub Actions run #46316553799 completed both jobs SUCCESS; synthetic suite **31/31 PASS** and Next.js source build **PASS**. The build configuration skips TypeScript validation; this was not a typecheck. Proposal-only commits after that checkpoint require their own CI refresh.
 - PR #88 head `2cc13e4af41eaffb6f19a23eb1aa0f680a7c2d08`: Square security, disposable PostgreSQL transaction and CRM synthetic workflows all completed SUCCESS. These are code/synthetic tests; no Sandbox OAuth/customer/payment/webhook/invoice/receipt E2E has run. Required secrets remain unconfigured.
 - Vercel deployment checks remain rate-limited. PR #89 and PR #88 remain OPEN / DRAFT / UNMERGED. No merge, deploy, real payment, customer contact or secret configuration.
+
+## WhatsApp Tax clients + SMS channel continuation — 2026-11-29
+
+### Owner decision
+Miguel approved one-time classification inside Copiloto for each Tax WhatsApp contact, rather than relying on WhatsApp labels. Tax clients are marked CLIENTE TAX and future messages should use the dedicated Tax workflow. Brakha Group is Tax-only; Island City Transit remains Transport-only. Tax messages must never attach to Transport client/reservation rows.
+
+### Work completed in this session
+- Re-fetched Issue #87, Issue #85, PR #89 and the latest PR #89 head before changes. PR #89 remains OPEN / DRAFT / UNMERGED.
+- Latest PR #89 head before this session's commits: 25a771bd5a9a36cda16e2b263ab04efcced29006. New commits below advance the same feature branch.
+- Added pure resolver lib/crm/whatsapp-tax-contact-routing.ts (commit edd248b5aa54d8501cb94616cd18ff4292c031a1). It scopes labels to exact sender Business account, prefers provider contact ID/BSUID, falls back to a unique normalized phone, and quarantines unknown/duplicate/missing/disabled identities. It does not inspect message text.
+- Added six synthetic cases to tests/whatsapp-lane-routing.test.ts (commit a5c9ae3e9ab78d556975e370748ed8c154509d56): BSUID match, phone fallback, sender-account isolation, unknown/missing identity, duplicate ambiguity, disabled contact.
+- Added docs/copiloto-v7-master/whatsapp-tax-client-and-channel-verification-2026-11-29.md (commit dddb8b6a027563e269d7e9026800b800c1cdbf63), including the Tax inbox design, call limitation, ZapClaw setup checklist, Transport separation, SMS/Amani facts and end-to-end acceptance sequence.
+- Updated Copilot → How This Works with §39 (commit to be recorded after update).
+
+### Verified provider limitations (ZapClaw official docs, last updated 2026-11-12)
+- Native webhook supports message.received, message.status, opt-in message.echo, and account.* alerts.
+- Exact phone_number_id identifies which connected Business sender received/sent the event.
+- message.echo is opt-in; Android/iOS Business App and WhatsApp Web echoes are supported; Windows/WearOS messages do not echo.
+- WhatsApp Business Coexistence API does not support voice/video calls, groups, view-once or ephemeral messages. No automatic WhatsApp call capture can be promised.
+- Contact BSUID should be preferred where present; phone may be absent for first-touch username contacts.
+Source: https://zapclaw.app/docs.html
+
+### SMS/Amani — exact current repository state
+- Preserve paired Samsung S26 Ultra → Muse/Amani; no Twilio substitution.
+- app/api/crm/send/route.ts only validates/queues; it does not send.
+- app/api/crm/send/dispatch/route.ts returns 501 phone_dispatch_not_connected.
+- The paired-phone worker and authenticated callback contract are not in this repo. Issue #85 records that historical code did not prove the real agent worker and that the old ordinary-session callback must not be reactivated.
+- Do not mark sent/delivered without authenticated device dispatch and real carrier receipt.
+
+### Not yet implemented / not verified
+- The pure Tax resolver is not wired to a ZapClaw webhook, durable cloud contact-label registry, or Tax inbox UI.
+- No dedicated ZapClaw HMAC webhook route exists yet; do not configure the ZapClaw dashboard until it exists and passes tests.
+- No Brakha Group logo asset was found in the current repository search; do not invent or reuse the Island City Transport logo.
+- No Tax reply/send workflow, manual callback UI, or private Tax document storage has been implemented.
+- No ZapClaw dashboard configuration, WhatsApp provider E2E, SMS/Amani bridge E2E, live test message, migration, secret change, merge or deployment occurred.
+- CI for the new resolver tests must be fetched and checked on the latest head; no pass is claimed until the run completes.
+
+### Exact next steps
+1. Verify latest PR #89 branch head and CI after these commits.
+2. Extend the approved schema proposal with an owner-only Tax contact label registry keyed by sender account + BSUID/unique phone; reconcile lane CHECK compatibility and webhook least-privilege lookup. Present exact SQL for review; do not execute DDL.
+3. Implement and test a dedicated ZapClaw raw-body HMAC receiver, provider identity/status/media persistence, idempotency and deterministic sender/contact routing. Keep the existing SMS incoming path separate.
+4. Implement the Tax contact enrollment action and dedicated Brakha Group Tax inbox/reply draft/follow-up UI. Add manual missed-call/callback tracking only; no false automatic call capture.
+5. Verify private Tax document access boundary and cross-device persistence.
+6. Recover the real Muse/Amani phone worker/callback contract from the paired agent/device; implement dedicated authentication, replay protection, idempotency and kill switch only after contract evidence. Keep issue #85 open until E2E.
+7. Configure ZapClaw only after route readiness: public HTTPS native webhook, exact sender phone_number_id mapping, message.received, message.status, opt-in message.echo, account alerts, signing secret in server env. Do not change numbers/accounts.
+8. Run synthetic then owner-controlled test-contact E2E with separate explicit approval for any live message; verify inbox while open/background/reopened and iPhone/desktop/EN/ES/accessibility.
+9. At each meaningful stage update this report, How This Works, Issue #87 and PR #89; re-fetch and verify all writes.
+
+### Safety gates unchanged
+No live DDL, secrets, ZapClaw settings, number/provider/account changes, customer communications, SMS/WhatsApp sends, production deployment or merge without the required separate explicit authorization. Never use the financial Supabase project zrcnpmipdhpjdjkfrrgt for CRM work.
