@@ -481,3 +481,15 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Latest code-bearing checkpoint: `99eef1618b48026449cc5866bf3eb3f1edefe710`.
 - Exact-head workflows on that code checkpoint: CRM synthetic `46321829323` **44/44 PASS**; Square security `46321829331` **SUCCESS**; disposable PostgreSQL `46321829506` **SUCCESS**; Next.js source build **SUCCESS** including `/api/crm/reservation-scan/persist`; changed-scope TypeScript gate found no errors in changed CRM/Scanner/Square files. Unrelated repository-wide TypeScript errors remain outside scope.
 - No migration or live Supabase inspection was performed. Persistence remains gated by the schema preflight. No real evidence upload or customer data processing.
+
+
+## Immutable extraction snapshot and latest code verification — 2026-11-29
+
+- The extraction endpoint now signs the original AI booking array with an HMAC derived from the existing server-only `GEMINI_API_KEY`; the signed token is bound to the authenticated owner and expires after 30 minutes.
+- The persist endpoint verifies the token (strict base64url signature encoding, constant-time comparison, owner match, expiry and booking index) before decoding evidence or accepting owner-edited values. It reads `extraction_original` from the verified signed snapshot and stores owner-reviewed fields separately in `extraction_reviewed`. The browser cannot silently overwrite the original extraction snapshot.
+- Adding/changing source images invalidates the old token and extracted review set; owner must rescan. Expired/missing token requires a new scan.
+- Latest code checkpoint after scanner UI state fix and corrected CI changed-scope regex: `5f3c60ae431b07355d0c3db7a0cf726909775efb`.
+- Exact-head GitHub Actions: CRM synthetic run `46322795255` **45/45 PASS**; Square security `46322795270` **SUCCESS**; disposable PostgreSQL reconciliation `46322795281` **SUCCESS**; Next.js source build job **SUCCESS** and includes `/api/crm/reservation-scan/persist`; changed-scope TypeScript gate reports no errors in changed CRM/Scanner/Square files. Existing unrelated repository-wide TypeScript errors remain outside scope.
+- The scanner inbox now counts review state (pending/needs_review/linked/dismissed) separately from send status, so linked records do not remain falsely counted as pending messages.
+- The workflow's changed-scope TypeScript grep was corrected to match actual `.ts/.tsx` paths. The previous run exposed and fixed a stale `setOriginalItems` reference; latest exact-head build/typecheck has no changed-scope errors.
+- No live schema/RLS/Storage audit, migration, private evidence upload, signed URL or reservation-link E2E was run. Endpoint remains schema-gated. No production deployment or merge.
