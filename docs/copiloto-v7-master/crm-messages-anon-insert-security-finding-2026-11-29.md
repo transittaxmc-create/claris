@@ -1,7 +1,7 @@
 # CRM anon INSERT policy security finding — 2026-11-29
 
 ## Status
-<badge>High — remediation required before production</badge>
+**High — remediation required before production**
 
 Read-only inspection only. No policy, trigger, function, grant, secret or data was changed.
 
