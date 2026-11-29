@@ -310,11 +310,20 @@ Payment implementation commits:
 - Latest Vercel contexts remain failures due to platform `build-rate-limit`; this is not a source build pass and no deployment is claimed.
 - No required Sandbox secrets are configured or verified; no live or Sandbox payment was executed end-to-end.
 
+### Webhook implementation checkpoint (2026-11-29)
+- Webhook receiver exists at `app/api/square/webhooks/route.ts`; it checks HMAC-SHA256 against the configured notification URL and exact raw body with constant-time comparison.
+- Event inbox migration `20261129060000_claris_square_webhook_inbox.sql` stages a private event-ID inbox, processing locks and deduplication; raw webhook bodies are not stored.
+- Processing is limited to payment.created/payment.updated, Sandbox merchant ownership, optional configured location match, matching tenant ledger, amount/currency/tender checks, and allowlisted response snapshot fields.
+- Stale/out-of-order states are guarded; only verified completed events may mark an owner-scoped reservation paid.
+- Static webhook regression tests are included in `tests/square-webhook-security.test.mjs`.
+- GitHub Actions: Square payment/OAuth security run #166 on checkpoint `d346a2bc88099294414158f512346a488197bbc4` SUCCESS. CRM synthetic validation run #114 on the same checkpoint SUCCESS, including scoped Square type check and Next.js build. Subsequent PaySheet edits are at PR head `d34b433f5985aaed4fd703d164b0ba2ad7dbc8dd`; rerun validation on that exact head before claiming its build is verified.
+- Vercel preview contexts remain blocked by platform build-rate-limit; no deployment is claimed.
+
 ### Remaining gaps
-- Webhook signature validation and idempotent payment reconciliation are not implemented yet.
-- The invoice/receipt workflow is not yet integrated with Square; the current receipt selection remains a Claris-side choice and no SMS/email/print is sent by this payment integration.
-- Card/cash code has automated/static CI and source-build evidence, but no end-to-end Sandbox transaction because app/location/secrets are not configured.
-- All five Square migrations remain staged and unapplied; PR #88 remains open, draft and unmerged.
+- No end-to-end Sandbox webhook test: credentials/signature key/notification URL are not configured and migrations are not applied.
+- Invoice/receipt workflow remains Claris-side; no Square invoices or real SMS/email/print delivery.
+- OAuth, customer-sync and payment flows have CI/source-build evidence only, not real Sandbox integration testing.
+- Six Square migrations are staged and unapplied; PR #88 remains open, draft and unmerged.
 
 ### Next action
-Implement the Square Sandbox webhook receiver: validate HMAC-SHA256 against the exact configured notification URL and raw request body using constant-time comparison; deduplicate event IDs; map the verified merchant to one CRM owner; reconcile only allowlisted payment fields; and mark the reservation paid only for a verified completed payment. Add tests for invalid signatures, duplicate events, cross-tenant merchant mapping and stale/out-of-order events. Then update both continuity records and verify CI again.
+Audit webhook edge cases and add executable tests (not only static assertions) for signature generation/validation, event deduplication/lock recovery, merchant isolation, mismatched amount/currency/tender, stale state and completed-state protection. Then investigate and integrate Square invoices/receipt workflows in the existing Claris UI, remaining Sandbox-only.
