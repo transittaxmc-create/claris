@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: pnpm run test:crm-push && pnpm run test:reservation-scan
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts
 
   source-build:
     name: Next.js source build (no production credentials)
