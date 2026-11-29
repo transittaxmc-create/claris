@@ -262,54 +262,24 @@ export async function POST(request: Request) {
       cash_change_minor: cashChangeMinor,
     }
 
-    // Optimistic compare-and-swap: different event IDs for the same payment can
-    // race. Only update if the status and snapshot we read are still current.
-    let paymentUpdate = admin.from("crm_square_payments").update({
-      square_payment_id: paymentId,
-      status,
-      cash_change_minor: cashChangeMinor,
-      square_response: safeResponse,
-    }).eq("id", ledger.id).eq("user_id", userId).eq("status", ledger.status)
-    paymentUpdate = ledger.square_response === null
-      ? paymentUpdate.is("square_response", null)
-      : paymentUpdate.eq("square_response", ledger.square_response)
-    const { data: paymentUpdated, error: paymentUpdateError } = await paymentUpdate.select("id").maybeSingle()
-    if (paymentUpdateError) throw new Error("payment_ledger_update_failed")
-    if (!paymentUpdated) {
-      // Another event won the ledger race. Do not write reservation state from
-      // this stale read; leave this event retryable for a fresh reconciliation.
-      await finish("failed", "payment_ledger_race")
+    // Reconcile ledger and reservation in one PostgreSQL transaction through a service-only RPC.
+    const { data: reconciliation, error: reconciliationError } = await admin.rpc("crm_square_reconcile_payment", {
+      p_user_id: userId,
+      p_payment_ledger_id: ledger.id,
+      p_expected_status: ledger.status,
+      p_expected_square_response: ledger.square_response,
+      p_square_payment_id: paymentId,
+      p_new_status: status,
+      p_cash_change_minor: cashChangeMinor,
+      p_square_response: safeResponse,
+    })
+    if (reconciliationError) throw new Error("payment_reconciliation_failed")
+    const result = Array.isArray(reconciliation) ? reconciliation[0] : reconciliation
+    if (!result || result.outcome !== "applied") {
+      await finish("failed", result?.outcome === "race" ? "payment_ledger_race" : "payment_reconciliation_conflict", userId)
       return response({ ok: true, retry: true }, 202)
     }
-
-    let reservationUpdated: boolean | null = null
-    if (status === "completed" && ledger.reservation_id) {
-      const { data: reservation, error: reservationError } = await admin.from("crm_reservations")
-        .select("paid,pay_ref")
-        .eq("id", ledger.reservation_id)
-        .eq("user_id", userId)
-        .maybeSingle()
-      if (reservationError) throw new Error("reservation_lookup_failed")
-      if (reservation && (!reservation.paid || reservation.pay_ref === paymentId)) {
-        const isCash = ledger.payment_method === "cash"
-        const { error: reservationUpdateError } = await admin.from("crm_reservations").update({
-          paid: true,
-          paid_at: new Date().toISOString(),
-          status: "Completed",
-          payment_method: isCash ? "Efectivo" : "Square",
-          pay_ref: paymentId,
-          pay_via: isCash ? "Square Cash Record (Sandbox)" : "Square Sandbox API",
-          cash_tendered: isCash ? Number(ledger.cash_tendered_minor || 0) / 100 : null,
-          cash_change: isCash ? Number(cashChangeMinor || 0) / 100 : null,
-          receipt_choice: ledger.receipt_choice,
-          updated_at: new Date().toISOString(),
-        }).eq("id", ledger.reservation_id).eq("user_id", userId)
-        if (reservationUpdateError) throw new Error("reservation_update_failed")
-        reservationUpdated = true
-      } else if (reservation) {
-        reservationUpdated = false
-      }
-    }
+    const reservationUpdated = result.reservation_updated
 
     if (!await finish("processed", undefined, userId)) throw new Error("event_finish_failed")
     return response({ ok: true, status, reservationUpdated })
