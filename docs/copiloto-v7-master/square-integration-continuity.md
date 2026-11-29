@@ -407,3 +407,21 @@ Implementation commits:
 
 ### Next action
 Complete and verify CRM validation run #134 on the exact current head. Then implement Square invoice and receipt retrieval/management in the existing Claris screens, keeping receipt delivery disabled until an explicit Sandbox test path is configured. Before any end-to-end webhook/payment test, configure the server-only Sandbox credentials and register the exact notification URL in Square Developer Dashboard. Never apply migrations, merge, deploy or enable live mode without fresh explicit approval.
+
+
+## Latest webhook hardening checkpoint — 2026-11-29
+
+Latest verified code checkpoint: `713a0fbd9423fc7b77fab3c1c4b78275c0a96feb`.
+
+- The pure webhook guards now live in `lib/square/webhook-security.mjs` (JSDoc typed JavaScript), shared by the route and executable tests.
+- Merchant resolution now considers only currently `connected` Sandbox seller connections; zero or multiple matches are ignored rather than guessed.
+- Webhook reconciliation requires the configured Sandbox location and validates amount, currency, source type, buyer-supplied cash tender and returned cash change against the ledger.
+- Payment status is monotonic: a lower-ranked status is ignored even if Square supplies a newer or missing timestamp; terminal statuses cannot transition to a different terminal status.
+- `tests/square-webhook-executable.test.ts` covers HMAC, event deduplication/lease recovery, merchant ownership, cash/card payload matching and status ordering. `tests/square-webhook-unit.test.mjs` adds explicit cash tender/change and timestamp-regression cases. Both run through `npm run test:square-webhook`; static route/migration tests remain enabled.
+- GitHub Actions Square security run #232 for commit `713a0fbd9423fc7b77fab3c1c4b78275c0a96feb`: SUCCESS.
+- CRM synthetic validation run #149 for the same commit: synthetic endpoint tests SUCCESS; scoped Square TypeScript gate and Next.js build were still running at the last check. Re-fetch before claiming build success.
+- The earlier checkpoint's reference to `webhook-security.ts` is superseded by `webhook-security.mjs`. The older run #201 is historical; use the latest run numbers above when resuming.
+- No webhook secret, registered Sandbox webhook subscription or location configuration has been verified. No end-to-end Sandbox webhook/payment has run. All six migrations remain staged and unapplied. Vercel remains blocked by `build-rate-limit`.
+
+### Next action
+Verify CRM validation run #149 on the exact head. Then continue Square invoice and receipt retrieval/management in Claris, with actual print/SMS/email delivery disabled until a controlled Sandbox test is authorized. Do not merge, deploy, apply migrations or enable live Square.
