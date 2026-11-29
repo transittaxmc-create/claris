@@ -226,8 +226,8 @@ export async function POST(request: Request) {
     const sameTimeNonAdvancingEvent = Boolean(incomingUpdatedAt && priorUpdatedAt
       && Date.parse(incomingUpdatedAt) === Date.parse(priorUpdatedAt)
       && rank[status] <= rank[ledger.status])
-    const completedCannotRegress = ledger.status === "completed" && status !== "completed"
-    if (olderEvent || sameTimeNonAdvancingEvent || completedCannotRegress) {
+    const terminalCannotChange = ["completed", "failed", "cancelled"].includes(ledger.status) && status !== ledger.status
+    if (olderEvent || sameTimeNonAdvancingEvent || terminalCannotChange) {
       if (!await finish("processed", "stale_event_ignored", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, stale: true })
     }
