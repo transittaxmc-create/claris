@@ -4,12 +4,14 @@ export type SquareWebhookPayment = {
   source_type?: string
   amount_money?: { amount?: number; currency?: string }
   location_id?: string
+  cash_details?: { change_back_money?: { amount?: number }
 }
 
 export type SquareLedgerPayment = {
   payment_method: string
   amount_minor: number | string
   currency: string
+  cash_tendered_minor?: number | string | null
 }
 
 export function verifySquareWebhookSignature(
@@ -47,11 +49,19 @@ export function squarePaymentMatchesLedger(
   configuredLocationId: string,
 ): boolean {
   const expectedSource = ledger.payment_method === "cash" ? "CASH" : "CARD"
-  return payment.amount_money?.amount === Number(ledger.amount_minor)
+  const baseMatches = payment.amount_money?.amount === Number(ledger.amount_minor)
     && payment.amount_money?.currency === ledger.currency
     && payment.source_type === expectedSource
     && Boolean(configuredLocationId)
     && payment.location_id === configuredLocationId
+  if (!baseMatches) return false
+
+  if (ledger.payment_method === "cash") {
+    const providerChange = payment.cash_details?.change_back_money?.amount
+    const expectedChange = Number(ledger.cash_tendered_minor ?? ledger.amount_minor) - Number(ledger.amount_minor)
+    if (providerChange !== undefined && (!Number.isSafeInteger(providerChange) || providerChange !== expectedChange)) return false
+  }
+  return true
 }
 
 const STATUS_RANK: Record<string, number> = {
