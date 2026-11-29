@@ -19,7 +19,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   async function upload(files: FileList|null) {
     if(!files)return
     setError("")
-    try { const next=await Promise.all(Array.from(files).map(readFile)); setImages(old=>[...old,...next].slice(0,8)) }
+    try { const selected=Array.from(files); const room=Math.max(0,8-images.length); if(selected.length>room){setError(tx("You can add up to 8 images per scan."));return} if(selected.some(file=>!["image/jpeg","image/png","image/webp"].includes(file.type))){setError(tx("Use JPEG, PNG or WebP images."));return} const next=await Promise.all(selected.map(readFile)); setImages(old=>[...old,...next]) }
     catch { setError(tx("One or more images could not be read.")) }
   }
   async function scan() {
@@ -36,15 +36,15 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   function change(i:number,k:string,v:string) {setItems(old=>old.map((item,n)=>n===i?{...item,[k]:v}:item))}
   function openForm(item:Extracted) {
     const prefill:any={}
-    for(const k of keys) if(item[k]!=null && k!=="sourcePlatform" && k!=="onlineBy" && k!=="distance" && k!=="duration" && k!=="reference") prefill[k]=item[k]
+    for(const k of keys) if(item[k]!=null && k!=="sourcePlatform" && k!=="onlineBy" && k!=="distance" && k!=="duration" && k!=="reference") prefill[k]=["passengers","fare","tolls"].includes(k)?Number(item[k]):item[k]
     prefill.notes=[String(item.notes||""),item.onlineBy?("Online by: "+item.onlineBy):"",item.distance?("Distance: "+item.distance):"",item.duration?("Duration: "+item.duration):"",item.reference?("Reference: "+item.reference):"",item.sourcePlatform?("Platform: "+item.sourcePlatform):""].filter(Boolean).join("\n")
     ctx.openReservationForm({prefill})
   }
   return <div className="card" style={{padding:12,marginTop:10}}>
     <div className="lab">{tx("AI RESERVATION SCANNER")}</div>
     <p style={{fontSize:12,color:"var(--muted)"}}>{tx("Upload dispatch screenshots in batches. Review and edit every extracted field before saving.")}</p>
-    <input type="file" accept="image/*" multiple onChange={e=>{void upload(e.target.files);e.currentTarget.value=""}} />
-    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>setImages([])}>{tx("Clear")}</button></div>}
+    <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{void upload(e.target.files);e.currentTarget.value=""}} />
+    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setReview(false)}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
     {error&&<p style={{color:"var(--red)",fontSize:12}}>{error}</p>}
     <button className="btn primary" style={{marginTop:8}} disabled={!images.length||busy} onClick={()=>void scan()}>{busy?tx("Scanning…"):tx("Extract bookings")}</button>
     {review&&items.map((item,i)=><div key={i} style={{borderTop:"1px solid var(--line)",marginTop:12,paddingTop:10}}>
