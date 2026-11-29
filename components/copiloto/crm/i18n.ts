@@ -476,7 +476,19 @@ export const I18N_PAIRS: [string, string][] = [
 ['PENDIENTE','PENDING'],
 ['ESPERANDO TU CONFIRMACIÓN','WAITING FOR YOUR OK'],
 ['SIN TU DECISIÓN','YOUR CALL'],
-['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.']
+['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.'],
+['CONEXIÓN CON SQUARE','SQUARE CONNECTION'],
+['Inicia sesión en la nube del CRM antes de conectar Square.','Sign in to the CRM cloud before connecting Square.'],
+['Comprobando la conexión con Square Sandbox…','Checking Square Sandbox connection…'],
+['Square Sandbox conectado','Square Sandbox connected'],
+['ID del comercio','Merchant ID'],
+['El acceso vence','Access expires'],
+['Los tokens se guardan cifrados en el servidor. Claris no guarda números de tarjeta ni códigos de seguridad.','Tokens are stored encrypted on the server. No card numbers or security codes are stored in Claris.'],
+['Square Sandbox está listo. Conecta la cuenta de prueba del comercio para continuar.','Square Sandbox is ready. Connect the test seller account to continue.'],
+['Square Sandbox aún no está configurado en el servidor. Es necesario agregar las credenciales de forma segura antes de conectar.','Square Sandbox is not configured on the server yet. Required secrets must be added securely before connecting.'],
+['No se pudo cargar el estado de conexión de Square.','Could not load Square connection status.'],
+['Conectar Square Sandbox','Connect Square Sandbox'],
+['Actualizar estado','Refresh status']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
