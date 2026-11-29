@@ -141,7 +141,7 @@ Official references:
 - PR #89 feature branch has no ZapClaw webhook route or outbound sender yet.
 - Added pure helper `lib/crm/zapclaw-webhook.ts` (commit `75e81a9`) for raw-body HMAC verification and safe parsing of inbound, echo, status and account events.
 - Added synthetic tests `tests/zapclaw-webhook.test.ts` (commit `b00bb5b`) for signature validity/tampering, missing/short signatures, inbound text, username-only contacts, app echoes/media, delivery status, account alerts, unknown and malformed payloads.
-- Added the test script and CI path/command coverage in commits `bfaa105`, `db14aa6`, `c66bfae`. CI for the latest head is pending; do not claim these tests passed until a new Actions run completes.
+- Added the test script and CI path/command coverage in commits `bfaa105`, `db14aa6`, `c66bfae`. GitHub Actions #315 completed successfully on the PR merge ref containing code commit `c66bfae`: 19/19 synthetic tests and the Next.js source build passed. The four Vercel deployment checks remain blocked by the daily build quota, not by a GitHub Actions build failure.
 - Read-only live CRM schema check on project `mimgwleghecseoymgdug`: `public.crm_messages` exists with RLS enabled and 12 rows; its current columns include base channel/body/status and SMS outbox fields, but not `lane`, `ext_source`, `ext_id`, direction or provider identity. No row contents were read.
 - The prepared migration `20261128143000_crm_lanes_and_payments.sql` is not in the live migration history and its `lane/ext_source/ext_id` columns are not present in the live table. Do not assume it has been applied.
 - Vercel environment metadata was read with decrypt=false. `CRM_SUPABASE_SERVICE_ROLE_KEY` is Preview-only; no `ZAPCLAW_*` or `TWILIO_*` variables were found. No secret values were decrypted, printed, changed or requested.
@@ -156,3 +156,10 @@ Official references:
 6. Preserve SMS/Amani and WhatsApp/ZapClaw as separate providers/adapters while presenting a unified, channel-labelled CRM timeline. AI may draft only; Miguel approves each outbound send.
 
 **Approval gate:** this is a proposed model only. No SQL/migration file was created or applied. Before any DDL, Miguel must approve the consolidated model and the server-side webhook ingestion authorization pattern.
+
+### ZapClaw helper CI evidence — run #315
+- Synthetic validation job: **19/19 passed** (4 CRM push, 7 reservation scanner, 8 ZapClaw webhook cases).
+- Next.js source build with no production credentials: **PASS**.
+- Tested PR merge ref: `8b28f38fcf1b07d77747c6e2ffcedcb33e1e117c`, which includes feature-branch code commit `c66bfae6e9a58811a929a7c541328e700c035348`.
+- The following commits `c811790` and `5eb1c42` only update continuity documentation.
+- Vercel deployment checks continue to fail with the provider's build/deployment quota URL. No deployment was created.
