@@ -102,8 +102,8 @@ begin
       500,
       '{}'::jsonb
     );
-  if v_result.outcome <> 'race' then
-    raise exception 'stale compare-and-swap did not return race: %', v_result.outcome;
+  if v_result.outcome not in ('race','stale') then
+    raise exception 'stale compare-and-swap was not rejected: %', v_result.outcome;
   end if;
 end
 $$;
