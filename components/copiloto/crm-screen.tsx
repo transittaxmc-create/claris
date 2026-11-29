@@ -408,8 +408,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     if (!ownerId) return
     const t = setTimeout(() => {
       void (async () => {
-        const clientIds = new Set(messages.map((m) => m.clientId).filter(Boolean))
-        const reservationIds = new Set(messages.map((m) => m.reservationId).filter(Boolean))
+        const linkedScannerMessages = messages.filter((m) => m.sourceType === "reservation_scan" && m.reservationId)
+        const clientIds = new Set(linkedScannerMessages.map((m) => m.clientId).filter(Boolean))
+        const reservationIds = new Set(linkedScannerMessages.map((m) => m.reservationId).filter(Boolean))
         const linkedReservations = reservations.filter((r) => reservationIds.has(r.id))
         for (const reservation of linkedReservations) {
           if (reservation.clientId) clientIds.add(reservation.clientId)
