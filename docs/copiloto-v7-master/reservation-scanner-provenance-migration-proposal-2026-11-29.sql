@@ -1,0 +1,201 @@
+-- Copiloto V7 Reservation Scanner provenance schema
+-- STATUS: PROPOSAL ONLY. DO NOT EXECUTE until Miguel reviews and explicitly approves.
+-- Target: dedicated CRM Supabase project mimgwleghecseoymgdug ONLY.
+-- This proposal does not touch the legacy finance project.
+--
+-- Prerequisites before execution:
+-- 1) Read-only inspect live CRM migration history, crm_messages columns,
+--    lane values/constraints, RLS and private Storage policies.
+-- 2) Reconcile existing migration-history drift; do not blindly replay
+--    20261128143000 or 20261128190000.
+-- 3) Review duplicate data and the rollback/recovery plan.
+--
+-- Design: reuse crm_messages and the existing private crm-client-photos
+-- bucket. Evidence object paths use:
+--   <user_id>/reservation-scans/<message_id>/<evidence_id>.<ext>
+-- The existing bucket's owner-folder RLS policy must be verified before use.
+--
+-- No Storage policy is broadened here. No public bucket is created.
+
+begin;
+
+-- Reconcile the lane foundation if the prepared lane migration is not yet
+-- reflected in the live schema. IF NOT EXISTS makes these additions
+-- compatible with an already-applied copy of that migration.
+alter table public.crm_messages
+  add column if not exists lane text,
+  add column if not exists fn text,
+  add column if not exists direction text not null default 'inbound';
+
+-- Preserve old lane values while allowing the canonical business lanes.
+-- Empty strings are the app's historical "unassigned" representation;
+-- normalize them to NULL before applying the constraint.
+update public.crm_messages set lane = null where lane = '';
+
+do $$
+declare
+  invalid_lanes text[];
+  invalid_directions text[];
+begin
+  select array_agg(distinct lane)
+    into invalid_lanes
+  from public.crm_messages
+  where lane is not null
+    and lane not in (
+      'sms_transport',
+      'wa_business_transport', -- legacy compatibility; no new records should use it
+      'wa_personal',
+      'taxes',
+      'transport_reservations'
+    );
+
+  if invalid_lanes is not null then
+    raise exception 'Unexpected crm_messages.lane values; review/backfill before migration: %', invalid_lanes;
+  end if;
+
+  select array_agg(distinct direction)
+    into invalid_directions
+  from public.crm_messages
+  where direction not in ('inbound', 'outbound');
+
+  if invalid_directions is not null then
+    raise exception 'Unexpected crm_messages.direction values; review/backfill before migration: %', invalid_directions;
+  end if;
+end $$;
+
+alter table public.crm_messages
+  alter column direction set default 'inbound',
+  alter column direction set not null;
+
+alter table public.crm_messages
+  drop constraint if exists crm_messages_lane_check;
+
+alter table public.crm_messages
+  add constraint crm_messages_lane_check
+  check (
+    lane is null
+    or lane in (
+      'sms_transport',
+      'wa_business_transport',
+      'wa_personal',
+      'taxes',
+      'transport_reservations'
+    )
+  ) not valid;
+
+alter table public.crm_messages
+  validate constraint crm_messages_lane_check;
+
+-- First-class scanner source and human-review state.
+alter table public.crm_messages
+  add column if not exists source_type text not null default 'conversation',
+  add column if not exists source_platform text not null default '',
+  add column if not exists source_reference text not null default '',
+  add column if not exists source_metadata jsonb not null default '{}'::jsonb,
+  add column if not exists extraction_original jsonb not null default '{}'::jsonb,
+  add column if not exists extraction_reviewed jsonb not null default '{}'::jsonb,
+  add column if not exists evidence jsonb not null default '[]'::jsonb,
+  add column if not exists evidence_hashes text[] not null default '{}'::text[],
+  add column if not exists dedupe_key text,
+  add column if not exists source_review_state text not null default 'not_applicable';
+
+do $$
+declare
+  invalid_sources text[];
+  invalid_review_states text[];
+begin
+  select array_agg(distinct source_type)
+    into invalid_sources
+  from public.crm_messages
+  where source_type not in ('conversation', 'reservation_scan', 'job_offer');
+
+  if invalid_sources is not null then
+    raise exception 'Unexpected crm_messages.source_type values: %', invalid_sources;
+  end if;
+
+  select array_agg(distinct source_review_state)
+    into invalid_review_states
+  from public.crm_messages
+  where source_review_state not in (
+    'not_applicable', 'pending', 'needs_review', 'linked', 'dismissed'
+  );
+
+  if invalid_review_states is not null then
+    raise exception 'Unexpected crm_messages.source_review_state values: %', invalid_review_states;
+  end if;
+
+  if exists (
+    select 1
+    from public.crm_messages
+    where jsonb_typeof(source_metadata) <> 'object'
+       or jsonb_typeof(extraction_original) <> 'object'
+       or jsonb_typeof(extraction_reviewed) <> 'object'
+       or jsonb_typeof(evidence) <> 'array'
+  ) then
+    raise exception 'Unexpected scanner provenance JSON shape; inspect rows before migration';
+  end if;
+end $$;
+
+alter table public.crm_messages
+  add constraint crm_messages_source_type_check
+    check (source_type in ('conversation', 'reservation_scan', 'job_offer')) not valid,
+  add constraint crm_messages_source_review_state_check
+    check (source_review_state in (
+      'not_applicable', 'pending', 'needs_review', 'linked', 'dismissed'
+    )) not valid,
+  add constraint crm_messages_source_metadata_object_check
+    check (jsonb_typeof(source_metadata) = 'object') not valid,
+  add constraint crm_messages_extraction_original_object_check
+    check (jsonb_typeof(extraction_original) = 'object') not valid,
+  add constraint crm_messages_extraction_reviewed_object_check
+    check (jsonb_typeof(extraction_reviewed) = 'object') not valid,
+  add constraint crm_messages_evidence_array_check
+    check (jsonb_typeof(evidence) = 'array') not valid;
+
+alter table public.crm_messages
+  validate constraint crm_messages_source_type_check,
+  validate constraint crm_messages_source_review_state_check,
+  validate constraint crm_messages_source_metadata_object_check,
+  validate constraint crm_messages_extraction_original_object_check,
+  validate constraint crm_messages_extraction_reviewed_object_check,
+  validate constraint crm_messages_evidence_array_check;
+
+-- A stable server-computed booking fingerprint prevents concurrent duplicate
+-- scanner messages. NULL means identity was too weak; those records are never
+-- auto-merged and remain subject to manual duplicate review.
+do $$
+begin
+  if exists (
+    select 1
+    from public.crm_messages
+    where source_type = 'reservation_scan'
+      and dedupe_key is not null
+    group by user_id, dedupe_key
+    having count(*) > 1
+  ) then
+    raise exception 'Duplicate reservation-scan dedupe keys already exist; reconcile before creating unique index';
+  end if;
+end $$;
+
+create unique index if not exists crm_messages_reservation_scan_dedupe_uidx
+  on public.crm_messages (user_id, dedupe_key)
+  where source_type = 'reservation_scan' and dedupe_key is not null;
+
+create index if not exists crm_messages_reservation_scan_review_idx
+  on public.crm_messages (user_id, source_review_state, created_at desc)
+  where source_type = 'reservation_scan';
+
+create index if not exists crm_messages_evidence_hashes_gin_idx
+  on public.crm_messages using gin (evidence_hashes);
+
+commit;
+
+-- Post-migration verification (read-only):
+-- 1) Confirm the new columns and CHECK constraints exist.
+-- 2) Confirm crm_messages RLS remains enabled and all four owner-scoped
+--    policies remain unchanged.
+-- 3) Confirm crm-client-photos is private and Storage SELECT/INSERT/UPDATE/
+--    DELETE policies still restrict the first folder to auth.uid().
+-- 4) Confirm ordinary conversation rows default to source_type=conversation
+--    and source_review_state=not_applicable.
+-- 5) Confirm no scanner row can be created with a foreign-owner evidence path.
