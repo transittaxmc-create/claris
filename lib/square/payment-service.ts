@@ -154,8 +154,11 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
         reservationUpdated,
       }
     }
-  } else {
-    const { error: insertError } = await admin.from("crm_square_payments").insert({
+  }
+
+  let paymentLedgerId = existing?.id as string | undefined
+  if (!existing) {
+    const { data: inserted, error: insertError } = await admin.from("crm_square_payments").insert({
       user_id: input.userId,
       client_id: input.reservation.client_id,
       reservation_id: input.reservation.id,
@@ -169,11 +172,14 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       receipt_choice: input.receiptChoice,
       receipt_status: "not_requested",
       source_snapshot: { reservation_id: input.reservation.id, payment_method: input.method },
-    })
-    if (insertError) {
+    }).select("id").single()
+
+    if (!insertError && inserted) {
+      paymentLedgerId = inserted.id
+    } else {
       // A concurrent retry may have inserted the same user-scoped key.
       const { data: raced } = await admin.from("crm_square_payments")
-        .select("square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,cash_change_minor,receipt_choice")
+        .select("id,square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,cash_change_minor,receipt_choice")
         .eq("user_id", input.userId)
         .eq("idempotency_key", input.idempotencyKey)
         .maybeSingle()
@@ -181,6 +187,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       if (Number(raced.amount_minor) !== amountMinor || raced.payment_method !== input.method || raced.reservation_id !== input.reservation.id || Number(raced.cash_tendered_minor ?? 0) !== Number(cashTenderedMinor ?? 0) || raced.receipt_choice !== input.receiptChoice) {
         return { ok: false, reason: "idempotency_conflict" }
       }
+      paymentLedgerId = raced.id
       if (raced.square_payment_id && raced.status !== "pending") {
         if (raced.status === "failed" || raced.status === "cancelled") return { ok: false, reason: "square_payment_failed" }
         const reservationUpdated = raced.status === "completed"
@@ -199,6 +206,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       }
     }
   }
+  if (!paymentLedgerId) return { ok: false, reason: "ledger_write_failed" }
 
   const requestBody: Record<string, unknown> = {
     source_id: input.method === "cash" ? "CASH" : input.sourceId,
@@ -206,7 +214,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     amount_money: { amount: amountMinor, currency: "USD" },
     location_id: locationId,
     autocomplete: true,
-    reference_id: input.reservation.id,
+    reference_id: paymentLedgerId,
     ...(input.squareCustomerId ? { customer_id: input.squareCustomerId } : {}),
     ...(input.verificationToken && input.method === "card" ? { verification_token: input.verificationToken } : {}),
     ...(input.method === "cash" ? {
@@ -255,6 +263,9 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
       location_id?: string
       created_at?: string
       updated_at?: string
+      source_type?: string
+      amount_money?: { amount?: number; currency?: string }
+      reference_id?: string
       cash_details?: { change_back_money?: { amount?: number } }
     }
   }
@@ -270,6 +281,32 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     await admin.from("crm_square_payments").update({ status: "unknown" })
       .eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
     return { ok: false, reason: "provider_unknown" }
+  }
+
+  const expectedSource = input.method === "cash" ? "CASH" : "CARD"
+  if (payment.amount_money?.amount !== amountMinor || payment.amount_money?.currency !== "USD" || payment.source_type !== expectedSource || payment.reference_id !== paymentLedgerId) {
+    await admin.from("crm_square_payments").update({
+      square_payment_id: payment.id,
+      status: "unknown",
+      square_response: {
+        status: payment.status || "UNKNOWN",
+        amount_minor: Number.isSafeInteger(payment.amount_money?.amount) ? payment.amount_money?.amount : null,
+        currency: payment.amount_money?.currency || null,
+        source_type: payment.source_type || null,
+        reference_id: payment.reference_id || null,
+        location_id: payment.location_id || locationId,
+      },
+    }).eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
+    return {
+      ok: true,
+      paymentId: payment.id,
+      status: "unknown",
+      amountMinor,
+      cashChangeMinor,
+      receiptUrl: null,
+      replayed: false,
+      reservationUpdated: null,
+    }
   }
 
   const status = mapSquareStatus(payment.status)
