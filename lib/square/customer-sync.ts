@@ -14,6 +14,10 @@ type ClarisCustomer = {
 
 type SquareCustomer = {
   id: string
+  version?: number
+  given_name?: string
+  family_name?: string
+  company_name?: string
   email_address?: string
   phone_number?: string
 }
@@ -34,9 +38,9 @@ function customerIdempotencyKey(userId: string, clientId: string) {
     .slice(0, 40)
 }
 
-async function squareFetch(path: string, accessToken: string, body?: unknown) {
+async function squareFetch(path: string, accessToken: string, body?: unknown, method?: "GET" | "POST" | "PUT") {
   return fetch(`${SQUARE_API_BASE}${path}`, {
-    method: body === undefined ? "GET" : "POST",
+    method: method || (body === undefined ? "GET" : "POST"),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Square-Version": SQUARE_API_VERSION,
@@ -55,6 +59,29 @@ function splitName(name: string) {
     given_name: parts[0]?.slice(0, 300) || "Customer",
     ...(parts.length > 1 ? { family_name: parts.slice(1).join(" ").slice(0, 300) } : {}),
   }
+}
+
+
+async function updateExistingSquareCustomer(customerId: string, client: ClarisCustomer, accessToken: string) {
+  const read = await squareFetch(`/customers/${encodeURIComponent(customerId)}`, accessToken)
+  if (!read.ok) throw new Error("square_customer_read_failed")
+  const currentResponse = await read.json() as { customer?: SquareCustomer }
+  const current = currentResponse.customer
+  if (!current?.id || typeof current.version !== "number") throw new Error("square_customer_version_missing")
+
+  const names = splitName(client.name)
+  const patch: Record<string, unknown> = { version: current.version }
+  if (names.given_name !== current.given_name) patch.given_name = names.given_name
+  if (names.family_name && names.family_name !== current.family_name) patch.family_name = names.family_name
+  if (client.company?.trim() && client.company.trim() !== current.company_name) patch.company_name = client.company.trim().slice(0, 500)
+  const email = client.email?.trim().toLowerCase()
+  if (email && email !== current.email_address?.trim().toLowerCase()) patch.email_address = email
+  const phone = client.phone?.trim()
+  if (phone && phone !== current.phone_number?.trim()) patch.phone_number = phone
+
+  if (Object.keys(patch).length === 1) return
+  const updated = await squareFetch(`/customers/${encodeURIComponent(customerId)}`, accessToken, patch, "PUT")
+  if (!updated.ok) throw new Error("square_customer_update_failed")
 }
 
 /**
@@ -78,6 +105,7 @@ export async function syncSquareCustomer(userId: string, client: ClarisCustomer)
   if (client.square_customer_id) {
     const existing = await squareFetch(`/customers/${encodeURIComponent(client.square_customer_id)}`, token.accessToken)
     if (existing.ok) {
+      await updateExistingSquareCustomer(client.square_customer_id, client, token.accessToken)
       const { error } = await admin.from("crm_clients").update({
         square_sync_state: "synced",
         square_synced_at: new Date().toISOString(),
@@ -128,6 +156,7 @@ export async function syncSquareCustomer(userId: string, client: ClarisCustomer)
     let outcome: "created" | "linked"
     if (matches.size === 1) {
       squareCustomerId = [...matches.keys()][0]
+      await updateExistingSquareCustomer(squareCustomerId, client, token.accessToken)
       outcome = "linked"
     } else {
       const body = {
