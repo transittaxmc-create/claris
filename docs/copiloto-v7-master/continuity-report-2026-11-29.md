@@ -347,7 +347,7 @@ Miguel approved one-time classification inside Copiloto for each Tax WhatsApp co
 - Added pure resolver lib/crm/whatsapp-tax-contact-routing.ts (commit edd248b5aa54d8501cb94616cd18ff4292c031a1). It scopes labels to exact sender Business account, prefers provider contact ID/BSUID, falls back to a unique normalized phone, and quarantines unknown/duplicate/missing/disabled identities. It does not inspect message text.
 - Added six synthetic cases to tests/whatsapp-lane-routing.test.ts (commit a5c9ae3e9ab78d556975e370748ed8c154509d56): BSUID match, phone fallback, sender-account isolation, unknown/missing identity, duplicate ambiguity, disabled contact.
 - Added docs/copiloto-v7-master/whatsapp-tax-client-and-channel-verification-2026-11-29.md (commit dddb8b6a027563e269d7e9026800b800c1cdbf63), including the Tax inbox design, call limitation, ZapClaw setup checklist, Transport separation, SMS/Amani facts and end-to-end acceptance sequence.
-- Updated Copilot → How This Works with §39 (commit to be recorded after update).
+- Updated Copilot → How This Works with §39 (commit cb5a92e6567bb1db57cac33cb32da8f0c4d45766).
 
 ### Verified provider limitations (ZapClaw official docs, last updated 2026-11-12)
 - Native webhook supports message.received, message.status, opt-in message.echo, and account.* alerts.
