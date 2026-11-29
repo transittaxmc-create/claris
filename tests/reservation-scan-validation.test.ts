@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { reservationScanDedupeKey, reservationScanImageHash } from "../lib/crm/reservation-scan-provenance.ts"
 import {
   matchesReservationImageSignature,
   parseReservationScanResponse,
@@ -71,4 +72,27 @@ test("drops non-object booking entries and rejects array entries", () => {
   }), 1)
   assert.equal(result.length, 1)
   assert.equal(result[0].sourcePlatform, "Uber")
+})
+
+test("scanner booking fingerprint prefers stable platform reference", () => {
+  const a = reservationScanDedupeKey("owner-1", { sourcePlatform: "Uber", reference: "AB-123" })
+  const b = reservationScanDedupeKey("owner-1", { sourcePlatform: " uber ", reference: "ab 123" })
+  assert.equal(a, b)
+  assert.notEqual(a, reservationScanDedupeKey("owner-2", { sourcePlatform: "Uber", reference: "AB-123" }))
+})
+
+test("scanner fallback fingerprint requires a complete conservative identity", () => {
+  const complete = {
+    sourcePlatform: "Lyft", passengerPhone: "+1 (212) 555-0100",
+    serviceDate: "2026-12-01", pickupTime: "08:30 AM",
+    pickupAddress: "10 Main St, New York", dropoffAddress: "JFK Airport",
+  }
+  assert.ok(reservationScanDedupeKey("owner-1", complete))
+  assert.equal(reservationScanDedupeKey("owner-1", { passengerName: "Alex", serviceDate: "2026-12-01" }), null)
+  assert.equal(reservationScanDedupeKey("", complete), null)
+})
+
+test("scanner image hash is stable and content-sensitive", () => {
+  assert.equal(reservationScanImageHash(Uint8Array.from([1, 2, 3])), reservationScanImageHash(Uint8Array.from([1, 2, 3])))
+  assert.notEqual(reservationScanImageHash(Uint8Array.from([1, 2, 3])), reservationScanImageHash(Uint8Array.from([1, 2, 4])))
 })
