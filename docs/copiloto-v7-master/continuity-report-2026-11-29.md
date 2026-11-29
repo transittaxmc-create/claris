@@ -522,3 +522,15 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Read-only schema, applied migration history, RLS policies, trigger definition, grants and Storage policies were inspected. No customer/client/reservation/message row content was read.
 - No SQL DDL/DML, migration, secret configuration, Storage upload, signed URL creation, webhook operation, payment, deployment, merge or customer contact occurred.
 - Need a separate approval for the anon-insert/webhook security remediation; the AI Scanner design approval does not authorize it.
+
+
+## Exact-head CI after live-schema reconciliation — 2026-11-29
+
+- Code checkpoint `bedaac900e6e16b9a82a45bea7a3f040f935d7db` includes the corrected scanner migration proposal ordering, API schema preflight, scanner-only column mapping and split strict/legacy CRM state sync.
+- CRM synthetic workflow `46323286510`: **45/45 PASS**.
+- Square security workflow `46323286511`: **SUCCESS**.
+- Disposable PostgreSQL reconciliation workflow `46323286448`: **SUCCESS**.
+- Next.js source build: **SUCCESS**, compiled and included `/api/crm/reservation-scan/persist`.
+- Changed-scope TypeScript check: no errors in changed CRM/Scanner/Square files; unrelated repository-wide TypeScript errors remain outside scope.
+- Documentation-only updates followed; no new build is claimed for the latest docs head.
+- The SQL proposal is corrected but remains a documentation proposal. No DDL was executed.
