@@ -173,7 +173,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [textPreview, setTextPreview] = useState("")
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
-  const client = ctx.clients.find((c) => c.id === r.clientId)
+  const client = ctx.clients.find((c) => c.id === r!.clientId)
   const total = group ? roundMoney(targets.reduce((s, x) => s + chargeTotal(x), 0)) : chargeTotal(r)
   const fareSum = roundMoney(targets.reduce((s, x) => s + (Number(x.fare) || 0), 0))
   // P26: en una reserva todo-incluido los peajes y la espera NO entran
@@ -181,9 +181,9 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
-  const firstName = (r.passengerName || client?.name || "there").split(" ")[0]
+  const firstName = (r!.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
-  const receiptChoice = r.receiptChoice || ""
+  const receiptChoice = r!.receiptChoice || ""
 
   function markPaid(patch: Partial<CRMReservation>) {
     targets.forEach((t, i) => {
@@ -218,8 +218,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       }
       setSquarePaymentRef("")
       setSquareReservationUpdated(null)
-      if (!squareAttempt || squareAttempt.reservationId !== r.id) {
-        setSquareAttempt({ reservationId: r.id, key: crypto.randomUUID(), uncertain: false })
+      if (!squareAttempt || squareAttempt.reservationId !== r!.id) {
+        setSquareAttempt({ reservationId: r!.id, key: crypto.randomUUID(), uncertain: false })
       }
       setPopup("square")
     }
@@ -295,16 +295,16 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("Square Sandbox cash recording requires a signed-in CRM session and one reservation."))
       return
     }
-    const key = cashPaymentKey?.reservationId === r.id ? cashPaymentKey.key : crypto.randomUUID()
-    setCashPaymentKey({ reservationId: r.id, key })
+    const key = cashPaymentKey?.reservationId === r!.id ? cashPaymentKey.key : crypto.randomUUID()
+    setCashPaymentKey({ reservationId: r!.id, key })
     setCashPaymentBusy(true)
     try {
       const response = await fetch("/api/square/payments/cash", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clientId: r.clientId || null,
-          reservationId: r.id,
+          clientId: r!.clientId || null,
+          reservationId: r!.id,
           amountMinor: Math.round(total * 100),
           cashTenderedMinor: Math.round((cashT || total) * 100),
           idempotencyKey: key,
@@ -334,7 +334,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       } else if (result.error === "idempotency_conflict" || result.error === "duplicate_in_progress") {
         ctx.toast(tx("This payment is already being processed. Refresh its status before trying again."))
       } else {
-        if (result.error === "square_payment_failed") setCashPaymentKey({ reservationId: r.id, key: crypto.randomUUID() })
+        if (result.error === "square_payment_failed") setCashPaymentKey({ reservationId: r!.id, key: crypto.randomUUID() })
         ctx.toast(tx("Square Sandbox cash payment failed. The reservation was not marked paid."))
       }
     } catch {
@@ -364,7 +364,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             {group ? (
               <>
                 <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{client?.name || r.passengerName || "—"}</b> · {targets.length} {tx("trips")}
+                  <b>{client?.name || r!.passengerName || "—"}</b> · {targets.length} {tx("trips")}
                 </p>
                 {targets.map((t) => (
                   <p key={t.id} className="kv">
@@ -376,10 +376,10 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             ) : (
               <>
                 <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{r.passengerName || client?.name || "—"}</b> · {r.serviceDate}
+                  <b>{r!.passengerName || client?.name || "—"}</b> · {r!.serviceDate}
                 </p>
                 <p className="kv" style={{ textAlign: "center" }}>
-                  {r.pickupAddress || "—"} → {r.dropoffAddress || "—"}
+                  {r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}
                 </p>
               </>
             )}
@@ -421,16 +421,16 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         ) : (
           <div style={{ textAlign: "center", padding: "10px 4px 4px" }}>
             <p className="lab" style={{ fontSize: 13 }}>{tx("TRIP FINISHED")}</p>
-            <p style={{ font: "700 26px var(--display)", margin: "10px 0 0" }}>{r.passengerName || client?.name || "—"}</p>
+            <p style={{ font: "700 26px var(--display)", margin: "10px 0 0" }}>{r!.passengerName || client?.name || "—"}</p>
             <p style={{ color: "var(--muted)", fontWeight: 600, margin: "4px 0 0" }}>
-              {group ? `${targets.length} ${tx("trips")} · ${client?.name || ""}` : `${r.pickupAddress || ""} → ${r.dropoffAddress || ""}`}
+              {group ? `${targets.length} ${tx("trips")} · ${client?.name || ""}` : `${r!.pickupAddress || ""} → ${r!.dropoffAddress || ""}`}
             </p>
             <p className="digits" style={{ marginTop: 12 }}>
               {tx("PAID")} {money(total)}
             </p>
             <p className="kv" style={{ justifyContent: "center", gap: 8 }}>
-              <span>{payLabel(r.paymentMethod || method)}</span>
-              {(squarePaymentRef || r.payRef) ? <b>{squarePaymentRef || r.payRef}</b> : null}
+              <span>{payLabel(r!.paymentMethod || method)}</span>
+              {(squarePaymentRef || r!.payRef) ? <b>{squarePaymentRef || r!.payRef}</b> : null}
             </p>
             {squareReservationUpdated === false && (
               <div className="notebox">{tx("Square completed the payment, but Claris could not update the reservation. Refresh the CRM before attempting another charge.")}</div>
@@ -465,7 +465,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
       {priceEdit && (
         <PriceEditPopup
-          value={Number(r.fare) || 0}
+          value={Number(r!.fare) || 0}
           onClose={() => setPriceEdit(false)}
           onApply={(n) => {
             // P26: el marcador todo-incluido sigue al precio — si el
@@ -474,18 +474,18 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             // número es decisión manual de Miguel y manda el camino
             // estándar (fare + tolls + espera).
             let fareAllIn = false
-            if (client && r.pickupAddress.trim() && r.dropoffAddress.trim()) {
+            if (client && r!.pickupAddress.trim() && r!.dropoffAddress.trim()) {
               const ff: FareForm = {
-                pickupKind: r.pickupKind, airport: r.airport, pickupAddress: r.pickupAddress,
-                dropoffAddress: r.dropoffAddress, stopAddress: r.stopAddress,
-                serviceDate: r.serviceDate, pickupTime: r.pickupTime, waitMinutes: r.waitMinutes,
+                pickupKind: r!.pickupKind, airport: r!.airport, pickupAddress: r!.pickupAddress,
+                dropoffAddress: r!.dropoffAddress, stopAddress: r!.stopAddress,
+                serviceDate: r!.serviceDate, pickupTime: r!.pickupTime, waitMinutes: r!.waitMinutes,
               }
               const c = calcPrice(ff)
               const sf = specialFareMatch(client, c.za, c.zb) || specialFareProp(client, ff, c)
               const sfPrice = sf ? ("price" in sf ? sf.price : sf.prop) : 0
               fareAllIn = sfPrice > 0 && n === sfPrice
             }
-            ctx.updateReservation(r.id, { fare: n, fareAllIn, updatedAt: new Date().toISOString() })
+            ctx.updateReservation(r!.id, { fare: n, fareAllIn, updatedAt: new Date().toISOString() })
           }}
         />
       )}
@@ -493,11 +493,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       {popup === "square" && !group && (
         <SquareCardCheckout
           amountMinor={Math.round(total * 100)}
-          reservationId={r.id}
-          idempotencyKey={squareAttempt?.reservationId === r.id ? squareAttempt.key : ""}
-          paymentUnconfirmed={squareAttempt?.reservationId === r.id ? squareAttempt.uncertain : false}
-          onUnconfirmed={() => setSquareAttempt((current) => current?.reservationId === r.id ? { ...current, uncertain: true } : current)}
-          onDefiniteFailure={() => setSquareAttempt({ reservationId: r.id, key: crypto.randomUUID(), uncertain: false })}
+          reservationId={r!.id}
+          idempotencyKey={squareAttempt?.reservationId === r!.id ? squareAttempt.key : ""}
+          paymentUnconfirmed={squareAttempt?.reservationId === r!.id ? squareAttempt.uncertain : false}
+          onUnconfirmed={() => setSquareAttempt((current) => current?.reservationId === r!.id ? { ...current, uncertain: true } : current)}
+          onDefiniteFailure={() => setSquareAttempt({ reservationId: r!.id, key: crypto.randomUUID(), uncertain: false })}
           onClose={() => setPopup(null)}
           onPaid={(paymentId, reservationUpdated) => {
             setSquarePaymentRef(paymentId)
