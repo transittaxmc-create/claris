@@ -37,7 +37,7 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
 
   return (
     <>
-      <SquareInvoicesPanel signedIn={ctx.signedIn} />
+      <SquareInvoicesPanel signedIn={ctx.signedIn} reservations={ctx.reservations} clients={ctx.clients} />
       <p className="lab" style={{ margin: "2px 0 6px", fontSize: 13 }}>{tx("LAST 7 DAYS — COLLECTED")}</p>
       <div className="card">
         <div className="bars">
