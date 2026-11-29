@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   if (Buffer.byteLength(rawBody, "utf8") > 1_000_000) return response({ error: "payload_too_large" }, 413)
 
   const signature = request.headers.get("x-square-hmacsha256-signature") || request.headers.get("X-Square-HmacSha256-Signature")
-  if (!signature || !verifySquareSignature(rawBody, signature, configuredUrl.toString(), signatureKey)) {
+  if (!signature || !verifySquareSignature(rawBody, signature, notificationUrl, signatureKey)) {
     return response({ error: "invalid_signature" }, 401)
   }
 
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
     }
     const userId = owners[0].user_id as string
 
-    if (process.env.SQUARE_SANDBOX_LOCATION_ID && payment.location_id
+    if (process.env.SQUARE_SANDBOX_LOCATION_ID
       && payment.location_id !== process.env.SQUARE_SANDBOX_LOCATION_ID) {
       await finish("ignored", "location_mismatch", userId)
       return response({ ok: true, ignored: true })
