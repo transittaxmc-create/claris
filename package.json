@@ -12,7 +12,8 @@
     "start": "next start",
     "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts",
     "test:reservation-scan": "node --experimental-strip-types --test tests/reservation-scan-validation.test.ts",
-    "test:zapclaw-webhook": "node --experimental-strip-types --test tests/zapclaw-webhook.test.ts"
+    "test:zapclaw-webhook": "node --experimental-strip-types --test tests/zapclaw-webhook.test.ts",
+    "test:whatsapp-lane-routing": "node --experimental-strip-types --test tests/whatsapp-lane-routing.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
