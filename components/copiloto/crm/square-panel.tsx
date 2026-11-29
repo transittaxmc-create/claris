@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { tx } from "./i18n"
-import { SquareInvoicesPanel } from "./square-invoices"
 
 type SquareStatus = {
   ok?: boolean
@@ -73,7 +72,6 @@ export function SquareConnectionPanel({ signedIn }: { signedIn: boolean }) {
                   </button>
                 </div>
               )}
-              {status.connection.scopes.includes("INVOICES_READ") && <SquareInvoicesPanel signedIn={signedIn} />}
             </>
           )}
           {!busy && status && !status.connected && status.ready && (
