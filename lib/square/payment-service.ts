@@ -40,7 +40,7 @@ function moneyToMinor(value: unknown) {
   return Math.round((amount + Number.EPSILON) * 100)
 }
 
-function calculateChargeMinor(reservation: ReservationForPayment) {
+export function calculateChargeMinor(reservation: ReservationForPayment) {
   const fare = Number(reservation.fare) || 0
   const tolls = Number(reservation.tolls) || 0
   const wait = Number(reservation.wait_minutes) || 0
