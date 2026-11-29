@@ -95,3 +95,10 @@ Master tracking Issue #87: https://github.com/transittaxmc-create/claris/issues/
 - Added the scanner test command to `package.json` and the PR validation workflow path filters.
 - CI workflow run #308 on commit `2f49c42f2f9a9a38e93081f921873fff982a4634`: the synthetic test job passed **11/11 tests** (4 existing CRM push tests + 7 scanner validation tests). Next.js build job was still in progress at the time this checkpoint was written; refresh before claiming it passed.
 - Workflow setup correction: first attempt #307 failed because pnpm was not installed in the test job. The workflow was corrected to invoke Node 24 directly; run #308 confirms the test job now passes.
+
+
+## CI final result — run #308
+- Synthetic tests: PASS, 11/11.
+- Next.js source build with synthetic/no production credentials: PASS.
+- Tested code commit: `2f49c42f2f9a9a38e93081f921873fff982a4634`.
+- Vercel deployment checks still show the provider daily deployment quota. GitHub Actions is the verified build evidence; no deployment was made.
