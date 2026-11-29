@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { tx } from "./i18n"
+import type { Client, CRMReservation } from "./types"
 
 type SquareInvoiceRow = {
   id: string
@@ -16,12 +17,17 @@ type SquareInvoiceRow = {
   updatedAt: string | null
 }
 
-export function SquareInvoicesPanel({ signedIn }: { signedIn: boolean }) {
+export function SquareInvoicesPanel({ signedIn, reservations, clients }: { signedIn: boolean; reservations: CRMReservation[]; clients: Client[] }) {
   const [invoices, setInvoices] = useState<SquareInvoiceRow[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [loaded, setLoaded] = useState(false)
+  const [selectedReservationId, setSelectedReservationId] = useState("")
+  const [creatingDraft, setCreatingDraft] = useState(false)
+  const [draftMessage, setDraftMessage] = useState("")
+  const [draftError, setDraftError] = useState("")
+  const eligibleReservations = reservations.filter((r) => r.status === "Completed" && !r.paid && !!r.clientId)
 
   const load = useCallback(async (nextCursor?: string, append = false) => {
     if (!signedIn) return
@@ -56,6 +62,38 @@ export function SquareInvoicesPanel({ signedIn }: { signedIn: boolean }) {
 
   useEffect(() => { void load() }, [load])
 
+  const createDraft = async () => {
+    if (!selectedReservationId || creatingDraft) return
+    setCreatingDraft(true)
+    setDraftMessage("")
+    setDraftError("")
+    try {
+      const response = await fetch("/api/square/invoices/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reservationId: selectedReservationId }),
+        cache: "no-store",
+      })
+      const result = await response.json() as { ok?: boolean; error?: string; invoiceId?: string; status?: string; replayed?: boolean }
+      if (!response.ok || !result.ok) {
+        const message = result.error === "square_customer_not_linked"
+          ? "Sync this client with Square before creating an invoice."
+          : result.error === "square_invoice_write_scopes_required"
+            ? "Reconnect Square Sandbox and approve Orders and Invoices write permissions."
+            : result.error === "reservation_already_paid"
+              ? "This reservation is already paid; no invoice draft was created."
+              : "Square could not create the invoice draft. You can safely retry."
+        throw new Error(message)
+      }
+      setDraftMessage("Draft saved in Square Sandbox. It has not been published or sent.")
+      await load()
+    } catch (err) {
+      setDraftError(err instanceof Error ? err.message : "Invoice draft creation failed.")
+    } finally {
+      setCreatingDraft(false)
+    }
+  }
+
   return (
     <div className="card" style={{ marginTop: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -67,6 +105,31 @@ export function SquareInvoicesPanel({ signedIn }: { signedIn: boolean }) {
       {!signedIn && <div className="notebox">{tx("Sign in to the CRM cloud to view Square invoices.")}</div>}
       {busy && <div className="notebox">{tx("Loading Square invoices…")}</div>}
       {error && <div className="err">{tx(error)}</div>}
+      <div style={{ borderTop: "1px solid var(--line, #ddd)", marginTop: 12, paddingTop: 12 }}>
+        <div className="lab" style={{ marginBottom: 8 }}>{tx("CREATE A DRAFT INVOICE")}</div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <select
+            value={selectedReservationId}
+            onChange={(event) => setSelectedReservationId(event.target.value)}
+            disabled={!signedIn || creatingDraft || eligibleReservations.length === 0}
+            className="input"
+            style={{ flex: "1 1 220px", minWidth: 0 }}
+          >
+            <option value="">{tx("Select a completed, unpaid reservation")}</option>
+            {eligibleReservations.map((reservation) => {
+              const client = clients.find((item) => item.id === reservation.clientId)
+              return <option key={reservation.id} value={reservation.id}>{reservation.serviceDate || "—"} · {reservation.passengerName || client?.name || tx("Client")} · {reservation.id.slice(0, 8)}</option>
+            })}
+          </select>
+          <button type="button" className="btn primary" disabled={!signedIn || !selectedReservationId || creatingDraft} onClick={() => void createDraft()}>
+            {creatingDraft ? tx("Creating draft…") : tx("Create draft")}
+          </button>
+        </div>
+        <div className="row-s" style={{ marginTop: 6 }}>{tx("Creates a Square order and an unpublished invoice. Nothing is emailed, texted, charged, or published.")}</div>
+        {draftMessage && <div className="notebox">{tx(draftMessage)}</div>}
+        {draftError && <div className="err">{tx(draftError)}</div>}
+        {eligibleReservations.length === 0 && <div className="empty">{tx("No completed unpaid reservations are available for invoicing.")}</div>}
+      </div>
       {loaded && !busy && invoices.length === 0 && !error && (
         <div className="empty">{tx("No Square Sandbox invoices were found.")}</div>
       )}
