@@ -163,3 +163,18 @@ Official references:
 - Tested PR merge ref: `8b28f38fcf1b07d77747c6e2ffcedcb33e1e117c`, which includes feature-branch code commit `c66bfae6e9a58811a929a7c541328e700c035348`.
 - The following commits `c811790` and `5eb1c42` only update continuity documentation.
 - Vercel deployment checks continue to fail with the provider's build/deployment quota URL. No deployment was created.
+
+
+## Owner clarification — separate WhatsApp Tax and Transport reservation lanes (2026-11-29)
+
+Miguel clarified that WhatsApp is needed for Tax Return clients and separately for detection/intake of Transport work reservations. This is now a required CRM boundary:
+- **WhatsApp Tax Preparation / Brakha Group:** customer questions and tax workflow. Keep tax records/documents and permissions inside the Tax domain. Never run transport reservation extraction on this lane.
+- **WhatsApp Transport Reservations:** new work, booking requests, reservation changes, confirmations and pickup details. Inbound messages may produce an AI reservation suggestion/draft, but never create or confirm a booking or send a reply without owner review/approval.
+- **SMS/Amani:** preserve the existing paired Samsung → Muse/Amani transport path; it remains a separate adapter/provider.
+- **Personal WhatsApp:** separate/manual; do not assume it is part of ZapClaw Business Coexistence or migrate it.
+
+Preferred deterministic routing maps each WhatsApp Business `phone_number_id` to exactly one owner + business lane (`taxes` or `transport_reservations`). One ZapClaw webhook can receive several connected Business senders, so the sender ID determines the lane. If a sender is intentionally shared, route to a review queue; never classify the business from message text by default. A person may have separate Tax and Transport records, but phone equality alone must not merge the records or documents.
+
+Added `docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md` and How This Works §34. This records the owner's clarification and implementation contract only. It does not authorize a migration, secret/config change, webhook setup or outbound test.
+
+**Current status:** ZapClaw parser/signature verification and synthetic CI are verified; sender-to-lane mapping, durable CRM inbound persistence, Tax workflow, Transport reservation detection E2E, WhatsApp outbound/status callbacks and real provider setup remain pending. No WhatsApp or SMS message was sent, no existing number/account was changed, and no migration/deployment was performed.
