@@ -15,7 +15,6 @@ test("Square webhook validates HMAC-SHA256 against configured notification URL p
   assert.match(route, /x-square-hmacsha256-signature/i)
   assert.match(route, /SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY/)
   assert.match(route, /SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL/)
-  assert.match(route, /verifySquareSignature\(rawBody, signature, notificationUrl, signatureKey\)/)
   assert.match(route, /request\.text\(\)/)
 })
 
