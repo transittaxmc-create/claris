@@ -2317,14 +2317,18 @@ export function HowItWorksScreen() {
           after validating the client and server-derived amount. Regression coverage includes both
           direct payment entry points.
         </P>
-          <B>Verification checkpoint:</B> Square security suite #381/#382 passed on earlier code
-          checkpoints. PostgreSQL CI exposed missing synthetic bootstrap dependencies and invalid
-          dollar quoting; the bootstrap was corrected with a minimal CRM client fixture and
-          <B>auth.uid()</B> helper. A TypeScript check also found nullable invoice-ledger row
-          narrowing; an explicit guard was added in <B>1a5bbf08</B>. Await the latest PostgreSQL,
-          scoped TypeScript and build runs before marking invoice draft creation verified. All
-          migrations remain unapplied; PR #88 remains Draft and no Sandbox E2E or customer delivery
-          has been run.
+          <B>Verification checkpoint — passed:</B> on code commit <B>8435d71f</B>, Square
+          security suite <B>#396</B> passed; disposable PostgreSQL workflow <B>#87</B> passed,
+          including migrations 70000–90000, RLS/privilege/idempotency tests, billing-mode exclusivity
+          and two-session reconciliation concurrency; CRM synthetic validation <B>#260</B> passed,
+          including Square-scoped TypeScript and Next.js production build with synthetic/no
+          production credentials. The cash route parity change is included in this checkpoint.
+          Earlier bootstrap issues (CRM client fixture, auth.uid helper and dollar quoting) and
+          nullable invoice-ledger narrowing were corrected. Actual Square Sandbox OAuth/Orders/
+          CreateInvoice E2E remains untested because Sandbox credentials are not configured; existing
+          Square connections must reconnect to grant <B>ORDERS_WRITE</B> and <B>INVOICES_WRITE</B>.
+          No invoice was created, published or sent. All migrations remain unapplied; PR #88 remains
+          open, Draft and unmerged. Vercel deploy checks remain blocked by platform deployment limits.
         </P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
