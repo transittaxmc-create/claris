@@ -79,6 +79,7 @@ export async function POST(request: Request) {
     const status = result.reason === "server_not_configured" ? 503
       : result.reason === "not_connected" || result.reason === "already_paid" || result.reason === "idempotency_conflict" ? 409
       : result.reason === "invalid_amount" || result.reason === "amount_mismatch" || result.reason === "invalid_cash_tender" ? 400
+      : result.reason === "provider_unknown" ? 202
       : 502
     return NextResponse.json({ error: result.reason }, { status, headers: { "Cache-Control": "no-store" } })
   }
