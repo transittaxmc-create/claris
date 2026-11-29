@@ -1,6 +1,6 @@
 # Claris ↔ Square — project continuity and mandatory instructions
 
-Last verified: 2026-11-28 (America/New_York)
+Last verified: 2026-11-29 (America/New_York)
 Repository: `transittaxmc-create/claris`
 Active work: PR #88 — https://github.com/transittaxmc-create/claris/pull/88
 Working branch: `feat/claris-square-customer-payments`
@@ -767,3 +767,49 @@ Preview alias and URLs identified and documented. No secrets created/read/decryp
 - Attempted an authenticated fetch of the branch Preview `/api/square/status`. Vercel returned HTTP 401 `deployment_authentication_required`; its generated share-link path also failed authentication. Therefore the URL is identified, but Preview runtime reachability and endpoint behavior are NOT verified. Before OAuth/webhook registration or E2E, Amani/owner must grant a working Preview access method or adjust Preview protection through an approved Vercel control; do not weaken protection broadly.
 - No variables created or modified in this step; no credentials or external Square settings changed; no deployment triggered; no OAuth/provider API call, migration, payment, invoice or receipt action performed.
 - Next: obtain secure CRM service-role key and owner-provided Sandbox Application ID/Location ID through the designated secure channel; resolve Preview access; then provision secrets as branch-specific Preview variables only. Generate the 32-byte Base64 AES key only after explicit approval for that exact action. Register callback/webhook only after Preview access and exact URL checks succeed.
+
+
+## Progress checkpoint — Sandbox Preview redeployed; 7-variable metadata audit and webhook contract (2026-11-29)
+
+### Redeploy
+- Created a new Vercel deployment from the exact current PR #88 HEAD `e6a6d4ad4d07b44ab4ec44dde9d4f88fb98dad68` on `feat/claris-square-customer-payments`.
+- Deployment ID: `dpl_5EfqKAhzS1mzpfZcvQtwY6aqQK2R`.
+- Vercel deployment state verified **READY**; branch alias is the feature-branch Preview alias. The deployment API target field remains null, so branch source metadata/alias—not the target label—is the evidence for Preview classification.
+- No Production deployment was created or changed.
+
+### Environment metadata audit (Vercel `decrypt=false`)
+The following seven required integration variables each exist exactly once and each has target `preview` only:
+- `CRM_SUPABASE_SERVICE_ROLE_KEY` — type `sensitive`.
+- `SQUARE_ENVIRONMENT` — type `encrypted`.
+- `SQUARE_SANDBOX_APPLICATION_ID` — type `encrypted`.
+- `SQUARE_SANDBOX_LOCATION_ID` — type `encrypted`.
+- `SQUARE_SANDBOX_REDIRECT_URI` — type `plain`.
+- `SQUARE_TOKEN_ENCRYPTION_KEY` — type `encrypted`.
+- `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL` — type `plain`.
+
+`SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY` is absent and remains the eighth required variable. No values were decrypted, copied, or displayed. Vercel metadata currently flags `SQUARE_TOKEN_ENCRYPTION_KEY` with `readable-secret` despite its `encrypted` type; do not call the audit fully clean until this metadata warning is understood/reviewed. No variable was changed.
+
+Additional code prerequisite audit:
+- `lib/crm/supabase-server.ts` requires `NEXT_PUBLIC_CRM_SUPABASE_URL` and `NEXT_PUBLIC_CRM_SUPABASE_PUBLISHABLE_KEY`; both names are present in Vercel with targets production/preview/development. These are public Supabase client settings, not the CRM service-role secret.
+- `lib/crm/supabase-admin.ts` separately requires `CRM_SUPABASE_SERVICE_ROLE_KEY` and hard-pins the CRM host to `mimgwleghecseoymgdug.supabase.co`.
+- The code validates `SQUARE_TOKEN_ENCRYPTION_KEY` as Base64 decoding to exactly 32 bytes; this format has not yet been verified against the live runtime because our Vercel fetch path is still blocked at the deployment-authentication layer.
+- The code requires the Square environment to be `sandbox`, a nonempty app ID, an HTTPS redirect URI whose path is exactly `/api/square/callback`, and the encryption key. Runtime validation of encrypted values remains pending.
+
+### Exact webhook event subscription
+Source file: `app/api/square/webhooks/route.ts`.
+- Processed event types: `payment.created` and `payment.updated` only.
+- Every other event type is persisted in the webhook inbox and finalized as ignored with `unsupported_event`; it does not reconcile payment state.
+- HMAC-SHA256 validation uses the exact configured notification URL plus raw request body. The handler then checks connected Sandbox merchant ownership, location, payment/ledger identity and amount/currency consistency, event freshness, deduplication/lease state, and transactional reconciliation.
+- Register only `payment.created` and `payment.updated` in the Square Sandbox webhook subscription.
+
+### Runtime access note
+- Amani reports that Preview SSO protection was temporarily disabled through API and that the webhook URL responds from the app.
+- Our Vercel fetch connector still returned HTTP 401 `deployment_authentication_required` at its share-link/fetch layer for both branch alias and deployment URL. This is not an application-generated webhook response and does not override Amani's reported test; we cannot independently claim runtime verification through this connector yet.
+- No OAuth, Square provider API call, webhook registration, payment, invoice, receipt, migration, Production action, or PR merge was performed.
+
+### Next actions
+1. In Square Developer Dashboard for the **Sandbox** app, register the branch Preview webhook URL and only `payment.created` + `payment.updated`.
+2. Miguel places the generated webhook signature key directly into Vercel as `SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY`, Preview only; never send it in chat.
+3. Re-audit all eight required variables, including Preview-only targets and the encryption-key warning, without decrypting or exposing values; validate runtime formats/configuration.
+4. Run authorized Sandbox E2E in order: OAuth → synthetic customer sync → Sandbox test payment → signed webhook/reconciliation → invoice DRAFT → receipt retrieval. Correct and rerun failures unless a required owner-supplied value or external authorization is missing.
+5. Keep PR #88 OPEN/DRAFT/UNMERGED, do not apply migrations, do not publish/send invoices, do not use Production, and do not use the accidentally pasted Sandbox Access Token. Miguel should replace that exposed Sandbox token in Square Credentials; OAuth flow uses the OAuth authorization-code/refresh-token exchange, not that pasted token.
