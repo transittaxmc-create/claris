@@ -153,7 +153,14 @@ export function SquareCardCheckout({
           return
         }
         if (result.error === "square_payment_failed") onDefiniteFailure()
-        throw new Error(result.error || "Square payment could not be completed.")
+        const friendlyError = result.error === "not_connected"
+          ? "Connect Square Sandbox in Settings first."
+          : result.error === "server_not_configured"
+            ? "Square Sandbox payment settings are incomplete on the server."
+            : result.error === "amount_mismatch"
+              ? "The reservation amount changed. Refresh the CRM before charging."
+              : "Square payment could not be completed."
+        throw new Error(friendlyError)
       }
       if (result.status !== "completed") {
         setPaymentUnconfirmed(true)
