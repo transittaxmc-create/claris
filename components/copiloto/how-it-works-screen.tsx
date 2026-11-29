@@ -2185,6 +2185,11 @@ export function HowItWorksScreen() {
         <P><B>Safety:</B> no SQL/migration execution, real customer data, production deployment, merge, secret setup, payment or customer contact occurred.</P>
               <P><B>Live CRM schema/security audit:</B> five migrations are applied. crm_messages has no lane/fn/direction or scanner provenance columns yet, so the persistence endpoint correctly remains HTTP 409 until a separately authorized migration. Read-only audit found five applied migrations; live crm_messages lacks lane/fn/direction and scanner provenance columns, so the route correctly remains schema-gated. The crm-client-photos bucket is private and owner-folder Storage policies were verified. A separate high-priority finding exists: crm_messages has an anon INSERT grant and a WITH CHECK(true) policy plus a SECURITY DEFINER owner-fill trigger. This can bypass the route-level webhook secret if the table is reachable through the Data API. It is documented in crm-messages-anon-insert-security-finding-2026-11-29.md and must be resolved before production; no policy or trigger was changed.</P>
 </Section>
+      <Section title="§44 — CRM sync dependency ordering for scanner reservation links (2026-11-29)">
+        <P><B>Foreign-key-safe order:</B> CRM sync now ensures the selected client exists in Supabase before a reservation is upserted, and ensures both client and reservation are confirmed in the cloud before a linked scanner source message is upserted. Order is Client → Reservation → linked source message.</P>
+        <P><B>Fail-closed behavior:</B> if parent hydration or sync is incomplete, the linked scanner message remains dirty and is not marked as synced. Scanner source rows are processed separately from legacy conversation rows and never pass through the column-stripping fallback.</P>
+        <P><B>Verification:</B> this ordering is code-complete on the feature branch; the exact-head CRM synthetic/build/typecheck workflow is being rerun. No live row, migration or customer record was created.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
