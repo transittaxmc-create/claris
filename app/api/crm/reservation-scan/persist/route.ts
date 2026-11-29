@@ -60,14 +60,14 @@ export async function POST(req: Request) {
 
   // Fail closed until the approved schema migration has been applied.
   const schema = await supabase.from("crm_messages")
-    .select("id,source_type,source_platform,source_reference,source_metadata,extraction_original,extraction_reviewed,evidence,evidence_hashes,dedupe_key,source_review_state")
+    .select("id,source_type,source_platform,source_reference,source_metadata,extraction_original,extraction_reviewed,evidence,evidence_hashes,dedupe_key,scan_attempt_key,source_review_state")
     .eq("user_id", userId).limit(1)
   if (schema.error) {
     return NextResponse.json({ error: "scanner_schema_not_ready", detail: "Apply and verify the separately approved CRM migration before saving scanner messages." }, { status: 409 })
   }
 
   const retry = await supabase.from("crm_messages").select("*")
-    .eq("user_id", userId).eq("source_type", "reservation_scan").eq("source_metadata->>scanItemKey", attemptKey).maybeSingle()
+    .eq("user_id", userId).eq("source_type", "reservation_scan").eq("scan_attempt_key", attemptKey).maybeSingle()
   if (retry.error) return NextResponse.json({ error: "scanner_retry_check_failed" }, { status: 502 })
   if (retry.data) return NextResponse.json({ ok: true, duplicate: true, message: retry.data })
 
@@ -125,7 +125,7 @@ export async function POST(req: Request) {
     ref_code: sourceReference, approved_reply: "", delivered_at: null, read_at: null, campaign_ref: "",
     source_type: "reservation_scan", source_platform: sourcePlatform, source_reference: sourceReference,
     source_metadata: sourceMetadata, extraction_original: booking, extraction_reviewed: booking,
-    evidence, evidence_hashes: hashes, dedupe_key: dedupeKey, source_review_state: sourceReviewState,
+    evidence, evidence_hashes: hashes, dedupe_key: dedupeKey, scan_attempt_key: attemptKey, source_review_state: sourceReviewState,
     created_at: now, updated_at: now,
   }
   const inserted = await supabase.from("crm_messages").insert(row).select("*").single()
