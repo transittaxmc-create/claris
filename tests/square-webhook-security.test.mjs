@@ -31,6 +31,7 @@ test("Webhook inbox is private, event-id deduplicated, and stores no raw webhook
 test("Webhook processing is limited to payment events and one Sandbox merchant owner", () => {
   assert.match(route, /eventType === "payment\.created" \|\| eventType === "payment\.updated"/)
   assert.match(route, /\.eq\("environment", "sandbox"\)/)
+  assert.match(route, /\.eq\("connection_status", "connected"\)/)
   assert.match(route, /\.limit\(2\)/)
   assert.match(route, /hasSingleMerchantOwner\(owners\.length\)/)
   assert.match(route, /const locationId = process\.env\.SQUARE_SANDBOX_LOCATION_ID/)
