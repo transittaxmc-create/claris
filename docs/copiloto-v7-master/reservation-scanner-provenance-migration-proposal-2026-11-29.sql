@@ -253,7 +253,7 @@ create unique index if not exists crm_messages_reservation_scan_attempt_uidx
  
 -- A scanner source can be linked only after the owner saves a reservation.
 -- Enforce one source ↔ one reservation at the database boundary as well.
-do $
+do $$
 begin
   if exists (
     select 1 from public.crm_messages
@@ -264,7 +264,7 @@ begin
   ) then
     raise exception 'A reservation is already linked to multiple scanner sources; reconcile before creating unique index';
   end if;
-end $;
+end $$;
 
 alter table public.crm_messages
   add constraint crm_messages_scanner_link_state_check
