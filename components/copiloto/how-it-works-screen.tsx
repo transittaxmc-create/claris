@@ -2096,6 +2096,13 @@ export function HowItWorksScreen() {
         <P><B>Approval required before DDL:</B> proposed consolidated model adds message direction/provider/external IDs, append-only provider events, sender connection mapping and per-channel consent records. Webhook ingestion must use a narrowly scoped server-only authorization path. SMS and WhatsApp remain separate adapters; timeline may be unified and every outbound send still requires Miguel&apos;s approval. Full model and details are in docs/copiloto-v7-master/continuity-report-2026-11-29.md.</P>
       </Section>
 
+      <Section title="§34 — Separación de WhatsApp para Tax Preparation y reservas de Transporte (2026-11-29)">
+        <P><B>Requisito confirmado por Miguel:</B> uno de los canales/números de WhatsApp debe atender clientes de Tax Return / Brakha Group; otro debe recibir trabajos y solicitudes de reservas de Transporte. SMS continúa por su vía Samsung → Muse/Amani. No mezclar clientes, documentos, permisos ni historiales de Tax y Transport.</P>
+        <P><B>Regla de enrutamiento:</B> asignar cada WhatsApp Business sender por su phone_number_id a un único carril: Taxes o Transport Reservations. ZapClaw puede entregar varios números a un mismo webhook. Si un mismo número se comparte intencionalmente, no adivinar el negocio por el texto; dejar en revisión de enrutamiento. No modificar ni migrar números/cuentas existentes.</P>
+        <P><B>Detección de reservas:</B> solo mensajes del carril Transport pueden generar una sugerencia de reserva con campos extraídos, datos faltantes y posible cliente. No guardar/confirmar ni cambiar reservas automáticamente. Tax entra a su flujo de clientes/impuestos y nunca dispara extracción de reservas. Una persona puede tener ficha en ambos negocios sin fusionar sus documentos o historiales.</P>
+        <P><B>Documentación:</B> docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md. Es una decisión de arquitectura; no autoriza DDL, cambios externos ni envíos. La persistencia WhatsApp, salida y callbacks siguen pendientes de aprobación del modelo consolidado.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
