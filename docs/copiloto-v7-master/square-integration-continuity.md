@@ -69,8 +69,8 @@ Resume from PR #88 and this document. First fetch the current PR, branch head, c
 
 ## Progress checkpoint — 2026-11-28
 
-Latest verified PR head after this work: `3539b9634a5dba748e2be1af4925c8aba0e5a41f`.
-PR #88 remains open, draft, unmerged. Seven files are changed in the PR.
+Tested implementation checkpoint: `3539b9634a5dba748e2be1af4925c8aba0e5a41f` (subsequent commits updated continuity documentation only).
+PR #88 remains open, draft, unmerged. Seven implementation files were changed before the documentation-only checkpoint commits.
 
 ### Work committed
 - Security hardening migration: `20261129020000_claris_square_payment_security.sql`.
