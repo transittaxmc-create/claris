@@ -2186,16 +2186,7 @@ export function HowItWorksScreen() {
           Sandbox webhook or payment was executed.
         </P>
         <P>
-          <B>Concurrency audit update (2026-11-29):</B> separate webhook event IDs can race for
-          the same payment despite the inbox lease. Added ledger optimistic compare-and-swap in
-          commit <B>0dd24533</B>: reconciliation writes only if the ledger status and provider
-          snapshot still equal the values previously read. A losing handler skips reservation
-          updates based on stale data, marks its event retryable with <B>payment_ledger_race</B>
-          and returns HTTP 202. Static regression assertion added in commit <B>aa0a514a</B>.
-          This protects the ledger write against competing updates, but is NOT a proven atomic
-          ledger-plus-reservation transaction. Supabase JSON snapshot equality behavior and
-          database-backed concurrent execution still need Sandbox/database validation; consider
-          a transactional RPC if required. No migrations, payments, merge or deployment occurred.
+          <B>Transactional webhook hardening update (2026-11-29):</B> migration <B>20261129070000</B> contains the service-only reconciler RPC with owner-scoped row locks and idempotent retry. Webhook route is now wired to that RPC for ledger and reservation reconciliation, including stale-completed repair; static tests assert the route/RPC contract and service-only row locking. This closes the code-path split between ledger and reservation writes, but transaction behavior still needs controlled database validation. The migration remains unapplied; no payments, merge or deployment occurred.
         </P>
         <P>
           <B>Next sequence:</B> invoice Sandbox filtering was fixed in commit <B>51771837</B> after run #262 exposed the regression assertion; exact-head CI still needs refreshing. Then pursue transactional webhook reconciliation tests/RPC to close ledger/reservation atomicity. No migrations have been applied; invoices/receipt delivery remain Sandbox-only and disabled for sending.
