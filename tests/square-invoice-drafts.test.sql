@@ -117,6 +117,7 @@ insert into public.crm_reservations (id, user_id, paid, status)
 values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',
         '11111111-1111-4111-8111-111111111111', false, 'Completed');
 
+set request.jwt.claim.role = 'service_role';
 do $invoice_claim$
 declare
   v_outcome text;
@@ -162,3 +163,4 @@ begin
   end if;
 end
 $invoice_claim$;
+reset request.jwt.claim.role;
