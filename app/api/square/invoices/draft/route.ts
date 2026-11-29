@@ -92,6 +92,18 @@ export async function POST(request: Request) {
 
   const admin = crmSupabaseAdmin()
   if (!admin) return responseError("crm_server_not_configured", 503)
+
+  // A reservation already used for a Square payment must not also become an
+  // invoice receivable. Unknown provider outcomes are blocked conservatively.
+  const { data: existingPayment, error: paymentLookupError } = await admin.from("crm_square_payments")
+    .select("id,status")
+    .eq("user_id", userId)
+    .eq("reservation_id", reservation.id)
+    .in("status", ["pending", "approved", "completed", "unknown"])
+    .maybeSingle()
+  if (paymentLookupError) return responseError("payment_ledger_lookup_failed", 503)
+  if (existingPayment) return responseError("reservation_has_square_payment", 409)
+
   const { data: connection, error: connectionError } = await admin.from("crm_square_connections")
     .select("environment,connection_status,scopes")
     .eq("user_id", userId)
