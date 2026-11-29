@@ -254,3 +254,30 @@ Latest PR head before this documentation update: `b9e88047dd3165f6dc296e151509a2
 
 ### Next action
 Verify run #53's Next.js build. Then add version-aware updates for already-linked Square customers and proceed to the payment foundation. Keep UI status read-only regarding provider tokens and continue to require server-only credentials.
+
+
+## Progress checkpoint — Version-aware Square customer updates and server-only boundaries (2026-11-28)
+
+Implementation commit for version-aware customer update: `894466b1fb90ffe4ac04c86aecc583a6a2c7f94f`.
+Server-only hardening commits: `94657d695a39506d73dad29930c0055a37bae4a3`, `396a145aa8c3a0903c8bef170cc28b37de4bfc5d`, `01f5a90c33df54a78d6d3b455ca7629e5939459b`, `f1f9136e8e5050afec1cefdd32f41bf6cc7e1c8d`.
+Regression-test commit: `b3c407eecdafe6cf0b03eef3ba2f415d0f424a00`.
+
+### Added / strengthened
+- Existing linked or exact-match Square Customer profiles are now read first and updated using Square's optimistic concurrency `version` field. The code sends only changed profile fields via `PUT /v2/customers/{customer_id}`; it does not overwrite if the Square version cannot be read or the update fails.
+- Added `import "server-only"` to the privileged Supabase client, OAuth/token helper, token refresh service and customer sync service. These modules cannot be imported into browser bundles.
+- Added tests for version-aware updates and server-only boundaries.
+- Square API docs reviewed: UpdateCustomer uses `PUT /v2/customers/{customer_id}` and recommends the current customer `version` for optimistic concurrency. Official reference: https://developer.squareup.com/reference/square/customers-api/update-customer
+
+### CI evidence
+- GitHub Actions Square security run #71 for `b3c407eecdafe6cf0b03eef3ba2f415d0f424a00`: SUCCESS.
+- Earlier CRM synthetic validation run #53 for UI commit `b9e88047dd3165f6dc296e151509a2d20a58a738`: SUCCESS, including the Next.js source build with synthetic/no production credentials.
+- Latest CRM synthetic validation run #61 for the server-only and version-aware update changes: synthetic endpoint tests passed; Next.js source build was still IN PROGRESS at last check. Re-check before claiming latest build success.
+- Vercel preview/deploy statuses remain blocked by `build-rate-limit`.
+
+### Not done
+- No server secrets configured; no OAuth handshake or customer API calls to Square Sandbox.
+- Migrations remain staged and unapplied.
+- No payment, refund, receipt, webhook or live operation.
+
+### Next action
+Verify run #61's Next.js source build. Then move to the payment backend foundation with server-only CreatePayment, amount/currency validation, stable idempotency, payment ledger writes and tests that browser users cannot forge payment outcomes.
