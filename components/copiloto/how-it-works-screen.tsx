@@ -2198,10 +2198,7 @@ export function HowItWorksScreen() {
           a transactional RPC if required. No migrations, payments, merge or deployment occurred.
         </P>
         <P>
-          <B>Next sequence:</B> the exact-head Next.js build and Square security suite are now verified. Next integrate Square
-          invoices and receipt retrieval into the existing Claris workflows. Keep receipt
-          sending and real SMS/email/print disabled until a controlled Sandbox path is
-          configured. All six Square migrations remain staged and unapplied.
+          <B>Next sequence:</B> invoice Sandbox filtering was fixed in commit <B>51771837</B> after run #262 exposed the regression assertion; exact-head CI still needs refreshing. Then pursue transactional webhook reconciliation tests/RPC to close ledger/reservation atomicity. No migrations have been applied; invoices/receipt delivery remain Sandbox-only and disabled for sending.
         </P>
         <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
