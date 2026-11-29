@@ -12,6 +12,7 @@ import { useRef, useState } from "react"
 import { fileToDownscaledDataUrl } from "@/lib/crm/crm-photos"
 import { CRMNotifications } from "../crm-notifications"
 import { CrmCloudPanel } from "./cloud-panel"
+import { SquareConnectionPanel } from "./square-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
 import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, vehiclePhotoSrc, type Vehicle } from "./types"
@@ -190,6 +191,9 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div style={{ marginTop: 16 }}>
           <CrmCloudPanel ctx={ctx} />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <SquareConnectionPanel signedIn={ctx.signedIn} />
         </div>
         <div style={{ marginTop: 12 }}>
           <CRMNotifications />
