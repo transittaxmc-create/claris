@@ -110,3 +110,55 @@ begin
 end
 $billing_claim$;
 reset request.jwt.claim.role;
+
+-- Invoice-mode reservation lock: retries must be idempotent, and payment mode
+-- must not be allowed after an invoice claim (even before Square invoice exists).
+insert into public.crm_reservations (id, user_id, paid, status)
+values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        '11111111-1111-4111-8111-111111111111', false, 'Completed');
+
+do $invoice_claim$
+declare
+  v_outcome text;
+begin
+  select public.crm_square_claim_reservation_billing_mode(
+    '11111111-1111-4111-8111-111111111111',
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'invoice',
+    'invoice:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  ) into v_outcome;
+  if v_outcome <> 'claimed' then
+    raise exception 'initial invoice claim failed: %', v_outcome;
+  end if;
+
+  select public.crm_square_claim_reservation_billing_mode(
+    '11111111-1111-4111-8111-111111111111',
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'invoice',
+    'invoice:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  ) into v_outcome;
+  if v_outcome <> 'claimed' then
+    raise exception 'invoice claim idempotent retry failed: %', v_outcome;
+  end if;
+
+  select public.crm_square_claim_reservation_billing_mode(
+    '11111111-1111-4111-8111-111111111111',
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'payment',
+    'payment:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  ) into v_outcome;
+  if v_outcome <> 'conflict' then
+    raise exception 'payment mode allowed after invoice claim: %', v_outcome;
+  end if;
+
+  select public.crm_square_claim_reservation_billing_mode(
+    '22222222-2222-4222-8222-222222222222',
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'invoice',
+    'cross-tenant-invoice-claim'
+  ) into v_outcome;
+  if v_outcome <> 'not_found' then
+    raise exception 'cross-tenant invoice claim was not rejected: %', v_outcome;
+  end if;
+end
+$invoice_claim$;
