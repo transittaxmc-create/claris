@@ -64,9 +64,11 @@ export function SquareConnectionPanel({ signedIn }: { signedIn: boolean }) {
               <div className="kv"><span>{tx("Access expires")}</span><b>{new Date(status.connection.accessTokenExpiresAt).toLocaleString()}</b></div>
               {!status.paymentsReady && <div className="notebox">{tx("Square is connected, but its Sandbox payment location ID is missing from the server configuration.")}</div>}
               <div className="notebox">{tx("Tokens are stored encrypted on the server. No card numbers or security codes are stored in Claris.")}</div>
-              {!status.connection.scopes.includes("INVOICES_READ") && (
+              {(!status.connection.scopes.includes("INVOICES_READ")
+                || !status.connection.scopes.includes("ORDERS_WRITE")
+                || !status.connection.scopes.includes("INVOICES_WRITE")) && (
                 <div className="notebox">
-                  {tx("Reconnect Square Sandbox and approve invoice read permission.")}
+                  {tx("Reconnect Square Sandbox and approve invoice read, Orders write, and Invoices write permissions.")}
                   <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => window.location.assign("/api/square/connect")}>
                     {tx("Reconnect Square Sandbox")}
                   </button>
