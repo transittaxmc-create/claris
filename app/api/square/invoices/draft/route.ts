@@ -150,7 +150,7 @@ export async function POST(request: Request) {
   let draft = inserted
   if (insertError || !draft) {
     const { data: existing, error: existingError } = await admin.from("crm_square_invoice_drafts")
-      .select("id,idempotency_key,order_idempotency_key,invoice_idempotency_key,square_order_id,square_invoice_id,amount_minor,status,square_customer_id")
+      .select("id,idempotency_key,order_idempotency_key,invoice_idempotency_key,square_order_id,square_invoice_id,amount_minor,status,square_customer_id,error_code")
       .eq("user_id", userId)
       .eq("reservation_id", reservation.id)
       .maybeSingle()
