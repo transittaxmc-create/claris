@@ -162,6 +162,6 @@ test("A reservation can be claimed for payment or invoice, never both", () => {
   assert.match(paymentCreateRoute, /reservation_billing_mode_conflict/)
   assert.match(paymentCashRoute, /crm_square_claim_reservation_billing_mode/)
   assert.match(paymentCashRoute, /p_billing_mode: "payment"/)
-  assert.match(paymentCashRoute, /p_idempotency_key: "payment:" \\+ reservation\\.id/)
+  assert.match(paymentCashRoute, /p_idempotency_key: "payment:" \+ reservation\.id/)
   assert.match(paymentCashRoute, /reservation_has_square_invoice_draft/)
 })
