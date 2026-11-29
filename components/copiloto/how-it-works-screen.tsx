@@ -43,7 +43,7 @@ export function HowItWorksScreen() {
           <li>§27 WHOLE-APP INVENTORY FIXES — one home for every number (2026-11-28)</li>
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
           <li>§29–§32 CRM Reservation Scanner, security hardening, visual audit and payment readiness (2026-11-29; implementation and verification status tracked in Issue #87 / PR #89)</li>
-          <li>§33 SMS/Amani and WhatsApp Business/ZapClaw channel audit, safe webhook parser and pending data-model approval (2026-11-29)</li>
+          <li>§33 SMS/Amani and WhatsApp Business/ZapClaw channel audit · §34 Tax/Transport WhatsApp lane separation · §35 ingestion schema approval · §36 Transport dispatch offers vs customer requests (2026-11-29)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-neutral-300">
@@ -2110,7 +2110,7 @@ export function HowItWorksScreen() {
         <P><B>Proposed model:</B> reuse crm_messages; add provider/sender identity/provider timestamp/media/routing/delivery metadata; add owner-managed crm_channel_connections for exact phone_number_id → lane mapping; append-only crm_message_events for delivery/account callbacks; and crm_channel_consents for per-business/per-channel opt-in and revocation. Idempotency includes owner + provider + sender ID + external message ID.</P>
         <P><B>Business boundary:</B> canonical lanes are taxes, transport_reservations, sms_transport and wa_personal. Tax messages must not link to Transport crm_clients/reservations or run reservation extraction; Tax client/document storage requires its own separately authorized domain. Unknown/duplicate sender IDs go to quarantine, never guessed from text.</P>
         <P><B>Security:</B> exact raw-body HMAC verification, bounded parsing, server-only sender lookup and narrowly scoped webhook database permissions. Do not grant anonymous broad INSERT access or expose service-role credentials. Outbound remains explicit-owner-approval only; provider accepted/delivered/read remain separate statuses.</P>
-        <P><B>Approval gate:</B> complete design proposal is docs/copiloto-v7-master/whatsapp-ingestion-schema-proposal-2026-11-29.md. Design only: no DDL/migration, live DB change, ZapClaw configuration, secret/number change, message send, merge or deployment. Miguel's explicit approval is required before any DDL.</P>
+        <P><B>Approval gate:</B> Miguel approved the design for technical implementation. Complete proposal: docs/copiloto-v7-master/whatsapp-ingestion-schema-proposal-2026-11-29.md. No DDL/migration, live DB change, ZapClaw configuration, secret/number change, message send, merge or deployment has been performed; database execution remains gated on confirming live migration history and the final least-privilege authorization path.</P>
       </Section>
 
 
