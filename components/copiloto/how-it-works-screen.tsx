@@ -2249,6 +2249,11 @@ export function HowItWorksScreen() {
           hardening is considered verified.
         </P>
         <P>
+          <B>SQL test syntax correction:</B> PostgreSQL run #12 identified a malformed dollar
+          quote in the added regression block. The block now uses the explicit <B>$test$</B>
+          delimiter, committed as <B>762b0b39</B>. Awaiting the corrected exact-head PostgreSQL run.
+        </P>
+        <P>
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
           instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
