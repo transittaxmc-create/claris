@@ -169,7 +169,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [priceEdit, setPriceEdit] = useState(false)
   const [tenderedN, setTenderedN] = useState(0)
   const [cashPaymentBusy, setCashPaymentBusy] = useState(false)
-  const [cashPaymentKey, setCashPaymentKey] = useState("")
+  const [cashPaymentKey, setCashPaymentKey] = useState<{ reservationId: string; key: string } | null>(null)
   const [textPreview, setTextPreview] = useState("")
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
@@ -295,8 +295,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("Square Sandbox cash recording requires a signed-in CRM session and one reservation."))
       return
     }
-    const key = cashPaymentKey || crypto.randomUUID()
-    setCashPaymentKey(key)
+    const key = cashPaymentKey?.reservationId === r.id ? cashPaymentKey.key : crypto.randomUUID()
+    setCashPaymentKey({ reservationId: r.id, key })
     setCashPaymentBusy(true)
     try {
       const response = await fetch("/api/square/payments/cash", {
@@ -322,7 +322,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       if (response.ok && result.ok && result.status === "completed" && result.squarePaymentId) {
         setSquarePaymentRef(result.squarePaymentId)
         setSquareReservationUpdated(result.reservationUpdated ?? null)
-        setCashPaymentKey("")
+        setCashPaymentKey(null)
         ctx.refreshCloud()
         setPopup(null)
         setDone(true)
@@ -334,7 +334,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       } else if (result.error === "idempotency_conflict" || result.error === "duplicate_in_progress") {
         ctx.toast(tx("This payment is already being processed. Refresh its status before trying again."))
       } else {
-        if (result.error === "square_payment_failed") setCashPaymentKey(crypto.randomUUID())
+        if (result.error === "square_payment_failed") setCashPaymentKey({ reservationId: r.id, key: crypto.randomUUID() })
         ctx.toast(tx("Square Sandbox cash payment failed. The reservation was not marked paid."))
       }
     } catch {
