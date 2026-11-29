@@ -15,7 +15,7 @@ function readFile(file: File): Promise<Img> {
 export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   const [images,setImages]=useState<Img[]>([])
   const [items,setItems]=useState<Extracted[]>([])
-  const [originalItems,setOriginalItems]=useState<Extracted[]>([])
+  const [scanToken,setScanToken]=useState("")
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState("")
   const [review,setReview]=useState(false)
@@ -35,7 +35,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       const res=await fetch("/api/crm/reservation-scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({images:images.map(({mimeType,data})=>({mimeType,data}))})})
       const body=await res.json()
       if(!res.ok)throw new Error(body.error||"scan_failed")
-      setItems(Array.isArray(body.bookings)?body.bookings:[]);setOriginalItems(Array.isArray(body.bookings)?body.bookings.map((item:Extracted)=>({...item})):[]);setSavedItems({});setBatchId(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));setReview(true)
+      setItems(Array.isArray(body.bookings)?body.bookings:[]);setScanToken(typeof body.scanToken==="string"?body.scanToken:"");setSavedItems({});setBatchId(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));setReview(true)
     } catch(e) {setError(tx("Scan failed. Check connection and configuration, then try again.")) }
     finally {setBusy(false)}
   }
@@ -51,6 +51,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   async function saveToInbox(i:number) {
     const item=items[i]
     if(!ctx.signedIn||!ctx.ownerId){setError(tx("Sign in to save private scanner evidence."));return}
+    if(!scanToken){setError(tx("The extraction signature is missing. Run the scan again."));return}
     const selected=Array.isArray(item.imageIndices)?item.imageIndices as number[]:[]
     if(!selected.length){setError(tx("Confirm at least one screenshot for this booking."));return}
     setSavingIndex(i);setError("")
@@ -62,7 +63,8 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
         body:JSON.stringify({
           scanBatchId:batchId,
           booking:item,
-          originalBooking:originalItems[i],
+          scanToken,
+          bookingIndex:i,
           images:selectedImages.map((im,n)=>({imageIndex:selected[n],mimeType:im.mimeType,name:im.name,data:im.data}))
         })
       })
@@ -80,7 +82,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       ctx.patchUi({laneView:"scanner",msgSel:message.id})
     } catch(e) {
       const code=e instanceof Error?e.message:"scanner_save_failed"
-      setError(code==="scanner_schema_not_ready"
+      setError(code==="invalid_or_expired_scan_token" ? tx("The signed extraction expired. Run the scan again.") : code==="scanner_schema_not_ready"
         ? tx("Scanner database migration is not applied yet. Your extraction remains here; no source was saved.")
         : tx("Could not save the source or all private evidence. Nothing was marked as saved; retry is available."))
     } finally {setSavingIndex(null)}
