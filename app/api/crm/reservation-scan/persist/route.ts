@@ -103,7 +103,7 @@ export async function POST(req: Request) {
   const sourceReference = typeof booking.reference === "string" ? booking.reference : ""
   const sourceMetadata = {
     scanBatchId, scanner: "gemini-2.5-flash", promptVersion: "reservation-scan-v2",
-    capturedAt: now, ingestedAt: now, selectedImageIndices: selectedIndices,
+    receivedAt: now, ingestedAt: now, captureTime: null, selectedImageIndices: selectedIndices,
     evidenceCount: evidence.length,
   }
   const sourceReviewState = overlap.data?.length ? "needs_review" : "pending"
@@ -125,6 +125,9 @@ export async function POST(req: Request) {
   const inserted = await supabase.from("crm_messages").insert(row).select("*").single()
   if (inserted.error) {
     if (uploadedPaths.length) await supabase.storage.from("crm-client-photos").remove(uploadedPaths)
+    if (inserted.error.code === "23514" || inserted.error.code === "42703" || inserted.error.code === "42P01") {
+      return NextResponse.json({ error: "scanner_schema_not_ready", detail: "The approved scanner columns and lane constraint are not yet available. No source was saved." }, { status: 409 })
+    }
     if (inserted.error.code === "23505" && dedupeKey) {
       const duplicate = await supabase.from("crm_messages").select("*")
         .eq("user_id", userId).eq("source_type", "reservation_scan").eq("dedupe_key", dedupeKey).maybeSingle()
