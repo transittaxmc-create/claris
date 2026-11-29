@@ -2112,7 +2112,12 @@ export function HowItWorksScreen() {
           endpoint is <B>POST /api/square/customers/sync</B> and is now wired to a per-client
           action in the Client detail. Settings includes a bilingual Square Sandbox connection
           panel backed by authenticated <B>GET /api/square/status</B>; it never returns tokens.
-          The Square security workflow run #52 passed including the new UI checks. CRM synthetic
+          The Square security workflow run #52 passed including the UI checks. Existing
+          Square customer profiles are now updated with optimistic concurrency using the
+          Square customer <B>version</B> field, and all privileged OAuth/token/customer modules
+          are explicitly marked server-only. Regression tests for these protections passed in
+          Square workflow run #71. CRM source build run #53 passed for the preceding UI stage;
+          the latest source build run #61 was still running at the last check. CRM synthetic
           endpoint tests passed; the Next.js source build in run #53 was still running at the last
           check and must be re-checked. Vercel remains blocked by build-rate-limit.
           GitHub Actions <B>Square payment and OAuth security tests</B> run #42 passed on the
