@@ -2262,6 +2262,16 @@ export function HowItWorksScreen() {
           the disposable PostgreSQL workflow. Added, not yet CI-verified.
         </P>
         <P>
+        <P>
+          <B>Concurrency CI correction:</B> the first two-session PostgreSQL run reached the new
+          concurrency script but failed before exercising the lock race: shell quoting stripped
+          JSON property quotes from the competing session payload. Replaced the raw JSON literal
+          with <B>jsonb_build_object('status', 'APPROVED')</B> to avoid shell/SQL quoting. Fix
+          commit <B>33de7e24</B>. The migration and sequential SQL assertions passed in that run;
+          the actual concurrent outcome is still unverified until CI reruns on the corrected head.
+          PR #88 remains Draft; all seven migrations remain unapplied.
+        </P>
+
           <B>Handoff:</B> a new chat must first refresh PR #88, branch head, changed files and CI,
           then read the continuity document and continue without asking Miguel to repeat these
           instructions. Never merge, apply migrations, deploy, enable live Square, charge/refund
