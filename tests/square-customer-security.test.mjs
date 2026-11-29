@@ -40,3 +40,11 @@ test("Only trusted server code updates Square linkage fields and the database gu
   assert.match(guard, /square_link_fields_are_server_managed/)
   assert.match(guard, /before insert or update of square_customer_id, square_sync_state, square_synced_at/i)
 })
+
+test("Existing Square customer updates use optimistic concurrency with the Square version", () => {
+  const customerSync = readFileSync(new URL("../lib/square/customer-sync.ts", import.meta.url), "utf8")
+  assert.match(customerSync, /typeof current\.version !== "number"/)
+  assert.match(customerSync, /version: current\.version/)
+  assert.match(customerSync, /accessToken, patch, "PUT"/)
+  assert.match(customerSync, /updateExistingSquareCustomer\(squareCustomerId, client, token\.accessToken\)/)
+})
