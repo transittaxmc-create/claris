@@ -104,15 +104,6 @@ export async function POST(request: Request) {
   if (paymentLookupError) return responseError("payment_ledger_lookup_failed", 503)
   if (existingPayment) return responseError("reservation_has_square_payment", 409)
 
-  const { data: billingClaim, error: billingClaimError } = await admin.rpc("crm_square_claim_reservation_billing_mode", {
-    p_user_id: userId,
-    p_reservation_id: reservation.id,
-    p_billing_mode: "invoice",
-    p_idempotency_key: "invoice:" + reservation.id,
-  })
-  if (billingClaimError) return responseError("reservation_billing_claim_unavailable", 503)
-  if (billingClaim !== "claimed") return responseError("reservation_billing_mode_conflict", 409)
-
   const { data: connection, error: connectionError } = await admin.from("crm_square_connections")
     .select("environment,connection_status,scopes")
     .eq("user_id", userId)
@@ -131,6 +122,15 @@ export async function POST(request: Request) {
   if (!locationId) return responseError("square_location_not_configured", 503)
   const token = await getSquareSandboxAccessToken(userId)
   if (!token.ok) return responseError("square_not_connected", 409)
+
+  const { data: billingClaim, error: billingClaimError } = await admin.rpc("crm_square_claim_reservation_billing_mode", {
+    p_user_id: userId,
+    p_reservation_id: reservation.id,
+    p_billing_mode: "invoice",
+    p_idempotency_key: "invoice:" + reservation.id,
+  })
+  if (billingClaimError) return responseError("reservation_billing_claim_unavailable", 503)
+  if (billingClaim !== "claimed") return responseError("reservation_billing_mode_conflict", 409)
 
   // Create a stable local idempotency record before making either provider call.
   const { data: inserted, error: insertError } = await admin.from("crm_square_invoice_drafts").insert({
