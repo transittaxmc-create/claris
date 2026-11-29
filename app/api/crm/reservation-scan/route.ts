@@ -1,0 +1,58 @@
+import { NextResponse } from "next/server"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+
+export const runtime = "nodejs"
+export const maxDuration = 60
+
+const MAX_IMAGES = 8
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024
+
+export async function POST(req: Request) {
+  const supabase = await crmSupabaseServer()
+  if (!supabase) return NextResponse.json({ error: "crm_not_configured" }, { status: 503 })
+  const { data, error } = await supabase.auth.getClaims()
+  const userId = (data?.claims as { sub?: string } | undefined)?.sub
+  if (error || !userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 })
+
+  const key = process.env.GEMINI_API_KEY
+  if (!key) return NextResponse.json({ error: "AI extraction is not configured" }, { status: 503 })
+
+  let body: { images?: { mimeType?: string; data?: string }[] }
+  try { body = await req.json() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
+  const images = body.images
+  if (!Array.isArray(images) || images.length < 1 || images.length > MAX_IMAGES)
+    return NextResponse.json({ error: "upload_1_to_8_images" }, { status: 400 })
+  const parts: Array<Record<string, unknown>> = [{
+    text: `Extract transport bookings from these screenshots. The screenshots may be from Uber, Lyft, or other dispatch apps, and multiple images may be complementary screenshots of one booking or separate bookings. Return JSON only: { "bookings":[ { "sourcePlatform":string|null, "passengerName":string|null, "passengerPhone":string|null, "serviceDate":"YYYY-MM-DD"|null, "pickupTime":string|null, "onlineBy":string|null, "pickupAddress":string|null, "stopAddress":string|null, "dropoffAddress":string|null, "passengers":number|null, "fare":number|null, "tolls":number|null, "distance":string|null, "duration":string|null, "reference":string|null, "notes":string|null, "missingFields":string[], "uncertainFields":string[], "imageIndices":number[] } ] }. Use imageIndices as 1-based references. Merge images only when evidence supports the same booking; deduplicate complementary views. Do not invent or infer unsupported values. Preserve currency/units in notes if not representable. Distinguish pickup time from Online by. Include missing/ambiguous fields in arrays. Never create a booking or message.`
+  }]
+  for (const image of images) {
+    if (!image || typeof image.data !== "string" || typeof image.mimeType !== "string" ||
+        !/^image\/(jpeg|png|webp|heic|heif)$/.test(image.mimeType))
+      return NextResponse.json({ error: "invalid_image" }, { status: 400 })
+    const clean = image.data.replace(/^data:[^;]+;base64,/, "")
+    if (clean.length > MAX_IMAGE_BYTES * 1.4) return NextResponse.json({ error: "image_too_large" }, { status: 413 })
+    parts.push({ inlineData: { mimeType: image.mimeType, data: clean } })
+  }
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 50000)
+  let response: Response
+  try {
+    response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      signal: controller.signal,
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } })
+    })
+  } catch {
+    return NextResponse.json({ error: "extraction_unavailable" }, { status: 502 })
+  } finally { clearTimeout(timeout) }
+  if (!response.ok) return NextResponse.json({ error: "AI_provider_error" }, { status: 502 })
+  const payload = await response.json()
+  const raw = payload?.candidates?.[0]?.content?.parts?.[0]?.text || ""
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed.bookings)) throw new Error("invalid")
+    return NextResponse.json({ ok: true, bookings: parsed.bookings })
+  } catch {
+    return NextResponse.json({ error: "invalid_extraction_response" }, { status: 502 })
+  }
+}
