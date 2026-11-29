@@ -501,3 +501,12 @@ Implementation checkpoint: `dde4f7606f8012bfa0b6110fcf39ce0bd6d8211d`.
 
 ### Next action
 Verify CRM validation run #178. Then plan draft invoice creation with explicit Square Orders/Invoices scopes and server-only idempotency. Keep invoice publishing, receipt delivery, SMS/email and print disabled until a controlled Sandbox test is authorized.
+
+
+## Transactional reconciliation hardening — 2026-11-29
+
+- Migration `20261129070000_claris_square_payment_reconcile_rpc.sql` already existed staged in PR #88, providing a service-role-only RPC with row locks (`FOR UPDATE`) on owner-scoped payment ledger and reservation, CAS snapshot/status checking and idempotent retry.
+- Wired webhook route to `crm_square_reconcile_payment` for ledger/reservation reconciliation, replacing the route-level CAS followed by separate reservation writes. Stale completed-event reservation repair also routes through this transactional RPC instead of direct reservation update.
+- Updated `tests/square-webhook-security.test.mjs` to assert RPC wiring, owner/row locking, service-only execution and retry handling.
+- This is code/migration staged only. Tests on the exact latest head have not yet been verified. No database migration applied, no Sandbox payment/webhook executed, no merge/deploy.
+- Next verify latest CI exact head, including tests and scoped type/build. Then evaluate RPC behavior in a controlled database test using synthetic fixtures, before requesting approval to apply migrations.
