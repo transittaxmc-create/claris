@@ -54,11 +54,12 @@ test("Payment reconciliation checks exact amount, currency, source type and Sand
     source_type: "CASH",
     amount_money: { amount: 2500, currency: "USD" },
     location_id: "sandbox-location",
-    cash_details: { change_back_money: { amount: 500 } },
+    cash_details: { buyer_supplied_money: { amount: 3000, currency: "USD" }, change_back_money: { amount: 500, currency: "USD" } },
   }
-  const cashLedger = { payment_method: "cash", amount_minor: 2500, currency: "USD", cash_tendered_minor: 3000 }
+  const cashLedger = { payment_method: "cash", amount_minor: 2500, currency: "USD", cash_tendered_minor: 3000, cash_change_minor: 500 }
   assert.equal(squarePaymentMatchesLedger(cashPayment, cashLedger, "sandbox-location"), true)
-  assert.equal(squarePaymentMatchesLedger({ ...cashPayment, cash_details: { change_back_money: { amount: 499 } } }, cashLedger, "sandbox-location"), false)
+  assert.equal(squarePaymentMatchesLedger({ ...cashPayment, cash_details: { ...cashPayment.cash_details, buyer_supplied_money: { amount: 2999, currency: "USD" } } }, cashLedger, "sandbox-location"), false)
+  assert.equal(squarePaymentMatchesLedger({ ...cashPayment, cash_details: { ...cashPayment.cash_details, change_back_money: { amount: 499, currency: "USD" } } }, cashLedger, "sandbox-location"), false)
 })
 
 test("Payment status never regresses, even when a delayed event has a newer timestamp or no timestamp", () => {
