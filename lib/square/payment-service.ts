@@ -24,12 +24,13 @@ export type SquarePaymentInput = {
   verificationToken?: string
   cashTenderedMinor?: number
   idempotencyKey: string
+  expectedAmountMinor: number
   receiptChoice: "print" | "text" | "email" | "none"
 }
 
 export type SquarePaymentResult =
   | { ok: true; paymentId: string; status: "approved" | "completed" | "pending" | "unknown"; amountMinor: number; cashChangeMinor: number | null; receiptUrl: string | null; replayed: boolean }
-  | { ok: false; reason: "server_not_configured" | "not_connected" | "invalid_amount" | "invalid_cash_tender" | "already_paid" | "idempotency_conflict" | "square_payment_failed" | "ledger_write_failed" }
+  | { ok: false; reason: "server_not_configured" | "not_connected" | "invalid_amount" | "amount_mismatch" | "invalid_cash_tender" | "already_paid" | "idempotency_conflict" | "square_payment_failed" | "ledger_write_failed" }
 
 const SQUARE_API_BASE = "https://connect.squareupsandbox.com/v2"
 
@@ -55,6 +56,7 @@ function mapSquareStatus(status: string | undefined): "approved" | "completed" |
   if (status === "APPROVED") return "approved"
   if (status === "COMPLETED") return "completed"
   if (status === "PENDING") return "pending"
+  if (status === "FAILED" || status === "CANCELED") return "unknown"
   return "unknown"
 }
 
@@ -67,6 +69,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
   if (input.reservation.paid) return { ok: false, reason: "already_paid" }
   const amountMinor = calculateChargeMinor(input.reservation)
   if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) return { ok: false, reason: "invalid_amount" }
+  if (!Number.isSafeInteger(input.expectedAmountMinor) || input.expectedAmountMinor !== amountMinor) return { ok: false, reason: "amount_mismatch" }
 
   let cashTenderedMinor: number | null = null
   let cashChangeMinor: number | null = null
@@ -89,7 +92,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
 
   const { data: existing, error: existingError } = await admin
     .from("crm_square_payments")
-    .select("id,square_payment_id,status,amount_minor,payment_method,reservation_id")
+    .select("id,square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,receipt_choice")
     .eq("user_id", input.userId)
     .eq("idempotency_key", input.idempotencyKey)
     .maybeSingle()
@@ -99,7 +102,9 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     if (
       Number(existing.amount_minor) !== amountMinor ||
       existing.payment_method !== input.method ||
-      existing.reservation_id !== input.reservation.id
+      existing.reservation_id !== input.reservation.id ||
+      Number(existing.cash_tendered_minor ?? 0) !== Number(cashTenderedMinor ?? 0) ||
+      existing.receipt_choice !== input.receiptChoice
     ) {
       return { ok: false, reason: "idempotency_conflict" }
     }
@@ -133,12 +138,12 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
     if (insertError) {
       // A concurrent retry may have inserted the same user-scoped key.
       const { data: raced } = await admin.from("crm_square_payments")
-        .select("square_payment_id,status,amount_minor,payment_method,reservation_id")
+        .select("square_payment_id,status,amount_minor,payment_method,reservation_id,cash_tendered_minor,receipt_choice")
         .eq("user_id", input.userId)
         .eq("idempotency_key", input.idempotencyKey)
         .maybeSingle()
       if (!raced) return { ok: false, reason: "ledger_write_failed" }
-      if (Number(raced.amount_minor) !== amountMinor || raced.payment_method !== input.method || raced.reservation_id !== input.reservation.id) {
+      if (Number(raced.amount_minor) !== amountMinor || raced.payment_method !== input.method || raced.reservation_id !== input.reservation.id || Number(raced.cash_tendered_minor ?? 0) !== Number(cashTenderedMinor ?? 0) || raced.receipt_choice !== input.receiptChoice) {
         return { ok: false, reason: "idempotency_conflict" }
       }
       if (raced.square_payment_id && raced.status !== "pending") {
@@ -236,6 +241,7 @@ export async function createSquarePayment(input: SquarePaymentInput): Promise<Sq
   }).eq("user_id", input.userId).eq("idempotency_key", input.idempotencyKey)
 
   if (updateError) return { ok: false, reason: "ledger_write_failed" }
+  if (payment.status === "FAILED" || payment.status === "CANCELED") return { ok: false, reason: "square_payment_failed" }
   return {
     ok: true,
     paymentId: payment.id,
