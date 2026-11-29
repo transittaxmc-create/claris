@@ -2186,6 +2186,18 @@ export function HowItWorksScreen() {
           Sandbox webhook or payment was executed.
         </P>
         <P>
+          <B>Concurrency audit update (2026-11-29):</B> separate webhook event IDs can race for
+          the same payment despite the inbox lease. Added ledger optimistic compare-and-swap in
+          commit <B>0dd24533</B>: reconciliation writes only if the ledger status and provider
+          snapshot still equal the values previously read. A losing handler skips reservation
+          updates based on stale data, marks its event retryable with <B>payment_ledger_race</B>
+          and returns HTTP 202. Static regression assertion added in commit <B>aa0a514a</B>.
+          This protects the ledger write against competing updates, but is NOT a proven atomic
+          ledger-plus-reservation transaction. Supabase JSON snapshot equality behavior and
+          database-backed concurrent execution still need Sandbox/database validation; consider
+          a transactional RPC if required. No migrations, payments, merge or deployment occurred.
+        </P>
+        <P>
           <B>Next sequence:</B> the exact-head Next.js build and Square security suite are now verified. Next integrate Square
           invoices and receipt retrieval into the existing Claris workflows. Keep receipt
           sending and real SMS/email/print disabled until a controlled Sandbox path is
