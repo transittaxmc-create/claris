@@ -17,6 +17,7 @@ on:
       - "lib/crm/supabase-admin.ts"
       - "supabase/migrations/*square*.sql"
       - "tests/square-*.test.mjs"
+      - "tests/square-webhook-executable.test.ts"
       - "tests/crm-push-validation.test.ts"
       - "components/copiloto/crm/**"
       - "app/api/square/**"
