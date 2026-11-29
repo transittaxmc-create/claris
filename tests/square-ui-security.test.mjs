@@ -15,7 +15,11 @@ test("Square status endpoint requires authenticated CRM claims and returns no cr
   assert.match(statusRoute, /crmSupabaseAdmin\(\)/)
   assert.match(statusRoute, /select\("merchant_id,environment,connection_status,scopes,access_token_expires_at,refresh_token_expires_at,connected_at"\)/)
   assert.doesNotMatch(statusRoute, /encrypted_tokens|encryption_iv|encryption_tag|access_token"/)
+  assert.match(statusRoute, /paymentsReady: Boolean\(process\.env\.SQUARE_SANDBOX_LOCATION_ID\)/)
+  assert.match(statusRoute, /applicationId: process\.env\.SQUARE_SANDBOX_APPLICATION_ID/)
   assert.match(statusRoute, /Cache-Control/)
+  assert.match(panel, /paymentsReady/)
+  assert.match(panel, /payment location ID is missing/ )
 })
 
 test("Square settings panel shows setup status and only redirects to the Sandbox connect route", () => {
