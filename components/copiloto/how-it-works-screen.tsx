@@ -2382,6 +2382,33 @@ export function HowItWorksScreen() {
           weaken deployment protection broadly or touch Production. Issue #87 checkpoint
           comment <B>7257001642</B>; continuity doc commit <B>62eebcb4</B>.
         </P>
+        <P>
+          <B>Square Sandbox Preview — redeploy READY; 7 of 8 secrets present (2026-11-29):</B>
+          The feature-branch Preview was redeployed from PR #88 HEAD <B>e6a6d4ad</B> and Vercel reports
+          <B> READY</B>. A non-decrypting Vercel audit found seven required integration variables,
+          each exactly once and Preview-only; the eighth, <B>SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY</B>,
+          is still absent. No secret values were decrypted or displayed. Vercel metadata flags
+          <B> SQUARE_TOKEN_ENCRYPTION_KEY</B> with <B>readable-secret</B> and this must be reviewed
+          before calling the secret audit clean. The CRM public URL and publishable-key prerequisites
+          are also present across environments; the privileged CRM service key remains Preview-only.
+        </P>
+        <P>
+          <B>Square webhook subscription — exact event types:</B> <B>payment.created</B> and
+          <B>payment.updated</B>. The handler ignores all other event types as
+          <B> unsupported_event</B>. Register only these two events on the Sandbox webhook using
+          the documented branch Preview URL. Miguel must place the generated signature key directly
+          in Vercel Preview, never in chat. Amani reports the webhook responds after temporary SSO
+          disablement; this connector still receives a Vercel-layer 401 share-link error, not an
+          app-level response. Issue #87 records the exact contract and audit.
+        </P>
+        <P>
+          <B>Next:</B> finish Sandbox webhook registration and signature-key provisioning, review
+          the encryption-key metadata warning, validate runtime configuration, then run OAuth,
+          synthetic customer sync, Sandbox payment, signed webhook/reconciliation, invoice DRAFT
+          and receipt retrieval. Keep PR #88 Draft/unmerged, Production untouched, migrations
+          unapplied, and never publish/send invoices. Replace the Sandbox Access Token that was
+          accidentally pasted into chat; do not search for or use it.
+        </P>
 
       </Section>
 
