@@ -27,12 +27,16 @@ declare global {
 export function SquareCardCheckout({
   amountMinor,
   reservationId,
+  idempotencyKey,
   onPaid,
+  onDefiniteFailure,
   onClose,
 }: {
   amountMinor: number
   reservationId: string
+  idempotencyKey: string
   onPaid: (paymentId: string, reservationUpdated: boolean | null) => void
+  onDefiniteFailure: () => void
   onClose: () => void
 }) {
   const containerId = "square-card-" + useId().replace(/[^a-zA-Z0-9_-]/g, "")
@@ -40,6 +44,7 @@ export function SquareCardCheckout({
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
+  const [paymentUnconfirmed, setPaymentUnconfirmed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -124,7 +129,7 @@ export function SquareCardCheckout({
           method: "card",
           sourceId: tokenized.token,
           ...(verification.token ? { verificationToken: verification.token } : {}),
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey,
           expectedAmountMinor: amountMinor,
           receiptChoice: "none",
         }),
@@ -137,10 +142,17 @@ export function SquareCardCheckout({
         reservationUpdated?: boolean | null
       }
       if (!response.ok || !result.ok || !result.paymentId) {
+        if (result.error === "provider_unknown") {
+          setPaymentUnconfirmed(true)
+          setMessage("Square may have received this payment, but its response is not confirmed. Do not retry or start another charge. Check the Square Sandbox payment record first.")
+          return
+        }
+        if (result.error === "square_payment_failed") onDefiniteFailure()
         throw new Error(result.error || "Square payment could not be completed.")
       }
       if (result.status !== "completed") {
-        setMessage("Square returned " + (result.status || "an unconfirmed status") + ". The reservation has not been marked paid.")
+        setPaymentUnconfirmed(true)
+        setMessage("Square returned " + (result.status || "an unconfirmed status") + ". The reservation has not been marked paid. Do not retry until the payment status is checked.")
         return
       }
       onPaid(result.paymentId, result.reservationUpdated ?? null)
@@ -163,8 +175,8 @@ export function SquareCardCheckout({
         {loading && <div className="notebox">{tx("Loading secure Square card form…")}</div>}
         <div id={containerId} style={{ minHeight: 90, marginTop: 12 }} />
         {message && <div className="err" style={{ marginTop: 10 }}>{tx(message)}</div>}
-        <button type="button" className="btn green" disabled={!cardApi || busy || loading} style={{ width: "100%", marginTop: 12, minHeight: 48 }} onClick={() => void submit()}>
-          {busy ? tx("Processing in Square Sandbox…") : tx("Pay with card")}
+        <button type="button" className="btn green" disabled={!cardApi || busy || loading || paymentUnconfirmed} style={{ width: "100%", marginTop: 12, minHeight: 48 }} onClick={() => void submit()}>
+          {paymentUnconfirmed ? tx("Awaiting Square confirmation — do not retry") : busy ? tx("Processing in Square Sandbox…") : tx("Pay with card")}
         </button>
         <button type="button" className="btn" style={{ width: "100%", marginTop: 8 }} onClick={onClose}>
           {tx("Cancel")}
