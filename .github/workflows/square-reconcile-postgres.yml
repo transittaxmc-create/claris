@@ -7,6 +7,7 @@ on:
     paths:
       - "supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql"
       - "tests/square-reconcile-*.sql"
+      - "tests/square-reconcile-*.sh"
       - ".github/workflows/square-reconcile-postgres.yml"
   pull_request:
     branches:
@@ -14,6 +15,7 @@ on:
     paths:
       - "supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql"
       - "tests/square-reconcile-*.sql"
+      - "tests/square-reconcile-*.sh"
       - ".github/workflows/square-reconcile-postgres.yml"
 
 permissions:
@@ -54,3 +56,8 @@ jobs:
             -f tests/square-reconcile-bootstrap.sql \
             -f supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql \
             -f tests/square-reconcile-rpc.test.sql
+
+      - name: Exercise concurrent webhook reconciliation in two PostgreSQL sessions
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/square_test
+        run: bash tests/square-reconcile-concurrency.sh
