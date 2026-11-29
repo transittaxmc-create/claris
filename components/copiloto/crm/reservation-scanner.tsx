@@ -6,6 +6,7 @@ import { tx } from "./i18n"
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
 const keys = ["sourcePlatform","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","pickupAddress","stopAddress","dropoffAddress","passengers","fare","tolls","distance","duration","reference","notes"] as const
+const labels:Record<string,string>={passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",passengers:"Passengers",fare:"Fare",tolls:"Tolls",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
 function readFile(file: File): Promise<Img> {
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("file_read_failed"));reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result),name:file.name});reader.readAsDataURL(file)})
 }
@@ -50,7 +51,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       <strong>{tx("Booking")} {i+1} · {String(item.sourcePlatform||tx("Platform unknown"))}</strong>
       {Array.isArray(item.missingFields)&&item.missingFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Missing")}: {item.missingFields.join(", ")}</p>}
       {Array.isArray(item.uncertainFields)&&item.uncertainFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Needs verification")}: {item.uncertainFields.join(", ")}</p>}
-      {keys.filter(k=>k!=="sourcePlatform").map(k=><div key={k} className="fld"><label>{tx(k)}</label><input value={item[k]==null?"":String(item[k])} onChange={e=>change(i,k,e.target.value)} /></div>)}
+      {keys.filter(k=>k!=="sourcePlatform").map(k=><div key={k} className="fld"><label>{tx(labels[k]||"Platform")}</label><input value={item[k]==null?"":String(item[k])} onChange={e=>change(i,k,e.target.value)} /></div>)}
       <button className="btn primary" onClick={()=>openForm(item)}>{tx("Review in reservation form")}</button>
     </div>)}
     {review&&items.length===0&&<p>{tx("No bookings detected.")}</p>}
