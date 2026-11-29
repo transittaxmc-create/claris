@@ -1,7 +1,7 @@
 # Copiloto V7 — WhatsApp Business ingestion and data-separation schema proposal
 
 Date: 2026-11-29  
-Status: **OWNER APPROVAL REQUIRED — DESIGN ONLY; NO DDL/MIGRATION AUTHORIZED**  
+Status: **OWNER APPROVED FOR TECHNICAL IMPLEMENTATION — DDL/MIGRATION NOT YET EXECUTED**  
 CRM Supabase: `mimgwleghecseoymgdug`  
 Tracking: Issue #87 · PR #89
 
