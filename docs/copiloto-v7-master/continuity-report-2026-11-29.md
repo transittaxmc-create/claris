@@ -542,3 +542,10 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Required order is Client → Reservation → linked source message. If any parent is not hydrated or not successfully written, the scanner source message remains dirty and is not marked synced.
 - Scanner rows are upserted separately and strictly; legacy conversation rows retain their existing fallback path. This avoids both foreign-key races and accidental stripping of scanner provenance.
 - Implementation is in `components/copiloto/crm-screen.tsx`; CI workflow path/typecheck coverage now explicitly includes this file. Exact-head CI is pending.
+
+
+## Foreign-key sync order verification — 2026-11-29
+
+- Code checkpoint `f74216a4b039eaed5efc243b754a981cd4efc9fe` passed CRM synthetic workflow `46323668634` (45/45), Square security `46323668726`, disposable PostgreSQL `46323668549`, Next.js source build and changed-scope TypeScript check with no errors in `components/copiloto/crm-screen.tsx`.
+- Added an additional guard in code commit `c1a2a8f558116a3727c32b699404f41a8893e957`: `pushCollection("messages")` now treats server `messagesPending` as a sync failure so scanner messages remain dirty and the cloud-error retry effect can run. This small follow-up is not yet covered by a fresh exact-head run.
+- CI workflow path and changed-scope matcher include `components/copiloto/crm-screen.tsx`; latest workflow comment commit is `557e4b75fa42b7cd9f5aff1311ad4cd0b3a89682`.
