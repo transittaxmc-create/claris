@@ -2387,10 +2387,11 @@ export function HowItWorksScreen() {
           The feature-branch Preview was redeployed from PR #88 HEAD <B>e6a6d4ad</B> and Vercel reports
           <B> READY</B>. A non-decrypting Vercel audit found seven required integration variables,
           each exactly once and Preview-only; the eighth, <B>SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY</B>,
-          is still absent. No secret values were decrypted or displayed. Vercel metadata flags
-          <B> SQUARE_TOKEN_ENCRYPTION_KEY</B> with <B>readable-secret</B> and this must be reviewed
-          before calling the secret audit clean. The CRM public URL and publishable-key prerequisites
-          are also present across environments; the privileged CRM service key remains Preview-only.
+          is still absent. No secret values were decrypted or displayed. The initial Vercel
+          <B> readable-secret</B> warning on <B>SQUARE_TOKEN_ENCRYPTION_KEY</B> was corrected:
+          its type is now <B>sensitive/secret</B>, Preview-only, with no metadata security warning.
+          The CRM public URL and publishable-key prerequisites are present across environments;
+          the privileged CRM service key is also sensitive/secret and Preview-only.
         </P>
         <P>
           <B>Square webhook subscription — exact event types:</B> <B>payment.created</B> and
@@ -2400,6 +2401,15 @@ export function HowItWorksScreen() {
           in Vercel Preview, never in chat. Amani reports the webhook responds after temporary SSO
           disablement; this connector still receives a Vercel-layer 401 share-link error, not an
           app-level response. Issue #87 records the exact contract and audit.
+        </P>
+        <P>
+          <B>Square integration CI — PASS:</B> on code/docs checkpoint <B>5017ae4</B>, Square
+          security workflow <B>#418</B>, CRM synthetic validation <B>#280</B> (including
+          TypeScript scope and Next.js build), and disposable PostgreSQL reconciliation
+          <B> #109</B> all passed. This evidence applies to commit 5017ae4; later documentation
+          commits are not implied to have rerun those checks. The token-encryption key was
+          reclassified in Vercel as <B>sensitive/secret</B> without reading or changing its value.
+          A new Preview redeploy is required after the classification update.
         </P>
         <P>
           <B>Next:</B> finish Sandbox webhook registration and signature-key provisioning, review
