@@ -52,7 +52,8 @@ function response(body: Record<string, unknown>, status = 200) {
 export async function POST(request: Request) {
   const signatureKey = process.env.SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY
   const notificationUrl = process.env.SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL
-  if (!signatureKey || !notificationUrl) return response({ error: "webhook_not_configured" }, 503)
+  const locationId = process.env.SQUARE_SANDBOX_LOCATION_ID
+  if (!signatureKey || !notificationUrl || !locationId) return response({ error: "webhook_not_configured" }, 503)
 
   let configuredUrl: URL
   try {
@@ -176,8 +177,7 @@ export async function POST(request: Request) {
     }
     const userId = owners[0].user_id as string
 
-    if (process.env.SQUARE_SANDBOX_LOCATION_ID
-      && payment.location_id !== process.env.SQUARE_SANDBOX_LOCATION_ID) {
+    if (payment.location_id !== locationId) {
       if (!await finish("ignored", "location_mismatch", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
@@ -205,7 +205,7 @@ export async function POST(request: Request) {
       return response({ ok: true, ignored: true })
     }
 
-    if (!squarePaymentMatchesLedger(payment, ledger, process.env.SQUARE_SANDBOX_LOCATION_ID)) {
+    if (!squarePaymentMatchesLedger(payment, ledger, locationId)) {
       if (!await finish("ignored", "payment_payload_mismatch", userId)) throw new Error("event_finish_failed")
       return response({ ok: true, ignored: true })
     }
