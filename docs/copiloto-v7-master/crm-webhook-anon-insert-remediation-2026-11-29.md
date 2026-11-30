@@ -50,8 +50,8 @@ The SQL file is deliberately outside `supabase/migrations`. The owner-fill trigg
 
 - The route is schema-gated and cannot write until the new fields and canonical lane schema are independently applied.
 - The five-minute HMAC timestamp window limits stale replay; durable duplicate suppression depends on the owner-scoped unique index.
-- Unit tests cover the security helpers. Route-level tests with mocked Supabase admin client, auth failures, schema-not-ready behavior, duplicate race handling and cross-lane owner isolation are still required.
-- Exact-head CI/build/typecheck has not yet been confirmed for these new commits.
+- Unit tests cover the security helpers. Route-level tests with mocked Supabase admin client, schema-not-ready behavior, duplicate race handling and cross-lane owner isolation are still required.
+- Exact-head `1ff5c3d1f661eaf61098d8fbc133a9ffd2c43fca` passed CRM synthetic workflow `46327721920` (**51/51**), Next.js source build and changed-scope TypeScript. Square security `46327721916` and disposable PostgreSQL reconciliation `46327721951` also succeeded. Vercel remains rate-limited; no preview/deployment is claimed.
 - No SQL, migration, real data access, secret configuration, provider setup, deployment, PR merge, payment or customer communication occurred.
 
 ## Authorization boundary
