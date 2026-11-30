@@ -190,6 +190,11 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       <div className="card" style={{ marginTop: 8, padding: 10, marginBottom: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div style={{ font: "700 18px var(--cond)", flex: 1, minWidth: 0 }}>{resTitle(ctx, r)}</div>
+          {r.passengerPhone.trim() && (
+            <a className="btn" href={`tel:${r.passengerPhone.replace(/[^+\\d]/g, "")}`} aria-label={tx("Call passenger")} style={{ width: "auto", padding: "6px 10px", textDecoration: "none" }}>
+              ☎ {tx("Call")}
+            </a>
+          )}
           <span className="chip">{tx(r.status)}</span>
           {r.paid ? <span className="stchip st-sent">{tx("PAID")} · {payLabel(r.paymentMethod)}</span> : r.status === "Completed" ? <span className="stchip st-discarded">{tx("OWES")} {money(total)}</span> : null}
           {r.receiptChoice && <span className="chip">{tx("Receipt:")} {tx(r.receiptChoice)}</span>}
@@ -217,8 +222,8 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {addrRow("Pickup", r.pickupAddress || "")}
         {!!r.stopAddress && addrRow("Stop", r.stopAddress)}
         {addrRow("Drop-off", r.dropoffAddress || "")}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 0 }}>
-          <a style={{ fontSize: 13, fontWeight: 700, textDecoration: "underline" }} href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
+        <div style={{ display: "flex", justifyContent: "stretch", marginTop: 8 }}>
+          <a className="btn primary" style={{ width: "100%", textAlign: "center", textDecoration: "none", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }} href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
             🗺️ {tx("FULL ROUTE")}
           </a>
         </div>
@@ -275,7 +280,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </button>
           )}
         </div>
-        <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>
+        {(Number(r.tolls) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>}
         {waitFeeOf(r) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")}</span><b>{money(waitFeeOf(r))}</b></div>}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Total")}</span><b>{money(total)}</b></div>
         {r.fareAllIn && (
@@ -286,7 +291,10 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Method")}</span><b>{r.paymentMethod ? payLabel(r.paymentMethod) : "—"}</b></div>
         {r.paid && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Paid on")}</span><b>{r.paidAt || "—"}{r.payRef ? ` · ${r.payRef}` : ""}</b></div>}
         {r.paymentMethod === "Efectivo" && r.paid && (Number(r.cashTendered) || 0) > 0 && (
-          <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Cash / change")}</span><b>{money(r.cashTendered)} / {money(r.cashChange)}</b></div>
+          <>
+            <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Cash")}</span><b>{money(r.cashTendered)}</b></div>
+            {(Number(r.cashChange) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Change")}</span><b>{money(r.cashChange)}</b></div>}
+          </>
         )}
         {!r.paid && (
           <button type="button" className="btn primary" style={{ marginTop: 4, padding: "9px 12px" }} onClick={() => ctx.patchUi({ paySel: r.id })}>
@@ -316,6 +324,13 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
+      {(ctx.vehicle.plate || ctx.vehicle.make || ctx.vehicle.model) && (
+        <div className="card" style={{ padding: 10, marginBottom: 8 }}>
+          <div className="lab" style={{ marginTop: 0 }}>{tx("VEHICLE IDENTIFICATION")}</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>{[ctx.vehicle.make, ctx.vehicle.model, ctx.vehicle.year].filter(Boolean).join(" ")}</div>
+          {ctx.vehicle.plate && <div style={{ fontSize: 14, marginTop: 2 }}>{tx("Plate")}: <b>{ctx.vehicle.plate}</b></div>}
+        </div>
+      )}
       {/* Barra de acción al pie: Status + Edit + Delete en una fila.
           P4-05: la pastilla suelta "Maps: Google · Apple" desaparece —
           los logos de navegación viven junto a cada dirección. */}
