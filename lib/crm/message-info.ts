@@ -77,16 +77,31 @@ export function phoneKeyOf(s: unknown): string {
 }
 
 /** Tokens de un nombre para comparar PERSONAS: minúsculas, sin
- *  acentos ni puntuación, sin títulos de cortesía (Mr/Mrs/…). */
+ *  acentos ni puntuación, sin títulos de cortesía (Mr/Mrs/…).
+ *  APÓSTROFO (ronda Dixie, 2026-11-30): el apóstrofo INTERNO se
+ *  ELIMINA antes de tokenizar — "O'Connor" y "Oconnor" son el
+ *  MISMO apellido escrito de dos maneras, y una ficha guardada sin
+ *  apóstrofo ("Daniel Oconnor") tiene que emparejar con el nombre
+ *  del mensaje ("Daniel O'Connor") y al revés. Antes el token
+ *  conservaba el apóstrofo (o'connor ≠ oconnor) y el match fallaba
+ *  en silencio: falso negativo. Decisión documentada: quitar el
+ *  apóstrofo solo puede fusionar grafías del MISMO nombre — dos
+ *  personas distintas tendrían que llamarse igual salvo por el
+ *  apóstrofo, es decir, el mismo nombre; y las guardas que usan
+ *  estos tokens (namesClearlyDifferent, clientByExactName) siguen
+ *  exigiendo coincidencia de nombre completo, así que nadie hereda
+ *  la ficha de otra persona por esta normalización. El apóstrofo
+ *  tipográfico (’) se trata igual que el recto ('). */
 export function nameTokensOf(s: unknown): string[] {
   const HON = new Set(["mr", "mrs", "ms", "miss", "dr", "sr", "sra"])
   return String(s ?? "")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zñ\s'-]/g, " ")
+    .replace(/['’]/g, "")
+    .replace(/[^a-zñ\s-]/g, " ")
     .split(/\s+/)
-    .map((t) => t.replace(/^[-']+|[-']+$/g, ""))
+    .map((t) => t.replace(/^-+|-+$/g, ""))
     .filter((t) => t.length > 0 && !HON.has(t))
 }
 
