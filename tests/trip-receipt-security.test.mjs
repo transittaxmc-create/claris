@@ -37,6 +37,7 @@ test("saved receipt history opens the selected immutable snapshot", () => {
 test("print action records a request before opening the browser print dialog", () => {
   assert.match(preview, /action: "print_requested", receiptId: receipt\.id/)
   assert.match(preview, /window\.open\("", "_blank"/)
+  assert.match(preview, /printWindow\.document\.open\(\)/)
   assert.match(preview, /receiptElement\.outerHTML/)
   assert.match(preview, /printWindow\.print\(\)/)
   assert.doesNotMatch(preview, /(?<!print)window\.print\(\)/)
