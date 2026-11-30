@@ -103,7 +103,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [flightBusy, setFlightBusy] = useState(false)
   const [flight, setFlight] = useState<FlightData | null>(null)
   const [flightError, setFlightError] = useState("")
-  const [photosOpen, setPhotosOpen] = useState(false)
+  const [photosOpen, setPhotosOpen] = useState(true)
   const [, setWaitClock] = useState(Date.now())
   const [noteEntryOpen, setNoteEntryOpen] = useState(false)
   const [noteDraft, setNoteDraft] = useState("")
