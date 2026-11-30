@@ -44,6 +44,7 @@ export function buildTripReceiptSnapshot(
   const waiting = reservation.fareAllIn ? 0 : waitFeeOf(reservation)
   const total = chargeTotal(reservation)
   const vehicleDescription = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
+  const testOnly = reservation.paymentMethod === "TEST_ONLY" || reservation.receiptChoice === "TEST_ONLY"
   return Object.freeze({
     receiptId: "TR-" + reservation.id.slice(0, 8).toUpperCase(),
     reservationId: reservation.id,
