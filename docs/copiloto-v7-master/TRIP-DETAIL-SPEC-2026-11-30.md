@@ -278,3 +278,18 @@ Implemented on the Draft PR branch:
 - Next.js source build without Production credentials.
 
 **Not yet proven:** authenticated Supabase POST/GET, RLS owner isolation, cross-session/device restoration, provider-confirmed flight state, server-side GPS proximity, and browser/iPhone visual behavior. The timestamps are currently recorded by operator actions, not verified flight-provider events or server GPS. No live CRM test rows, real messages/payments, RLS/grant changes, merge, or Production deployment occurred. PR #91 remains Draft; PR #90 remains untouched.
+
+
+## 14. Server-validated arrival GPS gate — 2026-11-30
+
+**Implementation on `feat/copiloto-v7-trip-detail-handout`:**
+- Reservation GPS capture now persists the pickup coordinate pair on the reservation (and drop-off coordinates for route use). Editing the corresponding address manually clears that coordinate pair so a stale GPS pin cannot remain attached to a changed address.
+- Added authenticated endpoint `POST /api/crm/trips/[id]/arrive`. It obtains the user from verified Supabase claims and reads/updates the reservation scoped by both reservation ID and authenticated `user_id`.
+- Arrival can be committed only when the stored stage is `enroute`, a pickup pin exists, and the submitted GPS fix passes server-side checks: valid latitude/longitude ranges; accuracy ≤ 50 m; fix age ≤ 60 seconds (allowing up to 5 seconds of future clock skew); and Haversine distance ≤ 100 m from the stored pickup point.
+- Both Today and Trip Detail call this endpoint before locally advancing to Arrived. The database update is conditional on `stage='enroute'` and `arrived_at IS NULL`. Retries after success return the original arrival timestamp; concurrent stage changes do not overwrite the terminal transition.
+- Fail-closed behavior: no pickup pin, invalid stage, missing/unavailable GPS, low accuracy, stale/future fix, or distance over 100 m prevents the client from marking Arrived.
+- No schema migration was required: pickup coordinates and arrival fields were added in the previously applied Trip Detail migration.
+
+**Synthetic test coverage:** valid nearby fix; invalid coordinates; accuracy over 50 m; stale and future capture times; and distance over 100 m. GitHub Actions run [#520](https://github.com/transittaxmc-create/claris/actions/runs/46376735527) passed synthetic tests, disposable PostgreSQL migration integration, scoped Trip Detail TypeScript validation, and Next.js build. A subsequent test-only narrowing cleanup is running as #521.
+
+**Security boundary / not yet proven:** GPS coordinates and capture metadata originate from the browser and can be spoofed by a modified client. The endpoint enforces authorization, server-side distance/accuracy/freshness checks and conditional writes, but does not provide hardware-backed device attestation or defeat a malicious client. Existing trips with no stored pickup GPS pin must be edited and captured with GPS before the gate can accept arrival. No authenticated live Supabase endpoint test, cross-device/browser test, RLS multi-user adversarial test or real-trip test was performed. No live CRM test rows, RLS/grant changes, secrets, real messages/payments, merge or Production deployment occurred. PR #91 remains Draft; PR #90 remains untouched.
