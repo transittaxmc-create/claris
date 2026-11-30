@@ -2222,6 +2222,12 @@ export function HowItWorksScreen() {
         <P><B>Vercel:</B> the four project checks are blocked by the platform build-rate quota. No preview or deployment is claimed.</P>
         <P><B>Safety:</B> these results apply to the exact head above. A subsequent documentation commit creates a new head and has no fresh CI claim until its own runs finish. No SQL/migration, live DB mutation, policy/grant/trigger change, secret/provider setup, customer-data operation, payment, merge or deployment occurred.</P>
       </Section>
+      <Section title="§50 — Reservation Scanner migration read-only technical review (2026-11-30)">
+        <P><B>CI exact checkpoint:</B> head f96297efb8be01c901011f5c1ac22b6851e18948 passed CRM synthetic 63/63, Next.js source build, disposable PostgreSQL and Square security 16/16. Subsequent docs head has no fresh CI claim.</P>
+        <P><B>Fresh catalog review:</B> Scanner schema fields are still absent from CRM. RLS is enabled; authenticated policies remain owner-scoped; the anonymous INSERT policy/grant remains a separate security blocker. Client/reservation UUIDs and owner composite foreign keys are confirmed. Existing channel CHECK is compatible with Scanner channel Other.</P>
+        <P><B>Review conclusion:</B> additive provenance schema, dedupe/attempt keys, JSON checks and one-to-one link design are reviewable, but not execution-ready. Refinements required: conservative direction backfill using all send-state indicators; synthetic-volume lock-duration rehearsal; stable fingerprint/attempt-key and race validation; private evidence path/ownership validation; route/DB invariant and composite-FK isolation tests.</P>
+        <P><B>Review note:</B> docs/copiloto-v7-master/reservation-scanner-migration-read-only-review-2026-11-30.md. No DDL/DML, row content, Storage upload, permission/trigger, provider, customer operation, deployment or merge was performed. Anon INSERT remediation remains separate.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
