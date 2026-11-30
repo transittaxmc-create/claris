@@ -23,7 +23,8 @@
     "test:zapclaw-webhook": "node --experimental-strip-types --test tests/zapclaw-webhook.test.ts",
     "test:incoming-webhook-security": "node --experimental-strip-types --test tests/incoming-webhook-security.test.ts",
     "test:whatsapp-lane-routing": "node --experimental-strip-types --test tests/whatsapp-lane-routing.test.ts",
-    "test:whatsapp-chat-routing": "node --experimental-strip-types --test tests/whatsapp-chat-routing.test.ts"
+    "test:whatsapp-chat-routing": "node --experimental-strip-types --test tests/whatsapp-chat-routing.test.ts",
+    "test:incoming-webhook": "npm run test:incoming-webhook-security && node --experimental-strip-types --test tests/incoming-webhook-handler.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
