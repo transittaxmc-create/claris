@@ -12,6 +12,9 @@ on:
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "tests/crm-push-validation.test.ts"
+      - "tests/crm-trip-detail-mapping.test.ts"
+      - "lib/crm/crm-cloud.ts"
+      - "lib/crm/crm-cloud.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -37,8 +40,10 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-      - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts
+      - name: Run synthetic CRM mapping and push tests
+        run: |
+          node --experimental-strip-types --test tests/crm-push-validation.test.ts
+          node --experimental-strip-types --test tests/crm-trip-detail-mapping.test.ts
 
   source-build:
     name: Next.js source build (no production credentials)
@@ -54,5 +59,7 @@ jobs:
         run: npm install --global pnpm@12.3.4
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: TypeScript validation (build ignores TS errors)
+        run: pnpm exec tsc --noEmit
       - name: Build with synthetic/no production credentials
         run: pnpm run build
