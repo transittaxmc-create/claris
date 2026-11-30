@@ -573,3 +573,16 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - The five-minute signature window mitigates stale replay; durable deduplication depends on the proposed unique database index.
 - No policy, trigger, grant, schema, row, secret, provider config, customer data, payment, deployment or merge was changed.
 - Separate execution authorization is still required after a fresh read-only schema/policy/trigger audit. The owner-fill trigger was deliberately not modified because its exact live function body must be inspected before authoring a safe replacement.
+
+
+### Exact-head CI verification — secure webhook remediation
+
+- Exact code/documentation head: `1ff5c3d1f661eaf61098d8fbc133a9ffd2c43fca`.
+- CRM synthetic workflow #46327721920: **51/51 PASS**, including the new incoming-webhook signature, replay-window, account-map and channel tests.
+- Next.js source build in the CRM workflow: **SUCCESS**.
+- Changed-scope TypeScript gate: **SUCCESS**, including `app/api/crm/incoming/route.ts` and `lib/crm/incoming-webhook-security.ts`.
+- Square security workflow #46327721916: **SUCCESS**.
+- Disposable PostgreSQL reconciliation workflow #46327721951: **SUCCESS**.
+- Vercel's four checks remain rate-limited; no preview/deployment is claimed.
+- Route-level mocked Supabase tests remain pending. The endpoint is still HTTP 409 schema-gated until the separate SQL proposal is independently authorized and applied.
+- No SQL, migration, policy, grant, trigger, live data, secret configuration, provider connection, customer contact, payment, merge or deployment occurred.
