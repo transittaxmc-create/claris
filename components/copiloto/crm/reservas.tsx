@@ -242,6 +242,29 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
+      {r.status === "Completed" && (
+        <a
+          className="btn primary"
+          href={googleRouteLink(r, gps)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Open full trip route in Google Maps"
+          style={{ display: "flex", width: "100%", minHeight: 44, alignItems: "center", justifyContent: "center", marginBottom: 8, textDecoration: "none" }}
+        >
+          FULL ROUTE
+        </a>
+      )}
+
+      <div className="card" style={{ padding: 10, marginBottom: 8 }}>
+        <div className="lab" style={{ marginTop: 0 }}>VEHICLE DETAILS</div>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>
+          {[ctx.vehicle.year, ctx.vehicle.make, ctx.vehicle.model, ctx.vehicle.color].filter(Boolean).join(" ") || "Vehicle details not set"}
+        </div>
+        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 3 }}>
+          PLATE · <b style={{ color: "var(--text)" }}>{ctx.vehicle.plate || "—"}</b>
+        </div>
+      </div>
+
       <div className="card" style={{ padding: 10, marginBottom: 8 }}>
         {/* P4-04: Pickup / Stop / Drop-off con LA MISMA maqueta (addrRow). */}
         {addrRow("Pickup", r.pickupAddress || "")}
