@@ -2202,6 +2202,12 @@ export function HowItWorksScreen() {
         <P><B>Exact-code verification:</B> checkpoint deb2e7d9c2b72b7b8bc19e53b2967c648cbae05a passed CRM synthetic workflow 46328581951 (**61/61**), changed-scope TypeScript, and Next.js source build. Disposable PostgreSQL reconciliation 46328582062 (including concurrent-session test) and Square security 46328582017 also succeeded. A later helper comment-only commit does not change executable code.</P>
         <P><B>Remaining database gate:</B> route stays HTTP 409 until the separately authorized schema change is applied. No SQL, migration, live Supabase request, policy/grant/trigger update, secrets, provider setup, customer data write, payment, deployment or merge occurred. PR #89 remains OPEN / DRAFT / UNMERGED.</P>
       </Section>
+      <Section title="§47 — Live CRM webhook trigger and anonymous INSERT audit (2026-11-30)">
+        <P><B>Fresh read-only audit:</B> confirmed the dedicated CRM project is active on PostgreSQL 17. The live crm_messages table still lacks lane/fn/direction/provider_account_id/external_message_id, so the webhook route correctly returns HTTP 409 before writing.</P>
+        <P><B>Policy and grants:</B> RLS is enabled. The anon role has an explicit table INSERT grant and a permissive crm_messages_anon_insert policy with WITH CHECK (true). No PUBLIC table INSERT grant was found. Authenticated owner policies enforce auth.uid() = user_id.</P>
+        <P><B>Exact owner trigger inspected:</B> crm_messages_fill_owner is a BEFORE INSERT SECURITY DEFINER trigger with fixed search_path. It preserves a supplied user_id and only fills the owner when user_id is NULL. Its function ACL includes EXECUTE for PUBLIC/anon/authenticated. The current remediation does not replace this trigger; the demonstrated anonymous write exposure is closed by dropping the anon INSERT policy and revoking anon table INSERT. Function ACL tightening remains a separate least-privilege review and must be tested for trigger compatibility before any change.</P>
+        <P><B>Migration and safety:</B> five migrations are applied. The corrected remediation SQL remains outside supabase/migrations and is NOT EXECUTED. This audit used catalog/metadata reads only; no row data, SQL mutation, grants, policies, trigger, secrets, provider, payment, deployment or merge changed.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
