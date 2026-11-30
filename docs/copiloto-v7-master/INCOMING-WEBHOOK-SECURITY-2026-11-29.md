@@ -34,7 +34,8 @@ Files added/changed:
 - `app/api/crm/incoming/route.ts`: SMS intake for messages arriving on Miguel's own phone. Twilio excluded; ZapClaw WhatsApp remains a separate lane. Uses constant-time `CRM_WEBHOOK_SECRET` comparison and requires at least 32 characters; requires JSON content type; caps streamed request body at 16 KiB; rejects malformed JSON and invalid payload; returns generic database/configuration errors.
 - `tests/crm-incoming-validation.test.ts`: six synthetic unit tests for valid SMS normalization, default SMS channel, WhatsApp rejection, owner/user_id field rejection, invalid phone/body/field lengths, and malformed types/shapes.
 - `package.json`: `test:crm-incoming` script.
-- `.github/workflows/crm-push-tests.yml`: updated path filters and added an incoming-SMS test job plus `pnpm exec tsc --noEmit` to the source-build job. New workflow results are pending.
+- `.github/workflows/crm-push-tests.yml`: updated path filters and added an incoming-SMS test job plus a scoped TypeScript check (`pnpm exec tsc --noEmit --project tsconfig.incoming-webhook.json`) before the source build.
+- `tsconfig.incoming-webhook.json`: isolates TypeScript validation to the incoming route, insert helper, payload validator, reservation parser, and incoming payload tests; enables `.ts` import extensions for Node's strip-types test files.
 
 ### Important security limits
 - The helper uses Supabase `service_role`, which bypasses RLS. Application code narrows access to one server-only insert function, but this is not equivalent to a database-enforced least-privilege role. A restricted database role/RPC remains preferable and must be evaluated.
@@ -44,13 +45,18 @@ Files added/changed:
 - No schema migration, unique index, or database policy change is included.
 - Route unit tests do not test authentication middleware, HTTP body streaming, Supabase insertion, trigger ownership, or database failure paths.
 
-## Validation evidence
-- Ran the exact contents of `incoming-validation.ts` and `crm-incoming-validation.test.ts` in an isolated Node.js 22.16 harness with `node --experimental-strip-types --test`: **6 passed, 0 failed**. This was an isolated local run of the validator/test source, not a Vercel or Supabase integration test.
-- GitHub Actions on earlier PR merge ref `b221ea9611a41145885dc93f220445968748b5a9` completed a Next.js production build successfully and listed `/api/crm/incoming` in the route output. Next.js explicitly logged **"Skipping validation of types"**.
-- The other successful GitHub Actions job ran the pre-existing push validation suite: **4 passed, 0 failed**. Those tests are unrelated to incoming SMS.
-- CI workflow was subsequently updated to run the incoming-SMS suite and `pnpm exec tsc --noEmit`; no result for those new steps is yet available.
-- Vercel Preview checks for PR #90 returned `build-rate-limit`. Branch deployment listing showed no Preview deployment. Therefore no Preview HTTP request or Supabase synthetic insert/trigger verification has been performed.
-- No database insert was made during this validation checkpoint.
+## Validation evidence (latest GitHub Actions run: 2026-11-30)
+
+Run: [GitHub Actions #46346953147](https://github.com/transittaxmc-create/claris/actions/runs/46346953147) on PR head `39d1d7f3cc9dc4a06ab832150401438ac7d8d0f0`.
+
+- **Synthetic incoming SMS validation: PASS.** Node.js 24 job completed successfully.
+- **Existing synthetic push validation: PASS.** Node.js 24 job completed successfully; this is a separate regression suite.
+- **Scoped TypeScript validation: PASS.** `pnpm exec tsc --noEmit --project tsconfig.incoming-webhook.json` completed successfully for the incoming webhook source dependency set.
+- **Next.js source build: PASS.** `pnpm run build` completed successfully with no production credentials.
+- The earlier unscoped `pnpm exec tsc --noEmit` check failed with numerous existing errors across unrelated Claris modules (including legacy finance, trip, reconciliation, and AI-chat code) and two test-file extension diagnostics. The scoped config was added to avoid treating unrelated application debt as a webhook failure. The broader project type errors remain unaddressed and outside PR #90.
+- Vercel Preview checks remain blocked by `build-rate-limit` (GitHub status said retry in 24 hours). No Preview deployment exists. Therefore no Preview HTTP request or Supabase synthetic insert/trigger verification has been performed.
+- No database insert was made. No real phone/provider call, production deployment, schema/grant change, or secret mutation occurred.
+
 
 ## Decisions retained from Miguel
 1. This endpoint is exclusively for SMS arriving on Miguel's own phone.
@@ -62,9 +68,9 @@ Files added/changed:
 7. No merge or production deployment without Miguel's approval.
 
 ## Next steps
-- Wait for/verify the new GitHub Actions run containing the incoming SMS tests and TypeScript check.
-- Resolve Vercel build-rate-limit before attempting Preview deployment. Do not repeatedly submit builds while the limit is active.
-- Verify the Preview CRM credential in a safe way without exposing it; if possible, use only synthetic payloads and confirm the trigger assigns the expected Transport owner. Do not call a real phone/provider.
+- After Vercel's stated 24-hour deployment rate-limit window has elapsed, re-check status before attempting a single Preview deployment. Do not repeatedly submit builds while blocked.
+- Before any Preview integration attempt, inspect the route and helper behavior and ensure the Preview-only CRM credential is configured safely; never decrypt, print, or copy secrets into logs/chat. Use only synthetic payloads.
+- If Preview is available, verify authentication rejection, valid synthetic SMS acceptance, exact CRM project, no sender-supplied owner, and database trigger assignment to the intended Transport owner. Confirm the resulting row without using real customer data.
 - Review a database-enforced restricted role/RPC alternative to service_role before considering production readiness.
 - Add route-level tests for secret rejection, missing config, content type, body cap, and generic DB failure, using mocks rather than real customer data.
 - Assess replay/idempotency and rate limiting as separate design decisions; obtain Miguel's explicit approval before schema work.
