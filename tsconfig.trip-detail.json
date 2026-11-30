@@ -5,6 +5,7 @@
   },
   "include": [
     "lib/crm/crm-cloud.ts",
+    "lib/crm/trip-timing.ts",
     "components/copiloto/crm/types.ts",
     "components/copiloto/crm/reservas.tsx",
     "tests/crm-trip-detail-mapping.test.ts"
