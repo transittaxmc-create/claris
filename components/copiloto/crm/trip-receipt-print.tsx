@@ -49,6 +49,7 @@ export function TripReceiptPrint({
               </header>
               <section className="tr-section">
                 <div className="tr-row"><span>Passenger</span><b>{snapshot.passengerName}</b></div>
+                {snapshot.passengerPhone && <div className="tr-row"><span>Contact</span><b>{snapshot.passengerPhone}</b></div>}
                 <div className="tr-row"><span>Trip date</span><b>{snapshot.serviceDate || "—"}</b></div>
                 <div className="tr-row"><span>Pickup time</span><b>{snapshot.pickupTime || "—"}</b></div>
                 <div className="tr-row"><span>Passengers</span><b>{snapshot.passengerCount}</b></div>
@@ -61,11 +62,13 @@ export function TripReceiptPrint({
                 <div className="tr-address"><b>DESTINATION</b><span>{snapshot.dropoff || "—"}</span></div>
                 {snapshot.airport && <div className="tr-row"><span>Airport</span><b>{snapshot.airport}</b></div>}
                 {snapshot.flight && <div className="tr-row"><span>Flight</span><b>{snapshot.flight}</b></div>}
+                {snapshot.terminal && <div className="tr-row"><span>Terminal</span><b>{snapshot.terminal}</b></div>}
+                {snapshot.gate && <div className="tr-row"><span>Gate</span><b>{snapshot.gate}</b></div>}
               </section>
               <section className="tr-section">
                 <div className="tr-label">FARE SUMMARY · USD</div>
                 <div className="tr-row"><span>Transportation fare</span><b>{money(snapshot.fare)}</b></div>
-                {snapshot.tolls > 0 && <div className="tr-row"><span>Tolls</span><b>{money(snapshot.tolls)}</b></div>}
+                {snapshot.tolls > 0 && <div className="tr-row"><span>{snapshot.fareAllIn ? "Tolls (recorded, included)" : "Tolls"}</span><b>{money(snapshot.tolls)}</b></div>}
                 {snapshot.waiting > 0 && <div className="tr-row"><span>Waiting</span><b>{money(snapshot.waiting)}</b></div>}
                 <div className="tr-total"><span>TOTAL</span><b>{money(snapshot.total)}</b></div>
                 <div className="tr-row"><span>Payment method</span><b>{snapshot.paymentMethod || "Not recorded"}</b></div>
