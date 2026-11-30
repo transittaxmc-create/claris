@@ -1,65 +1,99 @@
--- PROPOSAL ONLY — DO NOT RUN UNTIL SCHEMA/RLS REVIEW AND EXPLICIT APPROVAL.
--- Independent immutable trip receipts; no Square payment is required to create a Copiloto receipt.
+-- REVIEW ONLY — DO NOT EXECUTE WITHOUT SEPARATE APPROVAL
+-- Copiloto V7 independent trip receipts, additive proposal
+-- Target project: mimgwleghecseoymgdug
+-- Depends on existing public.crm_reservations(id, user_id) and auth.users(id).
+-- No Square/payment/provider/communications integration is performed here.
+
+begin;
+
 create table if not exists public.crm_trip_receipts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete restrict,
   reservation_id uuid not null,
+  receipt_version integer not null default 1 check (receipt_version > 0),
   receipt_number text not null,
-  schema_version integer not null default 1 check (schema_version > 0),
   snapshot jsonb not null check (jsonb_typeof(snapshot) = 'object'),
-  issued_at timestamptz not null default now(),
+  snapshot_sha256 text not null check (snapshot_sha256 ~ '^[0-9a-f]{64}$'),
+  issued_at timestamptz not null,
   created_at timestamptz not null default now(),
   constraint crm_trip_receipts_reservation_owner_fk
     foreign key (reservation_id, user_id)
     references public.crm_reservations(id, user_id) on delete restrict,
-  constraint crm_trip_receipts_reservation_unique unique (reservation_id),
-  constraint crm_trip_receipts_number_owner_unique unique (user_id, receipt_number)
+  constraint crm_trip_receipts_owner_reservation_version_uq unique (user_id, reservation_id, receipt_version),
+  constraint crm_trip_receipts_owner_number_uq unique (user_id, receipt_number),
+  constraint crm_trip_receipts_id_owner_uq unique (id, user_id)
 );
-create index if not exists crm_trip_receipts_owner_issued_idx
-  on public.crm_trip_receipts(user_id, issued_at desc);
-alter table public.crm_trip_receipts enable row level security;
-alter table public.crm_trip_receipts force row level security;
-create policy crm_trip_receipts_select_own on public.crm_trip_receipts
-  for select to authenticated using ((select auth.uid()) = user_id);
-create policy crm_trip_receipts_insert_own on public.crm_trip_receipts
-  for insert to authenticated with check (
-    (select auth.uid()) = user_id
-    and exists (
-      select 1 from public.crm_reservations r
-      where r.id = reservation_id and r.user_id = (select auth.uid())
-        and r.status = 'Completed'
-    )
-  );
 
-create table if not exists public.crm_receipt_delivery_events (
+create table if not exists public.crm_trip_receipt_deliveries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete restrict,
-  receipt_id uuid not null references public.crm_trip_receipts(id) on delete restrict,
-  channel text not null check (channel in ('browser_print','square_terminal','sms','email')),
-  status text not null check (status in ('requested','handed_off','pending','completed','failed','unknown')),
+  receipt_id uuid not null,
+  channel text not null check (channel in ('browser_print')),
+  status text not null check (status in ('requested','handed_off','failed','unknown')),
   requested_at timestamptz not null default now(),
   completed_at timestamptz,
-  provider_reference text,
-  result_detail text,
-  constraint crm_receipt_delivery_owner_fk
+  actor_id uuid references auth.users(id) on delete restrict,
+  detail jsonb not null default '{}'::jsonb check (jsonb_typeof(detail) = 'object'),
+  constraint crm_trip_receipt_deliveries_receipt_owner_fk
     foreign key (receipt_id, user_id)
     references public.crm_trip_receipts(id, user_id) on delete restrict
 );
-create index if not exists crm_receipt_delivery_owner_requested_idx
-  on public.crm_receipt_delivery_events(user_id, requested_at desc);
-alter table public.crm_receipt_delivery_events enable row level security;
-alter table public.crm_receipt_delivery_events force row level security;
-create policy crm_receipt_delivery_select_own on public.crm_receipt_delivery_events
-  for select to authenticated using ((select auth.uid()) = user_id);
-create policy crm_receipt_delivery_insert_own on public.crm_receipt_delivery_events
-  for insert to authenticated with check (
-    (select auth.uid()) = user_id
-    and exists (
-      select 1 from public.crm_trip_receipts r
-      where r.id = receipt_id and r.user_id = (select auth.uid())
-    )
-  );
 
--- Intentionally no UPDATE/DELETE policies: receipt snapshots and delivery
--- events are append-only for authenticated clients. Add audited service-role
--- correction procedures only after separate review.
+create index if not exists crm_trip_receipts_owner_issued_idx
+  on public.crm_trip_receipts(user_id, issued_at desc);
+create index if not exists crm_trip_receipt_deliveries_owner_requested_idx
+  on public.crm_trip_receipt_deliveries(user_id, requested_at desc);
+
+alter table public.crm_trip_receipts enable row level security;
+alter table public.crm_trip_receipts force row level security;
+alter table public.crm_trip_receipt_deliveries enable row level security;
+alter table public.crm_trip_receipt_deliveries force row level security;
+
+drop policy if exists crm_trip_receipts_select_own on public.crm_trip_receipts;
+create policy crm_trip_receipts_select_own on public.crm_trip_receipts
+  for select to authenticated using ((select auth.uid()) = user_id);
+
+drop policy if exists crm_trip_receipt_deliveries_select_own on public.crm_trip_receipt_deliveries;
+create policy crm_trip_receipt_deliveries_select_own on public.crm_trip_receipt_deliveries
+  for select to authenticated using ((select auth.uid()) = user_id);
+
+-- Writes are server-only through the authenticated owner-checking API.
+-- Do not grant authenticated INSERT/UPDATE/DELETE on either table.
+revoke all on public.crm_trip_receipts from public, anon, authenticated;
+revoke all on public.crm_trip_receipt_deliveries from public, anon, authenticated;
+grant select on public.crm_trip_receipts to authenticated;
+grant select on public.crm_trip_receipt_deliveries to authenticated;
+grant select, insert on public.crm_trip_receipts to service_role;
+grant select, insert on public.crm_trip_receipt_deliveries to service_role;
+revoke update, delete on public.crm_trip_receipts from service_role;
+revoke update, delete on public.crm_trip_receipt_deliveries from service_role;
+
+create or replace function public.crm_trip_receipt_reject_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+begin
+  raise exception 'Trip receipt records are append-only';
+end;
+$$;
+
+drop trigger if exists crm_trip_receipts_immutable on public.crm_trip_receipts;
+create trigger crm_trip_receipts_immutable
+before update or delete on public.crm_trip_receipts
+for each row execute function public.crm_trip_receipt_reject_mutation();
+
+drop trigger if exists crm_trip_receipt_deliveries_immutable on public.crm_trip_receipt_deliveries;
+create trigger crm_trip_receipt_deliveries_immutable
+before update or delete on public.crm_trip_receipt_deliveries
+for each row execute function public.crm_trip_receipt_reject_mutation();
+
+commit;
+
+-- Required preflight before any execution:
+-- 1. Reconfirm project ref and exact live columns, grants, RLS and policies.
+-- 2. Verify auth.users delete behavior and retention/legal requirements.
+-- 3. Validate service-role-only API writes, snapshot canonicalization and SHA-256.
+-- 4. Run owner-isolation, duplicate-race, immutable-trigger and rollback tests
+--    against disposable PostgreSQL before considering the live CRM project.
+-- 5. Apply only after a separate explicit approval of this exact SQL and plan.
