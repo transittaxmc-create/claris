@@ -27,12 +27,12 @@ test("completed Reservation Detail opens a reviewable preview before printing", 
   assert.match(snapshot, /terminal: reservation\.terminal/)
   assert.match(snapshot, /gate: reservation\.gate/)
   assert.match(preview, /snapshot\.fareAllIn \? "Tolls \(included\)" : "Tolls"/)
-  assert.match(preview, /PRINT RECEIPT/)
+  assert.match(preview, /PRINT SAVED RECEIPT/)
   assert.match(preview, /window\.print\(\)/)
-  assert.match(preview, /Receipt history is not yet persisted/)
+  assert.match(preview, /SAVED RECEIPTS|Saved receipt history/)
 })
 
-test("receipt print surface has no payment, Square, or communication side effect", () => {
+test("receipt print surface logs print intent but does not trigger payment or communications", () => {
   assert.doesNotMatch(preview, /fetch\s*\(|\/api\/|Square|sendSms|sendEmail|payments\/create/i)
   assert.match(preview, /@page \{ size:80mm auto; margin:4mm; \}/)
 })
@@ -81,8 +81,8 @@ test("screen remains dark while print output is text-only black on white", () =>
   assert.match(preview, /trip-receipt-print-document,\.trip-receipt-print-document \* \{ visibility:visible/)
   assert.match(preview, /\.trip-receipt-print-document,\.trip-receipt-print-document \* \{ color:#000 !important; background:#fff !important/)
   assert.match(preview, /PRINT RECEIPT/)
-  assert.match(preview, /EMAIL RECEIPT/)
-  assert.match(preview, />DONE</)
+  assert.match(preview, /OPEN EMAIL DRAFT/)
+  assert.match(preview, />DONE</)\n  assert.match(preview, /IMMUTABLE SNAPSHOT/)\n  assert.match(preview, /Reprint uses this saved snapshot/)
 })
 
 test("Trip Detail includes passenger identity, top route, vehicle, and safe quick-message queue", () => {
