@@ -125,6 +125,13 @@ export function TripReceiptPrint({
 
   async function printReceipt() {
     if (!receipt) return
+    // Open the print window synchronously from the user click so popup
+    // blockers do not prevent the isolated receipt document.
+    const printWindow = window.open("", "_blank", "popup,width=420,height=800")
+    if (!printWindow) {
+      setError("The print window was blocked. Allow pop-ups for this app and try again.")
+      return
+    }
     setBusy(true)
     setError("")
     try {
@@ -135,10 +142,45 @@ export function TripReceiptPrint({
       })
       const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; physicalPrintConfirmed?: boolean }
       if (!response.ok || !result.ok) throw new Error(result.error || "Print request could not be recorded.")
-      // This records only the user's request to open the browser print dialog.
-      // It never claims that a printer received or completed the job.
-      window.print()
+
+      const receiptElement = document.querySelector(".trip-receipt-print-document")
+      if (!(receiptElement instanceof HTMLElement)) throw new Error("The saved receipt document is not available.")
+      const printStyles = `
+        @page { size: 80mm auto; margin: 0; }
+        * { box-sizing: border-box; }
+        html, body { width: 80mm; margin: 0; padding: 0; background: #fff; color: #000; }
+        body { font: 11px/1.4 Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .trip-receipt-print-document { display: block; width: 72mm; margin: 0 auto; padding: 4mm 0; background: #fff; color: #000; font: 11px/1.4 Arial, sans-serif; }
+        .tr-center { text-align: center; }
+        .tr-logo-text { font-size: 15px; font-weight: 900; letter-spacing: 2px; }
+        .tr-brand { font-size: 16px; line-height: 1.2; font-weight: 800; }
+        .tr-subtitle, .tr-id, .tr-small { font-size: 9px; color: #000; }
+        .tr-rule { border-top: 1px solid #000; margin: 8px 0; }
+        .tr-heading { font-size: 15px; font-weight: 900; letter-spacing: 1px; }
+        .tr-test, .tr-status { margin-top: 6px; font-weight: 800; font-size: 9px; }
+        .tr-section { border-top: 1px dashed #000; padding: 7px 0; }
+        .tr-label { font-size: 9px; font-weight: 900; letter-spacing: .6px; margin-bottom: 4px; }
+        .tr-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+        .tr-row span { color: #000; }
+        .tr-row b { text-align: right; overflow-wrap: anywhere; }
+        .tr-address { display: grid; gap: 2px; padding: 3px 0; }
+        .tr-address b { font-size: 8px; letter-spacing: .5px; }
+        .tr-address span { font-weight: 600; overflow-wrap: anywhere; }
+        .tr-total, .tr-balance { display: flex; justify-content: space-between; border-top: 1px solid #000; margin-top: 5px; padding-top: 6px; font-size: 14px; font-weight: 900; }
+        .tr-footer { border-top: 1px dashed #000; padding-top: 8px; }
+        @media screen { body { padding: 8px; } }
+      `
+      printWindow.document.title = "Trip Receipt " + receipt.receipt_number
+      printWindow.document.head.innerHTML = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trip Receipt</title><style>' + printStyles + '</style>'
+      printWindow.document.body.innerHTML = receiptElement.outerHTML
+      printWindow.onload = () => {
+        printWindow.focus()
+        printWindow.print()
+      }
+      // A print request is recorded, but no browser API confirms physical output.
+      printWindow.document.close()
     } catch (cause) {
+      printWindow.close()
       setError(cause instanceof Error ? cause.message : "Print request could not be recorded.")
     } finally {
       setBusy(false)
