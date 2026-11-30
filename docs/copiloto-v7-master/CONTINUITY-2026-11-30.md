@@ -235,3 +235,11 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Code commit: `450866d5816dbe2cdd4a50034aa08128c7f439ef`.
 - Verification pending: CI on this commit, fresh Preview deployment, and owner confirmation of the yellow Print button on iPhone/Safari. Do not claim successful physical printing until the print sheet/PDF or paper receipt is observed.
 - PR remains open/draft; no merge, Production deployment, or live charge.
+
+
+## 18. Trip Detail print fallback hardening — 2026-11-30
+- Follow-up source review found a second auth failure point: the Square receipt polling GET can return 401/403 after the initial POST succeeds. Updated the same local-print fallback to handle auth expiry at either stage.
+- The local print helper now reports whether the browser opened the print page; the UI no longer claims the receipt was printed when the browser blocked the popup. Success wording now accurately says the receipt was opened for local printing.
+- Code commit: `0cfac8702d9d911d65df6071ea72c4644d3b5a4d`.
+- CI run has not yet appeared for this latest commit in the PR-triggered workflow query; do not carry forward the previous commit's SUCCESS. Recheck workflow status.
+- Still NOT VERIFIED: fresh Preview containing this commit, iPhone Safari print sheet/PDF, physical printer output, and authenticated Square Terminal receipt. No merge, Production deployment, MFA bypass, or live charge.
