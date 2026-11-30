@@ -126,3 +126,12 @@ This official review refines the Terminal adapter gate; it does not change the e
 - SQL review found that the earlier proposal copies had diverged. The canonical proposal now includes a reservation/owner composite foreign key, a unique receipt/owner key for the delivery-event FK, forced RLS, authenticated read-only access, service-role-only inserts, and immutable-row triggers. Both proposal paths are aligned. This remains a review artifact only and has NOT been executed.
 - Live schema and fixture were read-only checked in CRM project `mimgwleghecseoymgdug`. The existing fixture remains Completed / $1.00 / unpaid / TEST_ONLY.
 - Not yet verified: exact-head CI, Preview deployment, rendered iPhone/browser preview, and opening the system print dialog. No physical printer, Square Terminal, payment, message, migration, merge or Production deployment was used.
+
+
+## Draft PR and exact-head verification — 2026-11-30
+
+- Draft PR #92 opened against `feat/copiloto-v7-reservation-scanner-audit`: https://github.com/transittaxmc-create/claris/pull/92. It remains OPEN / DRAFT / UNMERGED.
+- Receipt now includes passenger contact when present, airport/airline/flight, terminal/gate when present, and correctly labels tolls as recorded/included for all-inclusive fares.
+- Exact source-level regression assertions: 18/18 PASS. This does not substitute for running the committed Node test file or a browser build.
+- No GitHub Actions workflow run/check-run is currently associated with the PR head. Vercel checks are blocked by platform build-rate quota. A READY deployment exists for an older branch commit only and is not evidence for current code.
+- The controlled local print test is therefore not yet opened. Await exact-head CI and a fresh non-production Preview before the operator inspects the receipt and chooses PRINT RECEIPT.
