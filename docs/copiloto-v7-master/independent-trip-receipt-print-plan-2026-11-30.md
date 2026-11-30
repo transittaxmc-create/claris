@@ -1,0 +1,89 @@
+# Copiloto V7 — Independent Trip Receipt & Print Test Plan
+Date: 2026-11-30
+Status: NON-PRODUCTION DESIGN / IMPLEMENTATION CHECKPOINT
+Branch: `feat/copiloto-v7-independent-trip-receipts`
+Base: `feat/copiloto-v7-reservation-scanner-audit` (PR #89 head at branch creation)
+Scope: independent trip receipt generation and print workflow; Square Terminal adapter remains a separate, gated integration.
+
+## Safety boundary
+- Work in this branch only. Do not merge, deploy, run migrations, configure live secrets, connect a live Square merchant, or use Production.
+- Use synthetic CRM records only. Never use Mr. Chad or any real customer record.
+- Do not create a payment to make a receipt printable. Receipt generation/printing is not proof of payment.
+- Never send SMS/email, publish invoices, charge/refund, or send a print command to physical hardware during this phase.
+- Square Sandbox is a provider test environment; it does not establish connectivity to the vehicle's physical Square Terminal.
+
+## Existing test fixture (already present; do not create another)
+- Reservation label: `Pasajero Reserva Prueba`
+- Reservation ID: `275351ae-460c-416b-8e40-62654a0ec25c`
+- Service date/time: `2026-11-30 09:15`
+- Current CRM status: `Completed`
+- Fare: `$1.00` (test value only)
+- Paid: `false`
+- Payment method: `TEST_ONLY`
+- Receipt choice: `TEST_ONLY`
+- Last confirmed update: `2026-11-30 14:27:38.041303+00`
+- This fixture was updated directly in the CRM database for test preparation. That did not create a Square payment, receipt, or payment transaction. Preserve it until the test owner explicitly authorizes cleanup.
+- Mr. Shah was not changed. Mr. Chad was excluded and must remain untouched.
+
+## Code facts verified on PR #89 head
+- `components/copiloto/crm/square-receipt.tsx` retrieves a Square receipt URL for an existing Square payment and opens the URL. It is not a print-job sender.
+- `app/api/square/payments/receipt/route.ts` authenticates the CRM user, checks that the Square payment belongs to that user's ledger, requires payment status `completed`, then retrieves/validates the Square receipt URL. It is tied to Square payments, not arbitrary CRM reservations.
+- `components/copiloto/crm/reservas.tsx` renders the reservation's fare/payment details. The current `CRMReservation` type has payment and receipt-choice fields, but no immutable receipt snapshot or print-delivery event history.
+- Existing Square routes are explicitly Sandbox-oriented. PR #89's own description says required Sandbox secrets are not configured and provider E2E has not run.
+- No Square Terminal print action, device pairing flow, custom-receipt print endpoint, or hardware print-result ledger was found in the inspected files.
+
+## Intended product behavior
+1. Every completed reservation can produce a Copiloto trip receipt, regardless of payment rail (cash, Zelle, Venmo, Cash App, Square, on-account) and regardless of whether a Square payment exists.
+2. The receipt is a historical snapshot of the trip and its financial facts at completion/receipt finalization. It must not silently recalculate from subsequently edited reservation fields.
+3. Receipt generation is separate from payment state. A receipt may state “Paid” only when the CRM has a verified payment record; otherwise it must clearly state “Unpaid / Balance due”. The test fixture must remain unpaid.
+4. Receipt is linked to the reservation/Trip ID and available from Trip Detail and reservation history. Reprints must use the same saved snapshot and must not mutate the original receipt or payment.
+5. Each delivery attempt (print, SMS link, email) is a separate auditable event with channel, requested-at, result/status, provider reference where applicable, and actor. “Requested” must never be presented as “printed”, “sent”, or “delivered”.
+6. The print layout must be self-contained and printer-friendly (thermal 80 mm as a supported target plus standard page), with business identity/settings, passenger, trip date/time, pickup, stops, destination, fare, tolls/waiting where applicable, total, payment status/method, and receipt/Trip ID. Omit empty fields; do not invent contact or business details.
+7. Print from Copiloto first uses a browser/system print handoff. Physical Square Terminal printing is a distinct adapter and must be implemented only after current Square documentation, device eligibility, merchant pairing and an authorized sandbox/device test path are verified. Do not assume the Terminal API can print arbitrary custom HTML or a custom Copiloto receipt.
+
+## Implementation plan (non-production only)
+### A. Receipt record and snapshot
+- Define a versioned receipt snapshot schema, immutable after finalization, with reservation ID, receipt number/ID, issue timestamp, trip facts, itemized amounts, currency, payment status/method/reference and source timestamps.
+- Use server-side authenticated ownership checks and idempotent create-or-return semantics. One canonical receipt per reservation completion/version; reprint does not create a new financial transaction.
+- Persist receipt and delivery-event records in a separately reviewed migration proposal. Do not execute SQL until live-schema/RLS review and explicit authorization.
+
+### B. Receipt preview and browser print
+- Add a receipt preview from Trip Detail for any completed reservation, including unpaid and non-Square trips.
+- Print action invokes the browser/system print dialog only; no provider or terminal call in this phase.
+- Print stylesheet supports 80 mm thermal paper and standard paper, hides CRM navigation/actions, preserves readable typography, and handles page breaks.
+- Clearly distinguish “Print” (user/system print dialog opened) from “Printed” (not knowable without printer acknowledgement).
+
+### C. Delivery history
+- Add append-only delivery events for print requested/handed off/failed where observable; keep provider/device response separate.
+- Reprint uses the exact saved snapshot; log each attempt and do not overwrite the first result.
+- SMS/email remain disabled until separately authorized provider integrations and consent/recipient validation are implemented.
+
+### D. Square Terminal adapter — later gated phase
+- Research the currently supported Square Terminal API and supported receipt-print behavior using official Square documentation.
+- Verify whether Terminal API supports the specific custom receipt payload required; do not infer arbitrary HTML/PDF support from the existence of Terminal actions.
+- Verify Sandbox support versus physical device behavior and merchant/device pairing requirements.
+- Implement only a dedicated adapter with idempotency, timeout/unknown-state reconciliation and auditable result states.
+- Run Sandbox E2E only after explicit permission to configure Preview-only secrets and authorize the Square Sandbox OAuth/device test. Physical device testing requires a separate explicit approval; no live payment is needed to test a non-payment print route if Square officially supports it.
+
+## Acceptance tests
+- Completed + unpaid synthetic trip can generate and preview a receipt without setting `paid=true`.
+- Completed + paid synthetic trip shows paid only with verified payment evidence.
+- Cash/manual and non-Square methods can produce the same receipt artifact.
+- Reprinting uses byte-equivalent/version-equivalent saved receipt facts and creates a new delivery event only.
+- Editing a reservation after receipt finalization does not change the original receipt snapshot.
+- Unpaid receipt cannot show “Paid”; test fixture remains `paid=false`.
+- Missing passenger phone/email does not block local preview/print and does not trigger communication.
+- Print layout is readable on 80 mm and standard page sizes; empty optional rows are omitted.
+- Unauthorized user cannot read another owner's receipt or request its print handoff.
+- Duplicate requests are idempotent; timeout/unknown results are not reported as success.
+- No Square payment, invoice publish, SMS/email, live hardware command, migration or production deployment occurs in this phase.
+
+## Current blockers / exact next gates
+1. Inspect the complete current CRM live schema and RLS design for receipt and delivery-event storage; prepare SQL proposal only.
+2. Implement receipt snapshot + authenticated API + UI preview/browser print in this feature branch.
+3. Add unit/security tests and run the repository's CRM/Square test workflows and build on the exact head.
+4. Review official Square Terminal documentation and establish whether the target receipt format is supported.
+5. Only then request the specific Preview Sandbox/device permissions needed. Production, live payments, physical terminal commands, merge and deployment remain separately gated.
+
+## Evidence and limitations
+This document records source inspection and the existing synthetic fixture state. It does not claim a receipt has been generated, a printer has printed, Square is connected, or an end-to-end test has passed.
