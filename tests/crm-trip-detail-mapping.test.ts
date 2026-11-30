@@ -142,9 +142,9 @@ test("arrival GPS gate rejects inaccurate, stale, future and distant fixes", () 
   const now = Date.parse("2026-11-30T16:00:00.000Z")
   const pickup = { latitude: 40.7128, longitude: -74.0060 }
   const fix = { latitude: 40.7128, longitude: -74.0060, accuracy: 10, capturedAt: new Date(now).toISOString() }
-  assert.equal(validateArrivalFix({ ...fix, accuracy: 51 }, pickup, now).reason, "inaccurate")
-  assert.equal(validateArrivalFix({ ...fix, capturedAt: new Date(now - 61_000).toISOString() }, pickup, now).reason, "stale")
-  assert.equal(validateArrivalFix({ ...fix, capturedAt: new Date(now + 6_000).toISOString() }, pickup, now).reason, "future")
-  assert.equal(validateArrivalFix({ ...fix, latitude: 40.7145 }, pickup, now).reason, "too_far")
-  assert.equal(validateArrivalFix({ ...fix, longitude: Number.NaN }, pickup, now).reason, "invalid_coordinates")
+  { const result = validateArrivalFix({ ...fix, accuracy: 51 }, pickup, now); assert.equal(result.ok ? "" : result.reason, "inaccurate") }
+  { const result = validateArrivalFix({ ...fix, capturedAt: new Date(now - 61_000).toISOString() }, pickup, now); assert.equal(result.ok ? "" : result.reason, "stale") }
+  { const result = validateArrivalFix({ ...fix, capturedAt: new Date(now + 6_000).toISOString() }, pickup, now); assert.equal(result.ok ? "" : result.reason, "future") }
+  { const result = validateArrivalFix({ ...fix, latitude: 40.7145 }, pickup, now); assert.equal(result.ok ? "" : result.reason, "too_far") }
+  { const result = validateArrivalFix({ ...fix, longitude: Number.NaN }, pickup, now); assert.equal(result.ok ? "" : result.reason, "invalid_coordinates") }
 })
