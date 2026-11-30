@@ -161,3 +161,13 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - No Square payment or receipt was created by this source change. Do not retry-print until current Preview contains this commit and user session/MFA status is verified; avoid duplicate physical prints.
 - CI lookup for commit `422b2fc...` returned no workflow run at the immediate check. Recheck after GitHub Actions receives the push.
 - Next: verify PR #94 live head; wait for CI; obtain a Preview deployment for this exact HEAD; have owner sign out/in on the same Copiloto origin, verify AAL2 in Settings, then retry once. If 401 persists, inspect browser request cookies and server-side `getClaims()` outcome (without exposing tokens); compare CRM login cookie domain/path and Supabase project env alignment. Do not weaken MFA or replace owner-session auth with service-role access.
+
+
+## 13. Receipt authorization fix — verification refresh (2026-11-30)
+- Re-read the live PR #94: OPEN, DRAFT, NOT MERGED. The receipt fix commit `422b2fc75845d0c241fd9a1275d046e914e61fa1` is present in the current branch content; verified directly in `components/copiloto/crm/sheets.tsx`.
+- The fix explicitly sends same-origin credentials on receipt POST and receipt-status GET, differentiates 401 session failure from 403/AAL2 failure, validates the receipt action ID, and stops polling on non-OK HTTP responses.
+- GitHub Actions has a successful synthetic CRM validation run associated with the fix commit (run #606); a later lookup for the PR's reported head SHA returned no runs/statuses, so do not infer that all checks for the latest branch HEAD passed.
+- Vercel's latest READY deployment for `copiloto-v7-review` is still commit `60ee32d0d53f8389201d11ccce22ab4a6a9904bb`, not the receipt fix. The separate `claris` project READY deployment is at docs commit `8470316088fa631e22b81c7badf129f0b7d96c95`, also not the current source head.
+- Vercel GitHub checks report `api-deployments-free-per-day` (>100 deployments/day) for the connected projects. Do not repeatedly trigger deployments while quota blocks; do not ask the owner to test the stale Preview.
+- Current authorization boundary: no merge, Production deployment, MFA bypass, live Square charge, or physical receipt retry. Next step is a Preview build of the exact current PR HEAD after Vercel quota permits; then owner signs out/in on the same origin, verifies AAL2 in Settings, and performs one controlled receipt test.
+- If the 401 persists on the correct Preview, collect only redacted request metadata and server-side auth outcome; never request session cookies, access tokens, or secrets from the owner.
