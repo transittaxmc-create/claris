@@ -603,3 +603,16 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - The first endpoint-test run exposed a mismatch between the expected phone normalization and the route's digit-only behavior; the test expectation/code checkpoint was corrected and the subsequent 61-test run passed.
 - The endpoint remains fail-closed with HTTP 409 until the separately approved schema change is applied. The HMAC timestamp window is not a substitute for durable database uniqueness.
 - No live Supabase request, SQL/migration, policy/grant/trigger change, secret configuration, provider connection, customer data write, payment, deployment or merge occurred. PR #89 remains OPEN / DRAFT / UNMERGED.
+
+
+## CRM webhook — fresh read-only trigger, policy and grants audit (2026-11-30)
+
+- Confirmed the dedicated CRM project `mimgwleghecseoymgdug` is `ACTIVE_HEALTHY`, PostgreSQL 17.12.0, region `us-east-2`.
+- Migration history currently lists five applied migrations: `20261126024701`, `20261126033314`, `20261126035245`, `20261127224018`, `20261127224752`.
+- Re-read live `public.crm_messages` columns: it still lacks `lane`, `fn`, `direction`, `provider_account_id`, and `external_message_id`. The incoming route therefore remains correctly fail-closed at HTTP 409.
+- RLS is enabled (not forced). Policies: `crm_messages_anon_insert` is PERMISSIVE INSERT TO anon WITH CHECK (true); authenticated INSERT/SELECT/UPDATE/DELETE policies are owner-scoped using `auth.uid() = user_id`.
+- Table ACL confirms explicit INSERT for `anon`; no PUBLIC INSERT grant was found. `authenticated` and `service_role` retain their existing table privileges.
+- Exact trigger inspected: `crm_messages_fill_owner`, BEFORE INSERT on `public.crm_messages`, calls `public.crm_messages_fill_owner()`. The function is SECURITY DEFINER with fixed `search_path=public, auth`; if `NEW.user_id` is present it returns unchanged, otherwise it fills the owner from a fixed owner identity. Function ACL currently includes EXECUTE for PUBLIC, anon and authenticated.
+- Security conclusion: the demonstrated direct anonymous write exposure is the combination of the explicit anon table INSERT grant and the permissive anon INSERT policy. The current remediation proposal drops that policy and revokes anon INSERT. No trigger replacement is presently proposed because the existing trigger's explicit-owner pass-through is compatible with the new server-only route and the authenticated owner policy after anon writes are removed. The broad function EXECUTE ACL remains a separate least-privilege review item; do not change it without a trigger compatibility test.
+- Updated the SQL proposal and remediation note with the exact inspected trigger behavior. The SQL remains outside `supabase/migrations` and NOT EXECUTED.
+- All operations in this audit were catalog/metadata SELECTs plus project/migration reads. No client row contents were queried; no DDL/DML, grants, policies, trigger/function, schema, secret, provider or production data was changed.
