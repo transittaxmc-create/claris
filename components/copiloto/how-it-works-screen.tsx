@@ -2235,6 +2235,12 @@ export function HowItWorksScreen() {
         <P><B>Next decision:</B> review each database change independently, including exact SQL, dependency/schema preflight, RLS and grants, isolation tests, rollback/recovery plan and acceptance evidence. No approval is implied by this checkpoint.</P>
         <P><B>Continuity:</B> keep Issue #87 as the master task and PR #89 as the review artifact; record the CI final state, exact commit/head and decision before proceeding.</P>
       </Section>
+      <Section title="§52 — Reservation Scanner refinement gates checkpoint (2026-11-30)">
+        <P><B>Read-only review refinement:</B> documented additional pre-execution gates in docs/copiloto-v7-master/reservation-scanner-refinement-checkpoint-2026-11-30.md. Conservative legacy direction reconciliation must account for status, send_state, send_via, sent_at and dispatched_at, and report ambiguous records without reading message bodies. Ambiguous rows must not be silently labeled inbound.</P>
+        <P><B>Further gates:</B> synthetic-scale lock/performance rehearsal in a disposable clone; server-side stable and versioned fingerprint/attempt-key semantics and race tests; evidence ownership/path/MIME/signature/size/signed-URL and upload compensation tests; and route/database invariant, composite-owner FK and cross-owner isolation tests.</P>
+        <P><B>Separate security blocker:</B> anonymous crm_messages INSERT policy/grant remains independent; enumerate effective policies/grants and trigger/function behavior. Do not assume dropping a named policy removes all anonymous access.</P>
+        <P><B>Status:</B> refinement report committed to the nonproduction review branch. No SQL, DDL/DML, live data inspection beyond documented read-only review, permission change, deployment, merge, provider traffic or real customer communication was performed in this checkpoint. Execution gate remains closed pending these refinements, fresh preflight and separate explicit authorization.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
