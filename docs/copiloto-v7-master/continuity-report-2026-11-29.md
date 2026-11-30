@@ -626,3 +626,15 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Postflight requires anon has no INSERT, authenticated owner policies unchanged, unique index correct, cross-owner/cross-lane synthetic tests pass, and PostgREST recognizes new columns before any provider delivery.
 - Recovery: pre-COMMIT errors roll back transaction. After COMMIT, never restore anon INSERT or the permissive policy; disable provider delivery/keep route disabled and repair forward. Retain additive schema objects rather than dropping columns with possible event data.
 - This is documentation/design only. No SQL, migration, DDL/DML, policy/grant, trigger, secret, provider, customer data, deployment or merge was performed. PR #89 remains OPEN / DRAFT / UNMERGED.
+
+
+## Exact-head CI verification — webhook remediation review package (2026-11-30)
+
+- Verified PR #89 head at start of this check: `17bd1bba87156c343bb4ec452a7329ef549df9d0` (branch `feat/copiloto-v7-reservation-scanner-audit`). PR state: OPEN, DRAFT, UNMERGED.
+- CRM synthetic workflow #46330482862: **63/63 PASS**. This includes the route-level mocked webhook cases; no live Supabase request was made.
+- Next.js source build job #141558908718: **SUCCESS**. Build compiled successfully and included `/api/crm/incoming` and `/api/crm/reservation-scan/persist`; the workflow explicitly skips its separate full type validation, so this result is not a repository-wide TypeScript certification.
+- Disposable PostgreSQL workflow #46330482831: **SUCCESS**.
+- Square payment/OAuth security workflow #46330482884: **16/16 PASS**.
+- Vercel checks (copiloto-v7-review, claris-lime, claris and deploy) report failure with the platform build-rate-limit URL. This is a quota block; no successful preview/deployment is claimed.
+- This verifies the CI runs for the exact code/documentation head `17bd1bba87156c343bb4ec452a7329ef549df9d0`. Any subsequent documentation commit creates a new head and must not be described as having these workflows rerun unless fresh runs are observed.
+- No SQL/migration, live DB mutation, policy/grant/trigger change, secret/provider setup, customer-data operation, payment, merge or deployment occurred.
