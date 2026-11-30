@@ -2271,6 +2271,15 @@ export function HowItWorksScreen() {
           <li>The demo reservation is unpaid and cannot prove Square connectivity or Terminal receipt printing. Actual printing still requires owner session at AAL2 and an authenticated Square payment that has been verified COMPLETED.</li>
         </ul>
       </Section>
+
+      <Section title="42. Preview deployment gate and verified CI (2026-11-30)">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>Commit <B>1c80731d7db2476644756036453783926c6ef395</B> passed GitHub Actions run 614: Square security/migration tests, Trip Detail PostgreSQL integration, Next.js build and scoped TypeScript checks, and synthetic push endpoint tests (four jobs, SUCCESS).</li>
+          <li>Preview deployment attempted on the intended Vercel project and team; API blocked by the daily deployments quota (HTTP 402, more than 100/day; retry after 24h). No billing or plan changes made.</li>
+          <li>The currently READY Preview commit <B>aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1</B> predates the blank Preview fix and must not be treated as verifying it.</li>
+          <li>Next: deploy this branch to Preview after quota reset, validate signed-out isolated demo via <B>?demo=trip-detail</B>, then resume owner MFA/Sandbox payment/receipt test. Production and live payments remain blocked.</li>
+        </ul>
+      </Section>
       <Section title="45. PREVIEW READY CON EL ARREGLO — PRUEBA CONTROLADA DEL PROPIETARIO (2026-11-30)">
         <P><B>Preview verificado:</B> copiloto-v7-review, deployment dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r, URL https://copiloto-v7-review-gn2pntam1-island-city.vercel.app, READY, commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1.</P>
         <P><B>Verificación de código:</B> se recuperó sheets.tsx exactamente en ese commit y se confirmó que POST y GET de receipt envían credentials same-origin y manejan 401/403 de forma diferenciada. Root Preview respondió HTTP 200; esto no es E2E autenticado ni prueba de la terminal.</P>
