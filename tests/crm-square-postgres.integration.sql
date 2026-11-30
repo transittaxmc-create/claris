@@ -13,5 +13,7 @@ if has_table_privilege('anon','public.crm_square_connections','select')then rais
 if not exists(select 1 from pg_trigger where tgname='crm_square_checkouts_owner_guard')then raise exception 'checkout owner guard missing';end if;
 if not exists(select 1 from pg_trigger where tgname='crm_square_reservations_payment_guard')then raise exception 'reservation payment lock missing';end if;
 if not exists(select 1 from pg_proc where proname='crm_square_complete_checkout')then raise exception 'atomic settlement function missing';end if;
+if not has_function_privilege('authenticated','public.crm_square_complete_checkout(uuid,text,text,timestamp with time zone)','execute')then raise exception 'authenticated settlement execute missing';end if;
+if has_function_privilege('anon','public.crm_square_complete_checkout(uuid,text,text,timestamp with time zone)','execute')then raise exception 'anon can execute settlement';end if;
 if not exists(select 1 from pg_constraint where conname='crm_square_receipt_actions_reservation_owner_fk')then raise exception 'receipt owner foreign key missing';end if;
 end $$;
