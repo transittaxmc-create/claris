@@ -157,3 +157,12 @@ This official review refines the Terminal adapter gate; it does not change the e
 - Receipt history is still not durable. Email opens a prepared mail draft only when a client email exists; it does not send automatically. Physical paper output and printer compatibility have not been tested.
 - Remaining proof gates: exact-head GitHub Actions, changed-scope TypeScript/build, fresh rendered non-production browser/iPhone preview, review against original handout screenshots, and local print-dialog/physical thermal test. Vercel checks still return build-rate-limit failures; this does not block the GitHub code push.
 - No live customer records, payment, invoice, communication dispatch, Square Terminal action, SQL execution, merge or Production deployment occurred.
+
+
+## Exact implementation and live-schema audit update — 2026-11-30
+
+- PR #92 current code head before this documentation append: 4b3279cef0bfb2f08868e29abc23799af08236db. The completed-trip FULL ROUTE action and visible vehicle/plate details are now present. The previous four failing source assertions were triaged: stale toll label, stale business-area assertion, missing FULL ROUTE and missing visible plate. Test assertions/source were updated in commits 78f9c77bf6934e79d098fef666aea140f230a2fd, a549bd81b3f2169b67398da29d46e7d40acbb7e4 and 4b3279cef0bfb2f08868e29abc23799af08236db. Exact-head CI is still pending; do not claim success.
+- Live CRM read-only audit confirms migration 20261130070549 is already in the migration ledger and the reservation table has tip_amount plus the trip fields. RLS is enabled on crm_reservations and crm_messages with owner-only authenticated policies; no anon grants/policies were found, and crm_messages_fill_owner() EXECUTE remains revoked for anon/authenticated.
+- The receipt schema is still absent from the live DB (crm_trip_receipts does not exist). The append-only receipt snapshot and browser-print delivery-history SQL remains a proposal and has NOT been executed. No receipt history or durable reprint claim is valid yet.
+- Tip serialization mapping and live columns are present, but no authenticated write/read round-trip has been run. No production data was changed.
+- Remaining gates: durable receipt schema/API; Tax-area issuance call site; per-card pickup/destination navigation paired with stage actions; live ETA/100 m arrival; exact-head GitHub Actions; exact-head Vercel Preview and rendered mobile/browser comparison; physical printer test. Email action is mailto draft only. PR remains Draft; no merge or Production deploy.
