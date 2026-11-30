@@ -135,7 +135,35 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [, setWaitClock] = useState(Date.now())
   const [noteEntryOpen, setNoteEntryOpen] = useState(false)
   const [noteDraft, setNoteDraft] = useState("")
+  const [paymentCorrectionOpen, setPaymentCorrectionOpen] = useState(false)
+  const [paymentCorrectionMethod, setPaymentCorrectionMethod] = useState("")
+  const [paymentCorrectionReason, setPaymentCorrectionReason] = useState("")
+  const [paymentCorrectionBusy, setPaymentCorrectionBusy] = useState(false)
+  const [paymentCorrectionError, setPaymentCorrectionError] = useState("")
+  const [paymentAudit, setPaymentAudit] = useState<Array<{ id: string; previous_method: string; new_method: string; reason: string; actor_user_id: string; changed_at: string }>>([])
+  const [paymentAuditUnavailable, setPaymentAuditUnavailable] = useState(false)
   useEffect(() => { setNoteDraft(r?.notes || ""); setNoteEntryOpen(false) }, [id, r?.notes])
+  useEffect(() => {
+    let active = true
+    if (!r || r.status !== "Completed" || !r.paid || !ctx.signedIn) {
+      setPaymentAudit([])
+      setPaymentAuditUnavailable(false)
+      return
+    }
+    fetch("/api/crm/reservations/" + encodeURIComponent(id) + "/payment-method", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}))
+        if (!active) return
+        if (!response.ok) {
+          setPaymentAuditUnavailable(true)
+          return
+        }
+        setPaymentAudit(Array.isArray(data.audit) ? data.audit : [])
+        setPaymentAuditUnavailable(false)
+      })
+      .catch(() => { if (active) setPaymentAuditUnavailable(true) })
+    return () => { active = false }
+  }, [id, r?.status, r?.paid, ctx.signedIn])
   useEffect(() => {
     if (!r) return
     const timer = window.setInterval(() => setWaitClock(Date.now()), 30_000)
@@ -154,6 +182,55 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
   const total = chargeTotal(r)
   const closed = r.status === "Completed" || r.status === "Cancelled"
+
+  async function submitPaymentCorrection() {
+    if (!ctx.signedIn || r.status !== "Completed" || !r.paid) {
+      setPaymentCorrectionError("A signed-in owner can correct payment methods only on paid, completed trips.")
+      return
+    }
+    if (!PAYMENT_METHODS.includes(paymentCorrectionMethod) || paymentCorrectionMethod === r.paymentMethod) {
+      setPaymentCorrectionError("Choose a different valid payment method.")
+      return
+    }
+    if (paymentCorrectionReason.trim().length < 5) {
+      setPaymentCorrectionError("Enter a reason of at least 5 characters.")
+      return
+    }
+    setPaymentCorrectionBusy(true)
+    setPaymentCorrectionError("")
+    try {
+      const response = await fetch("/api/crm/reservations/" + encodeURIComponent(r.id) + "/payment-method", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedOldMethod: r.paymentMethod || "",
+          newMethod: paymentCorrectionMethod,
+          reason: paymentCorrectionReason.trim(),
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        if (data.error === "payment_audit_storage_not_ready") {
+          throw new Error("Payment correction storage is not installed yet. No change was made.")
+        }
+        if (response.status === 409) throw new Error("This payment was changed elsewhere. Refresh the trip and try again.")
+        throw new Error(data.error || "Payment method correction failed. No change was made.")
+      }
+      const audit = data.audit as { id: string; previous_method: string; new_method: string; reason: string; actor_user_id: string; changed_at: string }
+      // The API transaction updates the CRM row and appends the audit row atomically.
+      // This local update only reflects the committed result; it does not touch Square.
+      ctx.updateReservation(r.id, { paymentMethod: audit.new_method, updatedAt: audit.changed_at })
+      setPaymentAudit((current) => [audit, ...current])
+      setPaymentCorrectionOpen(false)
+      setPaymentCorrectionMethod("")
+      setPaymentCorrectionReason("")
+      ctx.toast("Payment method corrected in the CRM. No provider payment was changed.")
+    } catch (error) {
+      setPaymentCorrectionError(error instanceof Error ? error.message : "Payment method correction failed.")
+    } finally {
+      setPaymentCorrectionBusy(false)
+    }
+  }
 
   async function trackFlight() {
     if (!r!.flightNumber.trim()) return
@@ -402,6 +479,68 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Method")}</span><b>{r.paymentMethod ? payLabel(r.paymentMethod) : "—"}</b></div>
         {r.paid && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Paid on")}</span><b>{r.paidAt || "—"}{r.payRef ? ` · ${r.payRef}` : ""}</b></div>}
+        {r.status === "Completed" && r.paid && (
+          <div className="notebox" style={{ margin: "8px 0" }}>
+            <div style={{ fontWeight: 800 }}>PAYMENT METHOD CORRECTION</div>
+            <div style={{ fontSize: 12.5, marginTop: 3 }}>
+              This changes the CRM record only. It does not refund, reverse, transfer, or change a Square/provider transaction. Existing receipt snapshots remain unchanged.
+            </div>
+            <button
+              type="button"
+              className="btn"
+              disabled={!ctx.signedIn}
+              onClick={() => {
+                setPaymentCorrectionMethod("")
+                setPaymentCorrectionReason("")
+                setPaymentCorrectionError("")
+                setPaymentCorrectionOpen((open) => !open)
+              }}
+              style={{ width: "100%", marginTop: 8, minHeight: 42 }}
+            >
+              {paymentCorrectionOpen ? "CANCEL CORRECTION" : "CORRECT PAYMENT METHOD"}
+            </button>
+            {paymentCorrectionOpen && (
+              <div style={{ marginTop: 8 }}>
+                <div className="fld">
+                  <label>Correct payment method</label>
+                  <select value={paymentCorrectionMethod} onChange={(event) => setPaymentCorrectionMethod(event.target.value)}>
+                    <option value="">Select payment method</option>
+                    {PAYMENT_METHODS.map((method) => <option key={method} value={method}>{payLabel(method)}</option>)}
+                  </select>
+                </div>
+                <div className="fld">
+                  <label>Reason for correction</label>
+                  <textarea rows={3} maxLength={500} value={paymentCorrectionReason} onChange={(event) => setPaymentCorrectionReason(event.target.value)} placeholder="Explain why the recorded method is incorrect." />
+                </div>
+                {paymentCorrectionError && <div role="alert" style={{ color: "var(--red)", fontSize: 12.5, marginBottom: 8 }}>{paymentCorrectionError}</div>}
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={paymentCorrectionBusy || !paymentCorrectionMethod || paymentCorrectionMethod === r.paymentMethod || paymentCorrectionReason.trim().length < 5}
+                  onClick={() => void submitPaymentCorrection()}
+                  style={{ width: "100%", minHeight: 44 }}
+                >
+                  {paymentCorrectionBusy ? "SAVING CORRECTION…" : "SAVE CORRECTION"}
+                </button>
+              </div>
+            )}
+            {paymentAuditUnavailable && <div style={{ fontSize: 12, marginTop: 8, color: "var(--muted)" }}>Payment correction history is unavailable until its approved storage migration is installed.</div>}
+            {paymentAudit.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontWeight: 800, fontSize: 11, letterSpacing: ".4px" }}>CORRECTION HISTORY</div>
+                {paymentAudit.map((entry) => (
+                  <div key={entry.id} style={{ borderTop: "1px solid var(--line)", paddingTop: 7, marginTop: 7, fontSize: 12 }}>
+                    <div><b>{payLabel(entry.previous_method) || "—"} → {payLabel(entry.new_method)}</b></div>
+                    <div>{entry.reason}</div>
+                    <div style={{ color: "var(--muted)" }}>
+                      {entry.actor_user_id === ctx.ownerId ? "You" : "Authorized user"} · {new Date(entry.changed_at).toLocaleString("en-US")}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {r.paymentMethod === "Efectivo" && r.paid && (Number(r.cashTendered) || 0) > 0 && (
           <>
             <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Cash")}</span><b>{money(r.cashTendered)}</b></div>
