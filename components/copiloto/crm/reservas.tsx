@@ -173,11 +173,13 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   // acción al pie. P4-07: la barra de fecha lleva fecha · hora ·
   // pasajeros — el nombre va UNA sola vez, como título.
   const addrRow = (label: string, addr: string) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0" }}>
-      <span style={{ flex: "0 0 64px", fontSize: 11, fontWeight: 700, color: "var(--muted)", letterSpacing: ".4px" }}>
-        {tx(label).toUpperCase()}
-      </span>
-      <b style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{addr || "—"}</b>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: "1px solid var(--line)" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: "var(--muted)", letterSpacing: ".5px", marginBottom: 3 }}>
+          {tx(label).toUpperCase()}
+        </div>
+        <b style={{ display: "block", fontSize: 16, lineHeight: 1.35, color: "var(--text)", whiteSpace: "normal", overflowWrap: "anywhere" }}>{addr || "—"}</b>
+      </div>
       <NavLogos address={addr || ""} gps={gps} />
     </div>
   )
@@ -238,6 +240,23 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {r.terminal ? ` · ${tx("Term")} ${r.terminal}` : ""}
               {r.gate ? ` · ${tx("Gate")} ${r.gate}` : ""}
             </div>
+            {r.flightStatus === "landed" ? (
+              <div role="status" style={{ marginTop: 7, padding: "9px 11px", borderRadius: 9, background: "#dcfce7", color: "#166534", fontWeight: 800, fontSize: 14 }}>
+                ✓ {tx("Landed")}{r.flightLandedAt ? ` · ${fmtDateTime(r.flightLandedAt, "en-US")}` : ""}
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 }}>
+                <button type="button" aria-label={tx("Mark flight landed")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "landed", flightLandedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#dcfce7", color: "#166534", fontWeight: 800 }}>
+                  ✓ {tx("Landed")}
+                </button>
+                <button type="button" aria-label={tx("Mark flight delayed")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "delayed", updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#fef3c7", color: "#92400e", fontWeight: 800 }}>
+                  {tx("Delayed")}
+                </button>
+                <button type="button" aria-label={tx("Mark flight cancelled — do not go")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "cancelled", updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#fee2e2", color: "#991b1b", fontWeight: 800 }}>
+                  {tx("Cancelled — Do not go")}
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="btn primary"
@@ -282,6 +301,8 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         </div>
         {(Number(r.tolls) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>}
         {waitFeeOf(r) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")}</span><b>{money(waitFeeOf(r))}</b></div>}
+        {(Number(r.tipAmount) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tip")}</span><b>{money(Number(r.tipAmount) || 0)}</b></div>}
+        {Number.isInteger(r.luggageCount) && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Luggage")}</span><b>{r.luggageCount}</b></div>}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Total")}</span><b>{money(total)}</b></div>
         {r.fareAllIn && (
           <div className="notebox" style={{ margin: "4px 0" }}>
@@ -750,6 +771,16 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 <option key={s} value={s}>{tx(s)}</option>
               ))}
             </select>
+          </div>
+        </div>
+        <div className="grid2">
+          <div className="fld">
+            <label>{tx("Tip ($)")}</label>
+            <MoneyField value={Number(draft.tipAmount) || 0} onChange={(n) => set({ tipAmount: Math.max(0, n) })} />
+          </div>
+          <div className="fld">
+            <label>{tx("Luggage count")}</label>
+            <input type="number" inputMode="numeric" min={0} step={1} value={draft.luggageCount ?? ""} onChange={(e) => set({ luggageCount: e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
           </div>
         </div>
         <div className="grid2">
