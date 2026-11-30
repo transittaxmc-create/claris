@@ -143,6 +143,39 @@ export function MoneyField({
   )
 }
 
+/** Abre una página de impresión independiente. En iOS, window.print()
+ * sobre la vista embebida puede no hacer nada; una página limpia evita
+ * que los estilos/overlays del CRM oculten el recibo. La ventana se abre
+ * sincrónicamente desde el toque del usuario para evitar el bloqueador. */
+function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void) {
+  const popup = window.open("", "_blank")
+  if (!popup) {
+    onBlocked()
+    return
+  }
+  const receipt = source.cloneNode(true) as HTMLElement
+  receipt.querySelectorAll(".trip-receipt-actions").forEach((node) => node.remove())
+  receipt.querySelectorAll("style").forEach((node) => node.remove())
+  popup.document.open()
+  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trip Receipt</title><style>
+    @page { size: auto; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 18px; color: #111827; background: #fff; font: 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .trip-receipt { width: 100%; max-width: 620px; margin: 0 auto; border: 0 !important; box-shadow: none !important; background: #fff !important; color: #111827 !important; }
+    .trip-receipt .kv { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px solid #e5e7eb; }
+    .trip-receipt .lab { font-size: 11px; letter-spacing: .12em; font-weight: 700; }
+    @media print { body { padding: 0; } }
+  </style></head><body></body></html>`)
+  popup.document.body.appendChild(receipt)
+  popup.document.close()
+  popup.focus()
+  const runPrint = () => {
+    try { popup.focus(); popup.print() } catch { /* La página queda abierta para usar Compartir/Imprimir en iOS. */ }
+  }
+  if (popup.document.readyState === "complete") window.setTimeout(runPrint, 250)
+  else popup.addEventListener("load", () => window.setTimeout(runPrint, 250), { once: true })
+}
+
 export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservation: CRMReservation }) {
   const client = ctx.clients.find((c) => c.id === reservation.clientId)
   const name = reservation.passengerName || client?.name || "—"
@@ -218,7 +251,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             </div>
           </div>
           <div className="trip-receipt-actions" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8, marginTop: 10 }}>
-            <button type="button" className="btn" onClick={() => window.print()}>{tx("Print")}</button>
+            <button type="button" className="btn" onClick={(event) => { const panel = event.currentTarget.closest(".trip-receipt"); if (panel instanceof HTMLElement) openTripReceiptPrint(panel, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again."))) }}>{tx("Print")}</button>
             <button type="button" className="btn" onClick={() => prepare("whatsapp")}>WhatsApp</button>
             <button type="button" className="btn" onClick={() => prepare("sms")}>SMS</button>
             <button type="button" className="btn" onClick={() => prepare("email")}>Email</button>
