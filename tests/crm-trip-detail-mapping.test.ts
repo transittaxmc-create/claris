@@ -118,7 +118,7 @@ test("non-airport wait begins at the persisted pickup-arrival timestamp", () => 
 
 test("stage transition is monotonic, timestamps arrival, and is safe at terminal stage", () => {
   const now = "2026-11-30T15:30:00.000Z"
-  assert.deepEqual(nextTripStagePatch(""), { stage: "enroute", updatedAt: now, tollHits: [] })
+  assert.deepEqual(nextTripStagePatch("", now), { stage: "enroute", updatedAt: now, tollHits: [] })
   assert.deepEqual(nextTripStagePatch("enroute", now), { stage: "arrived", updatedAt: now, arrivedAt: now })
   assert.deepEqual(nextTripStagePatch("arrived", now), { stage: "onboard", updatedAt: now })
   assert.equal(nextTripStagePatch("onboard", now), null)
