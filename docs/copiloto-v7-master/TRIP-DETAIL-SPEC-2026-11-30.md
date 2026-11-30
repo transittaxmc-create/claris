@@ -244,3 +244,18 @@ Para avanzar sin costo de Supabase, se añadió un servicio PostgreSQL 17 efíme
 **Qué NO queda demostrado:** no se ejecutó Supabase Auth, RLS con dos propietarios, Storage, API real `/api/crm/state`, POST/GET contra Supabase, recuperación entre sesiones/dispositivos ni E2E de navegador/iPhone. El test efímero no tiene credenciales ni conexión al proyecto CRM activo y no debe describirse como un round-trip de Supabase.
 
 **Próximo paso:** continuar completando los elementos de UI/flujo del handout y preparar un procedimiento de verificación autenticada y aislada para Supabase. No escribir reservas de prueba en el CRM activo, no cambiar plan, no pausar proyectos, no hacer merge ni Production deploy sin autorización.
+
+
+## 12. Trip Detail UI pass — 2026-11-30
+
+Commit: `224b90eab71eb28454198d6cb31d9f884edfc1d7` (`components/copiloto/crm/reservas.tsx`).
+
+Implemented on the Draft PR branch:
+- Pickup, stop and drop-off address blocks now use larger, high-contrast text, natural multi-line wrapping and keep the corresponding navigation controls.
+- Airport Trip Detail now exposes explicit manual flight-state actions: **Landed** (green), **Delayed** (amber), and **Cancelled — Do not go** (red). The cancelled flight state does not itself cancel the reservation. Marking Landed stores `flightStatus="landed"` plus an absolute ISO timestamp in `flightLandedAt`; the action controls are replaced by a landed confirmation and the recorded time.
+- Reservation edit sheet now includes a nonnegative monetary **Tip** field and nonnegative integer **Luggage count** field.
+- Detail view shows a positive saved tip and shows luggage count when the field is known (including zero); legacy undefined values are not fabricated.
+
+**CI evidence:** GitHub Actions run #507, https://github.com/transittaxmc-create/claris/actions/runs/46375227472 — synthetic push tests PASS; disposable PostgreSQL migration integration PASS; scoped Trip Detail TypeScript PASS; Next.js build PASS. The full-repository TypeScript audit is still non-blocking due to the previously documented unrelated baseline errors.
+
+**Important limits:** these are code/UI changes and CI validation only. No authenticated Supabase API POST/GET, RLS multi-owner test, browser/iPhone visual test, or cross-session/device recovery was performed. The manual flight-state controls record the operator's selection; they do not independently verify the flight with the provider. The durable wait timer, server-validated GPS proximity and arrival workflow, ETA, always-visible receipt panel/actions, explicit Add Photo/Add Note empty states and full handout visual comparison remain open. No real messages/payments, no live CRM test rows, no merge and no Production deployment.
