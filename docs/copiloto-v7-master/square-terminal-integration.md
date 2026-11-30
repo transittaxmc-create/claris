@@ -136,6 +136,7 @@ Three further database migrations were applied to CRM Supabase:
 - 20261130194500_crm_square_payment_lock
 - 20261130200000_crm_square_concurrency_guards
 - 20261130203000_crm_square_stateless_webhook
+- 20261130210000_crm_square_aal2_rls
 
 The database now serializes manual payment updates and Square checkout creation using a per-owner transaction lock. A reservation with an active Square Terminal checkout cannot be marked paid through cash or another payment method until the Square checkout is confirmed canceled or completed. The Square completion RPC settles the checkout and reservation rows in one transaction, so a partial state cannot be committed. If a Terminal create request has an uncertain network outcome, Copiloto retries using the persisted Square idempotency key. The PaySheet now offers a cancel-request action and verifies the terminal state before releasing the reservation.
 
@@ -171,3 +172,12 @@ The selected Square Sandbox device ID simulates successful card-present checkout
 Square Application ID/Secret and webhook signature key are not configured because they must be obtained from the Square Developer Console. The Preview project has SSO protection, so the webhook endpoint must be made safely reachable before registering Square webhooks. Webhooks are optional for the current polling-based reconciliation path.
 
 Supabase Auth currently reports the project-level warning Leaked Password Protection Disabled. Enable this setting before onboarding real customers. The Square code itself does not use a CRM service-role key; all CRM reads/writes remain authenticated owner-session/RLS scoped.
+
+
+## Database-enforced MFA — 2026-11-30
+
+Migration 20261130210000_crm_square_aal2_rls was applied to the CRM Supabase project. Square connection insert/update/delete, checkout insert/update, and receipt-action insert/update policies now require JWT AAL2 in addition to owner ID. The checkout owner guard and atomic settlement RPC independently reject AAL1 sessions. Read-only connection/status views remain owner-scoped so the Settings screen can show the MFA enrollment state. Square API routes also enforce AAL2 before OAuth, pairing, charging, cancellation, printing/reprinting and disconnect.
+
+The Square Settings panel supports TOTP enrollment, QR/manual secret display and per-session challenge/verification. The user must complete setup and verify the current session before Square operations are unlocked.
+
+Supabase security advisor: no critical security findings. One warning remains: Leaked Password Protection Disabled. Enable Supabase Auth leaked-password protection before onboarding real customers.
