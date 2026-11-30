@@ -293,3 +293,14 @@ Implemented on the Draft PR branch:
 **Synthetic test coverage:** valid nearby fix; invalid coordinates; accuracy over 50 m; stale and future capture times; and distance over 100 m. GitHub Actions run [#523](https://github.com/transittaxmc-create/claris/actions/runs/46376994511) passed synthetic tests, disposable PostgreSQL migration integration, scoped Trip Detail TypeScript validation, and Next.js build. The endpoint also rejects non-numeric coordinate/accuracy fields instead of coercing them.
 
 **Security boundary / not yet proven:** GPS coordinates and capture metadata originate from the browser and can be spoofed by a modified client. The endpoint enforces authorization, server-side distance/accuracy/freshness checks and conditional writes, but does not provide hardware-backed device attestation or defeat a malicious client. Existing trips with no stored pickup GPS pin must be edited and captured with GPS before the gate can accept arrival. No authenticated live Supabase endpoint test, cross-device/browser test, RLS multi-user adversarial test or real-trip test was performed. No live CRM test rows, RLS/grant changes, secrets, real messages/payments, merge or Production deployment occurred. PR #91 remains Draft; PR #90 remains untouched.
+
+
+## 15. Permanent Trip Detail receipt panel — implementation pass (2026-11-30)
+
+- Added a persistent receipt panel to Trip Detail. When no receipt exists it shows **Create receipt**; creating it stores the durable `receiptChoice="created"` marker on the reservation using the existing persisted column, without adding a migration.
+- The receipt preview contains Name, Date, From, To, one Total, Cash (only when an actual cash amount was recorded), Tolls only when greater than zero, and Tip only when greater than zero. It does not invent a cash amount or mark an unpaid reservation as paid.
+- Once created, the panel exposes Print, WhatsApp, SMS and Email. WhatsApp/SMS/Email open prefilled compose drafts; the user must explicitly press Send in the external app. No message is queued or dispatched by these actions. Email and SMS require the corresponding client contact detail.
+- Print uses a print-only view of the receipt panel. Existing payment total calculation remains `chargeTotal`; the receipt panel does not initiate or alter a charge.
+- PaySheet treats the `created` marker as a receipt that exists but does not consume the later post-payment receipt-channel choice. Its SMS receipt option now opens a prefilled SMS draft instead of adding an outbound message to the CRM queue.
+- Synthetic test added for the durable receipt marker semantics. CI path filters include the changed CRM helpers/sheets.
+- Still requires browser/iPhone visual testing, checking external compose behavior on actual devices, and authenticated CRM persistence verification. No real communications/payments, live CRM test rows, RLS/grant changes, merge or Production deployment.
