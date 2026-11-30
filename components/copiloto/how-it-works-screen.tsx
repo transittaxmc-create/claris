@@ -2324,6 +2324,16 @@ export function HowItWorksScreen() {
         <P><B>Distinción:</B> hoja/PDF local demuestra impresión del navegador, no papel impreso por Square Terminal. La prueba física requiere autenticación AAL2, Terminal emparejada y confirmación del papel. No hubo prueba física ni cobro real. No merge, Production ni bypass de MFA.</P>
         <P><B>Checkpoint maestro:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, sección 21. En el próximo chat, verificar nuevamente PR HEAD, CI y Vercel antes de continuar.</P>
       </Section>
+
+      <Section title="52. CHAT v0 Y DESPLIEGUE DIRECTO — SEPARAR REVIEW DE PRODUCCIÓN (2026-11-30)">
+        <P><B>Chat v0:</B> la URL entregada redirige a Sign in to v0; el transcript privado no pudo leerse en esta sesión. No afirmar que se revisó su contenido.</P>
+        <P><B>Vercel:</B> proyecto copiloto-v7-review, deployment dpl_ARZpfmVf4aw2BkkiVXSyBefwSaho, READY / target production propio del proyecto review. Commit main 40e40170be01f6f698a548dc10d0faeb9434d1d7. Alias https://copiloto-v7-review.vercel.app responde HTTP 200 y muestra el shell Copiloto V7 con etiqueta “Test build 40e4017 · newer than production (3429729)”. Esto no es el deployment del proyecto claris.</P>
+        <P><B>Build:</B> Next.js 16.3.3, compilación optimizada exitosa, páginas estáticas 9/9 y deployment completado. Vercel omitió validación TypeScript (“Skipping validation of types”); apareció warning Node sobre localStorage en build. No hay workflow runs GitHub asociados al commit main.</P>
+        <P><B>Lote main:</B> 62 archivos; tokens visuales Nivel 1, ajustes Money, textos/idioma, CRM Hoy y manual. El mensaje declara que Trip Detail no fue tocado; el listado de archivos tampoco muestra archivos Trip Detail. No se hizo byte-compare independiente de D-1/D-2.</P>
+        <P><B>PR #94:</B> permanece OPEN / DRAFT / NOT MERGED, HEAD d4a8169a11ff2fe84bf399ef841d27fcdf877902 al momento de esta revisión. El deployment main 40e4017 no contiene el trabajo Trip Detail de PR #91–#94.</P>
+        <P><B>Publicación real:</B> no promover PR #94 ni considerar cerrado el trabajo de impresión. El proyecto claris sigue con deployment READY de commit anterior 450866d5. Esperar CI/typecheck, Preview del HEAD correcto, prueba iPhone/Safari y gates Square/seguridad con autorización explícita. No Production de claris, no cobros reales, no merge automático.</P>
+        <P><B>Continuidad:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, sección 22. La URL del chat v0 requiere sesión autenticada o exportación compartida para leer el transcript.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
