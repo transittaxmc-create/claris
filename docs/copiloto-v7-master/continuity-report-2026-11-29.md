@@ -591,16 +591,15 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 ## Incoming CRM webhook — mocked endpoint coverage and exact code CI (2026-11-30)
 
 - Refactored the inbound route into framework-independent `lib/crm/incoming-webhook-handler.ts`; `app/api/crm/incoming/route.ts` now adapts its status/body to NextResponse. The handler accepts an injected admin-client factory so tests never contact Supabase.
-- Added `tests/incoming-webhook-handler.test.ts` with 10 endpoint-path cases: invalid HMAC before DB access, unmapped provider account, missing external message ID, unavailable admin writer, missing schema (409/no INSERT), already-seen event, successful Transport write, separate Tax mapping, unique-key race (23505), and controlled database failure.
+- Added `tests/incoming-webhook-handler.test.ts` with 12 endpoint-path cases: invalid HMAC before DB access, unmapped provider account, missing external message ID, unavailable admin writer, missing schema (409/no INSERT), already-seen event, successful Transport write, separate Tax mapping, unique-key race (23505), and controlled database failure, non-string channel rejection, and idempotency lookup failure.
 - The successful-write assertion proves that the configured provider account selects the exact owner/lane and that a conflicting payload `user_id` is ignored.
 - Added the `test:incoming-webhook` package script and included the handler/test in CRM CI pull-request and push path filters. Enabled `allowImportingTsExtensions` in tsconfig to support the repository's Node strip-types test imports with no emit.
 - Exact code checkpoint `deb2e7d9c2b72b7b8bc19e53b2967c648cbae05a` (the only later commit before this report is the helper comment-only commit `391e4d84a9c554ae29e7d012e716a7277e4203c6)):
-  - CRM synthetic workflow #46328581951: **61/61 PASS**.
-  - Changed-scope TypeScript gate: **SUCCESS**.
-  - Next.js source build: **SUCCESS**.
-  - Disposable PostgreSQL reconciliation workflow #46328582062: **SUCCESS**, including concurrent-session test.
-  - Square security workflow #46328582017: **SUCCESS**.
-- The first endpoint-test run exposed a mismatch between the expected phone normalization and the route's digit-only behavior; the test expectation/code checkpoint was corrected and the subsequent 61-test run passed.
+  - CRM synthetic workflow #46329097223: **63/63 PASS**.
+  - Changed-scope TypeScript gate and Next.js source build: **SUCCESS**.
+  - Disposable PostgreSQL reconciliation workflow #46329097172: **SUCCESS**, including concurrent-session test.
+  - Square security workflow #46329097206: **SUCCESS**.
+- The first endpoint-test run exposed a mismatch between the expected phone normalization and the route's digit-only behavior; the correction passed. A further hardening change now rejects non-string channel values instead of silently treating them as SMS, and explicitly tests idempotency lookup failures.
 - The endpoint remains fail-closed with HTTP 409 until the separately approved schema change is applied. The HMAC timestamp window is not a substitute for durable database uniqueness.
 - No live Supabase request, SQL/migration, policy/grant/trigger change, secret configuration, provider connection, customer data write, payment, deployment or merge occurred. PR #89 remains OPEN / DRAFT / UNMERGED.
 
