@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { reservationToRow, rowToReservation } from "../lib/crm/crm-cloud.ts"
 import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "../lib/crm/trip-timing.ts"
-import { validateArrivalFix } from "../lib/crm/trip-arrival.ts"
+import { validateArrivalFix } from "../lib/crm/trip-arrival.ts"\nimport { hasTripReceipt } from "../components/copiloto/crm/helpers.ts"
 
 const reservation = {
   id: "synthetic-trip-detail-0001",
@@ -147,4 +147,14 @@ test("arrival GPS gate rejects inaccurate, stale, future and distant fixes", () 
   { const result = validateArrivalFix({ ...fix, capturedAt: new Date(now + 6_000).toISOString() }, pickup, now); assert.equal("reason" in result ? result.reason : "", "future") }
   { const result = validateArrivalFix({ ...fix, latitude: 40.7145 }, pickup, now); assert.equal("reason" in result ? result.reason : "", "too_far") }
   { const result = validateArrivalFix({ ...fix, longitude: Number.NaN }, pickup, now); assert.equal("reason" in result ? result.reason : "", "invalid_coordinates") }
+})
+
+test("receipt creation marker is durable while none/empty remain uncreated", () => {
+  assert.equal(hasTripReceipt("created"), true)
+  assert.equal(hasTripReceipt("print"), true)
+  assert.equal(hasTripReceipt("text"), true)
+  assert.equal(hasTripReceipt("email"), true)
+  assert.equal(hasTripReceipt("none"), false)
+  assert.equal(hasTripReceipt(""), false)
+  assert.equal(hasTripReceipt(undefined), false)
 })
