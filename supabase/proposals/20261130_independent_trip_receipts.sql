@@ -6,6 +6,10 @@
 
 begin;
 
+-- The composite FK below proves that the receipt owner is the reservation owner.
+create unique index if not exists crm_reservations_id_user_id_uq
+  on public.crm_reservations(id, user_id);
+
 create table if not exists public.crm_trip_receipts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete restrict,
