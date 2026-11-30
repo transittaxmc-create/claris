@@ -2230,6 +2230,16 @@ export function HowItWorksScreen() {
         <P><B>Regla de continuidad:</B> recuperar checkpoint, verificar HEAD/PR/CI/Preview/database antes de continuar; documentar código, decisiones, pruebas, fallos, external gates y siguiente acción en cada milestone; actualizar este manual y el checkpoint; antes de cambiar de chat, guardar un handoff con commit exacto y enlaces. No repetir trabajo ya verificado.</P>
         <P><B>Reglas de release:</B> completar todo lo posible hasta la puerta de autorización externa. No merge, Production deployment, cobros reales, mensajes live, ni pairing físico sin las autorizaciones y validaciones requeridas. Mantener Square live payments deshabilitado hasta aprobación explícita y revisión completa.</P>
       </Section>
+      <Section title="41. CONECTORES — AUDITORÍA DE SEGURIDAD Y CONTINUIDAD (2026-11-30)">
+        <P><B>Auditoría completa inicial:</B> docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md. Contiene inventario, evidencia de código, riesgos, gates y orden de remediación.</P>
+        <P><B>Google Drive — BLOQUEADO para documentos reales:</B> el código actual almacena tokens OAuth sin cifrado en Vercel Blob público, usa state sin firma/nonce ligado a sesión y almacén global sin propietario. Las rutas no exigen autenticación consistente. Reemplazar por OAuth seguro, tokens cifrados, owner scope/RLS/AAL2 y almacenamiento privado antes de usar con clientes.</P>
+        <P><B>SMS/WhatsApp:</B> el CRM solo guarda mensajes en cola. Dispatch devuelve 501 y no hay carrier/phone bridge conectado. Los mensajes deben permanecer NOT SENT hasta confirmación real del proveedor.</P>
+        <P><B>Plaid:</B> es integración del legado Claris/DINERO, usa service-role y tokens en texto plano. No mezclar con la nueva base CRM ni incorporarlo al alcance sin decisión y rediseño separado.</P>
+        <P><B>Push:</B> suscripciones cifradas AES-256-GCM y asociadas a usuario; requiere QA de entrega, expiración, aislamiento y permisos del envío administrativo.</P>
+        <P><B>Flight tracking:</B> usa ADS-B de adsb.lol y datos programados de la reserva. No es FlightAware ni garantiza ETA/terminal/puerta en vivo.</P>
+        <P><B>AI chat / Agent Gateway:</B> se detectaron referencias a Gemini/OpenAI; falta auditoría de auth, permisos, límites, privacidad, secretos y ejecución de herramientas.</P>
+        <P><B>Estado de release:</B> ningún conector se considera listo solo por tener rutas o variables. Requiere credenciales, autorización, pruebas de proveedor, seguridad y evidencia E2E. No usar documentos reales, cobros reales ni mensajes reales hasta cerrar los gates.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
