@@ -274,3 +274,10 @@ Keep PR #92 OPEN / DRAFT / UNMERGED. Validate the new queue button in Preview wh
 
 ### ÚLTIMO PASO
 The source correction and source-contract test are committed to PR #92; exact-head CI and rendered browser/print evidence are still pending. The only required input to resolve Square discovery is the exact printer model/variant. Miguel then performs the on-device pairing/profile and physical test. Keep PR #92 OPEN / DRAFT / UNMERGED; no production deploy, migration, Square account changes or physical print claim.
+
+
+### Code/CI handoff — latest 2026-11-30 18:25 EST
+- Source implementation commit: `efaa5f6f32d7e0be0d2cd76c0ee1cb3fcc7eae80` (opens/initializes a dedicated print document before writing content).
+- Focused test commit / current branch head at handoff: `f420d48b83b10afc1b07816558b0ef6d39c861f6`.
+- CRM synthetic workflow run #714 is running against source commit `efaa5f6f32d7e0be0d2cd76c0ee1cb3fcc7eae80`; the latest focused-test commit is newer, so exact-head test/build evidence is still pending. Vercel checks remain rate-limited (HTTP 402).
+- No browser print preview, rendered 80 mm PDF/image, browser click test, or physical printer test is available in this execution.
