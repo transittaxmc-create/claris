@@ -19,6 +19,7 @@ import { chargeTotal } from "./sheets"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import type { CRMReservation } from "./types"
 import { nextTripStagePatch } from "@/lib/crm/trip-timing"
+import { confirmTripArrival } from "./arrival"
 
 /** Inventario punto 27 (Miguel, 2026-11-28): la fecha de un viaje se
  *  pinta en UN solo formato en toda la pantalla — el relativo del hero:
@@ -217,13 +218,22 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
           <button
             type="button"
             className="go"
-            onClick={() => {
+            onClick={async () => {
               if ((current.stage || "") === "onboard") {
                 ctx.patchUi({ paySel: current.id })
                 return
               }
               const patch = nextTripStagePatch(current.stage || "")
               if (!patch) return
+              if (patch.stage === "arrived") {
+                try {
+                  const confirmed = await confirmTripArrival(current.id)
+                  ctx.updateReservation(current.id, { ...patch, arrivedAt: confirmed.arrivedAt, updatedAt: confirmed.arrivedAt })
+                } catch (error) {
+                  ctx.toast(error instanceof Error ? error.message : tx("Arrival could not be verified."))
+                }
+                return
+              }
               ctx.updateReservation(current.id, patch)
               if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
             }}
