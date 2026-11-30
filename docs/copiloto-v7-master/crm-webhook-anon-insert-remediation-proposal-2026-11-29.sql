@@ -23,10 +23,18 @@
 --   idempotency key. Duplicate deliveries are acknowledged without a second row.
 -- - The scanner's existing authenticated owner/RLS write path is unchanged.
 --
--- The trigger crm_messages_fill_owner is deliberately NOT modified by this
--- proposal. Its exact live function body must be inspected and a separate
--- trigger hardening patch prepared if required; do not guess its function name
--- or replace its behavior based only on the trigger name.
+-- Read-only trigger inspection completed 2026-11-30:
+-- - Exact trigger: crm_messages_fill_owner BEFORE INSERT on crm_messages.
+-- - Function is SECURITY DEFINER with fixed search_path (public, auth).
+-- - If NEW.user_id is already present, it returns the row unchanged.
+-- - If NEW.user_id is NULL, it fills the owner from a fixed owner identity.
+-- - The function ACL currently includes EXECUTE for PUBLIC/anon/authenticated.
+-- This proposal does NOT replace the trigger. The direct exposure is the anon
+-- table INSERT grant + crm_messages_anon_insert WITH CHECK (true). Removing
+-- both closes that Data API write path. The authenticated INSERT policy checks
+-- auth.uid() = user_id, while the server-only route always supplies the owner.
+-- Do not alter the trigger/function ACL without a separate compatibility test
+-- proving existing authenticated and service-role trigger behavior.
 
 begin;
 
