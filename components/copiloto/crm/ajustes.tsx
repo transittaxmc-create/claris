@@ -11,6 +11,7 @@
 import { useRef, useState } from "react"
 import { fileToDownscaledDataUrl } from "@/lib/crm/crm-photos"
 import { CRMNotifications } from "../crm-notifications"
+import { SquareTerminalSettings } from "./square-terminal-settings"
 import { CrmCloudPanel } from "./cloud-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
@@ -172,6 +173,8 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
           </div>
         ))}
+
+        <SquareTerminalSettings />
 
         <div className="setsec">{tx("LANGUAGE")}</div>
         <div className="seg">
