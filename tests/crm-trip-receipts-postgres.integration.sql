@@ -69,7 +69,7 @@ do $cross_owner$ begin
     raise exception 'cross-owner reservation reference unexpectedly succeeded';
   exception when foreign_key_violation then null;
   end;
-end $$;
+end $cross_owner$;
 
 reset role;
 
