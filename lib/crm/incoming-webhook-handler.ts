@@ -15,7 +15,7 @@ export type IncomingWebhookDeps = {
 
 const MAX_BODY_BYTES = 64 * 1024
 
-/** Framework-independent handler so the complete security/write path is testable without a live database. */
+/** Framework-independent handler; tests inject a mock admin client and never contact a live database. */
 export async function handleCrmIncomingWebhook(request: Request, deps: IncomingWebhookDeps): Promise<IncomingWebhookResult> {
   const rawBody = await request.text().catch(() => "")
   if (!rawBody || Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
