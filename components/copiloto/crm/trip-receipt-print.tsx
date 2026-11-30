@@ -116,6 +116,7 @@ export function TripReceiptPrint({
             .tr-balance { color:#991b1b; font-size:13px; }
             .tr-footer { border-top:1px dashed #6b7280; padding-top:10px; }
             .trip-receipt-toolbar,.trip-receipt-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+            .trip-receipt-preview-note { margin:8px auto; max-width:360px; padding:7px 9px; border:1px solid #b45309; border-radius:5px; color:#92400e; background:#fffbeb; font-size:10px; font-weight:700; line-height:1.35; }
             @page { size:80mm auto; margin:4mm; }
             @media print {
               body * { visibility:hidden !important; }
