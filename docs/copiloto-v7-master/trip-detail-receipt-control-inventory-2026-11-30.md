@@ -97,3 +97,10 @@ This is a source-discovered inventory, not proof of interaction. Static control-
 ## ÚLTIMO PASO
 
 Await run #688 for the new static inventory assertions. Then, after the Vercel quota reset, deploy the latest exact PR #92 head to copiloto-v7-review, run isolated authenticated API tests, and perform the individual Preview button tests. Keep PR #92 Draft/unmerged and the production migration blocked on backup confirmation.
+
+
+## Latest source-test checkpoint
+
+- Static control wiring inventory assertions passed in CRM run **#694** on source head `edaea9ed51b332f384d6708fbc78def4df39ec28`. This is source-contract evidence only, not click evidence.
+- Current exact head `322f9b7b7020e9a68aa5089f25cda5196c88b487` includes a wider deterministic receipt-number identifier. CRM run **#695** is pending final completion; source tests, TypeScript and Trip Detail PostgreSQL passed so far.
+- Preview still blocked by HTTP 402 daily quota; no screenshot, click test, print-dialog capture or physical printer evidence.
