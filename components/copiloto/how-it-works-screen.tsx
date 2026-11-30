@@ -2240,6 +2240,13 @@ export function HowItWorksScreen() {
         <P><B>AI chat / Agent Gateway:</B> se detectaron referencias a Gemini/OpenAI; falta auditoría de auth, permisos, límites, privacidad, secretos y ejecución de herramientas.</P>
         <P><B>Estado de release:</B> ningún conector se considera listo solo por tener rutas o variables. Requiere credenciales, autorización, pruebas de proveedor, seguridad y evidencia E2E. No usar documentos reales, cobros reales ni mensajes reales hasta cerrar los gates.</P>
       </Section>
+      <Section title="42. INCIDENCIA — PRINT RECEIPT UNAUTHORIZED (2026-11-30)">
+        <P><B>Reporte:</B> al pulsar PRINT RECEIPT el usuario recibió unauthorized.</P>
+        <P><B>Diagnóstico de código:</B> POST /api/crm/square/receipt y GET /api/crm/square/receipt/[id] exigen sesión CRM válida y AAL2. Sesión ausente/no reconocida devuelve 401 unauthorized; sesión válida sin MFA AAL2 devuelve 403 mfa_required. No se debe quitar MFA ni abrir la ruta.</P>
+        <P><B>Corrección de interfaz:</B> commit 422b2fc75845d0c241fd9a1275d046e914e61fa1 en components/copiloto/crm/sheets.tsx envía explícitamente cookies same-origin, traduce 401/403 a instrucciones claras y detiene el polling ante errores HTTP. Es una mejora de diagnóstico/credenciales, no prueba todavía que la causa raíz del 401 esté resuelta.</P>
+        <P><B>Estado de publicación:</B> no se encontró un Preview de copiloto-v7-review con este commit. El Preview READY conocido sigue en 60ee32d0d53f8389201d11ccce22ab4a6a9904bb. No probar nuevamente hasta desplegar la corrección.</P>
+        <P><B>Próximo paso:</B> desplegar Preview del HEAD actual, cerrar sesión y volver a entrar en el mismo dominio, verificar Authenticator/AAL2 en Ajustes y reintentar una sola vez. Si persiste 401, inspeccionar cookies de solicitud y resultado de getClaims() en servidor sin exponer tokens. Ver checkpoint en docs/copiloto-v7-master/CONTINUITY-2026-11-30.md.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
