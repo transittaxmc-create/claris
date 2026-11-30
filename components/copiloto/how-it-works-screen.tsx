@@ -2247,6 +2247,13 @@ export function HowItWorksScreen() {
         <P><B>Estado de publicación:</B> no se encontró un Preview de copiloto-v7-review con este commit. El Preview READY conocido sigue en 60ee32d0d53f8389201d11ccce22ab4a6a9904bb. No probar nuevamente hasta desplegar la corrección.</P>
         <P><B>Próximo paso:</B> desplegar Preview del HEAD actual, cerrar sesión y volver a entrar en el mismo dominio, verificar Authenticator/AAL2 en Ajustes y reintentar una sola vez. Si persiste 401, inspeccionar cookies de solicitud y resultado de getClaims() en servidor sin exponer tokens. Ver checkpoint en docs/copiloto-v7-master/CONTINUITY-2026-11-30.md.</P>
       </Section>
+
+      <Section title="43. RECEIPT FIX — ESTADO VERIFICADO Y PUERTA DE PREVIEW (2026-11-30)">
+        <P><B>Código:</B> el arreglo 422b2fc75845d0c241fd9a1275d046e914e61fa1 está incluido en la rama del PR #94. La interfaz envía credenciales same-origin en las dos solicitudes, distingue 401 (sesión) de 403 (MFA/AAL2), valida el ID de acción y detiene polling ante errores HTTP.</P>
+        <P><B>CI:</B> GitHub Actions run #606 asociado al commit del arreglo terminó SUCCESS. Una consulta posterior para el HEAD reportado por PR no devolvió runs/statuses; no declarar todos los checks del HEAD actual como aprobados.</P>
+        <P><B>Preview:</B> copiloto-v7-review READY todavía apunta al commit 60ee32d0d53f8389201d11ccce22ab4a6a9904bb, no contiene el arreglo. Vercel reporta api-deployments-free-per-day (&gt;100 deployments/day). No solicitar pruebas al usuario con Preview antiguo ni insistir en despliegues mientras la cuota bloquee.</P>
+        <P><B>Próximo paso:</B> cuando la cuota permita, generar Preview del HEAD exacto del PR; después cerrar/abrir sesión en el mismo dominio, verificar AAL2 en Ajustes y probar una sola impresión controlada. Nunca quitar MFA ni hacer merge/Production/cobros reales sin autorización.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
