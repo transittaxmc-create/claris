@@ -50,7 +50,7 @@ The SQL file is deliberately outside `supabase/migrations`. The owner-fill trigg
 
 - The route is schema-gated and cannot write until the new fields and canonical lane schema are independently applied.
 - The five-minute HMAC timestamp window limits stale replay; durable duplicate suppression depends on the owner-scoped unique index.
-- Route-level mocked Supabase tests now cover schema-not-ready/no-write, duplicate lookup and unique-race handling, server-writer absence, configured Tax/Transport owner mapping, and rejection before DB access. The exact code checkpoint passed 61/61 CRM synthetic tests.
+- Route-level mocked Supabase tests now cover schema-not-ready/no-write, duplicate lookup and unique-race handling, server-writer absence, configured Tax/Transport owner mapping, and rejection before DB access. The exact code checkpoint passed 63/63 CRM synthetic tests.
 - Code checkpoint `deb2e7d9c2b72b7b8bc19e53b2967c648cbae05a` passed CRM synthetic workflow `46328581951` (**61/61**), changed-scope TypeScript, Next.js source build, Square security `46328582017` and disposable PostgreSQL reconciliation `46328582062`. Documentation checkpoint `0c2a9e60057642f5849d1d2fc2ce99817af260bc` also passed CRM synthetic, TypeScript/build, Square security `46328702832` and PostgreSQL reconciliation `46328702808`. No preview/deployment is claimed.
 - No SQL, migration, real data access, secret configuration, provider setup, deployment, PR merge, payment or customer communication occurred.
 
