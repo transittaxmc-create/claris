@@ -2,10 +2,55 @@
 
 import { useState } from "react"
 import type { CRMReservation, Vehicle } from "./types"
-import { buildTripReceiptSnapshot, type TripReceiptSnapshot } from "./trip-receipt"
+import type { ReceiptBusinessArea } from "@/lib/crm/trip-receipt-snapshot"
 import { money } from "./helpers"
 
-export type ReceiptBusinessArea = "transport" | "taxes"
+type SavedReceipt = {
+  id: string
+  reservation_id: string
+  receipt_version: number
+  receipt_number: string
+  snapshot_sha256: string
+  issued_at: string
+  snapshot: {
+    receiptId: string
+    receiptVersion: number
+    reservationId: string
+    issuedAt: string
+    companyName: string
+    businessArea: ReceiptBusinessArea
+    driverName: string
+    vehicleDescription: string
+    vehiclePlate: string
+    passengerName: string
+    passengerPhone: string
+    passengerCount: number
+    luggageCount: number | null
+    serviceDate: string
+    pickupTime: string
+    terminal: string
+    gate: string
+    fareAllIn: boolean
+    pickup: string
+    stop: string
+    dropoff: string
+    airport: string
+    flight: string
+    fare: number
+    tip: number
+    tolls: number
+    waiting: number
+    total: number
+    paid: boolean
+    paymentMethod: string
+    paidAt: string
+    paymentReference: string
+    cashTendered: number
+    cashChange: number
+    testOnly: boolean
+    currency: "USD"
+  }
+}
 
 const BUSINESS = {
   transport: {
@@ -24,8 +69,8 @@ const BUSINESS = {
 
 export function TripReceiptPrint({
   reservation,
-  vehicle,
-  passengerName,
+  vehicle: _vehicle,
+  passengerName: _passengerName,
   businessArea = "transport",
   recipientEmail = "",
 }: {
@@ -35,13 +80,69 @@ export function TripReceiptPrint({
   businessArea?: ReceiptBusinessArea
   recipientEmail?: string
 }) {
-  const [snapshot, setSnapshot] = useState<TripReceiptSnapshot | null>(null)
+  const [receipt, setReceipt] = useState<SavedReceipt | null>(null)
+  const [history, setHistory] = useState<SavedReceipt[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const snapshot = receipt?.snapshot || null
   const identity = BUSINESS[businessArea]
-  const createPreview = () => setSnapshot(buildTripReceiptSnapshot(reservation, vehicle, passengerName, new Date().toISOString(), businessArea))
-  const close = () => setSnapshot(null)
 
-  const emailReceipt = () => {
-    if (!snapshot) return
+  async function refreshHistory() {
+    const response = await fetch("/api/crm/receipts?reservationId=" + encodeURIComponent(reservation.id), { cache: "no-store" })
+    const result = await response.json().catch(() => ({})) as { ok?: boolean; receipts?: SavedReceipt[]; error?: string }
+    if (!response.ok || !result.ok) throw new Error(result.error || "Receipt history could not be loaded.")
+    setHistory(result.receipts || [])
+  }
+
+  async function createOrOpenReceipt() {
+    setBusy(true)
+    setError("")
+    try {
+      const response = await fetch("/api/crm/receipts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reservationId: reservation.id, businessArea }),
+      })
+      const result = await response.json().catch(() => ({})) as { ok?: boolean; receipt?: SavedReceipt; error?: string }
+      if (!response.ok || !result.ok || !result.receipt) throw new Error(result.error || "Receipt could not be saved.")
+      setReceipt(result.receipt)
+      await refreshHistory()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Receipt could not be saved.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openSavedReceipt(item: SavedReceipt) {
+    setReceipt(item)
+    setError("")
+  }
+
+  async function printReceipt() {
+    if (!receipt) return
+    setBusy(true)
+    setError("")
+    try {
+      const response = await fetch("/api/crm/receipts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "print_requested", receiptId: receipt.id }),
+      })
+      const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; physicalPrintConfirmed?: boolean }
+      if (!response.ok || !result.ok) throw new Error(result.error || "Print request could not be recorded.")
+      // This records only the user's request to open the browser print dialog.
+      // It never claims that a printer received or completed the job.
+      window.print()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Print request could not be recorded.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function emailReceipt() {
+    if (!snapshot || !recipientEmail.trim()) return
     const subject = encodeURIComponent(identity.name + " — Receipt " + snapshot.receiptId)
     const body = encodeURIComponent([
       identity.name,
@@ -66,44 +167,56 @@ export function TripReceiptPrint({
 
   return (
     <>
-      <button type="button" className="btn primary" style={{ marginTop: 8, width: "100%" }} onClick={createPreview}>
-        ▤ {snapshot ? "OPEN RECEIPT" : "CREATE / VIEW RECEIPT"}
+      <button type="button" className="btn primary" style={{ marginTop: 8, width: "100%" }} onClick={createOrOpenReceipt} disabled={busy}>
+        ▤ {busy ? "SAVING RECEIPT…" : "CREATE / VIEW RECEIPT"}
       </button>
+      {history.length > 0 && (
+        <section className="trip-receipt-history" aria-label="Saved receipt history">
+          <div className="trip-receipt-history-title">SAVED RECEIPTS · {history.length}</div>
+          {history.map((item) => (
+            <button key={item.id} type="button" className="trip-receipt-history-row" onClick={() => openSavedReceipt(item)}>
+              <span><b>{item.receipt_number}</b><small>{new Date(item.issued_at).toLocaleString("en-US")}</small></span>
+              <span>{money(item.snapshot.total)} · v{item.receipt_version}</span>
+            </button>
+          ))}
+        </section>
+      )}
       {snapshot && (
         <div className="sheetwrap trip-receipt-overlay" role="dialog" aria-modal="true" aria-label="Receipt management">
           <div className="sheet trip-receipt-management">
             <div className="trip-receipt-toolbar">
               <div>
-                <div className="trip-receipt-screen-eyebrow">RECEIPT MANAGEMENT</div>
-                <b>{identity.name}</b>
+                <div className="trip-receipt-screen-eyebrow">SAVED RECEIPT · IMMUTABLE SNAPSHOT</div>
+                <b>{snapshot.companyName}</b>
               </div>
-              <button type="button" className="x" onClick={close} aria-label="Close">✕</button>
+              <button type="button" className="x" onClick={() => setReceipt(null)} aria-label="Close">✕</button>
             </div>
             <div className="trip-receipt-screen-summary">
               <div className="trip-receipt-screen-brand">
                 <span className="trip-receipt-screen-mark">{identity.mark}</span>
-                <span><b>{identity.name}</b><small>{identity.subtitle}</small></span>
+                <span><b>{snapshot.companyName}</b><small>{identity.subtitle}</small></span>
               </div>
-              <div className="trip-receipt-screen-id">{snapshot.receiptId}</div>
+              <div className="trip-receipt-screen-id">{snapshot.receiptId} · VERSION {snapshot.receiptVersion}</div>
               <div className="trip-receipt-screen-total">{money(snapshot.total)}</div>
               <div className="trip-receipt-screen-state">{snapshot.testOnly ? "TEST RECORD — NOT A PAYMENT RECEIPT" : snapshot.paid ? "PAID" : "UNPAID — BALANCE DUE"}</div>
             </div>
             <div className="trip-receipt-screen-actions">
-              <button type="button" className="btn primary" onClick={() => window.print()}>PRINT RECEIPT</button>
-              <button type="button" className="btn" onClick={emailReceipt} disabled={!recipientEmail.trim()} title={!recipientEmail.trim() ? "No customer email is on file" : undefined}>EMAIL RECEIPT</button>
-              <button type="button" className="btn" onClick={close}>DONE</button>
+              <button type="button" className="btn primary" onClick={printReceipt} disabled={busy}>PRINT SAVED RECEIPT</button>
+              <button type="button" className="btn" onClick={emailReceipt} disabled={!recipientEmail.trim()}>OPEN EMAIL DRAFT</button>
+              <button type="button" className="btn" onClick={() => setReceipt(null)}>DONE</button>
             </div>
+            {error && <div role="alert" className="trip-receipt-error">{error}</div>}
             <div className="trip-receipt-screen-note">
-              Print output is a separate black-text thermal document. Email opens a prepared draft; it does not send automatically. Receipt history is not yet persisted.
+              Reprint uses this saved snapshot; it does not recalculate from the current trip. Print history records the dialog request only. Physical printing is not confirmed. Email opens a draft and is not sent.
             </div>
             <article className="trip-receipt-print-document" aria-label="Black and white thermal receipt">
               <header className="tr-center">
                 <div className="tr-logo-text">{identity.mark}</div>
-                <div className="tr-brand">{identity.name}</div>
+                <div className="tr-brand">{snapshot.companyName}</div>
                 <div className="tr-subtitle">{identity.subtitle}</div>
                 <div className="tr-rule" />
                 <div className="tr-heading">RECEIPT</div>
-                <div className="tr-id">{snapshot.receiptId}</div>
+                <div className="tr-id">{snapshot.receiptId} · VERSION {snapshot.receiptVersion}</div>
                 {snapshot.testOnly && <div className="tr-test">TEST RECORD — NOT A PAYMENT RECEIPT</div>}
                 <div className="tr-status">{snapshot.paid ? "PAID" : "UNPAID — BALANCE DUE"}</div>
               </header>
@@ -145,6 +258,7 @@ export function TripReceiptPrint({
                 {identity.footer.map((line) => <div key={line}>{line}</div>)}
                 <div className="tr-small">Issued {new Date(snapshot.issuedAt).toLocaleString("en-US")}</div>
                 <div className="tr-small">Reference: {snapshot.reservationId}</div>
+                <div className="tr-small">Snapshot SHA-256: {receipt?.snapshot_sha256}</div>
               </footer>
             </article>
           </div>
@@ -163,6 +277,11 @@ export function TripReceiptPrint({
             .trip-receipt-screen-actions { display:grid; gap:8px; margin-top:12px; }
             .trip-receipt-screen-actions .btn { width:100%; min-height:44px; }
             .trip-receipt-screen-note { color:#91a7c2; font-size:10px; line-height:1.45; margin:10px 2px 0; }
+            .trip-receipt-history { margin-top:8px; padding:10px; border:1px solid var(--line); border-radius:10px; }
+            .trip-receipt-history-title { font-size:10px; font-weight:900; letter-spacing:.8px; margin-bottom:6px; }
+            .trip-receipt-history-row { display:flex; justify-content:space-between; gap:10px; width:100%; padding:9px 2px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--text); text-align:left; font-size:12px; }
+            .trip-receipt-history-row small { display:block; color:var(--muted); margin-top:2px; }
+            .trip-receipt-error { margin-top:8px; padding:8px; color:#fecaca; background:#451a1a; border-radius:8px; font-size:12px; }
             .trip-receipt-print-document { box-sizing:border-box; width:72mm; margin:16px auto 0; padding:0; background:#fff; color:#000; font:11px/1.4 Arial,sans-serif; }
             .tr-center { text-align:center; }
             .tr-logo-text { font-size:15px; font-weight:900; letter-spacing:2px; }
@@ -187,7 +306,7 @@ export function TripReceiptPrint({
               .trip-receipt-print-document,.trip-receipt-print-document * { visibility:visible !important; }
               .trip-receipt-print-document { position:absolute !important; left:0 !important; top:0 !important; width:72mm !important; margin:0 !important; padding:0 !important; background:#fff !important; color:#000 !important; }
               .trip-receipt-overlay,.trip-receipt-management { position:static !important; display:block !important; max-width:none !important; max-height:none !important; overflow:visible !important; padding:0 !important; background:#fff !important; color:#000 !important; border:0 !important; box-shadow:none !important; }
-              .trip-receipt-toolbar,.trip-receipt-screen-summary,.trip-receipt-screen-actions,.trip-receipt-screen-note { display:none !important; }
+              .trip-receipt-toolbar,.trip-receipt-screen-summary,.trip-receipt-screen-actions,.trip-receipt-screen-note,.trip-receipt-error { display:none !important; }
               .trip-receipt-print-document,.trip-receipt-print-document * { color:#000 !important; background:#fff !important; box-shadow:none !important; text-shadow:none !important; }
             }
           `}</style>
