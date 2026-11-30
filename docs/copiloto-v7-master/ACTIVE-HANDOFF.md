@@ -30,3 +30,12 @@ Square integration: owner-bound OAuth/CSRF, encrypted server-side tokens, owner 
 5. Update this handoff first, then history and How This Works. Label findings VERIFIED / NOT VERIFIED / BLOCKED / OWNER ACTION. Each session must deliver a tangible change/evidence, not repeat summaries.
 
 This handoff is authoritative current status; historical docs are background and may be superseded. Verify before claiming.
+
+
+## Updated checkpoint — 2026-11-30 (current-session verification)
+- PR #94 remains OPEN/DRAFT/not merged; current verified HEAD before this documentation update: e86bb60d762c85365b56d55a76422cfd5402fcd3.
+- GitHub Actions run 620, workflow "CRM synthetic push validation", completed SUCCESS on that exact SHA. This is not an E2E UI or physical receipt test.
+- Existing review Preview deployment dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r remains READY but its verified source SHA is aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1, older than current branch HEAD. Do NOT use it as proof of current UI changes.
+- Recent Vercel bot comments still report HTTP 402 daily deployment quota (api-deployments-free-per-day; retry after 24h) for the review deployment. No upgrade, billing change, merge or Production action authorized.
+- Finish sequence only: (1) deploy current SHA to Preview when quota allows, (2) validate signed-out Trip Detail demo, (3) owner session/MFA-AAL2 Square Sandbox OAuth, (4) payment completion verification, (5) Terminal receipt action and physical print. Capture each result. Do not claim test success before observing it.
+- Continuity constraint: ChatGPT cannot reliably detect context-window exhaustion or autonomously create/switch to a new chat at that threshold. At each substantial work checkpoint, update this handoff and explicitly provide the exact resume instruction. No re-investigation unless state changed.
