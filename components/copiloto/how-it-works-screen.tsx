@@ -2249,6 +2249,12 @@ export function HowItWorksScreen() {
       </Section>
       <Section title="§54 — SQL delimiter defect fixed (2026-11-30)">
         <P><B>Concrete syntax blocker:</B> the fail-closed DO block in the migration proposal used mismatched dollar-quote delimiters (opening and closing tags did not match PostgreSQL's required delimiter token).</P>
+        <P><B>Nonproduction correction:</B> fixed the block to use matching $$ delimiters. Commit cc8ba02f72adb8246bb61f6f49c2f5de0f185f38. This is a proposal-only edit; no SQL was executed.</P>
+        <P><B>Next validation:</B> perform syntax validation/rehearsal in a disposable PostgreSQL instance and inspect the remaining migration proposal for further syntax or operational blockers. Do not run against CRM Supabase without separate approval.</P>
+        <P><B>Status:</B> still gated; no DDL/DML, permission changes, deployment or merge.</P>
+      </Section>
+      <Section title="§54 — SQL delimiter defect fixed (2026-11-30)">
+        <P><B>Concrete syntax blocker:</B> the fail-closed DO block in the migration proposal used mismatched dollar-quote delimiters (opening and closing tags did not match PostgreSQL's required delimiter token).</P>
         <P><B>Nonproduction correction:</B> fixed the block to use matching $$ delimiters. Commit 27a0a30f2927fb47d38dcae2e09749f7acb78e29. This is a proposal-only edit; no SQL was executed.</P>
         <P><B>Next validation:</B> perform syntax validation/rehearsal in a disposable PostgreSQL instance and inspect the remaining migration proposal for further syntax or operational blockers. Do not run against CRM Supabase without separate approval.</P>
         <P><B>Status:</B> still gated; no DDL/DML, permission changes, deployment or merge.</P>
