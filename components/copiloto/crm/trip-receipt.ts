@@ -1,0 +1,78 @@
+import type { CRMReservation, Vehicle } from "./types"
+import { chargeTotal, waitFeeOf } from "./sheets"
+
+export type TripReceiptSnapshot = {
+  receiptId: string
+  reservationId: string
+  issuedAt: string
+  companyName: string
+  driverName: string
+  vehicleDescription: string
+  vehiclePlate: string
+  passengerName: string
+  passengerCount: number
+  luggageCount: number | null
+  serviceDate: string
+  pickupTime: string
+  pickup: string
+  stop: string
+  dropoff: string
+  airport: string
+  flight: string
+  fare: number
+  tolls: number
+  waiting: number
+  total: number
+  paid: boolean
+  paymentMethod: string
+  paidAt: string
+  paymentReference: string
+  cashTendered: number
+  cashChange: number
+  testOnly: boolean
+  currency: "USD"
+}
+
+export function buildTripReceiptSnapshot(
+  reservation: CRMReservation,
+  vehicle: Vehicle,
+  passengerName: string,
+  issuedAt = new Date().toISOString(),
+): TripReceiptSnapshot {
+  const fare = Number(reservation.fare) || 0
+  const tolls = Number(reservation.tolls) || 0
+  const waiting = reservation.fareAllIn ? 0 : waitFeeOf(reservation)
+  const total = chargeTotal(reservation)
+  const vehicleDescription = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
+  return Object.freeze({
+    receiptId: "TR-" + reservation.id.slice(0, 8).toUpperCase(),
+    reservationId: reservation.id,
+    issuedAt,
+    companyName: "Island City Transit",
+    driverName: vehicle.driver || "",
+    vehicleDescription,
+    vehiclePlate: vehicle.plate || "",
+    passengerName: passengerName || reservation.passengerName || "Passenger",
+    passengerCount: Math.max(1, Number(reservation.passengers) || 1),
+    luggageCount: Number.isFinite(Number(reservation.luggageCount)) ? Number(reservation.luggageCount) : null,
+    serviceDate: reservation.serviceDate || "",
+    pickupTime: reservation.pickupTime || "",
+    pickup: reservation.pickupAddress || "",
+    stop: reservation.stopAddress || "",
+    dropoff: reservation.dropoffAddress || "",
+    airport: reservation.airport || "",
+    flight: [reservation.airline, reservation.flightNumber].filter(Boolean).join(" "),
+    fare,
+    tolls,
+    waiting,
+    total,
+    paid: reservation.paid === true,
+    paymentMethod: reservation.paymentMethod || "",
+    paidAt: reservation.paidAt || "",
+    paymentReference: reservation.payRef || "",
+    cashTendered: Number(reservation.cashTendered) || 0,
+    cashChange: Number(reservation.cashChange) || 0,
+    testOnly: reservation.paymentMethod === "TEST_ONLY" || reservation.receiptChoice === "TEST_ONLY",
+    currency: "USD" as const,
+  })
+}
