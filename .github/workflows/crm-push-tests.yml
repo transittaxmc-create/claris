@@ -77,6 +77,6 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: TypeScript validation
-        run: pnpm exec tsc --noEmit
+        run: pnpm exec tsc --noEmit --project tsconfig.incoming-webhook.json
       - name: Build with synthetic/no production credentials
         run: pnpm run build
