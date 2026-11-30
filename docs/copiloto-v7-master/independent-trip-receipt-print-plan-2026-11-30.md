@@ -178,8 +178,8 @@ This official review refines the Terminal adapter gate; it does not change the e
 - The proposal adds the composite reservation owner key needed for the composite FK. Both receipt tables have RLS, owner-only SELECT policies, no authenticated writes, service-role INSERT, append-only triggers, unique receipt version and owner receipt number. The proposal is not applied to live Supabase.
 
 ### Verification evidence
-- Exact PR #92 code head: `be6400e72d27c75c9a1d80088bab37069fa87860`.
-- CRM synthetic validation **#680: SUCCESS**; Square payment/OAuth security **#606: SUCCESS**.
+- Exact PR #92 code head: `7d8005619565110ed09141a65571479289add2da`.
+- CRM synthetic validation **#687: SUCCESS**; Square payment/OAuth security **#613: SUCCESS**.
 - The CRM run's four jobs all passed: synthetic endpoint/source assertions; Trip Detail disposable PostgreSQL; receipt owner-isolation/immutability disposable PostgreSQL; changed-scope TypeScript and Next.js source build.
 - Disposable PostgreSQL receipt test passed: two authenticated role identities see only their own rows; service-role cross-owner reservation FK attempt fails; duplicate owner/reservation/version is rejected; immutable triggers reject receipt/delivery UPDATE and DELETE.
 - These results do not prove authenticated API POST→GET against Supabase Auth/PostgREST. That E2E still needs an isolated Auth harness with two synthetic users. No synthetic users or records were created in the live CRM.
@@ -199,3 +199,12 @@ This official review refines the Terminal adapter gate; it does not change the e
 - Exercise every discovered Trip Detail and Receipt button one by one in Preview; record evidence for success and negative paths.
 - Miguel checks actual B/W terminal/printer output after safe print preview.
 - Do not apply production migration, merge PR #92, or deploy Production.
+
+
+### Follow-up hardening — exact head 7d8005619565110ed09141a65571479289add2da
+- Receipt request JSON is explicitly parsed as unknown and validated as a non-array object; this resolves the previous TypeScript inference of never.
+- Receipt security tests now assert the current persisted API/history/print-request flow and distinguish CRM_SUPABASE_SERVICE_ROLE_KEY from the legacy finance variable SUPABASE_SERVICE_ROLE_KEY.
+- Receipt creation now compares a stable content fingerprint that excludes generated receiptId, receiptVersion and issuedAt. Reopening an unchanged reservation reuses the latest immutable snapshot; changed trip content creates a new version.
+- Both full snapshot and content fingerprints use deterministic JSON serialization with sorted object keys, avoiding JSONB property-order instability.
+- Latest exact-head CI: CRM synthetic validation #687 SUCCESS (all four jobs passed: synthetic endpoint tests, Trip Detail PostgreSQL integration, receipt ownership/immutability PostgreSQL integration, TypeScript and Next.js source build); Square security #613 SUCCESS.
+- The receipt PostgreSQL integration test now uses a quoted PL/pgSQL body for the service-role cross-owner FK rejection check. This exact-head run passed.
