@@ -24,6 +24,7 @@
  */
 import { useMemo, useState } from "react"
 import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
+import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
@@ -195,7 +196,6 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     "Total: " + money(total),
     "Cash: " + cash,
     ...((Number(reservation.tolls) || 0) > 0 ? ["Tolls: " + money(reservation.tolls)] : []),
-    ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
     reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: PENDING",
   ].join("\n")
   const exists = hasTripReceipt(reservation.receiptChoice)
@@ -303,7 +303,6 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             <div className="kv"><span>{tx("Total")}</span><b>{money(total)}</b></div>
             <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>
             {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx("Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
-            {(Number(reservation.tipAmount) || 0) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(reservation.tipAmount)}</b></div>}
             <div style={{ marginTop: 8, fontWeight: 800, color: reservation.paid ? "#15803d" : "var(--muted)" }}>
               {reservation.paid ? "PAID · " + payLabel(reservation.paymentMethod) : tx("PAYMENT PENDING")}
             </div>

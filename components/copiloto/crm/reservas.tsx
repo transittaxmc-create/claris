@@ -26,7 +26,7 @@ import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
-import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
+import { MoneyField, PriceEditPopup, TripReceiptPanel, chargeTotal, waitFeeOf } from "./sheets"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
 
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
@@ -315,6 +315,8 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
       </div>
+
+      <TripReceiptPanel ctx={ctx} reservation={r} />
 
       {/* Barra de acción al pie: Status + Edit + Delete en una fila.
           P4-05: la pastilla suelta "Maps: Google · Apple" desaparece —
