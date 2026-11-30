@@ -146,7 +146,7 @@ export function TripReceiptPrint({
       const receiptElement = document.querySelector(".trip-receipt-print-document")
       if (!(receiptElement instanceof HTMLElement)) throw new Error("The saved receipt document is not available.")
       const printStyles = `
-        @page { size: 80mm auto; margin: 0; }
+        @page { size: 80mm; margin: 0; }
         * { box-sizing: border-box; }
         html, body { width: 80mm; margin: 0; padding: 0; background: #fff; color: #000; }
         body { font: 11px/1.4 Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -423,7 +423,7 @@ export function TripReceiptPrint({
             .tr-address span { font-weight:600; overflow-wrap:anywhere; }
             .tr-total,.tr-balance { display:flex; justify-content:space-between; border-top:1px solid #000; margin-top:5px; padding-top:6px; font-size:14px; font-weight:900; }
             .tr-footer { border-top:1px dashed #000; padding-top:8px; }
-            @page { size:80mm auto; margin:4mm; }
+            @page { size:80mm; margin:0; }
             @media print {
               body * { visibility:hidden !important; }
               .trip-receipt-print-document,.trip-receipt-print-document * { visibility:visible !important; }
