@@ -41,7 +41,7 @@ on:
       - "tests/square-*.test.mjs"
       - "tests/square-webhook-executable.test.ts"
       - "tests/crm-push-validation.test.ts"
-      - "tests/trip-receipt-security.test.mjs"
+      - "tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs"
       - "tests/crm-trip-receipts-api-security.test.mjs"
       - "tests/crm-trip-receipts-postgres.integration.sql"
       - "lib/crm/trip-receipt-snapshot.ts"
