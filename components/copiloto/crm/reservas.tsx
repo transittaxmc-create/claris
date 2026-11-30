@@ -176,7 +176,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const addressBlock = (label: string, address: string) => (
     <div style={{ padding: "9px 0", borderBottom: "1px solid var(--line)" }}>
       <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".7px", color: "var(--muted)", marginBottom: 4 }}>{tx(label).toUpperCase()}</div>
-      <div style={{ color: "var(--text, #111827)", fontSize: 16, lineHeight: 1.3, fontWeight: 800, overflowWrap: "anywhere" }}>{address || "—"}</div>
+      <div style={{ color: "inherit", fontSize: 16, lineHeight: 1.3, fontWeight: 800, overflowWrap: "anywhere" }}>{address || "—"}</div>
       {!completed && address && (
         <div style={{ display: "flex", gap: 7, marginTop: 7 }}>
           {navButton(label, address, "google")}
@@ -260,7 +260,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
       <section className="card" style={{ padding: 12 }}>
         <div className="lab" style={{ marginTop: 0 }}>{tx("TRIP DETAILS")}</div>
-        <div className="kv"><span>{tx("Time to pickup")}</span><b>{r.pickupTime || "—"}</b></div>
+        <div className="kv"><span>{tx("Pickup time")}</span><b>{r.pickupTime || "—"}</b></div>
         {wait > 0 && <div className="kv"><span>{tx("Waiting time")}</span><b>{wait} {tx("min")}</b></div>}
         {luggage > 0 && <div className="kv"><span>{tx("Luggage")}</span><b>{luggage}</b></div>}
         {tip > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(tip)}</b></div>}
