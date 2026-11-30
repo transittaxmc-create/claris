@@ -142,6 +142,34 @@ jobs:
       - name: Verify synthetic field write/read persistence and constraints
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-detail-postgres.integration.sql\n      - name: Verify receipt RLS, ownership and immutable snapshots\n        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-receipts-postgres.integration.sql
 
+
+  trip-receipts-postgres-integration:
+    name: Trip receipt ownership and immutability (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_receipts_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_receipts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Verify receipt RLS, owner isolation and append-only snapshots
+        run: psql "postgresql://postgres:postgres@localhost:5432/copiloto_receipts_test" -v ON_ERROR_STOP=1 -f tests/crm-trip-receipts-postgres.integration.sql
+
   source-build:
     name: Next.js source build (no production credentials)
     runs-on: ubuntu-latest
@@ -163,7 +191,7 @@ jobs:
           pnpm exec tsc --noEmit --pretty false > /tmp/tsc.log 2>&1
           tsc_status=$?
           cat /tmp/tsc.log
-          if grep -E '(app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/(crm-screen\.tsx|crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts))|app/api/crm/reservation-scan/|app/api/crm/incoming/|app/api/crm/state/route\.ts|lib/crm/(incoming-webhook-handler|incoming-webhook-security|reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
+          if grep -E '(app/api/crm/receipts/|lib/crm/trip-receipt-snapshot\\.ts|app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/(crm-screen\.tsx|crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts))|app/api/crm/reservation-scan/|app/api/crm/incoming/|app/api/crm/state/route\.ts|lib/crm/(incoming-webhook-handler|incoming-webhook-security|reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
             echo "TypeScript errors found in changed CRM/Square integration files."
             exit 1
           fi
