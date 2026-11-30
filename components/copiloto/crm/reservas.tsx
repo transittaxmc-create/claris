@@ -823,6 +823,16 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         <div className="grid2">
           <div className="fld">
+            <label>{tx("Tip ($)")}</label>
+            <MoneyField value={Number(draft.tipAmount) || 0} onChange={(n) => set({ tipAmount: Math.max(0, n) })} />
+          </div>
+          <div className="fld">
+            <label>{tx("Luggage count")}</label>
+            <input type="number" inputMode="numeric" min={0} step={1} value={draft.luggageCount ?? ""} onChange={(e) => set({ luggageCount: e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
+          </div>
+        </div>
+        <div className="grid2">
+          <div className="fld">
             <label>{tx("Payment method")}</label>
             <select value={draft.paymentMethod} onChange={(e) => set({ paymentMethod: e.target.value })}>
               <option value="">—</option>
