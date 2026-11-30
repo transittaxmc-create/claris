@@ -16,6 +16,8 @@ export const phoneKey = (s: unknown): string => {
 }
 export const normalizeAccount = (s: unknown): string => String(s ?? "").trim().toUpperCase()
 
+export const hasTripReceipt = (choice?: string): boolean => !!choice && choice !== "none"
+
 export function money(n: unknown): string {
   const v = Number(n) || 0
   return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
