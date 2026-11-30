@@ -176,7 +176,7 @@ La migración `copiloto_v7_trip_detail_fields_20261130` fue aplicada al proyecto
 
 **Verificación posterior (solo metadatos y conteo):**
 - `public.crm_reservations` conserva 2 registros (conteo previo y posterior: 2).
-- Las 24 columnas previstas existen con los tipos esperados y permiten NULL para no inventar datos históricos.
+- Las 23 columnas declaradas en el SQL de migración existen con los tipos esperados y permiten NULL para no inventar datos históricos.
 - RLS continúa habilitado.
 - Las cuatro políticas `crm_reservations_{select,insert,update,delete}_own` mantienen sus expresiones/roles anteriores.
 - No se modificaron grants, roles, ownership ni políticas.
@@ -225,3 +225,22 @@ PR: [#91 (Draft)](https://github.com/transittaxmc-create/claris/pull/91)
 **Alcance funcional pendiente:** el typecheck y build no significan que el handout esté completo. Siguen pendientes GPS server-side a menos de 100 m, persistencia/idempotencia de etapas, timer durable, confirmación confiable del estado del vuelo, ETA real, propina/maletas en UI, panel de recibo persistente y reenvíos, Add Photo/Add Note según diseño, prueba visual en iPhone y E2E. No inventar estados ni datos.
 
 **Seguridad:** no se usaron datos reales, no se enviaron mensajes, no se procesaron pagos, no se modificaron RLS/grants/policies, no se hizo merge ni despliegue Production. PR #91 continúa Draft; PR #90 permanece intacto.
+
+
+## 11. Alternativa gratuita de integración PostgreSQL — 2026-11-30
+
+La creación de una rama Supabase no es posible en el plan actual: Supabase respondió que Branching requiere Pro o superior. Se cotizó un proyecto independiente a $0.00/mes, pero la creación fue rechazada porque el usuario llegó al límite de dos proyectos Free activos. No se cambió el plan, no se pausó/eliminó ningún proyecto y no se creó otra base Supabase.
+
+Para avanzar sin costo de Supabase, se añadió un servicio PostgreSQL 17 efímero a GitHub Actions, conectado únicamente al job de CI:
+- Workflow actualizado: `.github/workflows/crm-push-tests.yml`.
+- Prueba SQL sintética: `tests/crm-trip-detail-postgres.integration.sql`.
+- El job crea una tabla legacy mínima sintética, aplica el SQL aditivo dos veces, y destruye el contenedor al terminar.
+- Verifica presencia de las 23 columnas nuevas, compatibilidad de reservas legacy con campos nuevos NULL, escritura/lectura de un registro sintético con los campos Trip Detail y rechazo de latitud fuera de rango, propina negativa y cantidad de maletas negativa.
+
+**GitHub Actions run #504:** https://github.com/transittaxmc-create/claris/actions/runs/46374723523 — todos los jobs terminaron en PASS: pruebas push y mapping, PostgreSQL integration, typecheck acotado y build Next.js. La auditoría TypeScript global continúa siendo no bloqueante por los errores preexistentes fuera del alcance.
+
+**Qué queda demostrado:** el DDL funciona en PostgreSQL 17, es idempotente y los nuevos campos/constraints se comportan correctamente en una base desechable con datos sintéticos.
+
+**Qué NO queda demostrado:** no se ejecutó Supabase Auth, RLS con dos propietarios, Storage, API real `/api/crm/state`, POST/GET contra Supabase, recuperación entre sesiones/dispositivos ni E2E de navegador/iPhone. El test efímero no tiene credenciales ni conexión al proyecto CRM activo y no debe describirse como un round-trip de Supabase.
+
+**Próximo paso:** continuar completando los elementos de UI/flujo del handout y preparar un procedimiento de verificación autenticada y aislada para Supabase. No escribir reservas de prueba en el CRM activo, no cambiar plan, no pausar proyectos, no hacer merge ni Production deploy sin autorización.
