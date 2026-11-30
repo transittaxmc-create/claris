@@ -2275,6 +2275,7 @@ export function HowItWorksScreen() {
         <P><B>SQL review:</B> the review-only proposal now uses reservation/owner composite integrity, a unique receipt/owner key for the delivery foreign key, forced RLS, authenticated read-only access, service-role-only inserts and immutable-row triggers. Both proposal copies are aligned. NOT EXECUTED; no receipt tables exist.</P>
         <P><B>Regression coverage:</B> added tests/trip-receipt-security.test.mjs and package script test:trip-receipt; the CRM PR workflow includes the test. Exact-head CI and rendered browser/iPhone preview are still pending.</P>
         <P><B>Remaining:</B> open the existing synthetic fixture in a non-production preview, inspect the receipt, then explicitly initiate the local browser print dialog. No Square Terminal action, payment, communication, SQL, migration, merge or Production deployment is authorized by this checkpoint.</P>
+        <P><B>Verification checkpoint:</B> draft PR #92 is OPEN / DRAFT / UNMERGED. Source-level regression assertions passed 18/18, but GitHub Actions has no exact-head workflow run/check and Vercel Preview checks are blocked by build-rate quota. The READY deployment found for this branch is from an older commit and must not be used to approve the current UI. Do not claim Node tests, build, rendered visual QA or print-dialog testing as complete.</P>
       </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
