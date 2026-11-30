@@ -76,3 +76,18 @@ Run: [GitHub Actions #46346953147](https://github.com/transittaxmc-create/claris
 - Assess replay/idempotency and rate limiting as separate design decisions; obtain Miguel's explicit approval before schema work.
 - Address the Production `CRM_WEBHOOK_SECRET` readable-secret warning only through an approved controlled process.
 - Update Issue #87 and this manual with every verified result. Keep security certification pending until all gates pass and Miguel confirms phone behavior.
+
+
+## Vercel Preview authorization and deployment — verified 2026-11-30
+- Miguel approved the Preview-only deployment and completed Vercel's one-time team authorization for team `islandCity` (`team_rzqxayvi3E994GB9CwaROebu`). The previous 403 authorization blocker is resolved for this connection.
+- Project: `claris` / `prj_EaOp8GqqgF0i4BBEp3CJSY8phcKW`.
+- Preview deployment: `dpl_8jYm4hR4La2P9GRccdPFBBvTLYFC`.
+- State: **READY**; target explicitly verified as **preview** using Vercel's preview deployment view.
+- Branch: `audit/copiloto-v7-incoming-webhook-security`.
+- Commit: `4ed9dca93cf7bdc8f181a15e7cfc5a0d40ac2d76`.
+- Preview URL: https://claris-5qhy14d5k-island-city.vercel.app
+- Branch URL: https://claris-git-audit-copiloto-v7-incoming-webhoo-5f7524-island-city.vercel.app
+- Inspector: https://vercel.com/island-city/claris/8jYm4hR4La2P9GRccdPFBBvTLYFC
+- Production was not deployed, promoted, or modified. Production remains on its prior deployment. PR #90 remains Draft and unmerged.
+- This confirms the Preview build/deployment only. It does **not** prove the CRM UI has been visually reviewed on Miguel's iPhone, nor does it prove the incoming SMS route, Preview Supabase credential, trigger ownership, or database insertion works. No HTTP request or database insert was made as part of this deployment verification.
+- Next: Miguel opens the Preview on his iPhone for visual review; then conduct synthetic-only HTTP/Supabase integration checks after reviewing Preview configuration safely. Keep security certification pending.
