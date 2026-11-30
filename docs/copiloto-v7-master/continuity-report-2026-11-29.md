@@ -763,3 +763,42 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - The per-card navigation + stage-action layout, live traffic ETA, 100 m GPS arrival, rendered browser/iPhone comparison, exact-head Preview/screenshots and physical printer test remain unverified. Email opens a prepared mail draft only. Vercel lookup for exact commit 4b3279cef0bfb2f08868e29abc23799af08236db returned no deployment; a READY Preview for an earlier commit is not exact-head evidence.
 - PR #92 description was updated with current implementation, live DB evidence and remaining gaps. No live data writes, receipt migration, customer communications, payments, merge or Production deployment occurred.
 - Next: obtain exact-head GitHub Actions CI; continue the receipt persistence API/schema design without bypassing the SQL approval gate; finish pickup/destination card controls; verify safe authenticated persistence in a synthetic environment; then obtain an exact-head Preview for rendered QA. Keep the PR Draft.
+
+
+## 2026-11-30 — Miguel expanded mandatory closeout standard (Issue #87)
+
+This is an ADDITION to the PR #92 six-step implementation plan and the exact-head CI-first blocker order. It is not a declaration that any newly listed integration is complete.
+
+### 1) Square Terminal + receipt printer
+- Required Sandbox E2E: server creates checkout/payment request using the owner-scoped reservation and server-calculated amount; Square Terminal receives it; terminal approves/completes; webhook/provider reconciliation confirms the authoritative payment; CRM persists paid state exactly once; business-specific B/W receipt is generated and its terminal/print path is verified.
+- Terminal connection must serve both taking payment and printing the receipt. Browser window.print alone does not meet this requirement.
+- Preserve redacted request/response IDs, idempotency, webhook/reconciliation, payment-ledger and print-result evidence. Miguel's physical test on his actual terminal/printer is a named exception only; Sandbox E2E remains required.
+
+### 2) Payment methods — each separately verified
+- Square payment link by text (actual customer send remains specifically approval-gated).
+- Manual card entry through approved hosted/Web Payments SDK tokenization; never store raw PAN/CVV.
+- Tap to Pay on a supported Miguel device.
+- Square Terminal card payment.
+- Zelle, Venmo and Cash App QR display/scan plus external payment recording/reconciliation; never mislabel external wallet payments as Square card payments.
+- Per method: success, cancel/decline, retry/idempotency, timeout/ambiguous result, reconciliation and receipt evidence, from UI through server/provider. No real charges or customer messages in development.
+
+### 3) GPS + navigation
+- Arrival must be server-verified from a fresh, accurate device fix strictly under 100 m from the verified pickup pin, with owner-scoped write and idempotency. Test inside/exactly 100 m/outside, poor accuracy, stale/future/invalid fix, wrong stage, duplicate and cross-owner attempts.
+- Test Google Maps and Waze independently from pickup and destination cards with correct encoded address/coordinates. Never invent a traffic ETA.
+
+### 4) Button-by-button evidence inventory
+- Trip Detail: Call; Google Maps and Waze from pickup; pickup stage action; Google Maps and Waze from destination; destination stage action; quick “I've arrived” message (approval-gated outbox); Edit; Delete with explicit confirmation; Add Photo; Add Note.
+- Receipt: create/open, Print, Email, Done/close, and durable history/reprint actions when implemented.
+- Every control needs interaction evidence plus resulting state/navigation/API response, including cancel/error/disabled paths. No decorative/no-op buttons.
+
+### Preliminary code inspection (not completion evidence)
+- PR #88's inspected code has server-side Square CreatePayment for CASH and card Web Payments SDK source tokens, server-calculated amount and idempotency. Inspected source does not establish Terminal API, Tap to Pay, text payment link, or Zelle/Venmo/Cash App QR/reconciliation. Prior handoff says Sandbox OAuth/provider E2E has not been run and nine Square migrations remain unapplied. Those remain OPEN.
+- PR #92 has GPS arrival route/client logic with a 100 m radius, 50 m accuracy maximum and 60-second freshness limit. This does not prove the requested boundary tests, live authenticated E2E, or all per-card navigation/stage controls.
+- Receipt Print currently calls browser window.print; Email opens mailto draft. Neither is terminal-linked printing nor verified email delivery. crm_trip_receipts remains absent from the live DB.
+
+### Mandatory closeout report — four evidence lines
+1. Terminal/printer: Sandbox E2E evidence; Miguel physical terminal/printer test explicitly named as exception.
+2. Payments: separate result/evidence for every payment method above.
+3. GPS/navigation: boundary tests and separate Maps/Waze pickup/destination evidence.
+4. Buttons: individual test evidence for every Trip Detail and Receipt control.
+Anything without proof is NOT VERIFIED or BLOCKED, never marked complete by assertion. Keep PRs Draft and preserve no-merge/no-Production/no-real-customer-payment/no-unapproved-message gates.
