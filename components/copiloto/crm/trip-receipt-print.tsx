@@ -15,15 +15,13 @@ export function TripReceiptPrint({
   passengerName: string
 }) {
   const [snapshot, setSnapshot] = useState<TripReceiptSnapshot | null>(null)
-  if (reservation.status !== "Completed") return null
-
   const createPreview = () => setSnapshot(buildTripReceiptSnapshot(reservation, vehicle, passengerName))
   const close = () => setSnapshot(null)
 
   return (
     <>
       <button type="button" className="btn primary" style={{ marginTop: 8, width: "100%" }} onClick={createPreview}>
-        ▤ {snapshot ? "OPEN TRIP RECEIPT" : "VIEW / PRINT TRIP RECEIPT"}
+        ▤ {snapshot ? "OPEN TRIP RECEIPT" : "CREATE / VIEW TRIP RECEIPT"}
       </button>
       {snapshot && (
         <div className="sheetwrap trip-receipt-overlay" role="dialog" aria-modal="true" aria-label="Trip receipt preview">
