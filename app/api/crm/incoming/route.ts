@@ -1,69 +1,101 @@
+import { timingSafeEqual } from "node:crypto"
 import { NextResponse } from "next/server"
-import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { insertIncomingSms } from "@/lib/crm/incoming-insert"
+import {
+  MAX_INCOMING_BODY_BYTES,
+  parseIncomingSmsPayload,
+} from "@/lib/crm/incoming-validation"
 
 export const dynamic = "force-dynamic"
+export const runtime = "nodejs"
+
+function authorizedSecret(received: string | null, expected: string | undefined): boolean {
+  if (!received || !expected || expected.length < 32) return false
+  const a = Buffer.from(received, "utf8")
+  const b = Buffer.from(expected, "utf8")
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+async function readBoundedBody(request: Request): Promise<string | null> {
+  const contentLength = request.headers.get("content-length")
+  if (contentLength && (!/^\d+$/.test(contentLength) || Number(contentLength) > MAX_INCOMING_BODY_BYTES)) {
+    return null
+  }
+  if (!request.body) return null
+
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > MAX_INCOMING_BODY_BYTES) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
 
 /**
- * Webhook de entrada para SMS / WhatsApp.
- * El proveedor (Twilio, Meta, etc.) llama aquí cuando llega un mensaje.
- * Se guarda en crm_messages con status "pending".
- *
- * Body esperado (flexible):
- * {
- *   channel: "sms" | "wa1" | "wa2",
- *   from: "+15551234567",
- *   fromName?: "Carlos",
- *   body: "Necesito un auto mañana 8am Midtown a JFK"
- * }
+ * SMS intake for messages arriving on Miguel's own phone.
+ * Twilio is excluded. ZapClaw's WhatsApp lane is separate.
+ * No sender-supplied owner or user_id is accepted.
  */
 export async function POST(request: Request) {
-  const secret = request.headers.get("x-webhook-secret")
-  if (secret !== process.env.CRM_WEBHOOK_SECRET) {
+  const expectedSecret = process.env.CRM_WEBHOOK_SECRET
+  if (!expectedSecret) {
+    return NextResponse.json({ error: "ingress_not_configured" }, { status: 503 })
+  }
+  if (!authorizedSecret(request.headers.get("x-webhook-secret"), expectedSecret)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   }
 
-  let body: { channel?: string; from?: string; fromName?: string; body?: string }
+  const contentType = request.headers.get("content-type") || ""
+  if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(contentType)) {
+    return NextResponse.json({ error: "unsupported_media_type" }, { status: 415 })
+  }
+
+  const raw = await readBoundedBody(request)
+  if (raw === null) {
+    return NextResponse.json({ error: "invalid_or_oversized_body" }, { status: 413 })
+  }
+
+  let parsed: unknown
   try {
-    body = await request.json()
+    parsed = JSON.parse(raw)
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 })
   }
 
-  const text = (body.body || "").trim()
-  const from = (body.from || "").replace(/\D/g, "")
-  if (!text || !from) {
-    return NextResponse.json({ error: "missing_fields" }, { status: 400 })
+  const payload = parseIncomingSmsPayload(parsed)
+  if (!payload) {
+    return NextResponse.json({ error: "invalid_payload" }, { status: 400 })
   }
 
-  const supabase = await crmSupabaseServer()
-  if (!supabase) {
-    return NextResponse.json({ error: "crm_not_configured" }, { status: 503 })
+  try {
+    const inserted = await insertIncomingSms(payload)
+    if (!inserted) return NextResponse.json({ error: "crm_ingress_unavailable" }, { status: 503 })
+  } catch {
+    return NextResponse.json({ error: "crm_ingress_unavailable" }, { status: 503 })
   }
 
-  const parsed = parseMessageForReservation(text)
-  const isOrder = !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
-
-  // crm_messages.channel solo acepta 'SMS' | 'WhatsApp' | 'Other' (los valores que la
-  // bandeja muestra); el webhook manda claves cortas ('sms' | 'wa1' | 'wa2'): se mapean aquí.
-  const CHANNEL_MAP: Record<string, string> = { sms: "SMS", wa1: "WhatsApp", wa2: "WhatsApp" }
-  const rawChannel = (body.channel || "sms").trim()
-  const channel =
-    CHANNEL_MAP[rawChannel.toLowerCase()] ??
-    (rawChannel === "SMS" || rawChannel === "WhatsApp" || rawChannel === "Other" ? rawChannel : "SMS")
-
-  const { error } = await supabase.from("crm_messages").insert({
-    channel,
-    from_phone: from,
-    from_name: body.fromName || from,
-    body: text,
-    status: "pending",
-    needs_follow_up: isOrder,
-  })
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
-
-  return NextResponse.json({ ok: true, isOrder })
+  return NextResponse.json({ ok: true })
 }

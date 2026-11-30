@@ -3,6 +3,11 @@ name: CRM synthetic push validation
 on:
   pull_request:
     paths:
+      - "app/api/crm/incoming/route.ts"
+      - "lib/crm/incoming-insert.ts"
+      - "lib/crm/incoming-validation.ts"
+      - "tests/crm-incoming-validation.test.ts"
+      - "docs/copiloto-v7-master/INCOMING-WEBHOOK-SECURITY-2026-11-29.md"
       - "lib/crm/push-validation.ts"
       - "lib/crm-push.ts"
       - "lib/crm/push-auth.ts"
@@ -18,6 +23,10 @@ on:
     branches:
       - main
     paths:
+      - "app/api/crm/incoming/route.ts"
+      - "lib/crm/incoming-insert.ts"
+      - "lib/crm/incoming-validation.ts"
+      - "tests/crm-incoming-validation.test.ts"
       - "lib/crm/push-validation.ts"
       - "tests/crm-push-validation.test.ts"
       - "package.json"
@@ -40,6 +49,19 @@ jobs:
       - name: Run synthetic validation tests
         run: node --experimental-strip-types --test tests/crm-push-validation.test.ts
 
+  synthetic-incoming-sms-validation:
+    name: Synthetic incoming SMS validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Run synthetic SMS payload tests
+        run: node --experimental-strip-types --test tests/crm-incoming-validation.test.ts
+
   source-build:
     name: Next.js source build (no production credentials)
     runs-on: ubuntu-latest
@@ -54,5 +76,7 @@ jobs:
         run: npm install --global pnpm@12.3.4
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: TypeScript validation
+        run: pnpm exec tsc --noEmit --project tsconfig.incoming-webhook.json
       - name: Build with synthetic/no production credentials
         run: pnpm run build
