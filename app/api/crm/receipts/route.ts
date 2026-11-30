@@ -86,7 +86,11 @@ export async function POST(req: Request) {
   if (latest.error) return NextResponse.json({ error: "receipt_history_unavailable" }, { status: 502 })
 
   const version = Number(latest.data?.receipt_version || 0) + 1
-  const snapshot = buildServerTripReceiptSnapshot(reservation as Record<string, unknown>, businessArea, version)
+  const settings = await session.supabase.from("crm_settings").select("vehicle").eq("user_id", session.userId).maybeSingle()
+  const vehicle = !settings.error && settings.data?.vehicle && typeof settings.data.vehicle === "object"
+    ? settings.data.vehicle as Record<string, unknown>
+    : {}
+  const snapshot = buildServerTripReceiptSnapshot(reservation as Record<string, unknown>, businessArea, version, new Date().toISOString(), vehicle)
   const snapshotHash = canonicalReceiptHash(snapshot as unknown as Record<string, unknown>)
   if (latest.data?.snapshot_sha256 === snapshotHash) {
     return NextResponse.json({ ok: true, receipt: latest.data, reused: true }, { status: 200 })
