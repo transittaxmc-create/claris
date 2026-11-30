@@ -150,3 +150,14 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Full evidence and remediation order: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md
 - Current Vercel deployment listing showed `claris` READY for docs commit `8470316088fa631e22b81c7badf129f0b7d96c95`, but `copiloto-v7-review` READY is still on old source commit `60ee32d0d53f8389201d11ccce22ab4a6a9904bb`. Neither proves that the current branch HEAD is deployed to the Copiloto V7 Review project.
 - Continue the audit and implementation; do not call Copiloto fully connected or production-ready yet.
+
+
+## 12. Receipt print unauthorized report — 2026-11-30
+- Owner reported that pressing **PRINT RECEIPT** displayed `unauthorized`.
+- Source inspection confirms both POST `/api/crm/square/receipt` and GET `/api/crm/square/receipt/[id]` call `getCrmMfaSession()`. `getCrmSession()` obtains the CRM user from Supabase SSR cookies using `auth.getClaims()`; absent/unreadable session returns `401 unauthorized`, while a valid AAL1 session returns `403 mfa_required`. The endpoint does not bypass these checks.
+- The receipt UI previously surfaced raw `created.error` and did not explicitly set `credentials: "same-origin"` or distinguish auth failures during status polling.
+- Committed a focused UI fix in `components/copiloto/crm/sheets.tsx`, commit `422b2fc75845d0c241fd9a1275d046e914e61fa1`: explicitly include same-origin session cookies on POST/GET; display actionable messages for 401 (sign in again) and 403/AAL2 (verify authenticator); validate receiptActionId and stop polling on non-OK responses.
+- This change improves cookie intent and diagnostics; it does **not yet prove the root cause of the 401 is fixed**. Browser cookie/session state and deployed HEAD must be verified.
+- No Square payment or receipt was created by this source change. Do not retry-print until current Preview contains this commit and user session/MFA status is verified; avoid duplicate physical prints.
+- CI lookup for commit `422b2fc...` returned no workflow run at the immediate check. Recheck after GitHub Actions receives the push.
+- Next: verify PR #94 live head; wait for CI; obtain a Preview deployment for this exact HEAD; have owner sign out/in on the same Copiloto origin, verify AAL2 in Settings, then retry once. If 401 persists, inspect browser request cookies and server-side `getClaims()` outcome (without exposing tokens); compare CRM login cookie domain/path and Supabase project env alignment. Do not weaken MFA or replace owner-session auth with service-role access.
