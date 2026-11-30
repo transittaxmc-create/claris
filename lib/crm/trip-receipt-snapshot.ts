@@ -11,6 +11,7 @@ export function buildServerTripReceiptSnapshot(
   businessArea: ReceiptBusinessArea,
   receiptVersion: number,
   issuedAt = new Date().toISOString(),
+  vehicle: Record<string, unknown> = {},
 ) {
   const fare = money(row.fare)
   const tolls = money(row.tolls)
@@ -29,9 +30,9 @@ export function buildServerTripReceiptSnapshot(
     issuedAt,
     companyName,
     businessArea,
-    driverName: "",
-    vehicleDescription: "",
-    vehiclePlate: "",
+    driverName: string(vehicle.driver),
+    vehicleDescription: [vehicle.year, vehicle.make, vehicle.model, vehicle.color].map(string).filter(Boolean).join(" "),
+    vehiclePlate: string(vehicle.plate),
     passengerName: string(row.passenger_name) || "Passenger",
     passengerPhone: string(row.passenger_phone),
     passengerCount: Math.max(1, Number(row.passengers) || 1),
