@@ -24,6 +24,19 @@ Project `mimgwleghecseoymgdug`:
 - `crm_messages_fill_owner()` remains attached as trigger function, is SECURITY DEFINER with search_path public,auth, and when NEW.user_id is NULL looks up a hard-coded owner email `transittax.mc@gmail.com`. If NEW.user_id is already non-null, it returns it unchanged. Direct EXECUTE was revoked in prior remediation and must stay revoked.
 - Trigger logic does not grant table INSERT privileges and does not independently authenticate an external provider.
 
+## Vercel environment audit (metadata only; 2026-11-29)
+
+Vercel project `claris` / `prj_EaOp8GqqgF0i4BBEp3CJSY8phcKW` environment-variable inventory was inspected with decryption disabled. Secret values were not retrieved or recorded.
+
+- `CRM_WEBHOOK_SECRET` exists for Production. Vercel metadata reports a `readable-secret` security issue. Do not print or fetch its value; review its Vercel secret visibility/type and rotate only through an approved controlled procedure.
+- `CRM_SUPABASE_SERVICE_ROLE_KEY` exists only for Preview (type sensitive / secret visibility); no Production target is configured. Its value was not decrypted or verified.
+- Repository search found no code reference to `CRM_SUPABASE_SERVICE_ROLE_KEY`; it is currently unused by the CRM source.
+- Generic `SUPABASE_SERVICE_ROLE_KEY` is referenced by legacy finance routes/scripts that use the generic Supabase environment variables. Do NOT reuse it for CRM: CRM project `mimgwleghecseoymgdug` and legacy finance Supabase are separate trust boundaries.
+- `NEXT_PUBLIC_CRM_SUPABASE_URL` and `NEXT_PUBLIC_CRM_SUPABASE_PUBLISHABLE_KEY` are configured for Production, Preview, and Development. These are public/browser credentials and cannot authorize privileged webhook inserts.
+
+### Environment decision
+No privileged CRM credential is verified for Production. The route must not be changed to fall back to generic finance credentials. A Preview-only implementation can be prepared, but must fail closed when the CRM-only server credential is absent. Do not add a Production key or change/rotate secrets without Miguel's explicit approval. No environment variable was created, edited, decrypted, or deleted during this audit.
+
 ## Assessment
 The current route is expected to fail for ordinary unauthenticated provider requests: the SSR client uses the public key and browser cookies, while the current table grants deny anon INSERT and the authenticated INSERT policy requires the signed-in owner's auth.uid(). This is a source + live ACL assessment, NOT a runtime HTTP test. No live request was sent and no message was inserted in this checkpoint.
 
