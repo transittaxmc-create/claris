@@ -87,3 +87,22 @@ Scope: independent trip receipt generation and print workflow; Square Terminal a
 
 ## Evidence and limitations
 This document records source inspection and the existing synthetic fixture state. It does not claim a receipt has been generated, a printer has printed, Square is connected, or an end-to-end test has passed.
+
+## Official Square Terminal documentation review (2026-11-30)
+Source: Square Developer, “Print or Issue Receipts for Cash Payments and Previous Transactions” (Beta release), https://developer.squareup.com/docs/terminal-api/advanced-features/issue-receipts
+
+Verified from the official documentation:
+- The Terminal API `RECEIPT` action can print/issue a receipt for a pre-existing Square payment, or for a cash payment after that cash payment is recorded through the Square Payments API.
+- A Square Terminal must be paired with a POS application using the Devices API.
+- The app needs `PAYMENTS_READ` to get/search Terminal action requests and `PAYMENTS_WRITE` to create/cancel them.
+- The developer account must be enabled for Terminal API action webhooks; the device software must be up to date.
+- The receipt action requires a `payment_id`; optional `is_duplicate` identifies a reprint and `print_only` requests printing without the buyer receipt-choice screen.
+- The action is asynchronous: it starts in `PENDING` and becomes `COMPLETED` after the Terminal finishes printing/issuing.
+
+Important scope boundary:
+- This is Square's receipt for a Square payment (including a cash payment first recorded in Square). The documentation does not describe sending arbitrary HTML/PDF or a custom third-party CRM receipt layout to the Terminal.
+- Therefore the independent Copiloto trip receipt must first be generated and stored by Copiloto. Browser/system printing is the supported first implementation path. Square Terminal may be used for Square's own payment receipt only when a corresponding Square payment exists and all pairing/permission/webhook requirements are met.
+- Do not create a Square cash payment record merely to print a Copiloto receipt unless the underlying cash transaction is genuine, reconciled, and explicitly authorized. Never fabricate a payment for the existing $1 TEST_ONLY fixture.
+- Terminal API printing is still not tested: no OAuth scopes/secrets, device pairing, webhook subscription or Terminal action was configured or invoked.
+
+This official review refines the Terminal adapter gate; it does not change the existing test fixture or authorize any payment or physical-device operation.
