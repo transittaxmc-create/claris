@@ -1,64 +1,72 @@
-# Copiloto V7 — Incoming Webhook Security Checkpoint
-Date: 2026-11-29
+# Copiloto V7 — Incoming SMS Webhook Security Checkpoint
+Date: 2026-11-29 (latest evidence recorded 2026-11-30)
 Branch: `audit/copiloto-v7-incoming-webhook-security`
+Draft PR: https://github.com/transittaxmc-create/claris/pull/90
 Base production reference: `7af8fadd49440b693d18531478068e816e27b90a`
 CRM Supabase project: `mimgwleghecseoymgdug`
 Tracking: GitHub Issue #87
 
 ## Scope and safety
-This is an evidence checkpoint and documentation correction only. No production code, database schema, grants, secrets, customer data, customer messages, provider calls, or deployment were changed. Do not restore anonymous INSERT on `crm_messages`. Do not modify `app/api/crm/send/dispatch/route.ts`; do not merge PR #89. Transport and Tax remain separate.
+Branch-only implementation and documentation checkpoint. No production deployment, production code change, database schema/grant change, secret mutation, real phone/provider call, customer-data operation, or customer communication occurred. PR #90 remains Draft and unmerged. Do not restore anonymous INSERT on `crm_messages`. Do not modify `app/api/crm/send/dispatch/route.ts`; do not merge PR #89. Transport and Tax remain separate.
 
-## Verified production source
-At the production reference SHA (before this branch-only change):
+## Verified production source before branch changes
+At production reference SHA:
 - `app/api/crm/incoming/route.ts` checked `x-webhook-secret`, parsed a flexible JSON body, then called `crmSupabaseServer()` and inserted a pending message.
-- `lib/crm/supabase-server.ts` creates a cookie/session Supabase SSR client using the CRM public publishable key. An external provider request normally has no browser Supabase session.
-- The route does not currently enforce a bounded raw request body, strict content type/schema, provider-native signature, replay protection, idempotency, explicit server-configured owner, or generic database error responses.
-- The route maps sms/wa1/wa2 to SMS/WhatsApp and parses message text for reservation fields.
+- `lib/crm/supabase-server.ts` creates a cookie/session Supabase SSR client using the CRM public publishable key. An external phone-forwarding request normally has no browser Supabase session.
+- Live `crm_messages` RLS denies anonymous INSERT; authenticated INSERT requires `auth.uid() = user_id`.
+- `crm_messages.user_id` is UUID NOT NULL with no default.
+- The existing `crm_messages_fill_owner()` trigger remains attached; it is SECURITY DEFINER with `search_path public,auth`. When `NEW.user_id` is NULL, it looks up the fixed owner via hard-coded email `transittax.mc@gmail.com`; when user_id is already non-null, it leaves it unchanged. Direct EXECUTE on the trigger function remains revoked from PUBLIC/anon/authenticated.
+- Table INSERT grants: anon=false, authenticated=true, service_role=true. Trigger does not grant INSERT privileges or authenticate an external caller.
+- No provider event ID/idempotency unique index exists. Historical four HTTP 200 messages predate the anon INSERT revocation and do not prove current operation.
 
-## Live database evidence (read-only)
-Project `mimgwleghecseoymgdug`:
-- `crm_messages.user_id`: UUID NOT NULL, no default.
-- Current four RLS policies are owner-scoped. SELECT and DELETE require `auth.uid() = user_id`; INSERT requires it in WITH CHECK; UPDATE requires it in USING and WITH CHECK.
-- Table INSERT privilege: anon=false, authenticated=true, service_role=true.
-- No provider event ID or idempotency unique index exists. Existing indexes are primary key id, partial client_id, and (user_id,status,created_at DESC).
-- `crm_messages_fill_owner()` remains attached as trigger function, is SECURITY DEFINER with search_path public,auth, and when NEW.user_id is NULL looks up a hard-coded owner email `transittax.mc@gmail.com`. If NEW.user_id is already non-null, it returns it unchanged. Direct EXECUTE was revoked in prior remediation and must stay revoked.
-- Trigger logic does not grant table INSERT privileges and does not independently authenticate an external provider.
+## Vercel environment audit (metadata only; secrets not decrypted)
+Project `claris` / `prj_EaOp8GqqgF0i4BBEp3CJSY8phcKW`:
+- `CRM_WEBHOOK_SECRET`: Production configured; Vercel metadata reports `readable-secret`. Do not retrieve or print its value. Remediation/rotation requires a controlled approved procedure.
+- `CRM_SUPABASE_SERVICE_ROLE_KEY`: Preview only; not configured for Production. Value was not decrypted or validated.
+- Generic `SUPABASE_SERVICE_ROLE_KEY` is used by legacy finance routes/scripts. Never reuse it for CRM; CRM project `mimgwleghecseoymgdug` is a separate trust boundary.
+- `NEXT_PUBLIC_CRM_SUPABASE_URL` and `NEXT_PUBLIC_CRM_SUPABASE_PUBLISHABLE_KEY` are public credentials and are not privileged insert credentials.
+- No environment variable was created, edited, decrypted, or deleted.
 
-## Vercel environment audit (metadata only; 2026-11-29)
+## Branch-only implementation
+Files added/changed:
+- `lib/crm/incoming-validation.ts`: strict allowlist for `channel`, `from`, `fromName`, `body`; accepts SMS only; rejects `wa1`/`wa2` and unknown fields including `user_id`/owner; normalizes US phone digits; bounds message to 4,000 chars and name to 120 chars.
+- `lib/crm/incoming-insert.ts`: imports `server-only`; creates Supabase client internally and exports only `insertIncomingSms`; requires `CRM_SUPABASE_SERVICE_ROLE_KEY`; checks configured URL origin equals exactly `https://mimgwleghecseoymgdug.supabase.co`; inserts only one pending `crm_messages` row; intentionally omits `user_id` so the reviewed fixed-owner trigger assigns Transport owner. Does not export the client.
+- `app/api/crm/incoming/route.ts`: SMS intake for messages arriving on Miguel's own phone. Twilio excluded; ZapClaw WhatsApp remains a separate lane. Uses constant-time `CRM_WEBHOOK_SECRET` comparison and requires at least 32 characters; requires JSON content type; caps streamed request body at 16 KiB; rejects malformed JSON and invalid payload; returns generic database/configuration errors.
+- `tests/crm-incoming-validation.test.ts`: six synthetic unit tests for valid SMS normalization, default SMS channel, WhatsApp rejection, owner/user_id field rejection, invalid phone/body/field lengths, and malformed types/shapes.
+- `package.json`: `test:crm-incoming` script.
+- `.github/workflows/crm-push-tests.yml`: updated path filters and added an incoming-SMS test job plus `pnpm exec tsc --noEmit` to the source-build job. New workflow results are pending.
 
-Vercel project `claris` / `prj_EaOp8GqqgF0i4BBEp3CJSY8phcKW` environment-variable inventory was inspected with decryption disabled. Secret values were not retrieved or recorded.
+### Important security limits
+- The helper uses Supabase `service_role`, which bypasses RLS. Application code narrows access to one server-only insert function, but this is not equivalent to a database-enforced least-privilege role. A restricted database role/RPC remains preferable and must be evaluated.
+- Production has no verified CRM-specific privileged credential. The route must fail closed in Production until Miguel explicitly approves any Production credential configuration.
+- Preview credential value was not decrypted or tested; no Preview deployment exists.
+- No idempotency, replay protection, timestamp/nonce validation, rate limiting, audit-event schema, or cross-account runtime test is implemented.
+- No schema migration, unique index, or database policy change is included.
+- Route unit tests do not test authentication middleware, HTTP body streaming, Supabase insertion, trigger ownership, or database failure paths.
 
-- `CRM_WEBHOOK_SECRET` exists for Production. Vercel metadata reports a `readable-secret` security issue. Do not print or fetch its value; review its Vercel secret visibility/type and rotate only through an approved controlled procedure.
-- `CRM_SUPABASE_SERVICE_ROLE_KEY` exists only for Preview (type sensitive / secret visibility); no Production target is configured. Its value was not decrypted or verified.
-- Repository search found no code reference to `CRM_SUPABASE_SERVICE_ROLE_KEY`; it is currently unused by the CRM source.
-- Generic `SUPABASE_SERVICE_ROLE_KEY` is referenced by legacy finance routes/scripts that use the generic Supabase environment variables. Do NOT reuse it for CRM: CRM project `mimgwleghecseoymgdug` and legacy finance Supabase are separate trust boundaries.
-- `NEXT_PUBLIC_CRM_SUPABASE_URL` and `NEXT_PUBLIC_CRM_SUPABASE_PUBLISHABLE_KEY` are configured for Production, Preview, and Development. These are public/browser credentials and cannot authorize privileged webhook inserts.
+## Validation evidence
+- Ran the exact contents of `incoming-validation.ts` and `crm-incoming-validation.test.ts` in an isolated Node.js 22.16 harness with `node --experimental-strip-types --test`: **6 passed, 0 failed**. This was an isolated local run of the validator/test source, not a Vercel or Supabase integration test.
+- GitHub Actions on earlier PR merge ref `b221ea9611a41145885dc93f220445968748b5a9` completed a Next.js production build successfully and listed `/api/crm/incoming` in the route output. Next.js explicitly logged **"Skipping validation of types"**.
+- The other successful GitHub Actions job ran the pre-existing push validation suite: **4 passed, 0 failed**. Those tests are unrelated to incoming SMS.
+- CI workflow was subsequently updated to run the incoming-SMS suite and `pnpm exec tsc --noEmit`; no result for those new steps is yet available.
+- Vercel Preview checks for PR #90 returned `build-rate-limit`. Branch deployment listing showed no Preview deployment. Therefore no Preview HTTP request or Supabase synthetic insert/trigger verification has been performed.
+- No database insert was made during this validation checkpoint.
 
-### Environment decision
-No privileged CRM credential is verified for Production. The route must not be changed to fall back to generic finance credentials. A Preview-only implementation can be prepared, but must fail closed when the CRM-only server credential is absent. Do not add a Production key or change/rotate secrets without Miguel's explicit approval. No environment variable was created, edited, decrypted, or deleted during this audit.
-
-## Assessment
-The current route is expected to fail for ordinary unauthenticated provider requests: the SSR client uses the public key and browser cookies, while the current table grants deny anon INSERT and the authenticated INSERT policy requires the signed-in owner's auth.uid(). This is a source + live ACL assessment, NOT a runtime HTTP test. No live request was sent and no message was inserted in this checkpoint.
-
-The previous four HTTP 200 test messages occurred under the old anonymous INSERT configuration. They are historical evidence only and cannot establish that the route still works after security hardening.
-
-## Remediation design — aligned with Miguel's established architecture (pending implementation)
-1. This endpoint is the SMS intake lane for messages that arrive on Miguel's own phone. Twilio is explicitly excluded. ZapClaw is a separate WhatsApp-only lane and must not be routed through this endpoint or merged into its trust boundary.
-2. Keep the existing server-side `CRM_WEBHOOK_SECRET` header check as the endpoint's authentication contract. Require a strong randomly generated secret, compare it in constant time, keep it server-only, and rotate it if exposure is suspected. Do not invent a Twilio/Meta signature flow for this lane. Add timestamp/replay protection only if the actual SMS forwarding mechanism supplies a trustworthy event timestamp/nonce; otherwise record replay defense as a separate design limitation rather than pretending it exists.
-3. Replace the cookie/session `crmSupabaseServer()` client in this route with a server-only Supabase insert client using a dedicated CRM server credential. The credential must exist only in server runtime environment, never NEXT_PUBLIC, browser bundles, logs, issue comments, or client responses. The operation must be insert-only in this route; do not expose reads, updates, deletes, or arbitrary SQL. Prefer a dedicated restricted Postgres role/function if available; if Supabase service_role is the only supported option, isolate it in a server-only helper used only by this ingestion route and minimize the inserted columns.
-4. Do not accept `user_id`, owner, tenant, business, or account identity from the request body. Omit `user_id` from the insert. The existing `crm_messages_fill_owner()` trigger currently assigns the fixed owner by its server-side hard-coded lookup; verify that the intended owner mapping remains correct before relying on it. If that trigger cannot assign the intended owner, fail closed and propose an explicit server-side owner setting for Miguel's approval. Never take owner identity from the sender.
-5. Validate content-type, raw body byte limit before parsing, strict JSON shape, SMS-only channel allowlist for this route, normalized sender phone, and bounded sender-name/message lengths. Reject WhatsApp channel values here; ZapClaw remains on its separate lane.
-6. Idempotency/deduplication is a separate schema proposal, not part of the initial server-side auth/insert change. Do not add a column, unique index, migration, or deduplication behavior until Miguel explicitly approves that proposal.
-7. Add rate limiting, audit events without message-body/secret leakage, generic client errors, and safe operational logs. Be explicit about which of these controls can be implemented without schema changes.
-8. Synthetic tests: missing/wrong secret, missing server credential, malformed JSON, wrong content type, oversized body, invalid channel, invalid sender, too-long fields, fixed owner assignment (without client-supplied user_id), database failure, and two-account isolation. No live phone/provider call and no real customer data.
-9. Review the SECURITY DEFINER trigger and hard-coded owner lookup. Do not change it casually; verify its intended fixed-owner behavior and keep direct EXECUTE revoked.
-
-## Documentation
-`components/copiloto/how-it-works-screen.tsx` was corrected on this branch to mark the inbound webhook as NOT VERIFIED AS OPERATIONAL after anonymous INSERT was revoked, and to distinguish historical HTTP 200 tests from current proof. This is a branch-only documentation update, not deployed.
+## Decisions retained from Miguel
+1. This endpoint is exclusively for SMS arriving on Miguel's own phone.
+2. Twilio is excluded.
+3. ZapClaw is WhatsApp-only and remains on a separate lane; never route it through this endpoint.
+4. Authenticate using the existing server-side `CRM_WEBHOOK_SECRET` header contract. No invented Twilio/Meta signature flow.
+5. Never accept owner/user_id/tenant/business/account identity from request data. Omit user_id and verify the existing trigger assigns the intended Transport owner.
+6. Idempotency/deduplication is a separate schema proposal requiring Miguel's explicit approval. Do not add columns, indexes, migrations, or dedupe behavior without that approval.
+7. No merge or production deployment without Miguel's approval.
 
 ## Next steps
-- Treat SMS-on-Miguel's-phone as the only scope of this endpoint; Twilio is excluded and ZapClaw WhatsApp remains separate.
-- Implement secret-authenticated server-only insert with no request-supplied owner; no schema migration for idempotency in this stage.
-- Present idempotency/deduplication as a separate proposal for Miguel's explicit approval; do not apply it to the live project.
-- Re-run the relevant Supabase Security Advisor and cross-account tests.
-- Update Issue #87 and this manual with test evidence. Keep security certification pending until all gates pass and Miguel confirms phone behavior.
+- Wait for/verify the new GitHub Actions run containing the incoming SMS tests and TypeScript check.
+- Resolve Vercel build-rate-limit before attempting Preview deployment. Do not repeatedly submit builds while the limit is active.
+- Verify the Preview CRM credential in a safe way without exposing it; if possible, use only synthetic payloads and confirm the trigger assigns the expected Transport owner. Do not call a real phone/provider.
+- Review a database-enforced restricted role/RPC alternative to service_role before considering production readiness.
+- Add route-level tests for secret rejection, missing config, content type, body cap, and generic DB failure, using mocks rather than real customer data.
+- Assess replay/idempotency and rate limiting as separate design decisions; obtain Miguel's explicit approval before schema work.
+- Address the Production `CRM_WEBHOOK_SECRET` readable-secret warning only through an approved controlled process.
+- Update Issue #87 and this manual with every verified result. Keep security certification pending until all gates pass and Miguel confirms phone behavior.
