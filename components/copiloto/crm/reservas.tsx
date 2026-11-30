@@ -24,6 +24,7 @@ import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
+import { ReservationScanner } from "./reservation-scanner"
 import { CrmPhotosBlock } from "./photos-block"
 import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
@@ -75,6 +76,7 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
           + {tx("NEW")}
         </button>
       </div>
+      <ReservationScanner ctx={ctx} />
       <div className="sec-t">{tx("UPCOMING")}</div>
       {upcoming.length === 0 && <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>{tx("No upcoming reservations.")}</div>}
       {upcoming.map(row)}
@@ -454,10 +456,37 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     } else if (sfPrice === 0 && (fareChanged || routeChanged)) {
       out = { ...out, fareAllIn: false }
     }
+    const sourceMessage = ctx.ui.resFromMessage
+      ? ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
+      : undefined
+    if (sourceMessage?.sourceType === "reservation_scan" && sourceMessage.reservationId && sourceMessage.reservationId !== out.id) {
+      setError(tx("This scanner source is already linked to another reservation."))
+      return
+    }
     ctx.saveReservation(out)
-    if (ctx.ui.resFromMessage) {
-      const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
-      if (m) ctx.saveMessage({ ...m, reservationId: out.id, updatedAt: new Date().toISOString() })
+    if (sourceMessage) {
+      const priorReviewed = sourceMessage.extractionReviewed || sourceMessage.extractionOriginal || {}
+      const reviewed = sourceMessage.sourceType === "reservation_scan" ? {
+        ...priorReviewed,
+        passengerName: out.passengerName,
+        passengerPhone: out.passengerPhone,
+        serviceDate: out.serviceDate,
+        pickupTime: out.pickupTime,
+        passengers: out.passengers,
+        pickupAddress: out.pickupAddress,
+        stopAddress: out.stopAddress,
+        dropoffAddress: out.dropoffAddress,
+        fare: out.fare,
+        tolls: out.tolls,
+        notes: out.notes,
+      } : priorReviewed
+      ctx.saveMessage({
+        ...sourceMessage,
+        clientId: out.clientId,
+        reservationId: out.id,
+        ...(sourceMessage.sourceType === "reservation_scan" ? { extractionReviewed: reviewed, sourceReviewState: "linked" as const } : {}),
+        updatedAt: new Date().toISOString(),
+      })
     }
     close()
     ctx.toast(tx("Reservation saved."))

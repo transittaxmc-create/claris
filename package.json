@@ -10,7 +10,21 @@
     "preview:cloudflare": "wrangler dev",
     "deploy:cloudflare": "opennextjs-cloudflare deploy",
     "start": "next start",
-    "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts"
+    "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts",
+    "test:square-security": "node --test tests/square-payment-security.test.mjs",
+    "test:square-oauth": "node --test tests/square-oauth-security.test.mjs",
+    "test:square": "npm run test:square-security && npm run test:square-oauth && npm run test:square-customer && npm run test:square-payment-api && npm run test:square-ui && npm run test:square-webhook && npm run test:square-invoices",
+    "test:square-customer": "node --test tests/square-customer-security.test.mjs",
+    "test:square-ui": "node --test tests/square-ui-security.test.mjs",
+    "test:square-payment-api": "node --test tests/square-payment-api-security.test.mjs",
+    "test:square-webhook": "node --experimental-strip-types --test tests/square-webhook-security.test.mjs tests/square-webhook-unit.test.mjs tests/square-webhook-executable.test.ts",
+    "test:square-invoices": "node --test tests/square-invoice-receipt-security.test.mjs",
+    "test:reservation-scan": "node --experimental-strip-types --test tests/reservation-scan-validation.test.ts",
+    "test:zapclaw-webhook": "node --experimental-strip-types --test tests/zapclaw-webhook.test.ts",
+    "test:incoming-webhook-security": "node --experimental-strip-types --test tests/incoming-webhook-security.test.ts",
+    "test:whatsapp-lane-routing": "node --experimental-strip-types --test tests/whatsapp-lane-routing.test.ts",
+    "test:whatsapp-chat-routing": "node --experimental-strip-types --test tests/whatsapp-chat-routing.test.ts",
+    "test:incoming-webhook": "npm run test:incoming-webhook-security && node --experimental-strip-types --test tests/incoming-webhook-handler.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

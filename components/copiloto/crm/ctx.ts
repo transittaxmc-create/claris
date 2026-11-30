@@ -33,7 +33,7 @@ export interface UiState {
   resFromMessage: string // mensaje que originó el formulario ("" = ninguno)
   resQuery: string
   msgSel: string | null
-  laneView: "sms" | "wab" | "taxes" | "work" | "quar"
+  laneView: "sms" | "wab" | "taxes" | "work" | "quar" | "scanner"
   laneSheet: boolean
   intake: boolean
   broadcast: boolean

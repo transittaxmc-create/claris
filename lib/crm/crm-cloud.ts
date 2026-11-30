@@ -380,6 +380,17 @@ export type CrmMessageRow = {
   delivered_at?: string | null
   read_at?: string | null
   campaign_ref?: string
+  source_type?: string
+  source_platform?: string
+  source_reference?: string
+  source_metadata?: Record<string, unknown>
+  extraction_original?: Record<string, unknown>
+  extraction_reviewed?: Record<string, unknown>
+  evidence?: { evidenceId: string; path: string; filename: string; mimeType: string; byteSize: number; sha256: string; imageIndex: number }[]
+  evidence_hashes?: string[]
+  dedupe_key?: string | null
+  source_review_state?: string
+  scan_attempt_key?: string | null
   created_at: string
   updated_at: string
 }
@@ -416,6 +427,17 @@ export type CrmMessageLike = {
   deliveredAt?: string
   readAt?: string
   campaignRef?: string
+  sourceType?: string
+  sourcePlatform?: string
+  sourceReference?: string
+  sourceMetadata?: Record<string, unknown>
+  extractionOriginal?: Record<string, unknown>
+  extractionReviewed?: Record<string, unknown>
+  evidence?: { evidenceId: string; path: string; filename: string; mimeType: string; byteSize: number; sha256: string; imageIndex: number }[]
+  evidenceHashes?: string[]
+  dedupeKey?: string | null
+  sourceReviewState?: string
+  scanAttemptKey?: string | null
 }
 
 export function messageToRow(m: CrmMessageLike): CrmMessageRow {
@@ -439,15 +461,30 @@ export function messageToRow(m: CrmMessageLike): CrmMessageRow {
     lane: m.lane || "",
     fn: m.fn || "",
     direction: m.direction || "inbound",
-    ext_id: m.extId || "",
-    ext_source: m.extSource || "",
-    chat_id: m.chatId || "",
-    chat_name: m.chatName || "",
-    ref_code: m.refCode || "",
-    approved_reply: m.approvedReply || "",
-    delivered_at: m.deliveredAt ? m.deliveredAt : null,
-    read_at: m.readAt ? m.readAt : null,
-    campaign_ref: m.campaignRef || "",
+    ...(m.sourceType === "reservation_scan" || m.sourceType === "job_offer" ? {} : {
+      ext_id: m.extId || "",
+      ext_source: m.extSource || "",
+      chat_id: m.chatId || "",
+      chat_name: m.chatName || "",
+      ref_code: m.refCode || "",
+      approved_reply: m.approvedReply || "",
+      delivered_at: m.deliveredAt ? m.deliveredAt : null,
+      read_at: m.readAt ? m.readAt : null,
+      campaign_ref: m.campaignRef || "",
+    }),
+    ...(m.sourceType === "reservation_scan" || m.sourceType === "job_offer" ? {
+      source_type: m.sourceType,
+      source_platform: m.sourcePlatform || "",
+      source_reference: m.sourceReference || "",
+      source_metadata: m.sourceMetadata || {},
+      extraction_original: m.extractionOriginal || {},
+      extraction_reviewed: m.extractionReviewed || {},
+      evidence: m.evidence || [],
+      evidence_hashes: m.evidenceHashes || [],
+      dedupe_key: m.dedupeKey || null,
+      source_review_state: m.sourceReviewState || "pending",
+      scan_attempt_key: m.scanAttemptKey || null,
+    } : {}),
     created_at: m.createdAt || new Date().toISOString(),
     updated_at: m.updatedAt || new Date().toISOString(),
   }
@@ -484,6 +521,19 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     deliveredAt: r.delivered_at || "",
     readAt: r.read_at || "",
     campaignRef: r.campaign_ref || "",
+    ...(r.source_type === "reservation_scan" || r.source_type === "job_offer" ? {
+      sourceType: r.source_type,
+      sourcePlatform: r.source_platform || "",
+      sourceReference: r.source_reference || "",
+      sourceMetadata: r.source_metadata || {},
+      extractionOriginal: r.extraction_original || {},
+      extractionReviewed: r.extraction_reviewed || {},
+      evidence: r.evidence || [],
+      evidenceHashes: r.evidence_hashes || [],
+      dedupeKey: r.dedupe_key || null,
+      sourceReviewState: r.source_review_state || "pending",
+      scanAttemptKey: r.scan_attempt_key || null,
+    } : {}),
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }

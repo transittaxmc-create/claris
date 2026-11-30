@@ -134,11 +134,25 @@ export type CRMMessage = {
   deliveredAt: string
   readAt: string
   campaignRef: string
+  // Scanner provenance is populated only for native AI Scanner messages.
+  sourceType?: "conversation" | "reservation_scan" | "job_offer"
+  sourcePlatform?: string
+  sourceReference?: string
+  sourceMetadata?: Record<string, unknown>
+  extractionOriginal?: Record<string, unknown>
+  extractionReviewed?: Record<string, unknown>
+  evidence?: { evidenceId: string; path: string; filename: string; mimeType: string; byteSize: number; sha256: string; imageIndex: number }[]
+  evidenceHashes?: string[]
+  dedupeKey?: string | null
+  sourceReviewState?: "not_applicable" | "pending" | "needs_review" | "linked" | "dismissed"
+  scanAttemptKey?: string | null
 }
 
 export const MESSAGE_EXTRA_FIELDS = [
   "lane", "fn", "direction", "extId", "extSource", "chatId", "chatName",
   "refCode", "approvedReply", "deliveredAt", "readAt", "campaignRef",
+  "sourceType", "sourcePlatform", "sourceReference", "sourceMetadata", "extractionOriginal",
+  "extractionReviewed", "evidence", "evidenceHashes", "dedupeKey", "sourceReviewState", "scanAttemptKey",
 ] as const
 
 export type CrmGroup = {

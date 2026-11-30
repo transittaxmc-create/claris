@@ -351,8 +351,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           ok?: boolean
           written?: Record<string, string[]>
           deleted?: Record<string, string[]>
+          messagesPending?: boolean
         }
-        if (!res.ok || !data.ok) throw new Error("push failed")
+        if (!res.ok || !data.ok || (kind === "messages" && data.messagesPending)) throw new Error("push failed")
         const writtenIds = data.written?.[kind]
         const deletedIds = data.deleted?.[kind]
         // Sin confirmación por ids (ruta vieja) NO se marca nada: la
@@ -383,16 +384,55 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     const t = setTimeout(() => void pushCollection("clients"), 800)
     return () => clearTimeout(t)
   }, [clients, ownerId, pushCollection])
+
+  // Foreign-key order: a reservation's client must exist in the cloud first.
   useEffect(() => {
     if (!ownerId) return
-    const t = setTimeout(() => void pushCollection("reservations"), 800)
+    const t = setTimeout(() => {
+      void (async () => {
+        const clientIds = [...new Set(reservations.map((r) => r.clientId).filter(Boolean))]
+        const needsClients = clientIds.some((id) => !synced.current.clients.has(id))
+        if (needsClients) {
+          if (!pulledOk.current.clients) return
+          await pushCollection("clients")
+          if (clientIds.some((id) => !synced.current.clients.has(id))) return
+        }
+        await pushCollection("reservations")
+      })()
+    }, 800)
     return () => clearTimeout(t)
-  }, [reservations, ownerId, pushCollection])
+  }, [reservations, clients, ownerId, pushCollection, cloudError])
+
+  // A linked scanner message has two owner-scoped foreign keys. Do not
+  // attempt its upsert until both parent rows are confirmed in the cloud.
   useEffect(() => {
     if (!ownerId) return
-    const t = setTimeout(() => void pushCollection("messages"), 800)
+    const t = setTimeout(() => {
+      void (async () => {
+        const linkedScannerMessages = messages.filter((m) => m.sourceType === "reservation_scan" && m.reservationId)
+        const clientIds = new Set(linkedScannerMessages.map((m) => m.clientId).filter(Boolean))
+        const reservationIds = new Set(linkedScannerMessages.map((m) => m.reservationId).filter(Boolean))
+        const linkedReservations = reservations.filter((r) => reservationIds.has(r.id))
+        for (const reservation of linkedReservations) {
+          if (reservation.clientId) clientIds.add(reservation.clientId)
+        }
+        const needsClients = [...clientIds].some((id) => !synced.current.clients.has(id))
+        if (needsClients) {
+          if (!pulledOk.current.clients) return
+          await pushCollection("clients")
+          if ([...clientIds].some((id) => !synced.current.clients.has(id))) return
+        }
+        const needsReservations = [...reservationIds].some((id) => !synced.current.reservations.has(id))
+        if (needsReservations) {
+          if (!pulledOk.current.reservations) return
+          await pushCollection("reservations")
+          if ([...reservationIds].some((id) => !synced.current.reservations.has(id))) return
+        }
+        await pushCollection("messages")
+      })()
+    }, 800)
     return () => clearTimeout(t)
-  }, [messages, ownerId, pushCollection])
+  }, [messages, reservations, clients, ownerId, pushCollection, cloudError])
 
   /* ── Push de extras (P1-04): grupos, bloques y settings ─────── */
   const pushExtras = useCallback(async () => {

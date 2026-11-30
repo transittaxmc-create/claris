@@ -1,0 +1,72 @@
+name: Square transactional reconciliation PostgreSQL tests
+
+on:
+  push:
+    branches:
+      - feat/claris-square-customer-payments
+    paths:
+      - "supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql"
+      - "supabase/migrations/20261129080000_claris_square_invoice_drafts.sql"
+      - "supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql"
+      - "tests/square-reconcile-*.sql"
+      - "tests/square-invoice-drafts.test.sql"
+      - "tests/square-reconcile-*.sh"
+      - ".github/workflows/square-reconcile-postgres.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql"
+      - "supabase/migrations/20261129080000_claris_square_invoice_drafts.sql"
+      - "supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql"
+      - "tests/square-reconcile-*.sql"
+      - "tests/square-invoice-drafts.test.sql"
+      - "tests/square-reconcile-*.sh"
+      - ".github/workflows/square-reconcile-postgres.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-rpc:
+    name: Apply and exercise the RPC in disposable PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: square_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d square_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Apply synthetic schema, RPC migration and transactional tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/square_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -f tests/square-reconcile-bootstrap.sql \
+            -f supabase/migrations/20261129070000_claris_square_payment_reconcile_rpc.sql \
+            -f supabase/migrations/20261129080000_claris_square_invoice_drafts.sql \
+            -f supabase/migrations/20261129090000_claris_square_reservation_billing_claims.sql \
+            -f tests/square-reconcile-rpc.test.sql \
+            -f tests/square-invoice-drafts.test.sql
+
+      - name: Exercise concurrent webhook reconciliation in two PostgreSQL sessions
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/square_test
+        run: bash tests/square-reconcile-concurrency.sh
