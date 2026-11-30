@@ -92,13 +92,21 @@ begin
   end if;
 end $$;
 
--- Normalize nullable legacy columns only to their documented defaults.
-update public.crm_messages
-set direction = case
-  when status in ('approved', 'sent') or sent_at is not null then 'outbound'
-  else 'inbound'
-end
-where direction is null or direction = '';
+-- FAIL-CLOSED direction backfill gate.
+-- Never infer inbound merely because outbound indicators are absent.
+-- Reconcile legacy rows through a separate read-only report and an explicitly
+-- reviewed mapping before rerunning this proposal. This guard avoids silently
+-- classifying ambiguous legacy messages.
+do $
+begin
+  if exists (
+    select 1 from public.crm_messages
+    where direction is null or btrim(direction) = ''
+  ) then
+    raise exception 'Unresolved legacy direction values: reconcile inbound/outbound explicitly before migration; no automatic inference permitted';
+  end if;
+end $;
+
 
 update public.crm_messages
 set source_type = 'conversation'
