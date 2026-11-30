@@ -188,6 +188,34 @@ console.log("\n== P0-04: EL PULL NO REVIERTE UNA EDICIÓN LOCAL SIN CONFIRMAR ==
   check("sin marca de sucio, la nube gana (control)", r2.merged[0].phone, "516-000-0000")
 }
 
+console.log("\n== RONDA DIXIE (2026-11-30): LAG DE REPLICACIÓN TRAS ESCRITURA CONFIRMADA ==")
+{
+  // El ciclo exacto del hueco: Miguel termina el viaje → la app
+  // escribe status "Completed" (updatedAt T2) → la escritura se
+  // CONFIRMA y el id sale del conjunto sucio → el siguiente pull cae
+  // en una réplica que aún sirve la versión vieja ("Requested",
+  // updatedAt T1). La fusión NO puede revertir el estado local.
+  const T1 = "2026-11-30T20:00:00.000Z"
+  const T2 = "2026-11-30T20:05:00.000Z"
+  const cloudStale = [{ id: "r-shah", status: "Requested", updatedAt: T1 }]
+  const localNew = [{ id: "r-shah", status: "Completed", updatedAt: T2 }]
+  const r = mergeCloudList({ cloud: cloudStale, local: localNew, syncedBefore: new Set(["r-shah"]), hydrated: true, pullOk: true, dirtyIds: new Set() })
+  check("lag tras confirmación: el estado local más nuevo NO se revierte", r.merged[0].status, "Completed")
+  check("lag tras confirmación: se conserva el updatedAt local", r.merged[0].updatedAt, T2)
+  // Control 1: la nube MÁS nueva sí gana (edición de otro dispositivo).
+  const rNewer = mergeCloudList({ cloud: [{ id: "r-shah", status: "Confirmed", updatedAt: T2 }], local: [{ id: "r-shah", status: "Requested", updatedAt: T1 }], syncedBefore: new Set(["r-shah"]), hydrated: true, pullOk: true })
+  check("nube más nueva gana (control)", rNewer.merged[0].status, "Confirmed")
+  // Control 2: updatedAt IGUAL → misma versión, manda la nube.
+  const rEqual = mergeCloudList({ cloud: [{ id: "r-shah", status: "Confirmed", updatedAt: T1 }], local: [{ id: "r-shah", status: "Requested", updatedAt: T1 }], syncedBefore: new Set(["r-shah"]), hydrated: true, pullOk: true })
+  check("updatedAt igual: manda la nube (control)", rEqual.merged[0].status, "Confirmed")
+  // Control 3: sin updatedAt comparable → comportamiento de siempre.
+  const rNoTs = mergeCloudList({ cloud: [{ id: "r-shah", status: "Confirmed" }], local: [{ id: "r-shah", status: "Requested", updatedAt: T2 }], syncedBefore: new Set(["r-shah"]), hydrated: true, pullOk: true })
+  check("sin updatedAt en la nube: manda la nube (control)", rNoTs.merged[0].status, "Confirmed")
+  // El id sucio sigue mandando aunque su updatedAt sea más viejo.
+  const rDirty = mergeCloudList({ cloud: [{ id: "r-shah", status: "Confirmed", updatedAt: T2 }], local: [{ id: "r-shah", status: "Requested", updatedAt: T1 }], syncedBefore: new Set(["r-shah"]), hydrated: true, pullOk: true, dirtyIds: new Set(["r-shah"]) })
+  check("id sucio manda aunque la nube sea más nueva (P0-04 intacto)", rDirty.merged[0].status, "Requested")
+}
+
 rmSync(tmp, { recursive: true, force: true })
 console.log(`\n${"=".repeat(50)}`)
 console.log(`PASADAS: ${passed}   FALLADAS: ${failed}`)

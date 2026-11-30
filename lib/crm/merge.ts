@@ -26,6 +26,10 @@
  *      (sesión momentáneamente equivocada, lectura degradada): no se
  *      honra hasta que el llamador la confirma (segunda lectura vacía
  *      consecutiva, mismo dueño) con `honorEmptyCloud`.
+ *  (e) NO-DEGRADACIÓN por updatedAt (2026-11-30): una copia de nube
+ *      con updatedAt más viejo que la copia local NUNCA la revierte,
+ *      aunque el id ya no esté sucio porque su escritura se confirmó
+ *      (lag de replicación tras la confirmación).
  * Lo que sí hace: la nube manda en los ids que trae (su versión gana);
  * lo local que NUNCA se sincronizó se conserva y se devuelve en
  * `upsertLocalOnly` para subirlo (migración inicial idempotente, mismos
@@ -83,9 +87,29 @@ export function mergeCloudList<T extends { id: string }>(input: MergeInput<T>): 
   // versión local aunque la nube traiga la suya.
   const dirty = input.dirtyIds
   const localById = new Map(local.map((x) => [x.id, x]))
-  const cloudPart = dirty && dirty.size
-    ? cloud.map((x) => (dirty.has(x.id) && localById.has(x.id) ? localById.get(x.id)! : x))
-    : [...cloud]
+  // GUARDA DE NO-DEGRADACIÓN (ronda Dixie, 2026-11-30): el hueco que
+  // quedaba tras P0-04 — cuando la escritura ya se CONFIRMÓ, el id
+  // sale del conjunto sucio; si la siguiente lectura de la nube sirve
+  // una versión VIEJA de ese récord (lag de replicación: la réplica
+  // aún no ve la escritura confirmada), la parte de nube lo tomaba y
+  // el estado local REVERTÍA (una reserva "Completed" volvía a
+  // "Requested"). Regla nueva: si AMBAS copias traen updatedAt
+  // parseable y la local es ESTRICTAMENTE más nueva, manda la local
+  // — una copia de nube más vieja NUNCA revierte un estado local más
+  // nuevo. Con updatedAt igual manda la nube (es la misma versión);
+  // con la local más vieja manda la nube (edición de otro lado); sin
+  // updatedAt comparable manda la nube, como siempre. La réplica
+  // alcanza la escritura confirmada sola: la guarda solo impide el
+  // retroceso mientras tanto, no re-sube nada.
+  const cloudPart = cloud.map((x) => {
+    const localCopy = localById.get(x.id)
+    if (!localCopy) return x
+    if (dirty && dirty.has(x.id)) return localCopy
+    const lt = Date.parse((localCopy as { updatedAt?: string }).updatedAt || "")
+    const ct = Date.parse((x as { updatedAt?: string }).updatedAt || "")
+    if (!Number.isNaN(lt) && !Number.isNaN(ct) && lt > ct) return localCopy
+    return x
+  })
   // Regla (a): la nube entra COMPLETA, sin filtrar por ausencia local.
   // Regla (b): no se calcula ni se devuelve ningún borrado.
   return { merged: [...cloudPart, ...localOnly], upsertLocalOnly: localOnly, applied: true }
