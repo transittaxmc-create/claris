@@ -984,8 +984,22 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
                   {pendingCount ? <span className="ib-badge">{pendingCount}</span> : null}
                   <span className={"blinkdot " + dotState + " ib-dot"} />
                 </button>
+                {/* Miguel (2026-11-30 ~18:12 EST): los tres puntitos no
+                    decían qué hay adentro — el botón ahora lleva engranaje
+                    + la palabra Settings apilados, el mismo patrón
+                    icono-sobre-rótulo del menú inferior de la app, para
+                    que se sepa sin adivinar que ahí viven el vehículo y
+                    los métodos de pago. Apilado y no en pastilla ancha
+                    porque la pastilla, medida a 390–412px, aplastaba el
+                    título Copiloto V7 y cortaba la fecha. Mismo onClick y
+                    mismo lugar (el tercero de la fila); los otros dos
+                    botones no se tocaron. */}
                 <button type="button" className="dotsbtn" aria-label={tx("Settings")} title={tx("Settings")} onClick={() => patchUi({ settings: true })}>
-                  ⋯
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <span>{tx("Settings")}</span>
                 </button>
               </div>
             </header>
