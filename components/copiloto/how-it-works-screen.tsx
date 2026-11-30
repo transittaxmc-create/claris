@@ -2334,6 +2334,17 @@ export function HowItWorksScreen() {
         <P><B>Publicación real:</B> no promover PR #94 ni considerar cerrado el trabajo de impresión. El proyecto claris sigue con deployment READY de commit anterior 450866d5. Esperar CI/typecheck, Preview del HEAD correcto, prueba iPhone/Safari y gates Square/seguridad con autorización explícita. No Production de claris, no cobros reales, no merge automático.</P>
         <P><B>Continuidad:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, sección 22. La URL del chat v0 requiere sesión autenticada o exportación compartida para leer el transcript.</P>
       </Section>
+
+      <Section title="53. AUDITORÍA REAL DE CONEXIONES Y ESTADO DE PUBLICACIÓN (2026-11-30)">
+        <P><B>Conclusión:</B> la publicación no es el único pendiente. Square está implementado y las pruebas automatizadas pasan, pero la cuenta merchant aún no está conectada ni existe una prueba de checkout Sandbox o de impresión física.</P>
+        <P><B>GitHub:</B> PR #94 OPEN / DRAFT / NOT MERGED. HEAD auditado 6b146e217226d09a9661ce172f185f3765aac413. GitHub Actions run 631: los cuatro jobs pasaron (migración, push sintético, build/TypeScript scoped y pruebas Square de crypto/firma/cálculo/RLS/AAL2).</P>
+        <P><B>Vercel:</B> los cuatro checks del HEAD fallaron por build-rate-limit. No hay Preview del SHA exacto. Review READY apunta a main 40e40170; Preview de rama visible aa1ae76; proyecto claris READY en 450866d. Ninguno equivale al HEAD actual.</P>
+        <P><B>Square / Supabase:</B> CRM Supabase mimgwleghecseoymgdug está ACTIVE_HEALTHY. Las tres tablas Square existen, RLS está habilitado y seis migraciones están aplicadas, pero las tres tablas tienen cero filas. En el Preview de la rama faltan SQUARE_APPLICATION_ID y SQUARE_APPLICATION_SECRET; SQUARE_LIVE_PAYMENTS_ENABLED sigue false. No se verificó OAuth, checkout Sandbox, pairing de Terminal ni papel impreso.</P>
+        <P><B>Impresión:</B> la impresión local del navegador/iPhone debe probarse en el Preview del HEAD exacto; no equivale a la acción RECEIPT de Square Terminal ni demuestra que salga papel. Reprint físico también pendiente.</P>
+        <P><B>Otros bloqueadores:</B> Supabase advierte Leaked Password Protection Disabled y ocho tablas Agent Gateway con RLS sin políticas. Google Drive tiene defectos críticos de seguridad en el audit de código; SMS/WhatsApp sigue sin proveedor (dispatch 501); Push requiere E2E; Plaid es legado separado; vuelos ADS-B tiene alcance limitado; Maps/Waze y AI/Agent Gateway no están certificados por pruebas E2E.</P>
+        <P><B>Regla de estado:</B> no cambiar indicadores a verde por apariencia. Mostrar por separado implementado, pruebas automatizadas aprobadas, proveedor conectado, E2E verificado y listo para producción. No habilitar cargos reales, merge ni Production sin gates y autorización explícita.</P>
+        <P><B>Próximos pasos:</B> configurar credenciales oficiales de Square Developer en Preview, completar OAuth Sandbox y checkout/receipt; recuperar cuota de Vercel y desplegar el HEAD exacto; probar iPhone/Safari y Terminal físico; resolver seguridad y luego revisar autorización de publicación. Ver <B>docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md, sección 9</B>.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
