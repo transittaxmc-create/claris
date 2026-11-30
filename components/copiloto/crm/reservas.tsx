@@ -20,9 +20,10 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, routeEst, specialFareMatch, specialFareProp, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
+import { stageButtonPress } from "@/lib/crm/stage"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
-import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
+import { stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
@@ -155,20 +156,19 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   }
 
   function advanceStage() {
-    if (r!.stage === "onboard") {
-      // Estado UNO (lote TODAY, 2026-11-30): FINISH TRIP desde el
-      // detalle también completa la reserva en el mismo acto — el
-      // estado es el mismo en el viaje y en la reserva, se entre
-      // por donde se entre. El cobro se registra aparte (paid).
-      ctx.updateReservation(r!.id, { status: "Completed", updatedAt: new Date().toISOString() })
+    // Estado UNO (lote TODAY, 2026-11-30) con la lógica ÚNICA de
+    // lib/crm/stage.ts: FINISH TRIP desde el detalle también
+    // completa la reserva en el mismo acto, desde "arrived" o
+    // "onboard" — el estado es el mismo en el viaje y en la
+    // reserva, se entre por donde se entre. El cobro se registra
+    // aparte (paid).
+    const press = stageButtonPress(r!.stage, new Date().toISOString())
+    ctx.updateReservation(r!.id, press.patch)
+    if (press.completes) {
       ctx.patchUi({ paySel: r!.id })
       return
     }
-    const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(r!.stage || "") + 1, STAGE_FLOW.length - 1)]
-    const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-    if (next === "enroute") patch.tollHits = []
-    ctx.updateReservation(r!.id, patch)
-    if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
   // P3-07: ficha COMPACTA — la ficha completa (aeropuerto + foto +

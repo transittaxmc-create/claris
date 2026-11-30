@@ -18,6 +18,12 @@ import { tx, txText } from "./i18n"
 import { NavLogos, PayLogo } from "./logos"
 import { chargeTotal } from "./sheets"
 import type { CRMReservation } from "./types"
+import { STAGE_FLOW, STAGE_NAMES, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
+
+// El flujo de etapas vive en lib/crm/stage.ts (lógica pura, UNA
+// sola para el hero, CAR MODE y el detalle); aquí se re-exporta
+// para los importadores de siempre (reservas.tsx).
+export { STAGE_FLOW, STAGE_NAMES, stageBtnLabel }
 
 /** Inventario punto 27 (Miguel, 2026-11-28): la fecha de un viaje se
  *  pinta en UN solo formato en toda la pantalla — el relativo del hero:
@@ -51,11 +57,6 @@ export function resWhenTs(r: CRMReservation): number {
   if (!y) return Number.MAX_SAFE_INTEGER
   return new Date(y, (mo || 1) - 1, d || 1, t ? t.h : 0, t ? t.m : 0).getTime()
 }
-
-export const STAGE_FLOW = ["", "enroute", "arrived", "onboard"]
-export const STAGE_NAMES: Record<string, string> = { "": "Not started", enroute: "On the way", arrived: "Arrived", onboard: "On board" }
-export const stageBtnLabel = (stage: string): string =>
-  stage === "" ? "ON THE WAY" : stage === "enroute" ? "ARRIVED" : stage === "arrived" ? "ON BOARD" : "FINISH TRIP"
 
 export function stepsBar(r: CRMReservation) {
   const idx = Math.max(0, STAGE_FLOW.indexOf(r.stage || ""))
@@ -274,28 +275,25 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
             type="button"
             className="go"
             onClick={() => {
-              if ((current.stage || "") === "onboard") {
-                // Estado UNO entre el viaje y la reserva (lote
-                // TODAY, Miguel 2026-11-30): FINISH TRIP TERMINA el
-                // viaje, y terminar el viaje COMPLETA la reserva en
-                // el mismo acto. Antes el único "Completed" vivía
-                // dentro de las acciones de cobro de la hoja de
-                // pago: si Miguel cerraba esa hoja (el viaje de Mr.
-                // Shah, 2026-11-29, cobrado en efectivo en mano), la
-                // reserva quedaba "Requested" para siempre y al día
-                // siguiente seguía en "Past reservations still
-                // open". El cobro queda como hecho APARTE (la marca
-                // paid de la hoja de pago): Completed sin pagar va a
-                // CHARGES como deuda, no a "still open".
-                ctx.updateReservation(current.id, { status: "Completed", updatedAt: new Date().toISOString() })
+              // Estado UNO entre el viaje y la reserva (lote TODAY,
+              // Miguel 2026-11-30) con la lógica ÚNICA de
+              // lib/crm/stage.ts: FINISH TRIP TERMINA el viaje y
+              // terminar el viaje COMPLETA la reserva en el mismo
+              // acto, desde "arrived" o desde "onboard" (ronda
+              // Dixie: antes desde "arrived" el botón solo avanzaba
+              // a "onboard" sin completar, y la reserva podía
+              // quedar abierta para siempre — el caso Mr. Shah,
+              // 2026-11-29, una etapa antes). El cobro queda como
+              // hecho APARTE (la marca paid de la hoja de pago):
+              // Completed sin pagar va a CHARGES como deuda, no a
+              // "still open".
+              const press = stageButtonPress(current.stage, new Date().toISOString())
+              ctx.updateReservation(current.id, press.patch)
+              if (press.completes) {
                 ctx.patchUi({ paySel: current.id })
                 return
               }
-              const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(current.stage || "") + 1, STAGE_FLOW.length - 1)]
-              const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-              if (next === "enroute") patch.tollHits = []
-              ctx.updateReservation(current.id, patch)
-              if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+              if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
             }}
           >
             {tx(stageBtnLabel(current.stage || ""))}
@@ -513,19 +511,17 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
   const total = chargeTotal(trip)
 
   function advance() {
-    if (stage === "onboard") {
-      // Estado UNO (lote TODAY, 2026-11-30): igual que en el hero —
-      // FINISH TRIP completa la reserva en el mismo acto; la hoja
-      // de cobro registra el pago como hecho aparte.
-      ctx.updateReservation(trip!.id, { status: "Completed", updatedAt: new Date().toISOString() })
+    // Estado UNO (lote TODAY, 2026-11-30) con la lógica ÚNICA de
+    // lib/crm/stage.ts: igual que en el hero — FINISH TRIP completa
+    // la reserva en el mismo acto, desde "arrived" o "onboard"; la
+    // hoja de cobro registra el pago como hecho aparte.
+    const press = stageButtonPress(stage, new Date().toISOString())
+    ctx.updateReservation(trip!.id, press.patch)
+    if (press.completes) {
       ctx.patchUi({ paySel: trip!.id })
       return
     }
-    const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(stage) + 1, STAGE_FLOW.length - 1)]
-    const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-    if (next === "enroute") patch.tollHits = []
-    ctx.updateReservation(trip!.id, patch)
-    if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
   return (
