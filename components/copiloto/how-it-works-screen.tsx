@@ -2177,3 +2177,9 @@ function P({ children }: { children: React.ReactNode }) {
 function B({ children }: { children: React.ReactNode }) {
   return <strong className="font-bold text-[#F1F5FB]">{children}</strong>
 }
+      <Section title="32. PERMANENT TRIP RECEIPT — PREPARE ONLY (2026-11-30)">
+        <P><B>Receipt lifecycle:</B> Trip Detail always includes a receipt panel. If no receipt exists, Create receipt writes the durable <B>receiptChoice=created</B> marker to the reservation. The receipt then displays Name, Date, From, To, one Total, Cash only when actually recorded, Tolls only above zero, and Tip only above zero.</P>
+        <P><B>Sharing safety:</B> Print targets the receipt panel. WhatsApp, SMS and Email open prefilled drafts; they do not send, queue or dispatch messages. Email/SMS require the corresponding contact information. The operator must explicitly send from the external app. The panel does not charge the customer or change payment status.</P>
+        <P><B>Payment compatibility:</B> the receipt-created marker is distinct from the post-payment receipt-channel choice, so a receipt may be created before payment and the existing payment workflow can still offer a channel afterward. The SMS choice in PaySheet also opens a compose draft rather than queueing an outbound message.</P>
+        <P><B>Validation limits:</B> synthetic marker tests and CI are required before treating this block as complete. Browser/iPhone print and compose behavior and authenticated CRM persistence still need separate verification. No real messages/payments, RLS/grant changes, merge or Production deployment.</P>
+      </Section>
