@@ -149,11 +149,11 @@ export function MoneyField({
  * sobre la vista embebida puede no hacer nada; una página limpia evita
  * que los estilos/overlays del CRM oculten el recibo. La ventana se abre
  * sincrónicamente desde el toque del usuario para evitar el bloqueador. */
-function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void) {
+function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void): boolean {
   const popup = window.open("", "_blank")
   if (!popup) {
     onBlocked()
-    return
+    return false
   }
   const receipt = source.cloneNode(true) as HTMLElement
   receipt.querySelectorAll(".trip-receipt-actions").forEach((node) => node.remove())
@@ -176,6 +176,7 @@ function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void) {
   }
   if (popup.document.readyState === "complete") window.setTimeout(runPrint, 250)
   else popup.addEventListener("load", () => window.setTimeout(runPrint, 250), { once: true })
+  return true
 }
 
 export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservation: CRMReservation }) {
@@ -214,8 +215,8 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
           // Square Terminal session/MFA is unavailable. Terminal printing
           // itself stays protected by the authenticated server endpoint.
           if ([401, 403].includes(started.status) || created.error === "unauthorized" || created.error === "mfa_required") {
-            openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
-            ctx.toast(tx("Printed from the Trip Detail receipt. Square Terminal printing requires an authenticated, verified session."))
+            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
+            if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
             return
           }
           throw new Error(created.message || created.error || "square_receipt_request_failed")
@@ -225,8 +226,11 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
           await new Promise((resolve) => setTimeout(resolve, 2000))
           const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { credentials: "same-origin", cache: "no-store" })
           const state = await check.json()
-          if (check.status === 401 || state.error === "unauthorized") throw new Error("Your Copiloto session expired while checking the receipt. Sign in again before retrying.")
-          if (check.status === 403 || state.error === "mfa_required") throw new Error("Your authenticator verification is no longer active. Verify MFA in Copiloto Settings and try again.")
+          if (check.status === 401 || check.status === 403 || state.error === "unauthorized" || state.error === "mfa_required") {
+            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
+            if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
+            return
+          }
           if (!check.ok) throw new Error(state.message || state.error || "Square receipt status could not be checked.")
           if (state.status === "COMPLETED") { ctx.updateReservation(reservation.id, { receiptChoice: created.duplicate ? "reprint" : "print", updatedAt: new Date().toISOString() }); ctx.toast(tx("Square Terminal receipt printed.")); return }
           if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square Terminal could not complete the receipt.")
