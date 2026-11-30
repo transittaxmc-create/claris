@@ -11,6 +11,23 @@
  * $1/min tras la gracia (30 min recogida de aeropuerto, 15 punto a
  * punto). Mínimo local $25 · redondeo a $5.
  *
+ * BANDA POR DÍA Y HORA DEL SERVICIO (calibración de Santi aprobada
+ * por Miguel, 2026-11-30; investigación en
+ * investigacion-precios-en-vivo-2026-11-30.md): ninguna base publica
+ * precio en vivo por web — el sugerido es un ESTIMADO ESTADÍSTICO
+ * por día/hora, y el panel lo etiqueta así, nunca como precio de
+ * mercado en vivo. Cada banda trae DOS factores: el CENTRO modelado
+ * (la señal de los modelos por hora: rush AM de aeropuerto ≈ ×1.0,
+ * pico PM ≈ ×1.15, madrugada ≈ ×0.9 con escasez, noche tarde
+ * ≈ ×0.8) — ese es el sugerido — y la BANDA ALTA con los factores
+ * propios de Miguel (AM ×1.2–1.5, PM ×1.3–1.8), que solo aparecen
+ * con surge real: el desglose muestra el rango centro–alto. El
+ * chequeo en vivo, caso por caso, es la capa operativa de Amani al
+ * entrar cada reserva — NO vive en esta fórmula ni se simula aquí.
+ * Si la reserva aún no trae fecha/hora, la banda se calcula con la
+ * hora ACTUAL y el cálculo lo declara (bandFromNow) para que el
+ * panel lo diga: el estimado se ajusta al fijar la hora del servicio.
+ *
  * Distancia/tiempo: tabla de rutas del estudio — ESTIMADO (no hay mapas
  * en vivo). La tarifa preferencial del cliente manda sobre todo
  * parámetro, y su equivalente proporcional se deriva del ancla con la
@@ -76,7 +93,13 @@ export function routeEst(a: string, b: string): [number, number, number, number,
   return [0, 20, 15, 30, 0]
 }
 
-export type FareBand = { mult: number; name: string }
+/** Banda por día y hora DEL SERVICIO: `mult` = centro modelado
+ *  (el sugerido) y `high` = banda alta con los factores de Miguel
+ *  (calibración de Santi, 2026-11-30 — ver la nota de cabecera).
+ *  `scarce` marca las horas de madrugada con pocos carros: el
+ *  estimado modelado baja, pero el precio real puede invertirse
+ *  por escasez, y el panel lo avisa. */
+export type FareBand = { mult: number; high: number; name: string; scarce?: boolean }
 
 export function bandFor(dateStr?: string, timeStr?: string): FareBand | null {
   if (!dateStr || !timeStr) return null
@@ -87,23 +110,28 @@ export function bandFor(dateStr?: string, timeStr?: string): FareBand | null {
   const tp = parseTimeParts(timeStr)
   const parts = timeStr.split(":")
   const mins = tp ? tp.h * 60 + tp.m : (Number(parts[0]) || 0) * 60 + (Number(parts[1]) || 0)
-  const fri = dow === 5, sat = dow === 6, sun = dow === 0, wknd = sat || sun
-  if (mins < 180) return { mult: sat || sun ? 1.3 : 1.2, name: "Early morning" }
-  if (mins < 360) return { mult: 1.15, name: "Early morning · airport" }
-  if (mins < 570) return wknd ? { mult: 1.0, name: "Off-peak" } : { mult: 1.2, name: "AM rush" }
-  if (mins < 960) {
-    if (wknd) return { mult: 1.05, name: "Weekend" }
-    if (fri && mins >= 840) return { mult: 1.15, name: "Friday afternoon" }
-    return { mult: 1.0, name: "Off-peak" }
-  }
-  if (mins < 1200) {
-    if (fri) return { mult: 1.35, name: "Friday PM rush" }
-    if (sat) return { mult: 1.05, name: "Weekend" }
-    if (sun) return { mult: 1.15, name: "Sunday PM" }
-    return { mult: 1.25, name: "PM rush" }
-  }
-  if (fri || sat) return { mult: 1.3, name: "Night out" }
-  return { mult: 1.05, name: "Night" }
+  const wknd = dow === 0 || dow === 6
+  if (mins < 240) return { mult: 0.9, high: 1.0, name: "Overnight", scarce: true }
+  if (mins < 420) return { mult: 0.9, high: 1.1, name: "Early morning", scarce: true }
+  if (mins < 600) return wknd ? { mult: 1.0, high: 1.2, name: "Morning" } : { mult: 1.0, high: 1.35, name: "AM rush" }
+  if (mins < 900) return { mult: 1.0, high: 1.0, name: wknd ? "Weekend midday" : "Off-peak" }
+  if (mins < 1140) return wknd ? { mult: 1.05, high: 1.3, name: "Weekend afternoon" } : { mult: 1.15, high: 1.55, name: "PM peak" }
+  if (mins < 1260) return { mult: 0.95, high: 1.15, name: "Evening" }
+  return { mult: 0.8, high: 1.0, name: "Late night" }
+}
+
+/** Fecha/hora ACTUAL del aparato en el formato del formulario —
+ *  respaldo declarado (bandFromNow) cuando la reserva aún no trae
+ *  fecha/hora del servicio. */
+function nowDateStr(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+function nowTimeStr(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 export type FareCalc = {
@@ -123,6 +151,12 @@ export type FareCalc = {
   waitFee: number
   minApplied: boolean
   total: number
+  /** Total con el factor de banda ALTA (los factores de Miguel):
+   *  el techo del rango que el desglose muestra junto al sugerido. */
+  totalHigh: number
+  /** true si la reserva no traía fecha/hora y la banda salió de la
+   *  hora actual — el panel lo declara, no lo esconde. */
+  bandFromNow: boolean
 }
 
 export function calcPrice(f: FareForm): FareCalc {
@@ -132,7 +166,11 @@ export function calcPrice(f: FareForm): FareCalc {
   const miIn = est[0], miOut = est[1], minIn = est[2], minOut = est[3], tolls = est[4]
   const extraMinOut = za === "manhattan" && zb === "ewr" ? 30 : 0 // regreso vacío monetizado (estudio ruta 7)
   const subtotal = miIn * 1.283 + miOut * 1.757 + minIn * 0.681 + (minOut + extraMinOut) * 0.725
-  const band = bandFor(f.serviceDate, f.pickupTime) || { mult: 1, name: "Off-peak" }
+  // La banda manda la hora DEL SERVICIO; sin fecha/hora en la
+  // reserva se usa la hora actual y queda declarado (bandFromNow).
+  const serviceBand = bandFor(f.serviceDate, f.pickupTime)
+  const bandFromNow = !serviceBand
+  const band = serviceBand || bandFor(nowDateStr(), nowTimeStr()) || { mult: 1, high: 1, name: "Off-peak" }
   const adj = subtotal * band.mult
   const PA = ["jfk", "lga", "ewr"]
   const airportFee = (PA.includes(za) ? 3.5 : 0) + (PA.includes(zb) ? 3.5 : 0)
@@ -141,17 +179,20 @@ export function calcPrice(f: FareForm): FareCalc {
   const waitMin = parseInt(String(f.waitMinutes ?? ""), 10) || 0
   const grace = PA.includes(za) ? 30 : 15
   const waitFee = Math.max(0, waitMin - grace) * 1
-  let total = adj + tolls + airportFee + congestion + stopFee + waitFee
   const airportTrip = PA.includes(za) || PA.includes(zb) || za === "isp" || zb === "isp"
-  let minApplied = false
-  if (!airportTrip && total < 25) {
-    total = 25
-    minApplied = true
+  const fixedFees = tolls + airportFee + congestion + stopFee + waitFee
+  const totalFor = (mult: number): number => {
+    let t = subtotal * mult + fixedFees
+    if (!airportTrip && t < 25) t = 25
+    return Math.round(t / 5) * 5
   }
+  const minApplied = !airportTrip && adj + fixedFees < 25
   return {
     za, zb, mi: miIn + miOut, mins: minIn + minOut, subtotal, band, adj, tolls,
     airportFee, congestion, stopFee, waitMin, grace, waitFee, minApplied,
-    total: Math.round(total / 5) * 5,
+    total: totalFor(band.mult),
+    totalHigh: totalFor(band.high),
+    bandFromNow,
   }
 }
 

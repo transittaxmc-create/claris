@@ -18,7 +18,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
-import { calcPrice, routeEst, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
+import { calcPrice, routeEst, specialFareMatch, specialFareProp, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
@@ -376,6 +376,46 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const close = () => ctx.patchUi({ resForm: null, resPrefill: null, resFromMessage: "" })
 
   const client = ctx.clients.find((c) => c.id === draft.clientId)
+  // FREQUENT PLACES del cliente VERDADERO del formulario (regla de
+  // Miguel, 2026-11-30): las direcciones COMPLETAS — recogida y
+  // destino — de SUS reservas, con la terminal cuando el viaje fue
+  // recogida de aeropuerto. Nada de otro cliente (la contaminación
+  // Shah/Margaret nació de cargar la ficha ajena) y nada cortado:
+  // se pintan como filas completas, no como chips con elipsis.
+  const historyPlaces: { addr: string; label: string }[] = (() => {
+    if (!client) return []
+    const out: { addr: string; label: string }[] = []
+    const seen = new Map<string, number>()
+    for (const r of ctx.reservations) {
+      if (r.clientId !== client.id) continue
+      const pk = (r.pickupAddress || "").trim()
+      const dp = (r.dropoffAddress || "").trim()
+      const entries: { addr: string; label: string }[] = []
+      if (pk) {
+        const label = r.pickupKind === "airport" && r.terminal && !/terminal/i.test(pk) ? `${pk} · Terminal ${r.terminal}` : pk
+        entries.push({ addr: pk, label })
+      }
+      if (dp) entries.push({ addr: dp, label: dp })
+      for (const e of entries) {
+        const k = e.addr.toLowerCase()
+        const at = seen.get(k)
+        if (at === undefined) {
+          seen.set(k, out.length)
+          out.push(e)
+        } else if (!/terminal/i.test(out[at].label) && /terminal/i.test(e.label)) {
+          out[at] = e // la misma dirección, pero esta copia trae la terminal
+        }
+      }
+    }
+    return out.slice(0, 5)
+  })()
+  // ¿El viaje toca un aeropuerto? Manda la dirección (regla de
+  // Miguel, 2026-11-30): si recogida o destino es aeropuerto, el
+  // campo de vuelo se destaca; si no, queda visible sin destacar.
+  const airportTrip =
+    draft.pickupKind === "airport" ||
+    ["jfk", "lga", "ewr", "isp"].includes(zoneOf(draft.pickupAddress)) ||
+    ["jfk", "lga", "ewr", "isp"].includes(zoneOf(draft.dropoffAddress))
   const fareForm: FareForm = {
     pickupKind: draft.pickupKind,
     airport: draft.airport,
@@ -480,6 +520,17 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
       out = { ...out, fareAllIn: false }
     }
     ctx.saveReservation(out)
+    // Regla de Miguel (2026-11-30): el número de cuenta NACE con la
+    // primera reserva del cliente. El formulario abrió sin número
+    // (la ficha se creó sin él); al guardar su primera reserva el
+    // sistema asigna el siguiente ACT-0-### y de ahí en adelante
+    // todo el record de ese cliente vive bajo ese número — al
+    // volver, el formulario ya lo muestra. assignAccountNumber no
+    // hace nada si el cliente ya tiene número.
+    if (!editing && out.clientId) {
+      const cNow = ctx.clients.find((c) => c.id === out.clientId)
+      if (cNow && !cNow.accountNumber) ctx.assignAccountNumber(out.clientId)
+    }
     if (ctx.ui.resFromMessage) {
       const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
       if (m) ctx.saveMessage({ ...m, reservationId: out.id, updatedAt: new Date().toISOString() })
@@ -590,19 +641,16 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
               {p.split(",")[0]}
             </button>
           ))}
-          {client && (
-            <>
-              {Array.from(new Set(ctx.reservations.filter((r) => r.clientId === client.id).flatMap((r) => [r.pickupAddress, r.dropoffAddress]).filter(Boolean)))
-                .slice(0, 5)
-                .map((p) => (
-                  <button key={p} type="button"  onClick={() => fillPlace(p)}>
-                    <i />
-                    {p}
-                  </button>
-                ))}
-            </>
-          )}
         </div>
+        {historyPlaces.length > 0 && (
+          <div className="placerows">
+            {historyPlaces.map((hp) => (
+              <button key={hp.label} type="button" className="placerow" onClick={() => fillPlace(hp.addr)}>
+                {hp.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="fld">
           <label>{tx("Pickup type")}</label>
@@ -629,7 +677,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
               </div>
               <div className="fld">
                 <label>{tx("Flight number")}</label>
-                <input value={draft.flightNumber} onChange={(e) => set({ flightNumber: e.target.value })} placeholder="AA 1668" />
+                <input className={draft.flightNumber.trim() ? "req-filled" : "req-empty"} value={draft.flightNumber} onChange={(e) => set({ flightNumber: e.target.value })} placeholder="AA 1668" />
               </div>
             </div>
             <div className="grid2">
@@ -657,6 +705,26 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
           </div>
         )}
 
+        {/* Campo de vuelo fuera de la caja de aeropuerto (regla de
+            Miguel, 2026-11-30): el campo SE QUEDA siempre visible —
+            no es obligatorio — y se destaca SOLO cuando la dirección
+            manda (recogida o destino es aeropuerto). Si el mensaje
+            traía el vuelo, la extracción ya lo dejó en el campo. */}
+        {draft.pickupKind !== "airport" && (
+          <div className="fld">
+            <label>{tx("Flight number")}</label>
+            <input
+              className={airportTrip ? (draft.flightNumber.trim() ? "req-filled" : "req-empty") : undefined}
+              value={draft.flightNumber}
+              onChange={(e) => set({ flightNumber: e.target.value })}
+              placeholder="AA 1668"
+            />
+            {airportTrip && (
+              <div className="addr-msg">{tx("Airport trip — the flight number lets the tracking bring the terminal and the arrival time.")}</div>
+            )}
+          </div>
+        )}
+
         {(draft.pickupAddress.trim() || draft.dropoffAddress.trim()) && (
           <div className="pricepanel">
             {special && calc ? (
@@ -676,6 +744,9 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 <button type="button" className="pp-price" onClick={() => setPriceEdit(true)}>
                   {money(draft.fare)} ✎
                 </button>
+                <div className="pp-note">
+                  {tx("Statistical estimate by day & time of the service (base figure) — not a live market price. The live check for this trip is done case by case.")}
+                </div>
                 {prop && (
                   <div className="pp-note">
                     🎖️ {tx("Proportional from their")} {prop.anchorLabel} {tx("rate")} ({money(prop.anchorPrice)}): {money(prop.prop)}
@@ -685,7 +756,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                   {tx("Formula:")} {est[0]} mi × $1.283 + {est[1]} mi × $1.757 + {est[2]} min × $0.681 + {est[3]} min × $0.725
                 </div>
                 <div className="pp-row">
-                  <span>{tx("Base (with band)")} </span>
+                  <span>{tx("Base (with band)")} ×{calc.band.mult}</span>
                   <b>{money(calc.adj)}</b>
                 </div>
                 <div className="pp-row">
@@ -702,6 +773,18 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                     </span>
                     <b>{money(calc.airportFee + calc.congestion + calc.stopFee + calc.waitFee)}</b>
                   </div>
+                )}
+                {calc.totalHigh > calc.total && (
+                  <div className="pp-row">
+                    <span>{tx("Range for this time band")}</span>
+                    <b>{money(calc.total)} – {money(calc.totalHigh)}</b>
+                  </div>
+                )}
+                {calc.bandFromNow && (
+                  <div className="pp-note">{tx("Estimated at the current time — it adjusts when you set the service date & time.")}</div>
+                )}
+                {calc.band.scarce && (
+                  <div className="pp-note">{tx("Few cars on the road at this hour — the real price can run higher than the estimate.")}</div>
                 )}
                 <div className="pp-note">
                   {tx("Route estimate:")} {calc.mi} mi · {calc.mins} min{calc.minApplied ? " · " + tx("local minimum applied") : ""}

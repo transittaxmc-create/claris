@@ -35,6 +35,10 @@
  *    completo, dirección de casa) alimenta el borrador, el banner
  *    y el formulario. La dirección de casa en ficha CUBRE el dato
  *    "pickup address" a efectos del banner: ya está en el sistema.
+ *    GUARDA DE IDENTIDAD (2026-11-30): si el nombre del remitente
+ *    es claramente OTRA persona que el dueño de esa ficha, el
+ *    match por teléfono NO procede — nadie hereda una ficha ajena
+ *    por compartir número (namesClearlyDifferent).
  *
  * Todo son funciones puras sobre la forma guardada del mensaje —
  * probadas por scripts/_test-crm-message-info.mjs.
@@ -72,9 +76,52 @@ export function phoneKeyOf(s: unknown): string {
   return d.length === 11 && d.startsWith("1") ? d.slice(1) : d
 }
 
+/** Tokens de un nombre para comparar PERSONAS: minúsculas, sin
+ *  acentos ni puntuación, sin títulos de cortesía (Mr/Mrs/…). */
+export function nameTokensOf(s: unknown): string[] {
+  const HON = new Set(["mr", "mrs", "ms", "miss", "dr", "sr", "sra"])
+  return String(s ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zñ\s'-]/g, " ")
+    .split(/\s+/)
+    .map((t) => t.replace(/^[-']+|[-']+$/g, ""))
+    .filter((t) => t.length > 0 && !HON.has(t))
+}
+
+/** ¿Dos nombres son CLARAMENTE dos personas distintas? Guarda de
+ *  identidad de Miguel (2026-11-30, en vivo): un match por teléfono
+ *  JAMÁS impone la ficha de otra persona. Caso real: la ficha de
+ *  Mr. Shah lleva el número de prueba 934-200-8109 y TODOS los
+ *  mensajes de prueba asientan con ese número — el mensaje de
+ *  Margaret Sullivan (persona nueva) se pegaba a la ficha de Shah
+ *  y su reserva iba a nacer archivada bajo Shah. Regla: si el
+ *  nombre del remitente no comparte NINGÚN token con el nombre de
+ *  la ficha y entre ambos nombres hay señal suficiente (≥3 tokens
+ *  en total: nombre completo contra nombre completo, o un apellido
+ *  suelto contra un nombre completo), son personas distintas y el
+ *  match por teléfono no procede. Con menos señal (un nombre corto
+ *  contra otro nombre corto) no se decide nada: manda la regla de
+ *  siempre. */
+export function namesClearlyDifferent(a: unknown, b: unknown): boolean {
+  const ta = nameTokensOf(a)
+  const tb = nameTokensOf(b)
+  if (ta.length === 0 || tb.length === 0) return false
+  if (ta.length + tb.length < 3) return false
+  const setB = new Set(tb)
+  return !ta.some((t) => setB.has(t))
+}
+
 /** La ficha de un mensaje: la enlazada por clientId o, si aún no
  *  está enlazada, la cuyo teléfono coincide con el número de
- *  origen o con el teléfono que el propio cuerpo trae (D). */
+ *  origen o con el teléfono que el propio cuerpo trae (D) — con la
+ *  guarda de identidad (2026-11-30): si el nombre del remitente
+ *  (fromName o el leído del cuerpo) es CLARAMENTE otra persona que
+ *  el dueño de la ficha con ese teléfono, el match por teléfono NO
+ *  procede y el mensaje se trata como de una persona nueva. El
+ *  enlace explícito por clientId manda siempre: lo escribió una
+ *  acción concreta, no una coincidencia de número. */
 export function clientForMessage(
   m: InfoMessageLike,
   clients: InfoClientLike[],
@@ -83,10 +130,12 @@ export function clientForMessage(
     const byId = clients.find((c) => c.id === m.clientId)
     if (byId) return byId
   }
-  const keys = [phoneKeyOf(m.fromPhone), phoneKeyOf(parseMessageForReservation(m.body || "").senderPhone)]
+  const parsed = parseMessageForReservation(m.body || "")
+  const senderName = (m.fromName || "").trim() || parsed.senderName || ""
+  const keys = [phoneKeyOf(m.fromPhone), phoneKeyOf(parsed.senderPhone)]
   for (const k of keys) {
     if (!k) continue
-    const hit = clients.find((c) => phoneKeyOf(c.phone) === k)
+    const hit = clients.find((c) => phoneKeyOf(c.phone) === k && !namesClearlyDifferent(senderName, c.name))
     if (hit) return hit
   }
   return undefined

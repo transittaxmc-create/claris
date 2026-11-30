@@ -91,4 +91,8 @@ export const CRM_CSS = `
 .crmx .msgbar-main .btn{white-space:nowrap}
 .crmx .msgbar-row{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .crmx .msgtail{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-.crmx .msgtail .btn{flex:1}`
+.crmx .msgtail .btn{flex:1}
+/* FREQUENT PLACES con historial (2026-11-30): las direcciones del cliente del formulario se pintan como FILAS completas bajo los 3 lugares fijos — mismo estilo visual que los chips (fondo surface-2, borde amarillo tenue, punto amarillo), pero a ancho completo y con el texto entero: la dirección completa y la terminal se leen sin cortar (los chips llevan ellipsis y escondían la terminal). */
+.crmx .placerows{display:flex;flex-direction:column;gap:8px;margin:8px 0 10px}
+.crmx .placerow{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;border-radius:8px;padding:8px 14px;border:1px solid rgba(255,193,26,.4);background:var(--surface-2);font:500 14px var(--body);color:#EDF0F5;box-shadow:0 2px 4px rgba(0,0,0,.25);cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.crmx .placerow::before{content:'';width:6px;height:6px;border-radius:50%;background:#FFC11A;flex:none;margin-top:7px}`

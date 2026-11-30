@@ -43,7 +43,7 @@ import type { Session } from "@supabase/supabase-js"
 import { clientToRow, messageToRow, reservationToRow } from "@/lib/crm/crm-cloud"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
-import { clientForMessage } from "@/lib/crm/message-info"
+import { clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -600,7 +600,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const key = phoneKey(phone)
       if (key) {
         const found = clients.find((c) => phoneKey(c.phone) === key)
-        if (found) return found
+        // Guarda de identidad (Miguel, 2026-11-30, en vivo): si el
+        // nombre es CLARAMENTE otra persona que el dueño de la
+        // ficha con ese teléfono (caso real: la ficha de Mr. Shah
+        // lleva el número de prueba y el mensaje de Margaret
+        // Sullivan abría SU reserva bajo Shah), NO se hereda la
+        // ficha ajena — se cae a crear la suya, con su nombre y su
+        // teléfono, sin número de cuenta (nace con su primera
+        // reserva). Dos fichas pueden compartir teléfono: lo que no
+        // puede pasar es que una persona quede archivada bajo otra.
+        if (found && !namesClearlyDifferent(name, found.name)) return found
       }
       if (!name.trim() && !key) return null
       // Regla refinada 2026-11-28: la ficha nace SIN número de cuenta;
