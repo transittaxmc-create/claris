@@ -188,6 +188,41 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setIgnoredMsgIds(new Set(readJSON<string[]>(MSGLIGHT_KEY, [])))
   }, [])
 
+  /* ── Demo sintética de Trip Detail: SOLO Preview local sin nube ──
+     Se activa exclusivamente con ?demo=trip-detail. No crea clientes,
+     no llama APIs y no puede ejecutarse si CRM cloud o sesión están activos.
+     Si ya hay reservas en el dispositivo, no modifica sus datos. */
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    if (new URLSearchParams(window.location.search).get("demo") !== "trip-detail") return
+    if (crmCloudConfigured() || ownerId || !hydrated.current.reservations) return
+    if (reservations.length > 0) return
+    const nowIso = new Date().toISOString()
+    const demo = normalizeReservation({
+      id: "demo-trip-detail-2026-12-01",
+      clientId: "",
+      passengerName: "TEST PASSENGER — DEMO ONLY",
+      passengerPhone: "",
+      serviceDate: "2026-12-01",
+      pickupTime: "11:30 AM",
+      passengers: 1,
+      status: "Confirmed",
+      pickupKind: "airport",
+      pickupAddress: "JFK Airport, Terminal 4, Queens, NY",
+      stopAddress: "",
+      dropoffAddress: "Grand Central Terminal, 89 E 42nd St, New York, NY",
+      airport: "JFK",
+      notes: "SYNTHETIC PREVIEW DEMO — no real customer or trip",
+      fare: 65,
+      fareAllIn: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    })
+    setReservations((prev) => prev.length === 0 ? [demo] : prev)
+    setTab("reservations")
+    setUi((u) => ({ ...u, resSel: null, retTab: "reservations" }))
+  }, [ownerId, reservations.length])
+
   /* ── Escritura local (solo tras hidratar) ────────────────────── */
   useEffect(() => { if (hydrated.current.clients) writeJSON(CLIENTS_KEY, clients) }, [clients])
   useEffect(() => { if (hydrated.current.reservations) writeJSON(RESERVATIONS_KEY, reservations) }, [reservations])
