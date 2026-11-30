@@ -2302,6 +2302,11 @@ export function HowItWorksScreen() {
         <P><B>Precisión:</B> la interfaz confirma que abrió la vista local de impresión, no que se imprimió. Si Safari bloquea la ventana, informa el bloqueo en vez de afirmar éxito.</P>
         <P><B>Estado:</B> corrección implementada; CI del último commit, Preview actualizado e impresión real en iPhone todavía NOT VERIFIED. No merge, Production ni live charges.</P>
       </Section>
+      <Section title="49. SAFARI iOS — RESERVA SINCRÓNICA DE LA VENTANA DE IMPRESIÓN (2026-11-30)">
+        <P><B>Corrección adicional:</B> el botón amarillo reserva la pestaña de impresión durante el toque original, antes de cualquier espera de red. Así Safari no depende de abrir una ventana nueva después de que termina la solicitud Square.</P>
+        <P>Si Square Terminal completa el recibo, la pestaña temporal se cierra. Si POST o polling devuelve 401/403, esa misma pestaña muestra el recibo local de Trip Detail. Los errores y estados pendientes cierran la pestaña no utilizada.</P>
+        <P><B>Commit:</B> edda27abb34f2c819eff226cb42366a337e39ac4. CI, Preview y prueba física/iPhone de este commit siguen NOT VERIFIED. MFA/AAL2 continúa obligatorio para Square Terminal.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
