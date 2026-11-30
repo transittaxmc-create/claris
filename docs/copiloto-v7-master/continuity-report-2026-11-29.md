@@ -802,3 +802,34 @@ This is an ADDITION to the PR #92 six-step implementation plan and the exact-hea
 3. GPS/navigation: boundary tests and separate Maps/Waze pickup/destination evidence.
 4. Buttons: individual test evidence for every Trip Detail and Receipt control.
 Anything without proof is NOT VERIFIED or BLOCKED, never marked complete by assertion. Keep PRs Draft and preserve no-merge/no-Production/no-real-customer-payment/no-unapproved-message gates.
+
+
+## 2026-11-30 — Miguel final precision: exhaustive 100% page-function inventory
+
+This clarification supersedes any interpretation of the earlier “button-by-button” checklist as a limited sample. The closeout scope is **every function exposed anywhere on both Trip Detail and Receipt**, not merely the controls already named in prior checklists. Discover the actual rendered UI and enumerate every action, control, link, menu item, state transition, and receipt operation. The examples below are minimum known scope, not a closed list.
+
+### Required inventory row for EACH function
+1. Page and exact section/control label (include any additional discovered control).
+2. Expected behavior and relevant preconditions.
+3. Exact test identifier or reproducible manual exercise steps that invoked that function.
+4. Observed outcome (including resulting state, navigation, API/provider response, or persisted record as appropriate).
+5. Evidence pointer (CI run/job/test output, redacted request/response IDs, screenshot/recording, or other reproducible artifact).
+6. Negative/cancel/error/disabled-path result where applicable.
+7. Final classification: VERIFIED, FAILED, NOT VERIFIED, or BLOCKED; for the latter three, state cause and exact next action.
+
+### Classification and completion rule
+- VERIFIED: the individual function was exercised and its expected behavior passed, with evidence directly tied to that function.
+- FAILED: it was exercised and produced an incorrect result.
+- NOT VERIFIED: adequate exercise/evidence is absent.
+- BLOCKED: a named dependency, permission, external action, or environment prevents the test; state the exact blocker and next action.
+- A function without its own proof must appear only in Exceptions, never in the completed inventory.
+- Source-code presence, a rendered/decorative control, generic page-level testing, a green unrelated workflow, or an unexercised screenshot is not functional proof.
+- **100% closeout means every discovered function on both pages is VERIFIED.** Any FAILED, NOT VERIFIED, or BLOCKED item prevents a full-closeout claim. External Miguel-only physical terminal/printer test may be called out as an explicit exception, but it does not waive the required Sandbox E2E.
+
+### Minimum known coverage (expand after rendered UI discovery)
+- Trip Detail: Call; pickup Google Maps; pickup Waze; pickup-stage action; destination Google Maps; destination Waze; destination-stage action; quick “I've arrived” message; Edit; Delete and confirmation/cancel; Add Photo; Add Note; plus every other visible action/control discovered.
+- Receipt: create/open; Print; Email; Done/close; history/reopen/reprint when implemented; plus every other visible action/control discovered.
+- For every control, test the success path and relevant cancel/error/disabled paths, and record the actual resulting state/navigation/API response.
+
+### Final report format
+The final report must be an exhaustive table/list with one row per function, not a high-level summary. Keep the four roll-up lines (terminal/printer, payments by method, GPS/navigation, buttons) only as an index to the detailed inventory; they cannot replace it. Every exception must state cause, evidence of the blocker, owner/dependency, and next exact action. No function may be described as complete until its own evidence is recorded.
