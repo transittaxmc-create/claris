@@ -4,6 +4,7 @@ import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import {
   buildServerTripReceiptSnapshot,
   canonicalReceiptHash,
+  canonicalReceiptContentHash,
   newReceiptRecordId,
   type ReceiptBusinessArea,
 } from "@/lib/crm/trip-receipt-snapshot"
@@ -106,8 +107,12 @@ export async function POST(req: Request) {
     ? settings.data.vehicle as Record<string, unknown>
     : {}
   const snapshot = buildServerTripReceiptSnapshot(reservation as Record<string, unknown>, businessArea, version, new Date().toISOString(), vehicle)
-  const snapshotHash = canonicalReceiptHash(snapshot as unknown as Record<string, unknown>)
-  if (latest.data?.snapshot_sha256 === snapshotHash) {
+  const snapshotRecord = snapshot as unknown as Record<string, unknown>
+  const snapshotHash = canonicalReceiptHash(snapshotRecord)
+  const contentHash = canonicalReceiptContentHash(snapshotRecord)
+  const latestSnapshot = latest.data?.snapshot
+  if (latestSnapshot && typeof latestSnapshot === "object" && !Array.isArray(latestSnapshot) &&
+      canonicalReceiptContentHash(latestSnapshot as Record<string, unknown>) === contentHash) {
     return NextResponse.json({ ok: true, receipt: latest.data, reused: true }, { status: 200 })
   }
 
@@ -130,7 +135,9 @@ export async function POST(req: Request) {
       .select("id,user_id,reservation_id,receipt_version,receipt_number,snapshot,snapshot_sha256,issued_at,created_at")
       .eq("user_id", session.userId).eq("reservation_id", reservationId)
       .order("receipt_version", { ascending: false }).limit(1).maybeSingle()
-    if (raced.data?.snapshot_sha256 === snapshotHash) {
+    const racedSnapshot = raced.data?.snapshot
+    if (racedSnapshot && typeof racedSnapshot === "object" && !Array.isArray(racedSnapshot) &&
+        canonicalReceiptContentHash(racedSnapshot as Record<string, unknown>) === contentHash) {
       return NextResponse.json({ ok: true, receipt: raced.data, reused: true }, { status: 200 })
     }
     return NextResponse.json({ error: "receipt_create_conflict" }, { status: 409 })
