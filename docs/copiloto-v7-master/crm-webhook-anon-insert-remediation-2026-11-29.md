@@ -10,7 +10,7 @@ The read-only audit of CRM project `mimgwleghecseoymgdug` found:
 - RLS is enabled on `public.crm_messages`.
 - Authenticated owner-scoped policies exist.
 - `anon` has INSERT privilege and the `crm_messages_anon_insert` policy uses `WITH CHECK (true)`.
-- The owner-fill SECURITY DEFINER trigger leaves a caller-supplied `user_id` unchanged and fills an omitted owner from a hard-coded identity.
+- The exact trigger and function were re-inspected read-only on 2026-11-30. `crm_messages_fill_owner` is a BEFORE INSERT SECURITY DEFINER trigger with a fixed `search_path`; it returns immediately when `NEW.user_id` is supplied, otherwise it fills the owner from a fixed owner identity. Its function ACL currently includes EXECUTE for PUBLIC, anon and authenticated. The trigger function is not changed by the current proposal; the demonstrated direct write path is the anon table INSERT grant plus the permissive anon INSERT policy. The authenticated INSERT policy separately checks `auth.uid() = user_id`. Do not alter the trigger or its function ACL without a separate compatibility test.
 - The existing `app/api/crm/incoming/route.ts` checks a static `x-webhook-secret`, then writes with the publishable/session client. That protects only the application route; it does not remove direct anonymous Data API INSERT capability.
 
 ## Implemented on the non-production PR branch
@@ -44,14 +44,14 @@ No secrets were configured and no real provider request was sent.
 2. Create an owner-scoped unique index for durable provider-event idempotency, after a duplicate preflight.
 3. Drop `crm_messages_anon_insert` and revoke the anon INSERT grant.
 
-The SQL file is deliberately outside `supabase/migrations`. The owner-fill trigger is not changed because its exact live function body must be re-inspected before a safe replacement can be authored. The proposed change requires a fresh read-only audit and separate explicit execution approval.
+The SQL file is deliberately outside `supabase/migrations`. The owner-fill trigger has now been inspected exactly. No trigger replacement is proposed: its current behavior is compatible with the intended explicit-owner server write and authenticated owner policy once anonymous table INSERT is removed. Its PUBLIC/anon/authenticated EXECUTE ACL remains a separate least-privilege review item; do not change it without a trigger compatibility test. The proposed change requires a fresh read-only audit and separate explicit execution approval.
 
 ## Important limitations / next verification
 
 - The route is schema-gated and cannot write until the new fields and canonical lane schema are independently applied.
 - The five-minute HMAC timestamp window limits stale replay; durable duplicate suppression depends on the owner-scoped unique index.
-- Unit tests cover the security helpers. Route-level tests with mocked Supabase admin client, schema-not-ready behavior, duplicate race handling and cross-lane owner isolation are still required.
-- Exact-head `1ff5c3d1f661eaf61098d8fbc133a9ffd2c43fca` passed CRM synthetic workflow `46327721920` (**51/51**), Next.js source build and changed-scope TypeScript. Square security `46327721916` and disposable PostgreSQL reconciliation `46327721951` also succeeded. Vercel remains rate-limited; no preview/deployment is claimed.
+- Route-level mocked Supabase tests now cover schema-not-ready/no-write, duplicate lookup and unique-race handling, server-writer absence, configured Tax/Transport owner mapping, and rejection before DB access. The exact code checkpoint passed 61/61 CRM synthetic tests.
+- Code checkpoint `deb2e7d9c2b72b7b8bc19e53b2967c648cbae05a` passed CRM synthetic workflow `46328581951` (**61/61**), changed-scope TypeScript, Next.js source build, Square security `46328582017` and disposable PostgreSQL reconciliation `46328582062`. Documentation checkpoint `0c2a9e60057642f5849d1d2fc2ce99817af260bc` also passed CRM synthetic, TypeScript/build, Square security `46328702832` and PostgreSQL reconciliation `46328702808`. No preview/deployment is claimed.
 - No SQL, migration, real data access, secret configuration, provider setup, deployment, PR merge, payment or customer communication occurred.
 
 ## Authorization boundary
