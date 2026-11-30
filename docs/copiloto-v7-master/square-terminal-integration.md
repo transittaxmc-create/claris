@@ -131,10 +131,11 @@ This capability is not yet proven on Miguel's specific vehicle Terminal. Impleme
 
 ## Payment concurrency and cancellation hardening — 2026-11-30
 
-Two further database migrations were applied to CRM Supabase:
+Three further database migrations were applied to CRM Supabase:
 
 - 20261130194500_crm_square_payment_lock
 - 20261130200000_crm_square_concurrency_guards
+- 20261130203000_crm_square_stateless_webhook
 
 The database now serializes manual payment updates and Square checkout creation using a per-owner transaction lock. A reservation with an active Square Terminal checkout cannot be marked paid through cash or another payment method until the Square checkout is confirmed canceled or completed. The Square completion RPC settles the checkout and reservation rows in one transaction, so a partial state cannot be committed. If a Terminal create request has an uncertain network outcome, Copiloto retries using the persisted Square idempotency key. The PaySheet now offers a cancel-request action and verifies the terminal state before releasing the reservation.
 
@@ -143,3 +144,10 @@ The new cancellation endpoint is owner-scoped and never treats a cancel request 
 ### Current test/deployment status
 
 Run 576 passed the previous Square core tests, scoped TypeScript check and Next build. The latest concurrency/cancellation additions require the newest CI run to pass. All four additive migrations have been applied to the dedicated CRM Supabase project. No Square credentials have been placed in source control. Live charges remain disabled, and the actual vehicle terminal plus Sandbox merchant credentials are still required for end-to-end verification.
+
+
+## RLS-only webhook correction — 2026-11-30
+
+The CRM project has an explicit no-service-role requirement: all CRM reads and writes must remain owner-session/RLS scoped. The webhook event ledger and its service-role insert path were therefore removed. Migration 20261130203000_crm_square_stateless_webhook drops the unused ledger. The webhook endpoint now validates Square's HMAC signature and event envelope, then acknowledges without database writes. Duplicate webhook deliveries are harmless because the webhook has no side effects. Checkout/payment and receipt state continue to be reconciled only through authenticated owner sessions and RLS.
+
+The final Square-specific CRM schema consists of three owner-scoped tables: connections, checkout attempts, and receipt actions. No CRM service-role key is required by this integration.
