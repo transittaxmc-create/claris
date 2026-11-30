@@ -105,6 +105,9 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [flightError, setFlightError] = useState("")
   const [photosOpen, setPhotosOpen] = useState(false)
   const [, setWaitClock] = useState(Date.now())
+  const [noteEntryOpen, setNoteEntryOpen] = useState(false)
+  const [noteDraft, setNoteDraft] = useState("")
+  useEffect(() => { setNoteDraft(r?.notes || ""); setNoteEntryOpen(false) }, [id, r?.notes])
   useEffect(() => {
     if (!r) return
     const timer = window.setInterval(() => setWaitClock(Date.now()), 30_000)
@@ -298,7 +301,24 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             )}
           </div>
         )}
-        {r.notes && <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>{r.notes}</div>}
+        {r.notes ? (
+          <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>{r.notes}</div>
+        ) : (
+          <div style={{ marginTop: 8 }}>
+            {!noteEntryOpen ? (
+              <button type="button" className="btn" onClick={() => setNoteEntryOpen(true)}>＋ {tx("Add Note")}</button>
+            ) : (
+              <div className="fld">
+                <label>{tx("Notes")}</label>
+                <textarea rows={3} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder={tx("Add trip notes…")} />
+                <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                  <button type="button" className="btn" onClick={() => { setNoteDraft(""); setNoteEntryOpen(false) }}>{tx("Cancel")}</button>
+                  <button type="button" className="btn primary" disabled={!noteDraft.trim()} onClick={() => { ctx.updateReservation(r.id, { notes: noteDraft.trim(), updatedAt: new Date().toISOString() }); setNoteEntryOpen(false); ctx.toast(tx("Note saved.")) }}>{tx("SAVE NOTE")}</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="card" style={{ padding: 10, marginBottom: 8 }}>
