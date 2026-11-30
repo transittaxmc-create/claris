@@ -181,3 +181,14 @@ Migration 20261130210000_crm_square_aal2_rls was applied to the CRM Supabase pro
 The Square Settings panel supports TOTP enrollment, QR/manual secret display and per-session challenge/verification. The user must complete setup and verify the current session before Square operations are unlocked.
 
 Supabase security advisor: no critical security findings. One warning remains: Leaked Password Protection Disabled. Enable Supabase Auth leaked-password protection before onboarding real customers.
+
+
+## Final source verification — 2026-11-30
+
+GitHub Actions run 598 completed successfully across all jobs: Square crypto/OAuth-state/webhook-signature/amount tests, all six Square migrations applied twice in disposable PostgreSQL, owner RLS/AAL2 assertions, existing synthetic CRM tests, scoped TypeScript validation and the Next.js build.
+
+The Settings panel now reports whether Square OAuth credentials and webhook configuration are present. The Square Developer Application ID/Secret and webhook signature key are intentionally not fabricated; they must come from the owner's Square Developer Console. Until those values are configured, the UI disables OAuth connect and reports the missing setup. The current Preview uses Sandbox mode and keeps live payments disabled.
+
+Supabase security check after all six migrations: zero critical security findings. One project-level warning remains — Leaked Password Protection Disabled — and must be enabled in Supabase Auth before onboarding real customers.
+
+Vercel Preview environment variables are prepared for the feature branch, but the latest source has not been redeployed because the Vercel daily deployment quota previously rejected the deployment request. Production remains untouched.
