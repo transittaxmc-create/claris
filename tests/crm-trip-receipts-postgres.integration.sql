@@ -55,8 +55,9 @@ do $$ begin
 end $$;
 reset role;
 
--- A privileged writer still cannot attach owner A's receipt to owner B's reservation.
-do $$ begin
+-- The service writer still cannot attach owner A's receipt to owner B's reservation.
+set role service_role;
+do $ begin
   begin
     insert into public.crm_trip_receipts(
       user_id,reservation_id,receipt_version,receipt_number,snapshot,snapshot_sha256,issued_at
@@ -70,7 +71,9 @@ do $$ begin
   end;
 end $$;
 
--- Receipts and delivery events are append-only, including for service_role.
+reset role;
+
+-- Receipts and delivery events are append-only; the table owner exercises the trigger guard.
 do $$ begin
   begin
     update public.crm_trip_receipts set snapshot='{"total":999}'::jsonb
