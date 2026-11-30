@@ -17,7 +17,7 @@ import { addDaysKey, fmtClock, money, openRes, parseTimeParts, todayKey } from "
 import { tx, txText } from "./i18n"
 import { NavLogos, PayLogo } from "./logos"
 import { chargeTotal } from "./sheets"
-import type { CRMReservation } from "./types"
+import { vehiclePhotoSrc, type CRMReservation } from "./types"
 import { STAGE_FLOW, STAGE_NAMES, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
 
 // El flujo de etapas vive en lib/crm/stage.ts (lógica pura, UNA
@@ -503,6 +503,12 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
     )
   }
   const client = ctx.clients.find((c) => c.id === trip.clientId)
+  // Carro asignado a este viaje (Miguel, 2026-11-30 ~17:44 EST): hoy
+  // hay UN solo carro guardado (Settings → Vehicle & driver) y es el
+  // asignado a todo viaje; cuando haya más choferes/carros, la
+  // asignación por viaje escogerá de esa lista.
+  const veh = ctx.vehicle
+  const vehPhoto = vehiclePhotoSrc(veh)
   const stage = trip.stage || ""
   const legAddr = stage === "onboard" ? trip.dropoffAddress : trip.pickupAddress
   // P26: CAR MODE usa el MISMO chargeTotal que el cobro (antes sumaba
@@ -539,6 +545,24 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
           : (Number(trip.tolls) || 0) > 0
             ? ` · 🛣️ ${money(trip.tolls)}`
             : ""}
+      </div>
+      <div className="carcard">
+        {vehPhoto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={vehPhoto} alt={tx("Assigned car")} />
+        ) : null}
+        <div className="carinfo">
+          <div className="carlab">{tx("ASSIGNED CAR")}</div>
+          {/* La placa va EN GRANDE junto a la foto, protagonista
+              (Miguel, 2026-11-30 ~18:10 EST) — no como un dato más
+              en letra pequeña. Año/marca/modelo acompañan debajo en
+              su tamaño normal. */}
+          <div className="carplate">{veh.plate || "—"}</div>
+          <div className="carname">{[veh.year, veh.make, veh.model].filter(Boolean).join(" ") || "—"}</div>
+          <div className="cardet">
+            {[veh.color, veh.driver ? `${tx("Driver")}: ${veh.driver}` : ""].filter(Boolean).join(" · ")}
+          </div>
+        </div>
       </div>
       {stepsBar(trip)}
       <p className="locline">{locLineText(ctx)}</p>

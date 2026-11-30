@@ -68,6 +68,7 @@ import {
   MESSAGE_EXTRA_FIELDS,
   RESERVATION_EXTRA_FIELDS,
   VEHICLE_DEFAULTS,
+  vehicleWithDefaults,
   emptyClient,
   emptyMessage,
   normalizeClient,
@@ -184,7 +185,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     synced.current.messages = readSynced(SYNCED_MESSAGES_KEY)
     setGroups(readJSON<CrmGroup[]>(GROUPS_KEY, []))
     setBlocks(readJSON<CrmBlock[]>(BLOCKS_KEY, []))
-    setVehicle({ ...VEHICLE_DEFAULTS, ...readJSON<Partial<Vehicle>>(VEHICLE_KEY, {}) })
+    setVehicle(vehicleWithDefaults(readJSON<Partial<Vehicle>>(VEHICLE_KEY, {})))
     setIgnoredMsgIds(new Set(readJSON<string[]>(MSGLIGHT_KEY, [])))
   }, [])
 
@@ -276,7 +277,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         setBlocks(ext.blocks as CrmBlock[])
       }
       if (ext.vehicle && typeof ext.vehicle === "object") {
-        setVehicle({ ...VEHICLE_DEFAULTS, ...(ext.vehicle as Partial<Vehicle>) })
+        setVehicle(vehicleWithDefaults(ext.vehicle as Partial<Vehicle>))
       }
       extrasHydrated.current = true
       setCloudError("")

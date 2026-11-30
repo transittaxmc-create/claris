@@ -185,14 +185,16 @@ export type Vehicle = {
 
 /** Datos de cobro precargados = DEMO claramente ficticios (dominio
  *  .example y rango telefónico reservado 555-0100): Miguel pone los
- *  suyos en Settings → Payment info y quedan guardados. La placa sí es
- *  la suya (T147936C, la que él fijó). */
+ *  suyos en Settings → Payment info y quedan guardados. El vehículo
+ *  SÍ es el suyo, prellenado por su orden (2026-11-30 ~18:08 EST):
+ *  Toyota Grand Highlander Hybrid 2025, negro, placa T147936C —
+ *  editable por él en el mismo formulario. */
 export const VEHICLE_DEFAULTS: Vehicle = {
   driver: "Miguel",
-  make: "",
-  model: "",
-  year: "",
-  color: "",
+  make: "Toyota",
+  model: "Grand Highlander Hybrid",
+  year: "2025",
+  color: "Black",
   photo: "",
   plate: "T147936C",
   zelle: "demo@islandcity.example",
@@ -207,7 +209,7 @@ export const VEHICLE_DEFAULTS: Vehicle = {
  *  EXACTAS del prototipo aprobado (menús desplegables; "Other" en
  *  Model abre el campo de escritura libre). */
 export const VEHICLE_MODELS: Record<string, string[]> = {
-  Toyota: ["Grand Highlander", "Highlander", "RAV4", "Camry", "Corolla", "Sienna", "Sequoia", "Land Cruiser", "Tacoma", "Tundra", "Other"],
+  Toyota: ["Grand Highlander", "Grand Highlander Hybrid", "Highlander", "RAV4", "Camry", "Corolla", "Sienna", "Sequoia", "Land Cruiser", "Tacoma", "Tundra", "Other"],
   BMW: ["X3", "X5", "X7", "3 Series", "5 Series", "7 Series", "Other"],
   "Mercedes-Benz": ["C-Class", "E-Class", "S-Class", "GLC", "GLE", "GLS", "Other"],
   Ford: ["Explorer", "Expedition", "Escape", "Edge", "F-150", "Other"],
@@ -221,15 +223,36 @@ export const VEHICLE_MODELS: Record<string, string[]> = {
 }
 export const VEHICLE_MAKES = Object.keys(VEHICLE_MODELS)
 export const VEHICLE_COLORS = ["Black", "White", "Silver", "Gray", "Cement", "Red", "Blue", "Dark Blue", "Green", "Brown", "Beige", "Gold", "Other"]
+/** Años del menú desplegable del formulario del vehículo (Miguel,
+ *  2026-11-30: el año va en dropdown, como la marca). */
+export const VEHICLE_YEARS: string[] = Array.from({ length: 20 }, (_, i) => String(2027 - i))
 
-/** Foto visible del vehículo: la suya si subió una; si no, la foto de
- *  prensa SOLO cuando el vehículo guardado es el Toyota Grand
- *  Highlander 2025 (regla del prototipo). En Claris la foto de prensa
- *  vive como asset (public/vehicle-grand-highlander.svg — el patrón
- *  del repo para imágenes vía el conector de GitHub). */
+/** Foto visible del vehículo: la suya si subió una; si no, la foto
+ *  web del SUYO que Miguel mandó a insertar (2026-11-30 ~18:08 EST:
+ *  Grand Highlander 2025 NEGRO, vista tres cuartos) cuando el
+ *  vehículo guardado es ese Toyota. El asset vive en
+ *  public/vehicle-grand-highlander-2025-black.svg — el patrón del
+ *  repo para imágenes vía el conector de GitHub (PNG en base64
+ *  dentro del .svg, 1280×960). */
+/** Carga del vehículo guardado sobre los prellenados: lo guardado
+ *  manda, EXCEPTO los campos de identidad del carro (make, model,
+ *  year, color) que vengan VACÍOS — un campo nunca seleccionado no
+ *  debe borrar el prellenado de Miguel (su registro guardado traía
+ *  Color sin escoger y la orden 2026-11-30 es que quede Black). Lo
+ *  demás (driver, placa, foto propia, datos de cobro) queda tal
+ *  cual se guardó, vacío incluido. */
+export function vehicleWithDefaults(saved: Partial<Vehicle>): Vehicle {
+  const out: Vehicle = { ...VEHICLE_DEFAULTS, ...saved }
+  const identity: (keyof Vehicle)[] = ["make", "model", "year", "color"]
+  for (const k of identity) {
+    if (!String(out[k] || "").trim()) out[k] = VEHICLE_DEFAULTS[k]
+  }
+  return out
+}
+
 export function vehiclePhotoSrc(v: Vehicle): string {
   if (v.photo) return v.photo
-  if (v.make === "Toyota" && v.model === "Grand Highlander" && String(v.year) === "2025") return "/vehicle-grand-highlander.svg"
+  if (v.make === "Toyota" && (v.model === "Grand Highlander" || v.model === "Grand Highlander Hybrid") && String(v.year) === "2025") return "/vehicle-grand-highlander-2025-black.svg"
   return ""
 }
 

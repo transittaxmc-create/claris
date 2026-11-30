@@ -14,7 +14,7 @@ import { CRMNotifications } from "../crm-notifications"
 import { CrmCloudPanel } from "./cloud-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
-import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, vehiclePhotoSrc, type Vehicle } from "./types"
+import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, VEHICLE_YEARS, vehiclePhotoSrc, type Vehicle } from "./types"
 
 export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
   const [draft, setDraft] = useState<Vehicle>({ ...ctx.vehicle })
@@ -30,7 +30,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
   const photoLabel = draft.photo
     ? tx("Your photo")
     : photoSrc
-      ? tx("Press photo · 2025 Toyota Grand Highlander")
+      ? tx("Vehicle photo · 2025 Toyota Grand Highlander")
       : tx("No photo for this vehicle yet — upload yours below.")
 
   function save() {
@@ -79,7 +79,17 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           </div>
           <div className="fld">
             <label>{tx("Year")}</label>
-            <input inputMode="numeric" value={draft.year} onChange={(e) => set({ year: e.target.value })} placeholder="2025" />
+            {/* Año en menú desplegable, como la marca (Miguel,
+                2026-11-30): antes era escritura libre. Si el año
+                guardado no está en la lista, se conserva como opción
+                para no perder el dato. */}
+            <select value={draft.year} onChange={(e) => set({ year: e.target.value })}>
+              <option value="">{tx("Select…")}</option>
+              {draft.year && !VEHICLE_YEARS.includes(draft.year) && <option value={draft.year}>{draft.year}</option>}
+              {VEHICLE_YEARS.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
           </div>
         </div>
         {draft.model === "Other" && (
@@ -119,7 +129,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
               </div>
             )}
             <div className="notebox" style={{ margin: 0 }}>
-              {tx("Upload your own photo, or keep the press photo for the 2025 Toyota Grand Highlander.")}
+              {tx("Upload your own photo, or keep the photo on file for the 2025 Toyota Grand Highlander.")}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
