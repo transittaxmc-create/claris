@@ -1099,6 +1099,39 @@ export function HowItWorksScreen() {
       </Section>
 
 
+      <Section title="19. COPILOTO V7 — TRIP DETAIL HANDOUT IMPLEMENTATION (2026-11-30)">
+        <P>
+          <B>Source of truth:</B> the owner's original three-page PDF handout
+          <B>Instrucciones_x5f_Copiloto_x5f_V7.pdf</B>, titled “Copiloto V7 - Trip Detail -
+          Instrucciones para el constructor”. Its annotated screenshots and exact requirements
+          remain authoritative. Preserve the existing colors, typography, structure, branding and
+          unrelated workflows; this phase is an additive correction, not a redesign.
+        </P>
+        <P><B>Verified implementation checkpoint — branch feat/copiloto-v7-trip-detail-handout:</B></P>
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>Spec: docs/copiloto-v7-master/TRIP-DETAIL-SPEC-2026-11-30.md. It keeps original requirements separate from technical safeguards and acceptance criteria.</li>
+          <li>First UI pass in components/copiloto/crm/reservas.tsx: passenger Call action when a phone exists; full-width FULL ROUTE action; zero tolls and zero cash change are hidden; vehicle make/model/year and plate are shown as identification.</li>
+          <li>PR #91 is open as Draft, targeting main. No merge, Production deployment, schema migration, grants or RLS change has been performed.</li>
+          <li>For commit 6247d115dd4722f11bd22f3726e76cfa15c8eb17, Vercel projects copiloto-v7-review and claris report READY. The separate claris-lime project reports ERROR / BUILD_FAILED with “Resource provisioning failed”; this is an infrastructure/provisioning message, not a TypeScript diagnostic. The project has typescript.ignoreBuildErrors=true, so READY is not proof of type safety. No GitHub Actions workflow runs were returned.</li>
+        </ul>
+        <P><B>Current code audit — do not describe the following as completed:</B></P>
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>Existing reservation fields persist flight details, stage, tolls, fare, waitMinutes, payment choice, receiptChoice and cash values through crm-cloud mapping. The model currently has no dedicated tip, luggage-count, pickup/drop-off coordinates, flight-landed timestamp or arrival timestamp.</li>
+          <li>Current flight action is manual Track Flight lookup. It is not a reliable airline/airport landed/delayed/cancelled confirmation service. Do not invent a flight status.</li>
+          <li>Current stage flow is enroute → arrived → onboard and then opens the charge sheet. No server-validated 100 m proximity gate or automatic switch to destination navigation has been verified. Existing FULL ROUTE is a Google route link; the two explicit handout navigation modes and Waze/Google choice are not yet verified as implemented.</li>
+          <li>waitMinutes is a manually stored duration used in the fare calculation; no durable elapsed waiting timer anchored to flightLandedAt/arrivedAt is implemented or verified.</li>
+          <li>Receipt choice currently appears in the payment sheet after the charge flow. Reservation detail does not yet keep a persistent receipt area visible with Create receipt / Print / Resend actions. The inspected choices include print, SMS, email and none; WhatsApp resend is not present in that flow.</li>
+          <li>Photo management exists in the reservation detail as a collapsible Photos area. A dedicated empty-state Add Photo / Add Note presentation matching the handout still needs verification.</li>
+          <li>The reservation detail currently shows date/time/passenger count, addresses, fare/payment, photos and vehicle identification. Handout-specific formatting, darker detail background, large two-line addresses, tip/luggage display, quick-message templates, flight-check completion text and bottom action separation still require implementation or device verification.</li>
+        </ul>
+        <P><B>Data and safety gate:</B> do not add fields by relying on local-only state or the current schema fallback. Inspect the actual CRM Supabase schema and RLS read-only first, then present the exact migration and mapping for owner approval before any DDL. Preserve existing records. Validate GPS accuracy/staleness and proximity server-side; persist stage timestamps; make transitions idempotent; stop location capture after completion/cancellation. Use synthetic data only and do not send real customer messages or process real payments during development.
+        </P>
+        <P>
+          <B>Verification:</B> the two READY preview deployments establish that Vercel completed those builds for the commit, but do not establish typecheck, visual fidelity, runtime correctness, mobile behavior, database persistence or external provider behavior. These remain explicit tests. Keep PR #91 Draft and do not merge or deploy Production without authorization.
+        </P>
+      </Section>
+
+
       <Section title="14. COMMUNICATIONS & COPILOT PLAN — EMAIL, SMS, MESSAGING AND NOTICES (2026-11-25/26)">
         <P>
           <B>Objective:</B> complete in CRM Copiloto V7 a communications inbox for the personal
