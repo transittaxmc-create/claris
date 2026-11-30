@@ -2208,6 +2208,12 @@ export function HowItWorksScreen() {
         <P><B>Exact owner trigger inspected:</B> crm_messages_fill_owner is a BEFORE INSERT SECURITY DEFINER trigger with fixed search_path. It preserves a supplied user_id and only fills the owner when user_id is NULL. Its function ACL includes EXECUTE for PUBLIC/anon/authenticated. The current remediation does not replace this trigger; the demonstrated anonymous write exposure is closed by dropping the anon INSERT policy and revoking anon table INSERT. Function ACL tightening remains a separate least-privilege review and must be tested for trigger compatibility before any change.</P>
         <P><B>Migration and safety:</B> five migrations are applied. The corrected remediation SQL remains outside supabase/migrations and is NOT EXECUTED. This audit used catalog/metadata reads only; no row data, SQL mutation, grants, policies, trigger, secrets, provider, payment, deployment or merge changed.</P>
       </Section>
+      <Section title="§48 — Final review package for anonymous webhook INSERT remediation (2026-11-30)">
+        <P><B>Two separately authorized changes:</B> the Scanner schema migration must supply lane, fn and direction. The webhook remediation SQL adds only provider_account_id and external_message_id, creates the owner-scoped unique event index, and removes the anon INSERT policy/grant. The SQL now aborts if its Scanner schema dependency is missing or RLS is disabled.</P>
+        <P><B>Review gates:</B> fresh project-ref confirmation; column types; RLS; exact grants/policies; trigger/function body and ACL; duplicate provider event preflight; existing index definitions; and PostgREST schema cache. Postflight verifies anon has no INSERT, authenticated owner policies are unchanged, the unique index is correct, synthetic owner/lane isolation passes, and PostgREST recognizes the schema.</P>
+        <P><B>Recovery:</B> pre-COMMIT errors roll back transactionally. After COMMIT, never restore anon INSERT or recreate the permissive policy. Stop provider delivery/keep the route disabled and repair forward. Keep additive columns/index rather than dropping possible event data.</P>
+        <P><B>Authorization:</B> review package only. No SQL/migration or live database mutation was executed. Scanner schema and webhook remediation remain separate approval items; PR #89 remains OPEN / DRAFT / UNMERGED.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
