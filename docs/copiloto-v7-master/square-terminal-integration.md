@@ -86,3 +86,30 @@ Square API version verified from the current API reference on 2026-11-30: `2026-
 - [Terminal checkout updated webhook](https://developer.squareup.com/reference/square/terminal-api/webhooks/terminal.checkout.updated)
 - [Square OAuth permissions](https://developer.squareup.com/docs/oauth-api/square-permissions)
 - [Terminal receipt actions / reprints](https://developer.squareup.com/docs/terminal-api/print-or-issue-receipts)
+
+
+## Audit update — 2026-11-30 (repository inspection)
+
+**Verified branch head:** `231de865244f1d7fa17a1f71cca696827f595833` (`feat/copiloto-square-terminal-sandbox`). Its two commits after PR #94 head are documentation-only: the integration design and the continuity/manual update.
+
+**Verified implementation inventory at this branch head:**
+- No Square-specific route exists under `app/api` (the recursive repository tree was inspected).
+- `package.json` does not include a Square SDK dependency.
+- No Square payment-attempt migration or Square credential table exists in the CRM migration directory.
+- `lib/crm/supabase-server.ts` uses the authenticated user's Supabase SSR session and explicitly documents that there is no CRM service-role key. Do not introduce service-role access or reuse the legacy financial Supabase project to shortcut this integration.
+- PR #94 remains open, Draft, and unmerged. Its source removes the simulated Square approval and leaves the live Square action disabled. This is a payment-safety improvement, not a working Square connection.
+
+**CI / Preview evidence for the documentation commit:**
+- `copiloto-v7-review`: Vercel status SUCCESS; deployment completed at https://vercel.com/island-city/copiloto-v7-review/59SvZbn37EV7FBcjbqvRNk3ankXi.
+- `claris-lime`, `claris`, and `deploy`: Vercel status FAILURE due to the daily API deployment quota (more than 100 deployments; retry after 24 hours).
+- The READY Preview is for the documentation commit. It is not evidence of a Square payment, physical-terminal, printer, or iPhone E2E test.
+
+**Next implementation work (not yet completed):**
+1. Inspect the existing CRM reservation/payment schema, auth/RLS policies, migration conventions, and Trip Detail payment UI before changing them.
+2. Decide and implement a secure owner-scoped Square OAuth token store. The current CRM Supabase helper is user-session/RLS based and has no service-role client; do not store plaintext access or refresh tokens.
+3. Implement server-side OAuth state/CSRF protection, Sandbox configuration, Terminal checkout creation/status, signed webhook verification against the exact notification URL and raw body, authoritative payment retrieval, idempotent payment persistence, and owner-scoped audit records.
+4. Add synthetic tests and migrations, then run CI/build. Do not enable live charges.
+5. Implement and verify official Square payment receipt actions/reprints separately from Copiloto's branded trip receipt.
+6. Verify iPhone/browser print behavior on a current Preview and test the physical terminal/printer only when the owner can perform the required device steps.
+
+**Do not cross these gates:** no real charges, production credentials, physical pairing, production webhook activation, merge, or Production deployment without the required owner authorization. The Sandbox/production pairing limitations must be rechecked against the current Square docs before implementation; do not assume a physical terminal can be paired in Sandbox.
