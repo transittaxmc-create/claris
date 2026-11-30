@@ -140,7 +140,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
       - name: Verify synthetic field write/read persistence and constraints
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-detail-postgres.integration.sql
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-detail-postgres.integration.sql\n      - name: Verify receipt RLS, ownership and immutable snapshots\n        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-receipts-postgres.integration.sql
 
   source-build:
     name: Next.js source build (no production credentials)
