@@ -220,7 +220,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </a>
           )}
           <span className="chip">{tx(r.status)}</span>
-          {!closed && <span className="trip-in-progress-pill">IN PROGRESS</span>}
+          {!closed && <span style={{ borderRadius: 999, padding: "4px 9px", background: "#dcfce7", color: "#166534", fontSize: 10, fontWeight: 900, letterSpacing: ".5px" }}>IN PROGRESS</span>}
           {r.paid ? <span className="stchip st-sent">{tx("PAID")} · {payLabel(r.paymentMethod)}</span> : r.status === "Completed" ? <span className="stchip st-discarded">{tx("OWES")} {money(total)}</span> : null}
           {r.receiptChoice && <span className="chip">{tx("Receipt:")} {tx(r.receiptChoice)}</span>}
         </div>
@@ -397,13 +397,6 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
-      {(ctx.vehicle.plate || ctx.vehicle.make || ctx.vehicle.model) && (
-        <div className="card" style={{ padding: 10, marginBottom: 8 }}>
-          <div className="lab" style={{ marginTop: 0 }}>{tx("VEHICLE IDENTIFICATION")}</div>
-          <div style={{ fontSize: 14, fontWeight: 700 }}>{[ctx.vehicle.make, ctx.vehicle.model, ctx.vehicle.year].filter(Boolean).join(" ")}</div>
-          {ctx.vehicle.plate && <div style={{ fontSize: 14, marginTop: 2 }}>{tx("Plate")}: <b>{ctx.vehicle.plate}</b></div>}
-        </div>
-      )}
       {/* Barra de acción al pie: Status + Edit + Delete en una fila.
           P4-05: la pastilla suelta "Maps: Google · Apple" desaparece —
           los logos de navegación viven junto a cada dirección. */}
