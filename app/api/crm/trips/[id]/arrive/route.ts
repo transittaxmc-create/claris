@@ -18,11 +18,19 @@ export async function POST(req: Request, context: RouteContext) {
   let fix: ArrivalFix
   try {
     const body = await req.json() as Partial<ArrivalFix>
+    if (
+      typeof body.latitude !== "number" ||
+      typeof body.longitude !== "number" ||
+      typeof body.accuracy !== "number" ||
+      typeof body.capturedAt !== "string"
+    ) {
+      return NextResponse.json({ error: "invalid_body" }, { status: 400 })
+    }
     fix = {
-      latitude: Number(body.latitude),
-      longitude: Number(body.longitude),
-      accuracy: Number(body.accuracy),
-      capturedAt: String(body.capturedAt || ""),
+      latitude: body.latitude,
+      longitude: body.longitude,
+      accuracy: body.accuracy,
+      capturedAt: body.capturedAt,
     }
   } catch {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 })
