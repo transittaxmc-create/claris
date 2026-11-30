@@ -104,3 +104,11 @@ Await run #688 for the new static inventory assertions. Then, after the Vercel q
 - Static control wiring inventory assertions passed in CRM run **#694** on source head `edaea9ed51b332f384d6708fbc78def4df39ec28`. This is source-contract evidence only, not click evidence.
 - Current exact head `322f9b7b7020e9a68aa5089f25cda5196c88b487` includes a wider deterministic receipt-number identifier. CRM run **#695** is pending final completion; source tests, TypeScript and Trip Detail PostgreSQL passed so far.
 - Preview still blocked by HTTP 402 daily quota; no screenshot, click test, print-dialog capture or physical printer evidence.
+
+
+## Final exact-code CI result
+
+- CRM synthetic validation **#695 SUCCESS** on code head `322f9b7b7020e9a68aa5089f25cda5196c88b487`: all four jobs passed, including this source-control inventory test, both disposable PostgreSQL integrations, changed-scope TypeScript and Next.js build.
+- Square security **#621 SUCCESS** on the same code head.
+- Current documentation branch head: `c9713037c4ccbcd880aa745b101a22bd6f3f32cb`; later commits were documentation-only.
+- No Preview screenshots or real button clicks are available due Vercel HTTP 402 daily quota. All controls remain NOT VERIFIED at interaction level. No authenticated API POST→GET in a real isolated Auth environment and no physical print evidence.
