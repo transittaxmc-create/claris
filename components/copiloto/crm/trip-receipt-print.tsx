@@ -32,6 +32,9 @@ export function TripReceiptPrint({
               <b>Trip receipt preview</b>
               <button type="button" className="x" onClick={close} aria-label="Close">✕</button>
             </div>
+            <div className="trip-receipt-preview-note" role="note">
+              PREVIEW ONLY — NOT SAVED TO RECEIPT HISTORY. This does not record a payment or confirm that a printer produced paper.
+            </div>
             <article className="trip-receipt-paper" aria-label="Printable trip receipt">
               <header className="tr-center">
                 <div className="tr-brand">{snapshot.companyName}</div>
