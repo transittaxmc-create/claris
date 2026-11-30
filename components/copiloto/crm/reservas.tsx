@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, routeEst, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
+import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "@/lib/crm/trip-timing"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
@@ -102,6 +103,12 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [flight, setFlight] = useState<FlightData | null>(null)
   const [flightError, setFlightError] = useState("")
   const [photosOpen, setPhotosOpen] = useState(false)
+  const [, setWaitClock] = useState(Date.now())
+  useEffect(() => {
+    if (!r) return
+    const timer = window.setInterval(() => setWaitClock(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [id, r?.flightLandedAt, r?.arrivedAt])
   if (!r) {
     return (
       <>
@@ -159,9 +166,9 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       ctx.patchUi({ paySel: r!.id })
       return
     }
-    const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(r!.stage || "") + 1, STAGE_FLOW.length - 1)]
-    const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-    if (next === "enroute") patch.tollHits = []
+    const patch = nextTripStagePatch(r!.stage || "")
+    if (!patch) return
+    const next = patch.stage
     ctx.updateReservation(r!.id, patch)
     if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
@@ -300,7 +307,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           )}
         </div>
         {(Number(r.tolls) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>}
-        {waitFeeOf(r) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")}</span><b>{money(waitFeeOf(r))}</b></div>}
+        {(waitStartedAt(r) || Number(r.waitMinutes) > 0) && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")} · {elapsedWaitMinutes(r)} {tx("min")}</span><b>{money(waitFeeOf(r))}</b></div>}
         {(Number(r.tipAmount) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tip")}</span><b>{money(Number(r.tipAmount) || 0)}</b></div>}
         {Number.isInteger(r.luggageCount) && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Luggage")}</span><b>{r.luggageCount}</b></div>}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Total")}</span><b>{money(total)}</b></div>
