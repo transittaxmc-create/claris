@@ -207,3 +207,11 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - The demo reservation is unpaid and synthetic. It is NOT proof Square is connected and cannot test Terminal receipt printing. Square receipt action requires a real owner-authenticated AAL2 session, verified completed Square payment and available Terminal action.
 - Exact next steps: run targeted tests/build/CI; update How This Works; attempt preview build only if quota allows without paid upgrade; owner opens URL with `?demo=trip-detail` when signed out to verify populated synthetic Trip Detail; then actual Sandbox OAuth/checkout remains blocked by Square app credentials/owner setup.
 - Keep PR open and draft; no merge, production deploy, live charge or bypass of MFA.
+
+
+## 12. Verified CI + Preview deployment gate — 2026-11-30
+- Latest commit checkpoint: `1c80731d7db2476644756036453783926c6ef395`.
+- GitHub Actions run #614 (`CRM synthetic push validation`) completed successfully. Verified 4 jobs: Square security primitives/additive migration; Trip Detail migration integration disposable PostgreSQL; Next.js source build with synthetic/no production credentials (scoped validation and build passed, repo-wide TypeScript audit baseline errors non-blocking); synthetic push endpoint tests. All job conclusions SUCCESS.
+- Attempted Vercel Preview deployment specifically to `copiloto-v7-review`, project `prj_q4MSuTjeEvcN8ty8Eyjb0uGNG3p9`, team `team_rzqxayvi3E994GB9CwaROebu`, branch/commit above. API denied with HTTP 402: `api-deployments-free-per-day`, limit >100/day, retryAfter 86400. No plan upgrade, billing change or CLI bypass attempted. No Preview for this commit exists yet.
+- Existing READY Preview dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r is commit `aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1`; it does NOT include the blank-preview fix and should not be used to claim validation.
+- Next step after Vercel limit reset or owner resolves limit: deploy branch as Preview only, verify signed-out URL with `?demo=trip-detail`, then proceed to owner MFA and Square Sandbox setup. Production/live charges remain gated.
