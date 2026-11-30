@@ -415,7 +415,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
   async function receipt(choice: string) {
     if (choice === "email" && !client?.email) { ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first.")); return }
-    if (choice === "print" && (r.paymentMethod === "Square" || method === "Square") && r.payRef) {
+    if (choice === "print" && r && (r.paymentMethod === "Square" || method === "Square") && r.payRef) {
       try {
         const started = await fetch("/api/crm/square/receipt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: r.id, duplicate: false }) })
         const created = await started.json()
