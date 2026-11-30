@@ -7,6 +7,7 @@ const preview = readFileSync(new URL("../components/copiloto/crm/trip-receipt-pr
 const reservationDetail = readFileSync(new URL("../components/copiloto/crm/reservas.tsx", import.meta.url), "utf8")
 const charges = readFileSync(new URL("../components/copiloto/crm/sheets.tsx", import.meta.url), "utf8")
 const cloud = readFileSync(new URL("../lib/crm/crm-cloud.ts", import.meta.url), "utf8")
+const types = readFileSync(new URL("../components/copiloto/crm/types.ts", import.meta.url), "utf8")
 
 test("TEST_ONLY is never rendered as payment evidence or a paid receipt", () => {
   assert.match(snapshot, /const testOnly = reservation\.paymentMethod === "TEST_ONLY" \|\| reservation\.receiptChoice === "TEST_ONLY"/)
@@ -28,7 +29,7 @@ test("completed Reservation Detail opens a reviewable preview before printing", 
   assert.match(preview, /snapshot\.fareAllIn \? "Tolls \(recorded, included\)" : "Tolls"/)
   assert.match(preview, /PRINT RECEIPT/)
   assert.match(preview, /window\.print\(\)/)
-  assert.match(preview, /PREVIEW ONLY — NOT SAVED TO RECEIPT HISTORY/)
+  assert.match(preview, /Receipt history is not yet persisted/)
 })
 
 test("receipt print surface has no payment, Square, or communication side effect", () => {
@@ -38,25 +39,25 @@ test("receipt print surface has no payment, Square, or communication side effect
 
 
 test("approved Trip Detail layout replaces the legacy reservation detail content", () => {
-  assert.match(reservationDetail, /trip-detail-redesigned/)
-  assert.match(reservationDetail, /CHECK FLIGHT/)
+  assert.match(reservationDetail, /trip-detail-approved-header/)
+  assert.match(reservationDetail, /TRACK FLIGHT LIVE/)
   assert.match(reservationDetail, /NAVIGATE TO PICKUP/)
   assert.match(reservationDetail, /NAVIGATE TO DESTINATION/)
   assert.match(reservationDetail, /FULL ROUTE/)
-  assert.match(reservationDetail, /TRIP DETAILS/)
+  assert.match(reservationDetail, /FARE & PAYMENT/)
   assert.match(reservationDetail, /ADD PHOTO/)
   assert.match(reservationDetail, /ADD NOTE/)
-  assert.match(reservationDetail, /Are you sure you want to delete this trip/)
+  assert.match(reservationDetail, /Delete this reservation\?/)
   assert.match(reservationDetail, /CREATE \/ VIEW TRIP RECEIPT|TripReceiptPrint/)
 })
 
 test("receipt action remains visible for requested, confirmed, and completed trips", () => {
   assert.doesNotMatch(preview, /reservation\.status !== "Completed"\) return null/)
-  assert.match(preview, /CREATE \/ VIEW TRIP RECEIPT/)
+  assert.match(preview, /CREATE \/ VIEW RECEIPT/)
 })
 
 test("tip is persisted, included once in total, and printed separately", () => {
-  assert.match(snapshot, /tipAmount\?: number/)
+  assert.match(types, /tipAmount\?: number/)
   assert.match(cloud, /tip_amount: typeof r\.tipAmount === "number" \? r\.tipAmount : null/)
   assert.match(cloud, /tipAmount: typeof r\.tip_amount === "number" \? r\.tip_amount : 0/)
   assert.match(charges, /const tip = Math\.max\(0, Number\(r\.tipAmount\) \|\| 0\)/)
