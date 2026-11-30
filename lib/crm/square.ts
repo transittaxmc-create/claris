@@ -45,7 +45,7 @@ export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,a
  }
  const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
  if(!p||p.status!=="COMPLETED"||p.amount_money?.amount!==Number(l.amount_cents)||p.amount_money?.currency!==l.currency||(c.location_id&&p.location_id!==c.location_id))return current
- const now=new Date().toISOString(),{error}=await s.from("crm_reservations").update({paid:true,paid_at:p.created_at||now,payment_method:"Square",pay_via:"Square Terminal",pay_ref:p.id,updated_at:now}).in("id",l.reservation_ids).eq("user_id",l.user_id).eq("paid",false)
+ const now=new Date().toISOString(),{error}=await s.from("crm_reservations").update({paid:true,paid_at:p.created_at||now,payment_method:"Square",pay_via:"Square Terminal",pay_ref:p.id,status:"Completed",updated_at:now}).in("id",l.reservation_ids).eq("user_id",l.user_id).or("paid.is.null,paid.eq.false")
  if(error)throw new Error("square_reservation_payment_update_failed")
  const done={...current,status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}
  await s.from("crm_square_checkouts").update({status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}).eq("id",l.id).eq("user_id",l.user_id)
