@@ -735,3 +735,5 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Current verification blocker remains: no GitHub Actions workflow run was returned for exact head e8b953f039a9a1120297e8a4e215d4838a32b842; Vercel checks report platform build-rate quota failures. A fresh Preview and rendered iPhone/browser inspection are not available yet.
 - Reprint is not yet durable: current preview has no persisted receipt record/history or append-only print event. The button currently opens the current reservation-derived preview; do not claim immutable receipt reprint until the separately gated schema/API is implemented.
 - No SQL/migration, Supabase data change, payment, invoice, message, provider, Square Terminal, physical print, Mr. Chad access, merge or Production deployment occurred.
+
+- Final visual-source correction: address text now inherits the approved dark-screen foreground instead of risking a dark fallback on navy; the trip detail labels the stored appointment as “Pickup time” rather than implying a live traffic ETA. Commit c3460e3404ae8b4f09dc1b31956b510af9a2b092. Live ETA remains explicitly unimplemented.
