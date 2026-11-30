@@ -232,3 +232,18 @@ Wait for exact-head run #695. Retry Preview only after Vercel's quota reset, the
 
 ### ÚLTIMO PASO
 After the Vercel quota reset, deploy the latest PR #92 code to the isolated review project, capture screenshots, exercise all listed controls, and run isolated two-owner authenticated API tests. Miguel performs the physical B/W printer test after Preview. Keep PR #92 Draft/unmerged and preserve the production migration exception.
+
+
+## 2026-11-30 18:09 EST — saved receipt text resend
+
+- Added one **RESEND SAVED RECEIPT BY TEXT** button to the existing receipt management overlay in `trip-receipt-print.tsx`.
+- Text content is assembled from the selected immutable saved snapshot, not current reservation fields. It includes receipt number/version, passenger, date/time, trip addresses, fare/tolls/wait/tip, total, payment status and business footer.
+- The button uses existing `ctx.queueOutgoing()` → CRM Messages outbox with `SMS` / `sms_transport`; no new send API, provider, dispatch route or queue was created. The existing Trip Detail call site only passes `ctx` into the component.
+- Guardrails: CRM sign-in required, no test-only receipt, valid phone required, existing 1,600-character limit. Status reflects the outbox row and distinguishes `IN OUTBOX — NOT SENT YET` from failure/sending/sent/delivery evidence.
+- Existing print/reprint, saved receipt history and email draft behavior were left unchanged.
+- Important: existing `/api/crm/send` authenticates and accepts the outbox queue request only; it does not contact a carrier. The feature queues the text; it does not claim SMS delivery or send a real text.
+- Exact SHA `d929295de545aba82a2e9533a6726f2cef85e8b9`: CRM run **#705 SUCCESS** (all four jobs) and Square security **#631 SUCCESS**.
+- Production receipt migration remains NOT EXECUTED pending Miguel's verified backup/restore confirmation and separate approval.
+
+### ÚLTIMO PASO
+Keep PR #92 OPEN / DRAFT / UNMERGED. Validate the new queue button in Preview when available using a synthetic client/phone only, verify it appears in Messages with the truthful outbox state, and do not attempt a real carrier send. Preserve the existing migration backup gate.
