@@ -554,15 +554,15 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </div>
             <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
             <div className="notebox">
-              {tx("Connection point (PC-SQ): the real charge opens Square signed in as Miguel — he signs in once and types the Terminal pairing code, with him present. Until that step, this popup simulates the approved return; no real charge leaves from here.")}
+              {tx("Square is not connected for live card processing yet. This preview cannot accept a card or contactless tap, and it will not mark the reservation as paid. Complete merchant authorization and the approved Square payment integration before enabling live charges.")}
             </div>
             <button
               type="button"
-              className="btn primary"
-              style={{ marginTop: 12, width: "100%" }}
-              onClick={() => markPaid({ paymentMethod: "Square", payVia: "Square Terminal", payRef: "SQ-SIM-" + Date.now().toString(36).toUpperCase() })}
+              className="btn"
+              style={{ marginTop: 12, width: "100%", minHeight: 48, opacity: 0.65 }}
+              disabled
             >
-              ✓ {tx("Simulate approved payment in Square")}
+              {tx("LIVE SQUARE PAYMENT NOT CONNECTED")}
             </button>
             <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
               {tx("Back")}
