@@ -1099,7 +1099,7 @@ export function HowItWorksScreen() {
       </Section>
 
 
-      <Section title="19. COPILOTO V7 — TRIP DETAIL HANDOUT IMPLEMENTATION (2026-11-30)">
+      <Section title="29. COPILOTO V7 — TRIP DETAIL HANDOUT IMPLEMENTATION (2026-11-30)">
         <P>
           <B>Source of truth:</B> the owner's original three-page PDF handout
           <B>Instrucciones_x5f_Copiloto_x5f_V7.pdf</B>, titled “Copiloto V7 - Trip Detail -
