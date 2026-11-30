@@ -60,7 +60,7 @@ export function resolveCrmWebhookAccount(
 
 /** Stable allow-list for inbound message channels; unknown values fail closed. */
 export function normalizeCrmIncomingChannel(value: unknown): "SMS" | "WhatsApp" | "Other" | null {
-  if (typeof value !== "string") return "SMS"
+  if (typeof value !== "string") return null
   const channel = value.trim()
   if (["sms", "SMS"].includes(channel)) return "SMS"
   if (["wa1", "wa2", "WhatsApp", "whatsapp"].includes(channel)) return "WhatsApp"
