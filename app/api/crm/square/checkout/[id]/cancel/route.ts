@@ -1,8 +1,8 @@
 import{NextResponse}from"next/server"
-import{getCrmSession,getSquareAccessToken,getSquareConnection,reconcileSquareCheckout,squareRequest}from"@/lib/crm/square"
+import{getCrmMfaSession,getSquareAccessToken,getSquareConnection,reconcileSquareCheckout,squareRequest}from"@/lib/crm/square"
 export const runtime="nodejs",dynamic="force-dynamic"
 export async function POST(_req:Request,ctx:{params:Promise<{id:string}>}){
- const s=await getCrmSession();if(!s)return NextResponse.json({error:"unauthorized"},{status:401})
+ const auth=await getCrmMfaSession();if(!auth.session)return NextResponse.json({error:auth.error},{status:auth.error==="mfa_required"?403:401});const s=auth.session
  const{id}=await ctx.params,{data,error}=await s.supabase.from("crm_square_checkouts").select("*").eq("id",id).eq("user_id",s.userId).maybeSingle()
  if(error||!data)return NextResponse.json({error:"square_checkout_not_found"},{status:404})
  try{

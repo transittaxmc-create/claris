@@ -1,9 +1,9 @@
 import{randomUUID}from"node:crypto"
 import{NextResponse}from"next/server"
-import{calculateSquareCheckoutCents,getCrmSession,getSquareConnection,reconcileSquareCheckout}from"@/lib/crm/square"
+import{calculateSquareCheckoutCents,getCrmMfaSession,getSquareConnection,reconcileSquareCheckout}from"@/lib/crm/square"
 export const runtime="nodejs",dynamic="force-dynamic"
 export async function POST(req:Request){
- const s=await getCrmSession();if(!s)return NextResponse.json({error:"unauthorized"},{status:401})
+ const auth=await getCrmMfaSession();if(!auth.session)return NextResponse.json({error:auth.error},{status:auth.error==="mfa_required"?403:401});const s=auth.session
  let b:{reservationIds?:unknown};try{b=await req.json()}catch{return NextResponse.json({error:"invalid_body"},{status:400})}
  const ids=Array.isArray(b.reservationIds)?[...new Set(b.reservationIds.filter((x):x is string=>typeof x==="string"&&x.length<=64))]:[]
  if(!ids.length||ids.length>20)return NextResponse.json({error:"invalid_reservation_ids"},{status:400})
