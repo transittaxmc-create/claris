@@ -560,3 +560,16 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Next.js source build job `141537938030`: **SUCCESS**, compiled successfully and included `/api/crm/reservation-scan/persist`.
 - Changed-scope TypeScript gate: no errors in changed scanner persistence/token/provenance files, CRM cloud/state/sync files, scanner inbox/forms/i18n or `components/copiloto/crm-screen.tsx`. Repository-wide legacy TypeScript errors remain outside changed scope.
 - No production database migration, Storage upload, customer data processing, signed URL, webhook, payment, deployment or merge.
+
+
+## Secure CRM incoming webhook remediation — code checkpoint (2026-11-29)
+
+- Replaced the old static `x-webhook-secret` + publishable-key insert in `app/api/crm/incoming/route.ts` with a server-only CRM admin writer.
+- Added timestamp-bound HMAC-SHA256 verification over the exact raw request body; signatures outside a five-minute clock-skew window fail closed.
+- Added exact provider-account mapping from server-only `CRM_WEBHOOK_ACCOUNT_MAP` to an explicit owner UUID and canonical Tax/Transport lane. Payload-supplied owner IDs are never trusted.
+- The route requires a stable provider message ID and preflights `lane`, `fn`, `direction`, `provider_account_id`, and `external_message_id`; until the independent schema change is authorized/applied it returns HTTP 409 before writing.
+- Added owner-scoped provider-event idempotency proposal and separate SQL proposal file. SQL is outside `supabase/migrations`; it is not executed.
+- Added helper unit tests and wired them into CRM synthetic CI. Route-level mocked Supabase tests and exact-head CI/build/typecheck remain to be completed/verified.
+- The five-minute signature window mitigates stale replay; durable deduplication depends on the proposed unique database index.
+- No policy, trigger, grant, schema, row, secret, provider config, customer data, payment, deployment or merge was changed.
+- Separate execution authorization is still required after a fresh read-only schema/policy/trigger audit. The owner-fill trigger was deliberately not modified because its exact live function body must be inspected before authoring a safe replacement.
