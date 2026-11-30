@@ -1,7 +1,7 @@
 # Copiloto V7 — Trip Detail
 ## Especificación consolidada y plan técnico
 **Fecha:** 2026-11-30  
-**Estado:** Migración CRM aplicada y verificada; cambios de persistencia en rama aislada, pendientes de pruebas automatizadas y validación de ida/vuelta.
+**Estado al 2026-11-30:** migración CRM aplicada y verificada; mapeo y escritura estricta implementados; 7 pruebas sintéticas y typecheck acotado aprobados; build aprobado. Round-trip real en Supabase aislado y E2E siguen pendientes.
 
 > **Fuente de autoridad:** `Copiloto V7 - Trip Detail - Instrucciones para el constructor` (PDF original de 3 páginas). Esta especificación conserva sus requisitos. Las recomendaciones técnicas son complementarias y no cambian el diseño solicitado.
 
@@ -128,7 +128,7 @@ Estas recomendaciones fortalecen el cumplimiento de los requisitos; no autorizan
 - Actualizar Issue #87 y el registro de continuidad al completar cada hito.
 
 
-## Read-only CRM database audit — 2026-11-30
+## Auditoría de solo lectura previa a la migración — 2026-11-30 (registro histórico; ver sección 9)
 
 Target CRM Supabase project: `mimgwleghecseoymgdug`. No rows were read or modified.
 
@@ -138,7 +138,7 @@ Target CRM Supabase project: `mimgwleghecseoymgdug`. No rows were read or modifi
 - RLS is enabled on `crm_reservations`, `crm_clients`, and `crm_messages`; authenticated policies scope records to `auth.uid() = user_id`. Reservation insert/update also checks client ownership.
 - The `crm-client-photos` bucket exists and is private, with owner-folder Storage policies for select/insert/update/delete. Photo upload can still fail and leave the item local-only; verify upload success and cross-device retrieval.
 
-## Proposed migration scope — not applied
+## Proposed migration scope — not applied at draft time (registro histórico; superado por sección 9)
 
 Before implementing durable Trip Detail fields, prepare and review one additive migration that restores the missing reservation columns already expected by the mapper, then adds:
 
@@ -154,7 +154,7 @@ Keep new values nullable or safely defaulted so existing rows are not fabricated
 **Approval gate:** this is a proposal only. No DDL, migration, policy change, grant, production deployment, or real-customer test has been performed. Obtain explicit owner approval of the exact SQL and implementation plan before applying it.
 
 
-## Exact SQL proposal prepared — 2026-11-30 (not applied)
+## Exact SQL proposal prepared — 2026-11-30 (aplicación real registrada en sección 9)
 
 A code-aligned additive SQL proposal is now stored at `docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql` on the isolated Trip Detail branch.
 
@@ -167,7 +167,7 @@ A code-aligned additive SQL proposal is now stored at `docs/copiloto-v7-master/T
 
 **Important implementation gap remains:** `app/api/crm/state/route.ts` currently marks reservation IDs as written after a fallback upsert that can omit critical fields. After the schema is approved and applied, the API must be changed so a failed full-field write is surfaced as an error and is never counted as a successful cloud sync. Add synthetic round-trip tests before calling the persistence work complete.
 
-**No migration has been executed.** The SQL is a review artifact only; no DDL, policy change, grant, production deployment, merge, or real-customer test occurred.
+**En el momento de redactar esta propuesta aún no se había ejecutado la migración.** La ejecución posterior y su verificación están registradas en la sección 9. No hubo cambios de políticas, grants, despliegue Production, merge ni pruebas con clientes reales.
 
 
 ## 9. Migración CRM aplicada — 2026-11-30
@@ -195,3 +195,33 @@ La migración `copiloto_v7_trip_detail_fields_20261130` fue aplicada al proyecto
 - Las restricciones siguen `NOT VALID`; validar históricamente será un paso separado tras revisar datos existentes sin exponer sus contenidos.
 
 **Seguridad y autorización:** no se usaron datos reales de clientes, no se enviaron mensajes, no se procesaron pagos, no se modificó RLS/grants, no se hizo merge ni despliegue Production.
+
+
+## 10. Verificación automatizada y estado actual — 2026-11-30
+
+Rama: `feat/copiloto-v7-trip-detail-handout`  
+PR: [#91 (Draft)](https://github.com/transittaxmc-create/claris/pull/91)  
+Último commit verificado para esta tanda de CI: `af57786c69d384b21e4cdb9cd960b4d73bb30994`.
+
+**GitHub Actions run #499:** [ver ejecución](https://github.com/transittaxmc-create/claris/actions/runs/46372538072). Ambos jobs terminaron correctamente:
+- Pruebas sintéticas existentes: 4/4.
+- Pruebas nuevas Trip Detail: 3/3 (mapeo a columnas, ida/vuelta fila-modelo, y ausencia de valores inventados en reservas antiguas).
+- TypeScript acotado: PASS para `lib/crm/crm-cloud.ts`, `components/copiloto/crm/types.ts`, `components/copiloto/crm/reservas.tsx` y `tests/crm-trip-detail-mapping.test.ts`.
+- Build Next.js sin credenciales Production: PASS.
+
+**TypeScript global del repositorio:** la auditoría completa encuentra 64 errores en módulos ajenos a este alcance. Ninguno está en los cuatro archivos cubiertos por el typecheck acotado. El workflow conserva esta auditoría como no bloqueante y hace obligatorio el typecheck acotado. Esto no significa que el repositorio completo esté libre de errores de tipos.
+
+**Archivos de verificación añadidos/actualizados:**
+- `tests/crm-trip-detail-mapping.test.ts`
+- `tsconfig.trip-detail.json`
+- `package.json` (`test:crm-trip-detail`)
+- `.github/workflows/crm-push-tests.yml` (ejecuta ambas suites, typecheck acotado, auditoría global y build)
+- `tsconfig.json` (`allowImportingTsExtensions: true` para el modo `noEmit`)
+
+**Persistencia que sí está comprobada:** las funciones puras de mapeo serializan y reconstruyen los campos Trip Detail correctamente en fixtures sintéticos. El API ya no elimina columnas silenciosamente: falla si el upsert completo no funciona.
+
+**Persistencia que aún NO está comprobada:** no se ha realizado POST/GET real de `/api/crm/state`, ni creación de usuario/reserva sintéticos, ni reapertura desde otra sesión/dispositivo. No se escribió ninguna reserva de prueba en el CRM activo. Se intentó crear una rama de desarrollo de Supabase para estas pruebas; el proveedor exigió un ID de confirmación de costo. Para cotizarla hace falta el ID de organización Supabase y aprobación del costo antes de crear la rama. No se hizo ninguna escritura de prueba en Production.
+
+**Alcance funcional pendiente:** el typecheck y build no significan que el handout esté completo. Siguen pendientes GPS server-side a menos de 100 m, persistencia/idempotencia de etapas, timer durable, confirmación confiable del estado del vuelo, ETA real, propina/maletas en UI, panel de recibo persistente y reenvíos, Add Photo/Add Note según diseño, prueba visual en iPhone y E2E. No inventar estados ni datos.
+
+**Seguridad:** no se usaron datos reales, no se enviaron mensajes, no se procesaron pagos, no se modificaron RLS/grants/policies, no se hizo merge ni despliegue Production. PR #91 continúa Draft; PR #90 permanece intacto.
