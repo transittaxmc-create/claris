@@ -50,6 +50,8 @@ select public.crm_correct_trip_payment_method(
   'Driver selected the wrong tender'
 );
 
+reset role;
+
 do $$
 declare
   v_method text;
@@ -69,8 +71,16 @@ begin
     v_blocked := true;
   end;
   if not v_blocked then raise exception 'audit mutation was not blocked'; end if;
+end
+$$;
 
-  v_blocked := false;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+
+do $$
+declare
+  v_blocked boolean := false;
+begin
   begin
     perform public.crm_correct_trip_payment_method(
       'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
