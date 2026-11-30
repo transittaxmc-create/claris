@@ -10,10 +10,14 @@ export type TripReceiptSnapshot = {
   vehicleDescription: string
   vehiclePlate: string
   passengerName: string
+  passengerPhone: string
   passengerCount: number
   luggageCount: number | null
   serviceDate: string
   pickupTime: string
+  terminal: string
+  gate: string
+  fareAllIn: boolean
   pickup: string
   stop: string
   dropoff: string
@@ -54,10 +58,14 @@ export function buildTripReceiptSnapshot(
     vehicleDescription,
     vehiclePlate: vehicle.plate || "",
     passengerName: passengerName || reservation.passengerName || "Passenger",
+    passengerPhone: reservation.passengerPhone || "",
     passengerCount: Math.max(1, Number(reservation.passengers) || 1),
     luggageCount: Number.isFinite(Number(reservation.luggageCount)) ? Number(reservation.luggageCount) : null,
     serviceDate: reservation.serviceDate || "",
     pickupTime: reservation.pickupTime || "",
+    terminal: reservation.terminal || "",
+    gate: reservation.gate || "",
+    fareAllIn: reservation.fareAllIn === true,
     pickup: reservation.pickupAddress || "",
     stop: reservation.stopAddress || "",
     dropoff: reservation.dropoffAddress || "",
