@@ -112,3 +112,17 @@ Await run #688 for the new static inventory assertions. Then, after the Vercel q
 - Square security **#621 SUCCESS** on the same code head.
 - Current documentation branch head: `c9713037c4ccbcd880aa745b101a22bd6f3f32cb`; later commits were documentation-only.
 - No Preview screenshots or real button clicks are available due Vercel HTTP 402 daily quota. All controls remain NOT VERIFIED at interaction level. No authenticated API POST→GET in a real isolated Auth environment and no physical print evidence.
+
+## Miguel production reproduction — receipt action independence (2026-11-30 18:38 EST)
+
+Miguel reproduced the production defect with a customer: selecting **Send receipt by text** in the payment sheet marks the trip paid and closes the only receipt-choice surface. The paid Trip Detail cannot reopen that payment sheet, so the legacy flow offers no later print path. The test text went to a test number; absence of a visible bounce is not delivery confirmation.
+
+**PR #92 source comparison — VERIFIED against this reproduction:** `TripReceiptPrint` is mounted directly in Trip Detail after the fare/payment card, outside the payment sheet and without a `!r.paid` or `receiptChoice` gate. It remains available for a completed/paid trip. From that persistent Trip Detail control, the driver can open/create the saved immutable receipt snapshot and choose **PRINT SAVED RECEIPT** even if the legacy payment-sheet choice was text. The saved-receipt screen also retains **RESEND SAVED RECEIPT BY TEXT** and print independently; printing does not consume text, and text does not consume printing. Reopening the saved receipt from history permits repeat print/text actions.
+
+**Evidence boundary:** this is direct source-level verification of the exact post-text/paid-trip scenario against Miguel's production reproduction, reinforced by the static regression assertion added with this entry. It is not yet Preview/browser click E2E or a physical print test; those remain NOT VERIFIED due the existing Preview/printer gates. The legacy payment sheet still has its one-choice behavior; PR #92's independent Trip Detail receipt actions are the recovery path.
+
+### ÚLTIMO PASO
+1. **Verified against Miguel's 18:38 production reproduction:** in PR #92, a completed/paid trip retains `CREATE / VIEW RECEIPT` in Trip Detail; after text was chosen in the payment sheet, the driver can open the saved receipt and print it. Print and saved-text resend remain independent and repeatable from the saved receipt screen. Static regression assertion added; browser click E2E remains NOT VERIFIED.
+2. After Vercel quota reset, create exact-head Preview, capture desktop/mobile screenshots, and click the paid-trip → CREATE/VIEW → PRINT SAVED RECEIPT sequence, plus print→text and repeat actions.
+3. Run authenticated receipt POST→GET/history and two-owner denial in an isolated Auth/PostgREST test environment after Miguel approves the stated compute cost.
+4. Miguel performs the physical B/W 80 mm printer test. Keep PR #92 OPEN / DRAFT / UNMERGED; production receipt migration remains unexecuted pending verified backup/restore and separate approval.
