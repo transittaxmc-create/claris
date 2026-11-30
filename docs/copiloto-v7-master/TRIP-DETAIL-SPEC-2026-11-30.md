@@ -304,3 +304,12 @@ Implemented on the Draft PR branch:
 - PaySheet treats the `created` marker as a receipt that exists but does not consume the later post-payment receipt-channel choice. Its SMS receipt option now opens a prefilled SMS draft instead of adding an outbound message to the CRM queue.
 - Synthetic test added for the durable receipt marker semantics. GitHub Actions run [#536](https://github.com/transittaxmc-create/claris/actions/runs/46378555496) passed all three jobs: synthetic push/mapping tests, disposable PostgreSQL integration, and scoped Trip Detail TypeScript plus Next.js build. CI path filters include the changed CRM helpers/sheets.
 - Still requires browser/iPhone visual testing, checking external compose behavior on actual devices, and authenticated CRM persistence verification. No real communications/payments, live CRM test rows, RLS/grant changes, merge or Production deployment.
+
+
+## 16. Add Note empty state and post-fix CI — 2026-11-30
+
+- Re-audited the current Trip Detail implementation in `components/copiloto/crm/reservas.tsx`: when `r.notes` is empty, the detail view presents a visible **Add Note** action; tapping opens a notes textarea with Cancel and SAVE NOTE actions. SAVE NOTE persists via `ctx.updateReservation` with an `updatedAt` timestamp and gives a saved confirmation. Existing notes continue to display directly.
+- This closes the previously recorded visible empty-state gap for Add Note at code-inspection level. No dedicated automated UI test or iPhone/browser interaction test has yet exercised this action.
+- Commit `b98388c9a352006aae3a8af7470baea30bf0a41b`: receipt message newline encoding and WhatsApp/SMS phone normalization corrections were included in the inspected branch.
+- GitHub Actions run #539 (run ID 46425803046) passed all three jobs: synthetic push/mapping tests, disposable PostgreSQL integration including migration idempotence and synthetic persistence/constraints, and scoped Trip Detail TypeScript validation plus Next.js build without production credentials.
+- Still not verified: authenticated live Supabase POST/GET round-trip, RLS owner isolation, cross-session/device restoration, visual browser/iPhone comparison, or end-to-end Add Note interaction. No live messages/payments, merge or Production deployment.
