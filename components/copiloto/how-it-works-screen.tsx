@@ -2241,6 +2241,12 @@ export function HowItWorksScreen() {
         <P><B>Separate security blocker:</B> anonymous crm_messages INSERT policy/grant remains independent; enumerate effective policies/grants and trigger/function behavior. Do not assume dropping a named policy removes all anonymous access.</P>
         <P><B>Status:</B> refinement report committed to the nonproduction review branch. No SQL, DDL/DML, live data inspection beyond documented read-only review, permission change, deployment, merge, provider traffic or real customer communication was performed in this checkpoint. Execution gate remains closed pending these refinements, fresh preflight and separate explicit authorization.</P>
       </Section>
+      <Section title="§53 — Blocker diagnosis and fail-closed direction backfill fix (2026-11-30)">
+        <P><B>Blocker identified:</B> legacy direction backfill used an unsafe fallback: it classified rows as inbound whenever the limited outbound indicators (status/sent_at) were absent. Existing send_state/send_via/dispatched_at indicators could disagree, and absence of outbound signals is not evidence of inbound.</P>
+        <P><B>Proposal fix:</B> the migration now fails closed if any direction remains NULL/blank, rather than automatically assigning inbound. Reconciliation is a prerequisite and no customer/message-body content is required for the count-only read-only report.</P>
+        <P><B>New read-only preflight:</B> docs/copiloto-v7-master/reservation-scanner-direction-read-only-preflight.sql provides catalog verification and aggregate-only counts/cross-tab; it is review material, not authorization to query production.</P>
+        <P><B>Remaining holds:</B> synthetic performance rehearsal, concurrency/idempotency tests, evidence authorization/path tests, and route-level invariant tests remain unverified. No live SQL was run, no migration or permission change was made, no deployment or merge occurred.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
