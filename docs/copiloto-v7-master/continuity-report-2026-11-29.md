@@ -893,3 +893,13 @@ Next: after Vercel build quota reset, create an exact-head Preview and capture s
 3. Once Preview exists, capture desktop/mobile screenshots and test each control in the inventory individually, including cancel/error and resulting state/navigation evidence.
 4. Review browser print dialog and produce rendered B/W preview evidence; Miguel performs physical B/W printer/terminal check.
 5. Keep PR #92 Draft/unmerged; no production receipt migration until backup confirmation. D-2 remains open and only blocks actual phone dispatch.
+
+
+## 2026-11-30 — button source-inventory checkpoint
+
+- Added `docs/copiloto-v7-master/trip-detail-receipt-control-inventory-2026-11-30.md`, enumerating source-discovered Trip Detail, reservation-form, photo, navigation, and Receipt controls. It explicitly distinguishes handler presence from interaction proof and leaves every control NOT VERIFIED pending Preview clicks.
+- Added source-level control wiring assertions in `tests/trip-receipt-security.test.mjs` for reservation open/create, Call, stage/car mode, Full Route, Google Maps/Waze, arrival queue, flight actions, notes, fare/charge, photos, status, edit/delete, GPS/place-fill, form save/cancel, receipt create/history/print/email/close/done.
+- CRM run **#694** passed all four jobs on source head `edaea9ed51b332f384d6708fbc78def4df39ec28`, including the new source-inventory assertions, both disposable PostgreSQL integrations, changed-scope TypeScript and Next.js build. Square security **#620** also passed on that head.
+- A final identifier-width hardening change uses 12 UUID hex characters in deterministic receipt numbers. Exact-head CRM run **#695** on `322f9b7b7020e9a68aa5089f25cda5196c88b487` is still running; synthetic tests, TypeScript and Trip Detail PostgreSQL have passed, while receipt PostgreSQL and Next.js build are still in progress at this note.
+- Source inventory is not button E2E: no Preview URL/captures due Vercel's HTTP 402 daily deployment quota, so no real click/navigation/state tests have been run. The 80 mm B/W stylesheet is source/test verified only; no print dialog or physical paper output.
+- **ÚLTIMO PASO:** wait for exact-head run #695. After Vercel quota reset, create Preview on `copiloto-v7-review`, capture desktop/mobile, run isolated authenticated API POST→GET with two owners, then exercise every listed control individually. Miguel performs the physical B/W printer check. Production receipt migration stays blocked on verified backup/restore confirmation; no merge or Production deploy.
