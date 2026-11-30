@@ -9,8 +9,8 @@ Tracking: GitHub Issue #87
 This is an evidence checkpoint and documentation correction only. No production code, database schema, grants, secrets, customer data, customer messages, provider calls, or deployment were changed. Do not restore anonymous INSERT on `crm_messages`. Do not modify `app/api/crm/send/dispatch/route.ts`; do not merge PR #89. Transport and Tax remain separate.
 
 ## Verified production source
-At the production reference SHA:
-- `app/api/crm/incoming/route.ts` checks `x-webhook-secret`, parses a flexible JSON body, then calls `crmSupabaseServer()` and inserts a pending message.
+At the production reference SHA (before this branch-only change):
+- `app/api/crm/incoming/route.ts` checked `x-webhook-secret`, parsed a flexible JSON body, then called `crmSupabaseServer()` and inserted a pending message.
 - `lib/crm/supabase-server.ts` creates a cookie/session Supabase SSR client using the CRM public publishable key. An external provider request normally has no browser Supabase session.
 - The route does not currently enforce a bounded raw request body, strict content type/schema, provider-native signature, replay protection, idempotency, explicit server-configured owner, or generic database error responses.
 - The route maps sms/wa1/wa2 to SMS/WhatsApp and parses message text for reservation fields.
@@ -58,10 +58,7 @@ The previous four HTTP 200 test messages occurred under the old anonymous INSERT
 
 ## Next steps
 - Treat SMS-on-Miguel's-phone as the only scope of this endpoint; Twilio is excluded and ZapClaw WhatsApp remains separate.
-- Inspect current branch and tests/dependencies before coding.
 - Implement secret-authenticated server-only insert with no request-supplied owner; no schema migration for idempotency in this stage.
 - Present idempotency/deduplication as a separate proposal for Miguel's explicit approval; do not apply it to the live project.
-- Implement on this branch with synthetic tests; create a Draft PR only after source review.
-- Run controlled staging/synthetic integration tests. Do not call a real provider.
 - Re-run the relevant Supabase Security Advisor and cross-account tests.
 - Update Issue #87 and this manual with test evidence. Keep security certification pending until all gates pass and Miguel confirms phone behavior.
