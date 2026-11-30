@@ -62,4 +62,5 @@ test("normalizes only explicitly supported message channels", () => {
   assert.equal(normalizeCrmIncomingChannel("WhatsApp"), "WhatsApp")
   assert.equal(normalizeCrmIncomingChannel("Other"), "Other")
   assert.equal(normalizeCrmIncomingChannel("unexpected"), null)
+  assert.equal(normalizeCrmIncomingChannel(42), null)
 })
