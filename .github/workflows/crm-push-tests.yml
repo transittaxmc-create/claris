@@ -17,7 +17,7 @@ on:
       - "docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql"
       - "lib/crm/crm-cloud.ts"
       - "components/copiloto/crm/types.ts"
-      - "components/copiloto/crm/reservas.tsx"
+      - "components/copiloto/crm/reservas.tsx"\n      - "components/copiloto/crm/sheets.tsx"\n      - "components/copiloto/crm/helpers.ts"
       - "tsconfig.trip-detail.json"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
