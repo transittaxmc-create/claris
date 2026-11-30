@@ -163,7 +163,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     ...((Number(reservation.tolls) || 0) > 0 ? ["Tolls: " + money(reservation.tolls)] : []),
     ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
     reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: Not marked paid",
-  ].join("\\n")
+  ].join("\n")
   const exists = hasTripReceipt(reservation.receiptChoice)
   const markCreated = () => ctx.updateReservation(reservation.id, {
     receiptChoice: "created",
