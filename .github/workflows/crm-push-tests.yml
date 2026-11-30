@@ -14,7 +14,6 @@ on:
       - "tests/crm-push-validation.test.ts"
       - "tests/crm-trip-detail-mapping.test.ts"
       - "lib/crm/crm-cloud.ts"
-      - "lib/crm/crm-cloud.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
