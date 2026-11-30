@@ -50,6 +50,8 @@ test("snapshot includes tip once, freezes totals and computes a SHA-256 digest",
   assert.match(snapshot, /fareAllIn/)
   assert.match(snapshot, /Object\.freeze\(/)
   assert.match(snapshot, /createHash\("sha256"\)/)
+  assert.match(snapshot, /function stableJson/)
+  assert.match(snapshot, /\.sort\(\(\[left\], \[right\]\) => left\.localeCompare\(right\)\)/)
   assert.match(snapshot, /canonicalReceiptContentHash/)
   assert.match(snapshot, /key !== "receiptId" && key !== "receiptVersion" && key !== "issuedAt"/)
   assert.match(route, /canonicalReceiptContentHash\(snapshotRecord\)/)
