@@ -275,6 +275,19 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
             className="go"
             onClick={() => {
               if ((current.stage || "") === "onboard") {
+                // Estado UNO entre el viaje y la reserva (lote
+                // TODAY, Miguel 2026-11-30): FINISH TRIP TERMINA el
+                // viaje, y terminar el viaje COMPLETA la reserva en
+                // el mismo acto. Antes el único "Completed" vivía
+                // dentro de las acciones de cobro de la hoja de
+                // pago: si Miguel cerraba esa hoja (el viaje de Mr.
+                // Shah, 2026-11-29, cobrado en efectivo en mano), la
+                // reserva quedaba "Requested" para siempre y al día
+                // siguiente seguía en "Past reservations still
+                // open". El cobro queda como hecho APARTE (la marca
+                // paid de la hoja de pago): Completed sin pagar va a
+                // CHARGES como deuda, no a "still open".
+                ctx.updateReservation(current.id, { status: "Completed", updatedAt: new Date().toISOString() })
                 ctx.patchUi({ paySel: current.id })
                 return
               }
@@ -338,14 +351,14 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
                   {tx("Completed")}
                 </button>
                 {confirmCancelId === r.id ? (
-                  <>
+                  <div className="pastconfirm">
                     <button type="button" className="minibtn danger armed" onClick={() => markPast(r, "Cancelled")}>
                       {tx("Confirm cancel")}
                     </button>
                     <button type="button" className="minibtn" onClick={() => setConfirmCancelId(null)}>
                       {tx("Keep")}
                     </button>
-                  </>
+                  </div>
                 ) : (
                   <button type="button" className="minibtn danger" onClick={() => setConfirmCancelId(r.id)}>
                     {tx("Canceled")}
@@ -501,6 +514,10 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
 
   function advance() {
     if (stage === "onboard") {
+      // Estado UNO (lote TODAY, 2026-11-30): igual que en el hero —
+      // FINISH TRIP completa la reserva en el mismo acto; la hoja
+      // de cobro registra el pago como hecho aparte.
+      ctx.updateReservation(trip!.id, { status: "Completed", updatedAt: new Date().toISOString() })
       ctx.patchUi({ paySel: trip!.id })
       return
     }

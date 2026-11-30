@@ -156,6 +156,11 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   function advanceStage() {
     if (r!.stage === "onboard") {
+      // Estado UNO (lote TODAY, 2026-11-30): FINISH TRIP desde el
+      // detalle también completa la reserva en el mismo acto — el
+      // estado es el mismo en el viaje y en la reserva, se entre
+      // por donde se entre. El cobro se registra aparte (paid).
+      ctx.updateReservation(r!.id, { status: "Completed", updatedAt: new Date().toISOString() })
       ctx.patchUi({ paySel: r!.id })
       return
     }
@@ -184,9 +189,15 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   return (
     <>
-      <button type="button" className="btn" style={{ width: "auto", padding: "5px 12px", fontSize: 13 }} onClick={() => ctx.patchUi({ resSel: null })}>
-        ‹ {tx("Back")}
-      </button>
+      {/* Ítem 4 (2026-11-30): salida SIEMPRE visible — además del
+          botón de volver, la X de cierre estándar de las hojas,
+          con la misma acción. Ninguna vista queda sin salida. */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <button type="button" className="btn" style={{ width: "auto", padding: "5px 12px", fontSize: 13 }} onClick={() => ctx.patchUi({ resSel: null })}>
+          ‹ {tx("Back")}
+        </button>
+        <button type="button" className="x" aria-label={tx("Close")} onClick={() => ctx.patchUi({ resSel: null })}>✕</button>
+      </div>
       <div className="card" style={{ marginTop: 8, padding: 10, marginBottom: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div style={{ font: "700 18px var(--cond)", flex: 1, minWidth: 0 }}>{resTitle(ctx, r)}</div>
