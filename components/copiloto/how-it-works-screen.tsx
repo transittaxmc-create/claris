@@ -2190,6 +2190,12 @@ export function HowItWorksScreen() {
         <P><B>Fail-closed behavior:</B> if parent hydration or sync is incomplete, the linked scanner message remains dirty and is not marked as synced. Scanner source rows are processed separately from legacy conversation rows and never pass through the column-stripping fallback.</P>
         <P><B>Verification:</B> this ordering is code-complete on the feature branch; The latest code checkpoint 557e4b75fa42b7cd9f5aff1311ad4cd0b3a89682 passed CRM synthetic workflow 46323839138 (45/45), Square security 46323839243, disposable PostgreSQL 46323839150, Next.js source build and changed-scope TypeScript (no changed CRM/Scanner/Square/crm-screen errors). This includes the messagesPending retry guard. No live row, migration or customer record was created.</P>
       </Section>
+      <Section title="§45 — Secure incoming CRM webhook remediation (2026-11-29)">
+        <P><B>Security correction in development:</B> the former incoming route used a static x-webhook-secret and the publishable-key client. It is replaced on PR #89 with a server-only CRM admin writer gated by timestamp-bound HMAC-SHA256 over the exact raw body, five-minute clock-skew validation and exact provider-account-to-owner/lane mapping. Payload-supplied owner IDs are never trusted.</P>
+        <P><B>Fail-closed schema gate:</B> the route requires canonical lane/fn/direction plus provider_account_id and external_message_id. Until the separate schema change is authorized and applied, it returns HTTP 409 before writing. Durable duplicate suppression requires the proposed owner-scoped unique index.</P>
+        <P><B>SQL remains unexecuted:</B> the separate proposal is in crm-webhook-anon-insert-remediation-proposal-2026-11-29.sql outside supabase/migrations. It proposes dropping crm_messages_anon_insert, revoking anon INSERT and adding provider event identity fields/index. The live owner-fill trigger is not changed until its exact function body is re-inspected. No secrets or provider mappings were configured.</P>
+        <P><B>Verification:</B> helper synthetic tests and CRM CI wiring were added. Route-level mocked Supabase tests and exact-head CI/build/typecheck are pending verification. No database, customer data, provider, payment, deployment or merge action occurred. Separate explicit approval remains required for SQL execution.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
