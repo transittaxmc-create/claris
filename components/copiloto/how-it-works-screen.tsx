@@ -2259,6 +2259,14 @@ export function HowItWorksScreen() {
         <P><B>Next validation:</B> perform syntax validation/rehearsal in a disposable PostgreSQL instance and inspect the remaining migration proposal for further syntax or operational blockers. Do not run against CRM Supabase without separate approval.</P>
         <P><B>Status:</B> still gated; no DDL/DML, permission changes, deployment or merge.</P>
       </Section>
+      <Section title="§55 — Independent trip receipt and print workflow (2026-11-30)">
+        <P><B>New isolated work branch:</B> feat/copiloto-v7-independent-trip-receipts, based on the PR #89 review branch. No merge or deployment.</P>
+        <P><B>Verified current behavior:</B> Square receipt lookup only retrieves a receipt URL for a completed Square payment belonging to the authenticated user's payment ledger. It does not generate a Copiloto receipt for an unpaid/cash/non-Square trip and does not send a print job to Square Terminal.</P>
+        <P><B>Test fixture:</B> existing synthetic reservation “Pasajero Reserva Prueba” remains Completed, $1.00 test fare, paid=false, payment method/receipt choice TEST_ONLY. No Square payment or receipt was created. Mr. Chad remains untouched.</P>
+        <P><B>Design recorded:</B> docs/copiloto-v7-master/independent-trip-receipt-print-plan-2026-11-30.md defines an immutable trip receipt snapshot independent of payment rail, browser/system print handoff, append-only delivery events, reprint invariance, thermal/standard layout and a separately gated Square Terminal adapter.</P>
+        <P><B>Current status:</B> branch and documentation only; no receipt code, migration, secret/OAuth setup, physical terminal command, SMS/email, payment, merge or deployment. The fixture is not yet a generated receipt.</P>
+        <P><B>Next:</B> read-only schema/RLS preflight; prepare but do not execute a receipt/delivery schema proposal; implement authenticated receipt snapshot and local print preview with tests; verify official Square Terminal capabilities before requesting Sandbox/device permissions. Each external/irreversible gate remains separate.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
