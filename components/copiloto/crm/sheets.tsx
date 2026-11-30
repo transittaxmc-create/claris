@@ -250,7 +250,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
       ) : (
         <>
           <div className="trip-receipt-actions" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
-            <button type="button" className="btn primary" style={{ minHeight: 48, gridColumn: "1 / -1", fontWeight: 800 }} onClick={(event) => print(event.currentTarget.closest(".trip-receipt"))}>
+            <button type="button" className="btn primary" style={{ minHeight: 48, gridColumn: "1 / -1", fontWeight: 800 }} onClick={(event) => { const panel = event.currentTarget.closest(".trip-receipt"); print(panel instanceof HTMLElement ? panel : null) }}>
               {tx(reservation.receiptChoice === "print" ? "REPRINT RECEIPT" : "PRINT RECEIPT")}
             </button>
             <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => prepare("whatsapp")}>WhatsApp</button>
