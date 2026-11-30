@@ -126,3 +126,29 @@ Estas recomendaciones fortalecen el cumplimiento de los requisitos; no autorizan
 - No modificar secretos, no desplegar a producción y no hacer merge.
 - No ejecutar migraciones, grants o cambios RLS sin presentar primero el plan y obtener aprobación específica.
 - Actualizar Issue #87 y el registro de continuidad al completar cada hito.
+
+
+## Read-only CRM database audit — 2026-11-30
+
+Target CRM Supabase project: `mimgwleghecseoymgdug`. No rows were read or modified.
+
+- `public.crm_reservations` has RLS enabled and the live schema includes the base reservation columns, `photos`, and `stop_address`.
+- The live table does **not** include the following columns already expected by the application mapper: `fare`, `fare_all_in`, `tolls`, `toll_hits`, `paid`, `paid_at`, `payment_method`, `pay_ref`, `pay_via`, `receipt_choice`, `cash_tendered`, `cash_change`, `stage`, and `wait_minutes`.
+- `app/api/crm/state/route.ts` retries upserts by stripping unsupported fields. This means these values are not reliably persisted to CRM cloud in the current schema; local/device state may be the only copy. Do not assume that a UI value survives sign-in on another device.
+- RLS is enabled on `crm_reservations`, `crm_clients`, and `crm_messages`; authenticated policies scope records to `auth.uid() = user_id`. Reservation insert/update also checks client ownership.
+- The `crm-client-photos` bucket exists and is private, with owner-folder Storage policies for select/insert/update/delete. Photo upload can still fail and leave the item local-only; verify upload success and cross-device retrieval.
+
+## Proposed migration scope — not applied
+
+Before implementing durable Trip Detail fields, prepare and review one additive migration that restores the missing reservation columns already expected by the mapper, then adds:
+
+- `tip_amount numeric`
+- `luggage_count integer`
+- `pickup_latitude numeric`, `pickup_longitude numeric`
+- `dropoff_latitude numeric`, `dropoff_longitude numeric`
+- `flight_landed_at timestamptz`
+- `arrived_at timestamptz`
+
+Keep new values nullable or safely defaulted so existing rows are not fabricated. Add coordinate range constraints, review timestamp semantics/time zones, check RLS and API mapping, and include rollback/verification steps. The existing app mapping and route fallback behavior must be corrected so that a failed write cannot silently report cloud persistence while dropping important fields.
+
+**Approval gate:** this is a proposal only. No DDL, migration, policy change, grant, production deployment, or real-customer test has been performed. Obtain explicit owner approval of the exact SQL and implementation plan before applying it.
