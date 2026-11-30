@@ -2261,6 +2261,14 @@ export function HowItWorksScreen() {
         <P><B>Estado:</B> no existe Preview que contenga el arreglo; no probar sobre el Preview READY antiguo. No cambiar plan/facturación automáticamente ni usar Production como atajo. No hubo cobro ni impresión real.</P>
         <P><B>Para completar:</B> esperar reset de cuota o que el propietario resuelva la limitación de Vercel; desplegar Preview del HEAD actual; cerrar/abrir sesión en el mismo origen; verificar AAL2 y probar una sola impresión controlada en Square Terminal. Si persiste 401, inspeccionar metadatos de sesión sin compartir cookies/tokens. La aprobación no sustituye OAuth, MFA, pairing físico ni prueba de impresora.</P>
       </Section>
+
+      <Section title="45. PREVIEW READY CON EL ARREGLO — PRUEBA CONTROLADA DEL PROPIETARIO (2026-11-30)">
+        <P><B>Preview verificado:</B> copiloto-v7-review, deployment dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r, URL https://copiloto-v7-review-gn2pntam1-island-city.vercel.app, READY, commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1.</P>
+        <P><B>Verificación de código:</B> se recuperó sheets.tsx exactamente en ese commit y se confirmó que POST y GET de receipt envían credentials same-origin y manejan 401/403 de forma diferenciada. Root Preview respondió HTTP 200; esto no es E2E autenticado ni prueba de la terminal.</P>
+        <P><B>Nota:</B> PR HEAD actual es 216ba04f6c84a0df57be614ca2b3b022c2c1bfa6. El Preview está detrás solo de commits de documentación y sí contiene el mismo código de corrección. No afirmar que es el HEAD exacto.</P>
+        <P><B>Prueba solicitada al propietario:</B> abrir Preview, iniciar sesión, confirmar Authenticator/AAL2 en Ajustes, abrir un viaje de prueba con pago Sandbox ya completado y ejecutar una sola impresión controlada. Si el resultado no está claro, no repetir. Informar el mensaje exacto sin compartir cookies, tokens ni secretos.</P>
+        <P><B>Release:</B> Production no fue tocado; PR #94 sigue OPEN/DRAFT/NOT MERGED. No se creó cobro ni recibo real.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
