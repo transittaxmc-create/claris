@@ -1,0 +1,128 @@
+# Copiloto V7 — Trip Detail
+## Especificación consolidada y plan técnico
+**Fecha:** 2026-11-30  
+**Estado:** Especificación de implementación en rama aislada; no desplegada.
+
+> **Fuente de autoridad:** `Copiloto V7 - Trip Detail - Instrucciones para el constructor` (PDF original de 3 páginas). Esta especificación conserva sus requisitos. Las recomendaciones técnicas son complementarias y no cambian el diseño solicitado.
+
+## 1. Regla visual no negociable
+Mantener exactamente el diseño original de Trip Detail: mismos colores, tipografía y estructura. No rediseñar. Aplicar únicamente los cambios enumerados en el handout. La maqueta conceptual generada en ChatGPT es una referencia funcional, no reemplaza las capturas anotadas ni constituye aprobación de un rediseño.
+
+## 2. Requisitos originales del handout
+
+### 2.1 Elementos señalados en la Foto 1
+1. **Chequeo de vuelo:** arriba, antes de recoger, botón grande. Verde = Aterrizó; amarillo = Retrasado; rojo = Cancelado — No vayas. Después de completado, ocultar el botón y mostrar solo el texto del evento, por ejemplo “Aterrizó 9:34 PM”.
+2. **Navegación GPS:** dos botones listos: Navegar a Recogida y Navegar a Destino, con logos originales de Waze y Google Maps. Al tocar, abrir el navegador elegido con destino precargado; no escribir direcciones manualmente.
+3. **Tiempo para llegar:** mostrar una estimación legible, por ejemplo “Sales en 30 min, llegas en 40 min con tráfico”.
+4. **Propina:** campo separado de Fare.
+5. **Maletas:** mostrar cantidad de pasajeros y maletas, por ejemplo “1 pasajero, 2 maletas”.
+6. **Tiempo de espera:** reloj desde el aterrizaje, por ejemplo “Aterrizó hace 20 min, esperando 20 min”.
+7. **Placa y vehículo:** dato de identificación del conductor/vehículo para que el pasajero pueda encontrarlo; no es un dato GPS. Ejemplo ABC-1234, Toyota Camry.
+8. **Mensaje rápido:** botón de un toque con texto contextual, por ejemplo “Ya llegué, estoy en Terminal 8”.
+9. **Recibo siempre visible:** si no existe, mostrar “Crear recibo”; si existe, permitir Imprimir y Reenviar por WhatsApp, SMS y Email. El recibo contiene Nombre, Fecha, De, A, Total, Cash, Tolls y Propina.
+10. **Fare / Total / Cash:** evitar duplicados. Mostrar un solo Total y un solo Cash. Ocultar Tolls $0.00 y Change $0.00; mostrarlos solo si son mayores que cero.
+
+### 2.2 Resultado visual y otros arreglos
+- La misma pantalla con los arreglos aplicados, manteniendo colores y letras originales.
+- Nombre grande y claro; origen y destino claros.
+- Estructura Fare comprensible; indicador verde PAID Cash.
+- Estado Completed abajo para cambiar el estado.
+- Dirección completa, en hasta dos líneas, grande, negra y sin truncar.
+- Una sola representación de hora (ej. 9:34 PM) y fecha (ej. Nov 30).
+- Volver mediante flecha “Trips”.
+- Fondo más oscuro al abrir el detalle.
+- Un solo icono por dirección: pin.
+- FULL ROUTE como botón grande, no como enlace pequeño.
+- Botón Llamar junto al nombre.
+- Botones Agregar foto y Agregar nota cuando estén vacíos.
+- Editar y Eliminar al final, separados; Eliminar requiere confirmación “¿Seguro?”.
+- “Preferential Rate” se etiqueta “Precio especial” o se elimina si no cambia el precio.
+
+## 3. Reglas GPS obligatorias
+### Modo 1 — Navegar a Recogida
+- Activo cuando el viaje está Próximo / En camino a recoger.
+- Botón Navegar a Recogida.
+- Mostrar en el mapa: ubicación del conductor, Recogida y Entrega.
+- Al estar a menos de 100 m de recogida, ofrecer “Llegué, Iniciar viaje”.
+
+### Modo 2 — Navegar a Destino
+- Se activa después de tocar “Llegué / Iniciar viaje”.
+- Botón Navegar a Destino.
+- Cambiar automáticamente el destino de navegación al drop-off.
+- Mostrar la ruta completa al destino.
+
+### Después de Completado
+- Ambos botones se convierten en FULL ROUTE, solo visualización, sin iniciar navegación activa.
+
+### Precarga
+- Las direcciones de recogida y destino deben estar cargadas al crear la reserva.
+- Un toque deja la navegación lista; el usuario elige Waze o Google Maps.
+
+## 4. Inventario técnico observado (auditoría de código)
+Inspección inicial de la rama `feat/copiloto-v7-trip-detail-handout`:
+- `components/copiloto/crm/reservas.tsx`: pantalla ReservationDetail existente; vuelo, etapas, direcciones con NavLogos, FULL ROUTE, Fare/Payment, fotos, Edit/Delete y selector de estado.
+- `components/copiloto/crm/hoy.tsx`: flujo de etapas compartido y acciones del viaje actual.
+- `components/copiloto/crm/helpers.ts` y `logos.tsx`: formatos, enlaces Google Maps/Waze y logos.
+- `components/copiloto/crm/types.ts`: tipo y valores iniciales de CRMReservation.
+- `components/copiloto/crm/ctx.ts`: contrato de actualización de reservas.
+- `components/copiloto/crm/photos-block.tsx`: adjuntos de fotos.
+- `lib/crm/crm-cloud.ts`: mapeo de campos entre objetos CRM y filas Supabase.
+- `app/api/crm/state/route.ts` y `crm-screen.tsx`: persistencia/estado central, pendientes de inspección específica para cada campo nuevo.
+
+### Brechas identificadas en el código visible
+- Hay navegación Google Maps/Waze por dirección y FULL ROUTE; la pantalla todavía no implementa los dos modos GPS completos del handout ni el disparador verificable de proximidad a 100 m.
+- Hay seguimiento de vuelo manual/consultable; el estado de vuelo no se presenta aún como el control superior de tres colores solicitado ni persiste necesariamente el evento “Aterrizó a las …”.
+- Existe `waitMinutes` como dato editable, pero no se ha demostrado un timer persistente basado en el aterrizaje.
+- No se identificaron campos de reserva persistentes para propina, cantidad de maletas, coordenadas exactas de pickup/drop-off ni timestamp de llegada.
+- El vehículo existe en el contexto general del CRM, pero se debe verificar su vínculo con la reserva y los datos de placa/modelo que se deben mostrar.
+- El recibo/reenviar/imprimir debe auditarse contra el flujo real de recibos y permisos; no asumir que el botón equivale a envío funcional.
+- Las fotos ya tienen un componente de almacenamiento local + bucket privado, sujeto a verificación de persistencia y permisos.
+
+## 5. Recomendaciones técnicas complementarias
+Estas recomendaciones fortalecen el cumplimiento de los requisitos; no autorizan ampliar el alcance funcional:
+1. **GPS confiable:** usar coordenadas de origen/destino guardadas y validar permiso, precisión, antigüedad de posición y distancia geodésica. La transición a “Llegué” requiere lectura válida a menos de 100 m; mostrar estado “GPS impreciso/no disponible” en vez de activar falsamente.
+2. **Etapas idempotentes:** registrar transiciones de etapa con timestamp y evitar dobles toques/actualizaciones concurrentes. Validar transiciones en servidor, no solo en la interfaz.
+3. **Timer durable:** guardar `flightLandedAt` y `arrivedAt` como timestamps; calcular minutos transcurridos desde el servidor/tiempo absoluto, no incrementar un contador local que se pierde al recargar.
+4. **Modelo de datos explícito:** proponer campos tip, luggageCount, pickup/dropoff lat/lng, flight status/event timestamps, arrivedAt, y datos de vehículo necesarios. Confirmar esquema, constraints, RLS y mapeos antes de crear migración.
+5. **Privacidad de ubicación:** solicitar permiso solo cuando sea necesario; no compartir ubicación fuera de la sesión/propósito autorizado; detener captura al completar/cancelar.
+6. **Recibos y mensajes:** generar recibos desde los datos persistidos; distinguir “preparar” de “enviar”; cualquier comunicación externa conserva la aprobación humana obligatoria. No probar envíos reales durante desarrollo.
+7. **Datos faltantes:** no inventar ETA, equipaje, propina, placa, estado de vuelo ni tiempos. Mostrar “No disponible” o esconder el campo cuando corresponda.
+8. **Tolerancia a fallos:** tratar GPS, proveedor de vuelo y apps externas como dependencias que pueden fallar; no bloquear la edición del viaje.
+9. **Auditoría:** guardar quién/cómo/cuándo cambió estado, llegada, propina o pago; evitar duplicados.
+10. **Accesibilidad y móvil:** botones táctiles amplios, etiquetas accesibles, contraste y prueba en viewport móvil de 390×844, manteniendo el estilo original.
+
+## 6. Matriz de aceptación
+- [ ] No hay rediseño; comparación visual contra el handout confirma colores, tipografía y estructura originales.
+- [ ] Chequeo de vuelo muestra los tres estados y luego conserva texto/hora del aterrizaje.
+- [ ] Modo GPS 1 abre Pickup; proximidad válida <100 m ofrece Llegué/Iniciar.
+- [ ] Al iniciar, cambia a modo GPS 2 y navega al destino.
+- [ ] Completado desactiva navegación y deja FULL ROUTE de solo lectura.
+- [ ] Direcciones completas y destinos precargados; Waze y Google Maps reciben el destino correcto.
+- [ ] ETA se etiqueta como estimación y nunca se inventa cuando no hay ruta/datos.
+- [ ] Propina y equipaje se guardan y recuperan después de recargar y en otra sesión autorizada.
+- [ ] Timer de espera se recupera correctamente después de recargar.
+- [ ] Placa/modelo del vehículo se muestran como identificación, no como coordenadas.
+- [ ] Mensaje rápido se prepara con contexto correcto y exige aprobación antes de enviar.
+- [ ] Recibo siempre tiene una acción visible; creación, impresión y canales de reenvío se verifican por separado.
+- [ ] Total/Cash no aparecen duplicados; Tolls y Change en cero se ocultan.
+- [ ] Llamar, fotos, notas, Edit y Delete funcionan; Delete pide confirmación.
+- [ ] Pruebas con datos sintéticos cubren estados, errores GPS, proximidad, timer, persistencia, recibos y cálculos.
+
+## 7. Plan de ejecución seguro
+**Etapa A — completar auditoría:** confirmar el detalle de la persistencia, el esquema real de Supabase, los mapeos, recibos, datos del vehículo, y el diseño CSS actual. Sin operaciones de escritura en la base.
+
+**Etapa B — cambios de interfaz sin DDL:** corregir únicamente la presentación/acciones que puedan implementarse con campos ya existentes, manteniendo el diseño original.
+
+**Etapa C — propuesta de esquema:** entregar lista exacta de campos/migración/RLS y pruebas antes de ejecutar SQL. Requiere aprobación específica de Miguel.
+
+**Etapa D — implementación de GPS/timer y recibos:** solo tras confirmar contratos y persistencia. No activar comunicación real.
+
+**Etapa E — pruebas y evidencia:** typecheck/lint/pruebas unitarias e integración/E2E con datos sintéticos; registrar resultados y límites no probados.
+
+## 8. Límites de autorización
+- Rama aislada: `feat/copiloto-v7-trip-detail-handout`.
+- No modificar PR #90 ni su rama `audit/copiloto-v7-incoming-webhook-security`.
+- No usar datos reales de clientes, no enviar mensajes reales, no procesar pagos reales.
+- No modificar secretos, no desplegar a producción y no hacer merge.
+- No ejecutar migraciones, grants o cambios RLS sin presentar primero el plan y obtener aprobación específica.
+- Actualizar Issue #87 y el registro de continuidad al completar cada hito.
