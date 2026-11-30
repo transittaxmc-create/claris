@@ -290,6 +290,19 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     setDraft((d) => (d === cloudDraft ? d : cloudDraft))
     setLocalDraft(false)
   }, [cloudDraft])
+  // Layout fijo de la hoja (spec de diseño de Gemini, 2026-11-30): la
+  // lista de mensajes es lo único que scrollea dentro de la hoja y al
+  // abrir queda anclada al final — la última línea del último mensaje
+  // 100% visible sobre la barra de acciones fija.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const raf = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [ctx.ui.msgSel])
   if (!m) return null
   const client = ctx.clients.find((c) => c.id === m.clientId)
   // Cliente conocido por el número de origen aunque la fila aún no
@@ -329,7 +342,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // P3-13: el caso de la bandeja se lee de un vistazo (sin ficha / con
   // ficha / entrante ya enlazado a una reserva).
   const sheetCase = m.reservationId ? "Reservation linked" : client ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
-  const actionBtnStyle = { width: "auto", flex: "1 1 auto", padding: "8px 10px", fontSize: 13, borderRadius: 10 } as const
+  const actionBtnStyle = { width: "auto", flex: "0 0 auto", padding: "8px 10px", fontSize: 13, borderRadius: 10, whiteSpace: "nowrap" } as const
 
   function createReservation() {
     // P26 (decisión de Miguel, 2026-11-28): de un mensaje, cada dato
@@ -389,7 +402,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
 
   return (
     <div className="sheetwrap">
-      <div className="sheet">
+      <div className="sheet msgsheet">
+        <div className="msgsheet-head">
         <div className="sheet-h">
           <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
             <span className="avatar" style={{ width: 38, height: 38, fontSize: 14 }} aria-hidden="true">
@@ -405,6 +419,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
           <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
         </div>
+        </div>
+        <div className="msgsheet-scroll" ref={scrollRef}>
         {/* Banner persistente (A), junto a la marca de Follow: dice
             exactamente qué falta y no se apaga cerrando la hoja. */}
         {banner && (
@@ -498,7 +514,92 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           </>
         )}
 
-        <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <div className="msgtail">
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => {
+              if (window.confirm(tx("Delete this message here AND in the cloud? This is the only way messages are deleted."))) {
+                ctx.removeMessage(m.id)
+                close()
+              }
+            }}
+          >
+            {tx("Delete")}
+          </button>
+          {m.direction !== "outbound" && m.status === "pending" && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                // Ignorar (B): el mensaje sale de la bandeja y queda
+                // en el historial de SU cliente con la etiqueta
+                // IGNORED — si aún no tiene ficha, se enlaza/crea
+                // primero con el nombre/teléfono del mensaje o del
+                // cuerpo, para que el registro tenga dónde vivir.
+                let base = m
+                if (!m.clientId) {
+                  const parsed = parseMessageForReservation(m.body || "", new Date())
+                  const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
+                  if (c) {
+                    base = {
+                      ...m,
+                      clientId: c.id,
+                      ...(!m.fromPhone && parsed.senderPhone ? { fromPhone: parsed.senderPhone } : {}),
+                    }
+                  }
+                }
+                ctx.saveMessage({ ...base, status: "discarded", updatedAt: new Date().toISOString() })
+                ctx.setMsgIgnored(m.id, true)
+                close()
+              }}
+            >
+              {tx("Ignore")}
+            </button>
+          )}
+        </div>
+        </div>
+        <div className="msgbar">
+          {m.direction !== "outbound" && (
+            <div className="msgbar-main">
+              {(m.status === "approved" && !draftDirty) || m.status === "sent" ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  // P2-02: también para `sent` (Reenviar) — vuelve a
+                  // pendiente limpiando el rastro de envío, con su
+                  // borrador intacto y aprobación nueva. Al volver a
+                  // trabajarlo deja de contar como ignorado (B).
+                  ctx.setMsgIgnored(m.id, false)
+                  ctx.saveMessage({
+                    ...m,
+                    status: "pending",
+                    sendState: "",
+                    dispatchedAt: "",
+                    sentAt: m.status === "sent" ? "" : m.sentAt,
+                    approvedReply: "",
+                    updatedAt: new Date().toISOString(),
+                  })
+                }}
+              >
+                {tx("RETURN TO PENDING")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!draft.trim()}
+                onClick={() => {
+                  void ctx.approveMessage(m, draft.trim())
+                }}
+              >
+                {tx("APPROVE & QUEUE")}
+              </button>
+            )}
+            </div>
+          )}
+          <div className="msgbar-row">
           {!client && m.direction !== "outbound" && (
             <button
               type="button"
@@ -552,87 +653,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "work_groups")}>→ {tx("WORK")}</button>
             </>
           )}
-        </div>
-
-        <div className="sheet-actions sticky">
-          <button
-            type="button"
-            className="btn danger"
-            onClick={() => {
-              if (window.confirm(tx("Delete this message here AND in the cloud? This is the only way messages are deleted."))) {
-                ctx.removeMessage(m.id)
-                close()
-              }
-            }}
-          >
-            {tx("Delete")}
-          </button>
-          {m.direction !== "outbound" && m.status === "pending" && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                // Ignorar (B): el mensaje sale de la bandeja y queda
-                // en el historial de SU cliente con la etiqueta
-                // IGNORED — si aún no tiene ficha, se enlaza/crea
-                // primero con el nombre/teléfono del mensaje o del
-                // cuerpo, para que el registro tenga dónde vivir.
-                let base = m
-                if (!m.clientId) {
-                  const parsed = parseMessageForReservation(m.body || "", new Date())
-                  const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
-                  if (c) {
-                    base = {
-                      ...m,
-                      clientId: c.id,
-                      ...(!m.fromPhone && parsed.senderPhone ? { fromPhone: parsed.senderPhone } : {}),
-                    }
-                  }
-                }
-                ctx.saveMessage({ ...base, status: "discarded", updatedAt: new Date().toISOString() })
-                ctx.setMsgIgnored(m.id, true)
-                close()
-              }}
-            >
-              {tx("Ignore")}
-            </button>
-          )}
-          {m.direction !== "outbound" &&
-            ((m.status === "approved" && !draftDirty) || m.status === "sent" ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  // P2-02: también para `sent` (Reenviar) — vuelve a
-                  // pendiente limpiando el rastro de envío, con su
-                  // borrador intacto y aprobación nueva. Al volver a
-                  // trabajarlo deja de contar como ignorado (B).
-                  ctx.setMsgIgnored(m.id, false)
-                  ctx.saveMessage({
-                    ...m,
-                    status: "pending",
-                    sendState: "",
-                    dispatchedAt: "",
-                    sentAt: m.status === "sent" ? "" : m.sentAt,
-                    approvedReply: "",
-                    updatedAt: new Date().toISOString(),
-                  })
-                }}
-              >
-                {tx("RETURN TO PENDING")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!draft.trim()}
-                onClick={() => {
-                  void ctx.approveMessage(m, draft.trim())
-                }}
-              >
-                {tx("APPROVE & QUEUE")}
-              </button>
-            ))}
+        
+          </div>
         </div>
       </div>
     </div>

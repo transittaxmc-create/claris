@@ -81,4 +81,14 @@ export const CRM_CSS = `
 .crmx .uplab{font:700 10.5px var(--body);letter-spacing:1.2px;color:var(--muted);margin:6px 0 2px}
 .crmx .upaddr{font-size:14px;margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .crmx .undobar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));z-index:85;background:var(--ink);color:var(--bg);border-radius:999px;padding:9px 9px 9px 18px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:12px;max-width:92vw;box-shadow:0 10px 28px rgba(0,0,0,.4)}
-.crmx .undobar button{background:var(--signal);color:var(--on-signal);border:none;border-radius:999px;padding:8px 16px;font-weight:800;font-size:13px;cursor:pointer;flex:none}`
+.crmx .undobar button{background:var(--signal);color:var(--on-signal);border:none;border-radius:999px;padding:8px 16px;font-weight:800;font-size:13px;cursor:pointer;flex:none}
+/* Hoja de mensaje del CRM (MessageDetailSheet) — layout fijo (spec de diseño de Gemini, 2026-11-30; foto de Miguel del mismo día: el encabezado tapaba la primera burbuja y las dos barras pegajosas de abajo se montaban una sobre otra y sobre el último mensaje, cortando el botón APPROVE). La hoja pasa a ser una columna flex: encabezado fijo arriba (z-index 100), la lista de mensajes es lo ÚNICO que scrollea en el medio, y UNA sola barra de acciones fija abajo (z-index 101) con dos filas — fila 1: la acción principal (APPROVE & QUEUE / RETURN TO PENDING) a ancho completo, texto que nunca se corta; fila 2: los botones de cliente/reserva/seguimiento en fila sin wrap, con scroll horizontal si la pantalla es angosta. El espacio del encabezado y de la barra queda reservado por el propio layout (flex), no por cálculo de padding: nada pasa por debajo de ninguno de los dos. Delete/Ignore viven al final del área de scroll (msgtail), siempre alcanzables sin tapar mensajes. */
+.crmx .sheet.msgsheet{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.crmx .sheet.msgsheet::before{flex:none}
+.crmx .msgsheet-head{flex:none;position:relative;z-index:100;background:var(--bg);padding:0 12px}
+.crmx .msgsheet-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:8px 12px 12px}
+.crmx .msgbar{flex:none;position:relative;z-index:101;background:var(--surface);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.crmx .msgbar-main .btn{white-space:nowrap}
+.crmx .msgbar-row{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.crmx .msgtail{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.crmx .msgtail .btn{flex:1}`
