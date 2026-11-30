@@ -13,6 +13,8 @@
  * (path = "<user_id>/<clients|reservations>/<record_id>/<id>.jpg") y en la
  * caché local del dispositivo. path = "" → la foto aún solo existe local.
  */
+export const hasTripReceipt = (choice?: string): boolean => !!choice && choice !== "none"
+
 export type CrmPhoto = {
   id: string
   path: string
