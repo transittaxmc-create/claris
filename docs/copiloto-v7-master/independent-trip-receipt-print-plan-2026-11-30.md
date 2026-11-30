@@ -208,3 +208,15 @@ This official review refines the Terminal adapter gate; it does not change the e
 - Both full snapshot and content fingerprints use deterministic JSON serialization with sorted object keys, avoiding JSONB property-order instability.
 - Latest exact-head CI: CRM synthetic validation #687 SUCCESS (all four jobs passed: synthetic endpoint tests, Trip Detail PostgreSQL integration, receipt ownership/immutability PostgreSQL integration, TypeScript and Next.js source build); Square security #613 SUCCESS.
 - The receipt PostgreSQL integration test now uses a quoted PL/pgSQL body for the service-role cross-owner FK rejection check. This exact-head run passed.
+
+
+## 2026-11-30 — source-discovered button inventory
+
+- Added exhaustive source-discovered control inventory at `docs/copiloto-v7-master/trip-detail-receipt-control-inventory-2026-11-30.md`. It covers list/detail controls, navigation links, flight/arrival, notes, fare/payment entry points, photos, status/edit/delete, form fields/actions, and receipt create/history/print/email/done.
+- Added static source-wiring tests for the controls. CRM run **#694** passed all four jobs on `edaea9ed51b332f384d6708fbc78def4df39ec28`; Square security **#620** passed.
+- The new static test proves code handlers/links exist only. It does not prove that a user clicked a button or that its browser/API/device effect worked. Every row remains NOT VERIFIED until individually exercised in Preview.
+- Current exact head after deterministic receipt number hardening: `322f9b7b7020e9a68aa5089f25cda5196c88b487`; CRM run **#695** is in progress. TypeScript, synthetic assertions and Trip Detail PostgreSQL have passed; receipt PostgreSQL and build are still running.
+- Preview and screenshots remain blocked by Vercel's daily deployment quota (HTTP 402); physical B/W print remains NOT VERIFIED. Production migration remains NOT EXECUTED pending Miguel's backup confirmation.
+
+### ÚLTIMO PASO
+Wait for exact-head run #695. Retry Preview only after Vercel's quota reset, then complete rendered screenshots, isolated Auth API tests, every individual button exercise, and Miguel's physical B/W printer test. Keep the production migration blocked until backup/restore confirmation and separate approval.
