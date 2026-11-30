@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, useRef } from "react"
-import { Check, Circle, Upload, FileText, AlertCircle, X, Download } from "lucide-react"
+import { Check, ChevronLeft, Circle, Upload, FileText, AlertCircle, X, Download } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { milesByHalfYear } from "./mileage-log"
 import { computeScheduleC, DEFAULT_SCHEDULE_C_OPTS, type ScheduleCOpts } from "./schedule-c-draft"
@@ -79,9 +79,11 @@ function saveFiles(files: UploadedFile[]) {
 export function Tax2026Screen({
   trips,
   expenses,
+  onBack,
 }: {
   trips: Trip[]
   expenses: Expense[]
+  onBack?: () => void
 }) {
   const year = 2026
   const [docs, setDocs] = useState<Record<string, boolean>>({})
@@ -218,7 +220,27 @@ export function Tax2026Screen({
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-4 pt-3">
-        <h1 className="text-sm font-bold tracking-widest text-neutral-400">TAX 2026 PREP</h1>
+        <div className="flex items-center gap-2">
+          {/* Salida propia de la página (Miguel, 2026-11-30 ~18:00 EST):
+              TAX 2026 se abre desde el menú More y no tenía NINGÚN
+              control para volver — había que tocar More en la barra
+              otra vez. Este Back vive en la cabecera, que ya está
+              FUERA del área de scroll de la pantalla: queda siempre
+              visible, sin desplazar, y devuelve al menú More (de
+              donde se abrió). Mismo botón circular de las hojas. */}
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to More"
+              title="Back"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full border border-neutral-700 bg-neutral-900 text-neutral-300"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+          )}
+          <h1 className="text-sm font-bold tracking-widest text-neutral-400">TAX 2026 PREP</h1>
+        </div>
         <span className="rounded-full border border-amber-400/50 px-2.5 py-1 text-[11px] font-bold text-amber-300">
           {percent}% ready
         </span>

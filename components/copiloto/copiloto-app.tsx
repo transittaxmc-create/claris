@@ -1072,7 +1072,7 @@ export function CopilotoApp() {
           {tab === "TOLLAUDIT" && <TollAuditScreen trips={trips} />}
           {tab === "CREDIT" && <CreditScreen />}
           {tab === "CRM" && <CRMScreen openMessagesNonce={crmMessagesNonce} />}
-          {tab === "TAX2026" && <Tax2026Screen trips={trips} expenses={expenses} />}
+          {tab === "TAX2026" && <Tax2026Screen trips={trips} expenses={expenses} onBack={() => setMas(true)} />}
           {tab === "HELP" && <HowItWorksScreen />}
           {tab !== "ENTRY" &&
             tab !== "REGISTER" &&
