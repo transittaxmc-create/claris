@@ -1127,7 +1127,52 @@ export function HowItWorksScreen() {
         <P><B>Data and safety gate:</B> do not add fields by relying on local-only state or the current schema fallback. Inspect the actual CRM Supabase schema and RLS read-only first, then present the exact migration and mapping for owner approval before any DDL. Preserve existing records. Validate GPS accuracy/staleness and proximity server-side; persist stage timestamps; make transitions idempotent; stop location capture after completion/cancellation. Use synthetic data only and do not send real customer messages or process real payments during development.
         </P>
         <P>
-          <B>Verification:</B> the two READY preview deployments establish that Vercel completed those builds for the commit, but do not establish typecheck, visual fidelity, runtime correctness, mobile behavior, database persistence or external provider behavior. These remain explicit tests. Keep PR #91 Draft and do not merge or deploy Production without authorization.
+          <B>Read-only database audit — CRM Supabase project mimgwleghecseoymgdug, 2026-11-30:</B>
+          public.crm_reservations has RLS enabled and currently contains the base reservation
+          columns plus photos and stop_address. The live schema does NOT currently contain the
+          mapped columns fare, fare_all_in, tolls, toll_hits, paid, paid_at, payment_method,
+          pay_ref, pay_via, receipt_choice, cash_tendered, cash_change, stage or wait_minutes.
+          The application route attempts fallback upserts that strip these fields when columns are
+          missing. Consequently, these values can remain device-side and must not be described as
+          reliably cloud-persisted. The table currently reports two rows; no row contents were read.
+        </P>
+        <P>
+          <B>Existing access controls:</B> RLS is enabled on crm_reservations, crm_clients and
+          crm_messages. Policies restrict authenticated select/insert/update/delete to auth.uid()
+          matching user_id; reservation insert/update also checks that client_id belongs to the
+          same owner. The private crm-client-photos bucket exists with owner-folder SELECT/INSERT/
+          UPDATE/DELETE policies. This was a read-only inspection; no policies or data were changed.
+        </P>
+        <P>
+          <B>Migration proposal — NOT APPLIED; owner approval required:</B> before adding new
+          handout fields, prepare one reviewed additive migration to restore the reservation
+          columns already expected by the current application mapping (fare numeric, fare_all_in
+          boolean, tolls numeric, toll_hits text[], paid boolean, paid_at timestamptz,
+          payment_method/pay_ref/pay_via/receipt_choice text, cash_tendered/cash_change numeric,
+          stage text, wait_minutes text), then add tip numeric, luggage_count integer,
+          pickup_latitude/pickup_longitude/dropoff_latitude/dropoff_longitude numeric,
+          flight_landed_at timestamptz and arrived_at timestamptz. Preserve nullable/default
+          semantics for existing rows; validate latitude/longitude ranges; do not fabricate values.
+          Review indexes, constraints, ownership, migration rollback and RLS compatibility before
+          execution. No DDL is authorized by this record.
+        </P>
+        <P>
+          <B>Receipt and photo audit:</B> PaySheet only presents receipt choices after the charge
+          flow reaches its completion panel. Print invokes browser print; text enters the approved
+          SMS outbox; email opens a mailto draft; none records no receipt. There is no persistent
+          receipt panel in ReservationDetail and no WhatsApp receipt action. Photos already have a
+          working component with a private bucket, signed URLs and local device cache; when signed
+          in, it attempts cloud upload, but a failed upload can leave the photo local-only. The
+          empty-state currently uses a generic plus button rather than explicit Add Photo / Add Note
+          actions. Do not claim cloud photo durability until upload success and cross-device reopen
+          are tested.
+        </P>
+        <P>
+          <B>Verification:</B> the two READY preview deployments establish that Vercel completed
+          those builds for the code commit, but do not establish typecheck, visual fidelity, runtime
+          correctness, mobile behavior, database persistence or external provider behavior. These
+          remain explicit tests. Keep PR #91 Draft and do not merge or deploy Production without
+          authorization.
         </P>
       </Section>
 
