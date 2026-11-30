@@ -49,7 +49,7 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     return { status: 400, body: { error: "missing_provider_message_id" } }
   }
   const messageText = typeof body.body === "string" ? body.body.trim().slice(0, 10000) : ""
-  const from = typeof body.from === "string" ? body.from.replace(/\\D/g, "").slice(0, 20) : ""
+  const from = typeof body.from === "string" ? body.from.replace(/\D/g, "").slice(0, 20) : ""
   const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : ""
   if (!messageText || !from) return { status: 400, body: { error: "missing_fields" } }
 
