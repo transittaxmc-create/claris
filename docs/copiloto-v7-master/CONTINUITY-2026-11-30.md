@@ -196,3 +196,14 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Important nuance: latest PR HEAD is now `216ba04f6c84a0df57be614ca2b3b022c2c1bfa6`; the Preview is behind by documentation-only commits. It nevertheless contains the same receipt-fix source code. Do not describe it as the exact latest HEAD.
 - Owner next step: open the Preview URL, sign in, confirm authenticator/AAL2 in Settings, navigate to a test trip with an already completed Sandbox Square payment, and perform one controlled receipt print. Do not repeat the action if status is uncertain. Report the exact displayed message/result; never share cookies, tokens, or secrets.
 - Production remains untouched; PR #94 remains OPEN/DRAFT/NOT MERGED. No live charge or receipt has been created by this task.
+
+
+## 11. Blank Preview investigation — 2026-11-30 (authorized continuation)
+- Owner approved continuing to fix the blank CRM Preview and document continuity.
+- Root cause candidate confirmed in source: the synthetic Trip Detail demo effect required `!crmCloudConfigured()`, so it refused to seed a demo reservation whenever Preview CRM cloud env variables were configured, even with no signed-in owner session. Thus an unsigned Preview could display empty lists and lack a test reservation.
+- Implemented narrow change on PR branch: demo seeding now requires only no authenticated owner (`ownerId`) and local reservation hydration complete. It still requires explicit `?demo=trip-detail`, no owner session, and no existing local reservation; it remains synthetic/local-only. It does not create real data or push to cloud.
+- Commit: `bbe2705bf1bdbff2708b8f6eb73db0ead42363e6`.
+- This is a source-level fix only; build/test and deployment not yet verified. Vercel daily deployment quota has recently blocked fresh builds, recheck before attempting deployment.
+- The demo reservation is unpaid and synthetic. It is NOT proof Square is connected and cannot test Terminal receipt printing. Square receipt action requires a real owner-authenticated AAL2 session, verified completed Square payment and available Terminal action.
+- Exact next steps: run targeted tests/build/CI; update How This Works; attempt preview build only if quota allows without paid upgrade; owner opens URL with `?demo=trip-detail` when signed out to verify populated synthetic Trip Detail; then actual Sandbox OAuth/checkout remains blocked by Square app credentials/owner setup.
+- Keep PR open and draft; no merge, production deploy, live charge or bypass of MFA.
