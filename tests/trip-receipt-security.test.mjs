@@ -70,7 +70,7 @@ test("receipt identity is selected by Copiloto business area", () => {
   assert.match(preview, /name: "Island City Transit"/)
   assert.match(preview, /taxes: \{/)
   assert.match(preview, /name: "Brakha Group Tax Services"/)
-  assert.match(preview, /businessArea === "taxes"/)
+  assert.match(preview, /const identity = BUSINESS\[businessArea\]/)
   assert.match(reservationDetail, /businessArea="transport"/)
 })
 
