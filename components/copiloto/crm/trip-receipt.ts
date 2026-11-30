@@ -73,7 +73,7 @@ export function buildTripReceiptSnapshot(
     paymentReference: reservation.payRef || "",
     cashTendered: Number(reservation.cashTendered) || 0,
     cashChange: Number(reservation.cashChange) || 0,
-    testOnly: reservation.paymentMethod === "TEST_ONLY" || reservation.receiptChoice === "TEST_ONLY",
+    testOnly,
     currency: "USD" as const,
   })
 }
