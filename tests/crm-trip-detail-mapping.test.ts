@@ -1,0 +1,101 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { reservationToRow, rowToReservation } from "../lib/crm/crm-cloud.ts"
+
+const reservation = {
+  id: "synthetic-trip-detail-0001",
+  clientId: "",
+  passengerName: "Synthetic Passenger",
+  passengerPhone: "5550100199",
+  serviceDate: "2026-11-30",
+  pickupTime: "09:30",
+  passengers: 2,
+  status: "Confirmed",
+  pickupKind: "standard",
+  pickupAddress: "100 Synthetic Ave",
+  stopAddress: "",
+  dropoffAddress: "200 Synthetic Blvd",
+  airport: "",
+  airline: "",
+  flightNumber: "",
+  flightDate: "",
+  scheduledArrival: "",
+  terminal: "",
+  gate: "",
+  notes: "Synthetic-only mapping fixture",
+  photos: [],
+  createdAt: "2026-11-30T14:00:00.000Z",
+  updatedAt: "2026-11-30T14:00:00.000Z",
+  stage: "arrived",
+  tolls: 8.75,
+  tollHits: ["synthetic-toll-a", "synthetic-toll-b"],
+  fare: 75,
+  fareAllIn: false,
+  waitMinutes: "12",
+  paymentMethod: "Cash",
+  paid: true,
+  paidAt: "2026-11-30",
+  payRef: "synthetic-payment-ref",
+  payVia: "cash",
+  receiptChoice: "print",
+  cashTendered: 100,
+  cashChange: 25,
+  tipAmount: 10,
+  luggageCount: 3,
+  pickupLatitude: 40.7128,
+  pickupLongitude: -74.006,
+  dropoffLatitude: 40.758,
+  dropoffLongitude: -73.9855,
+  flightStatus: "landed",
+  flightLandedAt: "2026-11-30T13:45:00.000Z",
+  arrivedAt: "2026-11-30T14:20:00.000Z",
+}
+
+test("maps every Trip Detail persistence field to its CRM database column", () => {
+  const row = reservationToRow(reservation)
+  assert.equal(row.fare, 75)
+  assert.equal(row.fare_all_in, false)
+  assert.equal(row.tolls, 8.75)
+  assert.deepEqual(row.toll_hits, ["synthetic-toll-a", "synthetic-toll-b"])
+  assert.equal(row.paid, true)
+  assert.equal(row.paid_at, "2026-11-30T12:00:00.000Z")
+  assert.equal(row.tip_amount, 10)
+  assert.equal(row.luggage_count, 3)
+  assert.equal(row.pickup_latitude, 40.7128)
+  assert.equal(row.pickup_longitude, -74.006)
+  assert.equal(row.dropoff_latitude, 40.758)
+  assert.equal(row.dropoff_longitude, -73.9855)
+  assert.equal(row.flight_status, "landed")
+  assert.equal(row.flight_landed_at, "2026-11-30T13:45:00.000Z")
+  assert.equal(row.arrived_at, "2026-11-30T14:20:00.000Z")
+})
+
+test("round-trips Trip Detail fields from database row to app model", () => {
+  const row = reservationToRow(reservation)
+  const restored = rowToReservation(row)
+  assert.equal(restored.tipAmount, reservation.tipAmount)
+  assert.equal(restored.luggageCount, reservation.luggageCount)
+  assert.equal(restored.pickupLatitude, reservation.pickupLatitude)
+  assert.equal(restored.pickupLongitude, reservation.pickupLongitude)
+  assert.equal(restored.dropoffLatitude, reservation.dropoffLatitude)
+  assert.equal(restored.dropoffLongitude, reservation.dropoffLongitude)
+  assert.equal(restored.flightStatus, reservation.flightStatus)
+  assert.equal(restored.flightLandedAt, reservation.flightLandedAt)
+  assert.equal(restored.arrivedAt, reservation.arrivedAt)
+  assert.equal(restored.fare, reservation.fare)
+  assert.equal(restored.tolls, reservation.tolls)
+  assert.deepEqual(restored.tollHits, reservation.tollHits)
+})
+
+test("does not invent new Trip Detail values for legacy reservations", () => {
+  const row = reservationToRow({ ...reservation, tipAmount: undefined, luggageCount: undefined, pickupLatitude: undefined, pickupLongitude: undefined, dropoffLatitude: undefined, dropoffLongitude: undefined, flightStatus: undefined, flightLandedAt: undefined, arrivedAt: undefined })
+  assert.equal(row.tip_amount, null)
+  assert.equal(row.luggage_count, null)
+  assert.equal(row.pickup_latitude, null)
+  assert.equal(row.pickup_longitude, null)
+  assert.equal(row.dropoff_latitude, null)
+  assert.equal(row.dropoff_longitude, null)
+  assert.equal(row.flight_status, "")
+  assert.equal(row.flight_landed_at, null)
+  assert.equal(row.arrived_at, null)
+})
