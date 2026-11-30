@@ -67,6 +67,18 @@ export function canonicalReceiptHash(snapshot: Record<string, unknown>): string 
   return createHash("sha256").update(JSON.stringify(snapshot)).digest("hex")
 }
 
+/**
+ * Content identity deliberately excludes the receipt's generated identity,
+ * version and issue timestamp. Reopening an unchanged trip must reuse its
+ * saved receipt instead of creating a duplicate version.
+ */
+export function canonicalReceiptContentHash(snapshot: Record<string, unknown>): string {
+  const content = Object.fromEntries(
+    Object.entries(snapshot).filter(([key]) => key !== "receiptId" && key !== "receiptVersion" && key !== "issuedAt"),
+  )
+  return createHash("sha256").update(JSON.stringify(content)).digest("hex")
+}
+
 export function newReceiptRecordId(): string {
   return randomUUID()
 }
