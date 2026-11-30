@@ -2262,6 +2262,15 @@ export function HowItWorksScreen() {
         <P><B>Para completar:</B> esperar reset de cuota o que el propietario resuelva la limitación de Vercel; desplegar Preview del HEAD actual; cerrar/abrir sesión en el mismo origen; verificar AAL2 y probar una sola impresión controlada en Square Terminal. Si persiste 401, inspeccionar metadatos de sesión sin compartir cookies/tokens. La aprobación no sustituye OAuth, MFA, pairing físico ni prueba de impresora.</P>
       </Section>
 
+
+      <Section title="41. Square receipt Preview — blank-screen recovery (2026-11-30)">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>Investigated the empty CRM Preview: the synthetic Trip Detail demo was blocked whenever cloud environment variables existed, even when no authenticated owner session was present.</li>
+          <li>Fix committed to PR #94: the isolated demo seeding gate now checks only that there is no authenticated owner session and local reservations are hydrated. The demo remains explicit via <B>?demo=trip-detail</B>, does not run for a signed-in owner, and does not sync synthetic records to cloud.</li>
+          <li>Commit <B>bbe2705bf1bdbff2708b8f6eb73db0ead42363e6</B>; documentation checkpoint follows. Build/deployment verification pending.</li>
+          <li>The demo reservation is unpaid and cannot prove Square connectivity or Terminal receipt printing. Actual printing still requires owner session at AAL2 and an authenticated Square payment that has been verified COMPLETED.</li>
+        </ul>
+      </Section>
       <Section title="45. PREVIEW READY CON EL ARREGLO — PRUEBA CONTROLADA DEL PROPIETARIO (2026-11-30)">
         <P><B>Preview verificado:</B> copiloto-v7-review, deployment dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r, URL https://copiloto-v7-review-gn2pntam1-island-city.vercel.app, READY, commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1.</P>
         <P><B>Verificación de código:</B> se recuperó sheets.tsx exactamente en ese commit y se confirmó que POST y GET de receipt envían credentials same-origin y manejan 401/403 de forma diferenciada. Root Preview respondió HTTP 200; esto no es E2E autenticado ni prueba de la terminal.</P>
