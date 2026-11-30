@@ -36,7 +36,13 @@ export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,a
  const result=await squareRequest<{checkout?:{status:string;payment_ids?:string[]}}>(c.environment,token,"/v2/terminals/checkouts/"+encodeURIComponent(current.square_checkout_id)),checkout=result.checkout
  if(!checkout)return current
  if(["CANCELED","CANCELLED"].includes(checkout.status)){await s.from("crm_square_checkouts").update({status:"CANCELED",updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id);return{...current,status:"CANCELED"}}
- if(checkout.status!=="COMPLETED"||!Array.isArray(checkout.payment_ids)||checkout.payment_ids.length!==1)return current
+ if(checkout.status!=="COMPLETED"||!Array.isArray(checkout.payment_ids)||checkout.payment_ids.length!==1){
+  if(["PENDING","IN_PROGRESS"].includes(checkout.status)&&checkout.status!==current.status){
+   await s.from("crm_square_checkouts").update({status:checkout.status,updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id)
+   return {...current,status:checkout.status}
+  }
+  return current
+ }
  const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
  if(!p||p.status!=="COMPLETED"||p.amount_money?.amount!==Number(l.amount_cents)||p.amount_money?.currency!==l.currency||(c.location_id&&p.location_id!==c.location_id))return current
  const now=new Date().toISOString(),{error}=await s.from("crm_reservations").update({paid:true,paid_at:p.created_at||now,payment_method:"Square",pay_via:"Square Terminal",pay_ref:p.id,updated_at:now}).in("id",l.reservation_ids).eq("user_id",l.user_id).eq("paid",false)
