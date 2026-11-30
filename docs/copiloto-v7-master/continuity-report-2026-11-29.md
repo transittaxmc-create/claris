@@ -615,3 +615,14 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Security conclusion: the demonstrated direct anonymous write exposure is the combination of the explicit anon table INSERT grant and the permissive anon INSERT policy. The current remediation proposal drops that policy and revokes anon INSERT. No trigger replacement is presently proposed because the existing trigger's explicit-owner pass-through is compatible with the new server-only route and the authenticated owner policy after anon writes are removed. The broad function EXECUTE ACL remains a separate least-privilege review item; do not change it without a trigger compatibility test.
 - Updated the SQL proposal and remediation note with the exact inspected trigger behavior. The SQL remains outside `supabase/migrations` and NOT EXECUTED.
 - All operations in this audit were catalog/metadata SELECTs plus project/migration reads. No client row contents were queried; no DDL/DML, grants, policies, trigger/function, schema, secret, provider or production data was changed.
+
+
+## Final review package — anonymous webhook INSERT remediation (2026-11-30)
+
+- Prepared a review-only SQL package with explicit project identity checks, read-only preflight queries, transactional guards, duplicate-event preflight, postflight verification and a safe recovery plan.
+- Critical dependency clarified: the webhook route requires `lane`, `fn`, `direction`, `provider_account_id`, `external_message_id`. The remediation SQL adds ONLY the two provider identity columns. The first three must be delivered by the separate Scanner/CRM schema migration. The SQL now aborts before changes if those three fields are missing or RLS is disabled.
+- The two changes must remain separate review/authorization items: (A) Scanner schema fields and canonical lane semantics; (B) provider event identity + unique index + revoke anonymous INSERT policy/grant.
+- Preflight review now requires fresh confirmation of CRM project ref, column types, RLS, exact policy/grants, trigger/function body and ACL, existing index definitions, duplicate identities and PostgREST schema cache.
+- Postflight requires anon has no INSERT, authenticated owner policies unchanged, unique index correct, cross-owner/cross-lane synthetic tests pass, and PostgREST recognizes new columns before any provider delivery.
+- Recovery: pre-COMMIT errors roll back transaction. After COMMIT, never restore anon INSERT or the permissive policy; disable provider delivery/keep route disabled and repair forward. Retain additive schema objects rather than dropping columns with possible event data.
+- This is documentation/design only. No SQL, migration, DDL/DML, policy/grant, trigger, secret, provider, customer data, deployment or merge was performed. PR #89 remains OPEN / DRAFT / UNMERGED.
