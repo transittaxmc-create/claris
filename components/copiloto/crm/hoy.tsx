@@ -18,6 +18,7 @@ import { NavLogos, PayLogo } from "./logos"
 import { chargeTotal } from "./sheets"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import type { CRMReservation } from "./types"
+import { nextTripStagePatch } from "@/lib/crm/trip-timing"
 
 /** Inventario punto 27 (Miguel, 2026-11-28): la fecha de un viaje se
  *  pinta en UN solo formato en toda la pantalla — el relativo del hero:
@@ -221,11 +222,10 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
                 ctx.patchUi({ paySel: current.id })
                 return
               }
-              const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(current.stage || "") + 1, STAGE_FLOW.length - 1)]
-              const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-              if (next === "enroute") patch.tollHits = []
+              const patch = nextTripStagePatch(current.stage || "")
+              if (!patch) return
               ctx.updateReservation(current.id, patch)
-              if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+              if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
             }}
           >
             {tx(stageBtnLabel(current.stage || ""))}
