@@ -400,7 +400,7 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
       {stepsBar(trip)}
       <p className="locline">{locLineText(ctx)}</p>
       <div style={{ maxWidth: 420, margin: "10px auto 0", textAlign: "left" }}>
-        <div className="lab">{stage === "onboard" ? tx("DROP-OFF") : tx("PICKUP")}</div>
+        <div className="lab">{stage === "onboard" ? tx("NAVIGATE TO DESTINATION") : tx("NAVIGATE TO PICKUP")}</div>
         <div style={{ fontWeight: 700, fontSize: 17 }}>{legAddr || "—"}</div>
         <NavLogos address={legAddr || ""} gps={gps} />
       </div>
