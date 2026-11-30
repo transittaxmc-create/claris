@@ -44,6 +44,7 @@ export function HowItWorksScreen() {
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
           <li>§29–§32 CRM Reservation Scanner, security hardening, visual audit and payment readiness (2026-11-29; implementation and verification status tracked in Issue #87 / PR #89)</li>
           <li>§33 SMS/Amani and WhatsApp Business/ZapClaw channel audit · §34 Tax/Transport WhatsApp lane separation · §35 ingestion schema approval · §36 Transport dispatch offers vs customer requests (2026-11-29)</li>
+          <li>§55–§56 Independent trip receipt and local print-preview workflow (2026-11-30)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-neutral-300">
@@ -2268,12 +2269,12 @@ export function HowItWorksScreen() {
         <P><B>Next:</B> read-only schema/RLS preflight; prepare but do not execute a receipt/delivery schema proposal; implement authenticated receipt snapshot and local print preview with tests; verify official Square Terminal capabilities before requesting Sandbox/device permissions. Each external/irreversible gate remains separate.</P>
       </Section>
       <Section title="§56 — Independent trip receipt local print test preparation (2026-11-30)">
-        <P><B>Live code on isolated branch:</B> added IndependentTripReceiptPrint to completed Reservation Detail. PRINT RECEIPT opens the browser/device print dialog only. Print CSS targets 80 mm thermal paper and isolates the receipt from the rest of the CRM screen.</P>
-        <P><B>Receipt content:</B> Island City Transit identity, passenger/contact when present, trip reference, date/time, passenger count, pickup/optional stop/drop-off, airport flight details when applicable, vehicle/driver when configured, fare, tolls with all-inclusive treatment, additional waiting when chargeable, total, payment status, payment reference, and cash tender/change when applicable.</P>
-        <P><B>Payment integrity:</B> TEST_ONLY is not shown as a payment method and cannot be labeled PAID. The verified fixture remains Completed / $1.00 / unpaid. The preview states that it is not yet saved to receipt history.</P>
-        <P><B>Database review:</B> read-only inspection confirmed the current reservation schema and owner-scoped RLS. There are no receipt or receipt-delivery tables yet. Added a review-only SQL proposal for immutable owner-scoped snapshots and append-only print handoff events; NOT EXECUTED.</P>
-        <P><B>Unverified gates:</B> no authenticated snapshot API, persistent receipt history, or automated tests/build have been completed. GitHub reports no workflow runs for the latest implementation commit. No printer was invoked; the device print dialog has not been tested.</P>
-        <P><B>Next exact step:</B> validate code/build and receipt preview in a non-production runtime, then use only the existing synthetic fixture to open the system print dialog. Do not send a Square Terminal action, create a payment, execute SQL, merge or deploy. Separate authorization is required for each of those actions.</P>
+        <P><B>Preview-first UI:</B> completed Reservation Detail now opens the reviewable TripReceiptPrint modal before printing. PRINT RECEIPT appears inside the preview and invokes only the browser/device print dialog. The print stylesheet targets 80 mm thermal paper and isolates the receipt from CRM navigation. The superseded direct-print component was removed.</P>
+        <P><B>Receipt content:</B> Island City Transit identity, receipt/Trip reference, passenger, trip date/time, passenger count, pickup/optional stop/destination, airport/flight details when applicable, configured vehicle/driver, fare, tolls, waiting where chargeable, total, payment status and verified payment details when present.</P>
+        <P><B>Payment integrity:</B> TEST_ONLY is identified as a test record, is omitted as a payment method, and cannot be labeled PAID even if the raw paid flag is inconsistent. The fixture remains Completed / $1.00 / unpaid. The preview explicitly says it is not saved to receipt history and does not prove a printer produced paper.</P>
+        <P><B>SQL review:</B> the review-only proposal now uses reservation/owner composite integrity, a unique receipt/owner key for the delivery foreign key, forced RLS, authenticated read-only access, service-role-only inserts and immutable-row triggers. Both proposal copies are aligned. NOT EXECUTED; no receipt tables exist.</P>
+        <P><B>Regression coverage:</B> added tests/trip-receipt-security.test.mjs and package script test:trip-receipt; the CRM PR workflow includes the test. Exact-head CI and rendered browser/iPhone preview are still pending.</P>
+        <P><B>Remaining:</B> open the existing synthetic fixture in a non-production preview, inspect the receipt, then explicitly initiate the local browser print dialog. No Square Terminal action, payment, communication, SQL, migration, merge or Production deployment is authorized by this checkpoint.</P>
       </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
