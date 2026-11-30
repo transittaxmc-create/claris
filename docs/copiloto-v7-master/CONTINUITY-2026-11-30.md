@@ -182,3 +182,17 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Completed within current access: source fix verified in branch, synthetic CI run #606 succeeded for the fix commit, PR and deployment states rechecked, continuity and in-app manual updated.
 - Remaining exact actions: Vercel team owner must wait until quota resets (provider error says 1 day) or resolve the Vercel deployment quota/plan requirement; then deploy Preview of the latest PR HEAD. After Preview is READY on that exact SHA, owner must sign out/in on the same origin, verify AAL2, and perform one controlled receipt test with the paired Square Terminal. If 401 persists, investigate redacted cookie/session metadata and server getClaims outcome; never expose session secrets or weaken MFA.
 - This approval does not substitute for Square OAuth credentials, owner MFA enrollment, hardware pairing, or confirmation of physical printer behavior. No real payment was created and no receipt was printed by this work.
+
+
+## 15. Preview discovered and verified — receipt fix available for owner test (2026-11-30)
+- After the direct create-deployment attempt was blocked by Vercel's daily quota, a fresh deployment listing revealed an automatically-created READY Preview:
+  - Project: `copiloto-v7-review`
+  - Deployment: `dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r`
+  - URL: `https://copiloto-v7-review-gn2pntam1-island-city.vercel.app`
+  - Deployed commit: `aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1`
+- Retrieved deployment details confirm state READY, source git, branch `fix/copiloto-v7-ios-receipt-print`, and repository `transittaxmc-create/claris`.
+- Retrieved `components/copiloto/crm/sheets.tsx` at the exact deployed commit and verified the receipt POST and polling GET explicitly set `credentials: "same-origin"`, with distinct 401 and 403/AAL2 messaging.
+- A read-only fetch of the Preview root returned HTTP 200 and the Copiloto V7 document shell. This is not an authenticated browser E2E and does not validate the Square Terminal receipt operation.
+- Important nuance: latest PR HEAD is now `216ba04f6c84a0df57be614ca2b3b022c2c1bfa6`; the Preview is behind by documentation-only commits. It nevertheless contains the same receipt-fix source code. Do not describe it as the exact latest HEAD.
+- Owner next step: open the Preview URL, sign in, confirm authenticator/AAL2 in Settings, navigate to a test trip with an already completed Sandbox Square payment, and perform one controlled receipt print. Do not repeat the action if status is uncertain. Report the exact displayed message/result; never share cookies, tokens, or secrets.
+- Production remains untouched; PR #94 remains OPEN/DRAFT/NOT MERGED. No live charge or receipt has been created by this task.
