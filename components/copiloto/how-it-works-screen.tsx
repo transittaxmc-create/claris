@@ -2313,6 +2313,17 @@ export function HowItWorksScreen() {
         <P><B>Preview:</B> NOT DEPLOYED. Vercel rechazó el intento Preview con HTTP 402 api-deployments-free-per-day y retryAfter 86400 segundos. No se modificó billing ni se intentó bypass.</P>
         <P><B>PR #94:</B> OPEN / DRAFT / NOT MERGED. No Production. Falta CI, Preview tras reset/resolución de cuota y prueba del propietario en iPhone Safari. La impresión física Square Terminal requiere aparte sesión AAL2, Sandbox y dispositivo autorizado.</P>
       </Section>
+
+      <Section title="51. RETOMAR PR #94 — PREVIEW Y PRUEBA TRIP DETAIL (2026-11-30)">
+        <P><B>Fuente y estado:</B> revalidación directa de GitHub/Vercel. PR #94 OPEN / DRAFT / NOT MERGED; rama fix/copiloto-v7-ios-receipt-print; HEAD e1df96b1d181d8fd44e9176e9fe22b5da22a129c. GitHub Actions CRM synthetic push validation run #628: SUCCESS en ese HEAD.</P>
+        <P><B>Preview exacto:</B> no localizado. El lookup Vercel por el SHA e1df96b1d181d8fd44e9176e9fe22b5da22a129c devolvió cero deployments; los checks Vercel de claris-lime, copiloto-v7-review, deploy y claris fallan por api-deployments-free-per-day.</P>
+        <P><B>Preview READY de claris:</B> https://claris-git-fix-copiloto-v7-ios-receipt-print-island-city.vercel.app — commit 450866d5816dbe2cdd4a50034aa08128c7f439ef. Incluye el fallback local de Trip Detail, pero es anterior al commit edda27abb34f2c819eff226cb42366a337e39ac4 que reserva sincrónicamente la pestaña para Safari iOS. No certifica el HEAD actual.</P>
+        <P><B>Preview READY de copiloto-v7-review:</B> https://copiloto-v7-review-gn2pntam1-island-city.vercel.app — commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1. También está detrás del HEAD actual.</P>
+        <P><B>Qué hace el código final:</B> el botón amarillo reserva la pestaña de impresión durante el toque original, antes de cualquier await. Si Square devuelve 401/403 al crear o consultar el receipt, se muestra el recibo local de Trip Detail en esa pestaña. Square Terminal sigue protegido por sesión CRM y AAL2.</P>
+        <P><B>Próximo paso obligatorio:</B> conseguir Preview del HEAD exacto después del reset/resolución de la cuota; abrir en iPhone/Safari; ir a Trip Detail y pulsar PRINT una sola vez; confirmar el diálogo de impresión iOS o PDF. No probar el build viejo como certificación final.</P>
+        <P><B>Distinción:</B> hoja/PDF local demuestra impresión del navegador, no papel impreso por Square Terminal. La prueba física requiere autenticación AAL2, Terminal emparejada y confirmación del papel. No hubo prueba física ni cobro real. No merge, Production ni bypass de MFA.</P>
+        <P><B>Checkpoint maestro:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, sección 21. En el próximo chat, verificar nuevamente PR HEAD, CI y Vercel antes de continuar.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
