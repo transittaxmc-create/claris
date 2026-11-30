@@ -45,12 +45,12 @@ const INK = "#F1F5FB"
 const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
-const CARD = "#0F1D33"
+const CARD = "var(--s1)"
 const BORDER = "#262833"
-const BAND = "#0F1D33"
+const BAND = "var(--s1)"
 const TYPE = { micro: 9, label: 10.5, body: 12.5, section: 14, value: 14 } as const
 
-const btnOk: CSSProperties = { background: "#FFC11A", color: "#08111F", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
+const btnOk: CSSProperties = { background: "#FFC11A", color: "var(--s0)", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
 const btnAmber: CSSProperties = { background: "transparent", color: "#F1F5FB", border: "1px solid #262833", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
 const btnGhost: CSSProperties = { background: "#262833", color: "#c9cbd8", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
 

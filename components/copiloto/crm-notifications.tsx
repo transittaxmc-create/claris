@@ -168,7 +168,7 @@ export function CRMNotifications() {
       }
       const registration = await navigator.serviceWorker.ready
       await registration.showNotification("Copiloto CRM — prueba local", {
-        body: "This notification was generated directly on this device.",
+        body: "Esta notificación se generó directamente en este dispositivo.",
         icon: "/icon.svg",
         badge: "/icon.svg",
         tag: "copiloto-crm-local-test",
@@ -184,7 +184,7 @@ export function CRMNotifications() {
   }
 
   return (
-    <div className="mt-3 rounded-xl border border-neutral-800 bg-neutral-950/80 p-3">
+    <div className="mt-3 rounded-xl border border-[var(--n1-border)] bg-neutral-950/80 p-3">
       <div className="flex items-start gap-2.5">
         <span className="mt-0.5 rounded-lg bg-yellow-400/10 p-2 text-yellow-300">
           {subscribed ? <BellRing className="size-4" /> : <Bell className="size-4" />}

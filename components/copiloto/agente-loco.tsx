@@ -8,8 +8,11 @@ import { useId } from "react"
  * 2026-11-28): cabello azul eléctrico alborotado, gafas con un lente "$"
  * y el otro con flecha de tendencia, aureola dorada, cuello dorado.
  * No sustituir por otro avatar: es el diseño de Miguel.
+ * Lote Nivel 1 (2026-11-30): la prop `glow` se acepta por compatibilidad
+ * con los llamadores, pero ya no aplica drop-shadow — fuera del Libro no
+ * hay glow (spec de Gemini Parte 1d / auditoría D9).
  */
-export function AgenteLoco({ size = 40, glow = false }: { size?: number; glow?: boolean }) {
+export function AgenteLoco({ size = 40 }: { size?: number; glow?: boolean }) {
   const raw = useId().replace(/[^a-zA-Z0-9]/g, "")
   const g = `hairG-${raw}`
   return (
@@ -19,7 +22,6 @@ export function AgenteLoco({ size = 40, glow = false }: { size?: number; glow?: 
       viewBox="0 0 120 120"
       role="img"
       aria-label="Agente Loco"
-      style={glow ? { filter: "drop-shadow(0 0 18px rgba(250,204,21,.35))" } : undefined}
     >
       <defs>
         <linearGradient id={g} x1="0" y1="0" x2="0" y2="1">

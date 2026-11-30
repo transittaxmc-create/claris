@@ -119,10 +119,10 @@ export function ProjectedCashFlow(props: {
 
   return (
     <section
-      className="overflow-hidden rounded-2xl border border-[#262633] bg-[#0F1D33]"
+      className="overflow-hidden rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)]"
       aria-label="Projected register"
     >
-      <div className="flex items-end justify-between gap-2 border-b border-[#262633] px-3.5 py-3">
+      <div className="flex items-end justify-between gap-2 border-b border-[var(--s-neutral)] px-3.5 py-3">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#F1F5FB]">
             Projected register
@@ -137,7 +137,7 @@ export function ProjectedCashFlow(props: {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-b border-neutral-800/80 px-3.5 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--n1-border)]/80 px-3.5 py-2">
         <p className="text-[11px] text-[#F1F5FB]/60">
           Next {horizon} days · ending{" "}
           <span className="font-barlow-condensed font-bold tabular-nums text-[#F1F5FB]">{money(endBalance)}</span>
@@ -152,12 +152,12 @@ export function ProjectedCashFlow(props: {
           </p>
         )}
         {[...groups].reverse().map((g) => (
-          <div key={g.date} className="rounded-xl border border-neutral-800/90 bg-[#0F1D33]">
-            <p className="border-b border-neutral-800/60 px-2.5 py-1.5 text-[11px] font-bold text-[#F1F5FB]">
+          <div key={g.date} className="rounded-xl border border-[var(--n1-border)]/90 bg-[var(--s1)]">
+            <p className="border-b border-[var(--n1-border)]/60 px-2.5 py-1.5 text-[11px] font-bold text-[#F1F5FB]">
               {weekdayLabel(g.date)}
               <span className="font-normal text-[#F1F5FB]/60"> · {shortDate(g.date)}</span>
             </p>
-            <ul className="divide-y divide-neutral-800/50">
+            <ul className="divide-y divide-[var(--n1-border)]/50">
               {g.lines.map((line) => (
                 <li key={line.id}>
                   <button
@@ -186,7 +186,7 @@ export function ProjectedCashFlow(props: {
                 </li>
               ))}
             </ul>
-            <div className="flex items-center justify-between border-t border-neutral-800/60 px-2.5 py-1.5">
+            <div className="flex items-center justify-between border-t border-[var(--n1-border)]/60 px-2.5 py-1.5">
               <span className="text-[10px] font-semibold text-[#F1F5FB]">→ Projected balance</span>
               <span className="font-barlow-condensed text-[12px] font-bold tabular-nums text-emerald-400">
                 {money(g.projectedBalance)}

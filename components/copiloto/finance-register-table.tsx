@@ -102,10 +102,10 @@ export function FinanceRegisterTable({
   }, [days, startingBalance, mode, paymentsByDate, belowZeroDates, updatePlatformAmount])
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-neutral-800 bg-[#08111F]" aria-label={mode === "bank" ? "Register bancario" : "Projected register"}>
-      <div className="flex items-center justify-between border-b border-neutral-800 bg-[#0F1D33] px-4 py-3">
+    <section className="overflow-hidden rounded-2xl border border-[var(--n1-border)] bg-[var(--bg-app)]" aria-label={mode === "bank" ? "Bank register" : "Projected register"}>
+      <div className="flex items-center justify-between border-b border-[var(--n1-border)] bg-[var(--s1)] px-4 py-3">
         <div>
-          <h2 className="text-sm font-extrabold text-white">{mode === "bank" ? "Register bancario" : "Projected register"}</h2>
+          <h2 className="text-sm font-extrabold text-white">{mode === "bank" ? "Bank register" : "Projected register"}</h2>
           <p className="mt-0.5 text-[10px] text-neutral-400">{mode === "bank" ? "Real transactions for reconciliation" : "Bank balance + projected income and payments"}</p>
         </div>
         <span className="rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#FFC11A]">Editable</span>
@@ -113,7 +113,7 @@ export function FinanceRegisterTable({
 
       <div className="space-y-2 px-3 py-3">
         {rows.map((row, index) => (
-          <article key={row.id} className={cn("rounded-xl border border-neutral-800 px-3 py-3 text-xs", row.low && "bg-rose-950/25", index === 0 && "bg-neutral-900/50")}>
+          <article key={row.id} className={cn("rounded-xl border border-[var(--n1-border)] px-3 py-3 text-xs", row.low && "bg-rose-950/25", index === 0 && "bg-neutral-900/50")}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Date</span>
@@ -145,7 +145,7 @@ export function FinanceRegisterTable({
           </article>
         ))}
       </div>
-      <p className="border-t border-neutral-800 px-4 py-2 text-[10px] text-neutral-500">Tap any entry to fix it. The running balance recalculates automatically.</p>
+      <p className="border-t border-[var(--n1-border)] px-4 py-2 text-[10px] text-neutral-500">Tap any entry to fix it. The running balance recalculates automatically.</p>
     </section>
   )
 }

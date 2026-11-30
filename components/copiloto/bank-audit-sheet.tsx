@@ -108,7 +108,7 @@ export function BankAuditSheet() {
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center">
-          <div className="w-full max-w-sm space-y-3 rounded-t-2xl border border-neutral-800 bg-[#08111F] p-5 sm:rounded-2xl">
+          <div className="w-full max-w-sm space-y-3 rounded-t-2xl border border-[var(--n1-border)] bg-[var(--bg-app)] p-5 sm:rounded-2xl">
             <h3 className="text-sm font-bold text-white">Balance audit</h3>
             <p className="text-[11px] text-neutral-400">
               Upload a bank screenshot and the AI reads your available balance, or enter it manually.
@@ -131,7 +131,7 @@ export function BankAuditSheet() {
             </label>
 
             {status && (
-              <p className="rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2 text-[11px] font-semibold text-neutral-200">
+              <p className="rounded-xl border border-[var(--n1-border)] bg-neutral-900 px-3 py-2 text-[11px] font-semibold text-neutral-200">
                 {status}
               </p>
             )}

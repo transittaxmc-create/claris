@@ -58,7 +58,7 @@ const INK = "#F1F5FB"
 const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
-const CARD = "#0F1D33"
+const CARD = "var(--s1)"
 const BORDER = "#262833"
 const BAND_BG = "#1b1e27"
 const TRACK = "#22242f"
@@ -442,7 +442,7 @@ export function ProyeccionFoto2(props: ProyProps) {
               top: 0,
               height: "100%",
               borderRadius: 7,
-              background: `linear-gradient(90deg, ${health.color}99, ${health.color})`,
+              background: health.color,
             }}
           />
           <span style={{ position: "absolute", left: `${pctOf(fc.start)}%`, top: -3, width: 2.5, height: 20, background: "#fff", borderRadius: 2 }} />
@@ -584,7 +584,7 @@ export function ProyeccionFoto2(props: ProyProps) {
                 name="Net"
                 stroke="#F1F5FB"
                 strokeWidth={0}
-                dot={{ r: 3.5, fill: "#F1F5FB", stroke: "#0F1D33", strokeWidth: 2 }}
+                dot={{ r: 3.5, fill: "#F1F5FB", stroke: "#172A47", strokeWidth: 2 }}
                 isAnimationActive={false}
               >
                 {/* Neto ultracorto (+3.3k) con halo: se lee sobre cualquier barra

@@ -69,7 +69,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
       {/* Los dos recuadros: cronómetro con su botón de encender/parar, y la
           producción de la hora. Van al lado del box REF / INVOICE. */}
       <div className="flex min-w-0 w-full items-stretch gap-2">
-        <div className="flex min-w-0 flex-1 flex-col rounded-xl border border-neutral-800 bg-black/25 px-2.5 py-1.5">
+        <div className="flex min-w-0 flex-1 flex-col rounded-xl border border-[var(--n1-border)] bg-black/25 px-2.5 py-1.5">
           <div className="flex items-center justify-between gap-1 text-[8px] font-bold tracking-wide text-neutral-500">
             <span className="flex items-center gap-1">
               <Timer className={cn("size-2.5", timer.running ? "text-yellow-400" : "text-neutral-600")} /> HOUR
@@ -97,7 +97,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
               type="button"
               onClick={shift.onStart}
               title="Start the shift: the stopwatch starts from zero"
-              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[#0F1D33] py-1 text-[8px] font-bold text-[#F1F5FB] transition-colors"
+              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[var(--s1)] py-1 text-[8px] font-bold text-[#F1F5FB] transition-colors"
             >
               <Play className="size-2.5" />
               ENCENDER
@@ -111,8 +111,8 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
                 className={cn(
                   "flex flex-1 items-center justify-center gap-1 rounded-lg border py-3 text-xs font-bold transition-colors",
                   shift.isOnBreak
-                    ? "border-[#F1F5FB]/30 bg-[#0F1D33] text-[#F1F5FB]"
-                    : "border-[#F1F5FB]/30 bg-[#0F1D33] text-[#F1F5FB]",
+                    ? "border-[#F1F5FB]/30 bg-[var(--s1)] text-[#F1F5FB]"
+                    : "border-[#F1F5FB]/30 bg-[var(--s1)] text-[#F1F5FB]",
                 )}
               >
                 <Pause className="size-2.5" />
@@ -122,7 +122,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
                 type="button"
                 onClick={shift.onEnd}
                 title="End the shift: the measurement resets to zero"
-                className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[#0F1D33] py-3 text-xs font-bold text-[#F1F5FB] transition-colors"
+                className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[var(--s1)] py-3 text-xs font-bold text-[#F1F5FB] transition-colors"
               >
                 <Square className="size-2.5" />
                 PARAR
@@ -149,7 +149,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
 
       {/* Ajuste de la meta (se abre al tocar el recuadro de $ / HORA) */}
       {editingGoal && (
-        <div className="col-span-2 flex items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 px-2.5 py-1.5">
+        <div className="col-span-2 flex items-center gap-2 rounded-xl border border-[var(--n1-border)] bg-neutral-900/60 px-2.5 py-1.5">
           <Target className="size-3 shrink-0 text-yellow-400" />
           <input
             type="range"
@@ -169,7 +169,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
         type="button"
         onClick={() => setShowStats((v) => !v)}
         aria-expanded={showStats}
-        className="col-span-2 flex items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/40 px-2.5 py-1.5 text-[9px] font-bold text-neutral-300 transition-colors hover:border-neutral-600"
+        className="col-span-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--n1-border)] bg-neutral-900/40 px-2.5 py-1.5 text-[9px] font-bold text-neutral-300 transition-colors hover:border-neutral-600"
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <BarChart3 className="size-3 shrink-0 text-yellow-400" /> MIS HORAS
@@ -184,7 +184,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
       </button>
 
       {showStats && (
-        <div className="col-span-2 space-y-2 rounded-xl border border-neutral-800 bg-black/30 p-2.5">
+        <div className="col-span-2 space-y-2 rounded-xl border border-[var(--n1-border)] bg-black/30 p-2.5">
           {/* Hoy, hora por hora */}
           <div>
             <p className="text-[9px] font-bold tracking-wide text-neutral-400">TODAY · HOUR BY HOUR</p>
@@ -235,13 +235,13 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
           </div>
 
           {/* Cómo mejorar, con los números reales */}
-          <div className="border-t border-neutral-800 pt-2">
+          <div className="border-t border-[var(--n1-border)] pt-2">
             <p className="flex items-center gap-1.5 text-[9px] font-bold tracking-wide text-yellow-300">
               <Lightbulb className="size-3" /> HOW TO IMPROVE
             </p>
             <div className="mt-1 flex flex-col gap-1.5">
               {tips.map((tip) => (
-                <div key={tip.title} className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-2">
+                <div key={tip.title} className="rounded-lg border border-[var(--n1-border)] bg-neutral-900/50 p-2">
                   <p className="text-[10px] font-bold text-neutral-100">{tip.title}</p>
                   <p className="mt-0.5 text-[9px] leading-snug text-neutral-400">{tip.detail}</p>
                 </div>

@@ -107,7 +107,7 @@ export function OpenBillsPanel() {
         </div>
       </div>
 
-      <div className="mb-3 space-y-2 rounded-xl border border-neutral-800 bg-neutral-950/50 p-2.5">
+      <div className="mb-3 space-y-2 rounded-xl border border-[var(--n1-border)] bg-neutral-950/50 p-2.5">
         <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">New account payable</p>
         <input
           value={desc}
@@ -188,7 +188,7 @@ export function OpenBillsPanel() {
       </div>
 
       {lastMsg && (
-        <p className="mb-3 whitespace-pre-wrap rounded-xl border border-neutral-800 bg-neutral-900/60 px-3 py-2 text-[11px] leading-snug text-neutral-300">
+        <p className="mb-3 whitespace-pre-wrap rounded-xl border border-[var(--n1-border)] bg-neutral-900/60 px-3 py-2 text-[11px] leading-snug text-neutral-300">
           {lastMsg}
         </p>
       )}
@@ -198,7 +198,7 @@ export function OpenBillsPanel() {
           <p className="text-[11px] text-neutral-500">Nothing to pay. All at $0.</p>
         )}
         {openOnes.map((b) => (
-          <div key={b.id} className="rounded-xl border border-neutral-800 bg-neutral-950/40 px-2.5 py-2">
+          <div key={b.id} className="rounded-xl border border-[var(--n1-border)] bg-neutral-950/40 px-2.5 py-2">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-xs font-bold text-white">{b.description}</p>
@@ -227,7 +227,7 @@ export function OpenBillsPanel() {
               </div>
             </div>
             {b.payments.length > 0 && (
-              <ul className="mt-1.5 space-y-0.5 border-t border-neutral-800/80 pt-1.5">
+              <ul className="mt-1.5 space-y-0.5 border-t border-[var(--n1-border)]/80 pt-1.5">
                 {b.payments.map((p) => (
                   <li key={p.id} className="flex justify-between gap-2 text-[10px] text-neutral-400">
                     <span>
@@ -244,7 +244,7 @@ export function OpenBillsPanel() {
       </div>
 
       {paidOnes.length > 0 && (
-        <div className="mt-3 space-y-1 border-t border-neutral-800 pt-2">
+        <div className="mt-3 space-y-1 border-t border-[var(--n1-border)] pt-2">
           <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">Paid / closed at $0</p>
           {paidOnes.map((b) => (
             <div key={b.id} className="flex items-center justify-between gap-2 text-[11px] text-neutral-500">

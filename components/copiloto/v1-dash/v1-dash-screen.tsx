@@ -42,7 +42,7 @@ import type { TollCharge } from "@/app/api/scan-toll-statement/route"
 
 // Estilo dorado de v1 (const us del bundle), intacto.
 const GOLD_TEXT: CSSProperties = {
-  background: "linear-gradient(90deg, #f6dd8c, #d9b64f)",
+  background: "#d9b64f",
   WebkitBackgroundClip: "text",
   WebkitTextFillColor: "transparent",
   backgroundClip: "text",
@@ -271,7 +271,7 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
           <span className="text-[10px] ml-1">⚪</span>
           <span className="text-[8px] text-neutral-600">Baja</span>
         </div>
-        <span className="text-[8px] font-mono-jet text-neutral-600">{hasGps ? "± GPS activo" : "Activa GPS p/ distancia"}</span>
+        <span className="text-[8px] font-mono-jet text-neutral-600">{hasGps ? "± GPS active" : "Turn on GPS for distance"}</span>
       </div>
     </div>
   )
@@ -449,7 +449,7 @@ function EzpassSummaryCard({
           onKeyDown={(e) => {
             if (e.key === "Enter") commitCar()
           }}
-          placeholder="Ej. Tag del carro · cuenta 1234"
+          placeholder="e.g. Car tag · account 1234"
           className="mb-2 w-full rounded-lg border border-[#2a2340] bg-black/40 px-2 py-1.5 text-[11px] text-[#e9e4ff] outline-none placeholder:text-[#6d5a9c]"
         />
       ) : (
@@ -468,7 +468,7 @@ function EzpassSummaryCard({
       <div className="grid grid-cols-3 gap-2">
         {(
           [
-            [data.shiftScoped ? "HOY · TURNO" : "HOY", data.hoy],
+            [data.shiftScoped ? "TODAY · SHIFT" : "TODAY", data.hoy],
             ["SEMANA", data.semana],
             ["AÑO", data.anio],
           ] as Array<[string, number]>
@@ -587,7 +587,7 @@ function MonthCard({
           <div className="h-1.5 bg-[#1a1a1a] rounded-full overflow-hidden">
             <div
               className="h-full rounded-full transition-all duration-700"
-              style={{ width: `${monthPct}%`, background: "linear-gradient(90deg,#d9b64f,#f6dd8c)" }}
+              style={{ width: `${monthPct}%`, background: "#d9b64f" }}
             />
           </div>
         </div>
@@ -1081,7 +1081,7 @@ export function V1DashScreen({
             className="rounded-[20px] px-4 pt-3.5 pb-3 overflow-hidden relative"
             style={{ background: "#0d0d0d", border: "1px solid #1e1e1e", boxShadow: "0 0 0 1px #1a1200 inset" }}
           >
-            <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: "linear-gradient(90deg, #d97706, #f6dd8c44, transparent)" }} />
+            <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: "#d97706" }} />
             <div className="flex items-center justify-between">
               <p className="font-mono-jet text-[10px] text-neutral-400">
                 {clock.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
@@ -1105,7 +1105,7 @@ export function V1DashScreen({
             <p className="font-mono-jet text-[10px] text-neutral-400 mt-0.5">
               {shiftTrips.length} {shiftTrips.length === 1 ? "trip" : "trips"} · fare + tips + tolls
             </p>
-            <div className="mt-3 h-px" style={{ background: "linear-gradient(90deg, #1e1400, #1e1e1e)" }} />
+            <div className="mt-3 h-px" style={{ background: "#1e1e1e" }} />
             <div className="mt-2.5 flex items-center gap-1.5">
               <span className={`w-1.5 h-1.5 rounded-full ${shiftActive && !isOnBreak ? "bg-[#4ade80]" : shiftActive && isOnBreak ? "bg-[#f97316]" : "bg-neutral-700"}`} />
               <span className={`text-[10px] font-mono-jet ${shiftActive && !isOnBreak ? "text-[#4ade80]" : shiftActive && isOnBreak ? "text-[#f97316]" : "text-neutral-400"}`}>
@@ -1134,7 +1134,7 @@ export function V1DashScreen({
                       disabled
                         ? { background: "#0a0a0a", border: "1px solid #1a1a1a", color: "#444" }
                         : activeBtn
-                          ? { background: "linear-gradient(90deg, #f6dd8c, #d9b64f)", border: "1px solid #d9b64f", color: "#000" }
+                          ? { background: "#d9b64f", border: "1px solid #d9b64f", color: "#000" }
                           : { background: "transparent", border: "1px solid #d9b64f99", color: "#f6dd8c" }
                     }
                   >

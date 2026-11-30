@@ -158,7 +158,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
   })
 
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+    <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
       <div className="mb-1 flex items-center gap-2">
         <Landmark className="size-4 text-neutral-400" />
         <h2 className="text-sm font-bold tracking-wide text-neutral-200">ACCOUNTS</h2>
@@ -183,7 +183,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
               key={r.id}
               className={cn(
                 "flex items-center gap-2 rounded-xl border px-2 py-1.5",
-                isActive ? "border-neutral-700 bg-[#0F1D33]" : "border-neutral-800 bg-[#0F1D33]",
+                isActive ? "border-neutral-700 bg-[var(--s1)]" : "border-neutral-800 bg-[var(--s1)]",
               )}
             >
               <button
@@ -263,7 +263,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
                 <span
                   className={cn(
                     "size-5 rounded-full shadow transition-transform",
-                    isActive ? "translate-x-5 bg-[#08111F]" : "translate-x-0 bg-white",
+                    isActive ? "translate-x-5 bg-[var(--bg-app)]" : "translate-x-0 bg-white",
                   )}
                 />
               </button>

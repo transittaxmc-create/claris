@@ -11,12 +11,12 @@
  * (la raíz la alimenta con el GPS en vivo y las tarifas E-ZPass de
  * producción).
  */
+import { useEffect, useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import { addDaysKey, fmtClock, money, openRes, parseTimeParts, todayKey } from "./helpers"
 import { tx, txText } from "./i18n"
 import { NavLogos, PayLogo } from "./logos"
 import { chargeTotal } from "./sheets"
-import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import type { CRMReservation } from "./types"
 
 /** Inventario punto 27 (Miguel, 2026-11-28): la fecha de un viaje se
@@ -30,6 +30,19 @@ export function relDayLabel(serviceDate: string | undefined, today: string, tomo
   const [y, mo, d] = serviceDate.split("-").map(Number)
   if (!y) return serviceDate
   return new Date(y, (mo || 1) - 1, d || 1).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+}
+
+/** Fecha limpia de una fila de "Past reservations still open"
+ *  (Reporte Meta #1, punto 6): "Nov 29, 9:34 PM • Yesterday" — nunca
+ *  el ISO crudo. Para días más viejos el relativo es el día de semana. */
+export function pastWhenLabel(r: CRMReservation, today: string): string {
+  const [y, mo, d] = (r.serviceDate || "").split("-").map(Number)
+  if (!y) return r.serviceDate || ""
+  const dt = new Date(y, (mo || 1) - 1, d || 1)
+  const datePart = dt.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  const head = r.pickupTime ? `${datePart}, ${r.pickupTime}` : datePart
+  const rel = r.serviceDate === addDaysKey(today, -1) ? tx("Yesterday") : dt.toLocaleDateString("en-US", { weekday: "long" })
+  return `${head} • ${rel}`
 }
 
 export function resWhenTs(r: CRMReservation): number {
@@ -85,6 +98,23 @@ export function locLineText(ctx: CrmCtx): string {
 
 export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   const { reservations, clients } = ctx
+  // Reporte Meta #1: viaje de Upcoming desplegado, confirmación en
+  // línea de Canceled y la barra de Undo real de 4 s (ver markPast).
+  const [openUp, setOpenUp] = useState<string | null>(null)
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null)
+  const [undoState, setUndoState] = useState<{ id: string; prev: CRMReservation["status"]; next: "Completed" | "Cancelled"; name: string } | null>(null)
+  const undoTimer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (undoTimer.current) window.clearTimeout(undoTimer.current)
+    },
+    [],
+  )
+  useEffect(() => {
+    if (!confirmCancelId) return
+    const t = window.setTimeout(() => setConfirmCancelId((cur) => (cur === confirmCancelId ? null : cur)), 4000)
+    return () => window.clearTimeout(t)
+  }, [confirmCancelId])
   const today = todayKey()
   const tomorrow = addDaysKey(today, 1)
   const current = openRes(reservations)
@@ -114,9 +144,17 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   const allToday = reservations.filter((r) => r.serviceDate === today && r.status !== "Cancelled")
   // P2-08: HOY usa el MISMO chargeTotal que CHARGES (fare + tolls +
   // fee de espera) — antes sumaba fare+tolls sin la espera y no cuadraba.
-  const earned = reservations
-    .filter((r) => r.status === "Completed" && r.serviceDate === today)
+  const earnedTrips = reservations.filter((r) => r.status === "Completed" && r.serviceDate === today)
+  const earned = earnedTrips.reduce((s, r) => s + chargeTotal(r), 0)
+  // Desglose Cash vs Card (Reporte Meta #1, punto 7): Cash = Efectivo
+  // o sin método (el hero pinta "Cash" cuando no hay método); Card =
+  // Square, el riel de tarjeta. Otro método digital se muestra como
+  // Other para que las partes siempre sumen el total del día.
+  const earnedCash = earnedTrips
+    .filter((r) => !r.paymentMethod || r.paymentMethod === "Efectivo")
     .reduce((s, r) => s + chargeTotal(r), 0)
+  const earnedCard = earnedTrips.filter((r) => r.paymentMethod === "Square").reduce((s, r) => s + chargeTotal(r), 0)
+  const earnedOther = earned - earnedCash - earnedCard
   const owed = reservations
     .filter((r) => r.status === "Completed" && !r.paid)
     .reduce((s, r) => s + chargeTotal(r), 0)
@@ -132,6 +170,25 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
     .sort((a, b) => resWhenTs(a) - resWhenTs(b))
     .slice(0, 6)
   const clientOf = (r: CRMReservation) => clients.find((c) => c.id === r.clientId)
+  // Reporte Meta #1, punto 2 + ajuste §7 de Claude: Completed va
+  // directo y escribe el estado AL MOMENTO; el Undo de 4 s revierte
+  // escribiendo el estado anterior sobre el dato real (nada de toast
+  // decorativo). Canceled NO va de un toque: markPast solo se llama
+  // tras la confirmación mínima en línea (confirmCancelId).
+  function markPast(r: CRMReservation, next: "Completed" | "Cancelled") {
+    const prev = r.status
+    ctx.updateReservation(r.id, { status: next, updatedAt: new Date().toISOString() })
+    setConfirmCancelId(null)
+    setUndoState({ id: r.id, prev, next, name: r.passengerName || clientOf(r)?.name || "—" })
+    if (undoTimer.current) window.clearTimeout(undoTimer.current)
+    undoTimer.current = window.setTimeout(() => setUndoState(null), 4000)
+  }
+  function undoPast() {
+    if (!undoState) return
+    ctx.updateReservation(undoState.id, { status: undoState.prev, updatedAt: new Date().toISOString() })
+    setUndoState(null)
+    if (undoTimer.current) window.clearTimeout(undoTimer.current)
+  }
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
   const routeLink = current ? (gps ? `https://www.google.com/maps/dir/?api=1&origin=${gps.lat},${gps.lng}&destination=${encodeURIComponent(current.dropoffAddress || "")}&waypoints=${encodeURIComponent(current.pickupAddress || "")}` : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(current.pickupAddress || "")}&destination=${encodeURIComponent(current.dropoffAddress || "")}`) : ""
 
@@ -257,69 +314,160 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
       )}
 
       {pastOpen.length > 0 && (
-        <section className="card">
+        <section className="card pastopen">
           <h3 style={{ color: "var(--due)" }}>
             {tx("Past reservations still open")} · {pastOpen.length}
           </h3>
           {pastOpen.map((r) => (
-            <p key={r.id} className="kv">
-              <b>{r.passengerName || clientOf(r)?.name || "—"}</b> · {r.serviceDate} {r.pickupTime || ""} · {tx(r.status)} — {tx("mark it Completed or Cancelled so it is not lost.")}
-            </p>
+            <div key={r.id} className="pastrow">
+              {/* Interacción dual (Meta #1, punto 2): la fila abre el
+                  detalle; Completed/Canceled son acciones directas
+                  aparte, con sus propios botones. */}
+              <button type="button" className="pastmain" onClick={() => ctx.openReservation(r.id, "today")}>
+                <span className="pastname">
+                  <b>{r.passengerName || clientOf(r)?.name || "—"}</b>
+                  <span className="stchip">{tx(r.status)}</span>
+                </span>
+                <span className="pastwhen">{pastWhenLabel(r, today)}</span>
+                <span className="pastaddr">
+                  {r.pickupAddress || ""} → {r.dropoffAddress || ""}
+                </span>
+              </button>
+              <div className="pastacts">
+                <button type="button" className="minibtn go" onClick={() => markPast(r, "Completed")}>
+                  {tx("Completed")}
+                </button>
+                {confirmCancelId === r.id ? (
+                  <>
+                    <button type="button" className="minibtn danger armed" onClick={() => markPast(r, "Cancelled")}>
+                      {tx("Confirm cancel")}
+                    </button>
+                    <button type="button" className="minibtn" onClick={() => setConfirmCancelId(null)}>
+                      {tx("Keep")}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="minibtn danger" onClick={() => setConfirmCancelId(r.id)}>
+                    {tx("Canceled")}
+                  </button>
+                )}
+              </div>
+            </div>
           ))}
         </section>
       )}
 
-      <section className="meter">
-        <div>
-          <p className="lab">{tx("Earned today")}</p>
-          <p className="digits">{money(earned)}</p>
+      {/* K5 (cruce de opiniones + §7): el micro-encabezado
+          RESERVATIONS separa estas métricas de las cajas TODAY'S
+          EARNINGS de plataformas — cada cifra vive en un solo lugar. */}
+      <section className="meter res">
+        <p className="reshead">{tx("RESERVATIONS")}</p>
+        <div className="meterrow">
+          <div>
+            <p className="lab">{tx("Earned today")}</p>
+            <p className="digits">{money(earned)}</p>
+            {earned > 0 && (
+              <p className="breakdown">
+                {tx("Cash")} {money(earnedCash)} · {tx("Card")} {money(earnedCard)}
+                {earnedOther > 0 ? ` · ${tx("Other")} ${money(earnedOther)}` : ""}
+              </p>
+            )}
+          </div>
+          <dl>
+            <div>
+              <dt>{tx("Trips today")}</dt>
+              <dd>{allToday.length}</dd>
+            </div>
+            <div>
+              <dt>{tx("To collect")}</dt>
+              <dd>{owed > 0 ? money(owed) : tx("No pending")}</dd>
+            </div>
+          </dl>
         </div>
-        <dl>
-          <div>
-            <dt>{tx("Trips today")}</dt>
-            <dd>{allToday.length}</dd>
-          </div>
-          <div>
-            <dt>{tx("To collect")}</dt>
-            <dd>{money(owed)}</dd>
-          </div>
-        </dl>
       </section>
 
       <section className="queue">
+        {/* Meta #1, puntos 1 y 8: el título va en su propia línea y
+            el botón amarillo (sistema #FFC11A vía .btn.primary) va
+            debajo, ancho completo, sin tapar el encabezado. */}
         <div className="sh">
           <h2>{tx("Upcoming")}</h2>
-          <button type="button" className="btn primary" style={{ padding: "6px 12px", fontSize: 13 }} onClick={() => ctx.openReservationForm({})}>
-            + {tx("New reservation")}
-          </button>
         </div>
+        <button type="button" className="btn primary newres" onClick={() => ctx.openReservationForm({})}>
+          + {tx("New reservation")}
+        </button>
         <div className="list">
-          {upcoming.length === 0 && <p className="empty" style={{ margin: 0 }}>{tx("No upcoming reservations.")}</p>}
+          {upcoming.length === 0 && <p className="empty" style={{ margin: 0 }}>{tx("No upcoming trips")}</p>}
           {upcoming.map((r) => (
-            <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "today")}>
-              <span className="time">
-                {r.pickupTime || ""}
-                {/* Punto 27: mismo formato relativo que el hero
-                    (Today / Tomorrow / día corto sin año) — antes
-                    aquí se pintaba el ISO crudo "2026-11-29". */}
-                <small>{relDayLabel(r.serviceDate, today, tomorrow)}</small>
-              </span>
-              <span className="rt">
-                <b>{r.passengerName || clientOf(r)?.name || "—"}</b>
-                <small>
-                  {r.pickupAddress || ""} → {r.dropoffAddress || ""}
-                </small>
-              </span>
-              {/* P26: fare en 0 no se pinta como $0.00; la fila abre el
-                  detalle, donde vive la guarda "Set fare". */}
-              <span className="fare">{(Number(r.fare) || 0) > 0 ? money(Number(r.fare) || 0) : tx("Set fare")}</span>
-            </button>
+            <div key={r.id}>
+              {/* Meta #1, punto 4: tocar el viaje DESPLIEGA los accesos
+                  precargados a Pickup/Drop-off (Google Maps / Waze);
+                  el detalle se abre desde la expansión. */}
+              <button type="button" className="row" aria-expanded={openUp === r.id} onClick={() => setOpenUp(openUp === r.id ? null : r.id)}>
+                <span className="time">
+                  {r.pickupTime || ""}
+                  {/* Punto 27: mismo formato relativo que el hero
+                      (Today / Tomorrow / día corto sin año) — antes
+                      aquí se pintaba el ISO crudo "2026-11-29". */}
+                  <small>{relDayLabel(r.serviceDate, today, tomorrow)}</small>
+                </span>
+                <span className="rt">
+                  <b>{r.passengerName || clientOf(r)?.name || "—"}</b>
+                  <small>
+                    {r.pickupAddress || ""} → {r.dropoffAddress || ""}
+                  </small>
+                </span>
+                {/* P26: fare en 0 no se pinta como $0.00; en el
+                    detalle vive la guarda "Set fare". */}
+                <span className="fare">{(Number(r.fare) || 0) > 0 ? money(Number(r.fare) || 0) : tx("Set fare")}</span>
+                <span className="upchev" aria-hidden="true">
+                  {openUp === r.id ? "▾" : "▸"}
+                </span>
+              </button>
+              {openUp === r.id && (
+                <div className="upexp">
+                  <p className="uplab">{tx("PICKUP")}</p>
+                  <p className="upaddr">
+                    <span>{r.pickupAddress || "—"}</span>
+                    <NavLogos address={r.pickupAddress || ""} gps={gps} />
+                  </p>
+                  {(r.stopAddress || "").trim() && (
+                    <>
+                      <p className="uplab">{tx("STOP")}</p>
+                      <p className="upaddr">
+                        <span>{r.stopAddress}</span>
+                        <NavLogos address={r.stopAddress || ""} gps={gps} />
+                      </p>
+                    </>
+                  )}
+                  <p className="uplab">{tx("DROP-OFF")}</p>
+                  <p className="upaddr">
+                    <span>{r.dropoffAddress || "—"}</span>
+                    <NavLogos address={r.dropoffAddress || ""} gps={gps} />
+                  </p>
+                  <button type="button" className="link" style={{ marginTop: 8 }} onClick={() => ctx.openReservation(r.id, "today")}>
+                    {tx("Open trip details")}
+                  </button>
+                </div>
+              )}
+            </div>
           ))}
         </div>
       </section>
-      <p className="foot">
-        {tx("Messages")} ({ctx.messages.filter((m) => m.status === "pending" && isConversationMsg(m)).length} {tx("pending")}) · {fmtClock(new Date().toISOString())}
-      </p>
+      {/* Meta #1, punto 3: el conteo de mensajes vive SOLO en la
+          insignia del icono de correo del encabezado — esta línea ya
+          no pinta el contador duplicado, solo la hora. */}
+      <p className="foot">{fmtClock(new Date().toISOString())}</p>
+      {undoState && (
+        <div className="undobar" role="status">
+          <span>
+            {undoState.next === "Completed" ? tx("Marked Completed") : tx("Marked Canceled")} — {undoState.name}
+          </span>
+          <button type="button" onClick={undoPast}>
+            {tx("Undo")}
+          </button>
+        </div>
+      )}
     </>
   )
 }

@@ -10,10 +10,10 @@ import { money } from "./types"
 import type { ReconReport, ReconFinding } from "./reconciliation-check"
 
 const TYPE_LABEL: Record<ReconFinding["type"], string> = {
-  diferencia: "Difference",
+  diferencia: "Diferencia",
   "sin-clasificar": "Unclassified",
   "pendiente-banco": "Pending at bank",
-  duplicado: "Duplicate",
+  duplicado: "Duplicado",
   "transfer-sin-pareja": "Unmatched transfer",
 }
 
@@ -57,15 +57,15 @@ export function ReconciliationSection(props: {
           type="button"
           onClick={props.onRun}
           disabled={loading}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#262633] bg-[#16161f] px-2.5 py-1.5 text-[10px] font-bold text-[#f2f3f7] active:scale-95 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--s-neutral)] bg-[#16161f] px-2.5 py-1.5 text-[10px] font-bold text-[#f2f3f7] active:scale-95 disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3", loading && "animate-spin")} />
-          {loading ? "Verifying…" : "Verify now"}
+          {loading ? "Verificando…" : "Verify now"}
         </button>
       </div>
 
       {!report && !loading && (
-        <p className="rounded-[14px] border border-[#262633] bg-[#16161f] p-3 text-[11px] text-[#9a9cb0]">
+        <p className="rounded-[14px] border border-[var(--s-neutral)] bg-[#16161f] p-3 text-[11px] text-[#9a9cb0]">
           Not verified today yet. Tap "Verify now".
         </p>
       )}
@@ -83,10 +83,10 @@ export function ReconciliationSection(props: {
 
       {report && report.ok && (
         <div>
-          <div className="mb-2 flex items-center justify-between rounded-[14px] border border-[#262633] bg-[#16161f] px-3 py-2">
+          <div className="mb-2 flex items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[#16161f] px-3 py-2">
             <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#f2f3f7]">
               <ShieldCheck className="size-3.5 text-emerald-400" />
-              {report.summary.cuadradas}/{report.summary.total} accounts reconciled
+              {report.summary.cuadradas}/{report.summary.total} cuentas cuadradas
               {report.summary.diferenciaTotal > 0.009 && (
                 <span className="text-rose-300">· {money(report.summary.diferenciaTotal)} in differences</span>
               )}
@@ -97,7 +97,7 @@ export function ReconciliationSection(props: {
                 onClick={props.onApproveAll}
                 className="rounded-lg bg-[#2fbf71] px-2.5 py-1 text-[10px] font-black text-[#06281a] active:scale-95"
               >
-                Approve all
+                Aprobar todo
               </button>
             )}
           </div>
@@ -107,14 +107,14 @@ export function ReconciliationSection(props: {
 
           {findings.length === 0 ? (
             <p className="rounded-[14px] border border-[rgba(47,191,113,.5)] bg-[#16161f] p-3 text-[12px] font-bold text-[#2fbf71]">
-              ✅ Everything matches. No findings today.
+              ✅ Todo cuadra. No findings today.
             </p>
           ) : (
             <div className="space-y-2">
               {report.accounts
                 .filter((a) => a.findings.length > 0)
                 .map((a) => (
-                  <div key={a.accountId} className="rounded-[14px] border border-[#262633] bg-[#111119] p-2.5">
+                  <div key={a.accountId} className="rounded-[14px] border border-[var(--s-neutral)] bg-[#111119] p-2.5">
                     <p className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[11px] font-extrabold text-white">
                       <span
                         className={cn(
@@ -131,7 +131,7 @@ export function ReconciliationSection(props: {
                       {a.findings.map((f) => (
                         <div
                           key={f.key}
-                          className="rounded-xl border border-[#262633] bg-[#16161f] px-3 py-2.5"
+                          className="rounded-xl border border-[var(--s-neutral)] bg-[#16161f] px-3 py-2.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -166,7 +166,7 @@ export function ReconciliationSection(props: {
                               <button
                                 type="button"
                                 onClick={() => props.onEdit(f)}
-                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#262633] bg-[#16161f] py-2.5 text-[13px] font-semibold text-[#f2f3f7] active:scale-95"
+                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[var(--s-neutral)] bg-[#16161f] py-2.5 text-[13px] font-semibold text-[#f2f3f7] active:scale-95"
                               >
                                 <Pencil className="size-3.5" /> Fix
                               </button>
@@ -175,7 +175,7 @@ export function ReconciliationSection(props: {
                               type="button"
                               onClick={() => props.onReject(f)}
                               aria-label="Rechazar"
-                              className="inline-flex items-center justify-center rounded-xl border border-[#262633] bg-[#16161f] px-3 py-2.5 text-[#9a9cb0] active:scale-95"
+                              className="inline-flex items-center justify-center rounded-xl border border-[var(--s-neutral)] bg-[#16161f] px-3 py-2.5 text-[#9a9cb0] active:scale-95"
                               title="Reject (not suggested for 7 days)"
                             >
                               <X className="size-3.5" />

@@ -139,7 +139,7 @@ export function DispatchFab({
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileChosen} />
       {aviso && (
         <div
-          className="fixed z-40 max-w-[240px] rounded-xl border border-rose-500 bg-[#0F1D33] px-3 py-2 text-[11px] font-semibold text-rose-300 shadow-xl"
+          className="fixed z-40 max-w-[240px] rounded-xl border border-rose-500 bg-[var(--s1)] px-3 py-2 text-[11px] font-semibold text-rose-300 shadow-xl"
           style={{
             left: Math.max(8, Math.min(pos.x, window.innerWidth - 248)),
             top: Math.max(8, pos.y - 8),

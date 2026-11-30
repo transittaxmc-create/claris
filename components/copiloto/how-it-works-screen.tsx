@@ -8,7 +8,7 @@
 
 export function HowItWorksScreen() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#08111F] px-3 pb-8 pt-3 font-barlow">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--bg-app)] px-3 pb-8 pt-3 font-barlow">
       <header className="mb-4">
         <p className="text-[10px] font-bold uppercase tracking-widest text-[#F1F5FB]/55">
           Island City Transit
@@ -356,34 +356,34 @@ export function HowItWorksScreen() {
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
           <li>
             <B>Trips:</B> on this phone — localStorage{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">ic_tip_tracker</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">ic_tip_tracker</code>{" "}
             + a copy in IndexedDB. If the browser clears the cache, IndexedDB returns the trips when
             the app opens.
           </li>
           <li>
             <B>Expenses:</B>{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">ic_expenses</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">ic_expenses</code>{" "}
             (localStorage) + IndexedDB copy.
           </li>
           <li>
             <B>Ledger / projections / recurrings:</B>{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">claris_cash_flow_entries</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">claris_cash_flow_entries</code>{" "}
             ·{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">claris_scheduled_entries</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">claris_scheduled_entries</code>{" "}
             (localStorage).
           </li>
           <li>
             <B>Receipt and statement photos:</B> Vercel Blob server (Vercel's file
             store). They are uploaded via{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">/api/receipt-image</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">/api/receipt-image</code>{" "}
             when scanning. Each image's ID is stored inside{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">claris_receipts_v1</code>.
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">claris_receipts_v1</code>.
             For an IRS audit, the photos can also be uploaded to Google Drive (see step 3
             below).
           </li>
           <li>
             <B>Full backups (backup JSON):</B> the user's Google Drive — folder{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               Copiloto_Auditoria_Recibos
             </code>
             . The file includes ALL the app's data: trips, expenses, ledger, accounts,
@@ -391,7 +391,7 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Sync between phones (private code):</B> Vercel Blob — encrypted file{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               claris-sync-&lt;hash&gt;.enc
             </code>
             . The server only sees the hash and ciphertext; it never sees the data in clear.
@@ -401,16 +401,16 @@ export function HowItWorksScreen() {
             opens, each phone downloads the other's data and publishes its own, merged per item (the
             newest version wins; deleted items travel as a tombstone and do NOT resurrect). It covers trips,
             expenses and MONEY (ledger + recurrings). Transport: Supabase — its own table{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               finance_sync_doc
             </code>{" "}
             in the CRM project, with Miguel's session and RLS per owner (no service key);
             routes{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               /api/data/publish
             </code>{" "}
             and{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               /api/data/snapshot
             </code>{" "}
             with the usual publish key. Miguel's order (2026-11-26): do NOT wait for
@@ -421,18 +421,18 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Bank (Plaid):</B> Vercel Blob — snapshot in{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">bank-snapshot.json</code>.
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">bank-snapshot.json</code>.
             It refreshes automatically every 5 minutes in the app.
           </li>
           <li>
             <B>Bank feed down — the accounts list never gets stuck (Miguel, 2026-11-28):</B> the
             snapshot route{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">/api/bank/snapshot</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">/api/bank/snapshot</code>{" "}
             never answers an empty 500 again: if every source fails (Blob suspended, Supabase quota
             used up, Plaid down), it answers a valid empty snapshot flagged{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">feedDown</code>.
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">feedDown</code>.
             The phone keeps the <B>last good snapshot</B> it received (
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               claris_bank_snapshot_cache_v1
             </code>
             ) and, while the feed is down, MONEY and DATA → ACCOUNTS paint that copy with its date —
@@ -446,7 +446,7 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Google Drive tokens:</B> Vercel Blob —{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">gdrive-tokens.json</code>
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">gdrive-tokens.json</code>
             . Only the server reads them; the phone only sees whether it is connected or not.
           </li>
         </ul>
@@ -466,11 +466,11 @@ export function HowItWorksScreen() {
             <B>Step 2 — UPLOAD to Drive:</B> tap <B>UPLOAD TO DRIVE</B>. The app builds the
             full backup and uploads it directly to Google Drive without downloading anything to the phone.
             The file stays in the folder{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               Copiloto_Auditoria_Recibos
             </code>{" "}
             with name{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               copiloto-respaldo-YYYY-MM-DD.json
             </code>
             . If a file with the same name already exists, it is overwritten.
@@ -509,7 +509,7 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Folder in Drive:</B>{" "}
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               Copiloto_Auditoria_Recibos
             </code>{" "}
             — a name designed to immediately identify that it is audit documentation.
@@ -521,31 +521,31 @@ export function HowItWorksScreen() {
         </P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/status</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/status</code>{" "}
             → whether Drive is connected.
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/auth</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/auth</code>{" "}
             → starts the Google OAuth2 flow.
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/callback</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/callback</code>{" "}
             → Google redirects here after authorizing; saves tokens in Vercel Blob.
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">POST /api/gdrive/upload</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">POST /api/gdrive/upload</code>{" "}
             → uploads a file to the Drive folder.
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/restore</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/restore</code>{" "}
             → lists or downloads Drive backups.
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">DELETE /api/gdrive/disconnect</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">DELETE /api/gdrive/disconnect</code>{" "}
             → deletes the tokens (disconnects Drive).
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
               GET/POST/DELETE /api/sync
             </code>{" "}
             → sync between phones. <B>Fixed 2026-11-13</B>: it previously used Supabase (quota
@@ -558,19 +558,19 @@ export function HowItWorksScreen() {
         </P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_CLIENT_ID</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_CLIENT_ID</code>{" "}
             — from Google Cloud Console, OAuth2 project.
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_CLIENT_SECRET</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_CLIENT_SECRET</code>{" "}
             — same project.
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_REDIRECT_URI</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_REDIRECT_URI</code>{" "}
             = https://claris-lime.vercel.app/api/gdrive/callback
           </li>
           <li>
-            <code className="rounded bg-[#1E3558] px-1 text-[11px] text-[#F1F5FB]">BLOB_READ_WRITE_TOKEN</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">BLOB_READ_WRITE_TOKEN</code>{" "}
             — Vercel Blob (already configured; also used by bank snapshot and receipt images).
           </li>
         </ul>
@@ -688,15 +688,15 @@ export function HowItWorksScreen() {
 
         <P><B>Map of locations, projects and reference links:</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li><B>Existing application:</B> <a className="text-[#4C8DFF] underline" href="https://claris-lime.vercel.app/" target="_blank" rel="noreferrer">https://claris-lime.vercel.app/</a> — Claris URL previously shared by the owner. Do not assume this domain automatically receives every deployment of the Vercel project called claris.</li>
-          <li><B>GitHub — repository:</B> <a className="text-[#4C8DFF] underline" href="https://github.com/transittaxmc-create/claris" target="_blank" rel="noreferrer">https://github.com/transittaxmc-create/claris</a> — owner/organization <B>transittaxmc-create</B>, repository <B>claris</B>, observed production branch <B>main</B>.</li>
-          <li><B>CRM UI:</B> <a className="text-[#4C8DFF] underline" href="https://github.com/transittaxmc-create/claris/blob/main/components/copiloto/crm-screen.tsx" target="_blank" rel="noreferrer">components/copiloto/crm-screen.tsx</a>.</li>
-          <li><B>This manual / continuity:</B> <a className="text-[#4C8DFF] underline" href="https://github.com/transittaxmc-create/claris/blob/main/components/copiloto/how-it-works-screen.tsx" target="_blank" rel="noreferrer">components/copiloto/how-it-works-screen.tsx</a>.</li>
+          <li><B>Existing application:</B> <a className="text-[var(--cobalto)] underline" href="https://claris-lime.vercel.app/" target="_blank" rel="noreferrer">https://claris-lime.vercel.app/</a> — Claris URL previously shared by the owner. Do not assume this domain automatically receives every deployment of the Vercel project called claris.</li>
+          <li><B>GitHub — repository:</B> <a className="text-[var(--cobalto)] underline" href="https://github.com/transittaxmc-create/claris" target="_blank" rel="noreferrer">https://github.com/transittaxmc-create/claris</a> — owner/organization <B>transittaxmc-create</B>, repository <B>claris</B>, observed production branch <B>main</B>.</li>
+          <li><B>CRM UI:</B> <a className="text-[var(--cobalto)] underline" href="https://github.com/transittaxmc-create/claris/blob/main/components/copiloto/crm-screen.tsx" target="_blank" rel="noreferrer">components/copiloto/crm-screen.tsx</a>.</li>
+          <li><B>This manual / continuity:</B> <a className="text-[var(--cobalto)] underline" href="https://github.com/transittaxmc-create/claris/blob/main/components/copiloto/how-it-works-screen.tsx" target="_blank" rel="noreferrer">components/copiloto/how-it-works-screen.tsx</a>.</li>
           <li><B>Container component:</B> <B>CopilotoApp</B> inside the Next.js 16 application. The CRM entry must follow the already agreed navigation <B>More → Client management → CRM</B>.</li>
-          <li><B>Vercel — project deployed in this session:</B> <a className="text-[#4C8DFF] underline" href="https://vercel.com/island-city/claris" target="_blank" rel="noreferrer">https://vercel.com/island-city/claris</a> — name <B>claris</B>, ID <B>prj_EaOp8GqqgF0i4BBEp3CJSY8phcKW</B>, connected to the GitHub repository above.</li>
-          <li><B>Last registered production deployment:</B> <a className="text-[#4C8DFF] underline" href="https://claris-lime.vercel.app/" target="_blank" rel="noreferrer">https://claris-lime.vercel.app/</a> — alias of the Vercel project <B>claris</B>; deployment <B>dpl_DyeTiM8ricAkko4eREZSVJPG51nT</B>, status READY; commit <B>21a0a86230ffca0b9675194c36ab2f86c80d28c6</B>. Preview: <a className="text-[#4C8DFF] underline" href="https://claris-9g25myvvb-island-city.vercel.app" target="_blank" rel="noreferrer">claris-9g25myvvb-island-city.vercel.app</a>.</li>
+          <li><B>Vercel — project deployed in this session:</B> <a className="text-[var(--cobalto)] underline" href="https://vercel.com/island-city/claris" target="_blank" rel="noreferrer">https://vercel.com/island-city/claris</a> — name <B>claris</B>, ID <B>prj_EaOp8GqqgF0i4BBEp3CJSY8phcKW</B>, connected to the GitHub repository above.</li>
+          <li><B>Last registered production deployment:</B> <a className="text-[var(--cobalto)] underline" href="https://claris-lime.vercel.app/" target="_blank" rel="noreferrer">https://claris-lime.vercel.app/</a> — alias of the Vercel project <B>claris</B>; deployment <B>dpl_DyeTiM8ricAkko4eREZSVJPG51nT</B>, status READY; commit <B>21a0a86230ffca0b9675194c36ab2f86c80d28c6</B>. Preview: <a className="text-[var(--cobalto)] underline" href="https://claris-9g25myvvb-island-city.vercel.app" target="_blank" rel="noreferrer">claris-9g25myvvb-island-city.vercel.app</a>.</li>
           <li><B>Other Vercel project:</B> <B>claris-lime</B> is a separate project in Vercel connected to the same repository. It must not be said that the last deployment updated claris-lime; verify the project and its last deployment before publishing there or changing domains.</li>
-          <li><B>CRM-exclusive Supabase:</B> Project ID <B>mimgwleghecseoymgdug</B>; project URL <a className="text-[#4C8DFF] underline" href="https://mimgwleghecseoymgdug.supabase.co" target="_blank" rel="noreferrer">https://mimgwleghecseoymgdug.supabase.co</a>. Direct dashboard access: <a className="text-[#4C8DFF] underline" href="https://supabase.com/dashboard/project/mimgwleghecseoymgdug" target="_blank" rel="noreferrer">open CRM project</a>. This is the CRM-only Supabase project used by the production CRM CLOUD connection described in section 19.</li>
+          <li><B>CRM-exclusive Supabase:</B> Project ID <B>mimgwleghecseoymgdug</B>; project URL <a className="text-[var(--cobalto)] underline" href="https://mimgwleghecseoymgdug.supabase.co" target="_blank" rel="noreferrer">https://mimgwleghecseoymgdug.supabase.co</a>. Direct dashboard access: <a className="text-[var(--cobalto)] underline" href="https://supabase.com/dashboard/project/mimgwleghecseoymgdug" target="_blank" rel="noreferrer">open CRM project</a>. This is the CRM-only Supabase project used by the production CRM CLOUD connection described in section 19.</li>
           <li><B>Finance Supabase (do NOT use for CRM):</B> Project ID <B>zrcnpmipdhpjdjkfrrgt</B>. It belongs to Claris / Island City Transit and must remain isolated.</li>
         </ul>
 
@@ -1777,6 +1777,8 @@ export function HowItWorksScreen() {
         <P><B>English-language audit — corrections made during this pass:</B> the latest earlier commit claimed every visible string was English, but a targeted source review found remaining Spanish UI text. The audit corrected visible labels/statuses in data-screen.tsx, reconciliation-view.tsx, trip-edit-sheet.tsx, register-screen.tsx, reports-screen.tsx, schedule-c-draft.tsx, dash-screen.tsx, expenses-screen.tsx and mileage-report.tsx, and corrected the manual's CANCELADO terminology. It also translated the in-app AI prompt, photo/bank/expense/schedule response instructions, API fallback messages and logging text in app/api/ai-chat/route.ts. The AI routing tags were aligned with the English tags already sent by ai-screen.tsx, fixing the bank-reconciliation and expense-analysis mode detection mismatch. Examples of corrected interface labels include CANCELAR, CONECTANDO, CONECTAR Y SINCRONIZAR, SINCRONIZAR AHORA, DESCONECTAR, EXPORTAR/IMPORTAR JSON, BLOQUEADO, Pendiente, RECIBIDO, ESPERADO, DIFERENCIA, CANTIDAD, ENE–JUN/JUL–DIC, Aprobar todo, Todo cuadra and the CSV and on-screen reconciliation headings. User-facing strings and AI instructions now use consistent professional English while Copilot continues to understand Spanish input and reply in the user's language.</P>
         <P><B>English-language audit — second pass (2026-11-28):</B> a full re-audit of main at a28e5f8 found the first pass incomplete: 24 visible Spanish texts remained across TODAY, Expenses, AI, the account registers, Projections, Earnings, Reports, Data, the V1 dashboard, trip edit and Schedule C, plus 4 in the generated Financial Statement documents (CSV and printable HTML, which also declared lang="es"), 1 screen-reader label and 1 server fallback (the bank-screenshot reader default description) that lands in the register. All are corrected in this pass. The same pass pinned every locale-sensitive format to en-US: the date/time/number calls that silently used the device locale (so a Spanish-language iPhone rendered Spanish dates inside an English app, including the CRM message timestamps) and two V1-dashboard calls that were hard-coded to Spanish. The internal AI prompts remain in Spanish by Miguel's standing decision — behavior, not screen text — and the CRM audited clean (zero). Standing rule from this pass: new screens ship in English only, and locale-sensitive formats are pinned to en-US at the call site.</P>
         <P><B>English-language audit — third pass (2026-11-28):</B> the Gemini Copilot screen (ai-screen.tsx) still carried three visible Spanish strings — the quick-access label “Analizar rentabilidad”, the photo message label “Foto enviada al asistente” and the header button “LIMPIAR” — now “Analyze profitability”, “Photo sent to the assistant” and “CLEAR”. The same pass traced the “Gemini API is not configured” error Miguel saw on that screen: every route that reads the Gemini key (POST /api/ai-chat, /api/scan-receipt, /api/scan-balance, /api/scan-bank-shot and /api/scan-toll-statement) was tested live against production and all five answered with the key working (HTTP 200 with real Gemini output; none returned the 503 not-configured error). The error does not reproduce on the server — the key is configured — so no server change was made; the remaining suspect is the stale in-memory copy on the phone, the same cause already addressed for the CRM inbox by the self-reload change in commit 7bbc261c.</P>
+        <P><B>English-language audit — fourth pass, and the Nivel 1 palette applied as a system (2026-11-30):</B> A correction to this manual&apos;s own record first: the first-pass entry above lists EXPORTAR/IMPORTAR JSON among the labels it corrected, but the deployed code still showed IMPORTAR JSON / EXPORTAR JSON in the EARNINGS Actions sheet until this release — the claim did not hold in production, and the 2026-11-30 visual audit flagged the contradiction (finding D3). This pass corrects the code and the record together: TODAY&apos;s GPS badge and location button BUSCANDO... → SEARCHING...; EARNINGS IMPORTAR/EXPORTAR JSON → IMPORT/EXPORT JSON (the backup-restore instructions and their automated check updated to match); Projections &quot;Bal. proyectado&quot; → &quot;Proj. balance&quot; and the &quot;Movimiento&quot; fallback → &quot;Movement&quot;; V1 DASHBOARD &quot;± GPS activo&quot;, &quot;Activa GPS p/ distancia&quot;, the field placeholder and &quot;HOY · TURNO&quot; → English; the bank register heading &quot;Register bancario&quot; → &quot;Bank register&quot;. The CRM Agenda BLOCK_KINDS values are deliberately NOT translated in this pass: they may be persisted data and wait for Miguel&apos;s decision on the legacy-to-canonical migration map. In the same release, the approved Nivel 1 palette (background #0F1E36; surfaces S0 #0B172B / S1 #172A47 / S2 #1E3558; border #2D4A75; cyan #3DDCF2; cobalt #4C8DFF; ink #F1F5FB) is applied as a system instead of in pieces: one token block in app/globals.css (the border token is named --n1-border because --border belongs to the component library), mirrored in the CRM style block, and every old literal (#08111F, #0F1D33, #262633, neutral-800 / white-10 borders) converted to its token by semantic role — rest surface vs hover/active vs border vs text-on-accent. MONEY account cards are now flat S1 with a 1px system border and a solid 4px brand-color side bar (both linear-gradients removed); the remaining UI gradients and the Copilot AI voice glow were removed or flattened (Expenses buttons, CRM place chips and GPS button, V1 dashboard gold, AI halo → cyan ring). #262633 has no approved equivalent in the blue ramp, so it maps to a neutral token that keeps its current value — a recorded debt for Miguel&apos;s decision, with zero visual change in those elements. Untouched by design: the data colors #4DABF7 and the PLAID label #0A7CFF, the amber late-notice lines in Projections, platform logos, the white print template in REPORTS, TODAY&apos;s layout, platforms and keypad (color only), and the protected files behind decisions D-1 and D-2. Status: built and verified locally (type check with no new errors over the pre-existing baseline; old-literal greps at zero outside code comments and this manual&apos;s historical entries); it deploys only after Miguel&apos;s SEE-FIRST review.</P>
+        <P><B>CRM Hoy (TODAY tab) — Meta Report #1 applied (2026-11-30):</B> the Hoy page now follows the approved Meta Report #1 consensus, built by a single owner (Amani) including Claude&apos;s adjustments. Past reservations still open: the card carries a persistent red top border while old open trips exist; each row shows a clean date (&quot;Nov 29, 9:34 PM • Yesterday&quot;) and a status pill; tapping the row opens the trip detail, <B>Completed</B> acts directly with a REAL 4-second Undo (the status is written at once and Undo writes the previous status back — not a decorative toast), and <B>Canceled</B> never fires on one tap: it asks for a minimal in-line confirmation first, because cancelling is destructive and 4 seconds of Undo is too short for a driver. Upcoming: the section title stands on its own line and <B>+ NEW RESERVATION</B> is a full-width button in the system yellow #FFC11A (never #FACC15) with black bold uppercase text; the empty state reads &quot;No upcoming trips&quot;; tapping a trip expands its preloaded Pickup / Stop / Drop-off accesses with the real Google Maps and Waze marks, and &quot;Open trip details&quot; inside the expansion keeps the previous tap-to-detail path. Day metrics: a &quot;RESERVATIONS&quot; micro-header separates them from the platform TODAY&apos;S EARNINGS boxes (each figure lives in one place); Earned today counts only today&apos;s completed trips, with a Cash vs Card breakdown underneath shown only when the day total is above $0.00 (Cash = Efectivo or unset method, Card = Square; any other digital method is shown as Other so the parts always sum to the total); To collect reads &quot;No pending&quot; at zero. Header: the date uses the single format &quot;Monday, Nov 30&quot;, and the message count lives ONLY in the header mail icon&apos;s badge — the duplicate counter at the foot of Hoy is removed. The badge is the live pending count and clears as messages are handled, not by opening the inbox, so no pending client message is ever hidden. Verified before building and already compliant, so left untouched: the header carries no Back button (the &quot;‹ Copiloto&quot; pill below the header is Miguel&apos;s 2026-11-29 return connector, not a header Back), the bottom GPS line stays plain informational text with no buttons, and the main bottom-nav active tab is cyan #3DDCF2 per Miguel&apos;s P1 decision (yellow means action; cyan means &quot;you are here&quot;). No Trip Detail files were touched (ChatGPT&apos;s lane), and the protected D-1/D-2 files remain byte-identical to production. Status: built and verified locally (type check with no new errors over the pre-existing baseline) and deployed together with the Nivel 1 palette lot in one commit at Miguel&apos;s order (&quot;ármala y súbela&quot;); Miguel&apos;s phone is the final proof.</P>
         <P><B>Language limitation to track:</B> internal developer comments across legacy source files still contain Spanish. They are not rendered as interface labels and do not change runtime behavior, but they are source-level documentation. If Miguel requires every code comment to be English as well, perform a separate source-comment translation pass, preserving all code, formulas, identifiers, and historical decision notes. Do not claim that every source comment has been translated until that pass is complete.</P>
 
         <P><B>Build and test evidence:</B> Vercel confirmed a READY production build for commit f06c125, which contains the UI and AI prompt translation code changes. The later manual-only source-file index commit f7c46 has no confirmed deployment yet, for the access reason recorded above. package.json exposes no test/lint script. The repository contains 21 scripts, including focused Node checks for backup, bank CSV, cash flow, classification, dates, decisions, expenses, finance, money, platforms, production, reconciliation, schedules and sync. This audit inventoried those scripts but did not execute them in this GitHub-only inspection. Do not infer that the 21 scripts passed; execute them in a safe linked environment and record the actual results.</P>
@@ -2095,7 +2097,7 @@ export function HowItWorksScreen() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mb-4 rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3.5">
+    <section className="mb-4 rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3.5">
       <h2 className="mb-2 font-barlow-condensed text-[15px] font-bold tracking-wide text-[#F1F5FB]">{title}</h2>
       {children}
     </section>

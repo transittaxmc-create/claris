@@ -25,7 +25,7 @@ export function TaxWorksheet({
   const qbi = Math.round(net * 0.2 * 100) / 100
 
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-3">
+    <section className="rounded-2xl border border-[var(--n1-border)] bg-neutral-950/60 p-3">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-sm font-bold text-white">Tax Worksheet 2026</h3>
         <span className="text-[9px] text-neutral-500">Editable · auto-filled</span>
@@ -41,7 +41,7 @@ export function TaxWorksheet({
         <Row label="Gross receipts (Sch C line 1)" value={edit.gross} onChange={(n) => setEdit({ ...edit, gross: n })} />
         <Row label="Platform fees (line 10)" value={edit.fees} onChange={(n) => setEdit({ ...edit, fees: n })} />
         <Row label="Other business expenses" value={edit.expenses} onChange={(n) => setEdit({ ...edit, expenses: n })} />
-        <div className="flex justify-between border-t border-neutral-800 pt-2 font-bold text-white">
+        <div className="flex justify-between border-t border-[var(--n1-border)] pt-2 font-bold text-white">
           <span>Net profit</span>
           <span>${net.toFixed(2)}</span>
         </div>

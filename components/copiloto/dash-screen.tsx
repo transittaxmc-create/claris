@@ -18,7 +18,7 @@ function StatCard({
   icon: React.ReactNode
 }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+    <div className="min-w-0 rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
       <div className="flex items-center gap-2">
         {icon}
         <span className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">{label}</span>
@@ -71,7 +71,7 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
       </div>
 
       {data.count === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-neutral-800 bg-[#0F1D33] px-6 py-10 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] px-6 py-10 text-center">
           <Car className="size-8 text-neutral-600" />
           <p className="text-sm font-bold text-neutral-300">No trips recorded yet</p>
           <p className="text-xs text-neutral-500">
@@ -108,22 +108,22 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+            <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
               <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">TIPS</p>
               <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.tips)}</p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+            <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
               <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">TOLLS</p>
               <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.tolls)}</p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+            <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
               <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">EXPENSES TODAY</p>
               <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.expensesTotal)}</p>
             </div>
           </div>
 
           {data.platforms.length > 0 && (
-            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+            <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
               <div className="mb-2 flex items-center gap-1.5">
                 <Banknote className="size-3.5 text-neutral-400" />
                 <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">BY PLATFORM</p>

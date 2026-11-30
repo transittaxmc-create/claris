@@ -490,7 +490,25 @@ export const I18N_PAIRS: [string, string][] = [
 ['Reservación creada — verla','Reservation created — view it'],
 ['La reservación fue creada — este mismo viaje ya está reservado. No se guardó dos veces.','Reservation was created — this same trip is already booked. Nothing was saved twice.'],
 ['Ignorado','Ignored'],
-['IGNORADO','IGNORED']
+['IGNORADO','IGNORED'],
+['Sin viajes próximos','No upcoming trips'],
+['Tarjeta','Card'],
+['Otro','Other'],
+['Sin pendientes','No pending'],
+['Ayer','Yesterday'],
+['Completado','Completed'],
+['Cancelado','Canceled'],
+['Confirmar cancelación','Confirm cancel'],
+['Mantener','Keep'],
+['Marcado completado','Marked Completed'],
+['Marcado cancelado','Marked Canceled'],
+['Deshacer','Undo'],
+['RECOGIDA','PICKUP'],
+['DESTINO','DROP-OFF'],
+['PARADA','STOP'],
+['Abrir el detalle del viaje','Open trip details'],
+['Nueva reserva','New reservation'],
+['Viajes de hoy','Trips today']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))

@@ -69,7 +69,7 @@ export function BottomNav({
   const enMas = TABS_EN_MAS.some((item) => item.key === active) || TABS_EN_CAJON.some((item) => item.key === active)
 
   return (
-    <nav className="flex shrink-0 items-stretch gap-1 border-t border-[#0F1D33] bg-[#08111F] px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+    <nav className="flex shrink-0 items-stretch gap-1 border-t border-[var(--n1-border)] bg-[var(--s1)] px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
       {ITEMS.map(({ key, label, icon: Icon }) => {
         const isActive = active === key
         return (
@@ -80,7 +80,7 @@ export function BottomNav({
             aria-current={isActive ? "page" : undefined}
             className={cn(
               "flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-colors",
-              isActive ? "text-[#FFC11A]" : "text-[#F1F5FB]/40",
+              isActive ? "text-[var(--cian)]" : "text-[#F1F5FB]/40",
             )}
           >
             <Icon className="size-6" strokeWidth={isActive ? 2.5 : 2} />
@@ -96,7 +96,7 @@ export function BottomNav({
         aria-label="More sections"
         className={cn(
           "flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-colors",
-          enMas ? "text-[#FFC11A]" : "text-[#F1F5FB]/40",
+          enMas ? "text-[var(--cian)]" : "text-[#F1F5FB]/40",
         )}
       >
         <LayoutGrid className="size-6" strokeWidth={enMas ? 2.5 : 2} />

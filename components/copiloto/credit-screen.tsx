@@ -133,7 +133,7 @@ function AccountCard({
   }
 
   return (
-    <div className={`rounded-2xl border bg-neutral-950 p-3 ${acc.overdueSince && !acc.closed ? "border-rose-500/50" : "border-neutral-800"}`}>
+    <div className={`rounded-2xl border bg-neutral-950 p-3 ${acc.overdueSince && !acc.closed ? "border-rose-500/50" : "border-[var(--n1-border)]"}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-start gap-2 text-left">
         <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-neutral-800 text-neutral-300">
           {brand.logo ? (
@@ -192,7 +192,7 @@ function AccountCard({
       )}
 
       {open && (
-        <div className="mt-3 space-y-3 border-t border-neutral-800 pt-3">
+        <div className="mt-3 space-y-3 border-t border-[var(--n1-border)] pt-3">
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className={labelCls}>Balance owed</label>
@@ -329,7 +329,7 @@ function ScheduleSection({ title, items, tone }: { title: string; items: SchedPa
         {items.map((p, i) => (
           <div
             key={`${p.accountId}-${p.date}-${i}`}
-            className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${p.overdue ? "border-rose-500/40 bg-rose-500/5" : "border-neutral-800 bg-neutral-900/60"}`}
+            className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${p.overdue ? "border-rose-500/40 bg-rose-500/5" : "border-[var(--n1-border)] bg-neutral-900/60"}`}
           >
             <span className="w-[86px] shrink-0 text-[11px] font-bold text-neutral-300">{fmtDate(p.date)}</span>
             <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-white">{p.accountName}</span>
@@ -424,17 +424,17 @@ export function CreditScreen() {
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2">
-        <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-3">
+        <div className="rounded-2xl border border-[var(--n1-border)] bg-neutral-950 p-3">
           <p className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">Accounts</p>
           <p className="mt-0.5 text-base font-extrabold text-white">{accounts.filter((a) => !a.closed).length}</p>
           <p className="text-[10px] text-neutral-500">{accounts.filter((a) => a.closed).length} closed</p>
         </div>
-        <div className={`rounded-2xl border p-3 ${overdueAccounts.length ? "border-rose-500/50 bg-rose-500/5" : "border-neutral-800 bg-neutral-950"}`}>
+        <div className={`rounded-2xl border p-3 ${overdueAccounts.length ? "border-rose-500/50 bg-rose-500/5" : "border-[var(--n1-border)] bg-neutral-950"}`}>
           <p className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">Overdue</p>
           <p className={`mt-0.5 text-base font-extrabold ${overdueAccounts.length ? "text-rose-300" : "text-white"}`}>{overdueAccounts.length}</p>
           <p className="text-[10px] text-neutral-500">{overdueItems.length} payments late</p>
         </div>
-        <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-3">
+        <div className="rounded-2xl border border-[var(--n1-border)] bg-neutral-950 p-3">
           <p className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">Verified debt</p>
           <p className="mt-0.5 text-base font-extrabold text-white">{money(verifiedDebt)}</p>
           <p className="text-[10px] text-neutral-500">{unverifiedCount} balances to verify</p>
@@ -492,7 +492,7 @@ export function CreditScreen() {
       </div>
 
       <h2 className="mb-2 mt-6 px-0.5 text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">Score log</h2>
-      <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-3">
+      <div className="rounded-2xl border border-[var(--n1-border)] bg-neutral-950 p-3">
         <div className="grid grid-cols-[1fr_1fr] gap-2">
           <div>
             <label className={labelCls}>Date</label>
@@ -529,7 +529,7 @@ export function CreditScreen() {
         <div className="mt-3 flex flex-col gap-1.5">
           {doc.scores.length === 0 && <p className="text-[11px] text-neutral-500">No scores logged yet. Free tracking: Credit Karma (TransUnion + Equifax) + Experian app (FICO 8) + AnnualCreditReport.com weekly for the full reports.</p>}
           {doc.scores.map((s) => (
-            <div key={s.id} className="flex items-center gap-3 rounded-xl border border-neutral-800 bg-neutral-900/60 px-3 py-2">
+            <div key={s.id} className="flex items-center gap-3 rounded-xl border border-[var(--n1-border)] bg-neutral-900/60 px-3 py-2">
               <span className="w-[86px] shrink-0 text-[11px] font-bold text-neutral-300">{fmtDate(s.date)}</span>
               <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-300">
                 {s.bureau} · {s.source}

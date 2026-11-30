@@ -12,9 +12,9 @@ import { money } from "./types"
 import { accountDisplayName, type RegisterAccount } from "./registers-store"
 
 const inputCls =
-  "rounded-lg border bg-[#0F1D33] px-2.5 py-1.5 font-barlow text-[13px] text-[#f2f3f7] outline-none focus:border-[#5b8cff]"
+  "rounded-lg border bg-[var(--s1)] px-2.5 py-1.5 font-barlow text-[13px] text-[#f2f3f7] outline-none focus:border-[#5b8cff]"
 const saveCls =
-  "h-10 rounded-lg bg-[#F1F5FB] px-3 py-1.5 text-[11px] font-extrabold text-[#08111F] active:scale-95 disabled:opacity-40"
+  "h-10 rounded-lg bg-[#F1F5FB] px-3 py-1.5 text-[11px] font-extrabold text-[var(--s0)] active:scale-95 disabled:opacity-40"
 
 /** Día de pago válido: vacío (quitar) o entero 1–31. */
 export function parseDueDay(raw: string): { ok: boolean; value: number | null } {
@@ -62,7 +62,7 @@ export function AccountSettings(props: {
   const saldoValido = manualBal.trim() !== "" && Number.isFinite(Number(manualBal))
 
   return (
-    <div className="shrink-0 rounded-[14px] border border-neutral-800 bg-[#0F1D33] font-barlow">
+    <div className="shrink-0 rounded-[14px] border border-[var(--n1-border)] bg-[var(--s1)] font-barlow">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -74,7 +74,7 @@ export function AccountSettings(props: {
       </button>
 
       {open && (
-        <div className="space-y-3 border-t border-neutral-800 px-3 pb-3 pt-2.5">
+        <div className="space-y-3 border-t border-[var(--n1-border)] px-3 pb-3 pt-2.5">
           {aviso && (
             <p className="rounded-lg border border-emerald-800/50 bg-emerald-950/40 px-2 py-1 text-[11px] font-semibold text-emerald-300">
               {aviso}
@@ -117,7 +117,7 @@ export function AccountSettings(props: {
                 value={dueDay}
                 onChange={(e) => setDueDay(e.target.value)}
                 placeholder="1–31"
-                className={cn(inputCls, "w-24", due.ok ? "border-[#262633]" : "border-rose-500")}
+                className={cn(inputCls, "w-24", due.ok ? "border-[var(--s-neutral)]" : "border-rose-500")}
               />
               <button
                 type="button"
@@ -150,7 +150,7 @@ export function AccountSettings(props: {
                   value={manualBal}
                   onChange={(e) => setManualBal(e.target.value)}
                   placeholder="0.00"
-                  className={cn(inputCls, "w-32 border-[#262633]")}
+                  className={cn(inputCls, "w-32 border-[var(--s-neutral)]")}
                 />
                 <button
                   type="button"

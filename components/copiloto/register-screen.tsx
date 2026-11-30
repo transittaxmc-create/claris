@@ -51,7 +51,7 @@ function signed(n: number): string {
 
 function GrossByPlatformCard({ total, groups }: { total: number; groups: PlatformGroup[] }) {
   return (
-    <div className="flex flex-[1.7] flex-col gap-1.5 rounded-2xl border border-[#1C2B45] bg-[#0F1D33] px-2.5 py-3">
+    <div className="flex flex-[1.7] flex-col gap-1.5 rounded-2xl border border-[#1C2B45] bg-[var(--s1)] px-2.5 py-3">
       <span className="text-[10px] font-bold tracking-wide text-neutral-500">TOTAL GROSS</span>
       <span className="font-barlow-condensed text-lg font-extrabold text-[#F1F5FB]">{money(total)}</span>
       {groups.length === 0 ? (
@@ -78,7 +78,7 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
   const tone = Math.abs(summary.diff) < 0.005 ? RECON_TONE.ok : summary.diff < 0 ? RECON_TONE.short : RECON_TONE.over
   const withDiff = groups.filter((g) => Math.abs(g.diff) >= 0.005)
   return (
-    <section className="rounded-2xl border border-[#1C2B45] bg-[#0F1D33] p-3">
+    <section className="rounded-2xl border border-[#1C2B45] bg-[var(--s1)] p-3">
       <div className="mb-2 flex items-center justify-between">
         <p className="flex items-center gap-2 text-[11px] font-bold tracking-wide text-neutral-300">
           <Scale className="size-3.5 text-neutral-400" /> RECONCILIATION
@@ -122,7 +122,7 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
         )}
       </div>
       {withDiff.length > 0 && (
-        <div className="mt-2 flex flex-col gap-1 border-t border-neutral-800 pt-2">
+        <div className="mt-2 flex flex-col gap-1 border-t border-[var(--n1-border)] pt-2">
           {withDiff.map((g) => (
             <div key={g.platform} className="flex items-center justify-between text-[10px]">
               <span className="font-semibold text-neutral-300">{g.platform}</span>
@@ -164,7 +164,7 @@ function TripCard({
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-2xl border border-[#1C2B45] bg-[#0F1D33] p-3.5 text-left transition-colors hover:border-neutral-600 active:scale-[0.99]"
+      className="w-full rounded-2xl border border-[#1C2B45] bg-[var(--s1)] p-3.5 text-left transition-colors hover:border-neutral-600 active:scale-[0.99]"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -261,7 +261,7 @@ function PlatformGroupBlock({
   const hasDiff = Math.abs(group.diff) >= 0.005
   const diffTone = group.diff < 0 ? RECON_TONE.short : RECON_TONE.over
   return (
-    <section className="rounded-2xl border border-[#1C2B45] bg-[#0F1D33] p-2">
+    <section className="rounded-2xl border border-[#1C2B45] bg-[var(--s1)] p-2">
       <header className="mb-2 flex items-start justify-between gap-2 px-1.5 pt-1">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-1.5">
@@ -469,7 +469,7 @@ export function RegisterScreen({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="shrink-0 border-b border-neutral-800 bg-[#08111F] px-4 pb-2.5 pt-3 backdrop-blur">
+      <header className="shrink-0 border-b border-[var(--n1-border)] bg-[var(--bg-app)] px-4 pb-2.5 pt-3 backdrop-blur">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="text-sm font-bold tracking-wide text-neutral-400">REGISTER</h1>
@@ -486,14 +486,14 @@ export function RegisterScreen({
             type="button"
             onClick={() => setShowActions(true)}
             aria-label="Register actions"
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-neutral-800 bg-neutral-900/60 text-neutral-300 transition-colors hover:border-neutral-600"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[var(--n1-border)] bg-neutral-900/60 text-neutral-300 transition-colors hover:border-neutral-600"
           >
             <EllipsisVertical className="size-4" />
           </button>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <label className="flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-900/60 px-2 py-1">
+          <label className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--n1-border)] bg-neutral-900/60 px-2 py-1">
             <span className="text-[9px] font-bold tracking-wide text-neutral-500">DAY</span>
             <input
               type="date"
@@ -523,7 +523,7 @@ export function RegisterScreen({
             type="button"
             onClick={() => setShowDetail((v) => !v)}
             aria-label={showDetail ? "Hide breakdown and reconciliation" : "See breakdown and reconciliation"}
-            className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-neutral-800 text-neutral-400 transition-colors hover:border-neutral-600"
+            className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-[var(--n1-border)] text-neutral-400 transition-colors hover:border-neutral-600"
           >
             {showDetail ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           </button>
@@ -633,9 +633,9 @@ export function RegisterScreen({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-neutral-800 bg-neutral-900/50 py-3 text-xs font-bold text-neutral-300"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/50 py-3 text-xs font-bold text-neutral-300"
                 >
-                  <Upload className="size-4" /> IMPORTAR JSON
+                  <Upload className="size-4" /> IMPORT JSON
                 </button>
                 <button
                   type="button"
@@ -643,9 +643,9 @@ export function RegisterScreen({
                     onExport()
                     setShowActions(false)
                   }}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-neutral-800 bg-neutral-900/50 py-3 text-xs font-bold text-neutral-300"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/50 py-3 text-xs font-bold text-neutral-300"
                 >
-                  <Download className="size-4" /> EXPORTAR JSON
+                  <Download className="size-4" /> EXPORT JSON
                 </button>
               </div>
             </div>
@@ -664,7 +664,7 @@ export function RegisterScreen({
         </div>
       )}
 
-      <div className="border-t border-neutral-800 bg-[#08111F] px-4 py-3">
+      <div className="border-t border-[var(--n1-border)] bg-[var(--bg-app)] px-4 py-3">
         <button
           type="button"
           onClick={onAdd}

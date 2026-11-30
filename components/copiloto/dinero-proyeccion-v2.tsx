@@ -20,8 +20,8 @@ export function DineroProyeccionV2(props: {
   const [screen, setScreen] = useState<"register" | "trends">("register")
 
   return (
-    <section className="overflow-hidden rounded-[18px] bg-[#08111F]" aria-label="Cash flow projections">
-      <div className="flex border-b border-[#292d31] bg-[#0F1D33] px-4 pt-2">
+    <section className="overflow-hidden rounded-[18px] bg-[var(--bg-app)]" aria-label="Cash flow projections">
+      <div className="flex border-b border-[#292d31] bg-[var(--s1)] px-4 pt-2">
         <button
           type="button"
           role="tab"

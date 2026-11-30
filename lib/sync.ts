@@ -210,7 +210,7 @@ export function buildDoc<T extends SyncTrip>(
 // ---------------------------------------------------------------------
 function webCrypto(): Crypto {
   const c = (globalThis as any).crypto
-  if (!c?.subtle) throw new Error("This browser does not support encryption (WebCrypto)")
+  if (!c?.subtle) throw new Error("Este navegador no soporta cifrado (WebCrypto)")
   return c as Crypto
 }
 
@@ -329,7 +329,7 @@ export async function pullRemote(
     const key = await syncKeyId(code)
     const res = await fetch(`/api/sync?key=${key}`, { cache: "no-store" })
     if (res.status === 501) {
-      return { ok: false, status: 501, payload: null, message: "The server has no sync configured" }
+      return { ok: false, status: 501, payload: null, message: "El servidor no tiene sync configurado" }
     }
     if (!res.ok) return { ok: false, status: res.status, payload: null, message: await readError(res) }
     const json = (await res.json()) as { payload?: string | null }
@@ -364,7 +364,7 @@ export async function deleteCloudDoc(code: string): Promise<{ ok: boolean; statu
     const key = await syncKeyId(code)
     const res = await fetch(`/api/sync?key=${key}`, { method: "DELETE", cache: "no-store" })
     if (res.status === 501) {
-      return { ok: false, status: 501, message: "The server has no sync configured" }
+      return { ok: false, status: 501, message: "El servidor no tiene sync configurado" }
     }
     if (!res.ok) return { ok: false, status: res.status, message: await readError(res) }
     return { ok: true, status: 200, message: "ok" }
@@ -390,7 +390,7 @@ export async function syncWithCloud<T extends SyncTrip>(
       ok: false,
       status: 400,
       reason: "invalid_code",
-      message: `The code needs at least ${MIN_SYNC_CODE_LENGTH} characters`,
+      message: `El código necesita al menos ${MIN_SYNC_CODE_LENGTH} caracteres`,
     }
   }
 
@@ -416,7 +416,7 @@ export async function syncWithCloud<T extends SyncTrip>(
         ok: false,
         status: 200,
         reason: "bad_code",
-        message: "The code does not match the server data (or the file is damaged)",
+        message: "El código no coincide con los datos del servidor (o el archivo está dañado)",
       }
     }
     remoteTrips = Array.isArray(doc.entries) ? doc.entries : []

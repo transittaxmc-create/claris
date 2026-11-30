@@ -120,7 +120,7 @@ async function pullDataDoc(key: string): Promise<PullOutcome> {
   // Sin documento todavía: el servidor responde { doc: null }.
   if (!body || body.doc === null) return { kind: "empty" }
   if (typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.entries)) {
-    return { kind: "fail", status: res.status, reason: "invalid_doc", message: "Cloud document unreadable" }
+    return { kind: "fail", status: res.status, reason: "invalid_doc", message: "Documento de la nube ilegible" }
   }
   return { kind: "doc", doc: body as SyncDoc<SyncTrip> }
 }
@@ -173,7 +173,7 @@ export async function syncDataWithServer<T extends SyncTrip>(
   localFinance?: SyncFinance,
 ): Promise<DataSyncResult> {
   if (!key) {
-    return { ok: false, status: 0, reason: "not_configured", message: "Automatic sync not enabled" }
+    return { ok: false, status: 0, reason: "not_configured", message: "Sync automático no activado" }
   }
 
   const pulled = await pullDataDoc(key)
@@ -220,7 +220,7 @@ export async function syncDataWithServer<T extends SyncTrip>(
         ok: false,
         status: 200,
         reason: "empty_guard",
-        message: "The merge would give zero items and the cloud does have data: nothing was touched.",
+        message: "La mezcla daría cero ítems y la nube sí tiene datos: no se tocó nada.",
       }
     }
   }

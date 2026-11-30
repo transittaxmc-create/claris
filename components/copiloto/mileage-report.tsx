@@ -44,7 +44,7 @@ export function MileageReport() {
   const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 })
 
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+    <section className="rounded-2xl border border-[var(--n1-border)] bg-neutral-900/40 p-3">
       <div className="mb-2 flex items-center justify-between">
         <div>
           <p className="text-[11px] font-bold tracking-wide text-white">MILEAGE LOG — IRS</p>
@@ -71,15 +71,15 @@ export function MileageReport() {
       {/* Resumen por semestre (tasas IRS 2026 distintas) */}
       <div className="mb-2 grid grid-cols-3 gap-2">
         <div className="rounded-xl bg-neutral-950 p-2 text-center">
-          <p className="text-[9px] font-bold text-neutral-500">JAN–JUN ($0.725)</p>
+          <p className="text-[9px] font-bold text-neutral-500">ENE–JUN ($0.725)</p>
           <p className="font-mono text-sm font-bold text-white">{num(totals.h1)}</p>
         </div>
         <div className="rounded-xl bg-neutral-950 p-2 text-center">
-          <p className="text-[9px] font-bold text-neutral-500">JUL–DEC ($0.76)</p>
+          <p className="text-[9px] font-bold text-neutral-500">JUL–DIC ($0.76)</p>
           <p className="font-mono text-sm font-bold text-white">{num(totals.h2)}</p>
         </div>
         <div className="rounded-xl bg-neutral-950 p-2 text-center">
-          <p className="text-[9px] font-bold text-neutral-500">DEDUCTION EST.</p>
+          <p className="text-[9px] font-bold text-neutral-500">DEDUCCIÓN EST.</p>
           <p className="font-mono text-sm font-bold text-emerald-400">
             ${num(totals.h1 * 0.725 + totals.h2 * 0.76)}
           </p>
@@ -89,7 +89,7 @@ export function MileageReport() {
       {/* Odómetro */}
       <div className="mb-2 grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-bold text-neutral-500">ODOMETER JAN 1 {year}</span>
+          <span className="text-[9px] font-bold text-neutral-500">ODÓMETRO 1 ENE {year}</span>
           <input
             type="number"
             min={0}
@@ -100,7 +100,7 @@ export function MileageReport() {
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-bold text-neutral-500">ODOMETER DEC 31 {year}</span>
+          <span className="text-[9px] font-bold text-neutral-500">ODÓMETRO 31 DIC {year}</span>
           <input
             type="number"
             min={0}
@@ -120,7 +120,7 @@ export function MileageReport() {
           </p>
         ) : (
           [...yearDays].reverse().map((d) => (
-            <div key={d.date} className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-2">
+            <div key={d.date} className="rounded-xl border border-[var(--n1-border)] bg-neutral-950/60 p-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-neutral-200">{fmtDate(d.date)}</span>
                 <span className="font-mono text-[11px] font-bold text-sky-300">{num(d.miles)} mi</span>
@@ -129,7 +129,7 @@ export function MileageReport() {
                 {fmtTime(d.clockIn)} → {fmtTime(d.clockOut)}
               </p>
               {d.trips.length > 0 && (
-                <div className="mt-1 space-y-0.5 border-t border-neutral-800/60 pt-1">
+                <div className="mt-1 space-y-0.5 border-t border-[var(--n1-border)]/60 pt-1">
                   {d.trips.map((t, i) => (
                     <p key={i} className="text-[10px] leading-snug text-neutral-400">
                       <span className="text-neutral-500">{t.time || ""}</span>{" "}

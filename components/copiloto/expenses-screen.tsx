@@ -160,7 +160,7 @@ function emptyDraft(): Draft {
 
 function StatCard({ label, value, valueClass }: { label: string; value: string; valueClass: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center gap-1 rounded-2xl border border-neutral-800 bg-neutral-900/50 px-2 py-3">
+    <div className="flex flex-1 flex-col items-center gap-1 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/50 px-2 py-3">
       <span className="text-[10px] font-bold tracking-wide text-neutral-500">{label}</span>
       <span className={cn("text-lg font-extrabold", valueClass)}>{value}</span>
     </div>
@@ -192,7 +192,7 @@ function ExpenseRow({
   const estado = esFactura ? billStatus(expense) : "abierta"
   const pagos = esFactura ? (Array.isArray(expense.payments) ? expense.payments : []) : []
   return (
-    <div className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3.5">
+    <div className="rounded-2xl border border-[var(--n1-border)] bg-neutral-900/40 p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="truncate font-bold text-white">{expense.vendor || "(no vendor)"}</span>
@@ -747,11 +747,11 @@ export function ExpensesScreen({
         if (file.size > 15 * 1024 * 1024) {
           throw new Error("The PDF is larger than 15 MB")
         }
-        setScanStatus("Reading the statement...")
+        setScanStatus("Leyendo el statement...")
         base64 = await readFileAsDataUrl(file)
         mimeType = "application/pdf"
       } else {
-        setScanStatus("Processing image...")
+        setScanStatus("Procesando imagen...")
         const r = await resizeImage(file)
         base64 = r.base64
         mimeType = r.mimeType
@@ -845,7 +845,7 @@ export function ExpensesScreen({
       }
       setTimeout(() => setScanStatus(null), 3500)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Processing error"
+      const msg = err instanceof Error ? err.message : "Error al procesar"
       alert(`Error scanning receipt: ${msg}`)
       setScanStatus(null)
     } finally {
@@ -857,7 +857,7 @@ export function ExpensesScreen({
   async function saveDraft() {
     if (!draft) return
     if (!draft.vendor.trim() || !Number.isFinite(draft.amount)) {
-      window.alert("Enter the vendor and the amount.")
+      window.alert("Completa el vendedor y el monto.")
       return
     }
 
@@ -865,7 +865,7 @@ export function ExpensesScreen({
     // fecha y mismo monto = el mismo ticket. Se avisa, y el usuario decide si
     // es un gasto legítimo distinto o un escaneo repetido.
     if (draft.docType !== "factura" && draft.docType !== "recibo") {
-      window.alert("Choose the type: Bill (payable) or Receipt (already paid).")
+      window.alert("Elige el tipo: Bill (payable) o Receipt (already paid).")
       return
     }
     // ANTI-DUPLICADO de recibos con foto (Miguel, 2026-10-29): si esta foto
@@ -1119,7 +1119,7 @@ export function ExpensesScreen({
               <button
                 type="button"
                 onClick={() => { clearScanImage(); setDraft({ ...emptyDraft(), accountId: defaultAccountId || undefined }) }}
-                className="flex items-center gap-1 rounded-full bg-gradient-to-r from-yellow-500 to-amber-500 px-3 py-1.5 text-[11px] font-extrabold text-black active:scale-95"
+                className="flex items-center gap-1 rounded-full bg-[var(--yellow)] px-3 py-1.5 text-[11px] font-extrabold text-black active:scale-95"
               >
                 <Plus className="size-3.5" /> MANUAL
               </button>
@@ -1138,7 +1138,7 @@ export function ExpensesScreen({
         <div className="mt-3 flex gap-2">
           <StatCard label="TOTAL EXPENSES" value={money(total)} valueClass="text-rose-400" />
           <StatCard label="FILTRADOS" value={money(filteredTotal)} valueClass="text-amber-400" />
-          <StatCard label="COUNT" value={String(expenses.length)} valueClass="text-white" />
+          <StatCard label="CANTIDAD" value={String(expenses.length)} valueClass="text-white" />
         </div>
 
         {/* Formulario (añadir / editar) */}
@@ -1309,7 +1309,7 @@ export function ExpensesScreen({
               <input
                 value={draft.invoiceNo ?? ""}
                 onChange={(e) => setDraft({ ...draft, invoiceNo: e.target.value })}
-                placeholder="CBL-1263590 — if the document has a number"
+                placeholder="CBL-1263590 — si el documento trae número"
                 className="rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white outline-none placeholder:text-neutral-600"
               />
             </label>
@@ -1320,7 +1320,7 @@ export function ExpensesScreen({
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    ["business", "💼 Business"],
+                    ["business", "💼 Negocio"],
                     ["personal", "🏠 Personal"],
                     ["", "Unclassified"],
                   ] as [ExpenseClassification | "", string][]
@@ -1337,7 +1337,7 @@ export function ExpensesScreen({
                           : value === "personal"
                             ? "border-neutral-500 bg-neutral-700/40 text-neutral-300"
                             : "border-neutral-500 bg-neutral-700/40 text-neutral-300"
-                        : "border-neutral-800 text-neutral-500",
+                        : "border-[var(--n1-border)] text-neutral-500",
                     )}
                   >
                     {label}
@@ -1367,13 +1367,13 @@ export function ExpensesScreen({
                   className="rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white outline-none"
                 >
                   <option value="once">Once</option>
-                  <option value="daily">Daily</option>
-                  <option value="weekly">Weekly</option>
-                  <option value="monthly">Monthly</option>
+                  <option value="daily">Diario</option>
+                  <option value="weekly">Semanal</option>
+                  <option value="monthly">Mensual</option>
                   <option value="annual">Anual</option>
                 </select>
                 {draft.frequency === "once" ? (
-                  <div className="flex items-center justify-center rounded-xl border border-neutral-800 bg-neutral-900/40 text-[11px] text-neutral-400">
+                  <div className="flex items-center justify-center rounded-xl border border-[var(--n1-border)] bg-neutral-900/40 text-[11px] text-neutral-400">
                     Due on the expense date ({draft.date})
                   </div>
                 ) : (
@@ -1427,7 +1427,7 @@ export function ExpensesScreen({
                         className="rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white outline-none"
                       />
                     ) : (
-                      <div className="flex items-center justify-center rounded-xl border border-neutral-800 bg-neutral-900/40 px-2 text-[11px] text-neutral-400">
+                      <div className="flex items-center justify-center rounded-xl border border-[var(--n1-border)] bg-neutral-900/40 px-2 text-[11px] text-neutral-400">
                         {(draft.endsMode ?? "3months") === "none" ? "Repeats until you delete it" : "Stops 3 months after the start"}
                       </div>
                     )}
@@ -1439,7 +1439,7 @@ export function ExpensesScreen({
             <button
               type="button"
               onClick={saveDraft}
-              className="mt-3 w-full rounded-xl bg-gradient-to-r from-yellow-500 to-amber-500 py-3 text-sm font-extrabold text-black active:scale-[0.99]"
+              className="mt-3 w-full rounded-xl bg-[var(--yellow)] py-3 text-sm font-extrabold text-black active:scale-[0.99]"
             >
               {draft.id ? "SAVE CHANGES" : "SAVE EXPENSE"}
             </button>
@@ -1448,7 +1448,7 @@ export function ExpensesScreen({
 
         {/* Filtros */}
         <div className="mt-3 flex gap-2">
-          <div className="flex flex-1 items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2">
+          <div className="flex flex-1 items-center gap-2 rounded-xl border border-[var(--n1-border)] bg-neutral-950 px-3 py-2">
             <Search className="size-3.5 shrink-0 text-neutral-500" />
             <input
               value={search}
@@ -1460,7 +1460,7 @@ export function ExpensesScreen({
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="max-w-[45%] rounded-xl border border-neutral-800 bg-neutral-950 px-2 py-2 text-[11px] text-neutral-300 outline-none"
+            className="max-w-[45%] rounded-xl border border-[var(--n1-border)] bg-neutral-950 px-2 py-2 text-[11px] text-neutral-300 outline-none"
           >
             <option value="All">All</option>
             {[...EXPENSE_CATEGORIES, ...customCategories].map((c) => (
@@ -1473,7 +1473,7 @@ export function ExpensesScreen({
             type="button"
             onClick={() => setNewestFirst((v) => !v)}
             title={newestFirst ? "Oldest first" : "Newest first"}
-            className="shrink-0 rounded-xl border border-neutral-800 bg-neutral-950 px-2 py-2 text-[11px] font-bold text-neutral-300"
+            className="shrink-0 rounded-xl border border-[var(--n1-border)] bg-neutral-950 px-2 py-2 text-[11px] font-bold text-neutral-300"
           >
             {newestFirst ? "↓ New" : "↑ Old"}
           </button>
@@ -1489,7 +1489,7 @@ export function ExpensesScreen({
           </p>
           <div className="space-y-2">
             {visibleDetected.map((d) => (
-              <div key={d.id} className="rounded-xl border border-neutral-800 bg-neutral-950/70 p-2.5">
+              <div key={d.id} className="rounded-xl border border-[var(--n1-border)] bg-neutral-950/70 p-2.5">
                 <p className="text-[11px] font-bold text-white">
                   {d.isSplit ? "Split payment of " : "Possible payment of "}
                   <span className="text-cyan-300">{d.billVendor}</span>
@@ -1585,7 +1585,7 @@ export function ExpensesScreen({
           <button
             type="button"
             onClick={savePayDraft}
-            className="mt-3 w-full rounded-xl bg-gradient-to-r from-yellow-500 to-amber-500 py-2.5 text-sm font-extrabold text-black active:scale-[0.99]"
+            className="mt-3 w-full rounded-xl bg-[var(--yellow)] py-2.5 text-sm font-extrabold text-black active:scale-[0.99]"
           >
             SAVE PAYMENT
           </button>

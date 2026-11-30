@@ -75,7 +75,7 @@ export function computeScheduleC(
     lines.push({ line, label, amount: r2(amount), note, total })
 
   // Parte I — Ingreso
-  L("1", "Gross receipts or sales", gross, "Trips + tips + extra, gross (before commissions)")
+  L("1", "Gross receipts or sales", gross, "Viajes + propinas + extra, en bruto (sin restar comisiones)")
   L("7", "Gross income", gross, undefined, true)
 
   // Parte II — Gastos
@@ -88,7 +88,7 @@ export function computeScheduleC(
       "9",
       "Car and truck expenses (standard mileage)",
       mileage + tollsPark,
-      `${opts.milesH1.toLocaleString("en-US")} mi × $0.725 + ${opts.milesH2.toLocaleString("en-US")} mi × $0.76 + tolls/parking`,
+      `${opts.milesH1.toLocaleString()} mi × $0.725 + ${opts.milesH2.toLocaleString()} mi × $0.76 + tolls/parking`,
     )
   } else {
     const carActual = c("Fuel") + c("Vehicle maintenance") + c("Car wash") + c("Tolls") + c("Parking")
@@ -99,7 +99,7 @@ export function computeScheduleC(
     "10",
     "Commissions and fees",
     platformFees + opts.transferFees,
-    "Platform commissions + card transfer fees",
+    "Comisiones de plataforma + fees de transferencia de tarjetas",
   )
   L("11", "Contract labor", 0)
   L("13", "Depreciation and section 179", 0, "Only with the actual method and his own car (he leases)")
@@ -125,7 +125,7 @@ export function computeScheduleC(
   L("22", "Supplies", c("Supplies"))
   L("23", "Taxes and licenses", opts.licenses, "TLC / registration / inspection — manual amount")
   L("24a", "Travel", 0)
-  L("24b", "Deductible meals (50%)", 0, "Daily local meals are NOT deductible — only trips with an overnight stay")
+  L("24b", "Deductible meals (50%)", 0, "Comida diaria local NO es deducible — solo viajes con pernocta")
   L("25", "Utilities", c("Phone"), "Business portion of the phone")
   L("26", "Wages", 0)
   L("27b", "Other expenses", c("Bank fees") + c("Other"), "Bank fees + otros (negocio)")
@@ -235,7 +235,7 @@ export function ScheduleCDraft({
       {opts.method === "mileage" && (
         <div className="mb-2 grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1">
-            <span className="text-[9px] font-bold text-neutral-500">BUSINESS MILES JAN–JUN 2026 ($0.725)</span>
+            <span className="text-[9px] font-bold text-neutral-500">MILLAS NEGOCIO ENE–JUN 2026 ($0.725)</span>
             <input
               type="number"
               min={0}
@@ -246,7 +246,7 @@ export function ScheduleCDraft({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[9px] font-bold text-neutral-500">BUSINESS MILES JUL–DEC 2026 ($0.76)</span>
+            <span className="text-[9px] font-bold text-neutral-500">MILLAS NEGOCIO JUL–DIC 2026 ($0.76)</span>
             <input
               type="number"
               min={0}
@@ -307,7 +307,7 @@ export function ScheduleCDraft({
       })()}
 
       {/* Líneas */}
-      <div className="divide-y divide-neutral-800/60">
+      <div className="divide-y divide-[var(--n1-border)]/60">
         {lines.map((l) => (
           <div key={l.line} className="flex items-start justify-between gap-3 py-1">
             <span className={l.total ? "text-[11px] font-bold text-white" : "text-[11px] text-neutral-400"}>
@@ -339,8 +339,8 @@ export function ScheduleCDraft({
         <span className="font-mono text-[11px] text-neutral-300">{money(qbi)}</span>
       </div>
       <p className="mt-1 text-[9px] leading-snug text-neutral-500">
-        Estimates with IRS 2026 figures. Tips: up to $25,000 deductible (§224) — confirm with a CPA. Apartment rent
-        ($1,500) and daily meals do NOT count — personal.
+        Estimados con cifras IRS 2026. Tips: hasta $25,000 deducibles (§224) — confirmar con CPA. Renta del apartamento
+        ($1,500) y comida diaria NO entran — personal.
       </p>
     </section>
   )

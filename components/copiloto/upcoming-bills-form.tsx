@@ -28,7 +28,7 @@ export function UpcomingBillsForm() {
   return (
     <div className="space-y-3">
       <OpenBillsPanel />
-      <div className="space-y-3 rounded-2xl border border-neutral-800 bg-neutral-900/40 p-4">
+      <div className="space-y-3 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/40 p-4">
         <h3 className="text-sm font-bold uppercase text-white">Payment plan</h3>
         <input
           type="text"
@@ -81,7 +81,7 @@ export function UpcomingBillsForm() {
         </button>
 
         {upcomingExpenses.length > 0 && (
-          <div className="space-y-1.5 border-t border-neutral-800 pt-2">
+          <div className="space-y-1.5 border-t border-[var(--n1-border)] pt-2">
             {[...upcomingExpenses]
               .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
               .map((e) => (

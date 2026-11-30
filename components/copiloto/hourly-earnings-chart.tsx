@@ -72,7 +72,7 @@ export function HourlyEarningsChart({
   if (buckets.length === 0) return null
 
   return (
-    <div className="rounded-xl border border-neutral-800 bg-neutral-900/30 px-2 py-1.5">
+    <div className="rounded-xl border border-[var(--n1-border)] bg-neutral-900/30 px-2 py-1.5">
       <div
         ref={scrollRef}
         className="flex items-end gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

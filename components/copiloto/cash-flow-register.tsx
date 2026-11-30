@@ -747,7 +747,7 @@ export function CashFlowRegister({
       style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
       {/* Feed del banco (diseño MONEY): estado en vivo + sincronizar. */}
-      <div className="sticky top-0 z-20 border-b border-[#262633] bg-[#08111F]/95 px-3 py-1.5 backdrop-blur-md">
+      <div className="sticky top-0 z-20 border-b border-[var(--s-neutral)] bg-[var(--bg-app)]/95 px-3 py-1.5 backdrop-blur-md">
         <div className="flex items-center justify-center gap-2 px-1 text-[10px] font-bold text-[#F1F5FB]/60">
           <span className="inline-flex items-center gap-1.5">
             <span
@@ -774,7 +774,7 @@ export function CashFlowRegister({
             onClick={syncNow}
             disabled={bankLoading}
             title={bankUpdatedAt ? `Bank synced ${bankUpdatedAt}` : "Sync bank"}
-            className="flex h-11 items-center rounded border border-[#262633] bg-[#0F1D33] px-2 text-xs font-bold text-[#F1F5FB] active:scale-95 disabled:opacity-50"
+            className="flex h-11 items-center rounded border border-[var(--s-neutral)] bg-[var(--s1)] px-2 text-xs font-bold text-[#F1F5FB] active:scale-95 disabled:opacity-50"
           >
             <span className="inline-flex items-center gap-1">
               <RefreshCw className={cn("size-2.5", bankLoading && "animate-spin")} />
@@ -1045,7 +1045,7 @@ export function EntryModal(props: {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center" onClick={onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-neutral-700 bg-[#0F1D33] p-4 sm:rounded-2xl"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-neutral-700 bg-[var(--s1)] p-4 sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="font-barlow-condensed text-sm font-extrabold text-white">
@@ -1059,7 +1059,7 @@ export function EntryModal(props: {
               type="text"
               value={editingEntry.description || ""}
               onChange={(e) => setEditingEntry({ ...editingEntry, description: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
+              className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -1072,7 +1072,7 @@ export function EntryModal(props: {
                 onChange={(e) =>
                   setEditingEntry({ ...editingEntry, amount: parseFloat(e.target.value) || 0 })
                 }
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
               />
             </div>
             <div>
@@ -1081,7 +1081,7 @@ export function EntryModal(props: {
                 type="date"
                 value={(editingEntry.date || "").slice(0, 10)}
                 onChange={(e) => setEditingEntry({ ...editingEntry, date: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark] focus:border-[#FFC11A]"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark] focus:border-[#FFC11A]"
               />
             </div>
           </div>
@@ -1093,7 +1093,7 @@ export function EntryModal(props: {
                 onChange={(e) =>
                   setEditingEntry({ ...editingEntry, type: e.target.value as CashFlowType })
                 }
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none"
               >
                 <option value="expense">Expense</option>
                 <option value="income">Income</option>
@@ -1119,7 +1119,7 @@ export function EntryModal(props: {
                     isManuallyEdited: true,
                   })
                 }}
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none"
               >
                 <option value="projected">Bill — payable</option>
                 <option value="actual">Receipt (Receipt) — already paid</option>
@@ -1139,7 +1139,7 @@ export function EntryModal(props: {
                     sourceLabel: etiquetaCombinada(o, null),
                   })
                 }}
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none"
               >
                 {(Object.keys(ETIQUETA_ORIGEN) as CashFlowOrigin[]).map((o) => (
                   <option key={o} value={o}>
@@ -1157,7 +1157,7 @@ export function EntryModal(props: {
                 value={editingEntry.category || ""}
                 onChange={(e) => setEditingEntry({ ...editingEntry, category: e.target.value })}
                 placeholder="e.g. Fuel, EZPass, Insurance"
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
               />
             </div>
           )}

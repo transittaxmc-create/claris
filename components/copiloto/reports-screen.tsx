@@ -236,13 +236,13 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
 
   function exportCsv() {
     const lines: string[] = []
-    lines.push(`Financial Statement,${from} to ${to}`)
+    lines.push(`Financial Statement,${from} a ${to}`)
     lines.push("")
     lines.push("INCOME,VALUE")
-    lines.push(`Gross,${data.gross}`)
-    lines.push(`Tips,${data.tips}`)
+    lines.push(`Bruto,${data.gross}`)
+    lines.push(`Propinas,${data.tips}`)
     lines.push(`Extra cash,${data.extra}`)
-    lines.push(`Tolls collected,${data.tolls}`)
+    lines.push(`Peajes cobrados,${data.tolls}`)
     lines.push(`Platform fees,${data.fees > 0 ? "-" : ""}${data.fees}`)
     lines.push(`NET,${data.net}`)
     lines.push("")
@@ -264,8 +264,8 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
     lines.push(`PERIOD RESULT,${data.result}`)
     lines.push("")
     lines.push("RECONCILIATION,AMOUNT")
-    lines.push(`Expected,${data.expectedTotal}`)
-    lines.push(`Received,${data.receivedTotal}`)
+    lines.push(`Esperado,${data.expectedTotal}`)
+    lines.push(`Recibido,${data.receivedTotal}`)
     lines.push(`Pending collection,${data.pendingTotal}`)
     lines.push("")
     lines.push("TRANSFER FEES,AMOUNT")
@@ -320,7 +320,7 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
             .map((c) => `<tr><td>${esc(c.category)}</td><td class="r">-${moneyHtml(c.amount)}</td></tr>`)
             .join("")
     const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -347,7 +347,7 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
     </button>
   </div>
   <h1>Financial Statement</h1>
-  <p class="sub">Copiloto Dual Register · ${esc(from)} → ${esc(to)} · Generated ${esc(new Date().toLocaleString("en-US"))}</p>
+  <p class="sub">Copiloto Dual Register · ${esc(from)} → ${esc(to)} · Generated ${esc(new Date().toLocaleString())}</p>
   <h2>Income</h2>
   <table>
     <tr><td>Gross</td><td class="r">${moneyHtml(data.gross)}</td></tr>
@@ -423,7 +423,7 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[var(--n1-border)] bg-neutral-900/40 p-3">
           <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-neutral-400">
             <FileText className="size-3.5 text-sky-300" /> REPORT RANGE
           </p>
@@ -468,17 +468,17 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
           )}
         </section>
 
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[var(--n1-border)] bg-neutral-900/40 p-3">
           <p className="mb-1 text-[11px] font-bold tracking-wide text-white">FINANCIAL STATEMENT</p>
           <p className="mb-2 text-[10px] text-neutral-500">
             {data.tripsCount} trips · {data.expensesCount} expenses in the period
           </p>
 
           <p className="mt-2 text-[10px] font-bold uppercase tracking-wide text-emerald-400">Income</p>
-          <Row label="Gross (earnings + extra + tips + tolls)" value={money(data.gross)} tone="income" />
-          <Row label="· Tips" value={money(data.tips)} indent tone="muted" />
+          <Row label="Bruto (earnings + extra + propinas + peajes)" value={money(data.gross)} tone="income" />
+          <Row label="· Propinas" value={money(data.tips)} indent tone="muted" />
           <Row label="· Extra cash" value={money(data.extra)} indent tone="muted" />
-          <Row label="· Tolls collected" value={money(data.tolls)} indent tone="muted" />
+          <Row label="· Peajes cobrados" value={money(data.tolls)} indent tone="muted" />
           <Row label="Platform fees" value={`${data.fees > 0 ? "-" : ""}${money(data.fees)}`} tone="expense" />
           <Row label="INCOME NET" value={money(data.net)} bold tone="total" />
 
@@ -513,7 +513,7 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
             <Row label="Unclassified" value={money(data.unclassified)} tone="muted" />
           )}
 
-          <div className="mt-3 flex items-center justify-between border-t border-neutral-800 pt-2">
+          <div className="mt-3 flex items-center justify-between border-t border-[var(--n1-border)] pt-2">
             <span className="text-xs font-bold text-white">PERIOD RESULT</span>
             <span className={cn("font-mono text-base font-black", data.result >= 0 ? "text-emerald-400" : "text-rose-400")}>
               {money(data.result)}
@@ -521,8 +521,8 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
           </div>
 
           <p className="mt-3 text-[10px] font-bold uppercase tracking-wide text-neutral-400">Earnings reconciliation</p>
-          <Row label="Expected" value={money(data.expectedTotal)} tone="muted" />
-          <Row label="Received" value={money(data.receivedTotal)} tone="income" />
+          <Row label="Esperado" value={money(data.expectedTotal)} tone="muted" />
+          <Row label="Recibido" value={money(data.receivedTotal)} tone="income" />
           <Row label="Pending collection" value={money(data.pendingTotal)} tone={data.pendingTotal > 0 ? "expense" : "muted"} />
 
           {bankTxs.length > 0 && (
@@ -573,14 +573,14 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
             <button
               type="button"
               onClick={exportCsv}
-              className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-neutral-800 bg-neutral-900/50 py-3 text-xs font-bold text-neutral-200"
+              className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/50 py-3 text-xs font-bold text-neutral-200"
             >
               <Download className="size-4" /> CSV
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-neutral-800 bg-neutral-900/50 py-3 text-xs font-bold text-neutral-200"
+              className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/50 py-3 text-xs font-bold text-neutral-200"
             >
               <Printer className="size-4" /> Print page
             </button>

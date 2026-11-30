@@ -17,9 +17,9 @@ const INK = "#f2f3f7"
 const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
-const CARD = "#0F1D33"
+const CARD = "var(--s1)"
 const BORDER = "#262833"
-const FIELD = "#08111F"
+const FIELD = "var(--bg-app)"
 const BARLOW_FONT = "'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"
 
 type Freq = "once" | "daily" | "weekly" | "biweekly" | "monthly"
@@ -145,7 +145,7 @@ function CategorySelect(props: {
               border: "none",
               borderRadius: 12,
               background: "#F1F5FB",
-              color: "#08111F",
+              color: "var(--s0)",
               fontSize: 13,
               fontWeight: 800,
               padding: "0 16px",
@@ -490,7 +490,7 @@ export function ProyeccionForm(props: {
             letterSpacing: 0.6,
             cursor: "pointer",
             background: "#FFC11A",
-            color: "#08111F",
+            color: "var(--s0)",
           }}
         >
           SAVE
@@ -712,7 +712,7 @@ export function ProyeccionEdit(props: {
     letterSpacing: 0.6,
     cursor: "pointer",
     background: "#FFC11A",
-    color: "#08111F",
+    color: "var(--s0)",
   }
   const ghostBtn: CSSProperties = {
     width: "100%",

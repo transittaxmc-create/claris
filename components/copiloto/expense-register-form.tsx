@@ -60,7 +60,7 @@ export function ExpenseRegisterForm() {
               "rounded-xl border px-2 py-4 text-sm font-semibold transition-colors",
               category === c
                 ? "border-[#FFC11A] bg-transparent text-white"
-                : "border-neutral-700 bg-[#0F1D33] text-neutral-300",
+                : "border-neutral-700 bg-[var(--s1)] text-neutral-300",
             )}
           >
             {c}
@@ -97,7 +97,7 @@ export function ExpenseRegisterForm() {
       </p>
 
       {loggedExpenses.length > 0 && (
-        <div className="space-y-1.5 border-t border-neutral-800 pt-2">
+        <div className="space-y-1.5 border-t border-[var(--n1-border)] pt-2">
           {loggedExpenses
             .slice()
             .reverse()

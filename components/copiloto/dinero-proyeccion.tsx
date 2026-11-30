@@ -292,7 +292,7 @@ function RecurrenteSheet(props: {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={props.onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[#08111F] p-4 pb-8"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[var(--bg-app)] p-4 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
         {phase === "form" ? (
@@ -788,7 +788,7 @@ export function DineroProyeccion(props: {
 
 
       {/* Fórmula: inicial + ingresos − gastos = proyectado */}
-      <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+      <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
         <div className="space-y-1 text-[12px]">
           <div className="flex items-start justify-between gap-2">
             <span className="min-w-0 text-neutral-300">
@@ -811,7 +811,7 @@ export function DineroProyeccion(props: {
             <span className="text-neutral-300">− Expenses ({fc.expenseCount})</span>
             <span className="font-barlow-condensed font-bold tabular-nums text-rose-400">{money(fc.expenseTotal)}</span>
           </div>
-          <div className="flex items-center justify-between gap-2 border-t border-neutral-800 pt-1.5">
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--n1-border)] pt-1.5">
             <span className="text-[11px] font-bold text-neutral-400">= Projected balance ({fc.days.length} days)</span>
             <span className={cn("font-barlow-condensed text-sm font-bold tabular-nums", fc.end < 0 ? "text-rose-400" : "text-[#F1F5FB]")}>
               {money(fc.end)}
@@ -819,14 +819,14 @@ export function DineroProyeccion(props: {
           </div>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px]">
-          <div className="rounded-lg border border-neutral-800 bg-black/40 px-2 py-1">
+          <div className="rounded-lg border border-[var(--n1-border)] bg-black/40 px-2 py-1">
             <span className="block text-neutral-500">Lowest point</span>
             <span className={cn("font-barlow-condensed font-bold", fc.lowest.balance < 0 ? "text-rose-400" : "text-neutral-200")}>
               {money(fc.lowest.balance)}
             </span>{" "}
             <span className="text-neutral-500">· {fechaDia(fc.lowest.date, today)}</span>
           </div>
-          <div className="rounded-lg border border-neutral-800 bg-black/40 px-2 py-1">
+          <div className="rounded-lg border border-[var(--n1-border)] bg-black/40 px-2 py-1">
             <span className="block text-neutral-500">Includes</span>
             <span className="text-neutral-300">
               {fc.recurringCount} {fc.recurringCount === 1 ? "recurring" : "recurring"}
@@ -837,7 +837,7 @@ export function DineroProyeccion(props: {
           </div>
         </div>
         {fc.lowest.balance < 0 && (
-          <p className="mt-2 flex items-center gap-1 rounded-lg border border-l-4 border-rose-500 bg-[#0F1D33] px-2 py-1 text-[11px] font-semibold text-rose-300">
+          <p className="mt-2 flex items-center gap-1 rounded-lg border border-l-4 border-rose-500 bg-[var(--s1)] px-2 py-1 text-[11px] font-semibold text-rose-300">
             <AlertTriangle className="size-3.5 shrink-0" /> Balance goes negative on {fechaDia(fc.lowest.date, today)}.
           </p>
         )}
@@ -864,9 +864,9 @@ export function DineroProyeccion(props: {
               const hasDiff = Math.abs(diff) > 0.011
               const isAdjusting = adjustingKey === p.key
               return (
-              <div key={p.key} className="rounded-lg border border-neutral-800 bg-black/40 px-2 py-1.5 text-[11px]">
+              <div key={p.key} className="rounded-lg border border-[var(--n1-border)] bg-black/40 px-2 py-1.5 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate font-semibold text-neutral-200">{p.entry.description || "Movimiento"}</span>
+                  <span className="min-w-0 truncate font-semibold text-neutral-200">{p.entry.description || "Movement"}</span>
                   <span className="shrink-0 font-barlow-condensed font-bold text-neutral-300">{money(entryAmt)}</span>
                 </div>
                 <p className="truncate text-[10px] text-neutral-500">
@@ -1004,7 +1004,7 @@ function DepositsSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[#08111F] p-4 pb-8"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[var(--bg-app)] p-4 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -1151,7 +1151,7 @@ function ProjectionRegister(props: {
   // Vista lista (la de siempre) como alternativa al registro.
   if (verDias) {
     return (
-      <div className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-3">
+      <div className="rounded-2xl border border-[var(--n1-border)] bg-neutral-950/60 p-3">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <p className="text-[11px] font-bold uppercase tracking-wide text-neutral-400">
             Movimientos · {fc.lines.length}
@@ -1184,7 +1184,7 @@ function ProjectionRegister(props: {
 
   // Register por defecto: days consecutivos con scroll.
   return (
-    <div className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-3">
+    <div className="rounded-2xl border border-[var(--n1-border)] bg-neutral-950/60 p-3">
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <p className="text-[11px] font-bold uppercase tracking-wide text-neutral-400">
           Projected register · {totalDias} days
@@ -1217,11 +1217,11 @@ function ProjectionRegister(props: {
       </div>
 
 
-      <div className={cn(cols, "border-b border-neutral-800 pb-1 text-[11px] font-black uppercase tracking-wide")}>
+      <div className={cn(cols, "border-b border-[var(--n1-border)] pb-1 text-[11px] font-black uppercase tracking-wide")}>
         <span className="text-neutral-400">Date</span>
         <span className="text-neutral-400">Description</span>
         <span className="text-right text-neutral-400">Amount</span>
-        <span className="text-right text-[#F1F5FB]">Bal. proyectado</span>
+        <span className="text-right text-[#F1F5FB]">Proj. balance</span>
       </div>
 
       <div className="max-h-[min(58vh,480px)] min-h-[220px] overflow-y-auto overscroll-contain">
@@ -1375,7 +1375,7 @@ function ProjectionRegister(props: {
         })}
       </div>
 
-      <p className="mt-1.5 flex items-center justify-between gap-2 border-t border-neutral-800 pt-1.5 text-[11px] text-neutral-500">
+      <p className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--n1-border)] pt-1.5 text-[11px] text-neutral-500">
         <span>
           {totalDias} consecutive days ·{" "}
           {negDays > 0 ? <span className="font-bold text-rose-400">{negDays} in red</span> : "no dips"}
@@ -1433,7 +1433,7 @@ function AmountCell(props: {
 function FootNotes({ fc }: { fc: Forecast }) {
   if (fc.duplicatesSkipped <= 0 && fc.recurringPaidSkipped <= 0 && fc.beyondHorizonCount <= 0) return null
   return (
-    <p className="mt-2 border-t border-neutral-800 pt-1.5 text-[10px] text-neutral-500">
+    <p className="mt-2 border-t border-[var(--n1-border)] pt-1.5 text-[10px] text-neutral-500">
       {[
         fc.duplicatesSkipped ? `${fc.duplicatesSkipped} recurring(s) ya en el libro` : "",
         fc.recurringPaidSkipped ? `${fc.recurringPaidSkipped} already paid at the bank` : "",

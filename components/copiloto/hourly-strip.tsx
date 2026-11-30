@@ -69,7 +69,7 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between rounded-xl bg-[#0F1D33] px-3 py-2 text-left"
+        className="flex w-full items-center justify-between rounded-xl bg-[var(--s1)] px-3 py-2 text-left"
       >
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-semibold text-neutral-500">
@@ -97,7 +97,7 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
         </div>
       </button>
       {open && (
-        <div className="mt-1 rounded-xl bg-[#0F1D33] px-3 py-2">
+        <div className="mt-1 rounded-xl bg-[var(--s1)] px-3 py-2">
           {buckets.map((b) => (
             <div key={b.hour} className="flex items-center justify-between py-1.5 text-[11px]">
               <span className="font-barlow-condensed text-neutral-400">{hourRangeLabel(b.hour)}</span>
@@ -107,7 +107,7 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
               </span>
             </div>
           ))}
-          <div className="mt-1 flex items-center justify-between border-t border-neutral-800 pt-1 text-[11px] font-bold">
+          <div className="mt-1 flex items-center justify-between border-t border-[var(--n1-border)] pt-1 text-[11px] font-bold">
             <span className="text-neutral-300">Hoy</span>
             <span className="font-barlow-condensed tabular-nums text-emerald-300">
               {amountsVisible ? money(dayTotal) : masked}

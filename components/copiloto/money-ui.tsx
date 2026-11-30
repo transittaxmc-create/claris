@@ -28,7 +28,7 @@ export function BankLogo(props: { brand: BankBrand; name: string; size?: "sm" | 
         big ? "size-[42px] rounded-[11px]" : "size-[34px] rounded-[9px]",
         showImg ? (brand.fullTile ? "bg-transparent" : "bg-white") : "",
       )}
-      style={showImg ? undefined : { background: `linear-gradient(135deg, ${brand.c}, ${brand.a})` }}
+      style={showImg ? undefined : { background: brand.c }}
     >
       {showImg ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -169,7 +169,7 @@ export function MoneyStrip(props: {
   cells: { label: string; value: string; tone?: "pos" | "neg" | "plain"; active?: boolean; onClick?: () => void }[]
 }) {
   return (
-    <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#262633] bg-[#0F1D33]">
+    <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[var(--s-neutral)] bg-[var(--s1)]">
       {props.cells.map((c, i) => (
         <button
           key={c.label}
@@ -178,7 +178,7 @@ export function MoneyStrip(props: {
           disabled={!c.onClick}
           className={cn(
             "flex flex-col items-center gap-0.5 px-1 py-2.5 text-center disabled:cursor-default",
-            i < props.cells.length - 1 && "border-r border-[#262633]",
+            i < props.cells.length - 1 && "border-r border-[var(--s-neutral)]",
             c.active && "bg-[rgba(241,245,251,.12)]",
           )}
         >
@@ -213,7 +213,7 @@ export function MoneyHeader(props: { page: 0 | 1 | 2; onPage: (p: 0 | 1 | 2) => 
               onClick={() => props.onPage(p as 0 | 1 | 2)}
               className={cn(
                 "h-2 rounded-full transition-all",
-                props.page === p ? "w-6 bg-[#F1F5FB]" : "w-2 bg-[#262633]",
+                props.page === p ? "w-6 bg-[#F1F5FB]" : "w-2 bg-[var(--s-neutral)]",
               )}
             />
           ))}
@@ -245,7 +245,7 @@ export function MoneyTabs(props: { page: 0 | 1 | 2; onPage: (p: 0 | 1 | 2) => vo
     </button>
   )
   return (
-    <div role="tablist" className="flex gap-6 border-b border-[#262633] px-1">
+    <div role="tablist" className="flex gap-6 border-b border-[var(--s-neutral)] px-1">
       {tab(
         0,
         props.registerLabel,

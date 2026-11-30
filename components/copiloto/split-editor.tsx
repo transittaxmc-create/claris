@@ -16,7 +16,7 @@ const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
 const BORDER = "#262833"
-const FIELD = "#0F1D33"
+const FIELD = "var(--s1)"
 const BLUE = "#5b8cff"
 
 type Row = { category: string; amount: string; invoiceNo: string }

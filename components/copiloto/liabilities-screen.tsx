@@ -314,7 +314,7 @@ export function LiabilitiesEntryCard(props: { onOpen: () => void }) {
     <button
       type="button"
       onClick={props.onOpen}
-      className="flex w-full items-center justify-between rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3 text-left active:scale-[.99]"
+      className="flex w-full items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3 text-left active:scale-[.99]"
     >
       <span>
         <span className="block text-[11px] font-extrabold tracking-[.08em] text-[#f5b84c]">PAYABLES</span>
@@ -410,7 +410,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
         <button
           type="button"
           onClick={selected ? () => setSelectedId(null) : props.onBack}
-          className="grid size-8 place-items-center rounded-full border border-[#262633] bg-[#16161f] text-neutral-300 active:scale-95"
+          className="grid size-8 place-items-center rounded-full border border-[var(--s-neutral)] bg-[#16161f] text-neutral-300 active:scale-95"
           aria-label="Back"
         >
           <ChevronLeft className="size-4" />
@@ -436,7 +436,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
       </div>
 
       {!selected && (
-        <div className="mx-1 mb-1 mt-1 flex rounded-[10px] border border-[#262633] bg-[#0a0a0f] p-0.5">
+        <div className="mx-1 mb-1 mt-1 flex rounded-[10px] border border-[var(--s-neutral)] bg-[#0a0a0f] p-0.5">
           {(
             [
               ["pagar", "PAYABLES"],
@@ -449,7 +449,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
               onClick={() => setTab(t)}
               className="flex-1 rounded-[8px] py-1.5 text-[11px] font-extrabold tracking-wide active:scale-[.99]"
               style={{
-                background: tab === t ? "#262633" : "transparent",
+                background: tab === t ? "var(--s-neutral)" : "transparent",
                 color: tab === t ? "#f2f3f7" : "#9a9cb0",
               }}
             >
@@ -466,7 +466,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
             Bank payments that look like they belong to a bill. Applying links them to that bill and subtracts them from the debt.
           </p>
           {data.detections.map((d) => (
-            <div key={d.id} className="mt-2 border-t border-[#262633] pt-2">
+            <div key={d.id} className="mt-2 border-t border-[var(--s-neutral)] pt-2">
               <p className="text-[12.5px] font-semibold text-neutral-100">
                 {d.billVendor} — {money(d.billRemaining)} remaining
               </p>
@@ -490,7 +490,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
                 <button
                   type="button"
                   onClick={() => data.dismissDetection(d)}
-                  className="rounded-lg border border-[#262633] px-3 py-1.5 text-[12px] font-semibold text-neutral-300 active:scale-95"
+                  className="rounded-lg border border-[var(--s-neutral)] px-3 py-1.5 text-[12px] font-semibold text-neutral-300 active:scale-95"
                 >
                   Not this one
                 </button>
@@ -498,7 +498,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
             </div>
           ))}
           {data.catProposals.map((p) => (
-            <div key={p.id} className="mt-2 border-t border-[#262633] pt-2">
+            <div key={p.id} className="mt-2 border-t border-[var(--s-neutral)] pt-2">
               <p className="text-[12.5px] font-semibold text-neutral-100">
                 {p.billVendor} — {money(p.billRemaining)} remaining <span className="text-[#f5b84c]">(by category)</span>
               </p>
@@ -519,7 +519,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
                 <button
                   type="button"
                   onClick={() => data.dismissCategory(p)}
-                  className="rounded-lg border border-[#262633] px-3 py-1.5 text-[12px] font-semibold text-neutral-300 active:scale-95"
+                  className="rounded-lg border border-[var(--s-neutral)] px-3 py-1.5 text-[12px] font-semibold text-neutral-300 active:scale-95"
                 >
                   Not this one
                 </button>
@@ -536,7 +536,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
             key={d.id}
             type="button"
             onClick={() => setSelectedId(d.id)}
-            className="mt-2.5 flex w-full items-center justify-between rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3 text-left active:scale-[.99]"
+            className="mt-2.5 flex w-full items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3 text-left active:scale-[.99]"
           >
             <span>
               <span className="block text-[13.5px] font-bold text-[#f2f3f7]">{d.name}</span>
@@ -565,7 +565,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
       {!selected && tab === "historial" && (
         <div className="mt-1">
           {/* Resumen del año de bills */}
-          <div className="rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3">
+          <div className="rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3">
             <p className="text-[11px] font-extrabold tracking-[.08em] text-neutral-400">
               BILLS · {data.year} (JAN 1 – DEC 31)
             </p>
@@ -595,7 +595,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
               key={h.debtId}
               type="button"
               onClick={() => setSelectedId(h.debtId)}
-              className="mt-2.5 flex w-full items-center justify-between rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3 text-left active:scale-[.99]"
+              className="mt-2.5 flex w-full items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3 text-left active:scale-[.99]"
             >
               <span>
                 <span className="block text-[13.5px] font-bold text-[#f2f3f7]">{h.name}</span>
@@ -615,7 +615,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
 
           {/* Cada pago del año */}
           {data.yearHistory.payments.length > 0 && (
-            <div className="mt-3 rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3">
+            <div className="mt-3 rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3">
               <p className="text-[11px] font-extrabold tracking-[.08em] text-neutral-400">
                 PAYMENTS IN {data.year} · {data.yearHistory.payments.length}
               </p>
@@ -640,7 +640,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
           )}
 
           {/* Gastos sin bill, por categoría */}
-          <div className="mt-3 rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3">
+          <div className="mt-3 rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3">
             <p className="text-[11px] font-extrabold tracking-[.08em] text-neutral-400">
               EXPENSES BY CATEGORY · {data.year} (NO BILL)
             </p>
@@ -663,7 +663,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
               </p>
             ))}
             {data.catSums.length > 0 && (
-              <p className="flex items-center justify-between border-t border-[#262633] pt-2 text-[12.5px] font-bold text-neutral-100">
+              <p className="flex items-center justify-between border-t border-[var(--s-neutral)] pt-2 text-[12.5px] font-bold text-neutral-100">
                 <span>Total expenses by category</span>
                 <span className="font-mono tabular-nums">
                   {money(data.catSums.reduce((s, c) => s + c.total, 0))}
@@ -676,7 +676,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
 
       {selected && (
         <div className="mt-1">
-          <div className="rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3">
+          <div className="rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3">
             <p className="text-[11px] font-extrabold tracking-[.08em] text-neutral-400">OWED NOW</p>
             <p
               className="mt-0.5 font-mono text-[20px] font-semibold tabular-nums"
@@ -691,7 +691,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
           </div>
 
           {selected.bills.map((c) => (
-            <div key={c.bill.id} className="mt-2.5 rounded-[14px] border border-[#262633] bg-[#101018] px-4 py-3">
+            <div key={c.bill.id} className="mt-2.5 rounded-[14px] border border-[var(--s-neutral)] bg-[#101018] px-4 py-3">
               <div className="flex items-center justify-between">
                 <p className="text-[13px] font-bold text-[#f2f3f7]">Bill · {fmtFecha(c.bill.date)}</p>
                 <span
@@ -725,7 +725,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
               </div>
 
               {billPayments(c.bill).length > 0 && (
-                <div className="mt-2 border-t border-[#262633] pt-1.5">
+                <div className="mt-2 border-t border-[var(--s-neutral)] pt-1.5">
                   {billPayments(c.bill).map((p) => (
                     <p key={p.id} className="flex items-center justify-between py-0.5 text-[12px] text-neutral-300">
                       <span>
@@ -748,7 +748,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
                             type="button"
                             aria-label="Remove payment"
                             onClick={() => removePayment(c.bill, p.id)}
-                            className="grid size-5 place-items-center rounded-full border border-[#262633] text-neutral-400 active:scale-90"
+                            className="grid size-5 place-items-center rounded-full border border-[var(--s-neutral)] text-neutral-400 active:scale-90"
                           >
                             <X className="size-3" />
                           </button>
@@ -770,20 +770,20 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
                       accountId: (accountOptions.find((o) => o.isMain) || accountOptions[0])?.id || "",
                     })
                   }
-                  className="mt-2 rounded-lg border border-[#262633] px-3 py-1.5 text-[12px] font-semibold text-neutral-200 active:scale-95"
+                  className="mt-2 rounded-lg border border-[var(--s-neutral)] px-3 py-1.5 text-[12px] font-semibold text-neutral-200 active:scale-95"
                 >
                   Record payment
                 </button>
               )}
               {c.open && !c.external && payDraft?.billId === c.bill.id && (
-                <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-[#262633] pt-2">
+                <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-[var(--s-neutral)] pt-2">
                   <label className="flex flex-col gap-1 text-[10.5px] font-bold tracking-wider text-neutral-400">
                     AMOUNT
                     <input
                       value={payDraft.amount}
                       onChange={(e) => setPayDraft({ ...payDraft, amount: e.target.value })}
                       inputMode="decimal"
-                      className="w-24 rounded-lg border border-[#262633] bg-[#0a0a0f] px-2 py-1.5 font-mono text-[13px] text-neutral-100 outline-none"
+                      className="w-24 rounded-lg border border-[var(--s-neutral)] bg-[#0a0a0f] px-2 py-1.5 font-mono text-[13px] text-neutral-100 outline-none"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-[10.5px] font-bold tracking-wider text-neutral-400">
@@ -792,7 +792,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
                       type="date"
                       value={payDraft.date}
                       onChange={(e) => setPayDraft({ ...payDraft, date: e.target.value })}
-                      className="rounded-lg border border-[#262633] bg-[#0a0a0f] px-2 py-1.5 text-[13px] text-neutral-100 outline-none"
+                      className="rounded-lg border border-[var(--s-neutral)] bg-[#0a0a0f] px-2 py-1.5 text-[13px] text-neutral-100 outline-none"
                     />
                   </label>
                   {accountOptions.length > 0 && (
@@ -801,7 +801,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
                       <select
                         value={payDraft.accountId}
                         onChange={(e) => setPayDraft({ ...payDraft, accountId: e.target.value })}
-                        className="rounded-lg border border-[#262633] bg-[#0a0a0f] px-2 py-1.5 text-[13px] text-neutral-100 outline-none"
+                        className="rounded-lg border border-[var(--s-neutral)] bg-[#0a0a0f] px-2 py-1.5 text-[13px] text-neutral-100 outline-none"
                       >
                         {accountOptions.map((o) => (
                           <option key={o.id} value={o.id}>
@@ -822,7 +822,7 @@ export function LiabilitiesScreen(props: { bankTxs: BankTx[]; onBack: () => void
                   <button
                     type="button"
                     onClick={() => setPayDraft(null)}
-                    className="rounded-lg border border-[#262633] px-3 py-1.5 text-[12px] font-semibold text-neutral-300 active:scale-95"
+                    className="rounded-lg border border-[var(--s-neutral)] px-3 py-1.5 text-[12px] font-semibold text-neutral-300 active:scale-95"
                   >
                     Cancel
                   </button>

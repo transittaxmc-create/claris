@@ -14,10 +14,10 @@ import { findBillByInvoiceNo } from "./bill-payments"
 // Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
 // un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
 // acción en la pantalla: el botón Save (#FFC11A).
-const NAVY = "#0F1E36"
-const BG = "#08111F"
-const CARD = "#0F1D33"
-const SURFACE = "#1E3558"
+const NAVY = "var(--bg-app)"
+const BG = "var(--bg-app)"
+const CARD = "var(--s1)"
+const SURFACE = "var(--s2)"
 const LINE = "rgba(241,245,251,0.14)"
 const INK = "#F1F5FB"
 const SUB = "rgba(241,245,251,0.55)"
@@ -810,7 +810,7 @@ export function ReceiptScanner({
             onClick={guardar}
             disabled={!listo}
             className="mt-3.5 min-h-[44px] w-full rounded-xl py-3.5 text-[14px] font-extrabold uppercase tracking-wide disabled:opacity-40"
-            style={{ background: ACCENT, color: "#08111F" }}
+            style={{ background: ACCENT, color: "var(--s0)" }}
           >
             Save {direccion === "gasto" ? "expense" : "income"}
           </button>

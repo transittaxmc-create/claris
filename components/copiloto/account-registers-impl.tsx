@@ -299,7 +299,7 @@ export function RegistersHome(props: {
 
       {vista === 0 && (
         <>
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#262633] bg-[#0F1D33] px-2 py-1.5 text-center">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--s-neutral)] bg-[var(--s1)] px-2 py-1.5 text-center">
             <p className="text-[10px] text-[#9a9cb0]">
               Disponible{" "}
               <span
@@ -311,7 +311,7 @@ export function RegistersHome(props: {
                 {money(available)}
               </span>
             </p>
-            <p className="border-x border-[#262633] text-[10px] text-[#9a9cb0]">
+            <p className="border-x border-[var(--s-neutral)] text-[10px] text-[#9a9cb0]">
               I owe <span className="font-barlow-condensed font-bold tabular-nums text-[#ff5d6c]">{money(owe)}</span>
             </p>
             <p className="text-[10px] text-[#9a9cb0]">
@@ -361,7 +361,7 @@ export function RegistersHome(props: {
               <button
                 type="button"
                 onClick={props.onAddAccount}
-                className="flex w-full items-center justify-center gap-1 rounded-[14px] border border-dashed border-[#262633] p-3 text-[#9a9cb0]"
+                className="flex w-full items-center justify-center gap-1 rounded-[14px] border border-dashed border-[var(--s-neutral)] p-3 text-[#9a9cb0]"
               >
                 <Plus className="size-4" />
                 <span className="text-[13px] font-semibold">Add account (manual)</span>
@@ -373,7 +373,7 @@ export function RegistersHome(props: {
             <button
               type="button"
               onClick={props.onOpenTransfers}
-              className="flex items-center justify-between rounded-[14px] border border-[#262633] bg-[#0F1D33] px-3.5 py-3 text-left active:scale-[.99]"
+              className="flex items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[var(--s1)] px-3.5 py-3 text-left active:scale-[.99]"
             >
               <span className="flex items-center gap-2 text-[13px] font-bold text-[#F1F5FB]">
                 <ArrowLeftRight className="size-4 text-[#F1F5FB]/60" /> Transfers
@@ -994,7 +994,7 @@ export function RegisterDetail(props: {
       </button>
 
       {/* ===== Encabezado tipo STATEMENT ===== */}
-      <div className="rounded-2xl border border-[#262633] bg-[#0F1D33] p-3">
+      <div className="rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)] p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-[13px] font-extrabold uppercase tracking-wide text-[#F1F5FB]">{disp.title}</p>
@@ -1023,7 +1023,7 @@ export function RegisterDetail(props: {
             )}
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-3 gap-2 border-t border-[#262633] pt-2">
+        <div className="mt-2 grid grid-cols-3 gap-2 border-t border-[var(--s-neutral)] pt-2">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-widest text-neutral-500">In</p>
             <p className="font-barlow-condensed text-[14px] font-semibold tabular-nums text-[#2fbf71]">+{money(inMonth).replace("-", "")}</p>
@@ -1077,7 +1077,7 @@ export function RegisterDetail(props: {
               <button
                 type="button"
                 onClick={() => printStatement(true)}
-                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-bold text-[#08111F] active:scale-95"
+                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-bold text-[var(--s0)] active:scale-95"
               >
                 With receipts 🧾
               </button>
@@ -1100,7 +1100,7 @@ export function RegisterDetail(props: {
 
       {/* ===== Plan B: escanear screenshot del banco ===== */}
       {useScan && (
-        <div className="rounded-2xl border border-[#262633] bg-[#0F1D33] p-3">
+        <div className="rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)] p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[12px] font-bold text-[#F1F5FB]">{useBank ? "Is Plaid behind?" : isLyft ? "Your Lyft money, up to date" : "Keep this account up to date"}</p>
@@ -1117,7 +1117,7 @@ export function RegisterDetail(props: {
                 type="button"
                 disabled={scanBusy}
                 onClick={() => cameraFileRef.current?.click()}
-                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-extrabold text-[#08111F] active:scale-95 disabled:opacity-50"
+                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-extrabold text-[var(--s0)] active:scale-95 disabled:opacity-50"
               >
                 {scanBusy ? "Reading…" : "📷 Take photo"}
               </button>
@@ -1195,7 +1195,7 @@ export function RegisterDetail(props: {
             </div>
           )}
           {preview && (
-            <div className="mt-2 border-t border-[#262633] pt-2">
+            <div className="mt-2 border-t border-[var(--s-neutral)] pt-2">
               <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-400">
                 New in {preview.fotos === 1 ? "the photo" : `the ${preview.fotos} photos`} ·{" "}
                 {preview.items.filter((i) => i.keep).length} de {preview.items.length}
@@ -1292,7 +1292,7 @@ export function RegisterDetail(props: {
                 <button
                   type="button"
                   onClick={() => setPreview(null)}
-                  className="flex-1 rounded-lg border border-[#262633] py-2 text-[12px] font-bold text-neutral-300 active:scale-[.99]"
+                  className="flex-1 rounded-lg border border-[var(--s-neutral)] py-2 text-[12px] font-bold text-neutral-300 active:scale-[.99]"
                 >
                   Cancel
                 </button>
@@ -1496,7 +1496,7 @@ export function RegisterDetail(props: {
                     setPeek(null)
                     setViewReceiptId(peekReceipt.id)
                   }}
-                  className="mt-2.5 w-full rounded-lg bg-[#F1F5FB]/90 py-1.5 text-[12px] font-bold text-[#08111F]"
+                  className="mt-2.5 w-full rounded-lg bg-[#F1F5FB]/90 py-1.5 text-[12px] font-bold text-[var(--s0)]"
                 >
                   🧾 View attached receipt
                 </button>
@@ -1600,7 +1600,7 @@ export function RegisterDetail(props: {
           <p className="px-1 pb-1 text-[11px] font-bold uppercase tracking-widest text-neutral-400">
             Breakdown · {monthLabel}
           </p>
-          <div className="rounded-2xl border border-[#262633] bg-[#0F1D33] p-3">
+          <div className="rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)] p-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="pb-1 text-[9px] font-bold uppercase tracking-widest text-neutral-500">Money in by category</p>
@@ -1629,7 +1629,7 @@ export function RegisterDetail(props: {
                 {topCats(monthLines, -1).length === 0 && <p className="text-[11px] text-neutral-600">—</p>}
               </div>
             </div>
-            <div className="mt-2 flex items-center justify-between border-t border-[#262633] pt-2">
+            <div className="mt-2 flex items-center justify-between border-t border-[var(--s-neutral)] pt-2">
               <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">Net flow for the month</span>
               <span
                 className={cn(
@@ -1669,7 +1669,7 @@ export function BankTxEdit(props: {
   const [err, setErr] = useState("")
 
   const inputCls =
-    "w-full rounded-xl border border-[#2c2c3e] bg-[#0F1D33] px-3 py-2.5 font-barlow text-[13px] text-[#F1F5FB] outline-none focus:border-[#F1F5FB]/60"
+    "w-full rounded-xl border border-[#2c2c3e] bg-[var(--s1)] px-3 py-2.5 font-barlow text-[13px] text-[#F1F5FB] outline-none focus:border-[#F1F5FB]/60"
   const labelCls = "mb-1 block text-[10px] font-bold uppercase tracking-widest text-neutral-500"
 
   async function guardar() {
@@ -1727,7 +1727,7 @@ export function BankTxEdit(props: {
       </button>
       <p className="text-[15px] font-extrabold uppercase tracking-wide text-[#F1F5FB]">Edit transaction</p>
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#2c2c3e] bg-[#0F1D33] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#2c2c3e] bg-[var(--s1)] p-1">
         {(["gasto", "ingreso"] as const).map((t) => (
           <button
             key={t}
@@ -1765,7 +1765,7 @@ export function BankTxEdit(props: {
                   "rounded-full border px-2.5 py-1.5 text-[11px] font-semibold",
                   cat === c
                     ? "border-[#F1F5FB]/60 bg-[#F1F5FB]/10 text-neutral-50"
-                    : "border-[#2c2c3e] bg-[#0F1D33] text-neutral-400",
+                    : "border-[#2c2c3e] bg-[var(--s1)] text-neutral-400",
                 )}
               >
                 {catIcon(c, "")} {c}
@@ -1863,13 +1863,13 @@ export function AddAccountModal(props: {
   const [kind, setKind] = useState<"bank" | "card">("bank")
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3">
-      <div className="w-full max-w-md rounded-2xl border border-[#262633] bg-[#0F1D33] p-4">
+      <div className="w-full max-w-md rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)] p-4">
         <p className="mb-3 text-[14px] font-bold text-[#F1F5FB]">Add account</p>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Name"
-          className="mb-2 w-full rounded-xl border border-[#262633] bg-[#0F1D33] px-3 py-2 text-[13px] text-[#F1F5FB]"
+          className="mb-2 w-full rounded-xl border border-[var(--s-neutral)] bg-[var(--s1)] px-3 py-2 text-[13px] text-[#F1F5FB]"
         />
         <div className="mb-3 flex gap-2">
           <button
@@ -1877,7 +1877,7 @@ export function AddAccountModal(props: {
             onClick={() => setKind("bank")}
             className={cn(
               "rounded-lg px-3 py-1.5 text-[12px] font-bold",
-              kind === "bank" ? "bg-[#F1F5FB] text-[#08111F]" : "bg-[#262633] text-neutral-400",
+              kind === "bank" ? "bg-[#F1F5FB] text-[var(--s0)]" : "bg-[var(--s-neutral)] text-neutral-400",
             )}
           >
             Bank
@@ -1887,7 +1887,7 @@ export function AddAccountModal(props: {
             onClick={() => setKind("card")}
             className={cn(
               "rounded-lg px-3 py-1.5 text-[12px] font-bold",
-              kind === "card" ? "bg-[#F1F5FB] text-[#08111F]" : "bg-[#262633] text-neutral-400",
+              kind === "card" ? "bg-[#F1F5FB] text-[var(--s0)]" : "bg-[var(--s-neutral)] text-neutral-400",
             )}
           >
             Card
@@ -1897,7 +1897,7 @@ export function AddAccountModal(props: {
           <button
             type="button"
             onClick={props.onClose}
-            className="flex-1 rounded-xl border border-[#262633] py-2 text-[13px] font-bold text-neutral-300"
+            className="flex-1 rounded-xl border border-[var(--s-neutral)] py-2 text-[13px] font-bold text-neutral-300"
           >
             Cancel
           </button>
@@ -1908,7 +1908,7 @@ export function AddAccountModal(props: {
               props.onSave({ name: name.trim(), kind })
               setName("")
             }}
-            className="flex-1 rounded-xl bg-[#F1F5FB] py-2 text-[13px] font-bold text-[#08111F]"
+            className="flex-1 rounded-xl bg-[#F1F5FB] py-2 text-[13px] font-bold text-[var(--s0)]"
           >
             Save
           </button>
@@ -1937,7 +1937,7 @@ export function TransfersReport(props: {
         {pairs.slice(0, 50).map((p) => (
           <div
             key={p.id}
-            className="rounded-xl border border-[#262633] bg-[#0F1D33] px-3 py-2 text-[12px] text-neutral-200"
+            className="rounded-xl border border-[var(--s-neutral)] bg-[var(--s1)] px-3 py-2 text-[12px] text-neutral-200"
           >
             <p className="font-bold">{money(p.amount)}</p>
             <p className="text-[11px] text-neutral-400">{p.originLabel}</p>

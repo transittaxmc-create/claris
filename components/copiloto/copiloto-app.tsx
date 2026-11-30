@@ -926,7 +926,7 @@ export function CopilotoApp() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-[100dvh] items-center justify-center bg-[#08111F] text-[#F1F5FB]/60">
+      <div className="flex h-[100dvh] items-center justify-center bg-[var(--bg-app)] text-[#F1F5FB]/60">
         Cargando…
       </div>
     )
@@ -944,11 +944,11 @@ export function CopilotoApp() {
   // el CRM: inset + 10 + 14.
   return (
     <div
-      className="flex h-[100dvh] flex-col overflow-x-clip bg-[#08111F] text-white"
+      className="flex h-[100dvh] flex-col overflow-x-clip bg-[var(--bg-app)] text-white"
       style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)" }}
     >
       {copiaVieja && !avisoCerrado && (
-        <div className="flex items-center gap-2 border-b border-white/10 bg-[#0F1D33] px-3 py-2 text-[11px] text-[#F1F5FB]">
+        <div className="flex items-center gap-2 border-b border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2 text-[11px] text-[#F1F5FB]">
           <AlertTriangle className="size-3.5 shrink-0 text-[#FFC11A]" />
           <span className="flex-1">
             Copia vieja detectada. Abre{" "}
@@ -963,7 +963,7 @@ export function CopilotoApp() {
         </div>
       )}
       {versionPrueba && !avisoCerrado && (
-        <div className="flex items-center gap-2 border-b border-white/10 bg-[#0F1D33] px-3 py-1.5 text-[11px] text-[#F1F5FB]">
+        <div className="flex items-center gap-2 border-b border-[var(--n1-border)] bg-[var(--s1)] px-3 py-1.5 text-[11px] text-[#F1F5FB]">
           <span className="flex-1">
             Test build {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7)} · newer than
             production ({versionPrueba}).
@@ -974,12 +974,12 @@ export function CopilotoApp() {
         </div>
       )}
       {saveState === "saved" && (
-        <div className="flex items-center gap-1.5 border-b border-white/10 px-3 py-1 text-[10px] text-[#34d17b]">
+        <div className="flex items-center gap-1.5 border-b border-[var(--n1-border)] px-3 py-1 text-[10px] text-[#34d17b]">
           <Check className="size-3" /> Guardado
         </div>
       )}
       {saveState === "error" && (
-        <div className="border-b border-white/10 px-3 py-1 text-[10px] text-[#ff5d6c]">
+        <div className="border-b border-[var(--n1-border)] px-3 py-1 text-[10px] text-[#ff5d6c]">
           Error saving: {saveError}
         </div>
       )}
@@ -1131,7 +1131,7 @@ export function CopilotoApp() {
       {mas && (
         <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/70 backdrop-blur-sm" onClick={() => setMas(false)}>
           <div
-            className="max-h-[78vh] overflow-y-auto rounded-t-3xl border border-white/10 bg-[#0F1D33] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
+            className="max-h-[78vh] overflow-y-auto rounded-t-3xl border border-[var(--n1-border)] bg-[var(--s1)] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-neutral-700" />
@@ -1161,7 +1161,7 @@ export function CopilotoApp() {
                   setTab("REPORTS")
                   setMas(false)
                 }}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-left"
+                className="flex flex-col items-start gap-1 rounded-2xl border border-[var(--n1-border)] bg-white/5 px-3 py-3 text-left"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/60">PDF</span>
                 <span className="font-barlow-condensed text-[13px] font-extrabold text-white">Statement</span>
@@ -1173,7 +1173,7 @@ export function CopilotoApp() {
                   setTab("HELP")
                   setMas(false)
                 }}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-left"
+                className="flex flex-col items-start gap-1 rounded-2xl border border-[var(--n1-border)] bg-white/5 px-3 py-3 text-left"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/60">Guide</span>
                 <span className="text-[13px] font-extrabold text-white">How it works</span>
@@ -1188,7 +1188,7 @@ export function CopilotoApp() {
                 type="button"
                 onClick={() => setFabOn((v) => !v)}
                 aria-pressed={fabOn}
-                className="flex w-full items-center gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 px-3 py-3 text-left"
+                className="flex w-full items-center gap-3 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/60 px-3 py-3 text-left"
               >
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[#FFC11A]">
                   <Camera className="size-5" />
@@ -1233,7 +1233,7 @@ export function CopilotoApp() {
                             }}
                             className={
                               "flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors " +
-                              (isActive ? "border-[#F1F5FB]/40 bg-white/5" : "border-neutral-800 bg-neutral-900/60")
+                              (isActive ? "border-[#F1F5FB]/40 bg-white/5" : "border-[var(--n1-border)] bg-neutral-900/60")
                             }
                           >
                             <span
@@ -1274,7 +1274,7 @@ export function CopilotoApp() {
                 type="button"
                 onClick={() => setCajonOpen((v) => !v)}
                 aria-expanded={cajonOpen}
-                className="flex w-full items-center gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 px-3 py-3 text-left"
+                className="flex w-full items-center gap-3 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/60 px-3 py-3 text-left"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block font-barlow-condensed text-[13px] font-extrabold uppercase tracking-wider text-white">En espera · Cajón</span>
@@ -1296,7 +1296,7 @@ export function CopilotoApp() {
                         }}
                         className={
                           "flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors " +
-                          (isActive ? "border-[#F1F5FB]/40 bg-white/5" : "border-neutral-800 bg-neutral-900/60")
+                          (isActive ? "border-[#F1F5FB]/40 bg-white/5" : "border-[var(--n1-border)] bg-neutral-900/60")
                         }
                       >
                         <span
@@ -1321,7 +1321,7 @@ export function CopilotoApp() {
               )}
             </div>
             <div className="mt-4 px-4">
-              <button type="button" onClick={() => setMas(false)} className="w-full rounded-2xl border border-white/10 py-3 text-xs font-bold text-[#F1F5FB]">
+              <button type="button" onClick={() => setMas(false)} className="w-full rounded-2xl border border-[var(--n1-border)] py-3 text-xs font-bold text-[#F1F5FB]">
                 Close
               </button>
             </div>

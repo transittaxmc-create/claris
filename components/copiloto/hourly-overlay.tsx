@@ -60,7 +60,7 @@ export function HourlyOverlay({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Encabezado del panel */}
-        <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--n1-border)] px-4 py-3">
           <div className="flex items-center gap-2">
             <Clock className="size-4 text-yellow-400" />
             <h2 className="text-sm font-extrabold tracking-wide text-white">HOURLY</h2>
@@ -77,7 +77,7 @@ export function HourlyOverlay({
         </div>
 
         {/* Resumen en números grandes */}
-        <div className="grid shrink-0 grid-cols-3 gap-2 border-b border-neutral-800 px-4 py-3">
+        <div className="grid shrink-0 grid-cols-3 gap-2 border-b border-[var(--n1-border)] px-4 py-3">
           <div>
             <p className="text-[9px] font-bold tracking-widest text-neutral-500">
               {isToday && current ? `NOW · ${hourRangeLabel(current.hour)}` : "TOTAL"}
@@ -134,7 +134,7 @@ export function HourlyOverlay({
         </div>
 
         {/* Total al pie del panel */}
-        <div className="flex shrink-0 items-center justify-between border-t border-neutral-800 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-t border-[var(--n1-border)] px-4 py-3">
           <span className="text-xs font-bold tracking-wide text-neutral-400">
             TOTAL · {totalTrips} trip{totalTrips === 1 ? "" : "s"}
           </span>

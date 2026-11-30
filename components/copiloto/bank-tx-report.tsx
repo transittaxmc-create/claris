@@ -295,7 +295,7 @@ export function BankTxReport() {
   const pendingCount = weeks.length
 
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+    <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-white">
         REPORTE SEMANAL
         {!loading && (
@@ -342,8 +342,8 @@ export function BankTxReport() {
           const ingresos = noTransfer.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0)
           const confirming = confirmWeek === wk
           return (
-            <div key={wk} className="mb-2 overflow-hidden rounded-xl border border-neutral-800">
-              <div className="flex items-center gap-2 bg-[#0F1D33] px-2.5 py-2">
+            <div key={wk} className="mb-2 overflow-hidden rounded-xl border border-[var(--n1-border)]">
+              <div className="flex items-center gap-2 bg-[var(--s1)] px-2.5 py-2">
                 <div className="flex-1">
                   <p className="text-xs font-bold text-neutral-200">{weekLabel(wk)}</p>
                   <p className="font-barlow-condensed text-[10px] text-neutral-500">
@@ -366,7 +366,7 @@ export function BankTxReport() {
                   {confirming ? "Tap to delete" : "Verify"}
                 </button>
               </div>
-              <div className="divide-y divide-neutral-800/60">
+              <div className="divide-y divide-[var(--n1-border)]/60">
                 {groups.map((g) => (
                   <button
                     key={g.vendor}

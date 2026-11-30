@@ -96,9 +96,9 @@ export function TripEditSheet({
         onClick={onClose}
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
       />
-      <div className="relative flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-3xl border-t border-neutral-800 bg-neutral-950">
+      <div className="relative flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-3xl border-t border-[var(--n1-border)] bg-neutral-950">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[var(--n1-border)] px-4 py-3">
           <h2 className="text-base font-bold text-white">Edit trip</h2>
           <button type="button" onClick={onClose} className="rounded-full p-1 text-neutral-400 hover:text-white">
             <X className="size-5" />
@@ -122,7 +122,7 @@ export function TripEditSheet({
                 onClick={() => setPlatformOpen((o) => !o)}
                 aria-haspopup="listbox"
                 aria-expanded={platformOpen}
-                className="flex h-12 w-full items-center justify-between gap-1 rounded-lg border border-neutral-800 bg-[#0F1D33] px-2"
+                className="flex h-12 w-full items-center justify-between gap-1 rounded-lg border border-[var(--n1-border)] bg-[var(--s1)] px-2"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <SelectorLogo platform={draft.platform} width={56} height={30} />
@@ -133,7 +133,7 @@ export function TripEditSheet({
               {platformOpen && (
                 <div
                   role="listbox"
-                  className="mt-1.5 max-h-[280px] overflow-y-auto rounded-2xl border border-neutral-700 bg-[#0F1D33] shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  className="mt-1.5 max-h-[280px] overflow-y-auto rounded-2xl border border-neutral-700 bg-[var(--s1)] shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
                   {PLATFORMS.map((p) => (
                     <button
@@ -323,7 +323,7 @@ export function TripEditSheet({
               />
             </div>
 
-            <div className="mt-2 flex items-center justify-between rounded-xl border border-neutral-800 bg-black/30 px-3 py-2">
+            <div className="mt-2 flex items-center justify-between rounded-xl border border-[var(--n1-border)] bg-black/30 px-3 py-2">
               <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">DIFERENCIA</span>
               <span className={cn("text-base font-extrabold", tone.text)}>{signedMoney(diff)}</span>
             </div>
@@ -403,7 +403,7 @@ export function TripEditSheet({
 
         {/* Footer actions */}
         <div
-          className="flex gap-3 border-t border-neutral-800 px-4 py-3"
+          className="flex gap-3 border-t border-[var(--n1-border)] px-4 py-3"
           style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
         >
           <button

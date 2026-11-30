@@ -55,7 +55,7 @@ function SobreCard(props: {
   }
 
   return (
-    <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
+    <div className="rounded-[14px] border border-[var(--n1-border)] bg-[var(--s1)] p-3">
       <div className="flex items-center gap-2">
         {editName ? (
           <input
@@ -64,7 +64,7 @@ function SobreCard(props: {
             onChange={(e) => setNameDraft(e.target.value)}
             onBlur={commitName}
             onKeyDown={(e) => e.key === "Enter" && commitName()}
-            className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-1 text-sm font-bold text-[#F1F5FB]"
+            className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[var(--bg-app)] px-2 py-1 text-sm font-bold text-[#F1F5FB]"
           />
         ) : (
           <button
@@ -102,7 +102,7 @@ function SobreCard(props: {
               onBlur={commitMeta}
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
               placeholder="0.00"
-              className="min-h-[44px] w-full min-w-0 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-1 text-sm font-bold text-[#F1F5FB]"
+              className="min-h-[44px] w-full min-w-0 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[var(--bg-app)] px-2 py-1 text-sm font-bold text-[#F1F5FB]"
             />
           </div>
         </div>
@@ -132,12 +132,12 @@ function SobreCard(props: {
           value={addDraft}
           onChange={(e) => setAddDraft(e.target.value)}
           placeholder="Amount"
-          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-1.5 text-xs text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
+          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[var(--bg-app)] px-2 py-1.5 text-xs text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
         />
         <button
           type="button"
           onClick={apartar}
-          className="flex min-h-[44px] items-center gap-1 rounded-lg bg-[#FFC11A] px-2.5 py-1.5 text-xs font-extrabold text-[#08111F] active:scale-95"
+          className="flex min-h-[44px] items-center gap-1 rounded-lg bg-[#FFC11A] px-2.5 py-1.5 text-xs font-extrabold text-[var(--s0)] active:scale-95"
         >
           <Plus className="size-3.5" /> Set aside
         </button>
@@ -185,7 +185,7 @@ export function SobresScreen() {
   const totalAsignado = r2(sobres.reduce((s, x) => s + (Number(x.asignado) || 0), 0))
 
   return (
-    <div className="flex h-full flex-col bg-[#08111F]">
+    <div className="flex h-full flex-col bg-[var(--bg-app)]">
       <div className="flex-1 space-y-2.5 overflow-y-auto px-2 py-2">
         <div className="px-1 pt-1">
           <p className="font-barlow-condensed text-lg font-bold tracking-wide text-[#F1F5FB]">ENVELOPES</p>
@@ -195,15 +195,15 @@ export function SobresScreen() {
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-2.5 text-center">
+          <div className="rounded-[14px] border border-[var(--n1-border)] bg-[var(--s1)] p-2.5 text-center">
             <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">Goals</p>
             <p className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">{money(totalMeta)}</p>
           </div>
-          <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-2.5 text-center">
+          <div className="rounded-[14px] border border-[var(--n1-border)] bg-[var(--s1)] p-2.5 text-center">
             <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">Set aside</p>
             <p className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">{money(totalAsignado)}</p>
           </div>
-          <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-2.5 text-center">
+          <div className="rounded-[14px] border border-[var(--n1-border)] bg-[var(--s1)] p-2.5 text-center">
             <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">To set aside</p>
             <p className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">{money(Math.max(0, r2(totalMeta - totalAsignado)))}</p>
           </div>
@@ -218,14 +218,14 @@ export function SobresScreen() {
           />
         ))}
 
-        <div className="rounded-[14px] border border-dashed border-[rgba(241,245,251,0.2)] bg-[#0F1D33]/60 p-3">
+        <div className="rounded-[14px] border border-dashed border-[rgba(241,245,251,0.2)] bg-[var(--s1)]/60 p-3">
           <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/60">New envelope</p>
           <div className="flex gap-1.5">
             <input
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               placeholder="Name (e.g. Insurance)"
-              className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-2 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
+              className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[var(--bg-app)] px-2 py-2 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
             />
             <input
               type="number"
@@ -233,13 +233,13 @@ export function SobresScreen() {
               value={meta}
               onChange={(e) => setMeta(e.target.value)}
               placeholder="Goal"
-              className="min-h-[44px] w-24 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-2 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
+              className="min-h-[44px] w-24 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[var(--bg-app)] px-2 py-2 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
             />
             <button
               type="button"
               onClick={crear}
               aria-label="Create envelope"
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#1E3558] text-[#F1F5FB] active:scale-95"
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--s2)] text-[#F1F5FB] active:scale-95"
             >
               <Plus className="size-5" strokeWidth={2.5} />
             </button>

@@ -226,7 +226,7 @@ export function Tax2026Screen({
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {/* Progress */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[var(--n1-border)] bg-neutral-900/40 p-3">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-[11px] font-bold tracking-wide text-white">YEAR-END CHECKLIST</p>
             <span className="text-[10px] text-neutral-400">{completed}/{DOC_ITEMS.length} items</span>
@@ -240,7 +240,7 @@ export function Tax2026Screen({
         </section>
 
         {/* Checklist */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[var(--n1-border)] bg-neutral-900/40 p-3">
           <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-neutral-400">
             <FileText className="size-3.5 text-amber-300" /> DOCUMENTS NEEDED
           </p>
@@ -314,7 +314,7 @@ export function Tax2026Screen({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[10px] font-medium text-white">{f.name}</p>
                     <p className="text-[9px] text-neutral-500">
-                      {(f.size / 1024).toFixed(0)} KB · {new Date(f.addedAt).toLocaleDateString("en-US")}
+                      {(f.size / 1024).toFixed(0)} KB · {new Date(f.addedAt).toLocaleDateString()}
                     </p>
                   </div>
                   {f.dataUrl && (

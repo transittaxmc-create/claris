@@ -153,9 +153,9 @@ function accountLabelOf(r: RegisterAccount) {
 }
 
 const GCX_CSS = `
-.gcx{--bg:#0A1120;--bg-deep:#070D19;--card:#121D33;--card2:#162238;--border:#243452;--gold:#FACC15;--gold-dim:rgba(250,204,21,.14);--text:#F8FAFC;--muted:#94A3B8;--green:#4ADE80;
+.gcx{--bg:#0F1E36;--bg-deep:#0B172B;--card:#172A47;--card2:#1E3558;--border:#2D4A75;--gold:#FACC15;--gold-dim:rgba(250,204,21,.14);--text:#F8FAFC;--muted:#94A3B8;--green:#4ADE80;
 position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;overflow-x:clip;
-background:linear-gradient(180deg,var(--bg) 0%,var(--bg-deep) 100%);color:var(--text);
+background:var(--bg);color:var(--text);
 font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
 .gcx *{box-sizing:border-box}
 .gcx header{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 8px;background:rgba(10,17,32,.96);border-bottom:1px solid var(--border);z-index:5}
@@ -208,7 +208,7 @@ font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webki
 .gcx .pace-big span{color:var(--gold)}
 .gcx .pace-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
 .gcx .progress{height:8px;border-radius:99px;background:#0B1526;border:1px solid var(--border);margin-top:12px;overflow:hidden}
-.gcx .progress>div{height:100%;background:linear-gradient(90deg,#B78A03,var(--gold));border-radius:99px;transition:width .4s}
+.gcx .progress>div{height:100%;background:var(--gold);border-radius:99px;transition:width .4s}
 .gcx .progress-meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
 .gcx .progress-meta b{color:var(--text)}
 .gcx .spark{margin-top:10px;width:100%;height:44px}
@@ -250,13 +250,13 @@ font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webki
 .gcx .save-btn{width:100%;padding:14px;border:none;border-radius:16px;cursor:pointer;background:var(--gold);color:#131313;font-size:15px;font-weight:800;letter-spacing:.3px;margin-top:2px;font-family:inherit}
 .gcx .prio-note{font-size:13px;color:var(--muted);background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin-bottom:10px;line-height:1.45}
 .gcx .prio-note b{color:var(--text)}
-.gcx .voice{position:absolute;inset:0;z-index:30;background:radial-gradient(ellipse at 50% 30%,#14264A 0%,var(--bg-deep) 62%);display:flex;flex-direction:column;align-items:center;padding:20px 22px calc(24px + env(safe-area-inset-bottom));opacity:0;pointer-events:none;transition:opacity .25s}
+.gcx .voice{position:absolute;inset:0;z-index:30;background:var(--bg-deep);display:flex;flex-direction:column;align-items:center;padding:20px 22px calc(24px + env(safe-area-inset-bottom));opacity:0;pointer-events:none;transition:opacity .25s}
 .gcx .voice.open{opacity:1;pointer-events:auto}
 .gcx .voice-top{width:100%;display:flex;align-items:center;justify-content:space-between}
 .gcx .voice-tag{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--gold)}
 .gcx .voice-x{width:36px;height:36px;border-radius:50%;background:var(--card);border:1px solid var(--border);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .gcx .voice-agent{margin-top:22px;width:190px;height:190px;position:relative;display:flex;align-items:flex-start;justify-content:center}
-.gcx .voice-agent .halo-glow{position:absolute;inset:-24px;border-radius:50%;background:radial-gradient(circle,rgba(250,204,21,.22) 0%,transparent 65%)}
+.gcx .voice-agent .halo-glow{position:absolute;inset:-24px;border-radius:50%;background:none;border:2px solid var(--cian)}
 .gcx .listening{margin-top:18px;font-size:19px;font-weight:700;text-align:center}
 .gcx .voice-hint{margin-top:6px;font-size:13.5px;color:var(--muted);text-align:center;line-height:1.45}
 .gcx .voice-hint b{color:var(--gold);font-weight:600}
@@ -269,8 +269,8 @@ font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webki
 .gcx .v-card .vc-ic{color:var(--gold);display:flex;justify-content:center;margin-bottom:5px}
 .gcx .v-card .vc-l{font-size:11px;color:var(--muted)}
 .gcx .v-card .vc-v{font-size:16.5px;font-weight:800;margin-top:1px}
-.gcx .voice-mic{margin-top:18px;width:72px;height:72px;border-radius:50%;border:none;cursor:pointer;background:var(--gold);color:#131313;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 0 rgba(250,204,21,.45);animation:gcxpulse 1.8s infinite}
-@keyframes gcxpulse{0%{box-shadow:0 0 0 0 rgba(250,204,21,.45)}70%{box-shadow:0 0 0 20px rgba(250,204,21,0)}100%{box-shadow:0 0 0 0 rgba(250,204,21,0)}}
+.gcx .voice-mic{margin-top:18px;width:72px;height:72px;border-radius:50%;border:none;cursor:pointer;background:var(--gold);color:#131313;display:flex;align-items:center;justify-content:center}
+
 .gcx .toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%) translateY(16px);background:#1E293B;border:1px solid var(--border);color:var(--text);font-size:13px;font-weight:600;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:all .25s;z-index:40;white-space:nowrap;max-width:92%}
 .gcx .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .gcx .spin{animation:gcxspin 1s linear infinite}

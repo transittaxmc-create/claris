@@ -154,7 +154,7 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-[rgba(241,245,251,0.1)] bg-[#0F1E36] px-4 py-3 sm:px-8">
+      <div className="shrink-0 border-b border-[var(--n1-border)] bg-[var(--bg-app)] px-4 py-3 sm:px-8">
         <h1 className="font-barlow-condensed text-xl font-bold tracking-wide text-[#F1F5FB]">TOLL AUDIT</h1>
         <p className="text-[11px] text-[#F1F5FB]/50">E-ZPass statement vs your GPS toll log — catch duplicates.</p>
       </div>
@@ -162,7 +162,7 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-8">
         {/* Weekly E-ZPass bill — due Friday */}
         {weeklyBill && weeklyBill.total > 0 && (
-          <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
+          <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]">E-ZPASS · DUE FRIDAY {weeklyBill.friday.slice(5)}</span>
               <span className={cn(
@@ -189,20 +189,20 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
                   onChange={(e) => setPayAmt(e.target.value.replace(/[^0-9.]/g, ""))}
                   placeholder="Partial $"
                   inputMode="decimal"
-                  className="min-h-[44px] w-24 rounded-lg border border-[rgba(241,245,251,0.1)] bg-[#08111F] px-2 py-1.5 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
+                  className="min-h-[44px] w-24 rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-2 py-1.5 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
                 />
                 <button
                   type="button"
                   onClick={() => payBill(false)}
                   disabled={!Number(payAmt) || Number(payAmt) <= 0}
-                  className="min-h-[44px] rounded-lg border border-[rgba(241,245,251,0.1)] bg-transparent px-3 py-1.5 text-[11px] font-bold text-[#F1F5FB] disabled:opacity-40"
+                  className="min-h-[44px] rounded-lg border border-[var(--n1-border)] bg-transparent px-3 py-1.5 text-[11px] font-bold text-[#F1F5FB] disabled:opacity-40"
                 >
                   Pay partial
                 </button>
                 <button
                   type="button"
                   onClick={() => payBill(true)}
-                  className="min-h-[44px] flex-1 rounded-lg bg-[#FFC11A] px-3 py-1.5 text-[11px] font-black text-[#08111F]"
+                  className="min-h-[44px] flex-1 rounded-lg bg-[#FFC11A] px-3 py-1.5 text-[11px] font-black text-[var(--s0)]"
                 >
                   Pay ${weeklyBill.remaining.toFixed(2)}
                 </button>
@@ -212,7 +212,7 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
         )}
 
         {/* GPS log (automatic) */}
-        <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
+        <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]/60">GPS TOLL LOG · AUTOMATIC</span>
             <span className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">
@@ -241,7 +241,7 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
         </section>
 
         {/* Scan statement */}
-        <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
+        <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]/60">E-ZPASS STATEMENT · SCAN</span>
             {charges.length > 0 && (
@@ -276,7 +276,7 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
             type="button"
             disabled={scanning}
             onClick={() => fileRef.current?.click()}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E3558] px-4 py-3 text-sm font-black text-[#F1F5FB] disabled:opacity-50"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--s2)] px-4 py-3 text-sm font-black text-[#F1F5FB] disabled:opacity-50"
           >
             {scanning ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
             {scanning ? "Reading statement…" : "Take photo of E-ZPass statement"}
@@ -285,7 +285,7 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
             type="button"
             disabled={scanning}
             onClick={() => uploadRef.current?.click()}
-            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[rgba(241,245,251,0.1)] bg-transparent px-4 py-3 text-sm font-black text-[#F1F5FB] disabled:opacity-50"
+            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--n1-border)] bg-transparent px-4 py-3 text-sm font-black text-[#F1F5FB] disabled:opacity-50"
           >
             <Upload className="size-4" />
             Upload statement photo
@@ -308,14 +308,14 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
 
         {/* Reconciliation */}
         {charges.length > 0 && (
-          <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
+          <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
             <div className="mb-2 flex items-center gap-2">
               <ScanLine className="size-4 text-[#F1F5FB]/60" />
               <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]/60">RECONCILIATION</span>
               <button
                 type="button"
                 onClick={copyReport}
-                className="ml-auto flex min-h-[44px] items-center gap-1 rounded-lg border border-[rgba(241,245,251,0.1)] bg-[#08111F] px-2 py-1 text-[10px] font-bold text-[#F1F5FB]/70"
+                className="ml-auto flex min-h-[44px] items-center gap-1 rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-2 py-1 text-[10px] font-bold text-[#F1F5FB]/70"
               >
                 {copied ? <Check className="size-3 text-[#34D17B]" /> : <Copy className="size-3" />}
                 {copied ? "Copied" : "Copy report"}
@@ -333,17 +333,17 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
                   ["Not billed", audit.unmatchedGps, "text-[#F1F5FB]/60"],
                 ] as const
               ).map(([label, n, cls]) => (
-                <div key={label} className="rounded-xl border border-[rgba(241,245,251,0.1)] bg-[#08111F] px-1 py-2">
+                <div key={label} className="rounded-xl border border-[var(--n1-border)] bg-[var(--bg-app)] px-1 py-2">
                   <p className={cn("font-barlow-condensed text-base font-bold", cls)}>{n}</p>
                   <p className="text-[9px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">{label}</p>
                 </div>
               ))}
             </div>
-            <div className="mb-2 flex items-center justify-between rounded-xl border border-[rgba(241,245,251,0.1)] bg-[#08111F] px-3 py-2 text-[11px]">
+            <div className="mb-2 flex items-center justify-between rounded-xl border border-[var(--n1-border)] bg-[var(--bg-app)] px-3 py-2 text-[11px]">
               <span className="text-[#F1F5FB]/55">Statement total</span>
               <span className="font-barlow-condensed text-sm font-bold text-[#F1F5FB]">${audit.statementTotal.toFixed(2)}</span>
             </div>
-            <div className="mb-3 flex items-center justify-between rounded-xl border border-[rgba(241,245,251,0.1)] bg-[#08111F] px-3 py-2 text-[11px]">
+            <div className="mb-3 flex items-center justify-between rounded-xl border border-[var(--n1-border)] bg-[var(--bg-app)] px-3 py-2 text-[11px]">
               <span className="text-[#F1F5FB]/55">GPS log total</span>
               <span className="font-barlow-condensed text-sm font-bold text-[#F1F5FB]">${audit.gpsTotal.toFixed(2)}</span>
             </div>

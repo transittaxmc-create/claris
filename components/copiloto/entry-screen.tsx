@@ -62,7 +62,7 @@ function LocationColumn({
   const button =
     accent === "green"
       ? "border border-[#34D17B] bg-[#34D17B]/[0.12] text-[#34D17B] hover:bg-[#34D17B]/20"
-      : "border border-[#F1F5FB]/[0.14] bg-[#1E3558] text-[#F1F5FB] hover:bg-[#1E3558]/80"
+      : "border border-[#F1F5FB]/[0.14] bg-[var(--s2)] text-[#F1F5FB] hover:bg-[var(--s2)]/80"
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -80,7 +80,7 @@ function LocationColumn({
           )}
         >
           {busy
-            ? "BUSCANDO..."
+            ? "SEARCHING..."
             : loc?.accuracy
             ? `GPS · ±${loc.accuracy}m`
             : "GPS"}
@@ -168,7 +168,7 @@ function LocationColumn({
             className={cn("flex items-center justify-center gap-1.5 rounded-lg py-3 text-sm font-bold active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 transition", button)}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <MapPin className="size-4" />}
-            {busy ? "BUSCANDO..." : `${label} NOW`}
+            {busy ? "SEARCHING..." : `${label} NOW`}
           </button>
         </>
       )}
@@ -214,7 +214,7 @@ function EarningsCard({
   }
 
   return (
-    <div className="rounded-xl border border-neutral-800 bg-black/50 px-1.5 py-3 text-center">
+    <div className="rounded-xl border border-[var(--n1-border)] bg-black/50 px-1.5 py-3 text-center">
       <div className="text-lg" aria-hidden>
         {icon}
       </div>
@@ -694,7 +694,7 @@ export function EntryScreen({
               onClick={onScan}
               title="Scan a receipt, bill or trip screenshot"
               aria-label="Scan"
-              className="flex h-11 items-center gap-1.5 rounded-full border border-[#F1F5FB]/[0.14] bg-[#0F1D33] px-3 text-[#F1F5FB]/90 active:scale-[0.98]"
+              className="flex h-11 items-center gap-1.5 rounded-full border border-[#F1F5FB]/[0.14] bg-[var(--s1)] px-3 text-[#F1F5FB]/90 active:scale-[0.98]"
             >
               <Camera className="size-4" />
               <span className="font-barlow-condensed text-[11px] font-bold tracking-[0.12em]">SCAN</span>
@@ -717,7 +717,7 @@ export function EntryScreen({
             onClick={onGoMessages}
             title={pendingMessages > 0 ? `${pendingMessages} pending message${pendingMessages === 1 ? "" : "s"} — open Messages` : "Open Messages"}
             aria-label={pendingMessages > 0 ? `${pendingMessages} pending messages — open Messages` : "Open Messages"}
-            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#F1F5FB]/[0.14] bg-[#0F1D33] text-neutral-200"
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#F1F5FB]/[0.14] bg-[var(--s1)] text-neutral-200"
           >
             <Mail className="size-5" />
             {pendingMessages > 0 && (
@@ -727,7 +727,7 @@ export function EntryScreen({
             )}
             <span
               className={cn(
-                "absolute bottom-[2px] right-[2px] size-2 rounded-full border-[1.5px] border-[#0F1D33]",
+                "absolute bottom-[2px] right-[2px] size-2 rounded-full border-[1.5px] border-[var(--s1)]",
                 pendingMessages === 0
                   ? "bg-[#34D17B]"
                   : msgLight.late
@@ -767,7 +767,7 @@ export function EntryScreen({
           letrero REGISTER salió por completo de esta pantalla — primero
           perdió el monto (inventario punto 1) y ahora la etiqueta. La
           fila queda solo con TODAY y su total, a todo el ancho. */}
-      <div className="flex shrink-0 items-stretch border-b border-neutral-800/60 bg-[#08111F] sm:px-8">
+      <div className="flex shrink-0 items-stretch border-b border-[var(--n1-border)]/60 bg-[var(--bg-app)] sm:px-8">
         <div className="flex flex-1 items-center justify-between gap-2 px-4 py-1.5">
           <span className="flex items-center gap-1">
             <span className="font-barlow-condensed text-[10px] font-bold tracking-[0.15em] text-[#F1F5FB]">TODAY</span>
@@ -824,7 +824,7 @@ export function EntryScreen({
               onClick={() => setPlatformOpen((o) => !o)}
               aria-haspopup="listbox"
               aria-expanded={platformOpen}
-              className="flex h-12 w-full items-center justify-between gap-1 rounded-lg border border-neutral-800 bg-neutral-900 px-2"
+              className="flex h-12 w-full items-center justify-between gap-1 rounded-lg border border-[var(--n1-border)] bg-neutral-900 px-2"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <SelectorLogo platform={firstPlatform} width={56} height={30} />
@@ -904,7 +904,7 @@ export function EntryScreen({
             platformFee, extraCash); LOCATIONS, la captura GPS y el resto
             de TODAY quedan como estaban. */}
         {/* ============================================== */}
-        <section className="rounded-2xl border border-[#1A2B47] bg-[#0F1D33] p-3 sm:col-span-2">
+        <section className="rounded-2xl border border-[#1A2B47] bg-[var(--s1)] p-3 sm:col-span-2">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-bold tracking-wide text-neutral-400">TODAY'S EARNINGS</span>
             <span className="text-[9px] text-neutral-500">All values in USD</span>
@@ -942,7 +942,7 @@ export function EntryScreen({
         {/* ============================================== */}
         {/* BOX 3: UBICACIONES — PICKUP + DROPOFF              */}
         {/* ============================================== */}
-        <section className="rounded-2xl border border-[#1A2B47] bg-[#0F1D33] p-3 sm:col-span-2">
+        <section className="rounded-2xl border border-[#1A2B47] bg-[var(--s1)] p-3 sm:col-span-2">
           {/* Box header */}
           <div className="mb-2 flex items-center gap-2">
             <MapPin className="size-4 text-green-400" />
@@ -1000,7 +1000,7 @@ export function EntryScreen({
 
         {/* BOX 4: NOTAS — colapsada por defecto para que TODO quepa sin
             scroll; se abre tocando el encabezado. */}
-        <section className="rounded-2xl border border-[#1A2B47] bg-[#0F1D33] p-2.5 sm:col-span-2">
+        <section className="rounded-2xl border border-[#1A2B47] bg-[var(--s1)] p-2.5 sm:col-span-2">
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
@@ -1019,7 +1019,7 @@ export function EntryScreen({
               onChange={(e) => set("notes", e.target.value)}
               rows={2}
               placeholder="Toll breakdown appears here automatically…"
-              className="mt-2 w-full resize-none rounded-xl border border-neutral-800 bg-black px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:border-neutral-600 focus:outline-none"
+              className="mt-2 w-full resize-none rounded-xl border border-[var(--n1-border)] bg-black px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-600 focus:border-neutral-600 focus:outline-none"
             />
           )}
         </section>
@@ -1033,7 +1033,7 @@ export function EntryScreen({
           (altura constante: la página nunca salta) que está quieta y, en
           el momento en que la detección anota una pasada, la enseña unos
           segundos y vuelve a quedar quieta. */}
-      <div className="shrink-0 border-t border-neutral-800 bg-[#08111F] px-4 py-1.5 sm:px-8" aria-live="polite">
+      <div className="shrink-0 border-t border-[var(--n1-border)] bg-[var(--bg-app)] px-4 py-1.5 sm:px-8" aria-live="polite">
         <div className="flex h-[18px] items-center">
           {tollPing ? (
             <span key={tollPing.n} className="truncate text-[11px] font-semibold text-emerald-300">
@@ -1054,7 +1054,7 @@ export function EntryScreen({
           strip por hora salieron de aquí; la barra baja y la página llena
           la pantalla hasta la navegación. El safe-area lo maneja el
           BottomNav, que es el último elemento. */}
-      <div className="shrink-0 border-t border-neutral-800 bg-[#08111F] px-4 pb-2 pt-2 sm:px-8 sm:py-5">
+      <div className="shrink-0 border-t border-[var(--n1-border)] bg-[var(--bg-app)] px-4 pb-2 pt-2 sm:px-8 sm:py-5">
         <button
           type="button"
           onClick={handleSave}
