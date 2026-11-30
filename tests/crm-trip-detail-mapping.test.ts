@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { reservationToRow, rowToReservation } from "../lib/crm/crm-cloud.ts"
 import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "../lib/crm/trip-timing.ts"
+import { validateArrivalFix } from "../lib/crm/trip-arrival.ts"
 
 const reservation = {
   id: "synthetic-trip-detail-0001",
@@ -123,4 +124,27 @@ test("stage transition is monotonic, timestamps arrival, and is safe at terminal
   assert.deepEqual(nextTripStagePatch("arrived", now), { stage: "onboard", updatedAt: now })
   assert.equal(nextTripStagePatch("onboard", now), null)
   assert.equal(nextTripStagePatch("unknown", now), null)
+})
+
+
+test("arrival GPS gate accepts a fresh accurate fix within 100 meters", () => {
+  const now = Date.parse("2026-11-30T16:00:00.000Z")
+  const result = validateArrivalFix(
+    { latitude: 40.7128, longitude: -74.0061, accuracy: 12, capturedAt: new Date(now).toISOString() },
+    { latitude: 40.7128, longitude: -74.0060 },
+    now,
+  )
+  assert.equal(result.ok, true)
+  if (result.ok) assert.ok(result.distanceMeters < 100)
+})
+
+test("arrival GPS gate rejects inaccurate, stale, future and distant fixes", () => {
+  const now = Date.parse("2026-11-30T16:00:00.000Z")
+  const pickup = { latitude: 40.7128, longitude: -74.0060 }
+  const fix = { latitude: 40.7128, longitude: -74.0060, accuracy: 10, capturedAt: new Date(now).toISOString() }
+  assert.equal(validateArrivalFix({ ...fix, accuracy: 51 }, pickup, now).reason, "inaccurate")
+  assert.equal(validateArrivalFix({ ...fix, capturedAt: new Date(now - 61_000).toISOString() }, pickup, now).reason, "stale")
+  assert.equal(validateArrivalFix({ ...fix, capturedAt: new Date(now + 6_000).toISOString() }, pickup, now).reason, "future")
+  assert.equal(validateArrivalFix({ ...fix, latitude: 40.7145 }, pickup, now).reason, "too_far")
+  assert.equal(validateArrivalFix({ ...fix, longitude: Number.NaN }, pickup, now).reason, "invalid_coordinates")
 })
