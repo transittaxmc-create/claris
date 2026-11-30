@@ -63,8 +63,19 @@ export function buildServerTripReceiptSnapshot(
   })
 }
 
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]"
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+    return "{" + entries.map(([key, item]) => JSON.stringify(key) + ":" + stableJson(item)).join(",") + "}"
+  }
+  return JSON.stringify(value) ?? "null"
+}
+
 export function canonicalReceiptHash(snapshot: Record<string, unknown>): string {
-  return createHash("sha256").update(JSON.stringify(snapshot)).digest("hex")
+  return createHash("sha256").update(stableJson(snapshot)).digest("hex")
 }
 
 /**
@@ -76,7 +87,7 @@ export function canonicalReceiptContentHash(snapshot: Record<string, unknown>): 
   const content = Object.fromEntries(
     Object.entries(snapshot).filter(([key]) => key !== "receiptId" && key !== "receiptVersion" && key !== "issuedAt"),
   )
-  return createHash("sha256").update(JSON.stringify(content)).digest("hex")
+  return createHash("sha256").update(stableJson(content)).digest("hex")
 }
 
 export function newReceiptRecordId(): string {
