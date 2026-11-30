@@ -192,3 +192,19 @@ The Settings panel now reports whether Square OAuth credentials and webhook conf
 Supabase security check after all six migrations: zero critical security findings. One project-level warning remains — Leaked Password Protection Disabled — and must be enabled in Supabase Auth before onboarding real customers.
 
 Vercel Preview environment variables are prepared for the feature branch, but the latest source has not been redeployed because the Vercel daily deployment quota previously rejected the deployment request. Production remains untouched.
+
+
+## Current verified status supersedes older audit notes — 2026-11-30
+
+This addendum is the latest source-of-truth correction. Earlier sections in this document that describe Square routes, migrations or implementation as absent are historical audit snapshots and are superseded by this section and PR #94.
+
+- PR #94 is OPEN, DRAFT and unmerged. Current head branch: `fix/copiloto-v7-ios-receipt-print`; head commit at checkpoint: `b745784d6725839e9f25fab3c8ba88a434743d31`.
+- PR #94 now contains Square OAuth, encrypted token storage, AAL2-gated owner-scoped persistence, Sandbox checkout, authoritative payment reconciliation, concurrency/cancellation guards, stateless signed webhook validation, device-code pairing, Terminal receipt/reprint actions, and synthetic tests. These are source/CI claims; provider end-to-end and physical hardware verification remain open.
+- GitHub Actions run #599 associated with the exact HEAD completed successfully.
+- The dedicated CRM Supabase project `mimgwleghecseoymgdug` lists all six Square migrations as applied.
+- Supabase security advisor still reports Leaked Password Protection Disabled (WARN) and eight RLS-enabled/no-policy tables (INFO). Review before real customer onboarding.
+- Latest READY Preview found for branch `fix/copiloto-v7-ios-receipt-print` deploys commit `60ee32d0d53f8389201d11ccce22ab4a6a9904bb`, which is behind the current HEAD. No deployment for exact HEAD `b745784d6725839e9f25fab3c8ba88a434743d31` was found at checkpoint.
+- Square Application ID/Secret, OAuth redirect registration, optional webhook signing/registration, owner TOTP/AAL2 enrollment, Sandbox checkout proof, physical Production Terminal pairing and receipt printer test, and iPhone E2E remain external/operational gates.
+- Live payments remain disabled. No merge or Production deployment is authorized by this implementation checkpoint.
+
+For the complete project-wide connector inventory, deployment evidence, migration list, security follow-ups, next actions and new-chat handoff prompt, see [CONTINUITY-2026-11-30.md](CONTINUITY-2026-11-30.md).
