@@ -2307,6 +2307,12 @@ export function HowItWorksScreen() {
         <P>Si Square Terminal completa el recibo, la pestaña temporal se cierra. Si POST o polling devuelve 401/403, esa misma pestaña muestra el recibo local de Trip Detail. Los errores y estados pendientes cierran la pestaña no utilizada.</P>
         <P><B>Commit:</B> edda27abb34f2c819eff226cb42366a337e39ac4. CI, Preview y prueba física/iPhone de este commit siguen NOT VERIFIED. MFA/AAL2 continúa obligatorio para Square Terminal.</P>
       </Section>
+      <Section title="50. ESTADO DE VALIDACIÓN FINAL — IMPRESIÓN TRIP DETAIL (2026-11-30)">
+        <P><B>Código:</B> fallback local en 401/403 al iniciar Square o durante polling; reserva sincrónica de pestaña antes de cualquier await para compatibilidad con Safari iOS. Commit de código edda27abb34f2c819eff226cb42366a337e39ac4.</P>
+        <P><B>CI:</B> NOT VERIFIED en el último HEAD; GitHub no devolvió ejecuciones ni checks para el último commit. No atribuir el SUCCESS de commits anteriores al cambio final.</P>
+        <P><B>Preview:</B> NOT DEPLOYED. Vercel rechazó el intento Preview con HTTP 402 api-deployments-free-per-day y retryAfter 86400 segundos. No se modificó billing ni se intentó bypass.</P>
+        <P><B>PR #94:</B> OPEN / DRAFT / NOT MERGED. No Production. Falta CI, Preview tras reset/resolución de cuota y prueba del propietario en iPhone Safari. La impresión física Square Terminal requiere aparte sesión AAL2, Sandbox y dispositivo autorizado.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
