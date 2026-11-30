@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "app/api/crm/incoming/route.ts",
+    "lib/crm/incoming-insert.ts",
+    "lib/crm/incoming-validation.ts",
+    "lib/crm/parse-message.ts",
+    "tests/crm-incoming-validation.test.ts"
+  ],
+  "exclude": ["node_modules"]
+}
