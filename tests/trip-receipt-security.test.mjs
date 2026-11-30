@@ -36,7 +36,10 @@ test("saved receipt history opens the selected immutable snapshot", () => {
 
 test("print action records a request before opening the browser print dialog", () => {
   assert.match(preview, /action: "print_requested", receiptId: receipt\.id/)
-  assert.match(preview, /window\.print\(\)/)
+  assert.match(preview, /window\.open\("", "_blank"/)
+  assert.match(preview, /receiptElement\.outerHTML/)
+  assert.match(preview, /printWindow\.print\(\)/)
+  assert.doesNotMatch(preview, /(?<!print)window\.print\(\)/)
   assert.match(route, /physicalPrintConfirmed: false/)
   assert.match(preview, /Physical printing is not confirmed/)
   assert.match(migration, /channel in \('browser_print'\)/)
@@ -68,6 +71,8 @@ test("receipt business identity and thermal print are business-specific and blac
   assert.match(preview, /name: "Brakha Group Tax Services"/)
   assert.match(preview, /const identity = BUSINESS\[businessArea\]/)
   assert.match(preview, /@page \{ size:80mm auto; margin:4mm; \}/)
+  assert.match(preview, /@page \{ size: 80mm auto; margin: 0; \}/)
+  assert.match(preview, /html, body \{ width: 80mm; margin: 0; padding: 0; background: #fff; color: #000; \}/)
   assert.match(preview, /background:#fff; color:#000/)
   assert.match(preview, /DONE/)
 })
