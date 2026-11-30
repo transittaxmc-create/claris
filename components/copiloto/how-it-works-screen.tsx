@@ -2280,6 +2280,11 @@ export function HowItWorksScreen() {
           <li>Next: deploy this branch to Preview after quota reset, validate signed-out isolated demo via <B>?demo=trip-detail</B>, then resume owner MFA/Sandbox payment/receipt test. Production and live payments remain blocked.</li>
         </ul>
       </Section>
+      <Section title="46. CONTINUIDAD VERIFICADA — ESTADO ACTUAL (2026-11-30)">
+        <P><B>PR #94:</B> OPEN/DRAFT/NOT MERGED. HEAD verificado: f01248ff9c3422131cf95cf32b6be9f00aec9544. CI para HEAD: CRM synthetic push validation SUCCESS; este checkpoint no debe confundirse con los cuatro jobs del run #614, que correspondían a un commit anterior.</P>
+        <P><B>Deployment:</B> el último READY conocido dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r (commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1) no demuestra que HEAD ni la corrección demo estén desplegados. Verificar contenido exacto antes de probar. La cuota Vercel sigue siendo la barrera (HTTP 402 api-deployments-free-per-day en intento previo); no se autorizó upgrade ni bypass.</P>
+        <P><B>Próximo punto:</B> revalidar cuota y deployments; desplegar Preview únicamente si está permitido; verificar ?demo=trip-detail, sin sesión y aislado/local; después continuar con autorización MFA/AAL2, Square Sandbox, pairing y prueba controlada de receipt. Production, merge y cargos reales siguen bloqueados.</P>
+      </Section>
       <Section title="45. PREVIEW READY CON EL ARREGLO — PRUEBA CONTROLADA DEL PROPIETARIO (2026-11-30)">
         <P><B>Preview verificado:</B> copiloto-v7-review, deployment dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r, URL https://copiloto-v7-review-gn2pntam1-island-city.vercel.app, READY, commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1.</P>
         <P><B>Verificación de código:</B> se recuperó sheets.tsx exactamente en ese commit y se confirmó que POST y GET de receipt envían credentials same-origin y manejan 401/403 de forma diferenciada. Root Preview respondió HTTP 200; esto no es E2E autenticado ni prueba de la terminal.</P>
