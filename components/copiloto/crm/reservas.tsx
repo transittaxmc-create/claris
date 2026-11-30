@@ -212,7 +212,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       </button>
       <div className="card trip-detail-approved-header" style={{ marginTop: 8, padding: 10, marginBottom: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <div className="trip-passenger-avatar" aria-hidden="true">{resTitle(ctx, r).trim().split(/\s+/).map((part) => part[0] || "").slice(0, 2).join("").toUpperCase()}</div>
+          <div aria-hidden="true" style={{ width: 42, height: 42, flex: "0 0 42px", borderRadius: "50%", display: "grid", placeItems: "center", background: "#dbeafe", color: "#17385f", fontWeight: 900 }}>{resTitle(ctx, r).trim().split(/\s+/).map((part) => part[0] || "").slice(0, 2).join("").toUpperCase()}</div>
           <div style={{ font: "700 18px var(--cond)", flex: 1, minWidth: 0 }}>{resTitle(ctx, r)}</div>
           {r.passengerPhone.trim() && (
             <a className="btn" href={`tel:${r.passengerPhone.replace(/[^+\\d]/g, "")}`} aria-label={tx("Call passenger")} style={{ width: "auto", padding: "6px 10px", textDecoration: "none" }}>
@@ -247,11 +247,6 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {addrRow("Pickup", r.pickupAddress || "")}
         {!!r.stopAddress && addrRow("Stop", r.stopAddress)}
         {addrRow("Drop-off", r.dropoffAddress || "")}
-        <div style={{ display: "flex", justifyContent: "stretch", marginTop: 8 }}>
-          <a className="btn primary" style={{ width: "100%", textAlign: "center", textDecoration: "none", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }} href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
-            🗺️ {tx("FULL ROUTE")}
-          </a>
-        </div>
         {!closed && r.passengerPhone && (
           <button type="button" className="btn" style={{ width: "100%", marginTop: 8, minHeight: 44 }} onClick={() => {
             const message = "I've arrived" + (r.terminal ? " at Terminal " + r.terminal : "") + (r.pickupAddress ? " — " + r.pickupAddress : "") + "."
