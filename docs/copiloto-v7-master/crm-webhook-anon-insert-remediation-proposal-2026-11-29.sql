@@ -1,42 +1,99 @@
--- Copiloto V7 secure CRM webhook remediation proposal
--- STATUS: CODE/DESIGN ONLY. NOT AUTHORIZED FOR EXECUTION.
+-- Copiloto V7 secure CRM incoming webhook remediation proposal
+-- STATUS: REVIEW PACKAGE ONLY. NOT AUTHORIZED FOR EXECUTION.
 -- Target: dedicated CRM Supabase project mimgwleghecseoymgdug ONLY.
--- This file is intentionally outside supabase/migrations.
+-- Intentionally outside supabase/migrations.
 --
--- Prerequisites:
--- 1. Review current live crm_messages schema, grants, policies, trigger/function
---    definitions and PostgREST exposed-schema configuration again immediately
---    before execution.
--- 2. Deploy/test the signed server-only webhook writer on a non-production
---    environment with synthetic accounts.
--- 3. Confirm CRM_SUPABASE_SERVICE_ROLE_KEY is server-only and points only to
---    the dedicated CRM project.
--- 4. Obtain a separate explicit authorization from Miguel to execute this SQL.
+-- CHANGE CLASSIFICATION
+-- A. This proposal adds provider event identity columns and an idempotency index,
+--    then removes the anonymous INSERT path.
+-- B. It does NOT add lane/fn/direction. Those columns belong to the separately
+--    reviewed Scanner/CRM schema migration. The webhook route requires ALL of
+--    lane, fn, direction, provider_account_id and external_message_id.
+-- C. The Scanner schema migration and this anonymous-write remediation are
+--    separate changes. Do not combine/execute them without an explicit approval
+--    that names both exact change sets.
 --
--- Design:
--- - Remove the broad anon INSERT policy and table privilege.
--- - The application webhook validates timestamp-bound HMAC and resolves the
---   exact provider account ID to a configured owner + business lane.
--- - The server-only CRM admin client inserts an explicit user_id. It never
---   trusts user_id supplied in the webhook payload.
--- - Provider account + provider message ID form a durable owner-scoped
---   idempotency key. Duplicate deliveries are acknowledged without a second row.
--- - The scanner's existing authenticated owner/RLS write path is unchanged.
+-- PRE-EXECUTION GATES (fresh read-only audit immediately before execution):
+-- 1. Verify project ref mimgwleghecseoymgdug and environment; never target
+--    legacy Claris/Finance project zrcnpmipdhpjdjkfrrgt.
+-- 2. Verify crm_messages columns and types; confirm lane, fn and direction
+--    already exist from the separately approved schema migration. This file
+--    adds only provider_account_id and external_message_id.
+-- 3. Verify RLS enabled, exact anon INSERT policy and anon table INSERT grant.
+--    Re-check authenticated owner policies and existing service_role privileges.
+-- 4. Re-inspect exact trigger/function definition, SECURITY DEFINER/search_path
+--    and ACL; do not change trigger/function ACL in this change.
+-- 5. Check duplicate provider identities, null owner behavior, existing index
+--    names/definitions and PostgREST schema cache behavior.
+-- 6. Confirm the signed route has been tested in an isolated environment with
+--    synthetic provider accounts, and its service key is server-only and bound
+--    to the dedicated CRM project.
+-- 7. Obtain separate explicit approval naming this SQL file and project ref.
 --
--- Read-only trigger inspection completed 2026-11-30:
--- - Exact trigger: crm_messages_fill_owner BEFORE INSERT on crm_messages.
+-- READ-ONLY PREFLIGHT (run separately; these statements do not mutate data):
+-- select column_name, data_type, is_nullable
+-- from information_schema.columns
+-- where table_schema='public' and table_name='crm_messages'
+-- order by ordinal_position;
+--
+-- select c.relrowsecurity, c.relforcerowsecurity
+-- from pg_class c where c.oid='public.crm_messages'::regclass;
+--
+-- select policyname, permissive, roles, cmd, qual, with_check
+-- from pg_policies
+-- where schemaname='public' and tablename='crm_messages'
+-- order by policyname;
+--
+-- select grantee, privilege_type, is_grantable
+-- from information_schema.role_table_grants
+-- where table_schema='public' and table_name='crm_messages'
+-- order by grantee, privilege_type;
+--
+-- select indexname, indexdef from pg_indexes
+-- where schemaname='public' and tablename='crm_messages';
+--
+-- Confirm the exact trigger/function using pg_trigger + pg_proc and inspect
+-- pg_get_triggerdef / pg_get_functiondef; do not infer its name.
+--
+-- LIVE TRIGGER AUDIT (2026-11-30, read-only):
+-- - Trigger: crm_messages_fill_owner BEFORE INSERT on crm_messages.
 -- - Function is SECURITY DEFINER with fixed search_path (public, auth).
--- - If NEW.user_id is already present, it returns the row unchanged.
--- - If NEW.user_id is NULL, it fills the owner from a fixed owner identity.
--- - The function ACL currently includes EXECUTE for PUBLIC/anon/authenticated.
--- This proposal does NOT replace the trigger. The direct exposure is the anon
--- table INSERT grant + crm_messages_anon_insert WITH CHECK (true). Removing
--- both closes that Data API write path. The authenticated INSERT policy checks
--- auth.uid() = user_id, while the server-only route always supplies the owner.
--- Do not alter the trigger/function ACL without a separate compatibility test
--- proving existing authenticated and service-role trigger behavior.
+-- - If NEW.user_id is supplied it is preserved; if NULL, a fixed owner is set.
+-- - Function EXECUTE ACL includes PUBLIC/anon/authenticated.
+-- - No trigger or function ACL change is included here. Its broad EXECUTE ACL
+--   remains a separate least-privilege review requiring compatibility tests.
+--
+-- IMPLEMENTATION: only after the separate lane/fn/direction schema dependency
+-- and all gates above are verified. All statements below are one transaction.
+-- A raised exception aborts and rolls back the entire transaction.
 
 begin;
+
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='crm_messages'
+      and column_name='lane'
+  ) or not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='crm_messages'
+      and column_name='fn'
+  ) or not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='crm_messages'
+      and column_name='direction'
+  ) then
+    raise exception 'Scanner schema dependency missing: lane, fn and direction must be applied and reviewed separately before webhook remediation';
+  end if;
+
+  if not exists (
+    select 1 from pg_class
+    where oid='public.crm_messages'::regclass and relrowsecurity
+  ) then
+    raise exception 'RLS must remain enabled on public.crm_messages';
+  end if;
+end $$;
 
 alter table public.crm_messages
   add column if not exists provider_account_id text,
@@ -71,14 +128,27 @@ revoke insert on table public.crm_messages from anon;
 
 commit;
 
--- Post-execution verification (run only under the separately approved change):
--- - anon has no INSERT privilege on public.crm_messages.
--- - no anon INSERT policy remains on public.crm_messages.
--- - authenticated owner A can insert only user_id=auth.uid(); owner B cannot
---   read or write owner A rows.
--- - service-role webhook inserts are possible only through the signed route,
---   with configured account mapping and explicit owner UUID.
--- - repeated (owner, provider_account_id, external_message_id) delivery
---   produces one row; cross-owner and cross-lane attempts are rejected.
--- - scanner authenticated persistence remains owner-scoped and schema-gated
---   until its own separately approved migration is applied.
+-- POST-EXECUTION VERIFICATION (read-only, after separately approved execution):
+-- 1. Confirm anon has no INSERT privilege and no anon INSERT policy remains.
+-- 2. Confirm RLS remains enabled and authenticated owner policies are unchanged.
+-- 3. Confirm provider columns exist and the unique index definition matches
+--    (user_id, provider_account_id, external_message_id) with the intended
+--    non-empty provider-ID predicate.
+-- 4. Run isolated synthetic checks: owner A cannot read/write owner B; configured
+--    Transport and Tax account IDs map to their exact owner/lane; payload user_id
+--    is ignored; repeated same-owner provider event yields one row; a duplicate
+--    key race returns duplicate acknowledgement; scanner authenticated writes
+--    remain owner-scoped.
+-- 5. Verify PostgREST schema cache sees the new columns before enabling provider
+--    delivery. Keep webhook route closed until all checks pass.
+--
+-- ROLLBACK / RECOVERY:
+-- - Before COMMIT: any failed assertion/error aborts the transaction; PostgreSQL
+--   rolls back all DDL/privilege changes in this transaction.
+-- - After COMMIT: do NOT restore anon INSERT or recreate the permissive policy.
+--   If webhook validation fails, stop provider delivery / keep the server route
+--   disabled and repair forward. Additive columns/index can remain safely in
+--   place; do not drop columns if any event data has been written.
+-- - If an unexpected authenticated-owner regression is detected, keep anon
+--   revoked, disable webhook traffic, and prepare a separately reviewed forward
+--   fix. Never roll back by reopening the anonymous write vulnerability.
