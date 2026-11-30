@@ -157,7 +157,7 @@ export function TripReceiptPrint({
       return
     }
     const destination = (snapshot.passengerPhone || "").trim()
-    const phoneDigits = destination.replace(/\\D/g, "")
+    const phoneDigits = destination.replace(/\D/g, "")
     if (phoneDigits.length < 8 || phoneDigits.length > 15) {
       setError("This saved receipt has no valid passenger phone number.")
       return
@@ -177,7 +177,7 @@ export function TripReceiptPrint({
       "TOTAL: " + money(snapshot.total),
       "Payment: " + (snapshot.paid ? "PAID" : "BALANCE DUE") + " · " + (snapshot.paymentMethod || "Not recorded"),
       ...identity.footer,
-    ].join("\\n")
+    ].join("\n")
     if (text.length > 1600) {
       setError("This saved receipt is too long for one text message. It was not queued.")
       return
