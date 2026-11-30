@@ -26,7 +26,7 @@ import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { ReservationScanner } from "./reservation-scanner"
 import { CrmPhotosBlock } from "./photos-block"
-import { IndependentTripReceiptPrint } from "./independent-trip-receipt-print"
+import { TripReceiptPrint } from "./trip-receipt-print"
 import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
 
