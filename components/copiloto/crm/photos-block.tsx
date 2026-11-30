@@ -121,9 +121,10 @@ export function CrmPhotosBlock({
           className="btn"
           disabled={busy}
           onClick={() => fileRef.current?.click()}
-          style={{ width: 76, height: 76, borderStyle: "dashed", fontSize: 22 }}
+          aria-label={tx("Add Photo")}
+          style={{ minWidth: 112, minHeight: 76, borderStyle: "dashed", padding: "8px 12px", fontSize: 13, fontWeight: 800 }}
         >
-          {busy ? "…" : "+"}
+          {busy ? tx("Saving…") : "＋ " + tx("Add Photo")}
         </button>
       </div>
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void handleFiles(e.target.files); e.target.value = "" }} />
