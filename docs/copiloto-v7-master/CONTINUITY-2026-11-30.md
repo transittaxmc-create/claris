@@ -171,3 +171,14 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Vercel GitHub checks report `api-deployments-free-per-day` (>100 deployments/day) for the connected projects. Do not repeatedly trigger deployments while quota blocks; do not ask the owner to test the stale Preview.
 - Current authorization boundary: no merge, Production deployment, MFA bypass, live Square charge, or physical receipt retry. Next step is a Preview build of the exact current PR HEAD after Vercel quota permits; then owner signs out/in on the same origin, verifies AAL2 in Settings, and performs one controlled receipt test.
 - If the 401 persists on the correct Preview, collect only redacted request metadata and server-side auth outcome; never request session cookies, access tokens, or secrets from the owner.
+
+
+## 14. Owner approval and blocked Preview deployment — 2026-11-30
+- Owner explicitly approved continuing this receipt task through completion.
+- Rechecked PR #94: OPEN, DRAFT, NOT MERGED; branch `fix/copiloto-v7-ios-receipt-print`; HEAD at approval time `75370956a040d34b810c3067725b4209c2db5758`.
+- Attempted a direct Vercel Preview deployment for the exact HEAD in project `copiloto-v7-review` (project `prj_q4MSuTjeEvcN8ty8Eyjb0uGNG3p9`). The Vercel API rejected it with HTTP 402 `payment_required`, resource `api-deployments-free-per-day`, over 100 deployments/day, retryAfter 86400 seconds. This is a provider/team quota gate, not an application build failure.
+- No alternate CLI fallback was possible because this session has no local repository checkout/source path to deploy. No billing/plan setting was changed.
+- Therefore there is still no Preview containing the receipt fix. Do not ask the owner to test the stale READY Preview; do not merge or deploy Production merely to work around Preview quota.
+- Completed within current access: source fix verified in branch, synthetic CI run #606 succeeded for the fix commit, PR and deployment states rechecked, continuity and in-app manual updated.
+- Remaining exact actions: Vercel team owner must wait until quota resets (provider error says 1 day) or resolve the Vercel deployment quota/plan requirement; then deploy Preview of the latest PR HEAD. After Preview is READY on that exact SHA, owner must sign out/in on the same origin, verify AAL2, and perform one controlled receipt test with the paired Square Terminal. If 401 persists, investigate redacted cookie/session metadata and server getClaims outcome; never expose session secrets or weaken MFA.
+- This approval does not substitute for Square OAuth credentials, owner MFA enrollment, hardware pairing, or confirmation of physical printer behavior. No real payment was created and no receipt was printed by this work.
