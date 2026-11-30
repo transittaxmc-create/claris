@@ -26,7 +26,7 @@ test("completed Reservation Detail opens a reviewable preview before printing", 
   assert.match(preview, /trip-receipt-print-document/)
   assert.match(snapshot, /terminal: reservation\.terminal/)
   assert.match(snapshot, /gate: reservation\.gate/)
-  assert.match(preview, /snapshot\.fareAllIn \? "Tolls \(recorded, included\)" : "Tolls"/)
+  assert.match(preview, /snapshot\.fareAllIn \? "Tolls \(included\)" : "Tolls"/)
   assert.match(preview, /PRINT RECEIPT/)
   assert.match(preview, /window\.print\(\)/)
   assert.match(preview, /Receipt history is not yet persisted/)
