@@ -9,13 +9,16 @@ begin;
 create table if not exists public.crm_trip_receipts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete restrict,
-  reservation_id uuid not null references public.crm_reservations(id) on delete restrict,
+  reservation_id uuid not null,
   receipt_version integer not null default 1 check (receipt_version > 0),
   receipt_number text not null,
   snapshot jsonb not null check (jsonb_typeof(snapshot) = 'object'),
   snapshot_sha256 text not null check (snapshot_sha256 ~ '^[0-9a-f]{64}$'),
   issued_at timestamptz not null,
   created_at timestamptz not null default now(),
+  constraint crm_trip_receipts_reservation_owner_fk
+    foreign key (reservation_id, user_id)
+    references public.crm_reservations(id, user_id) on delete restrict,
   constraint crm_trip_receipts_owner_reservation_version_uq unique (user_id, reservation_id, receipt_version),
   constraint crm_trip_receipts_owner_number_uq unique (user_id, receipt_number),
   constraint crm_trip_receipts_id_owner_uq unique (id, user_id)
@@ -42,7 +45,9 @@ create index if not exists crm_trip_receipt_deliveries_owner_requested_idx
   on public.crm_trip_receipt_deliveries(user_id, requested_at desc);
 
 alter table public.crm_trip_receipts enable row level security;
+alter table public.crm_trip_receipts force row level security;
 alter table public.crm_trip_receipt_deliveries enable row level security;
+alter table public.crm_trip_receipt_deliveries force row level security;
 
 drop policy if exists crm_trip_receipts_select_own on public.crm_trip_receipts;
 create policy crm_trip_receipts_select_own on public.crm_trip_receipts
@@ -54,12 +59,14 @@ create policy crm_trip_receipt_deliveries_select_own on public.crm_trip_receipt_
 
 -- Writes are server-only through the authenticated owner-checking API.
 -- Do not grant authenticated INSERT/UPDATE/DELETE on either table.
-revoke all on public.crm_trip_receipts from anon, authenticated;
-revoke all on public.crm_trip_receipt_deliveries from anon, authenticated;
+revoke all on public.crm_trip_receipts from public, anon, authenticated;
+revoke all on public.crm_trip_receipt_deliveries from public, anon, authenticated;
 grant select on public.crm_trip_receipts to authenticated;
 grant select on public.crm_trip_receipt_deliveries to authenticated;
 grant select, insert on public.crm_trip_receipts to service_role;
 grant select, insert on public.crm_trip_receipt_deliveries to service_role;
+revoke update, delete on public.crm_trip_receipts from service_role;
+revoke update, delete on public.crm_trip_receipt_deliveries from service_role;
 
 create or replace function public.crm_trip_receipt_reject_mutation()
 returns trigger
