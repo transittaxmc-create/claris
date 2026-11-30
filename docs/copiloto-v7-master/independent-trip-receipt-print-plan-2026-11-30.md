@@ -135,3 +135,12 @@ This official review refines the Terminal adapter gate; it does not change the e
 - Exact source-level regression assertions: 18/18 PASS. This does not substitute for running the committed Node test file or a browser build.
 - No GitHub Actions workflow run/check-run is currently associated with the PR head. Vercel checks are blocked by platform build-rate quota. A READY deployment exists for an older branch commit only and is not evidence for current code.
 - The controlled local print test is therefore not yet opened. Await exact-head CI and a fresh non-production Preview before the operator inspects the receipt and chooses PRINT RECEIPT.
+
+
+## CI result — exact code head f06e5b11 (2026-11-30)
+
+- CRM synthetic validation #46443602627: **66/66 PASS**, including the independent trip receipt regression tests.
+- Next.js source build: **SUCCESS**; Next.js compilation completed and application routes were generated.
+- Changed-scope TypeScript gate: **PASS**. The workflow reports existing repository-wide errors outside the modified CRM/Square scope; no global type-clean claim is made.
+- Square security #46443602675: **16/16 PASS**.
+- Vercel Preview remains blocked by platform build-rate quota. The existing READY branch deployment is from older commit `df74d553876870597562454df5a2897b06ac4f5a`, not this receipt implementation. Visual browser/iPhone review and the system print-dialog test remain pending.
