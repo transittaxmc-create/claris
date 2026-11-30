@@ -2182,6 +2182,11 @@ export function HowItWorksScreen() {
         <P><B>Preview gate:</B> Vercel refused a new preview deployment for the latest Trip Detail commit with HTTP 402: daily API deployment quota exceeded (&gt;100 deployments; retry after 24 hours). The previous READY preview points to an older commit and does not include this pass. No billing or plan change was made. CI for this pass is not yet confirmed; do not treat the older preview or older CI as proof of the current commit.</P>
         <P><B>Safety:</B> no Production deployment, merge, live CRM test rows, real communications/payments, or RLS/grant changes. Continue on feat/copiloto-v7-trip-detail-handout / PR #91; PR #90 remains untouched.</P>
       </Section>
+      <Section title="36. TRIP DETAIL — SYNTHETIC PREVIEW DEMO (2026-11-30)">
+        <P><B>Purpose:</B> let the owner inspect the Trip Detail screen on a phone without manually entering a sample reservation. Open the non-production Preview with <B>?demo=trip-detail</B> appended to its URL. On an empty local-only CRM build, the app seeds one clearly labelled synthetic reservation: TEST PASSENGER — DEMO ONLY, Dec 1 2026 at 11:30 AM, one passenger, JFK Terminal 4 to Grand Central Terminal, $65. No phone number or real customer details are used.</P>
+        <P><B>Safety gates:</B> seeding is disabled if CRM cloud is configured, if a user session exists, or if any reservation already exists on the device. It makes no API request and does not write to Supabase. The record stays in that browser/device's local storage and can be deleted from the Preview after inspection. The query flag is required; ordinary app visits are unchanged.</P>
+        <P><B>Verification still required:</B> run the Preview CI/build, deploy only to the Vercel Preview environment, open the exact URL on iPhone, confirm the sample appears under Reservations, open Trip Detail, and verify refresh persistence. Do not claim the record is visible until the deployed Preview is tested. No merge, Production deploy, real customer data, messages, payments, or database writes.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
