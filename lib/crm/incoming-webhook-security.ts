@@ -6,7 +6,7 @@ export const CRM_WEBHOOK_MAX_CLOCK_SKEW_MS = 5 * 60 * 1000
 
 export type CrmWebhookAccount = {
   userId: string
-  lane: "transport" | "tax"
+  lane: "transport_reservations" | "taxes"
   fn: "transport" | "tax_preparation"
 }
 
@@ -53,8 +53,8 @@ export function resolveCrmWebhookAccount(
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null
   const value = entry as Record<string, unknown>
   if (typeof value.userId !== "string" || !UUID.test(value.userId)) return null
-  if (value.lane === "transport") return { userId: value.userId, lane: "transport", fn: "transport" }
-  if (value.lane === "tax") return { userId: value.userId, lane: "tax", fn: "tax_preparation" }
+  if (value.lane === "transport") return { userId: value.userId, lane: "transport_reservations", fn: "transport" }
+  if (value.lane === "tax") return { userId: value.userId, lane: "taxes", fn: "tax_preparation" }
   return null
 }
 
