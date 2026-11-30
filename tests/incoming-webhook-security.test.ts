@@ -41,10 +41,10 @@ test("resolves exact provider account IDs to explicit owner and isolated busines
     "transport-phone-id": { userId: ownerB, lane: "transport" },
   })
   assert.deepEqual(resolveCrmWebhookAccount("tax-phone-id", config), {
-    userId: ownerA, lane: "tax", fn: "tax_preparation",
+    userId: ownerA, lane: "taxes", fn: "tax_preparation",
   })
   assert.deepEqual(resolveCrmWebhookAccount("transport-phone-id", config), {
-    userId: ownerB, lane: "transport", fn: "transport",
+    userId: ownerB, lane: "transport_reservations", fn: "transport",
   })
   assert.equal(resolveCrmWebhookAccount("unknown-phone-id", config), null)
 })
