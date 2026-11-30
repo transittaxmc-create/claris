@@ -13,6 +13,8 @@ on:
       - "components/copiloto/how-it-works-screen.tsx"
       - "tests/crm-push-validation.test.ts"
       - "tests/crm-trip-detail-mapping.test.ts"
+      - "tests/crm-trip-detail-postgres.integration.sql"
+      - "docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql"
       - "lib/crm/crm-cloud.ts"
       - "components/copiloto/crm/types.ts"
       - "components/copiloto/crm/reservas.tsx"
@@ -46,6 +48,41 @@ jobs:
         run: |
           node --experimental-strip-types --test tests/crm-push-validation.test.ts
           node --experimental-strip-types --test tests/crm-trip-detail-mapping.test.ts
+
+  trip-detail-postgres-integration:
+    name: Trip Detail migration integration (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/copiloto_test
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Create minimal synthetic legacy table
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE TABLE public.crm_reservations (id text PRIMARY KEY);"
+      - name: Apply the additive Trip Detail migration twice (idempotence)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
+      - name: Verify synthetic persistence, legacy NULL compatibility, and constraints
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-detail-postgres.integration.sql
 
   source-build:
     name: Next.js source build (no production credentials)
