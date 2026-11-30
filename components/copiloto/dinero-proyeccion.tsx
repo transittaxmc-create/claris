@@ -63,11 +63,11 @@ function readList<T>(key: string): T[] {
 }
 
 function signed(n: number): string {
-  return `${n >= 0 ? "+" : "\u2212"}${money(Math.abs(n))}`
+  return `${n >= 0 ? "+" : "-"}${money(Math.abs(n))}`
 }
 
 function KindBadge({ line }: { line: ForecastLine }) {
-  const base = "inline-flex items-center gap-0.5 whitespace-nowrap rounded border px-1 py-0.5 text-[9px] font-semibold"
+  const base = "inline-flex items-center gap-0.5 whitespace-nowrap rounded border px-1 py-0.5 text-[11px] font-semibold"
   if (line.kind === "rec")
     return (
       <span className={cn(base, "border-violet-500/30 bg-violet-500/10 text-violet-300")}>
@@ -91,7 +91,7 @@ function KindBadge({ line }: { line: ForecastLine }) {
     <span
       className={cn(
         base,
-        income ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-cyan-500/30 bg-cyan-500/10 text-cyan-300",
+        income ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-neutral-500/30 bg-neutral-500/10 text-neutral-300",
       )}
     >
       {income ? <TrendingUp className="size-2.5" /> : <Receipt className="size-2.5" />} {income ? "Income" : "Bill"}
@@ -292,7 +292,7 @@ function RecurrenteSheet(props: {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={props.onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-neutral-700 bg-neutral-950 p-4 pb-8"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[#08111F] p-4 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
         {phase === "form" ? (
@@ -377,7 +377,7 @@ function RecurrenteSheet(props: {
               step="0.01"
               inputMode="decimal"
               placeholder="0.00"
-              className="mb-3 w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2.5 font-mono text-sm text-white placeholder:text-neutral-600"
+              className="mb-3 w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2.5 font-barlow text-sm text-white placeholder:text-neutral-600"
             />
 
             <p className="mb-1.5 text-[10px] font-bold text-neutral-500">CATEGORY</p>
@@ -415,7 +415,7 @@ function RecurrenteSheet(props: {
                   type="number"
                   inputMode="numeric"
                   placeholder="E.g.: 19"
-                  className="mb-3 w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2.5 font-mono text-sm text-white placeholder:text-neutral-600"
+                  className="mb-3 w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2.5 font-barlow text-sm text-white placeholder:text-neutral-600"
                 />
               </>
             ) : (
@@ -788,7 +788,7 @@ export function DineroProyeccion(props: {
 
 
       {/* Fórmula: inicial + ingresos − gastos = proyectado */}
-      <div className="rounded-2xl border border-cyan-500/30 bg-cyan-950/20 p-3">
+      <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
         <div className="space-y-1 text-[12px]">
           <div className="flex items-start justify-between gap-2">
             <span className="min-w-0 text-neutral-300">
@@ -799,21 +799,21 @@ export function DineroProyeccion(props: {
                   : `${mainName || "Account ★"}${inicio.extras.length ? ` + ${inicio.extras.length} ${inicio.extras.length === 1 ? "fondo" : "fondos"}` : ""}`}
               </span>
             </span>
-            <span className={cn("font-mono font-bold tabular-nums", fc.start < 0 ? "text-rose-400" : "text-white")}>
+            <span className={cn("font-barlow-condensed font-bold tabular-nums", fc.start < 0 ? "text-rose-400" : "text-white")}>
               {money(fc.start)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-neutral-300">+ Income ({fc.incomeCount})</span>
-            <span className="font-mono font-bold tabular-nums text-emerald-400">{money(fc.incomeTotal)}</span>
+            <span className="font-barlow-condensed font-bold tabular-nums text-emerald-400">{money(fc.incomeTotal)}</span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-neutral-300">− Expenses ({fc.expenseCount})</span>
-            <span className="font-mono font-bold tabular-nums text-rose-400">{money(fc.expenseTotal)}</span>
+            <span className="font-barlow-condensed font-bold tabular-nums text-rose-400">{money(fc.expenseTotal)}</span>
           </div>
-          <div className="flex items-center justify-between gap-2 border-t border-cyan-500/20 pt-1.5">
-            <span className="font-bold text-cyan-300">= Projected balance ({fc.days.length} days)</span>
-            <span className={cn("font-mono text-lg font-black tabular-nums", fc.end < 0 ? "text-rose-400" : "text-cyan-300")}>
+          <div className="flex items-center justify-between gap-2 border-t border-neutral-800 pt-1.5">
+            <span className="text-[11px] font-bold text-neutral-400">= Projected balance ({fc.days.length} days)</span>
+            <span className={cn("font-barlow-condensed text-sm font-bold tabular-nums", fc.end < 0 ? "text-rose-400" : "text-[#F1F5FB]")}>
               {money(fc.end)}
             </span>
           </div>
@@ -821,7 +821,7 @@ export function DineroProyeccion(props: {
         <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px]">
           <div className="rounded-lg border border-neutral-800 bg-black/40 px-2 py-1">
             <span className="block text-neutral-500">Lowest point</span>
-            <span className={cn("font-mono font-bold", fc.lowest.balance < 0 ? "text-rose-400" : "text-neutral-200")}>
+            <span className={cn("font-barlow-condensed font-bold", fc.lowest.balance < 0 ? "text-rose-400" : "text-neutral-200")}>
               {money(fc.lowest.balance)}
             </span>{" "}
             <span className="text-neutral-500">· {fechaDia(fc.lowest.date, today)}</span>
@@ -837,7 +837,7 @@ export function DineroProyeccion(props: {
           </div>
         </div>
         {fc.lowest.balance < 0 && (
-          <p className="mt-2 flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300">
+          <p className="mt-2 flex items-center gap-1 rounded-lg border border-l-4 border-rose-500 bg-[#0F1D33] px-2 py-1 text-[11px] font-semibold text-rose-300">
             <AlertTriangle className="size-3.5 shrink-0" /> Balance goes negative on {fechaDia(fc.lowest.date, today)}.
           </p>
         )}
@@ -866,8 +866,8 @@ export function DineroProyeccion(props: {
               return (
               <div key={p.key} className="rounded-lg border border-neutral-800 bg-black/40 px-2 py-1.5 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate font-semibold text-neutral-200">{p.entry.description || "Movement"}</span>
-                  <span className="shrink-0 font-mono font-bold text-neutral-300">{money(entryAmt)}</span>
+                  <span className="min-w-0 truncate font-semibold text-neutral-200">{p.entry.description || "Movimiento"}</span>
+                  <span className="shrink-0 font-barlow-condensed font-bold text-neutral-300">{money(entryAmt)}</span>
                 </div>
                 <p className="truncate text-[10px] text-neutral-500">
                   Bank {fechaCorta(p.tx.date)} · {p.tx.detail} · {money(bankAmt)}
@@ -963,7 +963,7 @@ export function DineroProyeccion(props: {
                 <span className="min-w-0 truncate text-neutral-300">
                   {ln.label} <span className="text-[10px] text-neutral-500">· {fechaCorta(ln.originalDate || ln.date)}</span>
                 </span>
-                <span className="shrink-0 font-mono text-amber-300">{money(Math.abs(ln.amount))}</span>
+                <span className="shrink-0 font-barlow-condensed text-amber-300">{money(Math.abs(ln.amount))}</span>
               </button>
             ))}
           </div>
@@ -1004,7 +1004,7 @@ function DepositsSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-neutral-700 bg-neutral-950 p-4 pb-8"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[#08111F] p-4 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -1036,12 +1036,12 @@ function LineRow(props: { line: ForecastLine; today: string; showDate: boolean; 
     >
       <span className="min-w-0">
         <span className="block truncate font-semibold text-neutral-200">{ln.label}</span>
-        <span className="flex flex-wrap items-center gap-1 text-[10px] text-neutral-500">
+        <span className="flex flex-nowrap items-center gap-1 text-[10px] text-neutral-500">
           {props.showDate && <span>{fechaDia(ln.date, props.today)}</span>}
           <KindBadge line={ln} />
         </span>
       </span>
-      <span className={cn("shrink-0 font-mono font-bold tabular-nums", ln.amount >= 0 ? "text-emerald-400" : "text-rose-400")}>
+      <span className={cn("shrink-0 font-barlow-condensed font-bold tabular-nums", ln.amount >= 0 ? "text-emerald-400" : "text-rose-400")}>
         {signed(ln.amount)}
       </span>
     </button>
@@ -1139,8 +1139,8 @@ function ProjectionRegister(props: {
       <MoreHorizontal className="size-3.5" />
     </button>
   )
-  // Registro por FECHA | DESCRIPCIÓN | MONTO | SALDO ACUM. | BAL. PROYECTADO
-  const cols = "grid grid-cols-[4.5rem_minmax(0,1fr)_4.75rem_5rem_5rem] gap-1"
+  // Registro por FECHA | DESCRIPCIÓN (+ saldo acum. debajo) | MONTO | BAL. PROYECTADO
+  const cols = "grid grid-cols-[4rem_1fr_4.5rem_5rem] gap-1"
 
   function descripcionDe(ln: ForecastLine): string {
     const d = String((ln.entry && (ln.entry.description || (ln.entry as any).detail)) || ln.label || "—")
@@ -1154,14 +1154,14 @@ function ProjectionRegister(props: {
       <div className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-3">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <p className="text-[11px] font-bold uppercase tracking-wide text-neutral-400">
-            Movements · {fc.lines.length}
+            Movimientos · {fc.lines.length}
           </p>
           <div className="flex gap-1.5">
             {depositsBtn}
             <button
               type="button"
               onClick={() => props.setVerDias(false)}
-              className="rounded-md border border-neutral-700 px-2 py-0.5 text-[10px] font-bold text-neutral-300"
+              className="rounded-md border border-neutral-700 px-2 py-0.5 text-[11px] font-bold text-neutral-300"
             >
               Register
             </button>
@@ -1194,14 +1194,14 @@ function ProjectionRegister(props: {
           <button
             type="button"
             onClick={() => props.onNewRecurrente()}
-            className="rounded-md border border-amber-400/50 px-2 py-0.5 text-[10px] font-bold text-amber-300"
+            className="flex min-h-[44px] items-center rounded-md border border-[rgba(241,245,251,0.40)] bg-transparent px-2 font-barlow-condensed text-sm font-bold uppercase text-[#F1F5FB] active:bg-[rgba(241,245,251,0.08)]"
           >
             + Recurrente
           </button>
           <button
             type="button"
             onClick={() => props.setVerDias(true)}
-            className="rounded-md border border-neutral-700 px-2 py-0.5 text-[10px] font-bold text-neutral-300"
+            className="rounded-md border border-neutral-700 px-2 py-0.5 text-[11px] font-bold text-neutral-300"
           >
             List
           </button>
@@ -1209,7 +1209,7 @@ function ProjectionRegister(props: {
             type="button"
             onClick={() => setNewestFirst((v) => !v)}
             title={newestFirst ? "Oldest first" : "Newest first"}
-            className="rounded-md border border-neutral-700 px-2 py-0.5 text-[10px] font-bold text-neutral-300"
+            className="rounded-md border border-neutral-700 px-2 py-0.5 text-[11px] font-bold text-neutral-300"
           >
             {newestFirst ? "↓ Newest" : "↑ Oldest"}
           </button>
@@ -1217,12 +1217,11 @@ function ProjectionRegister(props: {
       </div>
 
 
-      <div className={cn(cols, "border-b border-neutral-800 pb-1 text-[9px] font-black uppercase tracking-wide")}>
+      <div className={cn(cols, "border-b border-neutral-800 pb-1 text-[11px] font-black uppercase tracking-wide")}>
         <span className="text-neutral-400">Date</span>
         <span className="text-neutral-400">Description</span>
         <span className="text-right text-neutral-400">Amount</span>
-        <span className="text-right text-neutral-400">Running bal.</span>
-        <span className="text-right text-cyan-300">Bal. proyectado</span>
+        <span className="text-right text-[#F1F5FB]">Bal. proyectado</span>
       </div>
 
       <div className="max-h-[min(58vh,480px)] min-h-[220px] overflow-y-auto overscroll-contain">
@@ -1251,23 +1250,23 @@ function ProjectionRegister(props: {
                 )}
               >
                 <div className={cn(cols, "items-center")}>
-                  <span className="font-mono text-[10px] text-neutral-500">{fechaDia(r.date, today)}</span>
-                  <span
-                    className={cn(
-                      "font-bold uppercase tracking-wide",
-                      isOpen || isClose ? "text-[10px] text-neutral-300" : "text-[9px] text-neutral-600",
-                    )}
-                  >
-                    {isOpen ? "Opening balance" : isClose ? "Closing balance" : "Day close"}
+                  <span className="font-barlow-condensed text-[11px] text-neutral-500">{fechaDia(r.date, today)}</span>
+                  <span className="flex min-w-0 flex-col items-start gap-0.5">
+                    <span
+                      className={cn(
+                        "font-bold uppercase tracking-wide text-[11px]",
+                        isOpen || isClose ? "text-neutral-300" : "text-neutral-600",
+                      )}
+                    >
+                      {isOpen ? "Opening balance" : isClose ? "Closing balance" : "Day close"}
+                    </span>
+                    <span className="font-barlow-condensed text-[11px] text-neutral-500">Running {money(r.balAcum)}</span>
                   </span>
                   <span />
-                  <span className="text-right font-mono text-[12px] font-bold tabular-nums text-neutral-300">
-                    {money(r.balAcum)}
-                  </span>
                   <span
                     className={cn(
-                      "text-right font-mono text-[12px] font-bold tabular-nums",
-                      r.balProy < 0 ? "text-rose-400" : "text-cyan-200",
+                      "text-right font-barlow-condensed text-[12px] font-bold tabular-nums",
+                      r.balProy < 0 ? "text-rose-400" : "text-[#F1F5FB]",
                     )}
                   >
                     {money(r.balProy)}
@@ -1285,8 +1284,8 @@ function ProjectionRegister(props: {
             <>
               <span
                 className={cn(
-                  "font-mono text-[11px] font-semibold",
-                  fecha === today ? "text-cyan-300" : "text-neutral-400",
+                  "font-barlow-condensed text-[11px] font-semibold",
+                  fecha === today ? "text-[#F1F5FB]" : "text-neutral-400",
                 )}
               >
                 {fecha === today ? "Today" : primeroDelDia ? fechaDia(fecha, today) : ""}
@@ -1295,13 +1294,16 @@ function ProjectionRegister(props: {
               <span className="flex min-w-0 flex-col items-start gap-0.5">
                 <span
                   className={cn(
-                    "w-full truncate text-[12px] font-semibold",
+                    "w-full truncate text-[13px] font-semibold",
                     ln ? (rojo ? "text-rose-200" : ln.kind === "rec" ? "text-neutral-400" : "text-neutral-100") : "text-neutral-600",
                   )}
                 >
                   {ln ? descripcionDe(ln) : "no activity"}
                 </span>
                 {ln && <KindBadge line={ln} />}
+                <span className={cn("font-barlow-condensed text-[11px]", r.balAcum < 0 ? "text-rose-400" : "text-neutral-500")}>
+                  Running {money(r.balAcum)}
+                </span>
               </span>
               {ln ? (
                 editable ? (
@@ -1309,7 +1311,7 @@ function ProjectionRegister(props: {
                 ) : (
                   <span
                     className={cn(
-                      "text-right font-mono text-[12px] font-bold tabular-nums",
+                      "text-right font-barlow-condensed text-[12px] font-bold tabular-nums",
                       ln.amount >= 0 ? "text-emerald-400" : "text-rose-400",
                     )}
                   >
@@ -1321,16 +1323,8 @@ function ProjectionRegister(props: {
               )}
               <span
                 className={cn(
-                  "text-right font-mono text-[12px] font-bold tabular-nums",
-                  r.balAcum < 0 ? "text-rose-400" : "text-neutral-200",
-                )}
-              >
-                {money(r.balAcum)}
-              </span>
-              <span
-                className={cn(
-                  "text-right font-mono text-[12px] font-bold tabular-nums",
-                  rojo ? "bg-rose-500/10 text-rose-400" : "text-cyan-200",
+                  "text-right font-barlow-condensed text-[12px] font-bold tabular-nums",
+                  rojo ? "bg-rose-500/10 text-rose-400" : "text-[#F1F5FB]",
                 )}
               >
                 {money(r.balProy)}
@@ -1381,7 +1375,7 @@ function ProjectionRegister(props: {
         })}
       </div>
 
-      <p className="mt-1.5 flex items-center justify-between gap-2 border-t border-neutral-800 pt-1.5 text-[10px] text-neutral-500">
+      <p className="mt-1.5 flex items-center justify-between gap-2 border-t border-neutral-800 pt-1.5 text-[11px] text-neutral-500">
         <span>
           {totalDias} consecutive days ·{" "}
           {negDays > 0 ? <span className="font-bold text-rose-400">{negDays} in red</span> : "no dips"}
@@ -1410,8 +1404,8 @@ function AmountCell(props: {
   }
   return (
     <span className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-      <span className={cn("font-mono text-[11px] font-bold", income ? "text-emerald-500" : "text-rose-500")}>
-        {income ? "+" : "\u2212"}
+      <span className={cn("font-barlow-condensed text-[11px] font-bold", income ? "text-emerald-500" : "text-rose-500")}>
+        {income ? "+" : "-"}
       </span>
       <input
         key={`${entry.id}:${entry.amount}`}
@@ -1426,7 +1420,7 @@ function AmountCell(props: {
         onClick={(e) => e.stopPropagation()}
         aria-label={`Amount of ${entry.description || props.line.label}`}
         className={cn(
-          "w-[3.5rem] rounded border border-transparent bg-transparent px-1 py-0.5 text-right font-mono text-[12px] font-bold tabular-nums outline-none",
+          "w-[3.5rem] rounded border border-transparent bg-transparent px-1 py-0.5 text-right font-barlow-condensed text-[12px] font-bold tabular-nums outline-none",
           "focus:border-neutral-600 focus:bg-neutral-900",
           income ? "text-emerald-400" : "text-rose-400",
         )}
@@ -1441,9 +1435,9 @@ function FootNotes({ fc }: { fc: Forecast }) {
   return (
     <p className="mt-2 border-t border-neutral-800 pt-1.5 text-[10px] text-neutral-500">
       {[
-        fc.duplicatesSkipped ? `${fc.duplicatesSkipped} recurring(s) already in the register` : "",
+        fc.duplicatesSkipped ? `${fc.duplicatesSkipped} recurring(s) ya en el libro` : "",
         fc.recurringPaidSkipped ? `${fc.recurringPaidSkipped} already paid at the bank` : "",
-        fc.beyondHorizonCount ? `${fc.beyondHorizonCount} after ${fechaCorta(fc.endDate)}` : "",
+        fc.beyondHorizonCount ? `${fc.beyondHorizonCount} después del ${fechaCorta(fc.endDate)}` : "",
       ]
         .filter(Boolean)
         .join(" · ")}

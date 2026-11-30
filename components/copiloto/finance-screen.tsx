@@ -35,7 +35,7 @@ export function FinanceScreen(props: {
           if (typeof d.checkedAt === "string") {
             const dt = new Date(d.checkedAt)
             if (!isNaN(dt.getTime())) {
-              t = dt.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
+              t = dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
             }
           }
           setBuild(`v7 · ${d.short}${t ? ` · ${t}` : ""}`)
@@ -47,16 +47,10 @@ export function FinanceScreen(props: {
     }
   }, [])
   return (
-    <div
-      className="flex h-full flex-col bg-[#0a0a0f]"
-      style={{
-        backgroundImage:
-          "radial-gradient(1200px 600px at 50% -10%, rgba(91,140,255,.10), transparent 60%), radial-gradient(900px 500px at 90% 10%, rgba(124,92,255,.08), transparent 55%)",
-      }}
-    >
+    <div className="flex h-full flex-col bg-[#08111F]">
       <div className="flex-1 overflow-y-auto px-2 py-2">
         <CashFlowRegister startingActualBalance={0} onOpenScanner={props.onOpenScanner} />
-        {build ? <p className="mt-3 text-center font-mono text-[9px] leading-tight text-[#66687c]">{build}</p> : null}
+        {build ? <p className="mt-3 text-center text-[9px] leading-tight text-[#F1F5FB]/40">{build}</p> : null}
       </div>
     </div>
   )

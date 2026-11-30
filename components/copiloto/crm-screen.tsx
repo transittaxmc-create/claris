@@ -43,7 +43,9 @@ import type { Session } from "@supabase/supabase-js"
 import { clientToRow, messageToRow, reservationToRow } from "@/lib/crm/crm-cloud"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
+import { clientForMessage } from "@/lib/crm/message-info"
 import { queueApproval } from "@/lib/crm/outbox"
+import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { loadHeaderPlace, refreshHeaderPlace, type HeaderPlace } from "@/components/copiloto/geo"
 import { appendNote, detectNewTolls, formatTollNote } from "@/components/copiloto/toll-detect"
@@ -633,6 +635,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
 
   const approveMessage = useCallback(
     async (m: CRMMessage, reply: string): Promise<boolean> => {
+      // Re-aprobar un mensaje que estaba ignorado lo devuelve al
+      // trabajo activo: deja de contar como ignorado a propósito
+      // (la luz de mensajes vuelve a mandar) — diseño de Miguel,
+      // 2026-11-28 ~20:13 EST.
+      setIgnoredMsgIds((prev) => {
+        if (!prev.has(m.id)) return prev
+        const next = new Set(prev)
+        next.delete(m.id)
+        return next
+      })
       const nowIso = new Date().toISOString()
       const approved: CRMMessage = { ...m, draftReply: reply, approvedReply: reply, status: "approved", approvedAt: nowIso, sendState: "", sendError: "", updatedAt: nowIso }
       saveMessage(approved)
@@ -721,6 +733,32 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     },
     [saveMessage, pushCollection],
   )
+
+  /* ── Enlace automático al cliente conocido (D) ──────────────────
+     Diseño de Miguel, 2026-11-28 ~20:22 EST: un mensaje real trae
+     su número de origen; si ese número — o el que el cuerpo trae —
+     coincide con el teléfono de una ficha existente, el mensaje se
+     enlaza SOLO a ese cliente y su archivo alimenta el borrador,
+     el banner y el formulario. El teléfono leído del cuerpo queda
+     ESTAMPADO en la fila como su teléfono (es el número de origen
+     a todos los efectos). Solo actúa sobre filas entrantes sin
+     enlazar; una fila ya enlazada no se toca, y enlazar nunca crea
+     fichas (eso lo hace Miguel o el botón de la hoja). */
+  useEffect(() => {
+    if (!hydrated.current.messages || !clients.length || !messages.length) return
+    for (const m of messages) {
+      if (m.clientId || m.direction === "outbound") continue
+      const c = clientForMessage(m, clients)
+      if (!c) continue
+      const bodyPhone = parseMessageForReservation(m.body || "").senderPhone || ""
+      saveMessage({
+        ...m,
+        clientId: c.id,
+        ...(!m.fromPhone && bodyPhone ? { fromPhone: bodyPhone } : {}),
+        updatedAt: new Date().toISOString(),
+      })
+    }
+  }, [messages, clients, saveMessage])
 
   /* ── Cuenta ──────────────────────────────────────────────────── */
   const signIn = useCallback(async (email: string, password: string) => {
@@ -918,6 +956,32 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
                 </button>
               </div>
             </header>
+            {/* Conector de regreso al programa principal (Miguel,
+                2026-11-29 ~19:27 EST): dentro del CRM la barra inferior
+                de Copiloto está oculta por diseño y la ÚNICA salida era
+                tocar el logo del encabezado — funciona, pero es
+                invisible como control y el CRM se sentía una trampa.
+                Esta pastilla con etiqueta vive bajo el encabezado en
+                las SEIS pestañas del CRM y dispara el MISMO evento de
+                salida que el logo (copiloto:exit-crm → el shell vuelve
+                a TODAY con su barra principal visible). Estilo neutro
+                del sistema a propósito: NO es un segundo amarillo de
+                acción. La vista de carro (CURRENT TRIP) no pinta
+                encabezado y conserva su propio botón EXIT. */}
+            <div className="crmback">
+              <button
+                type="button"
+                className="backbtn"
+                aria-label={tx("Back to Copiloto")}
+                title={tx("Back to Copiloto")}
+                onClick={() => window.dispatchEvent(new CustomEvent("copiloto:exit-crm"))}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+                {tx("Copiloto")}
+              </button>
+            </div>
             <main>
               {tab === "today" && <HoyTab ctx={ctx} />}
               {tab === "clients" && <ClientesTab ctx={ctx} />}

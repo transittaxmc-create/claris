@@ -101,12 +101,12 @@ function VendorCorrectSheet({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={onClose}>
       <div
-        className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-neutral-700 bg-neutral-950 p-4 pb-8"
+        className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl border-t border-neutral-700 bg-neutral-950 p-4 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
         <p className="mb-1 text-[10px] font-bold tracking-wide text-neutral-500">FIX CATEGORY</p>
         <p className="mb-1 truncate text-sm font-bold text-white">{vendor}</p>
-        <p className="mb-3 font-mono text-xs text-neutral-400">
+        <p className="mb-3 font-barlow-condensed text-xs text-neutral-400">
           {weekLabel(week)} · {txs.length} txns · {money(total)}
         </p>
         <p className="mb-1.5 text-[10px] font-bold text-neutral-500">CATEGORY</p>
@@ -119,7 +119,7 @@ function VendorCorrectSheet({
               className={cn(
                 "rounded-full border px-2.5 py-1 text-[11px] font-bold",
                 cat === c
-                  ? "border-amber-400/70 bg-amber-400/10 text-amber-300"
+                  ? "border-[#FFC11A]/70 bg-[#FFC11A]/10 text-[#FFC11A]"
                   : "border-neutral-700 text-neutral-400",
               )}
             >
@@ -158,7 +158,7 @@ function VendorCorrectSheet({
             onSave(cat, cls)
             onClose()
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 py-3 text-sm font-extrabold text-black"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC11A] py-3 text-sm font-extrabold text-black"
         >
           <Check className="size-4" /> Save
         </button>
@@ -295,9 +295,9 @@ export function BankTxReport() {
   const pendingCount = weeks.length
 
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+    <section className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-white">
-        WEEKLY REPORT
+        REPORTE SEMANAL
         {!loading && (
           <span className="ml-auto text-[10px] font-normal text-neutral-500">
             {pendingCount} week{pendingCount === 1 ? "" : "s"} to review
@@ -305,7 +305,7 @@ export function BankTxReport() {
         )}
       </p>
 
-      {loading && <p className="py-4 text-center text-xs text-neutral-500">Fetching movements…</p>}
+      {loading && <p className="py-4 text-center text-xs text-neutral-500">Trayendo movimientos…</p>}
       {error && !loading && (
         <p className="py-4 text-center text-xs text-rose-400">Couldn't fetch the bank. Check the connection.</p>
       )}
@@ -321,9 +321,9 @@ export function BankTxReport() {
                 setConfirmWeek(null)
               }}
               className={cn(
-                "shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold",
+                "shrink-0 rounded-lg border px-3 py-1 text-[11px] font-bold",
                 m === activeMonth
-                  ? "border-amber-400/70 bg-amber-400/10 text-amber-300"
+                  ? "border-[#FFC11A]/70 bg-[#FFC11A]/10 text-[#FFC11A]"
                   : "border-neutral-700 text-neutral-400",
               )}
             >
@@ -343,10 +343,10 @@ export function BankTxReport() {
           const confirming = confirmWeek === wk
           return (
             <div key={wk} className="mb-2 overflow-hidden rounded-xl border border-neutral-800">
-              <div className="flex items-center gap-2 bg-neutral-950/60 px-2.5 py-2">
+              <div className="flex items-center gap-2 bg-[#0F1D33] px-2.5 py-2">
                 <div className="flex-1">
                   <p className="text-xs font-bold text-neutral-200">{weekLabel(wk)}</p>
-                  <p className="font-mono text-[10px] text-neutral-500">
+                  <p className="font-barlow-condensed text-[10px] text-neutral-500">
                     <span className="text-rose-400">{money(gastos)}</span>
                     {" · "}
                     <span className="text-emerald-400">{money(ingresos)}</span>
@@ -379,14 +379,19 @@ export function BankTxReport() {
                       {g.txs.length > 1 && (
                         <span className="ml-1 text-[10px] text-neutral-600">×{g.txs.length}</span>
                       )}
-                      {g.uncategorized && <span className="ml-1 text-amber-400">•</span>}
-                    </span>
-                    <span className="max-w-[38%] shrink-0 truncate rounded-full bg-neutral-800 px-1.5 py-0.5 text-[9px] font-bold text-neutral-400">
-                      {g.category}
                     </span>
                     <span
                       className={cn(
-                        "w-16 shrink-0 text-right font-mono text-xs font-bold",
+                        g.uncategorized
+                          ? "shrink-0 rounded-md border border-dashed border-[rgba(241,245,251,0.40)] px-2 py-0.5 font-barlow-condensed text-[11px] font-semibold uppercase tracking-[0.06em] text-[#F1F5FB]"
+                          : "max-w-[38%] shrink-0 truncate rounded-full border border-transparent bg-neutral-800 px-1.5 py-0.5 font-barlow-condensed text-[11px] font-bold text-neutral-400",
+                      )}
+                    >
+                      {g.uncategorized ? "UNCATEGORIZED" : g.category}
+                    </span>
+                    <span
+                      className={cn(
+                        "w-16 shrink-0 text-right font-barlow-condensed text-xs font-bold",
                         g.total < 0 ? "text-rose-300" : "text-emerald-300",
                       )}
                     >

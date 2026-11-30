@@ -11,12 +11,20 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 
-const NAVY = "#082A4F"
-const ORANGE = "#F86810"
-const BLUE = "#0078C8"
-const GREEN = "#10A858"
-const BG = "#F0F0F0"
-const LINE = "#E0E0E0"
+// Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
+// un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
+// acción en la pantalla: el botón Save (#FFC11A).
+const NAVY = "#0F1E36"
+const BG = "#08111F"
+const CARD = "#0F1D33"
+const SURFACE = "#1E3558"
+const LINE = "rgba(241,245,251,0.14)"
+const INK = "#F1F5FB"
+const SUB = "rgba(241,245,251,0.55)"
+const FAINT = "rgba(241,245,251,0.4)"
+const ACCENT = "#FFC11A"
+const OK = "#34D17B"
+const ERR = "#FF5D6C"
 
 type Direccion = "gasto" | "ingreso"
 type Totales = { ingresos: number; gastos: number; presupuesto: number }
@@ -463,30 +471,16 @@ export function ReceiptScanner({
       />
       <header className="shrink-0 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]" style={{ background: NAVY }}>
         <div className="flex items-center gap-3">
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-[#F1F5FB]/70 hover:bg-[rgba(241,245,251,0.1)] hover:text-[#F1F5FB]">
             <X className="size-5" />
           </button>
           <h1 className="flex-1 text-base font-bold text-white">Scan document</h1>
           {leyendo && <Loader2 className="size-4 animate-spin text-white/60" />}
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Income</p>
-            <p className="text-sm font-extrabold" style={{ color: GREEN }}>{money(totales.ingresos)}</p>
-          </div>
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Expenses</p>
-            <p className="text-sm font-extrabold text-white">{money(totales.gastos)}</p>
-          </div>
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Balance</p>
-            <p className="text-sm font-extrabold" style={{ color: balance >= 0 ? GREEN : "#FF6B6B" }}>{money(balance)}</p>
-          </div>
-        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        <div className="rounded-2xl border bg-white p-3.5" style={{ borderColor: LINE }}>
+        <div className="rounded-2xl border p-3.5" style={{ borderColor: LINE, background: CARD }}>
           <div className="grid grid-cols-2 overflow-hidden rounded-xl" style={{ border: `1px solid ${LINE}` }}>
             {(["gasto", "ingreso"] as Direccion[]).map((d) => {
               const activo = direccion === d
@@ -497,8 +491,8 @@ export function ReceiptScanner({
                   onClick={() => setDireccion(d)}
                   className="py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
-                    background: activo ? (d === "gasto" ? ORANGE : BLUE) : "#fff",
-                    color: activo ? "#fff" : "#6B7280",
+                    background: activo ? SURFACE : "transparent",
+                    color: activo ? INK : SUB,
                   }}
                 >
                   {d === "gasto" ? "Expense" : "Income"}
@@ -512,8 +506,8 @@ export function ReceiptScanner({
               type="button"
               onClick={() => cameraRef.current?.click()}
               disabled={leyendo}
-              className="flex items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold text-white disabled:opacity-60"
-              style={{ background: BLUE }}
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold disabled:opacity-60"
+              style={{ background: SURFACE, color: INK }}
             >
               {leyendo ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
               TAKE PHOTO
@@ -522,14 +516,14 @@ export function ReceiptScanner({
               type="button"
               onClick={() => uploadRef.current?.click()}
               disabled={leyendo}
-              className="flex items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold text-white disabled:opacity-60"
-              style={{ background: NAVY }}
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold disabled:opacity-60"
+              style={{ background: "transparent", border: `1px solid ${LINE}`, color: INK }}
             >
               {leyendo ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
               UPLOAD PHOTO
             </button>
           </div>
-          <p className="mt-1.5 text-center text-[10.5px] leading-snug" style={{ color: "#8A93A3" }}>
+          <p className="mt-1.5 text-center text-[10.5px] leading-snug" style={{ color: FAINT }}>
             TAKE PHOTO opens the camera. UPLOAD PHOTO picks a photo, screenshot or PDF bill you already have.
           </p>
 
@@ -544,8 +538,8 @@ export function ReceiptScanner({
             <p
               className="mt-2.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold leading-snug"
               style={{
-                background: aviso.tipo === "ok" ? "#E8F7EF" : aviso.tipo === "error" ? "#FDECEF" : "#EEF3F9",
-                color: aviso.tipo === "ok" ? "#0B7A43" : aviso.tipo === "error" ? "#B3123B" : "#37527A",
+                background: aviso.tipo === "ok" ? "rgba(52,209,123,0.12)" : aviso.tipo === "error" ? "rgba(255,93,108,0.12)" : "rgba(241,245,251,0.07)",
+                color: aviso.tipo === "ok" ? OK : aviso.tipo === "error" ? ERR : "rgba(241,245,251,0.8)",
               }}
             >
               {aviso.texto}
@@ -553,10 +547,10 @@ export function ReceiptScanner({
           )}
 
           <div className="mt-3.5">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Amount</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Amount</p>
             <div className="mt-1 flex items-baseline gap-1 rounded-xl px-3 py-2" style={{ background: BG, border: `1px solid ${LINE}` }}>
-              <span className="text-xl font-bold" style={{ color: "#6B7280" }}>$</span>
-              <span className="flex-1 text-right text-3xl font-extrabold tabular-nums" style={{ color: importe ? (direccion === "gasto" ? ORANGE : BLUE) : "#C4C9D2" }}>
+              <span className="text-xl font-bold" style={{ color: SUB }}>$</span>
+              <span className="font-barlow-condensed flex-1 text-right text-3xl font-extrabold tabular-nums" style={{ color: importe ? INK : FAINT }}>
                 {importe || "0"}
               </span>
             </div>
@@ -569,7 +563,7 @@ export function ReceiptScanner({
                 type="button"
                 onClick={() => setImporte((v) => aplicarTecla(v, t))}
                 className="rounded-xl py-3 text-xl font-bold"
-                style={{ background: BG, border: `1px solid ${LINE}`, color: "#1F2937" }}
+                style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
               >
                 {t === "borrar" ? "⌫" : t}
               </button>
@@ -577,27 +571,27 @@ export function ReceiptScanner({
           </div>
 
           <label className="mt-3.5 block">
-            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Vendor</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Vendor</span>
             <input
               type="text"
               value={comercio}
               onChange={(e) => setComercio(e.target.value)}
               placeholder="Who charged"
               className="mt-1 w-full rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
-              style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+              style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
             />
           </label>
 
           <div className="mt-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Category</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Category</p>
             <button
               type="button"
               onClick={() => setVerCategorias((v) => !v)}
               className="mt-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold"
-              style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+              style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
             >
               {categoria === "__new__" ? "+ New category…" : categoria}
-              <span style={{ color: "#9CA3AF" }}>{verCategorias ? "▲" : "▼"}</span>
+              <span style={{ color: FAINT }}>{verCategorias ? "▲" : "▼"}</span>
             </button>
             {verCategorias && (
               <div className="mt-1 overflow-hidden rounded-xl" style={{ border: `1px solid ${LINE}` }}>
@@ -610,10 +604,10 @@ export function ReceiptScanner({
                       setVerCategorias(false)
                     }}
                     className="flex w-full items-center justify-between px-3 py-2.5 text-left text-[13px] font-medium"
-                    style={{ background: c === categoria ? "#EEF3F9" : "#fff", color: "#1F2937", borderTop: `1px solid ${LINE}` }}
+                    style={{ background: c === categoria ? "rgba(241,245,251,0.08)" : CARD, color: INK, borderTop: `1px solid ${LINE}` }}
                   >
                     {c}
-                    {c === categoria && <Check className="size-3.5" style={{ color: BLUE }} />}
+                    {c === categoria && <Check className="size-3.5" style={{ color: INK }} />}
                   </button>
                 ))}
                 <button
@@ -623,7 +617,7 @@ export function ReceiptScanner({
                     setVerCategorias(false)
                   }}
                   className="flex w-full items-center px-3 py-2.5 text-left text-[13px] font-bold"
-                  style={{ background: "#fff", color: BLUE, borderTop: `1px solid ${LINE}` }}
+                  style={{ background: CARD, color: INK, borderTop: `1px solid ${LINE}` }}
                 >
                   + New category…
                 </button>
@@ -637,13 +631,13 @@ export function ReceiptScanner({
                   onChange={(e) => setNewCategory(e.target.value)}
                   placeholder="New category name"
                   className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
-                  style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+                  style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
                 />
                 <button
                   type="button"
                   onClick={addCustomCategory}
-                  className="shrink-0 rounded-xl px-4 py-2.5 text-[13px] font-extrabold text-white"
-                  style={{ background: BLUE }}
+                  className="min-h-[44px] shrink-0 rounded-xl px-4 py-2.5 text-[13px] font-extrabold"
+                  style={{ background: SURFACE, color: INK }}
                 >
                   Add
                 </button>
@@ -652,19 +646,19 @@ export function ReceiptScanner({
           </div>
 
           <label className="mt-3 block">
-            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Date</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Date</span>
             <input
               type="date"
               value={fecha}
               onChange={(e) => setFecha(e.target.value)}
               className="mt-1 w-full rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
-              style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+              style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
             />
           </label>
 
           {/* REQUIRED dropdown: Factura = por pagar | Recibo = ya pagado */}
           <div className="mt-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>
               Document type
             </p>
             <select
@@ -672,16 +666,16 @@ export function ReceiptScanner({
               onChange={(e) => setDocTipo(e.target.value as ExpenseDocType | "")}
               className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
               style={{
-                background: docTipo ? "#fff" : "#FFF7ED",
-                border: `2px solid ${docTipo ? LINE : ORANGE}`,
-                color: "#1F2937",
+                background: BG,
+                border: `2px solid ${docTipo ? LINE : "rgba(241,245,251,0.45)"}`,
+                color: INK,
               }}
             >
               <option value="">— Choose the type —</option>
               <option value="factura">Bill — payable (Easy Pass, Tower, invoice)</option>
-              <option value="recibo">Receipt — already paid</option>
+              <option value="recibo">Receipt (Receipt) — already paid</option>
             </select>
-            <p className="mt-1.5 text-[10px] leading-snug" style={{ color: "#8A93A3" }}>
+            <p className="mt-1.5 text-[10px] leading-snug" style={{ color: FAINT }}>
               {docTipo === "factura"
                 ? "Saved as Scanned · Bill: goes to Projected (payable) and doesn't touch the bank yet."
                 : docTipo === "recibo"
@@ -696,14 +690,14 @@ export function ReceiptScanner({
               cuenta, Miguel la indica y el gasto va directo a ese register. */}
           {direccion === "gasto" && orderedRegisters.length > 0 && (
             <div className="mt-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>
-                Which account did it come from? <span style={{ color: ORANGE }}>*</span>
+              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>
+                Which account did it come from? <span style={{ color: SUB }}>*</span>
               </p>
               <select
                 value={cuentaId}
                 onChange={(e) => setCuentaId(e.target.value)}
                 className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
-                style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+                style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
               >
                 {orderedRegisters.map((r) => {
                   const b = balances[r.id]
@@ -721,12 +715,12 @@ export function ReceiptScanner({
           {/* ¿Se repite? + ¿hasta cuándo? (Miguel, 2026-10-29): igual que en
               Gastos y Proyecciones. Sin indicación, dura 3 meses. */}
           <div className="mt-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Repeats</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Repeats</p>
             <select
               value={freq}
               onChange={(e) => setFreq(e.target.value as ScheduleFrequency)}
               className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
-              style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+              style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
             >
               <option value="once">Once</option>
               <option value="daily">Daily</option>
@@ -737,12 +731,12 @@ export function ReceiptScanner({
           </div>
           {freq !== "once" && (
             <div className="mt-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Ends</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Ends</p>
               <select
                 value={endsMode}
                 onChange={(e) => setEndsMode(e.target.value as typeof endsMode)}
                 className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
-                style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+                style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
               >
                 <option value="3months">After 3 months (default)</option>
                 <option value="date">On a date</option>
@@ -755,7 +749,7 @@ export function ReceiptScanner({
                   value={endsDate}
                   onChange={(e) => setEndsDate(e.target.value)}
                   className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
-                  style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+                  style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
                 />
               )}
               {endsMode === "count" && (
@@ -767,10 +761,10 @@ export function ReceiptScanner({
                   onChange={(e) => setEndsCount(e.target.value)}
                   placeholder="How many times? e.g. 6"
                   className="mt-1.5 w-full rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
-                  style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+                  style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
                 />
               )}
-              <p className="mt-1.5 text-[10px] leading-snug" style={{ color: "#8A93A3" }}>
+              <p className="mt-1.5 text-[10px] leading-snug" style={{ color: FAINT }}>
                 {endsMode === "3months"
                   ? "Stops 3 months after the start date."
                   : endsMode === "none"
@@ -783,28 +777,28 @@ export function ReceiptScanner({
           )}
 
           <label className="mt-3 block">
-            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Notes</span>            <textarea
+            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Notes</span>            <textarea
               value={notas}
               onChange={(e) => setNotas(e.target.value)}
               rows={2}
               placeholder="Optional notes"
               className="mt-1 w-full resize-none rounded-xl px-3 py-2.5 text-sm outline-none"
-              style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+              style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
             />
           </label>
 
           {direccion === "gasto" && (
             <label className="mt-3 block">
-              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#6B7280" }}>Invoice #</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Invoice #</span>
               <input
                 value={invoiceNo}
                 onChange={(e) => setInvoiceNo(e.target.value)}
                 placeholder="CBL-1263590 — if the document shows a number"
                 className="mt-1 w-full rounded-xl px-3 py-2.5 text-sm outline-none"
-                style={{ background: "#fff", border: `1px solid ${LINE}`, color: "#1F2937" }}
+                style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
               />
               {invoiceRefs.length > 0 && (
-                <span className="mt-1 block text-[10px] leading-snug" style={{ color: "#8A93A3" }}>
+                <span className="mt-1 block text-[10px] leading-snug" style={{ color: FAINT }}>
                   This payment covers invoice{invoiceRefs.length > 1 ? "s" : ""}: {invoiceRefs.join(", ")}
                 </span>
               )}
@@ -815,16 +809,31 @@ export function ReceiptScanner({
             type="button"
             onClick={guardar}
             disabled={!listo}
-            className="mt-3.5 w-full rounded-xl py-3.5 text-[14px] font-extrabold uppercase tracking-wide text-white disabled:opacity-40"
-            style={{ background: direccion === "gasto" ? ORANGE : BLUE }}
+            className="mt-3.5 min-h-[44px] w-full rounded-xl py-3.5 text-[14px] font-extrabold uppercase tracking-wide disabled:opacity-40"
+            style={{ background: ACCENT, color: "#08111F" }}
           >
             Save {direccion === "gasto" ? "expense" : "income"}
           </button>
         </div>
 
-        <p className="mt-2 px-1 pb-4 text-center text-[10.5px] leading-snug" style={{ color: "#8A93A3" }}>
+        <div className="mt-3 grid grid-cols-3 gap-2 px-1 text-center">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: FAINT }}>Income</p>
+            <p className="font-barlow-condensed text-base font-bold" style={{ color: SUB }}>{money(totales.ingresos)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: FAINT }}>Expenses</p>
+            <p className="font-barlow-condensed text-base font-bold" style={{ color: SUB }}>{money(totales.gastos)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: FAINT }}>Balance</p>
+            <p className="font-barlow-condensed text-base font-bold" style={{ color: balance >= 0 ? SUB : ERR }}>{money(balance)}</p>
+          </div>
+        </div>
+
+        <p className="mt-2 px-1 pb-4 text-center text-[10.5px] leading-snug" style={{ color: FAINT }}>
           Photo is sent to the server for AI reading. If it fails, fill fields manually —
-          <strong style={{ color: "#5B6472" }}> amounts are never invented</strong>.
+          <strong style={{ color: "rgba(241,245,251,0.65)" }}> amounts are never invented</strong>.
         </p>
       </div>
     </div>

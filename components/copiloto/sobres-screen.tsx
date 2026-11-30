@@ -5,7 +5,7 @@
 // apartar manualmente. Sin conexión al banco todavía.
 
 import { useEffect, useState } from "react"
-import { Plus, Pencil, Check, X, RotateCcw, Wallet } from "lucide-react"
+import { Plus, Pencil, Check, X, RotateCcw } from "lucide-react"
 import {
   loadSobres,
   saveSobres,
@@ -55,11 +55,8 @@ function SobreCard(props: {
   }
 
   return (
-    <div className="rounded-[14px] border border-[#262633] bg-[#111119] p-3">
+    <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
       <div className="flex items-center gap-2">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-          <Wallet className="size-4" />
-        </span>
         {editName ? (
           <input
             autoFocus
@@ -67,7 +64,7 @@ function SobreCard(props: {
             onChange={(e) => setNameDraft(e.target.value)}
             onBlur={commitName}
             onKeyDown={(e) => e.key === "Enter" && commitName()}
-            className="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1 text-sm font-bold text-white"
+            className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-1 text-sm font-bold text-[#F1F5FB]"
           />
         ) : (
           <button
@@ -78,25 +75,25 @@ function SobreCard(props: {
             }}
             className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
           >
-            <span className="truncate text-sm font-extrabold text-white">{sobre.nombre}</span>
-            <Pencil className="size-3 shrink-0 text-neutral-600" />
+            <span className="truncate text-sm font-extrabold text-[#F1F5FB]">{sobre.nombre}</span>
+            <Pencil className="size-3 shrink-0 text-[#F1F5FB]/40" />
           </button>
         )}
         <button
           type="button"
           onClick={onDelete}
           aria-label={`Delete envelope ${sobre.nombre}`}
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-neutral-600 active:scale-95"
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg text-[#F1F5FB]/40 active:scale-95"
         >
           <X className="size-4" />
         </button>
       </div>
 
-      <div className="mt-2.5 flex items-end justify-between gap-2">
-        <div>
-          <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-500">Goal</p>
+      <div className="mt-2.5 grid grid-cols-3 gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">Goal</p>
           <div className="flex items-center gap-1">
-            <span className="font-mono text-sm font-bold text-white">$</span>
+            <span className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">$</span>
             <input
               type="number"
               inputMode="decimal"
@@ -105,25 +102,25 @@ function SobreCard(props: {
               onBlur={commitMeta}
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
               placeholder="0.00"
-              className="w-24 rounded-lg border border-neutral-800 bg-neutral-950 px-2 py-1 font-mono text-sm font-bold text-white"
+              className="min-h-[44px] w-full min-w-0 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-1 text-sm font-bold text-[#F1F5FB]"
             />
           </div>
         </div>
-        <div className="text-right">
-          <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-500">Set aside</p>
-          <p className="font-mono text-sm font-extrabold text-emerald-400">{money(sobre.asignado)}</p>
+        <div className="min-w-0 text-right">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">Set aside</p>
+          <p className="truncate font-barlow-condensed text-base font-bold text-[#F1F5FB]">{money(sobre.asignado)}</p>
         </div>
-        <div className="text-right">
-          <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-500">To go</p>
-          <p className={`font-mono text-sm font-extrabold ${restante <= 0 && sobre.meta > 0 ? "text-neutral-500" : "text-amber-300"}`}>
+        <div className="min-w-0 text-right">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">To go</p>
+          <p className={`truncate font-barlow-condensed text-base font-bold ${restante <= 0 && sobre.meta > 0 ? "text-[#F1F5FB]/45" : "text-[#F1F5FB]"}`}>
             {sobre.meta > 0 ? money(Math.max(0, restante)) : "—"}
           </p>
         </div>
       </div>
 
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-800">
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[rgba(241,245,251,0.1)]">
         <div
-          className={`h-full rounded-full ${completo ? "bg-emerald-500" : "bg-amber-400"}`}
+          className={`h-full rounded-full ${completo ? "bg-[#34D17B]" : "bg-[#F1F5FB]/50"}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -135,26 +132,26 @@ function SobreCard(props: {
           value={addDraft}
           onChange={(e) => setAddDraft(e.target.value)}
           placeholder="Amount"
-          className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-950 px-2 py-1.5 font-mono text-xs text-white placeholder:text-neutral-600"
+          className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-1.5 text-xs text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
         />
         <button
           type="button"
           onClick={apartar}
-          className="flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-xs font-extrabold text-black active:scale-95"
+          className="flex min-h-[44px] items-center gap-1 rounded-lg bg-[#FFC11A] px-2.5 py-1.5 text-xs font-extrabold text-[#08111F] active:scale-95"
         >
           <Plus className="size-3.5" /> Set aside
         </button>
         <button
           type="button"
           onClick={quitar}
-          className="rounded-lg border border-neutral-700 px-2.5 py-1.5 text-xs font-bold text-neutral-300 active:scale-95"
+          className="min-h-[44px] rounded-lg border border-[rgba(241,245,251,0.14)] px-2.5 py-1.5 text-xs font-bold text-[#F1F5FB]/80 active:scale-95"
         >
           Remove
         </button>
       </div>
 
       {completo && (
-        <p className="mt-2 flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+        <p className="mt-2 flex items-center gap-1 text-[10px] font-bold text-[#34D17B]">
           <Check className="size-3" /> Ready to pay
         </p>
       )}
@@ -188,33 +185,27 @@ export function SobresScreen() {
   const totalAsignado = r2(sobres.reduce((s, x) => s + (Number(x.asignado) || 0), 0))
 
   return (
-    <div
-      className="flex h-full flex-col bg-[#0a0a0f]"
-      style={{
-        backgroundImage:
-          "radial-gradient(1200px 600px at 50% -10%, rgba(91,140,255,.10), transparent 60%), radial-gradient(900px 500px at 90% 10%, rgba(124,92,255,.08), transparent 55%)",
-      }}
-    >
+    <div className="flex h-full flex-col bg-[#08111F]">
       <div className="flex-1 space-y-2.5 overflow-y-auto px-2 py-2">
         <div className="px-1 pt-1">
-          <p className="text-[15px] font-extrabold text-white">ENVELOPES</p>
-          <p className="text-[11px] leading-snug text-[#9a9cb0]">
+          <p className="font-barlow-condensed text-lg font-bold tracking-wide text-[#F1F5FB]">ENVELOPES</p>
+          <p className="text-[11px] leading-snug text-[#F1F5FB]/55">
             Set aside money per bill before it's due. Manual for now — bank connection coming later.
           </p>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-[14px] border border-[#262633] bg-[#111119] p-2.5 text-center">
-            <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-500">Goals</p>
-            <p className="font-mono text-sm font-extrabold text-white">{money(totalMeta)}</p>
+          <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-2.5 text-center">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">Goals</p>
+            <p className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">{money(totalMeta)}</p>
           </div>
-          <div className="rounded-[14px] border border-[#262633] bg-[#111119] p-2.5 text-center">
-            <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-500">Set aside</p>
-            <p className="font-mono text-sm font-extrabold text-emerald-400">{money(totalAsignado)}</p>
+          <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-2.5 text-center">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">Set aside</p>
+            <p className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">{money(totalAsignado)}</p>
           </div>
-          <div className="rounded-[14px] border border-[#262633] bg-[#111119] p-2.5 text-center">
-            <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-500">To set aside</p>
-            <p className="font-mono text-sm font-extrabold text-amber-300">{money(Math.max(0, r2(totalMeta - totalAsignado)))}</p>
+          <div className="rounded-[14px] border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-2.5 text-center">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">To set aside</p>
+            <p className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">{money(Math.max(0, r2(totalMeta - totalAsignado)))}</p>
           </div>
         </div>
 
@@ -227,14 +218,14 @@ export function SobresScreen() {
           />
         ))}
 
-        <div className="rounded-[14px] border border-dashed border-[#33333f] bg-[#111119]/60 p-3">
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-neutral-400">New envelope</p>
+        <div className="rounded-[14px] border border-dashed border-[rgba(241,245,251,0.2)] bg-[#0F1D33]/60 p-3">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/60">New envelope</p>
           <div className="flex gap-1.5">
             <input
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               placeholder="Name (e.g. Insurance)"
-              className="min-w-0 flex-1 rounded-lg border border-neutral-800 bg-neutral-950 px-2 py-2 text-sm text-white placeholder:text-neutral-600"
+              className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-2 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
             />
             <input
               type="number"
@@ -242,13 +233,13 @@ export function SobresScreen() {
               value={meta}
               onChange={(e) => setMeta(e.target.value)}
               placeholder="Goal"
-              className="w-24 rounded-lg border border-neutral-800 bg-neutral-950 px-2 py-2 font-mono text-sm text-white placeholder:text-neutral-600"
+              className="min-h-[44px] w-24 rounded-lg border border-[rgba(241,245,251,0.14)] bg-[#08111F] px-2 py-2 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
             />
             <button
               type="button"
               onClick={crear}
               aria-label="Create envelope"
-              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-black active:scale-95"
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#1E3558] text-[#F1F5FB] active:scale-95"
             >
               <Plus className="size-5" strokeWidth={2.5} />
             </button>
@@ -258,7 +249,7 @@ export function SobresScreen() {
         <button
           type="button"
           onClick={() => update(resetSobres())}
-          className="mx-auto flex items-center gap-1.5 rounded-lg px-3 py-2 text-[10px] font-bold text-neutral-600 active:scale-95"
+          className="mx-auto flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-2 text-[10px] font-bold text-[#F1F5FB]/40 active:scale-95"
         >
           <RotateCcw className="size-3" /> Reset the 3 envelopes
         </button>

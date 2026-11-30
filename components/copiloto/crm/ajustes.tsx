@@ -50,7 +50,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
         </div>
 
-        <div className="lab" style={{ marginTop: 0 }}>🚗 {tx("VEHICLE & DRIVER")}</div>
+        <div className="setsec" style={{ marginTop: 0 }}>{tx("VEHICLE & DRIVER")}</div>
         <div className="fld">
           <label>{tx("Driver")}</label>
           <input value={draft.driver} onChange={(e) => set({ driver: e.target.value })} />
@@ -145,7 +145,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           />
         </div>
 
-        <div className="lab">💳 {tx("PAYMENT INFO")}</div>
+        <div className="setsec">{tx("PAYMENT INFO")}</div>
         <div className="notebox">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
         <div className="fld">
           <label>Zelle — {tx("email")}</label>
@@ -173,7 +173,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           </div>
         ))}
 
-        <div className="lab">🌐 {tx("LANGUAGE")}</div>
+        <div className="setsec">{tx("LANGUAGE")}</div>
         <div className="seg">
           <button type="button" className={langDraft === "en" ? "on" : ""} onClick={() => setLangDraft("en")}>
             English

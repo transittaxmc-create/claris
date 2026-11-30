@@ -476,7 +476,21 @@ export const I18N_PAIRS: [string, string][] = [
 ['PENDIENTE','PENDING'],
 ['ESPERANDO TU CONFIRMACIÓN','WAITING FOR YOUR OK'],
 ['SIN TU DECISIÓN','YOUR CALL'],
-['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.']
+['✎ Respuesta sugerida preparada aquí, desde este mensaje — edítala sobre el propio texto.','✎ Suggested reply prepared here, from this message — edit it right on the text.'],
+['Información necesaria — hay que pedírsela al cliente:','Information needed — request from the customer:'],
+['número de teléfono','phone number'],
+['nombre completo','full name'],
+['apellido','last name'],
+['dirección de recogida','pickup address'],
+['dirección de destino','drop-off address'],
+['fecha del viaje','trip date'],
+['hora de recogida','pickup time'],
+['número de pasajeros','number of passengers'],
+['La reservación fue creada','Reservation was created'],
+['Reservación creada — verla','Reservation created — view it'],
+['La reservación fue creada — este mismo viaje ya está reservado. No se guardó dos veces.','Reservation was created — this same trip is already booked. Nothing was saved twice.'],
+['Ignorado','Ignored'],
+['IGNORADO','IGNORED']
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))

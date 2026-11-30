@@ -88,7 +88,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
           </div>
           <div className="mt-1 h-0.5 overflow-hidden rounded-full bg-neutral-800">
             <div
-              className={cn("h-full transition-all", timer.running ? "bg-yellow-400" : "bg-neutral-700")}
+              className={cn("h-full transition-all", timer.running ? "bg-[#FFC11A]" : "bg-neutral-700")}
               style={{ width: `${elapsedPct}%` }}
             />
           </div>
@@ -97,7 +97,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
               type="button"
               onClick={shift.onStart}
               title="Start the shift: the stopwatch starts from zero"
-              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/10 py-1 text-[8px] font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[#0F1D33] py-1 text-[8px] font-bold text-[#F1F5FB] transition-colors"
             >
               <Play className="size-2.5" />
               ENCENDER
@@ -109,10 +109,10 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
                 onClick={shift.onBreak}
                 title={shift.isOnBreak ? "End the break and keep measuring" : "Pause measuring without ending the shift"}
                 className={cn(
-                  "flex flex-1 items-center justify-center gap-1 rounded-lg border py-1 text-[8px] font-bold transition-colors",
+                  "flex flex-1 items-center justify-center gap-1 rounded-lg border py-3 text-xs font-bold transition-colors",
                   shift.isOnBreak
-                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-                    : "border-amber-500/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20",
+                    ? "border-[#F1F5FB]/30 bg-[#0F1D33] text-[#F1F5FB]"
+                    : "border-[#F1F5FB]/30 bg-[#0F1D33] text-[#F1F5FB]",
                 )}
               >
                 <Pause className="size-2.5" />
@@ -122,7 +122,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
                 type="button"
                 onClick={shift.onEnd}
                 title="End the shift: the measurement resets to zero"
-                className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-rose-500/50 bg-rose-500/10 py-1 text-[8px] font-bold text-rose-300 transition-colors hover:bg-rose-500/20"
+                className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[#0F1D33] py-3 text-xs font-bold text-[#F1F5FB] transition-colors"
               >
                 <Square className="size-2.5" />
                 PARAR

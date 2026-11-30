@@ -7,7 +7,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } fr
 import { ProyeccionForm, ProyeccionEdit } from "./proyeccion-form"
 import {
   Gauge,
-  catIcon,
   fmtDiaMes,
   fmtFecha,
   fmtWeekday,
@@ -42,17 +41,17 @@ import {
   type WeekTollPass,
 } from "./week-tolls"
 
-const INK = "#f2f3f7"
+const INK = "#F1F5FB"
 const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
-const CARD = "#14161d"
+const CARD = "#0F1D33"
 const BORDER = "#262833"
-const BAND = "#1b1e27"
+const BAND = "#0F1D33"
 const TYPE = { micro: 9, label: 10.5, body: 12.5, section: 14, value: 14 } as const
 
-const btnOk: CSSProperties = { background: "#34d17b26", color: GREEN, border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
-const btnAmber: CSSProperties = { background: "#f5b73f26", color: "#f5b73f", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
+const btnOk: CSSProperties = { background: "#FFC11A", color: "#08111F", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
+const btnAmber: CSSProperties = { background: "transparent", color: "#F1F5FB", border: "1px solid #262833", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
 const btnGhost: CSSProperties = { background: "#262833", color: "#c9cbd8", border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 10.5, fontWeight: 800, cursor: "pointer" }
 
 function readLedger(): CashFlowEntry[] {
@@ -190,16 +189,9 @@ function MiniChart({ points }: { points: number[] }) {
   const pts = points.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} aria-hidden>
-      <defs>
-        <linearGradient id="f1fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#34d17b" stopOpacity=".35" />
-          <stop offset="1" stopColor="#34d17b" stopOpacity="0" />
-        </linearGradient>
-      </defs>
       {[0.25, 0.5, 0.75].map((f) => (
         <line key={f} x1="4" y1={6 + f * (H - 6 - B)} x2={W - 4} y2={6 + f * (H - 6 - B)} stroke="#23252f" strokeWidth="1" />
       ))}
-      <polygon points={`4,${Y(points[0])} ${pts} ${X(points.length - 1)},${H - B} 4,${H - B}`} fill="url(#f1fill)" />
       <polyline points={pts} fill="none" stroke="#34d17b" strokeWidth="2" />
     </svg>
   )
@@ -513,7 +505,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
   }, [fc])
 
   const th: CSSProperties = { textAlign: "left", fontSize: 9, color: SUB, letterSpacing: 0, padding: "10px 2px", borderBottom: `1px solid ${BORDER}`, fontWeight: 700, whiteSpace: "nowrap" }
-  const td: CSSProperties = { padding: "11px 8px", borderBottom: "1px solid #1a1c24", verticalAlign: "top", fontSize: TYPE.body, lineHeight: 1.35 }
+  const td: CSSProperties = { padding: "12px 8px", borderBottom: "1px solid #1a1c24", verticalAlign: "top", fontSize: TYPE.body, lineHeight: 1.35, fontFamily: "'Barlow', sans-serif" }
 
   // Balance real del banco (Plaid) al cierre de cada fecha: desde hoy hacia
   // atrás restando los movimientos reales. Fechas futuras = último real.
@@ -562,7 +554,10 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
   // Saldo proyectado con claridad: verde = fuerte, amarillo = débil
   // (bajo el balance de hoy), rojo = negativo.
   const fmtBal = (v: number) => (v < 0 ? "-$" : "$") + money2(v)
-  const saldoColor = (v: number) => (v < 0 ? RED : v < fcLong.start ? "#f5b73f" : GREEN)
+  // Anti-truncamiento (decisión de paleta 2026-11-29): un monto de más de
+  // 11 caracteres baja a 12px — en celdas de dinero nunca hay elipsis.
+  const amtFs = (s: string) => (s.length > 11 ? 12 : TYPE.body)
+  const saldoColor = (v: number) => (v < 0 ? RED : v < fcLong.start ? "#FFC11A" : GREEN)
 
   return (
     <div style={{ paddingBottom: 28, color: INK, overflowX: "hidden", maxWidth: "100%" }}>
@@ -579,19 +574,19 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
         role="button"
         aria-expanded={showTopDetail}
         onClick={() => setShowTopDetail((v) => !v)}
-        style={{ margin: "12px 12px 0", background: BAND, border: "1px solid #3d3a6e", borderRadius: 14, padding: "9px 12px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr 16px", columnGap: 6, alignItems: "center", cursor: "pointer" }}
+        style={{ margin: "12px 12px 0", background: BAND, border: "1px solid #262833", borderRadius: 14, padding: "9px 12px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr 16px", columnGap: 6, alignItems: "center", cursor: "pointer" }}
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: TYPE.label, color: SUB, fontWeight: 700, whiteSpace: "nowrap" }}>REAL BANK</div>
-          <div style={{ fontSize: TYPE.value, fontWeight: 800, marginTop: 2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{props.realBank != null ? fmtBal(props.realBank) : "—"}</div>
+          <div style={{ fontSize: TYPE.value, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", marginTop: 2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{props.realBank != null ? fmtBal(props.realBank) : "—"}</div>
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: TYPE.label, color: SUB, fontWeight: 700, whiteSpace: "nowrap" }}>STARTING</div>
-          <div style={{ fontSize: TYPE.value, fontWeight: 800, marginTop: 2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{fmtBal(fc.start)}</div>
+          <div style={{ fontSize: TYPE.value, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", marginTop: 2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{fmtBal(fc.start)}</div>
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: TYPE.label, color: SUB, fontWeight: 700, whiteSpace: "nowrap" }}>ENDING</div>
-          <div style={{ fontSize: TYPE.value, fontWeight: 800, marginTop: 2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: fc.end < 0 ? RED : undefined }}>{fmtBal(fc.end)}</div>
+          <div style={{ fontSize: TYPE.value, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", marginTop: 2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: fc.end < 0 ? RED : undefined }}>{fmtBal(fc.end)}</div>
         </div>
         <div style={{ color: SUB, fontSize: 12, textAlign: "right" }}>{showTopDetail ? "▴" : "▾"}</div>
       </div>
@@ -602,11 +597,11 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, alignItems: "center" }}>
           <div style={{ minWidth: 0, textAlign: "center" }}>
             <div style={{ fontSize: TYPE.label, color: SUB, fontWeight: 700, whiteSpace: "nowrap" }}>REAL BANK</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{props.realBank != null ? fmtBal(props.realBank) : "—"}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{props.realBank != null ? fmtBal(props.realBank) : "—"}</div>
           </div>
           <div style={{ minWidth: 0, textAlign: "center" }}>
             <div style={{ fontSize: TYPE.label, color: SUB, fontWeight: 700, whiteSpace: "nowrap" }}>PROJECTED MONTH</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: (props.projectedMonth ?? 0) < 0 ? RED : undefined }}>{fmtBal(props.projectedMonth ?? 0)}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: (props.projectedMonth ?? 0) < 0 ? RED : undefined }}>{fmtBal(props.projectedMonth ?? 0)}</div>
           </div>
         </div>
       </div>
@@ -626,16 +621,16 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1.15fr 1.15fr 1fr 1fr", gap: 2, alignItems: "center" }}>
           <div style={{ minWidth: 0, textAlign: "center" }}>
             <div style={{ fontSize: 9.5, color: SUB, letterSpacing: 0, fontWeight: 700, whiteSpace: "nowrap" }}>STARTING BAL.</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: fc.start === 0 ? "#f5b73f" : undefined }}>{fc.start < 0 ? "-$" : "$"}{money2(fc.start)}</div>
-            {fc.start === 0 && <div style={{ fontSize: 8, color: "#f5b73f", marginTop: 1 }}>Set bank balances</div>}
+            <div style={{ fontSize: 11.5, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: fc.start === 0 ? "#FFC11A" : undefined }}>{fc.start < 0 ? "-$" : "$"}{money2(fc.start)}</div>
+            {fc.start === 0 && <div style={{ fontSize: 8, color: "#FFC11A", marginTop: 1 }}>Set bank balances</div>}
           </div>
           <div style={{ minWidth: 0, textAlign: "center" }}>
             <div style={{ fontSize: 9.5, color: SUB, letterSpacing: 0, fontWeight: 700, whiteSpace: "nowrap" }}>INCOME (30D):</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: GREEN, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{signed(fc.incomeTotal)}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", color: GREEN, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{signed(fc.incomeTotal)}</div>
           </div>
           <div style={{ minWidth: 0, textAlign: "center" }}>
             <div style={{ fontSize: 9.5, color: SUB, letterSpacing: 0, fontWeight: 700, whiteSpace: "nowrap" }}>EXPENSES (30D):</div>
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: RED, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{signed(-fc.expenseTotal)}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", color: RED, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{signed(-fc.expenseTotal)}</div>
           </div>
           <div style={{ minWidth: 0, textAlign: "center" }}>
             <div style={{ fontSize: 9.5, color: SUB, letterSpacing: 0, fontWeight: 700, whiteSpace: "nowrap" }}>ENDING BAL.</div>
@@ -643,7 +638,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                 debe VERSE negativo: antes se imprimía con money2() que
                 usa Math.abs y botaba el signo — se veía +$8,247.32
                 cuando la cuenta daba −$8,247.32. */}
-            <div style={{ fontSize: 11.5, fontWeight: 800, marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: fc.end < 0 ? RED : undefined }}>{fc.end < 0 ? "-$" : "$"}{money2(fc.end)}</div>
+            <div style={{ fontSize: 11.5, fontWeight: 800, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif", marginTop: 3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: fc.end < 0 ? RED : undefined }}>{fc.end < 0 ? "-$" : "$"}{money2(fc.end)}</div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", minWidth: 0 }}>
             <Gauge health={health} size={40} />
@@ -676,7 +671,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
           <button
             type="button"
             onClick={props.onScan}
-            style={{ flex: 1, border: "1.5px solid #5b8cff", background: "rgba(91,140,255,.10)", color: "#5b8cff", borderRadius: 12, padding: "12px 0", fontSize: 14, fontWeight: 800, cursor: "pointer" }}
+            style={{ flex: 1, border: "1.5px solid rgba(241,245,251,.40)", background: "transparent", color: "#F1F5FB", borderRadius: 12, padding: "12px 0", fontSize: 14, fontWeight: 800, cursor: "pointer" }}
           >
             📷 Scan
           </button>
@@ -723,15 +718,22 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
       )}
 
       <div>
+        {/* Plantilla de columnas (decisión de paleta 2026-11-29, idéntica en
+            las tres tablas del registro): DATE 60px (= los 40px de texto de
+            la plantilla + el padding que la celda ya trae) · DESCRIPTION
+            flexible (cede si un monto crece) · AMOUNT 84px · RUNNING BAL.
+            100px — los mínimos de contenido de la plantilla (40/74/84)
+            quedan cubiertos y un monto largo baja a 12px (amtFs), nunca
+            se trunca con elipsis. */}
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "15%" }} /><col style={{ width: "21%" }} /><col style={{ width: "14%" }} />
-            <col style={{ width: "13%" }} /><col style={{ width: "17%" }} /><col style={{ width: "20%" }} />
+            <col style={{ width: "60px" }} /><col />
+            <col style={{ width: "84px" }} /><col style={{ width: "100px" }} />
           </colgroup>
           <thead>
             <tr>
-              <th style={{ ...th, paddingLeft: 12 }}>DATE</th><th style={th}>DESCRIPTION</th><th style={th}>CATEGORY</th>
-              <th style={{ ...th, textAlign: "right" }}>BANK</th><th style={{ ...th, textAlign: "right" }}>AMOUNT</th>
+              <th style={{ ...th, paddingLeft: 12 }}>DATE</th><th style={th}>DESCRIPTION</th>
+              <th style={{ ...th, textAlign: "right" }}>AMOUNT</th>
               <th style={{ ...th, textAlign: "right" }}>RUNNING BAL.</th>
             </tr>
           </thead>
@@ -742,8 +744,8 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
         <div style={{ maxHeight: "72vh", overflowY: "auto", overflowX: "hidden", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", touchAction: "pan-y" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "15%" }} /><col style={{ width: "21%" }} /><col style={{ width: "14%" }} />
-            <col style={{ width: "13%" }} /><col style={{ width: "17%" }} /><col style={{ width: "20%" }} />
+            <col style={{ width: "60px" }} /><col />
+            <col style={{ width: "84px" }} /><col style={{ width: "100px" }} />
           </colgroup>
           <tbody>
             {(() => {
@@ -777,22 +779,21 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
               // 2026-11-20: discreta, sin empujar el register hacia abajo).
               return (
                 <Fragment>
-                <tr onClick={() => setShowBalDetail((v) => !v)} style={{ background: "rgba(201,162,39,.08)", cursor: "pointer" }}>
+                <tr onClick={() => setShowBalDetail((v) => !v)} style={{ background: "transparent", cursor: "pointer" }}>
                   <td style={{ ...td, whiteSpace: "nowrap", fontWeight: 600, paddingLeft: 12 }}>
                     {fmtFecha(today)}
                     <div style={{ fontSize: 8, color: SUB, fontWeight: 500, marginTop: 1 }}>Opening</div>
                   </td>
                   <td style={{ ...td, overflow: "hidden" }}>
                     <span style={{ fontWeight: 600, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Balance Account</span>
+                    <div style={{ fontSize: 11, color: SUB, marginTop: 1, whiteSpace: "normal" }}>Bank $0.00</div>
                   </td>
-                  <td style={{ ...td, color: SUB }}></td>
-                  <td style={{ ...td, color: SUB }}>$0.00</td>
-                  <td style={{ ...td, textAlign: "right", fontWeight: 700, color: GREEN }}>{total < 0 ? fmtBal(total) : `+${fmtBal(total)}`}</td>
-                  <td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{fmtBal(total)}</td>
+                  <td style={{ ...td, textAlign: "right", fontWeight: 700, color: GREEN, fontVariantNumeric: "tabular-nums", fontSize: amtFs(total < 0 ? fmtBal(total) : `+${fmtBal(total)}`) }}>{total < 0 ? fmtBal(total) : `+${fmtBal(total)}`}</td>
+                  <td style={{ ...td, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums", fontSize: amtFs(fmtBal(total)) }}>{fmtBal(total)}</td>
                 </tr>
                 {showBalDetail && (
                   <tr>
-                    <td colSpan={6} style={{ padding: "8px 12px 10px", background: "rgba(201,162,39,.05)", borderBottom: "1px solid #1a1c24" }}>
+                    <td colSpan={4} style={{ padding: "8px 12px 10px", background: "transparent", borderBottom: "1px solid #262833" }}>
                       <div style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 10, padding: "9px 11px" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
                           <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1, color: SUB }}>BALANCE ACCOUNT</span>
@@ -823,11 +824,11 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
               )
             })()}
             {futuras.length === 0 && (
-              <tr><td colSpan={6} style={{ ...td, color: SUB }}>No future transactions scheduled.</td></tr>
+              <tr><td colSpan={4} style={{ ...td, color: SUB }}>No future transactions scheduled.</td></tr>
             )}
             {futuras.length > 0 && futuras[0].line.date > fc.endDate && (
               <tr>
-                <td colSpan={6} style={{ padding: "7px 10px", background: "rgba(52,209,123,.08)", borderTop: "1px solid rgba(52,209,123,.25)", borderBottom: "1px solid rgba(52,209,123,.25)" }}>
+                <td colSpan={4} style={{ padding: "7px 10px", background: "rgba(52,209,123,.08)", borderTop: "1px solid rgba(52,209,123,.25)", borderBottom: "1px solid rgba(52,209,123,.25)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 10.5 }}>
                     <span style={{ color: SUB, fontWeight: 800, letterSpacing: 1 }}>30-DAY SUBTOTAL · {fmtFecha(fc.endDate).toUpperCase()}</span>
                     <b style={{ color: saldoColor(fc.start), fontSize: 12.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{fmtBal(fc.start)}</b>
@@ -872,7 +873,6 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                 <tr
                   onClick={() => (line.entry || line.scheduleId) && setEditing(line)}
                   style={{
-                    ...(i === 0 ? { background: "rgba(201,162,39,.14)" } : undefined),
                     ...((line.entry || line.scheduleId) ? { cursor: "pointer" } : undefined),
                   }}
                 >
@@ -897,6 +897,9 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                       )}
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <span style={{ fontWeight: 600, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", ...(line.checked ? { color: SUB } : undefined) }}>{line.label}</span>
+                        <div style={{ fontSize: 11, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
+                          {cat} · Bank ${money2(bankFor(line.date))}
+                        </div>
                         {tagOrigen && (
                           <div style={{ fontSize: 9.5, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
                             {tagOrigen}
@@ -915,25 +918,18 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                       </div>
                     </div>
                   </td>
-                  <td style={{ ...td, color: "#c9cbd8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    <span style={{ display: "inline-block", width: 19, textAlign: "center", marginRight: 3, fontSize: 12 }}>{catIcon(cat, line.label)}</span>
-                    {cat}
-                  </td>
-                  <td style={{ ...td, textAlign: "right", color: "#c9cbd8", whiteSpace: "nowrap", fontSize: 10.5 }}>
-                    ${money2(bankFor(line.date))}
-                  </td>
-                  <td style={{ ...td, textAlign: "right", fontWeight: 600, color: line.checked ? SUB : line.amount >= 0 ? GREEN : RED, whiteSpace: "nowrap", fontSize: 12.5, paddingLeft: 2 }}>
+                  <td style={{ ...td, textAlign: "right", fontWeight: 600, color: line.checked ? SUB : line.amount >= 0 ? GREEN : RED, whiteSpace: "nowrap", fontSize: amtFs(signed(line.amount)), fontVariantNumeric: "tabular-nums", paddingLeft: 2 }}>
                     {signed(line.amount)}
                   </td>
                   <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
-                    <span style={{ color: SUB, fontSize: 10.5 }}>{fmtBal(before)}</span>
+                    <span style={{ color: SUB, fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>{fmtBal(before)}</span>
                     <br />
-                    <span style={{ color: saldoColor(after), fontSize: 12.5, fontWeight: 600 }}>→ {fmtBal(after)}</span>
+                    <span style={{ color: saldoColor(after), fontSize: amtFs(fmtBal(after)), fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>→ {fmtBal(after)}</span>
                   </td>
                 </tr>
                 {isLastLineOfWeek && (
                   <tr>
-                    <td colSpan={6} style={{ padding: "7px 10px", background: "rgba(91,140,255,.075)", borderTop: "1px solid rgba(91,140,255,.22)", borderBottom: "1px solid rgba(91,140,255,.22)" }}>
+                    <td colSpan={4} style={{ padding: "7px 10px", background: "rgba(241,245,251,.045)", borderTop: "1px solid rgba(241,245,251,.14)", borderBottom: "1px solid rgba(241,245,251,.14)" }}>
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 5, fontSize: 9.5, lineHeight: 1.35 }}>
                         <div><span style={{ color: SUB }}>WEEK IN </span><b style={{ color: GREEN, fontSize: 11.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{signed(weekIncome)}</b></div>
                         <div><span style={{ color: SUB }}>OUT </span><b style={{ color: RED, fontSize: 11.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{signed(-weekExpenses)}</b></div>
@@ -944,7 +940,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                         onClick={() => setTollWeek(weekStartIso)}
                         style={{ marginTop: 3, fontSize: 9.5, color: SUB, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}
                       >
-                        WEEKLY TOLLS <b style={{ color: "#f5b73f", fontSize: 11, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>${money2(weekTolls)}</b>
+                        WEEKLY TOLLS <b style={{ color: SUB, fontSize: 11, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>${money2(weekTolls)}</b>
                         <span style={{ color: "#73778a" }}> · {weekRecord ? weekRecord.passes.length : 0} passes · Mon–Sun · tap to check</span>
                       </button>
                     </td>
@@ -956,7 +952,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                     de arriba. La tabla sigue siendo de 90 días. */}
                 {line.date <= fc.endDate && (!nextFuture || nextFuture.line.date > fc.endDate) && (
                   <tr>
-                    <td colSpan={6} style={{ padding: "7px 10px", background: "rgba(52,209,123,.08)", borderTop: "1px solid rgba(52,209,123,.25)", borderBottom: "1px solid rgba(52,209,123,.25)" }}>
+                    <td colSpan={4} style={{ padding: "7px 10px", background: "rgba(52,209,123,.08)", borderTop: "1px solid rgba(52,209,123,.25)", borderBottom: "1px solid rgba(52,209,123,.25)" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 10.5 }}>
                         <span style={{ color: SUB, fontWeight: 800, letterSpacing: 1 }}>30-DAY SUBTOTAL · {fmtFecha(fc.endDate).toUpperCase()}</span>
                         <b style={{ color: saldoColor(after), fontSize: 12.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{fmtBal(after)}</b>
@@ -977,8 +973,8 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
             </div>
             <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
               <colgroup>
-                <col style={{ width: "15%" }} /><col style={{ width: "21%" }} /><col style={{ width: "14%" }} />
-                <col style={{ width: "13%" }} /><col style={{ width: "17%" }} /><col style={{ width: "20%" }} />
+                <col style={{ width: "60px" }} /><col />
+                <col style={{ width: "84px" }} /><col style={{ width: "100px" }} />
               </colgroup>
               <tbody>
                 {paidBills.map(({ bill }) => {
@@ -993,6 +989,9 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                       </td>
                       <td style={{ ...td, overflow: "hidden" }}>
                         <span style={{ fontWeight: 600, color: "#c9cbd8" }}>{bill.vendor}</span>
+                        {bill.category ? (
+                          <div style={{ fontSize: 11, color: SUB, marginTop: 1, whiteSpace: "normal" }}>{bill.category}</div>
+                        ) : null}
                         {bill.scanned && (
                           <div style={{ fontSize: 9.5, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
                             {ETIQUETA_ORIGEN.scan.toUpperCase()}
@@ -1002,9 +1001,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                           ✓ PAID{lastPay ? ` · ${fmtFecha(String(lastPay.date).slice(0, 10))}` : ""}{from ? ` · ${from}` : ""}
                         </div>
                       </td>
-                      <td style={{ ...td, color: SUB, overflow: "hidden", textOverflow: "ellipsis" }}>{bill.category || ""}</td>
-                      <td style={{ ...td, textAlign: "right", color: SUB, fontSize: 10.5 }}>—</td>
-                      <td style={{ ...td, textAlign: "right", fontWeight: 600, color: SUB, whiteSpace: "nowrap", fontSize: 12.5, textDecoration: "line-through" }}>
+                      <td style={{ ...td, textAlign: "right", fontWeight: 600, color: SUB, whiteSpace: "nowrap", fontSize: amtFs(signed(-Math.abs(Number(bill.amount) || 0))), fontVariantNumeric: "tabular-nums", textDecoration: "line-through" }}>
                         {signed(-Math.abs(Number(bill.amount) || 0))}
                       </td>
                       <td style={{ ...td, textAlign: "right", color: SUB, fontSize: 10.5 }}>paid</td>
@@ -1038,7 +1035,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                     Bank {fmtFecha(r.date)} · Projected ${money2(r.projected)} · Arrived ${money2(r.bank)}{r.detail ? ` · ${r.detail}` : ""}
                   </div>
                   {hasDiff && (
-                    <div style={{ fontSize: 10, fontWeight: 700, color: "#f5b73f", marginTop: 2 }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: "#FFC11A", marginTop: 2 }}>
                       Difference: ${money2(Math.abs(diff))} {diff < 0 ? "less" : "more"}
                     </div>
                   )}
@@ -1065,7 +1062,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                   {desglose.inc.map(([c, v]) => (
                     <div key={c} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, marginBottom: 3 }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{c}</span>
-                      <b style={{ color: GREEN, whiteSpace: "nowrap" }}>+${Math.round(v).toLocaleString("en-US")}</b>
+                      <b style={{ color: GREEN, whiteSpace: "nowrap" }}>+${Math.round(v).toLocaleString()}</b>
                     </div>
                   ))}
                 </div>
@@ -1074,7 +1071,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                   {desglose.exp.map(([c, v]) => (
                     <div key={c} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, marginBottom: 3 }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{c}</span>
-                      <b style={{ color: RED, whiteSpace: "nowrap" }}>-${Math.round(v).toLocaleString("en-US")}</b>
+                      <b style={{ color: RED, whiteSpace: "nowrap" }}>-${Math.round(v).toLocaleString()}</b>
                     </div>
                   ))}
                 </div>
@@ -1122,7 +1119,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                   Bank {fmtFecha(String(p.tx.date).slice(0, 10))} · {p.tx.detail} · ${money2(bankAmt)}
                 </div>
                 {hasDiff && (
-                  <div style={{ fontSize: 10, fontWeight: 700, color: "#f5b73f", marginTop: 2 }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: "#FFC11A", marginTop: 2 }}>
                     Difference: ${money2(Math.abs(diff))} {diff < 0 ? "less" : "more"}
                   </div>
                 )}
@@ -1308,7 +1305,7 @@ function WeekTollsSheet({ monday, onClose }: { monday: string; onClose: () => vo
         </h2>
       </div>
       <div style={{ padding: "4px 14px 0" }}>
-        <div style={{ fontSize: 24, fontWeight: 800, color: "#f5b73f", fontVariantNumeric: "tabular-nums" }}>
+        <div style={{ fontSize: 24, fontWeight: 800, color: "#FFC11A", fontVariantNumeric: "tabular-nums" }}>
           ${money2(record.total)}
         </div>
         <div style={{ fontSize: 10.5, color: SUB, marginTop: 2 }}>
@@ -1385,7 +1382,7 @@ function WeekTollsSheet({ monday, onClose }: { monday: string; onClose: () => vo
               </>
             ) : (
               <>
-                <div style={{ fontSize: 12.5, fontWeight: 700, color: "#f5b73f", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: "#FFC11A", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                   {p.amount === null ? "no amount" : `$${money2(p.amount)}`}
                 </div>
                 <button type="button" onClick={() => setAmtEdit({ key: p.key, value: p.amount === null ? "" : String(p.amount) })} style={btnGhost}>

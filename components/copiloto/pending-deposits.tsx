@@ -66,7 +66,7 @@ export function PendingDeposits() {
   return (
     <div>
       <MoneySectionTitle>PENDING DEPOSITS</MoneySectionTitle>
-      <div className="rounded-[14px] border border-[#262633] bg-[#111119] p-3">
+      <div className="rounded-[14px] border border-neutral-800 bg-[#0F1D33] p-3">
         <p className="mb-2 text-[10px] leading-snug text-[#9a9cb0]">
           What the platforms hold until you transfer it. Not in the projection — for reference
           only. Balances are manual for now.
@@ -75,13 +75,13 @@ export function PendingDeposits() {
           {PLATFORMS.map(({ key, label, platform }) => (
             <div
               key={key}
-              className="flex items-center gap-2.5 rounded-xl border border-[#262633] bg-[#16161f] px-2.5 py-2"
+              className="flex items-center gap-2.5 rounded-xl border border-neutral-800 bg-[#0F1D33] px-2.5 py-2"
             >
               <PlatformAvatar platform={platform} size={28} />
               <span className="min-w-0 flex-1 text-[13px] font-bold text-[#f2f3f7]">{label}</span>
               {loaded ? (
                 <span className="flex items-center gap-1">
-                  <span className="font-mono text-[13px] text-[#9a9cb0]">$</span>
+                  <span className="font-barlow text-[13px] text-[#9a9cb0]">$</span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -89,20 +89,20 @@ export function PendingDeposits() {
                     onChange={(e) => set(key, Number(e.target.value))}
                     placeholder="0.00"
                     aria-label={`Pending balance in ${label}`}
-                    className="w-24 rounded-lg border border-[#262633] bg-[#0a0a0f] px-2 py-1 text-right font-mono text-[13px] font-bold text-[#f2f3f7] placeholder:text-[#4a4c5e]"
+                    className="w-24 rounded-lg border border-neutral-800 bg-[#0a0a0f] px-2 py-2 text-right font-barlow text-[13px] font-bold text-[#f2f3f7] placeholder:text-[#4a4c5e]"
                   />
                 </span>
               ) : (
-                <span className="font-mono text-[13px] text-[#4a4c5e]">…</span>
+                <span className="font-barlow text-[13px] text-[#4a4c5e]">…</span>
               )}
             </div>
           ))}
         </div>
-        <div className="mt-2.5 flex items-center justify-between border-t border-[#262633] pt-2">
+        <div className="mt-2.5 flex items-center justify-between border-t border-neutral-800 pt-2">
           <span className="text-[10px] font-bold uppercase tracking-wide text-[#9a9cb0]">
             Total incoming
           </span>
-          <span className="font-mono text-[15px] font-extrabold text-[#2fbf71]">{money(total)}</span>
+          <span className="font-barlow-condensed text-[15px] font-extrabold text-[#F1F5FB]">{money(total)}</span>
         </div>
       </div>
     </div>

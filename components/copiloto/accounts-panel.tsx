@@ -158,12 +158,12 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
   })
 
   return (
-    <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+    <section className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
       <div className="mb-1 flex items-center gap-2">
-        <Landmark className="size-4 text-yellow-400" />
-        <h2 className="text-xs font-bold tracking-wide text-neutral-200">ACCOUNTS</h2>
+        <Landmark className="size-4 text-neutral-400" />
+        <h2 className="text-sm font-bold tracking-wide text-neutral-200">ACCOUNTS</h2>
       </div>
-      <p className="mb-2 text-[10px] leading-tight text-neutral-500">
+      <p className="mb-2 text-xs leading-tight text-neutral-500">
         <strong className="text-neutral-300">ON</strong> = the account shows in MONEY and counts in
         Projections. <strong className="text-neutral-300">OFF</strong> = hidden from MONEY and counts
         $0 in Projections — its register keeps updating and you can open it by tapping the row. The{" "}
@@ -183,7 +183,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
               key={r.id}
               className={cn(
                 "flex items-center gap-2 rounded-xl border px-2 py-1.5",
-                isActive ? "border-neutral-700 bg-neutral-950/70" : "border-neutral-800 bg-neutral-950/30",
+                isActive ? "border-neutral-700 bg-[#0F1D33]" : "border-neutral-800 bg-[#0F1D33]",
               )}
             >
               <button
@@ -196,14 +196,14 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
                 <span className="flex min-w-0 flex-col">
                   <span
                     className={cn(
-                      "truncate text-[12px] font-bold",
+                      "truncate text-sm font-bold",
                       isActive ? "text-neutral-100" : "text-neutral-400",
                     )}
                   >
                     {title}
                     {isPrimary ? <span className="text-amber-300"> ★</span> : null}
                   </span>
-                  <span className="truncate font-mono text-[10px] text-neutral-500">
+                  <span className="truncate font-barlow text-xs text-neutral-500">
                     {last4Of(r.name) || r.mask
                       ? `•••• ${last4Of(r.name) || r.mask}`
                       : r.institution || r.name}{" "}
@@ -214,7 +214,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
 
               <span
                 className={cn(
-                  "shrink-0 font-mono text-[12px] font-bold tabular-nums",
+                  "shrink-0 font-barlow-condensed text-[12px] font-bold tabular-nums",
                   bal === null
                     ? "text-neutral-600"
                     : bal < 0
@@ -241,7 +241,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
                 <Star
                   className={cn(
                     "size-[18px]",
-                    isPrimary ? "fill-[#f5b84c] text-[#f5b84c]" : "text-neutral-600",
+                    isPrimary ? "fill-[#FFC11A] text-[#FFC11A]" : "text-neutral-600",
                   )}
                 />
               </button>
@@ -256,14 +256,14 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
                 onClick={() => setAccountActive(r.id, !isActive, registers)}
                 className={cn(
                   "flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors",
-                  isActive ? "bg-[#5b8cff]" : "bg-[#2a2b3a]",
+                  isActive ? "bg-[#F1F5FB]" : "bg-[#2a2b3a]",
                   isPrimary && "opacity-50",
                 )}
               >
                 <span
                   className={cn(
-                    "size-5 rounded-full bg-white shadow transition-transform",
-                    isActive ? "translate-x-5" : "translate-x-0",
+                    "size-5 rounded-full shadow transition-transform",
+                    isActive ? "translate-x-5 bg-[#08111F]" : "translate-x-0 bg-white",
                   )}
                 />
               </button>
@@ -271,17 +271,17 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
           )
         })}
         {ordered.length === 0 && (
-          <p className="py-2 text-center text-[11px] text-neutral-500">No accounts yet.</p>
+          <p className="py-2 text-center text-xs text-neutral-500">No accounts yet.</p>
         )}
       </div>
 
       {feedError && staleFrom ? (
-        <p className="mt-2 text-[10px] font-semibold leading-tight text-amber-300">
+        <p className="mt-2 text-xs font-semibold leading-tight text-amber-300">
           Showing last bank data from {snapshotDateLabel(staleFrom)} — bank feed is down. Switches
           and ★ still save and apply when the feed returns.
         </p>
       ) : feedError ? (
-        <p className="mt-2 text-[10px] font-semibold leading-tight text-amber-300">
+        <p className="mt-2 text-xs font-semibold leading-tight text-amber-300">
           Bank feed unavailable right now — showing the accounts saved on this phone. Switches and ★
           still save and apply when the feed returns.
         </p>

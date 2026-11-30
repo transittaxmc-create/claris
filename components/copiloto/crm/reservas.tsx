@@ -19,6 +19,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, routeEst, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
+import { findDuplicateReservation } from "@/lib/crm/message-info"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
@@ -367,6 +368,9 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const [priceEdit, setPriceEdit] = useState(false)
   const [gpsNote, setGpsNote] = useState<Record<string, string>>({})
   const [error, setError] = useState("")
+  // Alarma anti-duplicado (C): la reservación existente con los
+  // mismos datos clave — guardar se bloquea y se ofrece verla.
+  const [dupFound, setDupFound] = useState<CRMReservation | null>(null)
   const fareTouched = useRef(false)
   const set = (p: Partial<CRMReservation>) => setDraft((d) => ({ ...d, ...p }))
   const close = () => ctx.patchUi({ resForm: null, resPrefill: null, resFromMessage: "" })
@@ -427,6 +431,27 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
       setError(tx("Complete the required fields (green dot) before saving."))
       return
     }
+    // Alarma anti-duplicado (C, diseño de Miguel 2026-11-28
+    // ~20:16 EST): una reservación NUEVA con los mismos datos
+    // clave (cliente, fecha, hora, vuelo si lo hay, recogida y
+    // destino) que una existente NO se guarda — sería el mismo
+    // viaje dos veces. El mensaje de origen queda enlazado a la
+    // existente y el formulario ofrece verla.
+    if (!editing) {
+      const dup = findDuplicateReservation(ctx.reservations, draft, draft.id)
+      if (dup) {
+        setDupFound(dup)
+        setError(tx("Reservation was created — this same trip is already booked. Nothing was saved twice."))
+        if (ctx.ui.resFromMessage) {
+          const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
+          if (m && m.reservationId !== dup.id) {
+            ctx.saveMessage({ ...m, reservationId: dup.id, updatedAt: new Date().toISOString() })
+          }
+        }
+        return
+      }
+    }
+    setDupFound(null)
     let out: CRMReservation = { ...draft, updatedAt: new Date().toISOString() }
     // P26 (decisión de Miguel, 2026-11-28): el precio vive SOLO en el
     // campo fare. Si el cliente tiene tarifa preferencial para esta
@@ -742,6 +767,19 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
           <CrmPhotosBlock photos={draft.photos} kind="reservations" recordId={draft.id} userId={ctx.ownerId} onChange={(photos) => set({ photos })} />
         </div>
         {error && <div style={{ color: "var(--red)", fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
+        {dupFound && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              const id = dupFound.id
+              close()
+              ctx.openReservation(id, "reservations")
+            }}
+          >
+            {tx("Reservation created — view it")}
+          </button>
+        )}
         <div className="sheet-actions">
           <button type="button" className="btn" onClick={close}>{tx("Cancel")}</button>
           <button type="button" className="btn primary" disabled={!requiredOk} onClick={save}>

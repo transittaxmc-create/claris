@@ -54,15 +54,13 @@ import {
   CASH_FLOOR_DEFAULT,
 } from "./proyeccion-charts"
 
-const INK = "#f2f3f7"
+const INK = "#F1F5FB"
 const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
-const CARD = "#14161d"
+const CARD = "#0F1D33"
 const BORDER = "#262833"
 const BAND_BG = "#1b1e27"
-const BLUE = "#5b8cff"
-const AMBER = "#f5b84c"
 const TRACK = "#22242f"
 
 const fmtK = (v: number) => {
@@ -132,23 +130,13 @@ function ChartTip({ active, payload, label }: any) {
 /** Tarjeta con entrada suave (Framer Motion sutil: opacidad + 10px, una vez). */
 function FadeCard({
   children,
-  delay = 0,
   style,
 }: {
   children: ReactNode
   delay?: number
   style?: Record<string, string | number>
 }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.38, delay, ease: "easeOut" }}
-      style={style}
-    >
-      {children}
-    </motion.div>
-  )
+  return <div style={style}>{children}</div>
 }
 
 /** Lista ranqueada: nombre completo + monto + % + barra. Aquí vive la
@@ -177,7 +165,7 @@ function RankList({ title, items, total, sign }: { title: string; items: FlowGro
                 {g.name}
               </span>
               <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, flexShrink: 0 }}>
-                {sign}${Math.round(g.value).toLocaleString("en-US")}
+                {sign}${Math.round(g.value).toLocaleString()}
                 <span style={{ color: SUB, fontWeight: 600 }}> · {pct.toFixed(0)}%</span>
               </span>
             </div>
@@ -269,24 +257,24 @@ export function ProyeccionFoto2(props: ProyProps) {
     const { x, y, width, height, index, payload, containerWidth } = p
     const name: string = payload?.name ?? sankey.nodes[index]?.name ?? ""
     const value = Number(payload?.value) || 0
-    const color = sankey.nodes[index]?.color || BLUE
+    const color = sankey.nodes[index]?.color || INK
     const isHub = name === "Income"
     const isLeft = x < containerWidth * 0.34
     const cy = y + height / 2
-    const nameFs = name.length > 16 ? 10 : 11
+    const nameFs = 12
     // Nodo muy fino: una sola línea "Nombre · $X" para que las etiquetas
     // de nodos vecinos no se encimen (el detalle completo va en la lista).
     const thin = height < 17
-    const valTxt = `$${Math.round(value).toLocaleString("en-US")}`
+    const valTxt = `$${Math.round(value).toLocaleString()}`
     return (
       <g>
         <rect x={x} y={y} width={width} height={height} rx={3} fill={color} />
         {isHub ? (
           <>
-            <text x={x + width / 2} y={cy - 3} textAnchor="middle" fill="#fff" fontSize="9.5" fontWeight="800" letterSpacing="1">
+            <text x={x + width / 2} y={cy - 3} textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800" letterSpacing="1">
               INCOME
             </text>
-            <text x={x + width / 2} y={cy + 11} textAnchor="middle" fill="rgba(255,255,255,.92)" fontSize="10" fontWeight="700">
+            <text x={x + width / 2} y={cy + 11} textAnchor="middle" fill="rgba(255,255,255,.92)" fontSize="12" fontWeight="800">
               {valTxt}
             </text>
           </>
@@ -299,14 +287,14 @@ export function ProyeccionFoto2(props: ProyProps) {
             fontSize={nameFs}
             fontWeight="700"
           >
-            {name} <tspan fill="#c6c9d6" fontWeight="600">· {valTxt}</tspan>
+            {name} <tspan fill="#c6c9d6" fontWeight="800">· {valTxt}</tspan>
           </text>
         ) : isLeft ? (
           <>
             <text x={x - 8} y={cy - 2} textAnchor="end" fill={INK} fontSize={nameFs} fontWeight="700">
               {name}
             </text>
-            <text x={x - 8} y={cy + 11} textAnchor="end" fill="#c6c9d6" fontSize="10" fontWeight="600">
+            <text x={x - 8} y={cy + 11} textAnchor="end" fill="#c6c9d6" fontSize="12" fontWeight="800">
               {valTxt}
             </text>
           </>
@@ -315,7 +303,7 @@ export function ProyeccionFoto2(props: ProyProps) {
             <text x={x + width + 8} y={cy - 2} textAnchor="start" fill={INK} fontSize={nameFs} fontWeight="700">
               {name}
             </text>
-            <text x={x + width + 8} y={cy + 11} textAnchor="start" fill="#c6c9d6" fontSize="10" fontWeight="600">
+            <text x={x + width + 8} y={cy + 11} textAnchor="start" fill="#c6c9d6" fontSize="12" fontWeight="800">
               {valTxt}
             </text>
           </>
@@ -326,7 +314,7 @@ export function ProyeccionFoto2(props: ProyProps) {
 
   const renderSankeyLink = (p: any) => {
     const { sourceX, sourceY, sourceControlX, targetX, targetY, targetControlX, linkWidth, index, payload } = p
-    const color = payload?.color || sankey.links[index]?.color || BLUE
+    const color = payload?.color || sankey.links[index]?.color || INK
     return (
       <path
         d={`M${sourceX},${sourceY} C${sourceControlX},${sourceY} ${targetControlX},${targetY} ${targetX},${targetY}`}
@@ -387,6 +375,7 @@ export function ProyeccionFoto2(props: ProyProps) {
     letterSpacing: 0.8,
     color: SUB,
     marginBottom: 8,
+    fontFamily: "'Barlow Condensed', 'Barlow', sans-serif",
   }
 
   return (
@@ -400,13 +389,11 @@ export function ProyeccionFoto2(props: ProyProps) {
             width: 32,
             height: 32,
             borderRadius: 9,
-            background: "rgba(91,140,255,.14)",
-            border: "1px solid rgba(91,140,255,.35)",
             flexShrink: 0,
           }}
           aria-hidden
         >
-          <Briefcase size={16} color={BLUE} strokeWidth={2.25} />
+          <Briefcase size={16} color={SUB} strokeWidth={2.25} />
         </span>
         <h2 style={{ fontSize: 14.5, fontWeight: 800, letterSpacing: 1, margin: 0 }}>CASH FLOW PROJECTION & TRENDS</h2>
       </div>
@@ -416,7 +403,7 @@ export function ProyeccionFoto2(props: ProyProps) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 10, color: SUB, marginBottom: 2 }}>PROJECTED (30 DAYS)</div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: endBal < 0 ? RED : INK, lineHeight: 1.1 }}>
+            <div style={{ fontSize: 26, fontWeight: 800, color: endBal < 0 ? RED : INK, lineHeight: 1.1, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif" }}>
               {endBal < 0 ? "-$" : "$"}
               {money2(endBal)}
             </div>
@@ -460,16 +447,16 @@ export function ProyeccionFoto2(props: ProyProps) {
           />
           <span style={{ position: "absolute", left: `${pctOf(fc.start)}%`, top: -3, width: 2.5, height: 20, background: "#fff", borderRadius: 2 }} />
           {CASH_FLOOR < bulletMax && (
-            <span style={{ position: "absolute", left: `${pctOf(CASH_FLOOR)}%`, top: -3, width: 2, height: 20, background: AMBER, borderRadius: 2, opacity: 0.9 }} />
+            <span style={{ position: "absolute", left: `${pctOf(CASH_FLOOR)}%`, top: -3, width: 2, height: 20, background: SUB, borderRadius: 2, opacity: 0.9 }} />
           )}
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: SUB, marginTop: 5 }}>
-          <span>Start ${Math.round(fc.start).toLocaleString("en-US")}</span>
-          <span style={{ color: AMBER }}>Floor ${CASH_FLOOR}</span>
-          <span>End {endBal < 0 ? "-$" : "$"}{Math.round(Math.abs(endBal)).toLocaleString("en-US")}</span>
+          <span>Start ${Math.round(fc.start).toLocaleString()}</span>
+          <span style={{ color: SUB }}>Floor ${CASH_FLOOR}</span>
+          <span>End {endBal < 0 ? "-$" : "$"}{Math.round(Math.abs(endBal)).toLocaleString()}</span>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12, paddingTop: 11, borderTop: `1px solid ${BORDER}` }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 12, paddingTop: 16, borderTop: `1px solid ${BORDER}` }}>
           <div>
             <div style={{ fontSize: 10, color: SUB, marginBottom: 2 }}>TOTAL UPCOMING INFLOW</div>
             <div style={{ fontSize: 17, fontWeight: 800, color: GREEN }}>{signed(incomeTotal)}</div>
@@ -487,7 +474,7 @@ export function ProyeccionFoto2(props: ProyProps) {
           <div style={cardTitle}>PROJECTED BALANCE</div>
           {minDay && (
             <div style={{ fontSize: 10.5, color: minDay.balance < CASH_FLOOR ? RED : SUB, fontWeight: 700 }}>
-              Low ${Math.round(minDay.balance).toLocaleString("en-US")} · {fmtFecha(minDay.date)}
+              Low ${Math.round(minDay.balance).toLocaleString()} · {fmtFecha(minDay.date)}
             </div>
           )}
         </div>
@@ -521,9 +508,9 @@ export function ProyeccionFoto2(props: ProyProps) {
               {minDay && minDay.balance < 0 && <ReferenceLine y={0} stroke={RED} strokeDasharray="5 4" />}
               <ReferenceLine
                 y={CASH_FLOOR}
-                stroke={AMBER}
+                stroke={SUB}
                 strokeDasharray="4 4"
-                label={{ value: `floor $${CASH_FLOOR}`, fill: AMBER, fontSize: 10.5, fontWeight: 700, position: "insideTopRight" }}
+                label={{ value: `floor $${CASH_FLOOR}`, fill: SUB, fontSize: 10.5, fontWeight: 700, position: "insideTopRight" }}
               />
               <Area type="stepAfter" dataKey="balance" name="Balance" stroke="#3ddc84" strokeWidth={2.4} fill="url(#f2area)" />
               {/* El punto bajo va SIN texto dentro del gráfico (el "Low $X · fecha"
@@ -553,7 +540,7 @@ export function ProyeccionFoto2(props: ProyProps) {
                 nodeWidth={13}
                 iterations={32}
                 linkCurvature={0.5}
-                margin={{ top: 6, right: 124, bottom: 6, left: 128 }}
+                margin={{ top: 6, right: 80, bottom: 6, left: 80 }}
                 node={renderSankeyNode}
                 link={renderSankeyLink}
               />
@@ -568,7 +555,7 @@ export function ProyeccionFoto2(props: ProyProps) {
         {groups.transfersCount > 0 && (
           <div style={{ marginTop: 12, paddingTop: 9, borderTop: `1px dashed ${BORDER}`, fontSize: 11, color: SUB, lineHeight: 1.5 }}>
             Internal transfers between your accounts:{" "}
-            <b style={{ color: INK }}>${Math.round(groups.transfersTotal).toLocaleString("en-US")}</b> ({groups.transfersCount}{" "}
+            <b style={{ color: INK }}>${Math.round(groups.transfersTotal).toLocaleString()}</b> ({groups.transfersCount}{" "}
             {groups.transfersCount === 1 ? "move" : "moves"} · {transfersPct}% of all movement) — money moved between your
             own accounts, not income or expenses, so it stays out of the flow above.
           </div>
@@ -595,9 +582,9 @@ export function ProyeccionFoto2(props: ProyProps) {
               <Line
                 dataKey="net"
                 name="Net"
-                stroke={AMBER}
+                stroke="#F1F5FB"
                 strokeWidth={0}
-                dot={{ r: 3.5, fill: AMBER, stroke: "#14161d", strokeWidth: 1.5 }}
+                dot={{ r: 3.5, fill: "#F1F5FB", stroke: "#0F1D33", strokeWidth: 2 }}
                 isAnimationActive={false}
               >
                 {/* Neto ultracorto (+3.3k) con halo: se lee sobre cualquier barra
@@ -611,7 +598,7 @@ export function ProyeccionFoto2(props: ProyProps) {
                         x={p.x}
                         y={v >= 0 ? p.y - 8 : p.y + 16}
                         textAnchor="middle"
-                        fill={AMBER}
+                        fill="#F1F5FB"
                         fontSize={9.5}
                         fontWeight={700}
                         {...HALO}
@@ -626,7 +613,7 @@ export function ProyeccionFoto2(props: ProyProps) {
           </ResponsiveContainer>
         </div>
         <div style={{ fontSize: 10.5, color: "#b9bdd1", marginTop: 4 }}>
-          Green = in · Red = out · Amber dot = net for the month · projection month to month, next 12 months
+          Green = in · Red = out · White dot = net for the month · projection month to month, next 12 months
         </div>
       </FadeCard>
 
@@ -655,7 +642,7 @@ export function ProyeccionFoto2(props: ProyProps) {
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}>
                 {displayLabel(l.label)}
               </span>
-              <span style={{ color: BLUE, fontSize: 11, fontWeight: 600, flexShrink: 0 }}>Scheduled</span>
+              <span style={{ color: SUB, fontSize: 11, fontWeight: 600, flexShrink: 0 }}>Scheduled</span>
               <span
                 style={{
                   fontWeight: 800,

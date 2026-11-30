@@ -735,7 +735,7 @@ export function CashFlowRegister({
 
   if (!isLoaded) {
     return (
-      <div className="flex items-center justify-center py-12 text-sm text-neutral-500">Loading ledger…</div>
+      <div className="flex items-center justify-center py-12 text-sm text-[#F1F5FB]/40">Loading ledger…</div>
     )
   }
 
@@ -743,12 +743,12 @@ export function CashFlowRegister({
 
   return (
     <div
-      className="flex w-full flex-col overflow-x-hidden px-1"
+      className="flex w-full flex-col overflow-x-hidden px-4 font-barlow"
       style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
     >
       {/* Feed del banco (diseño MONEY): estado en vivo + sincronizar. */}
-      <div className="sticky top-0 z-20 -mx-1 border-b border-[#262633] bg-[#0a0a0f]/95 px-3 py-1.5 backdrop-blur-md">
-        <div className="flex items-center justify-center gap-2 px-1 text-[10px] font-bold text-[#9a9cb0]">
+      <div className="sticky top-0 z-20 border-b border-[#262633] bg-[#08111F]/95 px-3 py-1.5 backdrop-blur-md">
+        <div className="flex items-center justify-center gap-2 px-1 text-[10px] font-bold text-[#F1F5FB]/60">
           <span className="inline-flex items-center gap-1.5">
             <span
               className={cn(
@@ -757,13 +757,13 @@ export function CashFlowRegister({
               )}
             />
             <span className="tracking-wider text-[#0a7cff]">PLAID</span>
-            <span className="text-[#f2f3f7]">Bank feed</span>
+            <span className="text-[#F1F5FB]">Bank feed</span>
           </span>
           <span
             className={cn(
-              "rounded border px-2 py-0.5 text-[9px]",
+              "rounded border px-2 py-1 text-xs",
               bankError
-                ? "border-rose-800 bg-rose-950 text-rose-300"
+                ? "border-[#ff5d6c] bg-transparent text-[#ff5d6c]"
                 : "border-emerald-800 bg-emerald-950 text-emerald-300",
             )}
           >
@@ -774,7 +774,7 @@ export function CashFlowRegister({
             onClick={syncNow}
             disabled={bankLoading}
             title={bankUpdatedAt ? `Bank synced ${bankUpdatedAt}` : "Sync bank"}
-            className="rounded border border-[#262633] bg-[#16161f] px-2 py-0.5 text-[9px] font-bold text-[#f2f3f7] active:scale-95 disabled:opacity-50"
+            className="flex h-11 items-center rounded border border-[#262633] bg-[#0F1D33] px-2 text-xs font-bold text-[#F1F5FB] active:scale-95 disabled:opacity-50"
           >
             <span className="inline-flex items-center gap-1">
               <RefreshCw className={cn("size-2.5", bankLoading && "animate-spin")} />
@@ -785,14 +785,14 @@ export function CashFlowRegister({
       </div>
 
       {bankStaleFrom && (
-        <p className="mx-2 mt-2 rounded-lg border border-amber-800/60 bg-amber-950/40 px-2.5 py-1.5 text-[10px] font-semibold leading-tight text-amber-300">
+        <p className="mx-2 mt-2 rounded-lg border border-[#ff5d6c] bg-transparent px-2.5 py-1.5 text-[10px] font-semibold leading-tight text-[#ff5d6c]">
           Showing last bank data from {snapshotDateLabel(bankStaleFrom)} — bank feed is down.
         </p>
       )}
 
       {openMiss && (
-        <div className="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-amber-800/60 bg-amber-950/40 px-2.5 py-1.5">
-          <p className="flex-1 text-[10px] font-semibold leading-tight text-amber-300">
+        <div className="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-[#ff5d6c] bg-transparent px-2.5 py-1.5">
+          <p className="flex-1 text-[10px] font-semibold leading-tight text-[#ff5d6c]">
             That account comes from the bank and the bank feed is down right now — it can&apos;t be
             opened until the feed returns.
           </p>
@@ -800,7 +800,7 @@ export function CashFlowRegister({
             type="button"
             onClick={() => setOpenMiss(false)}
             aria-label="Dismiss"
-            className="shrink-0 rounded p-0.5 text-amber-300 active:scale-90"
+            className="shrink-0 rounded p-0.5 text-[#ff5d6c] active:scale-90"
           >
             <X className="size-3.5" />
           </button>
@@ -1045,26 +1045,26 @@ export function EntryModal(props: {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center" onClick={onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-neutral-700 bg-neutral-950 p-4 sm:rounded-2xl"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-neutral-700 bg-[#0F1D33] p-4 sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="text-sm font-extrabold text-white">
+        <h3 className="font-barlow-condensed text-sm font-extrabold text-white">
           {entries.some((e) => e.id === editingEntry.id) ? "Edit entry" : "New entry"}
         </h3>
-        <p className="mb-3 text-[10px] text-neutral-500">All fields editable · corrections always allowed</p>
+        <p className="mb-3 text-[10px] text-[#F1F5FB]/40">All fields editable · corrections always allowed</p>
         <div className="space-y-3">
           <div>
-            <label className="text-[10px] font-bold uppercase text-neutral-400">Description</label>
+            <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Description</label>
             <input
               type="text"
               value={editingEntry.description || ""}
               onChange={(e) => setEditingEntry({ ...editingEntry, description: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
+              className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] font-bold uppercase text-neutral-400">Amount</label>
+              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Amount</label>
               <input
                 type="number"
                 inputMode="decimal"
@@ -1072,35 +1072,35 @@ export function EntryModal(props: {
                 onChange={(e) =>
                   setEditingEntry({ ...editingEntry, amount: parseFloat(e.target.value) || 0 })
                 }
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
+                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold uppercase text-neutral-400">Date</label>
+              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Date</label>
               <input
                 type="date"
                 value={(editingEntry.date || "").slice(0, 10)}
                 onChange={(e) => setEditingEntry({ ...editingEntry, date: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark] focus:border-yellow-400"
+                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark] focus:border-[#FFC11A]"
               />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] font-bold uppercase text-neutral-400">Type</label>
+              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Type</label>
               <select
                 value={editingEntry.type}
                 onChange={(e) =>
                   setEditingEntry({ ...editingEntry, type: e.target.value as CashFlowType })
                 }
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2.5 text-sm text-white outline-none"
+                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none"
               >
                 <option value="expense">Expense</option>
                 <option value="income">Income</option>
               </select>
             </div>
             <div>
-              <label className="text-[10px] font-bold uppercase text-neutral-400">Bill o Receipt</label>
+              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Bill o Receipt</label>
               <select
                 value={editingEntry.status}
                 onChange={(e) => {
@@ -1119,7 +1119,7 @@ export function EntryModal(props: {
                     isManuallyEdited: true,
                   })
                 }}
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2.5 text-sm text-white outline-none"
+                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none"
               >
                 <option value="projected">Bill — payable</option>
                 <option value="actual">Receipt (Receipt) — already paid</option>
@@ -1128,7 +1128,7 @@ export function EntryModal(props: {
           </div>
           {editingEntry.type === "income" && (
             <div>
-              <label className="text-[10px] font-bold uppercase text-neutral-400">Income source</label>
+              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Income source</label>
               <select
                 value={origenDe(editingEntry)}
                 onChange={(e) => {
@@ -1139,7 +1139,7 @@ export function EntryModal(props: {
                     sourceLabel: etiquetaCombinada(o, null),
                   })
                 }}
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2.5 text-sm text-white outline-none"
+                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none"
               >
                 {(Object.keys(ETIQUETA_ORIGEN) as CashFlowOrigin[]).map((o) => (
                   <option key={o} value={o}>
@@ -1151,13 +1151,13 @@ export function EntryModal(props: {
           )}
           {!editingEntry.splits && (
             <div>
-              <label className="text-[10px] font-bold uppercase text-neutral-400">Category</label>
+              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Category</label>
               <input
                 type="text"
                 value={editingEntry.category || ""}
                 onChange={(e) => setEditingEntry({ ...editingEntry, category: e.target.value })}
                 placeholder="e.g. Fuel, EZPass, Insurance"
-                className="mt-1 w-full rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
+                className="mt-1 w-full rounded-xl border border-neutral-800 bg-[#0F1D33] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
               />
             </div>
           )}
@@ -1223,7 +1223,7 @@ export function EntryModal(props: {
                 } catch {}
                 onSave(finalEntry)
               }}
-              className="flex-1 rounded-xl bg-yellow-400 py-2.5 text-xs font-black text-black"
+              className="flex-1 rounded-xl bg-[#FFC11A] py-2.5 text-xs font-black text-black"
             >
               Save
             </button>

@@ -96,7 +96,7 @@ export function SelectorLogo({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-md ring-1 ring-black/20",
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-md ring-1 ring-[#F1F5FB]/10",
         t?.boxBg ? "" : "bg-white/95",
         t ? "p-0" : "p-[2px]"
       )}

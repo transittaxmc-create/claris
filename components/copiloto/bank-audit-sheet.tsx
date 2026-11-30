@@ -38,7 +38,7 @@ async function resizeImage(file: File, maxDim = 1200): Promise<{ base64: string;
         ctx.drawImage(img, 0, 0, width, height)
         resolve({ base64: canvas.toDataURL("image/jpeg", 0.82), mimeType: "image/jpeg" })
       }
-      img.onerror = () => reject(new Error("Could not read the image"))
+      img.onerror = () => reject(new Error("No se pudo leer la imagen"))
       img.src = e.target?.result as string
     }
     reader.onerror = reject
@@ -100,7 +100,7 @@ export function BankAuditSheet() {
           setOpen(true)
           setStatus(null)
         }}
-        className="rounded-xl border border-yellow-400/30 bg-yellow-400/10 p-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-400/20"
+        className="flex h-10 w-10 items-center justify-center rounded-xl border border-yellow-400/30 bg-yellow-400/10 text-xs font-semibold text-yellow-300 hover:bg-yellow-400/20"
         title="Bank audit"
       >
         📷
@@ -108,7 +108,7 @@ export function BankAuditSheet() {
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center">
-          <div className="w-full max-w-sm space-y-3 rounded-t-2xl border border-neutral-800 bg-neutral-950 p-5 sm:rounded-2xl">
+          <div className="w-full max-w-sm space-y-3 rounded-t-2xl border border-neutral-800 bg-[#08111F] p-5 sm:rounded-2xl">
             <h3 className="text-sm font-bold text-white">Balance audit</h3>
             <p className="text-[11px] text-neutral-400">
               Upload a bank screenshot and the AI reads your available balance, or enter it manually.
@@ -116,9 +116,9 @@ export function BankAuditSheet() {
 
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-700 bg-neutral-900 py-3 text-xs font-bold text-neutral-300 hover:border-yellow-400/40">
               {busy ? (
-                <Loader2 className="size-4 animate-spin text-yellow-400" />
+                <Loader2 className="size-4 animate-spin text-neutral-400" />
               ) : (
-                <Camera className="size-4 text-yellow-400" />
+                <Camera className="size-4 text-neutral-400" />
               )}
               {busy ? "Reading balance..." : "Upload bank screenshot"}
               <input
@@ -142,7 +142,7 @@ export function BankAuditSheet() {
               value={manualBalance}
               onChange={(e) => setManualBalance(e.target.value)}
               placeholder="Real balance $ (manual)"
-              className="w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2 text-white"
+              className="w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2 font-barlow text-white"
             />
             <div className="flex gap-2">
               <button
@@ -158,9 +158,9 @@ export function BankAuditSheet() {
               <button
                 type="button"
                 onClick={apply}
-                className="flex-1 rounded-xl bg-yellow-400 py-2 text-xs font-bold text-black"
+                className="flex-1 rounded-xl bg-[#FFC11A] py-2 text-xs font-bold text-black"
               >
-                Apply
+                Aplicar
               </button>
             </div>
           </div>

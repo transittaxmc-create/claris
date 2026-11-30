@@ -139,7 +139,7 @@ export function DispatchFab({
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileChosen} />
       {aviso && (
         <div
-          className="fixed z-40 max-w-[240px] rounded-xl border border-rose-500/40 bg-neutral-900 px-3 py-2 text-[11px] font-semibold text-rose-300 shadow-xl"
+          className="fixed z-40 max-w-[240px] rounded-xl border border-rose-500 bg-[#0F1D33] px-3 py-2 text-[11px] font-semibold text-rose-300 shadow-xl"
           style={{
             left: Math.max(8, Math.min(pos.x, window.innerWidth - 248)),
             top: Math.max(8, pos.y - 8),
@@ -159,10 +159,10 @@ export function DispatchFab({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           disabled={busy}
-          className="flex items-center justify-center rounded-full border border-black/30 bg-yellow-400 text-black shadow-xl shadow-black/40 active:scale-[0.97] disabled:opacity-70"
+          className="flex items-center justify-center rounded-full border border-[#FFC11A] bg-[#FFC11A] text-black active:scale-[0.97] disabled:opacity-70"
           style={{ width: SIZE, height: SIZE, touchAction: "none" }}
         >
-          {busy ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
+          {busy ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-5" />}
         </button>
         {/* Cierre desde el propio botón: desaparece por completo. */}
         <button

@@ -65,7 +65,7 @@ export function FinanceRegisterTable({
           expense: 0,
           balance,
           editor: (
-            <label className="inline-flex items-center gap-1">
+            <label className="flex w-full items-center gap-1">
               <span className="text-neutral-500">$</span>
               <input
                 aria-label={`${isProjected ? "Projection" : "Bank"} ${platform.platformName} ${dayLabel(day.date)}`}
@@ -74,7 +74,7 @@ export function FinanceRegisterTable({
                 value={amount || ""}
                 placeholder="0"
                 onChange={(event) => updatePlatformAmount(day.id, platform.platformName, isProjected ? "projectedAmount" : "actualAmount", Number(event.target.value) || 0)}
-                className="w-20 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-right font-bold text-white outline-none hover:border-neutral-700 focus:border-yellow-400"
+                className="w-full rounded-md border border-transparent bg-transparent px-3 py-0.5 text-right font-barlow-condensed text-base font-bold text-white outline-none hover:border-neutral-700 focus:border-[#FFC11A]"
               />
             </label>
           ),
@@ -102,40 +102,48 @@ export function FinanceRegisterTable({
   }, [days, startingBalance, mode, paymentsByDate, belowZeroDates, updatePlatformAmount])
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950" aria-label={mode === "bank" ? "Register bancario" : "Projected register"}>
-      <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-900 px-4 py-3">
+    <section className="overflow-hidden rounded-2xl border border-neutral-800 bg-[#08111F]" aria-label={mode === "bank" ? "Register bancario" : "Projected register"}>
+      <div className="flex items-center justify-between border-b border-neutral-800 bg-[#0F1D33] px-4 py-3">
         <div>
           <h2 className="text-sm font-extrabold text-white">{mode === "bank" ? "Register bancario" : "Projected register"}</h2>
           <p className="mt-0.5 text-[10px] text-neutral-400">{mode === "bank" ? "Real transactions for reconciliation" : "Bank balance + projected income and payments"}</p>
         </div>
-        <span className="rounded-full bg-yellow-400/15 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-yellow-300">Editable</span>
+        <span className="rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#FFC11A]">Editable</span>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="min-w-[760px] w-full border-collapse text-left text-xs">
-          <thead className="bg-neutral-900/80 text-[10px] uppercase tracking-wide text-neutral-500">
-            <tr>
-              <th className="sticky left-0 z-10 bg-neutral-900 px-4 py-3 font-bold">Date</th>
-              <th className="px-3 py-3 font-bold">Description</th>
-              <th className="px-3 py-3 font-bold">Origin</th>
-              <th className="px-3 py-3 text-right font-bold">Entrada</th>
-              <th className="px-3 py-3 text-right font-bold">Out</th>
-              <th className="px-4 py-3 text-right font-bold">Balance acumulado</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-800">
-            {rows.map((row, index) => (
-              <tr key={row.id} className={cn("align-middle", row.low && "bg-rose-950/25", index === 0 && "bg-neutral-900/50")}>
-                <td className="sticky left-0 z-[1] whitespace-nowrap bg-neutral-950 px-4 py-3 font-semibold capitalize text-neutral-300">{index === 0 ? "—" : dayLabel(row.date)}</td>
-                <td className="px-3 py-3 font-semibold text-white">{row.description}</td>
-                <td className="px-3 py-3"><span className={cn("rounded-full px-2 py-1 text-[9px] font-bold", row.source === "Bank" ? "bg-sky-400/10 text-sky-300" : row.source === "Proyectada" ? "bg-amber-400/10 text-amber-300" : "text-neutral-500")}>{row.source}</span></td>
-                <td className="px-3 py-3 text-right font-bold text-emerald-400">{row.editor ?? (row.income ? `+${money(row.income)}` : "—")}</td>
-                <td className="px-3 py-3 text-right font-semibold text-rose-300">{row.expense ? `−$${row.expense.toFixed(2)}` : "—"}</td>
-                <td className={cn("px-4 py-3 text-right text-sm font-extrabold", row.low ? "text-rose-400" : "text-white")}>{money(row.balance)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="space-y-2 px-3 py-3">
+        {rows.map((row, index) => (
+          <article key={row.id} className={cn("rounded-xl border border-neutral-800 px-3 py-3 text-xs", row.low && "bg-rose-950/25", index === 0 && "bg-neutral-900/50")}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Date</span>
+                <span className="block font-semibold capitalize text-neutral-300">{index === 0 ? "—" : dayLabel(row.date)}</span>
+              </div>
+              <div className="shrink-0 text-right">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Origen</span>
+                <span className={cn("mt-0.5 inline-block rounded-full px-2 py-1 text-[9px] font-bold", row.source === "Bank" ? "bg-sky-400/10 text-sky-300" : row.source === "Proyectada" ? "bg-amber-400/10 text-amber-300" : "text-neutral-500")}>{row.source}</span>
+              </div>
+            </div>
+            <div className="mt-2">
+              <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Description</span>
+              <span className="block font-semibold text-white">{row.description}</span>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <div className="min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Entrada</span>
+                <span className="block text-right font-bold text-emerald-400">{row.editor ?? (row.income ? `+${money(row.income)}` : "—")}</span>
+              </div>
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Salida</span>
+                <span className="block text-right font-semibold text-rose-300">{row.expense ? `−$${row.expense.toFixed(2)}` : "—"}</span>
+              </div>
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Balance acumulado</span>
+                <span className={cn("block text-right text-sm font-extrabold", row.low ? "text-rose-400" : "text-white")}>{money(row.balance)}</span>
+              </div>
+            </div>
+          </article>
+        ))}
       </div>
       <p className="border-t border-neutral-800 px-4 py-2 text-[10px] text-neutral-500">Tap any entry to fix it. The running balance recalculates automatically.</p>
     </section>

@@ -14,10 +14,20 @@
  * La fusión nube↔local NO vive aquí: la raíz es la única dueña y su
  * regla es que ningún mensaje desaparece por un remonte — borrar
  * solo ocurre con el botón Delete de esta vista, explícito.
+ *
+ * Diseño dictado por Miguel el 2026-11-28 ~20:07–20:17 EST (la
+ * lógica pura vive en lib/crm/message-info.ts): banner PERSISTENTE
+ * de información faltante derivado del estado guardado (visible en
+ * la fila y junto a la marca de Follow de la hoja); IGNORAR saca el
+ * mensaje de la bandeja y lo deja en el historial del cliente con
+ * la etiqueta IGNORED; alarma anti-duplicado "Reservation was
+ * created" al crear la reservación; y el número de origen enlaza
+ * solo a la ficha del cliente conocido.
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, initials, phoneKey } from "./helpers"
@@ -70,7 +80,10 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const counts = useMemo(() => pendingByView(ctx), [ctx])
   const hiddenPending = counts.taxes + counts.work + counts.quar > 0
   const list = ctx.messages
-    .filter((m) => isConversationMsg(m) && msgViewKey(m) === view)
+    // Ignorar (diseño de Miguel, 2026-11-28 ~20:13 EST): el mensaje
+    // ignorado SALE de la bandeja principal — vive en el historial
+    // de su cliente con la etiqueta IGNORED. No es un borrado.
+    .filter((m) => isConversationMsg(m) && m.status !== "discarded" && msgViewKey(m) === view)
     .sort((a, b) => {
       const pa = a.status === "pending" ? 0 : 1
       const pb = b.status === "pending" ? 0 : 1
@@ -117,6 +130,11 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
       {list.map((m) => {
         const chip = deliveryChip(m)
+        // Banner persistente de información faltante (A): derivado
+        // del estado guardado — se ve SIN abrir el mensaje y
+        // sobrevive a cerrar la hoja; solo se apaga al completar la
+        // información, al enviarse, al ignorar o al borrar.
+        const banner = infoBanner(m, ctx.clients)
         return (
           <div key={m.id}>
             <button type="button" className="row msgrow" onClick={() => ctx.openMessage(m.id)}>
@@ -145,6 +163,15 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 </span>
               )}
             </button>
+            {banner && (
+              <div className="infobanner" role="note">
+                <span className="ib-ic" aria-hidden="true">⚠</span>
+                <span>
+                  {tx("Information needed — request from the customer:")}{" "}
+                  {banner.items.map((i) => tx(i.label)).join(", ")}
+                </span>
+              </div>
+            )}
             {view === "quar" && m.chatId && (
               <div style={{ display: "flex", gap: 6, padding: "0 2px 10px" }}>
                 <button type="button" className="btn" onClick={() => labelGroup(ctx, m, "taxes")}>
@@ -220,9 +247,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // de la mano de Miguel. editedRef manda: si él ya tocó el texto,
   // ningún borrador que llegue después lo pisa.
   const [localDraft, setLocalDraft] = useState(false)
+  // Alarma anti-duplicado (C): id de la reservación que YA existe
+  // para este mensaje — la hoja pinta "Reservation was created" y
+  // el botón lleva a verla en vez de abrir el formulario.
+  const [dupResId, setDupResId] = useState("")
   const editedRef = useRef(false)
   useEffect(() => {
     editedRef.current = false
+    setDupResId("")
     if (!m || m.direction === "outbound") {
       setDraft(m?.draftReply || "")
       setLocalDraft(false)
@@ -236,7 +268,17 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // Sin borrador de la nube: la app lo compone AQUÍ, del texto del
     // mensaje, en el idioma del cliente — ya no hay "Draft on its
     // way…" eterno esperando a que alguien lo escriba desde fuera.
-    setDraft(buildDraftReply({ body: m.body || "", fromName: m.fromName || "" }))
+    // Cliente conocido (D): si el número de origen coincide con una
+    // ficha, el borrador nace con su nombre completo y pide
+    // confirmar el teléfono de la ficha.
+    const known = clientForMessage(m, ctx.clients)
+    setDraft(
+      buildDraftReply({
+        body: m.body || "",
+        fromName: m.fromName || "",
+        client: known ? { name: known.name, phone: known.phone } : null,
+      }),
+    )
     setLocalDraft(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ui.msgSel])
@@ -250,6 +292,13 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }, [cloudDraft])
   if (!m) return null
   const client = ctx.clients.find((c) => c.id === m.clientId)
+  // Cliente conocido por el número de origen aunque la fila aún no
+  // traiga clientId (D) — y el banner persistente (A) de esta hoja.
+  const knownClient = client || clientForMessage(m, ctx.clients)
+  const banner = infoBanner(m, ctx.clients)
+  const linkedRes = m.reservationId ? ctx.reservations.find((r) => r.id === m.reservationId) : undefined
+  const dupRes = dupResId ? ctx.reservations.find((r) => r.id === dupResId) : undefined
+  const createdRes = linkedRes || dupRes
   // Fallo B: si el mensaje no trae fromName, el nombre se lee del
   // propio texto ("Hi, this is Laura Bennett") para el encabezado.
   const bodyName = !m.fromName && !client ? parseMessageForReservation(m.body || "", new Date()).senderName : undefined
@@ -296,15 +345,43 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // fromName vacío; antes solo viajaban la terminal y la hora).
     const { senderName, senderPhone, priceAsked: _priceAsked, ...resFields } = parsed
     void _priceAsked
-    const name = m!.fromName || senderName || client?.name || ""
-    const phone = m!.fromPhone || senderPhone || client?.phone || ""
-    const c = client || ctx.findOrCreateClient(name, phone)
+    const name = m!.fromName || senderName || knownClient?.name || ""
+    const phone = m!.fromPhone || senderPhone || knownClient?.phone || ""
+    const c = knownClient || ctx.findOrCreateClient(name, phone)
+    // Cliente conocido (D): la dirección de casa de su ficha cubre
+    // la recogida cuando el texto no la trae — el formulario nace
+    // con lo que ya está en el sistema y Miguel verifica.
+    const pickup = resFields.pickupAddress || c?.address || ""
+    // Alarma anti-duplicado (C): si este mensaje ya tiene su
+    // reservación, o ya existe una con los mismos datos clave, NO
+    // se abre el formulario — se enlaza el mensaje a la existente
+    // y la hoja pinta la alarma "Reservation was created".
+    const existing =
+      linkedRes ||
+      findDuplicateReservation(ctx.reservations, {
+        clientId: c?.id || m!.clientId,
+        passengerName: name || c?.name || "",
+        passengerPhone: phone || c?.phone || "",
+        serviceDate: resFields.serviceDate || "",
+        pickupTime: resFields.pickupTime || "",
+        flightNumber: resFields.flightNumber || "",
+        pickupAddress: pickup,
+        dropoffAddress: resFields.dropoffAddress || "",
+      })
+    if (existing) {
+      if (m!.reservationId !== existing.id) {
+        ctx.saveMessage({ ...m!, reservationId: existing.id, updatedAt: new Date().toISOString() })
+      }
+      setDupResId(existing.id)
+      return
+    }
     ctx.openReservationForm({
       clientId: c?.id || m!.clientId,
       prefill: {
         passengerName: name || c?.name || "",
         passengerPhone: phone || c?.phone || "",
         ...(resFields as Partial<import("./types").CRMReservation>),
+        ...(pickup ? { pickupAddress: pickup } : {}),
       },
     })
     ctx.patchUi({ resFromMessage: m!.id })
@@ -328,6 +405,27 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
           <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
         </div>
+        {/* Banner persistente (A), junto a la marca de Follow: dice
+            exactamente qué falta y no se apaga cerrando la hoja. */}
+        {banner && (
+          <div className="infobanner" role="note" style={{ margin: "0 0 10px" }}>
+            <span className="ib-ic" aria-hidden="true">⚠</span>
+            <span>
+              {tx("Information needed — request from the customer:")}{" "}
+              {banner.items.map((i) => tx(i.label)).join(", ")}
+            </span>
+          </div>
+        )}
+        {/* Alarma anti-duplicado (C): esta reservación YA fue creada. */}
+        {createdRes && (
+          <div className="infobanner" role="note" style={{ margin: "0 0 10px" }}>
+            <span className="ib-ic" aria-hidden="true">⚠</span>
+            <span>
+              {tx("Reservation was created")}{" — "}
+              {createdRes.serviceDate} · {createdRes.pickupTime} · {createdRes.pickupAddress || "—"} → {createdRes.dropoffAddress || "—"}
+            </span>
+          </div>
+        )}
 
         <div>
           {threadCut && (
@@ -406,9 +504,19 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               type="button"
               className="btn" style={actionBtnStyle}
               onClick={() => {
-                const c = ctx.findOrCreateClient(m.fromName, m.fromPhone)
+                // La ficha se crea con lo que haya: campos de la
+                // fila o, si vienen vacíos (fallo B), el nombre y el
+                // teléfono leídos del cuerpo. El teléfono del cuerpo
+                // queda ESTAMPADO en la fila como su teléfono (D).
+                const parsed = parseMessageForReservation(m.body || "", new Date())
+                const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
                 if (c) {
-                  ctx.saveMessage({ ...m, clientId: c.id, updatedAt: new Date().toISOString() })
+                  ctx.saveMessage({
+                    ...m,
+                    clientId: c.id,
+                    ...(!m.fromPhone && parsed.senderPhone ? { fromPhone: parsed.senderPhone } : {}),
+                    updatedAt: new Date().toISOString(),
+                  })
                   ctx.toast(tx("Client file created — with NO account number. You assign it from the file when the client becomes recurring."))
                 }
               }}
@@ -421,11 +529,16 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("Open client")}
             </button>
           )}
-          {m.direction !== "outbound" && (
-            <button type="button" className="btn" style={actionBtnStyle} onClick={createReservation}>
-              {tx("Create reservation")}
-            </button>
-          )}
+          {m.direction !== "outbound" &&
+            (createdRes ? (
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openReservation(createdRes.id, "messages")}>
+                {tx("Reservation created — view it")}
+              </button>
+            ) : (
+              <button type="button" className="btn" style={actionBtnStyle} onClick={createReservation}>
+                {tx("Create reservation")}
+              </button>
+            ))}
           <button
             type="button"
             className="btn" style={actionBtnStyle}
@@ -459,7 +572,24 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               type="button"
               className="btn"
               onClick={() => {
-                ctx.saveMessage({ ...m, status: "discarded", updatedAt: new Date().toISOString() })
+                // Ignorar (B): el mensaje sale de la bandeja y queda
+                // en el historial de SU cliente con la etiqueta
+                // IGNORED — si aún no tiene ficha, se enlaza/crea
+                // primero con el nombre/teléfono del mensaje o del
+                // cuerpo, para que el registro tenga dónde vivir.
+                let base = m
+                if (!m.clientId) {
+                  const parsed = parseMessageForReservation(m.body || "", new Date())
+                  const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
+                  if (c) {
+                    base = {
+                      ...m,
+                      clientId: c.id,
+                      ...(!m.fromPhone && parsed.senderPhone ? { fromPhone: parsed.senderPhone } : {}),
+                    }
+                  }
+                }
+                ctx.saveMessage({ ...base, status: "discarded", updatedAt: new Date().toISOString() })
                 ctx.setMsgIgnored(m.id, true)
                 close()
               }}
@@ -475,7 +605,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 onClick={() => {
                   // P2-02: también para `sent` (Reenviar) — vuelve a
                   // pendiente limpiando el rastro de envío, con su
-                  // borrador intacto y aprobación nueva.
+                  // borrador intacto y aprobación nueva. Al volver a
+                  // trabajarlo deja de contar como ignorado (B).
+                  ctx.setMsgIgnored(m.id, false)
                   ctx.saveMessage({
                     ...m,
                     status: "pending",

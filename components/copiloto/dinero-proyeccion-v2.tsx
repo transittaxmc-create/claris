@@ -20,14 +20,14 @@ export function DineroProyeccionV2(props: {
   const [screen, setScreen] = useState<"register" | "trends">("register")
 
   return (
-    <section className="overflow-hidden rounded-[18px] bg-[#06090b]" aria-label="Cash flow projections">
-      <div className="flex border-b border-[#292d31] bg-[#11161a] px-4 pt-2">
+    <section className="overflow-hidden rounded-[18px] bg-[#08111F]" aria-label="Cash flow projections">
+      <div className="flex border-b border-[#292d31] bg-[#0F1D33] px-4 pt-2">
         <button
           type="button"
           role="tab"
           aria-selected={screen === "register"}
           onClick={() => setScreen("register")}
-          className={`flex-1 border-b-[3px] py-3 text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "register" ? "border-[#54c878] text-white" : "border-transparent text-[#7e858b]"}`}
+          className={`flex-1 border-b-2 py-3 font-barlow text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "register" ? "border-[#FFC11A] text-white" : "border-transparent text-[#7e858b]"}`}
         >
           Register & Forecast
         </button>
@@ -36,14 +36,14 @@ export function DineroProyeccionV2(props: {
           role="tab"
           aria-selected={screen === "trends"}
           onClick={() => setScreen("trends")}
-          className={`flex-1 border-b-[3px] py-3 text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "trends" ? "border-[#54c878] text-white" : "border-transparent text-[#7e858b]"}`}
+          className={`flex-1 border-b-2 py-3 font-barlow text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "trends" ? "border-[#FFC11A] text-white" : "border-transparent text-[#7e858b]"}`}
         >
           Projection & Trends
         </button>
       </div>
       <img
         src={screen === "register" ? REGISTER_IMAGE : TRENDS_IMAGE}
-        alt={screen === "register" ? "Cash flow register and forecast" : "Cash flow projection and trends"}
+        alt={screen === "register" ? "Registro y pronóstico de flujo de caja" : "Proyección y tendencias del flujo de caja"}
         className="block h-auto w-full"
       />
     </section>

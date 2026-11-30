@@ -163,7 +163,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
             ))}
           </div>
           <p className="am-note" style={{ margin: "8px 12px 0" }}>
-            {tx("Only Amani answers in this panel for now — the agent selector does not route messages yet; everything you write here is saved for Amani.")}
+            {tx("Only Amani answers in this panel for now. Everything you write here is saved for Amani.")}
           </p>
           <div className="am-tabs">
             <button type="button" className="am-tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
@@ -218,7 +218,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                   setOpen(false)
                 }}
               >
-                🧮 {tx("Accounting assistant (Gemini)")} <small>{tx("opens in More → Copiloto AI")}</small>
+                {tx("Accounting assistant (Gemini)")} <small>{tx("opens in More → Copiloto AI")}</small>
               </button>
             </>
           ) : (

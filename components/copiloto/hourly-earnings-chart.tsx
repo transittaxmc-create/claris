@@ -85,28 +85,28 @@ export function HourlyEarningsChart({
             b.amount === 0
               ? "bg-neutral-800"
               : pct >= 75
-                ? "bg-emerald-400"
+                ? "bg-[#F1F5FB]"
                 : pct >= 45
-                  ? "bg-yellow-400"
+                  ? "bg-[#F1F5FB]/70"
                   : pct >= 20
-                    ? "bg-orange-400"
-                    : "bg-sky-400"
+                    ? "bg-[#F1F5FB]/45"
+                    : "bg-[#F1F5FB]/25"
           return (
             <div
               key={b.hour}
               data-hour={b.hour}
               className={cn(
                 "flex w-11 shrink-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-1",
-                active && "bg-yellow-400/15 ring-1 ring-yellow-400/60",
+                active && "ring-2 ring-[#FFC11A]",
               )}
             >
-              <span className={cn("text-[8px] font-bold leading-none", active ? "text-yellow-300" : "text-neutral-500")}>
+              <span className={cn("font-barlow-condensed text-[10px] font-bold leading-none", active ? "text-[#F1F5FB]" : "text-neutral-500")}>
                 {shortLabel(b.hour)}
               </span>
               <div className="flex h-7 w-full items-end justify-center">
                 <div className={cn("w-2.5 rounded-sm", color)} style={{ height: barH }} />
               </div>
-              <span className={cn("text-[9px] font-bold tabular-nums leading-none", b.amount > 0 ? "text-white" : "text-neutral-600")}>
+              <span className={cn("font-barlow-condensed text-[10px] font-bold tabular-nums leading-none", b.amount > 0 ? "text-white" : "text-neutral-600")}>
                 {b.amount > 0 ? `$${Math.round(b.amount)}` : "—"}
               </span>
             </div>

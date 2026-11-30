@@ -69,7 +69,7 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between rounded-xl bg-neutral-900/60 px-3 py-2 text-left"
+        className="flex w-full items-center justify-between rounded-xl bg-[#0F1D33] px-3 py-2 text-left"
       >
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-semibold text-neutral-500">
@@ -87,7 +87,7 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
               <div
                 key={b.hour}
                 className={`h-5 w-1.5 rounded-sm ${
-                  active ? "bg-yellow-400" : b.total > 0 ? "bg-emerald-400/70" : "bg-neutral-800"
+                  active ? "bg-[#F1F5FB]" : b.total > 0 ? "bg-[#F1F5FB]/40" : "bg-neutral-800"
                 }`}
                 style={{ height: active ? 20 : Math.max(6, Math.round((pct / 100) * 16)) }}
               />
@@ -97,19 +97,19 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
         </div>
       </button>
       {open && (
-        <div className="mt-1 rounded-xl bg-neutral-900/40 px-3 py-2">
+        <div className="mt-1 rounded-xl bg-[#0F1D33] px-3 py-2">
           {buckets.map((b) => (
-            <div key={b.hour} className="flex items-center justify-between py-0.5 text-[11px]">
-              <span className="font-mono text-neutral-400">{hourRangeLabel(b.hour)}</span>
-              <span className="text-neutral-500">{b.trips} trip{b.trips === 1 ? "" : "s"}</span>
-              <span className="w-14 text-right font-mono font-bold tabular-nums text-white">
+            <div key={b.hour} className="flex items-center justify-between py-1.5 text-[11px]">
+              <span className="font-barlow-condensed text-neutral-400">{hourRangeLabel(b.hour)}</span>
+              <span className="text-neutral-500">{b.trips} viaje{b.trips === 1 ? "" : "s"}</span>
+              <span className="w-14 text-right font-barlow-condensed font-bold tabular-nums text-white">
                 {amountsVisible ? money(b.total) : masked}
               </span>
             </div>
           ))}
           <div className="mt-1 flex items-center justify-between border-t border-neutral-800 pt-1 text-[11px] font-bold">
-            <span className="text-neutral-300">Today</span>
-            <span className="font-mono tabular-nums text-emerald-300">
+            <span className="text-neutral-300">Hoy</span>
+            <span className="font-barlow-condensed tabular-nums text-emerald-300">
               {amountsVisible ? money(dayTotal) : masked}
             </span>
           </div>

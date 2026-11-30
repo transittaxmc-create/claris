@@ -326,7 +326,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </p>
             {anyAllIn && (
               <p className="notebox" style={{ margin: "6px 0 0" }}>
-                🎖️ {tx("Preferential rate — all-inclusive: the total is the flat fare; tolls are not added on top.")}
+                {tx("Preferential rate — all-inclusive: the total is the flat fare; tolls are not added on top.")}
               </p>
             )}
             <p className="lab" style={{ marginTop: 12 }}>{tx("METHOD")}</p>
@@ -340,7 +340,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               ))}
             </div>
             <p className="lab" style={{ textAlign: "center" }}>{method ? payLabel(method) : tx("Choose a method")}</p>
-            <button type="button" className="btn green" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={charge}>
+            <button type="button" className="btn primary" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={charge}>
               ✓ {tx("CHARGE")} {money(total)}
             </button>
             <button type="button" className="btn" style={{ padding: 14, fontSize: 15, marginTop: 8, width: "100%" }} onClick={close}>
@@ -364,23 +364,23 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             {!receiptChoice ? (
               <>
                 <p className="lab" style={{ marginTop: 14 }}>{tx("RECEIPT?")}</p>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => receipt("print")}>
-                  🖨️ {tx("Print receipt")}
+                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => receipt("print")}>
+                  {tx("Print receipt")}
                 </button>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => receipt("text")}>
-                  💬 {tx("Send receipt by text")}
+                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => receipt("text")}>
+                  {tx("Send receipt by text")}
                 </button>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => receipt("email")}>
-                  ✉️ {tx("Send receipt by email")}
+                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => receipt("email")}>
+                  {tx("Send receipt by email")}
                 </button>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => receipt("none")}>
+                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => receipt("none")}>
                   {tx("No receipt")}
                 </button>
               </>
             ) : (
               <>
                 <p style={{ marginTop: 10, color: "var(--muted)" }}>{tx(RECEIPT_LABEL[receiptChoice] || "")}</p>
-                <button type="button" className="btn green" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={close}>
+                <button type="button" className="btn primary" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={close}>
                   {tx("CLOSE")}
                 </button>
               </>
@@ -432,7 +432,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </div>
             <button
               type="button"
-              className="btn green"
+              className="btn primary"
               style={{ marginTop: 12, width: "100%" }}
               onClick={() => markPaid({ paymentMethod: "Square", payVia: "Square Terminal", payRef: "SQ-SIM-" + Date.now().toString(36).toUpperCase() })}
             >
@@ -466,7 +466,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </p>
             <button
               type="button"
-              className="btn green"
+              className="btn primary"
               style={{ height: 48, borderRadius: 8, width: "100%" }}
               disabled={cashT > 0 && cashChange < 0}
               onClick={() => markPaid({ paymentMethod: "Efectivo", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}

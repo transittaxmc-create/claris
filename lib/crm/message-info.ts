@@ -1,0 +1,235 @@
+/**
+ * Estado derivado de los mensajes del CRM — el diseño que Miguel
+ * dictó en vivo el 2026-11-28 ~20:07–20:17 EST, tras probar el
+ * arreglo de la cola (lib/crm/outbox.ts):
+ *
+ * A) BANNER PERSISTENTE DE INFORMACIÓN FALTANTE. Cuando un mensaje
+ *    no puede salir porque falta información, el aviso temporal no
+ *    basta: queda un banner ENCENDIDO que dice EXACTAMENTE qué
+ *    falta — "Information needed — request from the customer: phone
+ *    number" — visible en la bandeja sin abrir el mensaje y junto
+ *    a la marca de Follow de la hoja. El banner se DERIVA del
+ *    estado guardado de la fila (teléfono resoluble por la misma
+ *    regla del outbox, ficha enlazada, campos del viaje leídos del
+ *    cuerpo con la extracción compartida): cerrar la hoja no lo
+ *    apaga, reabrir lo vuelve a pintar, y solo desaparece cuando
+ *    ya no falta nada, cuando el mensaje quedó enviado, cuando
+ *    Miguel lo ignora (sale de la bandeja) o cuando lo borra.
+ *
+ * B) IGNORAR. Ignorar = Miguel decidió NO responder: el mensaje
+ *    sale de la bandeja (status "discarded", como ya hacía el botón
+ *    Ignore) y queda en el historial del cliente con su etiqueta
+ *    IGNORED. Aquí solo vive la parte derivable: un descartado no
+ *    pinta banner ni cuenta como abierto en ningún sitio.
+ *
+ * C) ALARMA ANTI-DUPLICADO DE RESERVACIÓN. Una reservación ya
+ *    creada desde un mensaje — o una con los mismos datos clave
+ *    (cliente, fecha, hora, vuelo si lo hay, recogida y destino) —
+ *    bloquea crear otra: la pantalla pinta "Reservation was
+ *    created" y lleva a ver la existente.
+ *
+ * D) TELÉFONO DE ORIGEN Y CLIENTE CONOCIDO. Un mensaje real trae
+ *    su número de origen (from_phone): si ese número — o el que el
+ *    cuerpo trae — coincide con el teléfono de una ficha existente,
+ *    el mensaje se enlaza a ese cliente y su archivo (nombre
+ *    completo, dirección de casa) alimenta el borrador, el banner
+ *    y el formulario. La dirección de casa en ficha CUBRE el dato
+ *    "pickup address" a efectos del banner: ya está en el sistema.
+ *
+ * Todo son funciones puras sobre la forma guardada del mensaje —
+ * probadas por scripts/_test-crm-message-info.mjs.
+ */
+import { missingReservationFields } from "./draft-reply"
+import { dialablePhone, resolveSendPhone } from "./outbox"
+import { parseMessageForReservation } from "./parse-message"
+
+export type InfoMessageLike = {
+  id: string
+  clientId?: string
+  reservationId?: string
+  direction?: string
+  status?: string
+  fromName?: string
+  fromPhone?: string
+  body?: string
+  sendState?: string
+  sendError?: string
+}
+
+export type InfoClientLike = {
+  id: string
+  name?: string
+  phone?: string
+  address?: string
+}
+
+/** Clave de comparación de teléfono (la misma regla de
+ *  components/copiloto/crm/helpers.ts phoneKey, duplicada aquí
+ *  porque lib no importa de components): 11 dígitos con 1 inicial
+ *  de EE. UU. se comparan sin el 1. */
+export function phoneKeyOf(s: unknown): string {
+  const d = String(s ?? "").replace(/\D/g, "")
+  return d.length === 11 && d.startsWith("1") ? d.slice(1) : d
+}
+
+/** La ficha de un mensaje: la enlazada por clientId o, si aún no
+ *  está enlazada, la cuyo teléfono coincide con el número de
+ *  origen o con el teléfono que el propio cuerpo trae (D). */
+export function clientForMessage(
+  m: InfoMessageLike,
+  clients: InfoClientLike[],
+): InfoClientLike | undefined {
+  if (m.clientId) {
+    const byId = clients.find((c) => c.id === m.clientId)
+    if (byId) return byId
+  }
+  const keys = [phoneKeyOf(m.fromPhone), phoneKeyOf(parseMessageForReservation(m.body || "").senderPhone)]
+  for (const k of keys) {
+    if (!k) continue
+    const hit = clients.find((c) => phoneKeyOf(c.phone) === k)
+    if (hit) return hit
+  }
+  return undefined
+}
+
+/** Nombre completo conocido del remitente: ficha → fromName →
+ *  nombre leído del cuerpo. "" si no se conoce ninguno. */
+export function senderFullName(m: InfoMessageLike, clients: InfoClientLike[]): string {
+  const client = clientForMessage(m, clients)
+  return (
+    (client?.name || "").trim() ||
+    (m.fromName || "").trim() ||
+    parseMessageForReservation(m.body || "").senderName ||
+    ""
+  )
+}
+
+export type MissingInfoItem = { key: string; label: string }
+
+/**
+ * Lo que falta pedirle al cliente, en el orden en que Miguel lo
+ * dicta: primero lo que bloquea el envío (el teléfono), luego el
+ * nombre completo, luego los datos del viaje que el cuerpo no
+ * trae. Un mensaje ya enlazado a una reservación no debe datos
+ * del viaje; la dirección de casa de la ficha cubre la recogida.
+ */
+export function missingInfo(m: InfoMessageLike, clients: InfoClientLike[]): MissingInfoItem[] {
+  if ((m.direction || "inbound") === "outbound") return []
+  const out: MissingInfoItem[] = []
+  if (!resolveSendPhone(m, clients)) out.push({ key: "phone", label: "phone number" })
+  const full = senderFullName(m, clients)
+  const words = full ? full.split(/\s+/).filter(Boolean).length : 0
+  if (words === 0) out.push({ key: "fullName", label: "full name" })
+  else if (words === 1) out.push({ key: "fullName", label: "last name" })
+  if (!m.reservationId) {
+    const client = clientForMessage(m, clients)
+    const parsed = parseMessageForReservation(m.body || "")
+    for (const f of missingReservationFields(parsed)) {
+      if (f === "pickup" && (client?.address || "").trim()) continue
+      if (f === "pickup") out.push({ key: "pickup", label: "pickup address" })
+      else if (f === "dropoff") out.push({ key: "dropoff", label: "drop-off address" })
+      else if (f === "date") out.push({ key: "date", label: "trip date" })
+      else if (f === "time") out.push({ key: "time", label: "pickup time" })
+      else if (f === "passengers") out.push({ key: "passengers", label: "number of passengers" })
+    }
+  }
+  return out
+}
+
+export type InfoBanner = { items: MissingInfoItem[]; text: string }
+
+/**
+ * El banner persistente (A): encendido mientras el mensaje sigue
+ * abierto (no enviado, no ignorado/descartado) y falta
+ * información. Se deriva del estado guardado en cada render —
+ * ningún estado en memoria lo sostiene ni lo apaga.
+ */
+export function infoBanner(m: InfoMessageLike, clients: InfoClientLike[]): InfoBanner | null {
+  if ((m.direction || "inbound") === "outbound") return null
+  // Apagado al ENVIAR: el status "sent" o el send_state "sent" que
+  // la confirmación de despacho escribe en la fila (la orden de
+  // Miguel: el banner se apaga cuando el mensaje fue enviado y el
+  // send_state lo confirma). Apagado también al IGNORAR
+  // ("discarded"): el mensaje sale de la bandeja y no avisa más.
+  if (m.status === "sent" || m.status === "discarded" || m.sendState === "sent") return null
+  const items = missingInfo(m, clients)
+  if (items.length === 0) return null
+  return {
+    items,
+    text: "Information needed — request from the customer: " + items.map((i) => i.label).join(", "),
+  }
+}
+
+/* ── C) Duplicado de reservación ─────────────────────────────── */
+
+export type ReservationKeyLike = {
+  id?: string
+  clientId?: string
+  passengerName?: string
+  passengerPhone?: string
+  serviceDate?: string
+  pickupTime?: string
+  flightNumber?: string
+  pickupAddress?: string
+  dropoffAddress?: string
+  status?: string
+}
+
+const normText = (s: unknown): string =>
+  String(s ?? "")
+    .toLowerCase()
+    .replace(/[.,#]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+
+const normFlight = (s: unknown): string => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "")
+
+/** Hora a "HH:MM" 24 h para comparar igual "2:30 PM" y "14:30". */
+export function normTimeOf(s: unknown): string {
+  const m = String(s ?? "").trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+  if (!m) return ""
+  let h = parseInt(m[1], 10)
+  const ap = (m[3] || "").toUpperCase()
+  if (ap === "PM" && h < 12) h += 12
+  if (ap === "AM" && h === 12) h = 0
+  return String(h).padStart(2, "0") + ":" + m[2]
+}
+
+/** ¿Dos reservaciones son EL MISMO viaje? Datos clave de Miguel:
+ *  mismo cliente (por ficha, por teléfono o por nombre), misma
+ *  fecha y hora, mismo vuelo si lo hay, mismas direcciones. Sin
+ *  fecha/hora/direcciones completas no hay duplicado probado. */
+export function sameTrip(a: ReservationKeyLike, b: ReservationKeyLike): boolean {
+  if (!a.serviceDate || a.serviceDate !== b.serviceDate) return false
+  const ta = normTimeOf(a.pickupTime)
+  if (!ta || ta !== normTimeOf(b.pickupTime)) return false
+  const pa = normText(a.pickupAddress)
+  if (!pa || pa !== normText(b.pickupAddress)) return false
+  const da = normText(a.dropoffAddress)
+  if (!da || da !== normText(b.dropoffAddress)) return false
+  if (normFlight(a.flightNumber) !== normFlight(b.flightNumber)) return false
+  const sameClient = !!a.clientId && !!b.clientId && a.clientId === b.clientId
+  const ka = phoneKeyOf(a.passengerPhone)
+  const samePhone = !!ka && ka === phoneKeyOf(b.passengerPhone)
+  const na = normText(a.passengerName)
+  const sameName = !!na && na === normText(b.passengerName)
+  return sameClient || samePhone || sameName
+}
+
+/** La reservación existente que un candidato duplicaría (las
+ *  canceladas no bloquean: un viaje cancelado se puede re-crear). */
+export function findDuplicateReservation<T extends ReservationKeyLike>(
+  list: readonly T[],
+  candidate: ReservationKeyLike,
+  excludeId?: string,
+): T | undefined {
+  return list.find(
+    (r) => r.id !== excludeId && r.status !== "Cancelled" && sameTrip(r, candidate),
+  )
+}
+
+/** El teléfono de origen utilizable de un mensaje (D): el de la
+ *  fila o el que el cuerpo trae, ya normalizado para marcar. */
+export function originPhone(m: InfoMessageLike): string {
+  return dialablePhone(m.fromPhone || "") || dialablePhone(parseMessageForReservation(m.body || "").senderPhone || "")
+}

@@ -15,21 +15,21 @@ export function PayLogo({ method }: { method: string }) {
     return (
       <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
         <rect width="48" height="48" rx="11" fill="#6D1ED4" />
-        <text x="24" y="34" textAnchor="middle" fontFamily="Arial, sans-serif" fontWeight="800" fontSize="26" fill="#fff">Z</text>
+        <text x="24" y="34" textAnchor="middle" fontFamily="'Barlow Condensed', sans-serif" fontWeight="800" fontSize="26" fill="#fff">Z</text>
       </svg>
     )
   if (method === "Venmo")
     return (
       <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
         <rect width="48" height="48" rx="11" fill="#008CFF" />
-        <text x="24" y="35" textAnchor="middle" fontFamily="Arial, sans-serif" fontWeight="800" fontSize="27" fill="#fff">V</text>
+        <text x="24" y="35" textAnchor="middle" fontFamily="'Barlow Condensed', sans-serif" fontWeight="800" fontSize="27" fill="#fff">V</text>
       </svg>
     )
   if (method === "Cash App")
     return (
       <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
         <rect width="48" height="48" rx="11" fill="#00D632" />
-        <text x="24" y="35" textAnchor="middle" fontFamily="Arial, sans-serif" fontWeight="800" fontSize="27" fill="#fff">$</text>
+        <text x="24" y="35" textAnchor="middle" fontFamily="'Barlow Condensed', sans-serif" fontWeight="800" fontSize="27" fill="#fff">$</text>
       </svg>
     )
   if (method === "Square")

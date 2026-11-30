@@ -22,11 +22,11 @@ import {
 } from "./backup"
 import { AccountsPanel } from "./accounts-panel"
 
-function Row({ label, value, tone = "text-white" }: { label: string; value: string; tone?: string }) {
+function Row({ label, value, tone = "text-[#F1F5FB]" }: { label: string; value: string; tone?: string }) {
   return (
     <div className="flex items-center justify-between gap-3 py-1.5">
-      <span className="text-[11px] font-semibold tracking-wide text-neutral-400">{label}</span>
-      <span className={cn("truncate font-mono text-[11px]", tone)}>{value}</span>
+      <span className="text-[11px] font-semibold tracking-wide text-[#F1F5FB]/55">{label}</span>
+      <span className={cn("truncate font-barlow-condensed text-[13px] font-semibold", tone)}>{value}</span>
     </div>
   )
 }
@@ -198,12 +198,12 @@ export function DataScreen({
     const params = new URLSearchParams(window.location.search)
     if (params.get("gdrive_ok") === "1") {
       setGdriveConnected(true)
-      setBackupNote("✅ Google Drive conectado. Ahora puedes subir tu respaldo directamente.")
+      setBackupNote("Google Drive connected. You can now upload your backup directly.")
       // Limpiar el query param
       window.history.replaceState({}, "", window.location.pathname)
     }
     if (params.get("gdrive_error")) {
-      setBackupNote(`⚠️ Error connecting Google Drive: ${params.get("gdrive_error")}`)
+      setBackupNote(`Error connecting Google Drive: ${params.get("gdrive_error")}`)
       window.history.replaceState({}, "", window.location.pathname)
     }
   }, [])
@@ -236,22 +236,22 @@ export function DataScreen({
         })
         if (res.ok) {
           setBackupNote(
-            `✅ Backup uploaded to Google Drive: ${c.entries} entries · ${c.expenses} expenses · ${c.trips} trips. File: ${filename}`,
+            `Backup uploaded to Google Drive: ${c.entries} entries · ${c.expenses} expenses · ${c.trips} trips. File: ${filename}`,
           )
         } else {
           // Fallback a descarga local si Drive falla
           downloadFullBackup(doc)
-          setBackupNote("⚠️ Could not upload to Drive. The file was downloaded locally.")
+          setBackupNote("Could not upload to Drive. The file was downloaded locally.")
         }
       } else {
         // Sin Drive: descarga local
         downloadFullBackup(doc)
         setBackupNote(
-          `Backup downloaded: ${c.entries} entries · ${c.expenses} expenses · ${c.trips} trips. Save it in your Google Drive.`,
+          `Backup descargado: ${c.entries} entradas · ${c.expenses} gastos · ${c.trips} viajes. Guárdalo en tu Google Drive.`,
         )
       }
     } catch {
-      setBackupNote("Could not create the backup. Try again.")
+      setBackupNote("No se pudo crear el respaldo. Intenta de nuevo.")
     } finally {
       setBackupBusy(false)
     }
@@ -259,17 +259,17 @@ export function DataScreen({
 
   const restaurarDesdeDrive = async () => {
     setBackupBusy(true)
-    setBackupNote("⬇️ Looking for backups in Google Drive…")
+    setBackupNote("⬇️ Buscando respaldos en Google Drive…")
     try {
       const res = await fetch("/api/gdrive/restore?list=1", { cache: "no-store" })
       if (!res.ok) {
-        setBackupNote("No backups were found in Google Drive.")
+        setBackupNote("No se encontraron respaldos en Google Drive.")
         setBackupBusy(false)
         return
       }
       const data = (await res.json()) as { files?: { id: string; name: string; createdTime: string }[] }
       if (!data.files || data.files.length === 0) {
-        setBackupNote("There are no backups in Google Drive yet. Tap UPLOAD first.")
+        setBackupNote("No hay respaldos en Google Drive todavía. Presiona SUBIR primero.")
         setBackupBusy(false)
         return
       }
@@ -277,7 +277,7 @@ export function DataScreen({
       setShowDriveBackups(true)
       setBackupNote(null)
     } catch {
-      setBackupNote("Error connecting to Google Drive.")
+      setBackupNote("Error al conectar con Google Drive.")
     } finally {
       setBackupBusy(false)
     }
@@ -290,26 +290,26 @@ export function DataScreen({
     try {
       const res = await fetch(`/api/gdrive/restore?filename=${encodeURIComponent(filename)}`, { cache: "no-store" })
       if (!res.ok) {
-        setBackupNote("Could not download the backup from Drive.")
+        setBackupNote("No se pudo descargar el respaldo de Drive.")
         setBackupBusy(false)
         return
       }
       const data = (await res.json()) as { content?: string }
       if (!data.content) {
-        setBackupNote("The backup in Drive is empty or damaged.")
+        setBackupNote("El respaldo en Drive está vacío o dañado.")
         setBackupBusy(false)
         return
       }
       const doc = parseFullBackup(data.content)
       if (!doc) {
-        setBackupNote("The file in Drive is not a valid Copiloto backup.")
+        setBackupNote("El archivo en Drive no es un respaldo válido de Copiloto.")
         setBackupBusy(false)
         return
       }
       setBackupNote(null)
       setPendingRestore({ doc, counts: backupCounts(doc) })
     } catch {
-      setBackupNote("Error restoring from Drive.")
+      setBackupNote("Error al restaurar desde Drive.")
     } finally {
       setBackupBusy(false)
     }
@@ -351,48 +351,48 @@ export function DataScreen({
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-4 pt-3">
-        <h1 className="text-sm font-bold tracking-widest text-neutral-400">DATA</h1>
+        <h1 className="font-barlow-condensed text-base font-bold tracking-widest text-[#F1F5FB]">DATA</h1>
         <button
           type="button"
           onClick={onRefreshInfo}
-          className="flex items-center gap-1 rounded-full border border-neutral-700 px-2.5 py-1 text-[11px] font-bold text-neutral-300 hover:text-white"
+          className="flex min-h-[44px] items-center gap-1 rounded-full border border-[rgba(241,245,251,0.1)] px-2.5 py-1 text-[11px] font-bold text-[#F1F5FB]/80 hover:text-[#F1F5FB]"
         >
-          <RefreshCw className="size-3" /> UPDATE
+          <RefreshCw className="size-3" /> REFRESH
         </button>
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {saveError && (
-          <div className="flex items-start gap-2 rounded-2xl border border-rose-500/50 bg-rose-500/10 p-3 text-rose-200">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-rose-400" />
+          <div className="flex items-start gap-2 rounded-2xl border border-[rgba(255,93,108,0.4)] bg-[rgba(255,93,108,0.08)] p-3 text-[#F1F5FB]/85">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#FF5D6C]" />
             <div className="text-[11px] leading-tight">
-              <p className="font-bold text-rose-300">Couldn't save on the phone</p>
+              <p className="font-bold text-[#FF5D6C]">Couldn't save on the phone</p>
               <p className="mt-0.5 break-words">{saveError}</p>
             </div>
           </div>
         )}
 
         {/* Estado del almacenamiento */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
           <div className="mb-1 flex items-center gap-2">
-            <Database className="size-4 text-yellow-400" />
-            <h2 className="text-xs font-bold tracking-wide text-neutral-200">SAVED ON THIS PHONE</h2>
+            <Database className="size-4 text-[#F1F5FB]/70" />
+            <h2 className="font-barlow-condensed text-sm font-bold tracking-wide text-[#F1F5FB]">SAVED ON THIS PHONE</h2>
           </div>
           <Row label="TRIPS IN MEMORY" value={String(trips.length)} />
-          <Row label="EXPENSES IN MEMORY" value={String(info?.expenses ?? 0)} tone="text-rose-300" />
+          <Row label="EXPENSES IN MEMORY" value={String(info?.expenses ?? 0)} tone="text-[#FF5D6C]" />
           <Row label="LAST RECORDING" value={fmtTime(info?.lastSavedAt ?? null)} />
           <Row
             label="LOCALSTORAGE"
             value={info ? (info.localStorageOk ? "OK" : "BLOCKED") : "…"}
-            tone={info?.localStorageOk ? "text-green-400" : "text-rose-400"}
+            tone={info?.localStorageOk ? "text-[#34D17B]" : "text-[#FF5D6C]"}
           />
           <Row
-            label="INDEXEDDB (COPIA)"
+            label="INDEXEDDB (COPY)"
             value={info ? (info.indexedDbOk ? `${info.indexedDbCount} records` : "NOT AVAILABLE") : "…"}
-            tone={info?.indexedDbOk ? "text-green-400" : "text-rose-400"}
+            tone={info?.indexedDbOk ? "text-[#34D17B]" : "text-[#FF5D6C]"}
           />
           <Row label="SPACE USED" value={info ? `${fmtBytes(info.bytes)} · ${info.keys} keys` : "…"} />
-          <Row label="PENDING DELETIONS" value={String(info?.tombstones ?? 0)} tone="text-neutral-400" />
+          <Row label="PENDING DELETIONS" value={String(info?.tombstones ?? 0)} tone="text-[#F1F5FB]/55" />
           {/* Versión: sirve para saber si este teléfono abrió la última copia. */}
           <Row
             label="APP VERSION"
@@ -409,15 +409,15 @@ export function DataScreen({
             }
             tone={
               estadoVersion === "older"
-                ? "text-amber-300"
+                ? "text-[#F1F5FB]"
                 : estadoVersion === "newer"
-                  ? "text-cyan-300"
-                  : "text-green-400"
+                  ? "text-[#F1F5FB]/70"
+                  : "text-[#34D17B]"
             }
           />
-          <p className="mt-2 text-[10px] leading-tight text-neutral-500">
+          <p className="mt-2 text-[10px] leading-tight text-[#F1F5FB]/50">
             Each trip is saved in two places (localStorage + IndexedDB) and backed up. If the phone wipes
-            the browser cache, IndexedDB brings the trips back when the app opens.
+            the browser, IndexedDB returns the trips when the app opens.
           </p>
         </section>
 
@@ -425,17 +425,17 @@ export function DataScreen({
         <AccountsPanel onOpenAccount={onOpenAccountRegister} />
 
         {/* Metas del tablero */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
           <div className="mb-1 flex items-center gap-2">
-            <Target className="size-4 text-yellow-400" />
-            <h2 className="text-xs font-bold tracking-wide text-neutral-200">BOARD GOALS</h2>
+            <Target className="size-4 text-[#F1F5FB]/70" />
+            <h2 className="font-barlow-condensed text-sm font-bold tracking-wide text-[#F1F5FB]">BOARD GOALS</h2>
           </div>
-          <p className="text-[10px] leading-tight text-neutral-500">
+          <p className="text-[10px] leading-tight text-[#F1F5FB]/50">
             Used by the DASHBOARD tab (the v1-cloned hourly board). The hourly goal is also adjusted with
-            the dashboard's own slider.
+            the slider on the board itself.
           </p>
           <div className="mt-2 flex items-center gap-2">
-            <label htmlFor="meta-diaria" className="text-[11px] font-bold text-neutral-300">
+            <label htmlFor="meta-diaria" className="text-[11px] font-bold text-[#F1F5FB]/80">
               Daily goal $
             </label>
             <input
@@ -450,28 +450,28 @@ export function DataScreen({
                 if (Number.isFinite(v) && v > 0) saveDailyGoal(v)
               }}
               onBlur={() => setDailyGoalText(String(dailyGoal))}
-              className="w-24 rounded-lg border border-neutral-700 bg-black px-2 py-1 text-right text-sm font-bold text-yellow-300 outline-none focus:border-yellow-500"
+              className="min-h-[44px] w-24 rounded-lg border border-[rgba(241,245,251,0.1)] bg-[#08111F] px-2 py-1 text-right text-sm font-bold text-[#F1F5FB] outline-none focus:border-[rgba(241,245,251,0.4)]"
             />
           </div>
         </section>
 
         {/* Copia de seguridad */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
           <div className="mb-2 flex items-center gap-2">
-            <Save className="size-4 text-sky-400" />
-            <h2 className="text-xs font-bold tracking-wide text-neutral-200">BACKUP</h2>
+            <Save className="size-4 text-[#F1F5FB]/70" />
+            <h2 className="font-barlow-condensed text-sm font-bold tracking-wide text-[#F1F5FB]">BACKUP</h2>
           </div>
 
           {/* SUBIR / RESTAURAR — Google Drive directo (1 clic). */}
-          <div className="mb-2 rounded-xl border border-emerald-800/60 bg-emerald-950/20 p-2.5">
+          <div className="mb-2 rounded-xl border border-[rgba(241,245,251,0.1)] bg-[rgba(241,245,251,0.03)] p-2.5">
             <div className="flex items-center justify-between">
-              <p className="text-[10px] font-bold tracking-wide text-emerald-300">PHONE TRANSFER · GOOGLE DRIVE</p>
+              <p className="text-[10px] font-bold tracking-wide text-[#F1F5FB]">PHONE TRANSFER · GOOGLE DRIVE</p>
               {/* Estado de conexión */}
               {gdriveConnected === true && (
                 <button
                   type="button"
                   onClick={desconectarDrive}
-                  className="rounded-full border border-neutral-700 px-2 py-0.5 text-[10px] font-bold text-neutral-400 hover:text-rose-400"
+                  className="rounded-full border border-[rgba(241,245,251,0.1)] px-2 py-0.5 text-[10px] font-bold text-[#F1F5FB]/55 hover:text-[#FF5D6C]"
                 >
                   ✓ Drive · disconnect
                 </button>
@@ -480,23 +480,23 @@ export function DataScreen({
                 <button
                   type="button"
                   onClick={conectarDrive}
-                  className="rounded-full border border-sky-700 bg-sky-950/50 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-900/60"
+                  className="rounded-full border border-[rgba(241,245,251,0.1)] px-2 py-0.5 text-[10px] font-bold text-[#F1F5FB] hover:bg-[rgba(241,245,251,0.06)]"
                 >
                   Connect Drive →
                 </button>
               )}
             </div>
-            <p className="mt-1 text-[10px] leading-tight text-neutral-400">
+            <p className="mt-1 text-[10px] leading-tight text-[#F1F5FB]/55">
               {gdriveConnected
-                ? "Drive connected. Tap UPLOAD to save straight to your Drive — no download needed. On the other phone, RESTORE downloads the latest automatic backup."
-                : "Connect Google Drive to upload and restore in 1 tap. Without Drive, the button downloads the file locally."}
+                ? "Drive connected. Tap UPLOAD to save straight to your Drive — no downloads. On the other phone, RESTORE pulls down the latest automatic backup."
+                : "Connect Google Drive to upload and restore in 1 click. Without Drive, the button downloads the file locally."}
             </p>
             <div className="mt-2 flex gap-2">
               <button
                 type="button"
                 onClick={subirRespaldo}
                 disabled={backupBusy}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-500 py-2.5 text-[11px] font-extrabold text-black disabled:opacity-60"
+                className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#FFC11A] py-2.5 text-[11px] font-extrabold text-[#08111F] disabled:opacity-60"
               >
                 <Upload className="size-3.5" />
                 {backupBusy ? "UPLOADING…" : gdriveConnected ? "UPLOAD TO DRIVE" : "UPLOAD BACKUP"}
@@ -505,10 +505,10 @@ export function DataScreen({
                 type="button"
                 onClick={gdriveConnected ? restaurarDesdeDrive : () => restoreInputRef.current?.click()}
                 disabled={backupBusy}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-600/60 py-2.5 text-[11px] font-extrabold text-emerald-300 disabled:opacity-60"
+                className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[rgba(241,245,251,0.1)] py-2.5 text-[11px] font-extrabold text-[#F1F5FB] disabled:opacity-60"
               >
                 <Download className="size-3.5" />
-                {backupBusy ? "SEARCHING…" : gdriveConnected ? "RESTORE DRIVE" : "RESTORE"}
+                {backupBusy ? "SEARCHING…" : gdriveConnected ? "RESTORE FROM DRIVE" : "RESTORE"}
               </button>
               <input
                 ref={restoreInputRef}
@@ -525,25 +525,25 @@ export function DataScreen({
 
             {/* Lista de respaldos en Drive para elegir */}
             {showDriveBackups && driveBackupList.length > 0 && (
-              <div className="mt-2 rounded-xl border border-sky-800/60 bg-sky-950/20 p-2">
-                <p className="mb-1.5 text-[10px] font-bold text-sky-300">BACKUPS IN GOOGLE DRIVE</p>
+              <div className="mt-2 rounded-xl border border-[rgba(241,245,251,0.1)] bg-[rgba(241,245,251,0.03)] p-2">
+                <p className="mb-1.5 text-[10px] font-bold text-[#F1F5FB]">BACKUPS IN GOOGLE DRIVE</p>
                 <div className="space-y-1">
                   {driveBackupList.map((f) => (
                     <button
                       key={f.id}
                       type="button"
                       onClick={() => void restaurarArchivosDrive(f.name)}
-                      className="flex w-full items-center justify-between rounded-lg border border-sky-700/40 bg-sky-900/20 px-2.5 py-1.5 text-left hover:bg-sky-900/40"
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-lg border border-[rgba(241,245,251,0.1)] bg-transparent px-2.5 py-1.5 text-left hover:bg-[rgba(241,245,251,0.05)]"
                     >
-                      <span className="text-[10px] font-bold text-sky-200">{f.name}</span>
-                      <span className="text-[10px] text-neutral-400">{fmtTime(f.createdTime)}</span>
+                      <span className="text-[10px] font-bold text-[#F1F5FB]">{f.name}</span>
+                      <span className="text-[10px] text-[#F1F5FB]/55">{fmtTime(f.createdTime)}</span>
                     </button>
                   ))}
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowDriveBackups(false)}
-                  className="mt-2 w-full rounded-lg border border-neutral-700 py-1 text-[10px] font-bold text-neutral-400"
+                  className="mt-2 min-h-[44px] w-full rounded-lg border border-[rgba(241,245,251,0.1)] py-1 text-[10px] font-bold text-[#F1F5FB]/55"
                 >
                   CANCEL
                 </button>
@@ -551,24 +551,24 @@ export function DataScreen({
             )}
 
             {backupNote && (
-              <p className="mt-2 text-[10px] font-semibold leading-tight text-neutral-300">{backupNote}</p>
+              <p className="mt-2 text-[10px] font-semibold leading-tight text-[#F1F5FB]/75">{backupNote}</p>
             )}
             {pendingRestore && (
-              <div className="mt-2 rounded-xl border border-amber-500/50 bg-amber-500/10 p-2.5">
-                <p className="text-[11px] font-bold text-amber-200">
+              <div className="mt-2 rounded-xl border border-[rgba(255,93,108,0.4)] bg-[rgba(255,93,108,0.07)] p-2.5">
+                <p className="text-[11px] font-bold text-[#F1F5FB]">
                   Backup from {fmtTime(pendingRestore.doc.exportedAt)}
                 </p>
-                <p className="mt-0.5 text-[10px] leading-tight text-neutral-300">
+                <p className="mt-0.5 text-[10px] leading-tight text-[#F1F5FB]/75">
                   {pendingRestore.counts.entries} entries · {pendingRestore.counts.expenses} expenses ·{" "}
                   {pendingRestore.counts.trips} trips. Restoring{" "}
-                  <strong className="text-amber-200">REPLACES everything on this phone</strong> with the backup.
+                  <strong className="text-[#FF5D6C]">REPLACES everything on this phone</strong> with the backup.
                 </p>
                 <div className="mt-2 flex gap-2">
                   <button
                     type="button"
                     onClick={confirmarRestaurar}
                     disabled={backupBusy}
-                    className="flex-1 rounded-xl bg-amber-500 py-2.5 text-[11px] font-extrabold text-black disabled:opacity-60 active:scale-[0.99]"
+                    className="min-h-[44px] flex-1 rounded-xl bg-[#FF5D6C] py-2.5 text-[11px] font-extrabold text-[#08111F] disabled:opacity-60 active:scale-[0.99]"
                   >
                     {backupBusy ? "RESTORING…" : "YES, RESTORE"}
                   </button>
@@ -576,7 +576,7 @@ export function DataScreen({
                     type="button"
                     onClick={() => setPendingRestore(null)}
                     disabled={backupBusy}
-                    className="flex-1 rounded-xl border border-neutral-700 py-2.5 text-[11px] font-bold text-neutral-300"
+                    className="min-h-[44px] flex-1 rounded-xl border border-[rgba(241,245,251,0.1)] py-2.5 text-[11px] font-bold text-[#F1F5FB]/80"
                   >
                     CANCEL
                   </button>
@@ -589,14 +589,14 @@ export function DataScreen({
             <button
               type="button"
               onClick={onExport}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-neutral-700 bg-neutral-950 py-2.5 text-[11px] font-bold text-neutral-200 hover:border-neutral-500"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[rgba(241,245,251,0.1)] bg-[#08111F] py-2.5 text-[11px] font-bold text-[#F1F5FB] hover:border-[rgba(241,245,251,0.35)]"
             >
               <Download className="size-3.5" /> EXPORT JSON
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-neutral-700 bg-neutral-950 py-2.5 text-[11px] font-bold text-neutral-200 hover:border-neutral-500"
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[rgba(241,245,251,0.1)] bg-[#08111F] py-2.5 text-[11px] font-bold text-[#F1F5FB] hover:border-[rgba(241,245,251,0.35)]"
             >
               <Upload className="size-3.5" /> IMPORT JSON
             </button>
@@ -617,21 +617,21 @@ export function DataScreen({
           <button
             type="button"
             onClick={onExportFull}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-950/30 py-2.5 text-[11px] font-bold text-sky-300 hover:bg-sky-900/40"
+            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[rgba(241,245,251,0.1)] bg-transparent py-2.5 text-[11px] font-bold text-[#F1F5FB] hover:bg-[rgba(241,245,251,0.05)]"
           >
             <Download className="size-3.5" /> DOWNLOAD ALL (FULL BACKUP)
           </button>
-          <p className="mt-1.5 text-[10px] leading-tight text-neutral-500">
-            Download <strong className="text-neutral-300">all JSON files</strong> of the app
+          <p className="mt-1.5 text-[10px] leading-tight text-[#F1F5FB]/50">
+            Downloads <strong className="text-[#F1F5FB]/85">all JSON files</strong> of the app
             (trips, expenses, finances, ledger, categories, settings) plus a{" "}
-            <strong className="text-neutral-300">readable HTML index</strong> with totals and tables. With
+            <strong className="text-[#F1F5FB]/85">readable HTML index</strong> with totals and tables. With
             that you never have to start from scratch.
           </p>
           {trips.length === 0 && (
             <button
               type="button"
               onClick={onLoadDemo}
-              className="mt-2 w-full rounded-xl border border-neutral-800 py-2 text-[11px] font-bold text-neutral-400 hover:text-neutral-200"
+              className="mt-2 min-h-[44px] w-full rounded-xl border border-[rgba(241,245,251,0.1)] py-2 text-[11px] font-bold text-[#F1F5FB]/55 hover:text-[#F1F5FB]"
             >
               LOAD SAMPLE TRIPS
             </button>
@@ -639,25 +639,25 @@ export function DataScreen({
         </section>
 
         {/* Sincronización entre teléfonos */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3">
+        <section className="rounded-2xl border border-[rgba(241,245,251,0.1)] bg-[#0F1D33] p-3">
           <div className="mb-1 flex items-center gap-2">
-            {syncCode ? <Cloud className="size-4 text-green-400" /> : <CloudOff className="size-4 text-neutral-500" />}
-            <h2 className="text-xs font-bold tracking-wide text-neutral-200">SYNC WITH ANOTHER PHONE</h2>
+            {syncCode ? <Cloud className="size-4 text-[#34D17B]" /> : <CloudOff className="size-4 text-[#F1F5FB]/45" />}
+            <h2 className="font-barlow-condensed text-sm font-bold tracking-wide text-[#F1F5FB]">SYNC WITH ANOTHER PHONE</h2>
           </div>
-          <p className="mb-2 text-[10px] leading-tight text-neutral-500">
+          <p className="mb-2 text-[10px] leading-tight text-[#F1F5FB]/50">
             Enter the same private code on both phones. Trips are encrypted here before leaving and nobody else
             (not even the server) can read them. Without the code there is no sync.
           </p>
 
           {syncCode ? (
             <div className="space-y-2">
-              <Row label="CODE" value={`•••• ${syncCode.slice(-4)}`} tone="text-green-400" />
+              <Row label="CODE" value={`•••• ${syncCode.slice(-4)}`} tone="text-[#34D17B]" />
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={onSyncNow}
                   disabled={syncing}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-600 to-emerald-500 py-2.5 text-[11px] font-extrabold text-black disabled:opacity-60"
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#1E3558] py-2.5 text-[11px] font-extrabold text-[#F1F5FB] disabled:opacity-60"
                 >
                   <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} />
                   {syncing ? "SYNCING…" : "SYNC NOW"}
@@ -665,7 +665,7 @@ export function DataScreen({
                 <button
                   type="button"
                   onClick={onDisconnectSync}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-neutral-700 px-3 py-2.5 text-[11px] font-bold text-neutral-300 hover:text-white"
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[rgba(241,245,251,0.1)] px-3 py-2.5 text-[11px] font-bold text-[#F1F5FB]/80 hover:text-[#F1F5FB]"
                 >
                   <CloudOff className="size-3.5" /> DISCONNECT
                 </button>
@@ -679,13 +679,13 @@ export function DataScreen({
                 placeholder={`Private code (min. ${MIN_SYNC_CODE_LENGTH} characters)`}
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2.5 font-mono text-sm text-white outline-none placeholder:text-neutral-600 focus:border-neutral-500"
+                className="min-h-[44px] w-full rounded-xl border border-[rgba(241,245,251,0.1)] bg-[#08111F] px-3 py-2.5 font-mono text-sm text-[#F1F5FB] outline-none placeholder:text-[#F1F5FB]/35 focus:border-[rgba(241,245,251,0.4)]"
               />
               <button
                 type="button"
                 onClick={() => onConnectSync(codeDraft)}
                 disabled={syncing || codeDraft.trim().length < MIN_SYNC_CODE_LENGTH}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-green-600 to-emerald-500 py-2.5 text-[11px] font-extrabold text-black disabled:opacity-40"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E3558] py-2.5 text-[11px] font-extrabold text-[#F1F5FB] disabled:opacity-40"
               >
                 <Cloud className={cn("size-3.5", syncing && "animate-spin")} />
                 {syncing ? "CONNECTING…" : "CONNECT & SYNC"}
@@ -697,7 +697,7 @@ export function DataScreen({
             <p
               className={cn(
                 "mt-2 text-[10px] font-semibold leading-tight",
-                syncTone === "ok" ? "text-green-400" : syncTone === "error" ? "text-rose-400" : "text-neutral-400",
+                syncTone === "ok" ? "text-[#34D17B]" : syncTone === "error" ? "text-[#FF5D6C]" : "text-[#F1F5FB]/55",
               )}
             >
               {syncMessage}

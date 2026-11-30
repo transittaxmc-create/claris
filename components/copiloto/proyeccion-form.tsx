@@ -17,9 +17,10 @@ const INK = "#f2f3f7"
 const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
-const CARD = "#14161d"
+const CARD = "#0F1D33"
 const BORDER = "#262833"
-const FIELD = "#1b1e27"
+const FIELD = "#08111F"
+const BARLOW_FONT = "'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"
 
 type Freq = "once" | "daily" | "weekly" | "biweekly" | "monthly"
 const FREQS: { value: Freq; label: string }[] = [
@@ -118,7 +119,7 @@ function CategorySelect(props: {
           style={{
             background: "none",
             border: "none",
-            color: "#5b8cff",
+            color: "#F1F5FB",
             fontSize: 12,
             fontWeight: 700,
             cursor: "pointer",
@@ -143,8 +144,8 @@ function CategorySelect(props: {
             style={{
               border: "none",
               borderRadius: 12,
-              background: "#5b8cff",
-              color: "#fff",
+              background: "#F1F5FB",
+              color: "#08111F",
               fontSize: 13,
               fontWeight: 800,
               padding: "0 16px",
@@ -155,7 +156,7 @@ function CategorySelect(props: {
           </button>
         </div>
       )}
-      <select value={props.value} onChange={(e) => props.onChange(e.target.value)} style={props.fieldStyle}>
+      <select value={props.value} onChange={(e) => props.onChange(e.target.value)} style={{ ...props.fieldStyle, fontFamily: BARLOW_FONT }}>
         {options.map((c) => (
           <option key={c} value={c}>
             {c}
@@ -206,7 +207,7 @@ export function EndsFields(props: {
   return (
     <>
       <div style={props.labelStyle}>ENDS</div>
-      <select value={props.mode} onChange={(e) => props.setMode(e.target.value as EndsMode)} style={props.fieldStyle}>
+      <select value={props.mode} onChange={(e) => props.setMode(e.target.value as EndsMode)} style={{ ...props.fieldStyle, fontFamily: BARLOW_FONT }}>
         <option value="3months">In 3 months (default)</option>
         <option value="date">On a date</option>
         <option value="count">After a number of times</option>
@@ -353,7 +354,7 @@ export function ProyeccionForm(props: {
     props.onClose()
   }
 
-  const label: CSSProperties = { fontSize: 11, fontWeight: 800, letterSpacing: 1, color: SUB, margin: "18px 0 8px" }
+  const label: CSSProperties = { fontSize: 11, fontWeight: 800, letterSpacing: 1, color: SUB, margin: "16px 0 8px", fontFamily: BARLOW_FONT }
   const input: CSSProperties = {
     width: "100%",
     boxSizing: "border-box",
@@ -364,6 +365,7 @@ export function ProyeccionForm(props: {
     fontSize: 16,
     padding: "13px 14px",
     outline: "none",
+    fontFamily: BARLOW_FONT,
   }
   return (
     <div style={{ paddingBottom: 32, color: INK }}>
@@ -373,11 +375,11 @@ export function ProyeccionForm(props: {
           type="button"
           onClick={props.onClose}
           aria-label="Back"
-          style={{ background: "none", border: "none", color: SUB, fontSize: 22, cursor: "pointer", padding: "4px 6px", lineHeight: 1 }}
+          style={{ background: "none", border: "none", color: SUB, fontSize: 22, cursor: "pointer", padding: "4px 6px", lineHeight: 1, minWidth: 44, minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
         >
           ‹
         </button>
-        <h2 style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.2, flex: 1, textAlign: "center", marginRight: 34 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0.5, flex: 1, textAlign: "center", marginRight: 34, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif" }}>
           NEW PROJECTION
         </h2>
       </div>
@@ -429,7 +431,7 @@ export function ProyeccionForm(props: {
         <div style={{ position: "relative" }}>
           <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 20, fontWeight: 800, color: accent }}>$</span>
           <input
-            style={{ ...input, paddingLeft: 32, fontSize: 22, fontWeight: 800, color: accent }}
+            style={{ ...input, paddingLeft: 32, fontSize: 22, fontWeight: 800, color: accent, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif" }}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.00"
@@ -448,7 +450,7 @@ export function ProyeccionForm(props: {
 
         {/* Repeats: dropdown, same as Category (Miguel, 2026-10-26) */}
         <div style={label}>REPEATS</div>
-        <select value={freq} onChange={(e) => setFreq(e.target.value as Freq)} style={input}>
+        <select value={freq} onChange={(e) => setFreq(e.target.value as Freq)} style={{ ...input, fontFamily: BARLOW_FONT }}>
           {FREQS.map((f) => (
             <option key={f.value} value={f.value}>
               {f.label}
@@ -487,8 +489,8 @@ export function ProyeccionForm(props: {
             fontWeight: 800,
             letterSpacing: 0.6,
             cursor: "pointer",
-            background: accent,
-            color: "#0b0d12",
+            background: "#FFC11A",
+            color: "#08111F",
           }}
         >
           SAVE
@@ -686,7 +688,7 @@ export function ProyeccionEdit(props: {
     props.onClose()
   }
 
-  const label: CSSProperties = { fontSize: 11, fontWeight: 800, letterSpacing: 1, color: SUB, margin: "18px 0 8px" }
+  const label: CSSProperties = { fontSize: 11, fontWeight: 800, letterSpacing: 1, color: SUB, margin: "16px 0 8px", fontFamily: BARLOW_FONT }
   const input: CSSProperties = {
     width: "100%",
     boxSizing: "border-box",
@@ -697,6 +699,7 @@ export function ProyeccionEdit(props: {
     fontSize: 16,
     padding: "13px 14px",
     outline: "none",
+    fontFamily: BARLOW_FONT,
   }
   const mainBtn: CSSProperties = {
     width: "100%",
@@ -708,8 +711,8 @@ export function ProyeccionEdit(props: {
     fontWeight: 800,
     letterSpacing: 0.6,
     cursor: "pointer",
-    background: accent,
-    color: "#0b0d12",
+    background: "#FFC11A",
+    color: "#08111F",
   }
   const ghostBtn: CSSProperties = {
     width: "100%",
@@ -731,11 +734,11 @@ export function ProyeccionEdit(props: {
           type="button"
           onClick={props.onClose}
           aria-label="Back"
-          style={{ background: "none", border: "none", color: SUB, fontSize: 22, cursor: "pointer", padding: "4px 6px", lineHeight: 1 }}
+          style={{ background: "none", border: "none", color: SUB, fontSize: 22, cursor: "pointer", padding: "4px 6px", lineHeight: 1, minWidth: 44, minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
         >
           ‹
         </button>
-        <h2 style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1.2, flex: 1, textAlign: "center", marginRight: 34 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0.5, flex: 1, textAlign: "center", marginRight: 34, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif" }}>
           EDIT PROJECTION
         </h2>
       </div>
@@ -766,7 +769,7 @@ export function ProyeccionEdit(props: {
         <div style={{ position: "relative" }}>
           <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 20, fontWeight: 800, color: accent }}>$</span>
           <input
-            style={{ ...input, paddingLeft: 32, fontSize: 22, fontWeight: 800, color: accent }}
+            style={{ ...input, paddingLeft: 32, fontSize: 22, fontWeight: 800, color: accent, fontFamily: "'Barlow Condensed', 'Barlow', sans-serif" }}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             inputMode="decimal"

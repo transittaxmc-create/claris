@@ -12,9 +12,9 @@ import { money } from "./types"
 import { accountDisplayName, type RegisterAccount } from "./registers-store"
 
 const inputCls =
-  "rounded-lg border bg-[#16161f] px-2.5 py-1.5 font-mono text-[13px] text-[#f2f3f7] outline-none focus:border-[#5b8cff]"
+  "rounded-lg border bg-[#0F1D33] px-2.5 py-1.5 font-barlow text-[13px] text-[#f2f3f7] outline-none focus:border-[#5b8cff]"
 const saveCls =
-  "rounded-lg bg-[#5b8cff] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95 disabled:opacity-40"
+  "h-10 rounded-lg bg-[#F1F5FB] px-3 py-1.5 text-[11px] font-extrabold text-[#08111F] active:scale-95 disabled:opacity-40"
 
 /** Día de pago válido: vacío (quitar) o entero 1–31. */
 export function parseDueDay(raw: string): { ok: boolean; value: number | null } {
@@ -62,7 +62,7 @@ export function AccountSettings(props: {
   const saldoValido = manualBal.trim() !== "" && Number.isFinite(Number(manualBal))
 
   return (
-    <div className="shrink-0 rounded-[14px] border border-[#262633] bg-[#111119]">
+    <div className="shrink-0 rounded-[14px] border border-neutral-800 bg-[#0F1D33] font-barlow">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -74,7 +74,7 @@ export function AccountSettings(props: {
       </button>
 
       {open && (
-        <div className="space-y-3 border-t border-[#262633] px-3 pb-3 pt-2.5">
+        <div className="space-y-3 border-t border-neutral-800 px-3 pb-3 pt-2.5">
           {aviso && (
             <p className="rounded-lg border border-emerald-800/50 bg-emerald-950/40 px-2 py-1 text-[11px] font-semibold text-emerald-300">
               {aviso}
@@ -85,8 +85,8 @@ export function AccountSettings(props: {
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] text-[#f2f3f7]">Primary account</span>
             {r.isMain ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#f5b84c]">
-                <Star className="size-3 fill-[#f5b84c]" /> It's the primary
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#FFC11A]">
+                <Star className="size-3 fill-[#FFC11A]" /> It's the primary
               </span>
             ) : (
               <button
@@ -95,7 +95,7 @@ export function AccountSettings(props: {
                   props.onSetMain(r.id)
                   flash("Now the primary account ★")
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#f5b84c]/50 bg-[#f5b84c]/10 px-2.5 py-1 text-[11px] font-bold text-[#f5b84c] active:scale-95"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#FFC11A]/50 bg-[#FFC11A]/10 px-2.5 py-1 text-[11px] font-bold text-[#FFC11A] active:scale-95"
               >
                 <Star className="size-3" /> Make primary
               </button>

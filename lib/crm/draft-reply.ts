@@ -24,6 +24,12 @@
  * El borrador generado es editable en el mismo textarea de siempre;
  * si un draft_reply real llega de la nube con la hoja abierta, manda
  * él — salvo que Miguel ya haya editado el texto (manda su texto).
+ *
+ * Cliente conocido (2026-11-28 ~20:22 EST): si el número de origen
+ * coincide con una ficha, la hoja pasa `client` y el borrador usa
+ * el nombre completo de la ficha; el mini-formulario pide el
+ * apellido solo cuando el nombre no se conoce completo, y pide
+ * confirmar que el teléfono de la ficha sigue siendo el correcto.
  */
 import { parseMessageForReservation, type ParsedReservation } from "./parse-message"
 
@@ -99,12 +105,25 @@ export function buildDraftReply(opts: {
   fromName?: string
   parsed?: ParsedReservation
   now?: Date
+  /** Cliente CONOCIDO (diseño de Miguel, 2026-11-28 ~20:22 EST): el
+   *  número de origen coincidió con una ficha existente — el
+   *  borrador usa su nombre completo de la ficha y, en el
+   *  mini-formulario, pide confirmar que el teléfono sigue siendo
+   *  el correcto. Sin cliente, el comportamiento es el de siempre. */
+  client?: { name?: string; phone?: string } | null
 }): string {
   const now = opts.now || new Date()
   const body = opts.body || ""
   const lang = detectMessageLanguage(body)
   const p = opts.parsed || parseMessageForReservation(body, now)
-  const fullName = (opts.fromName || "").trim() || p.senderName || ""
+  const clientName = (opts.client?.name || "").trim()
+  const fullName = clientName || (opts.fromName || "").trim() || p.senderName || ""
+  // Nombre a pedir cuando NO se conoce completo: sin nombre →
+  // nombre completo; un solo nombre ("José") → el apellido. Con la
+  // ficha enlazada el nombre completo ya está en el sistema.
+  const nameWords = fullName ? fullName.split(/\s+/).filter(Boolean).length : 0
+  const nameAsk: "full" | "last" | null = clientName ? null : nameWords === 0 ? "full" : nameWords === 1 ? "last" : null
+  const confirmPhone = (opts.client?.phone || "").trim()
   const first = fullName.split(/\s+/)[0] || ""
   const missing = missingReservationFields(p)
   const when = [p.serviceDate ? fmtDate(p.serviceDate, lang, now) : "", p.pickupTime ? fmtTime(p.pickupTime, lang) : ""]
@@ -140,7 +159,11 @@ export function buildDraftReply(opts: {
         "Miguel",
       ].join("\n")
     }
-    const lines = missing.map((f) => FIELD_LABEL.es[f])
+    const lines = [
+      ...(nameAsk === "full" ? ["Nombre completo:"] : nameAsk === "last" ? ["Apellido:"] : []),
+      ...(confirmPhone ? [`Teléfono (confirme si ${confirmPhone} sigue siendo su número, o escriba el nuevo):`] : []),
+      ...missing.map((f) => FIELD_LABEL.es[f]),
+    ]
     return [
       `${head} Para hacer su reservación solo me faltan estos datos — puede llenarlos aquí mismo y responder este mensaje:`,
       ...lines,
@@ -160,7 +183,11 @@ export function buildDraftReply(opts: {
       "Miguel",
     ].join("\n")
   }
-  const lines = missing.map((f) => FIELD_LABEL.en[f])
+  const lines = [
+    ...(nameAsk === "full" ? ["Full name:"] : nameAsk === "last" ? ["Last name:"] : []),
+    ...(confirmPhone ? [`Phone (please confirm ${confirmPhone} is still your number, or write the new one):`] : []),
+    ...missing.map((f) => FIELD_LABEL.en[f]),
+  ]
   return [
     `${head} To set up your reservation I just need these details — you can fill them in right here and reply:`,
     ...lines,

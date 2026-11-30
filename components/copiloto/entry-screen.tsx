@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Gauge, Mail, Home } from "lucide-react"
+import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Camera, Mail, Home } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PLATFORMS, type Platform, type Trip, type LocationPoint, newTrip, grossOf, tripDateOf } from "./types"
 import { PlatformBadge } from "./platform-avatar"
@@ -53,7 +53,16 @@ function LocationColumn({
   onConfirmManual: () => void
 }) {
   const border = accent === "green" ? "border-green-900/50" : "border-sky-900/50"
-  const button = accent === "green" ? "bg-green-500 hover:bg-green-400" : "bg-sky-400 hover:bg-sky-300"
+  // Semáforo honesto (Propuesta B de Gemini para TODAY, orden de Miguel
+  // 2026-11-29): PICKUP NOW deja el verde lima saturado y toma el verde
+  // del sistema como superficie contenida (fondo #34D17B al 12%, borde
+  // y texto #34D17B); DROPOFF NOW deja el azul cielo y toma la
+  // superficie azul del sistema (#1E3558, borde tenue, texto #F1F5FB).
+  // Mismo tamaño, mismo padding, misma función — solo el color.
+  const button =
+    accent === "green"
+      ? "border border-[#34D17B] bg-[#34D17B]/[0.12] text-[#34D17B] hover:bg-[#34D17B]/20"
+      : "border border-[#F1F5FB]/[0.14] bg-[#1E3558] text-[#F1F5FB] hover:bg-[#1E3558]/80"
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -102,7 +111,7 @@ function LocationColumn({
               <span className={loc.banner === "blue" ? "text-sky-300" : "text-emerald-300"}>
                 {loc.categoryLabel}
               </span>
-              <span className="ml-auto rounded bg-black/40 px-1.5 py-0.5 text-[9px] font-mono text-neutral-300">
+              <span className="ml-auto rounded bg-black/40 px-1.5 py-0.5 font-barlow-condensed text-[9px] text-neutral-300">
                 ±{loc.accuracy}m
               </span>
             </div>
@@ -110,7 +119,7 @@ function LocationColumn({
               <div className="mt-0.5 truncate font-semibold text-white">{loc.businessName}</div>
             )}
             <div className="mt-0.5 line-clamp-2 text-neutral-300">{loc.address || value}</div>
-            <div className="mt-1 text-[10px] font-mono text-neutral-400">{loc.time} · {loc.day}</div>
+            <div className="mt-1 font-barlow-condensed text-[10px] text-neutral-400">{loc.time} · {loc.day}</div>
           </div>
         </div>
       ) : lowAccuracy ? (
@@ -156,7 +165,7 @@ function LocationColumn({
             type="button"
             onClick={onCapture}
             disabled={disabled}
-            className={cn("flex items-center justify-center gap-1.5 rounded-lg py-3 text-sm font-bold text-black active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 transition", button)}
+            className={cn("flex items-center justify-center gap-1.5 rounded-lg py-3 text-sm font-bold active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 transition", button)}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <MapPin className="size-4" />}
             {busy ? "BUSCANDO..." : `${label} NOW`}
@@ -253,7 +262,7 @@ export function EntryScreen({
   onSave,
   trips = [],
   shift,
-  onGoDashboard,
+  onScan,
   onGoMessages,
   dispatchFill,
   onDispatchConsumed,
@@ -261,7 +270,7 @@ export function EntryScreen({
   onSave: (t: Trip) => void
   trips?: Trip[]
   shift: ShiftApi
-  onGoDashboard?: () => void
+  onScan?: () => void
   onGoMessages?: () => void
   /** Lectura de una foto de despacho (botón flotante) lista para llenar el borrador. */
   dispatchFill?: { scan: DispatchScan; n: number } | null
@@ -657,27 +666,38 @@ export function EntryScreen({
                 usa el CRM (/crm-logo-blue.svg). */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/crm-logo-blue.svg" alt="Island City" className="block h-[54px] w-auto mix-blend-screen" />
-            <h1 className="text-xl font-bold text-white">Copiloto <span className="text-lime-400">V7</span></h1>
+            <h1 className="text-xl font-bold text-white">Copiloto <span className="text-[#F1F5FB]/60">V7</span></h1>
           </div>
-          {/* Acceso directo al DASHBOARD (Miguel, 2026-11-22; REDUCIDO
-              2026-11-28 ~18:19): ya no es pastilla grande que compite
-              con el encabezado — queda pequeño y discreto, icono con su
-              etiqueta corta "DASH", en la misma fila limpia (logo azul,
-              sobre con número y este acceso). La función no cambia.
-              DESPLAZADO un poco más a la derecha (Miguel, 2026-11-28
-              ~19:13: "no se movió para la derecha un poquito más"):
-              translate-x-2 (8px), solo posición visual; ni la función
-              ni el sobre de mensajes se tocan. */}
-          {onGoDashboard ? (
+          {/* Grupo de la derecha: SCAN + sobre, juntos al borde, en una
+              sola línea de mando alineada (Propuesta B de Gemini para
+              TODAY — "semáforo honesto" — afinación del header: fila a
+              44px, align-items center, gap 8px). */}
+          <div className="flex items-center gap-2">
+          {/* Botón SCAN (Miguel, 2026-11-29): ocupa EL LUGAR de la
+              píldora DASH en este header — arriba, junto al sobre —
+              porque el scanner no va escondido en un menú. La píldora
+              DASH sale de aquí; el DASHBOARD no se pierde: vive en
+              MORE → DASHBOARD (Operations), un toque desde la barra
+              principal, y la barra MORE se enciende cuando está activo.
+              SCAN abre el escáner REAL que ya usa la app (ReceiptScanner,
+              el mismo que abren EXPENSES y MONEY): cámara o archivo,
+              lectura del documento, categoría elegible por Miguel y
+              guardado como gasto o ingreso; también recoge lo que haya
+              en la bandeja de escaneo (scan-inbox). NO es un botón
+              decorativo. Forma (Gemini B): pastilla de 44px, fondo
+              #0F1D33, borde rgba(241,245,251,0.14), icono + texto en
+              #F1F5FB al 90% — SIN amarillo: el único amarillo de la
+              pantalla sigue siendo SAVE. */}
+          {onScan ? (
             <button
               type="button"
-              onClick={onGoDashboard}
-              title="Open the DASHBOARD"
-              aria-label="Open the DASHBOARD"
-              className="flex translate-x-2 items-center gap-1 rounded-full border border-neutral-700 bg-neutral-800/40 px-2 py-1 text-[8px] font-bold tracking-[0.08em] text-neutral-300"
+              onClick={onScan}
+              title="Scan a receipt, bill or trip screenshot"
+              aria-label="Scan"
+              className="flex h-11 items-center gap-1.5 rounded-full border border-[#F1F5FB]/[0.14] bg-[#0F1D33] px-3 text-[#F1F5FB]/90 active:scale-[0.98]"
             >
-              <Gauge className="size-3" />
-              DASH
+              <Camera className="size-4" />
+              <span className="font-barlow-condensed text-[11px] font-bold tracking-[0.12em]">SCAN</span>
             </button>
           ) : null}
           {/* Acceso a mensajes (Miguel, 2026-11-26; FORMA NUEVA
@@ -697,27 +717,28 @@ export function EntryScreen({
             onClick={onGoMessages}
             title={pendingMessages > 0 ? `${pendingMessages} pending message${pendingMessages === 1 ? "" : "s"} — open Messages` : "Open Messages"}
             aria-label={pendingMessages > 0 ? `${pendingMessages} pending messages — open Messages` : "Open Messages"}
-            className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800/40 text-neutral-200"
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#F1F5FB]/[0.14] bg-[#0F1D33] text-neutral-200"
           >
             <Mail className="size-5" />
             {pendingMessages > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-black bg-red-500 px-1 text-[10px] font-extrabold leading-none text-white">
+              <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-black bg-[#E53935] px-1 text-[10px] font-extrabold leading-none text-white">
                 {pendingMessages}
               </span>
             )}
             <span
               className={cn(
-                "absolute -bottom-0.5 -right-0.5 size-[11px] rounded-full border-2 border-black",
+                "absolute bottom-[2px] right-[2px] size-2 rounded-full border-[1.5px] border-[#0F1D33]",
                 pendingMessages === 0
-                  ? "bg-green-500"
+                  ? "bg-[#34D17B]"
                   : msgLight.late
-                    ? "animate-pulse bg-red-500"
+                    ? "animate-pulse bg-[#FF5D6C]"
                     : msgLight.allIgnored
-                      ? "bg-lime-400"
-                      : "animate-pulse bg-lime-400",
+                      ? "bg-[#34D17B]"
+                      : "animate-pulse bg-[#34D17B]",
               )}
             />
           </button>
+          </div>
         </div>
         <p className="mt-1 text-lg font-bold leading-tight text-white">{greeting}</p>
         <p className="text-sm text-neutral-500">Drive safe. Earn smart.</p>
@@ -726,7 +747,7 @@ export function EntryScreen({
           title={place?.address || undefined}
           suppressHydrationWarning
         >
-          <MapPin className="size-3 shrink-0 text-lime-400" />
+          <MapPin className="size-3 shrink-0 text-[#34D17B]" />
           {place ? (
             <span className="truncate">
               {place.neighborhood || place.street || place.city}
@@ -735,9 +756,10 @@ export function EntryScreen({
           ) : (
             <span>Looking up location…</span>
           )}
-          <span className="ml-auto shrink-0 text-neutral-500" suppressHydrationWarning>
-            {today.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
-          </span>
+          {/* La fecha ya NO vive aquí suelta a la derecha: bajó a la
+              fila TODAY, agrupada con el total y el $/h (Miguel,
+              2026-11-28 ~20:05 EST: "la fecha y el otro número
+              deberían coordinarse… se ve suelto"). */}
         </p>
       </div>
 
@@ -745,10 +767,10 @@ export function EntryScreen({
           letrero REGISTER salió por completo de esta pantalla — primero
           perdió el monto (inventario punto 1) y ahora la etiqueta. La
           fila queda solo con TODAY y su total, a todo el ancho. */}
-      <div className="flex shrink-0 items-stretch border-b border-neutral-800/60 bg-black sm:px-8">
+      <div className="flex shrink-0 items-stretch border-b border-neutral-800/60 bg-[#08111F] sm:px-8">
         <div className="flex flex-1 items-center justify-between gap-2 px-4 py-1.5">
           <span className="flex items-center gap-1">
-            <span className="text-[10px] font-bold tracking-[0.15em] text-emerald-300/70">TODAY</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-[0.15em] text-[#F1F5FB]">TODAY</span>
             {/* Set Home como ICONO pequeño (Miguel, 2026-11-28 ~18:19):
                 fuera el botón de texto; queda solo la casita, discreta,
                 junto a TODAY. La función NO cambia (marca casa con el
@@ -760,12 +782,21 @@ export function EntryScreen({
               <Home className="size-3" />
             </button>
           </span>
-          <span className="flex items-baseline gap-1.5">
-            <span className="font-mono text-base font-black tabular-nums text-emerald-300">
+          {/* Bloque derecho COORDINADO (Miguel, 2026-11-28 ~20:05
+              EST, su foto del encabezado): fecha + total + $/h en
+              UNA sola línea de base, agrupados a la derecha — la
+              fecha salió de la línea de ubicación, donde flotaba
+              sola, y los números dejan de verse "sueltos". Los
+              datos y valores son los mismos de siempre. */}
+          <span className="flex items-baseline gap-2">
+            <span className="shrink-0 text-[10px] font-bold tracking-[0.08em] text-neutral-400" suppressHydrationWarning>
+              {today.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+            </span>
+            <span className="font-barlow-condensed text-base font-black tabular-nums text-[#F1F5FB]">
               {`$${grossIncomeToday.toFixed(2)}`}
             </span>
             {hourlyRate !== null && (
-              <span className={`font-mono text-[10px] font-bold tabular-nums ${hourlyRate >= goal ? "text-emerald-400" : "text-amber-400"}`}>
+              <span className={`font-barlow-condensed text-[10px] font-bold tabular-nums ${hourlyRate >= goal ? "text-[#F1F5FB]" : "text-[#F1F5FB]"}`}>
                 ${hourlyRate.toFixed(0)}/h
               </span>
             )}
@@ -818,7 +849,7 @@ export function EntryScreen({
                     }}
                     className={cn(
                       "flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-neutral-800",
-                      p === draft.platform ? "text-yellow-400" : "text-neutral-200"
+                      p === draft.platform ? "text-[#F1F5FB]" : "text-neutral-200"
                     )}
                   >
                     <SelectorLogo platform={p} width={56} height={30} />
@@ -838,7 +869,7 @@ export function EntryScreen({
               className={cn(
                 "flex h-12 min-w-0 flex-1 items-center justify-center rounded-lg border px-0.5 transition-colors",
                 draft.platform === p
-                  ? "border-yellow-400 bg-yellow-400/15 text-yellow-300"
+                  ? "border-[#F1F5FB] bg-[#1A2B47] text-[#F1F5FB]"
                   : "border-neutral-700 bg-neutral-900 text-neutral-300"
               )}
             >
@@ -873,7 +904,7 @@ export function EntryScreen({
             platformFee, extraCash); LOCATIONS, la captura GPS y el resto
             de TODAY quedan como estaban. */}
         {/* ============================================== */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3 sm:col-span-2">
+        <section className="rounded-2xl border border-[#1A2B47] bg-[#0F1D33] p-3 sm:col-span-2">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-bold tracking-wide text-neutral-400">TODAY'S EARNINGS</span>
             <span className="text-[9px] text-neutral-500">All values in USD</span>
@@ -911,7 +942,7 @@ export function EntryScreen({
         {/* ============================================== */}
         {/* BOX 3: UBICACIONES — PICKUP + DROPOFF              */}
         {/* ============================================== */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-3 sm:col-span-2">
+        <section className="rounded-2xl border border-[#1A2B47] bg-[#0F1D33] p-3 sm:col-span-2">
           {/* Box header */}
           <div className="mb-2 flex items-center gap-2">
             <MapPin className="size-4 text-green-400" />
@@ -925,11 +956,11 @@ export function EntryScreen({
               className={cn(
                 "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold",
                 place
-                  ? "border-lime-500/50 bg-lime-500/10 text-lime-400"
+                  ? "border-[#34D17B]/50 bg-[#34D17B]/10 text-[#34D17B]"
                   : "border-neutral-700 bg-neutral-800 text-neutral-500",
               )}
             >
-              <span className={cn("size-1.5 rounded-full", place ? "bg-lime-400" : "bg-neutral-500")} />
+              <span className={cn("size-1.5 rounded-full", place ? "bg-[#34D17B]" : "bg-neutral-500")} />
               {place ? "GPS READY" : "GPS OFF"}
             </span>
           </div>
@@ -969,7 +1000,7 @@ export function EntryScreen({
 
         {/* BOX 4: NOTAS — colapsada por defecto para que TODO quepa sin
             scroll; se abre tocando el encabezado. */}
-        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-2.5 sm:col-span-2">
+        <section className="rounded-2xl border border-[#1A2B47] bg-[#0F1D33] p-2.5 sm:col-span-2">
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
@@ -1002,7 +1033,7 @@ export function EntryScreen({
           (altura constante: la página nunca salta) que está quieta y, en
           el momento en que la detección anota una pasada, la enseña unos
           segundos y vuelve a quedar quieta. */}
-      <div className="shrink-0 border-t border-neutral-800 bg-neutral-950 px-4 py-1.5 sm:px-8" aria-live="polite">
+      <div className="shrink-0 border-t border-neutral-800 bg-[#08111F] px-4 py-1.5 sm:px-8" aria-live="polite">
         <div className="flex h-[18px] items-center">
           {tollPing ? (
             <span key={tollPing.n} className="truncate text-[11px] font-semibold text-emerald-300">
@@ -1023,7 +1054,7 @@ export function EntryScreen({
           strip por hora salieron de aquí; la barra baja y la página llena
           la pantalla hasta la navegación. El safe-area lo maneja el
           BottomNav, que es el último elemento. */}
-      <div className="shrink-0 border-t border-neutral-800 bg-black px-4 pb-2 pt-2 sm:px-8 sm:py-5">
+      <div className="shrink-0 border-t border-neutral-800 bg-[#08111F] px-4 pb-2 pt-2 sm:px-8 sm:py-5">
         <button
           type="button"
           onClick={handleSave}
@@ -1034,7 +1065,7 @@ export function EntryScreen({
               ? "bg-emerald-500 text-black shadow-lg shadow-emerald-500/20"
               : lowAccuracy
               ? "cursor-not-allowed bg-neutral-800 text-neutral-500 border border-neutral-700"
-              : "bg-gradient-to-r from-yellow-500 to-amber-500 text-black active:scale-[0.99]"
+              : "bg-[#FFC11A] text-black active:scale-[0.99]"
           )}
         >
           {storageSaved ? "STORAGE OK ✓" : lowAccuracy ? "⚠️ FIX GPS FIRST" : "+ SAVE TO DISK"}

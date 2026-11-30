@@ -11,12 +11,12 @@
 import { useState, type CSSProperties } from "react"
 import { CUSTOM_CATEGORIES_KEY, EXPENSE_CATEGORIES, round2, splitsSum, type TxSplit } from "./types"
 
-const INK = "#f2f3f7"
+const INK = "#F1F5FB"
 const SUB = "#9a9cb0"
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
 const BORDER = "#262833"
-const FIELD = "#1b1e27"
+const FIELD = "#0F1D33"
 const BLUE = "#5b8cff"
 
 type Row = { category: string; amount: string; invoiceNo: string }
@@ -99,7 +99,7 @@ export function SplitEditor(props: {
     border: `1px solid ${BORDER}`,
     borderRadius: 10,
     color: INK,
-    fontSize: 16,
+    fontSize: 14,
     padding: "10px 11px",
     outline: "none",
     minWidth: 0,
@@ -114,17 +114,17 @@ export function SplitEditor(props: {
           width: "100%",
           marginTop: 12,
           background: "none",
-          border: `1.5px dashed ${BLUE}`,
+          border: `1.5px dashed #1C2B45`,
           borderRadius: 12,
-          color: BLUE,
-          fontSize: 13.5,
+          color: "#F1F5FB",
+          fontSize: 14,
           fontWeight: 800,
           padding: "12px 0",
           cursor: "pointer",
         }}
       >
         ✂ Split into categories
-        <span style={{ display: "block", fontSize: 11.5, fontWeight: 600, color: SUB, marginTop: 3 }}>
+        <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: SUB, marginTop: 3 }}>
           Divide this transaction into several categories, like Quicken
         </span>
       </button>
@@ -134,11 +134,11 @@ export function SplitEditor(props: {
   return (
     <div style={{ marginTop: 14, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "12px 12px 13px", background: "#101219" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-        <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: SUB }}>SPLIT BY CATEGORY</span>
+        <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1, color: SUB }}>SPLIT BY CATEGORY</span>
         <button
           type="button"
           onClick={() => emit(null)}
-          style={{ background: "none", border: "none", color: RED, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 }}
+          style={{ background: "none", border: "none", color: RED, fontSize: 14, fontWeight: 700, cursor: "pointer", padding: 0 }}
         >
           Remove split
         </button>
@@ -155,7 +155,7 @@ export function SplitEditor(props: {
                 next[i] = { ...next[i], category: e.target.value }
                 emit(next)
               }}
-              style={{ ...field, flex: 1 }}
+              style={{ ...field, flex: 1, fontSize: 14 }}
             >
               {optionsFor(row.category).map((c) => (
                 <option key={c} value={c}>
@@ -175,7 +175,7 @@ export function SplitEditor(props: {
                 }}
                 placeholder="0.00"
                 inputMode="decimal"
-                style={{ ...field, width: "100%", paddingLeft: 22, fontWeight: 700 }}
+                style={{ ...field, width: "100%", paddingLeft: 22, fontWeight: 700, fontSize: 16 }}
               />
             </div>
             <button
@@ -185,7 +185,7 @@ export function SplitEditor(props: {
                 const next = rows.filter((_, j) => j !== i)
                 emit(next.length ? next : null)
               }}
-              style={{ background: "none", border: `1px solid ${BORDER}`, borderRadius: 10, color: SUB, fontSize: 15, width: 38, cursor: "pointer", flexShrink: 0 }}
+              style={{ background: "none", border: `1px solid ${BORDER}`, borderRadius: 10, color: SUB, fontSize: 14, width: 44, height: 44, minWidth: 44, minHeight: 44, cursor: "pointer", flexShrink: 0 }}
             >
               ✕
             </button>
@@ -199,7 +199,7 @@ export function SplitEditor(props: {
               emit(next)
             }}
             placeholder="Invoice # (optional)"
-            style={{ ...field, width: "100%", marginTop: 7, fontSize: 13.5, padding: "8px 11px" }}
+            style={{ ...field, width: "100%", marginTop: 7, fontSize: 14, padding: "8px 11px" }}
           />
         </div>
       ))}
@@ -214,7 +214,7 @@ export function SplitEditor(props: {
           border: `1.5px solid ${BORDER}`,
           borderRadius: 10,
           color: BLUE,
-          fontSize: 13,
+          fontSize: 14,
           fontWeight: 800,
           padding: "10px 0",
           cursor: "pointer",
@@ -223,23 +223,23 @@ export function SplitEditor(props: {
         + Add line
       </button>
 
-      <div style={{ marginTop: 12, fontSize: 13, lineHeight: 1.75 }}>
+      <div style={{ marginTop: 12, fontSize: 14, lineHeight: 1.75 }}>
         <div style={{ display: "flex", justifyContent: "space-between" }}>
           <span style={{ color: SUB }}>Total</span>
-          <span style={{ fontWeight: 700 }}>${total.toFixed(2)}</span>
+          <span style={{ fontWeight: 700, fontSize: 16 }}>${total.toFixed(2)}</span>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between" }}>
           <span style={{ color: SUB }}>Categorized</span>
-          <span style={{ fontWeight: 700 }}>${categorized.toFixed(2)}</span>
+          <span style={{ fontWeight: 700, fontSize: 16 }}>${categorized.toFixed(2)}</span>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${BORDER}`, marginTop: 4, paddingTop: 5 }}>
           <span style={{ fontWeight: 800, letterSpacing: 0.5 }}>DIFFERENCE</span>
-          <span style={{ fontWeight: 800, color: diff === 0 ? GREEN : RED }}>
+          <span style={{ fontWeight: 800, fontSize: 16, color: diff === 0 ? GREEN : RED }}>
             {diff === 0 ? "✓ " : ""}${diff.toFixed(2)}
           </span>
         </div>
         {diff !== 0 && (
-          <div style={{ fontSize: 11.5, color: RED, fontWeight: 600 }}>
+          <div style={{ fontSize: 14, color: RED, fontWeight: 600 }}>
             {diff > 0 ? "Still to categorize" : "Over the total"} — the split must reach $0.00 to save.
           </div>
         )}

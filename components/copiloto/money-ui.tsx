@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { money } from "./types"
 import { bankBrandOf, brandInitial, type BankBrand } from "./bank-brand"
 
-export const MONEY_FONT_MONO = "font-mono tabular-nums"
+export const MONEY_FONT_MONO = "font-barlow-condensed tabular-nums"
 
 /** Variables CSS de marca para una tarjeta. */
 export function brandStyle(b: BankBrand): CSSProperties {
@@ -77,7 +77,7 @@ function BalanceEdit({ value, onSave }: { value: number | null; onSave: (n: numb
         if (e.key === "Enter") (e.target as HTMLInputElement).blur()
         if (e.key === "Escape") setEditing(false)
       }}
-      className="w-24 rounded-md border border-yellow-400/60 bg-black/40 px-1.5 py-0.5 text-right text-[15px] font-black tabular-nums text-white outline-none"
+      className="w-24 rounded-md border border-[#FFC11A]/60 bg-black/40 px-1.5 py-0.5 text-right text-[15px] font-black tabular-nums text-white outline-none"
     />
   )
 }
@@ -132,7 +132,7 @@ export function MoneyAccountCard(props: {
           }}
           className={cn(
             "absolute left-2.5 top-2.5 flex h-5 w-9 items-center rounded-full px-0.5 transition-colors",
-            props.fundChecked ? "bg-[#5b8cff]" : "bg-[#2a2b3a]",
+            props.fundChecked ? "bg-[#F1F5FB]" : "bg-[#2a2b3a]",
           )}
         >
           <span
@@ -151,7 +151,7 @@ export function MoneyAccountCard(props: {
           "shrink-0 whitespace-nowrap font-extrabold",
           MONEY_FONT_MONO,
           "text-[17px]",
-          props.balance === null ? "text-[#66687c]" : props.balance < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
+          props.balance === null ? "text-[#F1F5FB]/40" : props.balance < 0 ? "text-[#ff5d6c]" : "text-[#34d17b]",
         )}
       >
         {props.onEditBalance ? (
@@ -169,7 +169,7 @@ export function MoneyStrip(props: {
   cells: { label: string; value: string; tone?: "pos" | "neg" | "plain"; active?: boolean; onClick?: () => void }[]
 }) {
   return (
-    <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#262633] bg-[#16161f]">
+    <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#262633] bg-[#0F1D33]">
       {props.cells.map((c, i) => (
         <button
           key={c.label}
@@ -179,7 +179,7 @@ export function MoneyStrip(props: {
           className={cn(
             "flex flex-col items-center gap-0.5 px-1 py-2.5 text-center disabled:cursor-default",
             i < props.cells.length - 1 && "border-r border-[#262633]",
-            c.active && "bg-[rgba(91,140,255,.12)]",
+            c.active && "bg-[rgba(241,245,251,.12)]",
           )}
         >
           <span className="text-[9px] font-extrabold tracking-[.06em] text-[#9a9cb0]">{c.label}</span>
@@ -187,7 +187,7 @@ export function MoneyStrip(props: {
             className={cn(
               "text-[13px] font-extrabold",
               MONEY_FONT_MONO,
-              c.tone === "neg" ? "text-[#ff5d6c]" : c.tone === "pos" ? "text-[#2fbf71]" : "text-[#f2f3f7]",
+              c.tone === "neg" ? "text-[#ff5d6c]" : c.tone === "pos" ? "text-[#34d17b]" : "text-[#f2f3f7]",
             )}
           >
             {c.value}
@@ -213,7 +213,7 @@ export function MoneyHeader(props: { page: 0 | 1 | 2; onPage: (p: 0 | 1 | 2) => 
               onClick={() => props.onPage(p as 0 | 1 | 2)}
               className={cn(
                 "h-2 rounded-full transition-all",
-                props.page === p ? "w-6 bg-gradient-to-r from-[#5b8cff] to-[#7c5cff]" : "w-2 bg-[#262633]",
+                props.page === p ? "w-6 bg-[#F1F5FB]" : "w-2 bg-[#262633]",
               )}
             />
           ))}
@@ -240,7 +240,7 @@ export function MoneyTabs(props: { page: 0 | 1 | 2; onPage: (p: 0 | 1 | 2) => vo
       {icon}
       <span className="truncate">{label}</span>
       {props.page === p && (
-        <span className="absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-gradient-to-r from-[#5b8cff] to-[#7c5cff]" />
+        <span className="absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-[#F1F5FB]" />
       )}
     </button>
   )
@@ -277,8 +277,8 @@ export function MoneyTabs(props: { page: 0 | 1 | 2; onPage: (p: 0 | 1 | 2) => vo
 export function MoneySectionTitle(props: { children: ReactNode; sub?: string }) {
   return (
     <div className="mb-1.5 mt-2.5">
-      <p className="text-xs font-extrabold tracking-[.08em] text-[#9a9cb0]">{props.children}</p>
-      {props.sub && <p className="mt-0.5 text-xs text-[#66687c]">{props.sub}</p>}
+      <p className="font-barlow-condensed text-xs font-extrabold tracking-[.08em] text-[#F1F5FB]">{props.children}</p>
+      {props.sub && <p className="mt-0.5 text-xs text-[#F1F5FB]/60">{props.sub}</p>}
     </div>
   )
 }

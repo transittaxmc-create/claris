@@ -28,8 +28,8 @@ export function AgenteLoco({ size = 40, glow = false }: { size?: number; glow?: 
         </linearGradient>
       </defs>
       {/* halo */}
-      <ellipse cx="60" cy="11" rx="25" ry="6.5" fill="none" stroke="#FACC15" strokeWidth="3.4" />
-      <ellipse cx="60" cy="11" rx="25" ry="6.5" fill="none" stroke="#FACC15" strokeWidth="7" opacity=".18" />
+      <ellipse cx="60" cy="11" rx="25" ry="6.5" fill="none" stroke="#FFC11A" strokeWidth="3.4" />
+      <ellipse cx="60" cy="11" rx="25" ry="6.5" fill="none" stroke="#FFC11A" strokeWidth="7" opacity=".18" />
       {/* ears */}
       <circle cx="33" cy="66" r="5.5" fill="#F0BE96" />
       <circle cx="87" cy="66" r="5.5" fill="#F0BE96" />
@@ -45,11 +45,11 @@ export function AgenteLoco({ size = 40, glow = false }: { size?: number; glow?: 
       <path d="M39 57 Q47 53 55 56" stroke="#233246" strokeWidth="2.6" fill="none" strokeLinecap="round" />
       <path d="M67 56 Q75 53 83 57" stroke="#233246" strokeWidth="2.6" fill="none" strokeLinecap="round" />
       {/* glasses */}
-      <circle cx="48" cy="67" r="11.5" fill="#FACC15" stroke="#0B1220" strokeWidth="3" />
+      <circle cx="48" cy="67" r="11.5" fill="#FFC11A" stroke="#0B1220" strokeWidth="3" />
       <circle cx="74" cy="67" r="11.5" fill="#DBEAFE" stroke="#0B1220" strokeWidth="3" />
       <path d="M59.5 65 Q61 62.5 62.5 65" stroke="#0B1220" strokeWidth="3" fill="none" />
       <path d="M36.5 65 L31 63 M83.5 65 L89 63" stroke="#0B1220" strokeWidth="3" strokeLinecap="round" />
-      <text x="48" y="73.5" textAnchor="middle" fontSize="15" fontWeight="900" fill="#0A1120" fontFamily="Arial,sans-serif">
+      <text x="48" y="73.5" textAnchor="middle" fontSize="15" fontWeight="900" fill="#0A1120" fontFamily="'Barlow Condensed',sans-serif">
         $
       </text>
       <polyline points="67.5,72.5 71.5,67 75,69.5 79.5,62" fill="none" stroke="#1D4ED8" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -60,7 +60,7 @@ export function AgenteLoco({ size = 40, glow = false }: { size?: number; glow?: 
       {/* neck + gold collar */}
       <path d="M52 97 L68 97 L68 106 L52 106Z" fill="#EDB98A" />
       <path d="M34 120 Q40 104 52 103 L60 113 L68 103 Q80 104 86 120Z" fill="#0F1D38" />
-      <path d="M52 103 L60 113 L68 103 L64 103 L60 108 L56 103Z" fill="#FACC15" />
+      <path d="M52 103 L60 113 L68 103 L64 103 L60 108 L56 103Z" fill="#FFC11A" />
     </svg>
   )
 }

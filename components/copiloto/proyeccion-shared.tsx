@@ -358,7 +358,7 @@ export function Gauge({ health, size = 118 }: { health: ReturnType<typeof health
           <feDropShadow dx="0" dy="2.4" stdDeviation="2.4" floodColor="#000000" floodOpacity="0.5" />
         </filter>
       </defs>
-      <path d={arc(R)} fill="none" stroke="#1c1e26" strokeWidth="27" strokeLinecap="round" />
+      <path d={arc(R)} fill="none" stroke="#0F1D33" strokeWidth="27" strokeLinecap="round" />
       <path d={arc(R)} fill="none" stroke="url(#gaugeGrad)" strokeWidth="25" strokeLinecap="round" />
       <path d={arc(R)} fill="none" stroke="url(#gaugeSheen)" strokeWidth="25" strokeLinecap="round" />
       {seps}
@@ -366,7 +366,7 @@ export function Gauge({ health, size = 118 }: { health: ReturnType<typeof health
         <polygon points={`${tip.x.toFixed(1)},${tip.y.toFixed(1)} ${b1.x.toFixed(1)},${b1.y.toFixed(1)} ${tail.x.toFixed(1)},${tail.y.toFixed(1)} ${b2.x.toFixed(1)},${b2.y.toFixed(1)}`} fill="#f7f8fb" />
       </g>
       <circle cx={cx} cy={cy} r="12" fill="url(#gaugeHub)" stroke="rgba(0,0,0,.4)" strokeWidth="1" />
-      <circle cx={cx} cy={cy} r="4.4" fill="#14161d" />
+      <circle cx={cx} cy={cy} r="4.4" fill="#0F1D33" />
     </svg>
   )
 }

@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, Camera, Check } from "lucide-react"
-import { BottomNav, TABS_EN_MAS, type Tab } from "./bottom-nav"
+import { AlertTriangle, Camera, Check, ChevronDown } from "lucide-react"
+import { BottomNav, TABS_EN_CAJON, TABS_EN_MAS, type Tab } from "./bottom-nav"
 import { AIScreen } from "./ai-screen"
 import { DataScreen } from "./data-screen"
 import { HowItWorksScreen } from "./how-it-works-screen"
@@ -117,7 +117,7 @@ function Placeholder({ label }: { label: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
       <p className="text-lg font-bold text-white">{label}</p>
-      <p className="text-sm text-neutral-500">This section isn't in the redesign yet.</p>
+      <p className="font-barlow text-sm text-[#F1F5FB]/60">This section isn't in the redesign yet.</p>
     </div>
   )
 }
@@ -210,6 +210,7 @@ export function CopilotoApp() {
   }, [refreshScanInbox])
 
   const [mas, setMas] = useState(false)
+  const [cajonOpen, setCajonOpen] = useState(false)
   const [copiaVieja, setCopiaVieja] = useState<string | null>(null)
   // Sha de producción cuando ESTA copia es una versión de prueba más nueva.
   const [versionPrueba, setVersionPrueba] = useState<string | null>(null)
@@ -925,7 +926,7 @@ export function CopilotoApp() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-[100dvh] items-center justify-center bg-black text-neutral-500">
+      <div className="flex h-[100dvh] items-center justify-center bg-[#08111F] text-[#F1F5FB]/60">
         Cargando…
       </div>
     )
@@ -943,12 +944,12 @@ export function CopilotoApp() {
   // el CRM: inset + 10 + 14.
   return (
     <div
-      className="flex h-[100dvh] flex-col overflow-x-clip bg-black text-white"
+      className="flex h-[100dvh] flex-col overflow-x-clip bg-[#08111F] text-white"
       style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)" }}
     >
       {copiaVieja && !avisoCerrado && (
-        <div className="flex items-center gap-2 border-b border-amber-500/40 bg-amber-950/80 px-3 py-2 text-[11px] text-amber-200">
-          <AlertTriangle className="size-3.5 shrink-0" />
+        <div className="flex items-center gap-2 border-b border-white/10 bg-[#0F1D33] px-3 py-2 text-[11px] text-[#F1F5FB]">
+          <AlertTriangle className="size-3.5 shrink-0 text-[#FFC11A]" />
           <span className="flex-1">
             Copia vieja detectada. Abre{" "}
             <a href={PRODUCCION_URL} className="font-bold underline">
@@ -956,29 +957,29 @@ export function CopilotoApp() {
             </a>{" "}
             (prod {copiaVieja}).
           </span>
-          <button type="button" onClick={() => setAvisoCerrado(true)} className="text-amber-400">
+          <button type="button" onClick={() => setAvisoCerrado(true)} className="text-[#F1F5FB]/60">
             ✕
           </button>
         </div>
       )}
       {versionPrueba && !avisoCerrado && (
-        <div className="flex items-center gap-2 border-b border-cyan-500/40 bg-cyan-950/70 px-3 py-1.5 text-[11px] text-cyan-200">
+        <div className="flex items-center gap-2 border-b border-white/10 bg-[#0F1D33] px-3 py-1.5 text-[11px] text-[#F1F5FB]">
           <span className="flex-1">
             Test build {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7)} · newer than
             production ({versionPrueba}).
           </span>
-          <button type="button" onClick={() => setAvisoCerrado(true)} className="text-cyan-400">
+          <button type="button" onClick={() => setAvisoCerrado(true)} className="text-[#F1F5FB]/60">
             ✕
           </button>
         </div>
       )}
       {saveState === "saved" && (
-        <div className="flex items-center gap-1.5 border-b border-emerald-800/50 bg-emerald-950/40 px-3 py-1 text-[10px] text-emerald-300">
+        <div className="flex items-center gap-1.5 border-b border-white/10 px-3 py-1 text-[10px] text-[#34d17b]">
           <Check className="size-3" /> Guardado
         </div>
       )}
       {saveState === "error" && (
-        <div className="border-b border-rose-800/50 bg-rose-950/40 px-3 py-1 text-[10px] text-rose-300">
+        <div className="border-b border-white/10 px-3 py-1 text-[10px] text-[#ff5d6c]">
           Error saving: {saveError}
         </div>
       )}
@@ -986,7 +987,10 @@ export function CopilotoApp() {
       <main className="min-h-0 flex-1 overflow-hidden">
         <div className={tab === "AI" ? "h-full min-h-0 overflow-hidden overflow-x-clip" : "h-full overflow-y-auto overflow-x-clip"}>
           {tab === "ENTRY" && (
-            <EntryScreen onSave={saveNewFromEntry} trips={trips} shift={shift} onGoDashboard={() => setTab("V1DASH")} onGoMessages={() => { setCrmMessagesNonce((n) => n + 1); setTab("CRM") }} dispatchFill={dispatchFill} onDispatchConsumed={() => setDispatchFill(null)} />
+            <EntryScreen onSave={saveNewFromEntry} trips={trips} shift={shift} onScan={() => {
+              setScannerHint("")
+              setScannerOpen(true)
+            }} onGoMessages={() => { setCrmMessagesNonce((n) => n + 1); setTab("CRM") }} dispatchFill={dispatchFill} onDispatchConsumed={() => setDispatchFill(null)} />
           )}
           {tab === "REGISTER" && (
             <RegisterScreen
@@ -1127,13 +1131,28 @@ export function CopilotoApp() {
       {mas && (
         <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/70 backdrop-blur-sm" onClick={() => setMas(false)}>
           <div
-            className="max-h-[78vh] overflow-y-auto rounded-t-3xl border border-neutral-800 bg-neutral-950 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
+            className="max-h-[78vh] overflow-y-auto rounded-t-3xl border border-white/10 bg-[#0F1D33] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-neutral-700" />
-            <div className="px-4 pb-1">
-              <p className="text-[15px] font-extrabold text-white">More</p>
-              <p className="text-[11px] text-neutral-500">Tools, data and system guide</p>
+            {/* Cierre desde ARRIBA (Miguel, 2026-11-28 ~20:04 EST):
+                para cerrar esta hoja había que bajar hasta el final;
+                la ✕ queda junto al título y el botón Close de abajo
+                se conserva. El contenido de More no cambia. */}
+            <div className="flex items-start justify-between px-4 pb-1">
+              <div>
+                <p className="font-barlow-condensed text-[15px] font-extrabold text-white">More</p>
+                <p className="text-[11px] text-neutral-500">Tools, data and system guide</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMas(false)}
+                aria-label="Close More"
+                title="Close"
+                className="flex size-9 shrink-0 items-center justify-center rounded-full border border-neutral-700 bg-neutral-900 text-sm font-bold text-neutral-300"
+              >
+                ✕
+              </button>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 px-4">
               <button
@@ -1142,10 +1161,10 @@ export function CopilotoApp() {
                   setTab("REPORTS")
                   setMas(false)
                 }}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-yellow-500/30 bg-yellow-400/10 px-3 py-3 text-left active:scale-[0.98]"
+                className="flex flex-col items-start gap-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-left"
               >
-                <span className="text-[10px] font-bold uppercase tracking-wide text-yellow-400">PDF</span>
-                <span className="text-[13px] font-extrabold text-white">Statement</span>
+                <span className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/60">PDF</span>
+                <span className="font-barlow-condensed text-[13px] font-extrabold text-white">Statement</span>
                 <span className="text-[10px] leading-snug text-neutral-400">Financial report · Print / Save PDF</span>
               </button>
               <button
@@ -1154,9 +1173,9 @@ export function CopilotoApp() {
                   setTab("HELP")
                   setMas(false)
                 }}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-sky-500/30 bg-sky-500/10 px-3 py-3 text-left active:scale-[0.98]"
+                className="flex flex-col items-start gap-1 rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-left"
               >
-                <span className="text-[10px] font-bold uppercase tracking-wide text-sky-400">Guide</span>
+                <span className="text-[10px] font-bold uppercase tracking-wide text-[#F1F5FB]/60">Guide</span>
                 <span className="text-[13px] font-extrabold text-white">How it works</span>
                 <span className="text-[10px] leading-snug text-neutral-400">Dual register · Reconcile · Bill/Receipt</span>
               </button>
@@ -1169,9 +1188,9 @@ export function CopilotoApp() {
                 type="button"
                 onClick={() => setFabOn((v) => !v)}
                 aria-pressed={fabOn}
-                className="flex w-full items-center gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 px-3 py-3 text-left active:scale-[0.99]"
+                className="flex w-full items-center gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 px-3 py-3 text-left"
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-yellow-400/20 text-yellow-400">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[#FFC11A]">
                   <Camera className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -1181,7 +1200,7 @@ export function CopilotoApp() {
                 <span
                   className={
                     "shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold " +
-                    (fabOn ? "bg-yellow-400 text-black" : "bg-neutral-800 text-neutral-400")
+                    (fabOn ? "bg-[#F1F5FB] text-black" : "bg-neutral-800 text-neutral-400")
                   }
                 >
                   {fabOn ? "ON" : "OFF"}
@@ -1191,8 +1210,7 @@ export function CopilotoApp() {
             <div className="mt-4 space-y-4 px-4">
               {(
                 [
-                  { title: "Client management", keys: ["CRM"] as const },
-                  { title: "Operations", keys: ["EXPENSES", "CREDIT", "DASH", "V1DASH", "SOBRES", "TOLLAUDIT"] as const },
+                  { title: "Operations", keys: ["EXPENSES", "CREDIT", "V1DASH", "TOLLAUDIT", "TAX2026"] as const },
                   { title: "Intelligence & data", keys: ["AI", "DATA"] as const },
                   { title: "Help", keys: ["HELP"] as const },
                 ] as const
@@ -1201,7 +1219,7 @@ export function CopilotoApp() {
                 if (items.length === 0) return null
                 return (
                   <div key={group.title}>
-                    <p className="mb-1.5 px-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-500">{group.title}</p>
+                    <p className="mb-1.5 px-0.5 font-barlow-condensed text-[10px] font-bold uppercase tracking-wider text-[#F1F5FB]">{group.title}</p>
                     <div className="flex flex-col gap-1.5">
                       {items.map(({ key, label, hint, icon: Icon }) => {
                         const isActive = tab === key
@@ -1215,13 +1233,13 @@ export function CopilotoApp() {
                             }}
                             className={
                               "flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors " +
-                              (isActive ? "border-yellow-500/40 bg-yellow-400/10" : "border-neutral-800 bg-neutral-900/60")
+                              (isActive ? "border-[#F1F5FB]/40 bg-white/5" : "border-neutral-800 bg-neutral-900/60")
                             }
                           >
                             <span
                               className={
                                 "flex size-10 shrink-0 items-center justify-center rounded-xl " +
-                                (isActive ? "bg-yellow-400/20 text-yellow-400" : "bg-neutral-800 text-neutral-300")
+                                (isActive ? "bg-white/10 text-[#F1F5FB]" : "bg-neutral-800 text-neutral-300")
                               }
                             >
                               <Icon className="size-5" />
@@ -1231,7 +1249,7 @@ export function CopilotoApp() {
                               <span className="block text-[11px] leading-snug text-neutral-500">{hint}</span>
                             </span>
                             {isActive && (
-                              <span className="shrink-0 rounded-full bg-yellow-400/20 px-2 py-0.5 text-[9px] font-bold text-yellow-400">HERE</span>
+                              <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-[#F1F5FB]">HERE</span>
                             )}
                           </button>
                         )
@@ -1241,8 +1259,69 @@ export function CopilotoApp() {
                 )
               })}
             </div>
+            {/* El Cajón (Miguel, Lista Única A2 + precisión de Grok,
+                2026-11-29): sección colapsable AL FINAL de la hoja
+                More — no es página nueva ni nivel extra de
+                navegación. SUMMARY y ENVELOPES quedan guardadas en
+                espera y se abren con un toque; nada se borra aquí.
+                Quemarlas es paso posterior y depende de las
+                decisiones D-4/D-5 de Miguel, aún no tomadas.
+                TAX 2026 NO está aquí: volvió a More activo por
+                decisión final de Miguel (2026-11-29 20:52 EST,
+                tras el veredicto de diseño de Claude). */}
             <div className="mt-4 px-4">
-              <button type="button" onClick={() => setMas(false)} className="w-full rounded-2xl border border-neutral-700 py-3 text-xs font-bold text-neutral-300">
+              <button
+                type="button"
+                onClick={() => setCajonOpen((v) => !v)}
+                aria-expanded={cajonOpen}
+                className="flex w-full items-center gap-3 rounded-2xl border border-neutral-800 bg-neutral-900/60 px-3 py-3 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-barlow-condensed text-[13px] font-extrabold uppercase tracking-wider text-white">En espera · Cajón</span>
+                  <span className="block text-[11px] leading-snug text-neutral-500">Saved pages — open one when you need it</span>
+                </span>
+                <ChevronDown className={"size-5 shrink-0 text-neutral-400 transition-transform " + (cajonOpen ? "rotate-180" : "")} />
+              </button>
+              {cajonOpen && (
+                <div className="mt-1.5 flex flex-col gap-1.5">
+                  {TABS_EN_CAJON.map(({ key, label, hint, icon: Icon }) => {
+                    const isActive = tab === key
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setTab(key)
+                          setMas(false)
+                        }}
+                        className={
+                          "flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors " +
+                          (isActive ? "border-[#F1F5FB]/40 bg-white/5" : "border-neutral-800 bg-neutral-900/60")
+                        }
+                      >
+                        <span
+                          className={
+                            "flex size-10 shrink-0 items-center justify-center rounded-xl " +
+                            (isActive ? "bg-white/10 text-[#F1F5FB]" : "bg-neutral-800 text-neutral-300")
+                          }
+                        >
+                          <Icon className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-white">{label}</span>
+                          <span className="block text-[11px] leading-snug text-neutral-500">{hint}</span>
+                        </span>
+                        {isActive && (
+                          <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-[#F1F5FB]">HERE</span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="mt-4 px-4">
+              <button type="button" onClick={() => setMas(false)} className="w-full rounded-2xl border border-white/10 py-3 text-xs font-bold text-[#F1F5FB]">
                 Close
               </button>
             </div>

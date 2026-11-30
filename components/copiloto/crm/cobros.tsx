@@ -19,7 +19,10 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
   const paid = ctx.reservations.filter((r) => r.paid)
   const sumOn = (key: string) => paid.filter((r) => r.paidAt === key).reduce((s, r) => s + chargeTotal(r), 0)
   const weekTotal = days.reduce((s, k) => s + sumOn(k), 0)
-  const maxDay = Math.max(1, ...days.map(sumOn))
+  // Escala FIJA de las barras (Grok, 2026-11-29): $600 cobrados en un día =
+  // barra completa (72px); antes la escala se redefinía con el mejor día y
+  // la misma barra significaba montos distintos según la semana.
+  const FULL_BAR_USD = 600
   const owed = ctx.reservations
     .filter((r) => r.status === "Completed" && !r.paid)
     .sort((a, b) => (a.serviceDate || "").localeCompare(b.serviceDate || ""))
@@ -41,7 +44,7 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
           {days.map((k) => (
             <div key={k} className={"bar" + (k === today ? " today" : "")}>
               <b>{sumOn(k) > 0 ? money(sumOn(k)) : ""}</b>
-              <i style={{ height: `${Math.max(3, Math.round((sumOn(k) / maxDay) * 72))}px` }} />
+              <i style={{ height: `${Math.max(3, Math.min(72, Math.round((sumOn(k) / FULL_BAR_USD) * 72)))}px` }} />
               <small>{new Date(k + "T12:00:00").toLocaleDateString(ctx.lang === "es" ? "es-ES" : "en-US", { weekday: "short" })}</small>
             </div>
           ))}
@@ -52,12 +55,12 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
         </div>
       </div>
 
-      <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13 }}>🔴 {tx("OUTSTANDING")} · {money(owedTotal)}</p>
+      <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13, color: "var(--due)" }}>{tx("OUTSTANDING")} · {money(owedTotal)}</p>
       {owed.length === 0 && <div className="empty">{tx("Nothing outstanding. Every completed trip is paid.")}</div>}
       {[...byClient.entries()].map(([cid, rs]) => (
         <div key={cid || "none"} className="card">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <b style={{ flex: 1 }}>{clientName(cid)}</b>
+            <b style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{clientName(cid)}</b>
             <span className="stchip st-discarded">{money(rs.reduce((s, r) => s + chargeTotal(r), 0))}</span>
             <button
               type="button"

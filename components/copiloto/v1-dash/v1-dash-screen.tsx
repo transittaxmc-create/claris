@@ -99,7 +99,7 @@ function Gauge({ perHourGross, goal }: { perHourGross: number; goal: number }) {
   const j = f(104 - 18 / 2 + 1, s)
   const n = f(104 + 18 / 2 - 3, s)
   return (
-    <svg width="100%" height="136" viewBox="0 0 300 136" style={{ overflow: "visible" }}>
+    <svg width="100%" height="136" viewBox="0 0 300 136" preserveAspectRatio="xMidYMid meet" style={{ overflow: "hidden" }}>
       <path d={d(104, 180, 360)} fill="none" stroke="#1c1c1c" strokeWidth={18} />
       {h.map((e) => (
         <path
@@ -213,7 +213,7 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
             <p className="text-[8px] text-neutral-500 mt-0.5">
               {clock.getDay() === 0 || clock.getDay() === 6 ? "Weekend" : "Workday"}
               {" · "}
-              {clock.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+              {clock.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
             </p>
           </div>
         </div>
@@ -271,7 +271,7 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
           <span className="text-[10px] ml-1">⚪</span>
           <span className="text-[8px] text-neutral-600">Baja</span>
         </div>
-        <span className="text-[8px] font-mono-jet text-neutral-600">{hasGps ? "± GPS active" : "Turn on GPS for distance"}</span>
+        <span className="text-[8px] font-mono-jet text-neutral-600">{hasGps ? "± GPS activo" : "Activa GPS p/ distancia"}</span>
       </div>
     </div>
   )
@@ -415,7 +415,7 @@ function EzpassSummaryCard({
   }, [trips, snap, todayKey, shiftWindow])
 
   const fridayLabel = data.bill
-    ? new Date(`${data.bill.friday}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" })
+    ? new Date(`${data.bill.friday}T12:00:00`).toLocaleDateString("es", { weekday: "short", day: "numeric", month: "short" })
     : ""
 
   const commitCar = () => {
@@ -432,10 +432,10 @@ function EzpassSummaryCard({
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <div className="w-1.5 h-1.5 rounded-full bg-[#8b5cf6]" />
-          <p className="text-[10px] tracking-[0.18em] font-bold text-[#a78bfa]">E-ZPASS · SUMMARY</p>
+          <p className="text-[10px] tracking-[0.18em] font-bold text-[#a78bfa]">E-ZPASS · RESUMEN</p>
         </div>
         <span className="font-mono-jet text-[11px] font-bold text-[#c4b5fd]">
-          ${data.hoy.toFixed(2)} {data.shiftScoped ? "this shift" : "today"}
+          ${data.hoy.toFixed(2)} {data.shiftScoped ? "este turno" : "hoy"}
         </span>
       </div>
 
@@ -449,7 +449,7 @@ function EzpassSummaryCard({
           onKeyDown={(e) => {
             if (e.key === "Enter") commitCar()
           }}
-          placeholder="E.g. Car tag · account 1234"
+          placeholder="Ej. Tag del carro · cuenta 1234"
           className="mb-2 w-full rounded-lg border border-[#2a2340] bg-black/40 px-2 py-1.5 text-[11px] text-[#e9e4ff] outline-none placeholder:text-[#6d5a9c]"
         />
       ) : (
@@ -461,16 +461,16 @@ function EzpassSummaryCard({
           }}
           className="mb-2 block w-full text-left text-[11px] text-[#c4b5fd]/80 active:opacity-60"
         >
-          🚗 {carLabel || "Tap to note the car account"}
+          🚗 {carLabel || "Toca para anotar la cuenta del carro"}
         </button>
       )}
 
       <div className="grid grid-cols-3 gap-2">
         {(
           [
-            [data.shiftScoped ? "TODAY · SHIFT" : "TODAY", data.hoy],
-            ["WEEK", data.semana],
-            ["YEAR", data.anio],
+            [data.shiftScoped ? "HOY · TURNO" : "HOY", data.hoy],
+            ["SEMANA", data.semana],
+            ["AÑO", data.anio],
           ] as Array<[string, number]>
         ).map(([c, f]) => (
           <div key={c} className="text-center">
@@ -480,40 +480,40 @@ function EzpassSummaryCard({
         ))}
       </div>
       {data.shiftScoped && (
-        <p className="mt-1 text-center text-[8px] text-[#6d5a9c]">TODAY counts from the start of the shift</p>
+        <p className="mt-1 text-center text-[8px] text-[#6d5a9c]">HOY cuenta desde el inicio del turno</p>
       )}
 
       <div className="mt-2.5 flex items-center justify-between border-t border-[#2a2340] pt-2">
         <span className="text-[10px] text-[#c4b5fd]/70">
-          Week payable{data.bill ? ` · due ${fridayLabel}` : ""}
+          Semana por pagar{data.bill ? ` · vence ${fridayLabel}` : ""}
         </span>
         {data.bill ? (
           <span className="font-mono-jet text-[11px] font-bold text-[#c4b5fd]">
             ${data.bill.remaining.toFixed(2)}{" "}
-            <span className="font-normal text-[#6d5a9c]">of ${data.bill.total.toFixed(2)}</span>
+            <span className="font-normal text-[#6d5a9c]">de ${data.bill.total.toFixed(2)}</span>
           </span>
         ) : (
-          <span className="font-mono-jet text-[11px] text-[#6d5a9c]">No bill this week</span>
+          <span className="font-mono-jet text-[11px] text-[#6d5a9c]">Sin bill esta semana</span>
         )}
       </div>
 
       <div className="mt-2 border-t border-[#2a2340] pt-2">
-        <p className="text-[10px] font-bold tracking-[0.14em] text-[#a78bfa]">RECONCILIATION</p>
+        <p className="text-[10px] font-bold tracking-[0.14em] text-[#a78bfa]">RECONCILIACIÓN</p>
         {!data.hasStatement ? (
-          <p className="mt-1 text-[10px] text-[#c4b5fd]/70">No statement scanned yet</p>
+          <p className="mt-1 text-[10px] text-[#c4b5fd]/70">Sin statement escaneado todavía</p>
         ) : (
           <div className="mt-1 space-y-0.5 text-[10px] text-[#c4b5fd]/80">
             <p>
-              Consumed (statement):{" "}
+              Consumido (statement):{" "}
               <span className="font-mono-jet font-bold text-[#c4b5fd]">${data.audit!.statementTotal.toFixed(2)}</span>
-              {" · "}Matched: {data.audit!.matched}
+              {" · "}Macheados: {data.audit!.matched}
             </p>
             <p>
-              Problems: duplicates? {data.audit!.duplicates} · no GPS match {data.audit!.unmatchedStatement} ·
-              not on the statement {data.audit!.unmatchedGps}
+              Problemas: duplicados? {data.audit!.duplicates} · sin match GPS {data.audit!.unmatchedStatement} ·
+              no están en el statement {data.audit!.unmatchedGps}
             </p>
             <p>
-              Paid to E-ZPass:{" "}
+              Pagado a E-ZPass:{" "}
               <span className="font-mono-jet font-bold text-[#c4b5fd]">${data.paid.toFixed(2)}</span>
             </p>
           </div>
@@ -931,7 +931,7 @@ export function V1DashScreen({
   const nextOutLabel = useMemo(() => {
     if (!moneyLine.next) return null
     const d = new Date(`${moneyLine.next.date}T12:00:00`)
-    const wd = d.toLocaleDateString("en-US", { weekday: "short" }).replace(/\./g, "")
+    const wd = d.toLocaleDateString("es", { weekday: "short" }).replace(/\./g, "")
     return `${wd} ${d.getDate()}`
   }, [moneyLine.next])
 
@@ -1071,7 +1071,7 @@ export function V1DashScreen({
               {clock.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).toUpperCase()}
             </p>
             <p className="font-mono-jet text-[10px] text-neutral-400 mt-1">
-              {clock.toLocaleTimeString("en-US")}
+              {clock.toLocaleTimeString()}
               {gps ? ` · ${gps.lat.toFixed(4)}, ${gps.lng.toFixed(4)}` : " · Locating…"}
             </p>
           </div>
@@ -1086,7 +1086,7 @@ export function V1DashScreen({
               <p className="font-mono-jet text-[10px] text-neutral-400">
                 {clock.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
                 {" · "}
-                {clock.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                {clock.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
               </p>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[9px] tracking-[0.12em] font-bold" style={badgeStyle}>
                 <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
@@ -1153,29 +1153,29 @@ export function V1DashScreen({
             {moneyLine.todayOut > 0 ? (
               <>
                 <p className="font-mono-jet text-[11px] font-bold text-neutral-300 whitespace-nowrap">
-                  Going out today <span className="text-[#f87171]">${moneyLine.todayOut.toFixed(2)}</span>
+                  Hoy sale <span className="text-[#f87171]">${moneyLine.todayOut.toFixed(2)}</span>
                 </p>
                 <p className="font-mono-jet text-[11px] text-neutral-400 whitespace-nowrap">
-                  So far <span className="text-neutral-200">${grossToday.toFixed(2)}</span>
+                  Llevas <span className="text-neutral-200">${grossToday.toFixed(2)}</span>
                   {grossToday < moneyLine.todayOut ? (
                     <>
-                      {" · You are short "}
+                      {" · Te faltan "}
                       <span className="font-bold text-[#fbbf24]">${(moneyLine.todayOut - grossToday).toFixed(2)}</span>
                     </>
                   ) : (
                     <>
                       {" · "}
-                      <span className="font-bold text-[#4ade80]">You covered it ✓</span>
+                      <span className="font-bold text-[#4ade80]">Ya lo cubriste ✓</span>
                     </>
                   )}
                 </p>
               </>
             ) : (
               <>
-                <p className="font-mono-jet text-[11px] font-bold text-neutral-300 whitespace-nowrap">Nothing goes out today</p>
+                <p className="font-mono-jet text-[11px] font-bold text-neutral-300 whitespace-nowrap">Hoy no sale nada</p>
                 {moneyLine.next ? (
                   <p className="font-mono-jet text-[11px] text-neutral-400 whitespace-nowrap">
-                    Next payment out: {nextOutLabel} ·{" "}
+                    Próxima salida: {nextOutLabel} ·{" "}
                     <span className="text-neutral-200">${moneyLine.next.amount.toFixed(2)}</span>
                   </p>
                 ) : null}
@@ -1221,7 +1221,7 @@ export function V1DashScreen({
                 </div>
                 {eta && grossToday < dailyGoal && (
                   <p className="text-[9px] text-[#4ade80] font-semibold mt-1.5">
-                    ✓ Goal ~ {eta.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                    ✓ Goal ~ {eta.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                   </p>
                 )}
                 {grossToday >= dailyGoal && (

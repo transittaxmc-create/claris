@@ -8,7 +8,6 @@ const SUB = "#9a9cb0"
 export const CASH_FLOOR_DEFAULT = 200
 const GREEN = "#34d17b"
 const RED = "#ff5d6c"
-const BLUE = "#5b8cff"
 
 export type Scenario = "base" | "high" | "save"
 
@@ -16,7 +15,7 @@ export const SCENARIO_META: Record<
   Scenario,
   { label: string; icon: string; on: string; incomeMul: number; expenseMul: number }
 > = {
-  base: { label: "Base Case", icon: "\u25cf", on: BLUE, incomeMul: 1, expenseMul: 1 },
+  base: { label: "Base Case", icon: "\u25cf", on: "#F1F5FB", incomeMul: 1, expenseMul: 1 },
   high: { label: "High Expenses", icon: "\u25b2", on: RED, incomeMul: 1, expenseMul: 1.25 },
   save: { label: "Max Savings", icon: "\u25c6", on: GREEN, incomeMul: 1.05, expenseMul: 0.85 },
 }
@@ -249,16 +248,16 @@ export function Sankey({ sources, uses }: { sources: [string, number][]; uses: [
     <g>
       {b.h >= 32 ? (
         <>
-          <text x={x + colW / 2} y={b.y + b.h / 2 - 2} textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800">
+          <text fontFamily="'Barlow Condensed', sans-serif" x={x + colW / 2} y={b.y + b.h / 2 - 2} textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800">
             {b.name.toUpperCase().slice(0, 13)}
           </text>
-          <text x={x + colW / 2} y={b.y + b.h / 2 + 13} textAnchor="middle" fill="rgba(255,255,255,.92)" fontSize="12" fontWeight="700">
-            {sign}${Math.round(b.v).toLocaleString("en-US")}
+          <text fontFamily="'Barlow Condensed', sans-serif" x={x + colW / 2} y={b.y + b.h / 2 + 13} textAnchor="middle" fill="rgba(255,255,255,.92)" fontSize="12" fontWeight="700">
+            {sign}${Math.round(b.v).toLocaleString()}
           </text>
         </>
       ) : (
-        <text x={x + colW / 2} y={b.y + b.h / 2 + 4} textAnchor="middle" fill="#fff" fontSize="11" fontWeight="800">
-          {sign}${Math.round(b.v).toLocaleString("en-US")}
+        <text fontFamily="'Barlow Condensed', sans-serif" x={x + colW / 2} y={b.y + b.h / 2 + 4} textAnchor="middle" fill="#fff" fontSize="11" fontWeight="800">
+          {sign}${Math.round(b.v).toLocaleString()}
         </text>
       )}
     </g>
@@ -267,10 +266,6 @@ export function Sankey({ sources, uses }: { sources: [string, number][]; uses: [
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} aria-hidden>
       <defs>
-        <linearGradient id="skSheen" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0.15" />
-          <stop offset="1" stopColor="#000000" stopOpacity="0.08" />
-        </linearGradient>
         {flows.map((f) => (
           <linearGradient key={"g" + f.key} id={`skg-${f.key}`} gradientUnits="userSpaceOnUse" x1={srcX + colW} y1="0" x2={useX} y2="0">
             <stop offset="0" stopColor={f.from} stopOpacity="0.55" />
@@ -284,14 +279,12 @@ export function Sankey({ sources, uses }: { sources: [string, number][]; uses: [
       {srcBars.map((s, i) => (
         <g key={"s" + i}>
           <rect x={srcX} y={s.y} width={colW} height={s.h} rx="8" fill={s.color} />
-          <rect x={srcX} y={s.y} width={colW} height={s.h} rx="8" fill="url(#skSheen)" />
           {barText(srcX, s, "+")}
         </g>
       ))}
       {useBars.map((u, i) => (
         <g key={"u" + i}>
           <rect x={useX} y={u.y} width={colW} height={u.h} rx="8" fill={u.color} />
-          <rect x={useX} y={u.y} width={colW} height={u.h} rx="8" fill="url(#skSheen)" />
           {barText(useX, u, "-")}
         </g>
       ))}
@@ -348,16 +341,16 @@ export function Waterfall({
         const y1 = Y(Math.max(b.base, b.base + b.h))
         const y2 = Y(Math.min(b.base, b.base + b.h))
         const h = Math.max(2, y2 - y1)
-        const color = b.kind === "plus" ? GREEN : b.kind === "minus" ? RED : b.kind === "end" ? BLUE : "#6b7280"
+        const color = b.kind === "plus" ? GREEN : b.kind === "minus" ? RED : b.kind === "end" ? "#F1F5FB" : "#6b7280"
         return (
           <g key={i}>
             <rect x={x} y={y1} width={barW} height={h} rx="4" fill={color} opacity={0.9} />
-            <text x={x + barW / 2} y={y1 - 4} textAnchor="middle" fill={INK} fontSize="11" fontWeight="700">
+            <text fontFamily="'Barlow Condensed', sans-serif" x={x + barW / 2} y={y1 - 4} textAnchor="middle" fill={INK} fontSize="11" fontWeight="700">
               {b.kind === "minus"
-                ? `-$${Math.round(Math.abs(b.h)).toLocaleString("en-US")}`
-                : `$${Math.round(Math.abs(b.kind === "end" || b.kind === "start" ? b.v : b.h)).toLocaleString("en-US")}`}
+                ? `-$${Math.round(Math.abs(b.h)).toLocaleString()}`
+                : `$${Math.round(Math.abs(b.kind === "end" || b.kind === "start" ? b.v : b.h)).toLocaleString()}`}
             </text>
-            <text x={x + barW / 2} y={H - 12} textAnchor="middle" fill={SUB} fontSize="11" fontWeight="600">
+            <text fontFamily="'Barlow Condensed', sans-serif" x={x + barW / 2} y={H - 12} textAnchor="middle" fill={SUB} fontSize="11" fontWeight="600">
               {b.label}
             </text>
           </g>
@@ -384,7 +377,7 @@ export function WeeklyBars({
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} aria-hidden>
-      <text x={PL} y={14} fill={SUB} fontSize="10" fontWeight="700">
+      <text fontFamily="'Barlow Condensed', sans-serif" x={PL} y={14} fill={SUB} fontSize="10" fontWeight="700">
         Green = In · Red = Out · each bar = 7 days from today
       </text>
       {weeks.map((w, i) => {
@@ -395,10 +388,10 @@ export function WeeklyBars({
           <g key={i}>
             <rect x={cx - barW - 2} y={H - PB - hIn} width={barW} height={Math.max(1, hIn)} rx="3" fill={GREEN} opacity={0.9} />
             <rect x={cx + 2} y={H - PB - hOut} width={barW} height={Math.max(1, hOut)} rx="3" fill={RED} opacity={0.9} />
-            <text x={cx} y={H - PB + 14} textAnchor="middle" fill={INK} fontSize="9.5" fontWeight="800">
+            <text fontFamily="'Barlow Condensed', sans-serif" x={cx} y={H - PB + 14} textAnchor="middle" fill={INK} fontSize="9.5" fontWeight="800">
               {w.short || `W${i + 1}`}
             </text>
-            <text x={cx} y={H - 12} textAnchor="middle" fill={SUB} fontSize="9">
+            <text fontFamily="'Barlow Condensed', sans-serif" x={cx} y={H - 12} textAnchor="middle" fill={SUB} fontSize="9">
               {w.label}
             </text>
           </g>
@@ -447,7 +440,7 @@ export function ScenarioToggle({
                 width: 40,
                 height: 22,
                 borderRadius: 11,
-                background: on ? m.on : "#2a2d38",
+                background: on ? m.on : "#262833",
                 position: "relative",
                 flexShrink: 0,
               }}

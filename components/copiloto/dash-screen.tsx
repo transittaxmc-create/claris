@@ -18,12 +18,12 @@ function StatCard({
   icon: React.ReactNode
 }) {
   return (
-    <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 p-3">
-      <div className="flex items-center gap-1.5">
+    <div className="min-w-0 rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+      <div className="flex items-center gap-2">
         {icon}
-        <span className="text-[10px] font-bold tracking-wide text-neutral-500">{label}</span>
+        <span className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">{label}</span>
       </div>
-      <p className={`mt-1 text-xl font-extrabold ${valueClass}`}>{value}</p>
+      <p className={`mt-1 truncate font-barlow-condensed text-lg font-extrabold ${valueClass}`}>{value}</p>
     </div>
   )
 }
@@ -66,12 +66,12 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
   return (
     <div className="flex flex-col gap-3 px-4 pb-6 pt-2">
       <div>
-        <h1 className="text-lg font-extrabold text-white">Day summary</h1>
+        <h1 className="font-barlow-condensed text-lg font-extrabold text-white">Day summary</h1>
         <p className="text-xs capitalize text-neutral-500">{fecha}</p>
       </div>
 
       {data.count === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-neutral-800 bg-neutral-900/60 px-6 py-10 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-neutral-800 bg-[#0F1D33] px-6 py-10 text-center">
           <Car className="size-8 text-neutral-600" />
           <p className="text-sm font-bold text-neutral-300">No trips recorded yet</p>
           <p className="text-xs text-neutral-500">
@@ -84,14 +84,14 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
             <StatCard
               label="GROSS TODAY"
               value={money(data.gross)}
-              valueClass="text-yellow-400"
-              icon={<Wallet className="size-3.5 text-yellow-400/70" />}
+              valueClass="text-[#FFC11A]"
+              icon={<Wallet className="size-3.5 text-[#F1F5FB]" />}
             />
             <StatCard
               label="NET TODAY"
               value={money(data.net)}
-              valueClass="text-green-400"
-              icon={<PiggyBank className="size-3.5 text-green-400/70" />}
+              valueClass="text-[#F1F5FB]"
+              icon={<PiggyBank className="size-3.5 text-[#F1F5FB]" />}
             />
             <StatCard
               label="TRIPS"
@@ -101,32 +101,32 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
             />
             <StatCard
               label="PENDING COLLECTION"
-              value={data.pending.length === 0 ? "Everything matches" : `${data.pending.length} · ${money(data.pendingAmount)}`}
-              valueClass={data.pending.length === 0 ? "text-green-400" : "text-orange-400"}
-              icon={<CircleAlert className="size-3.5 text-orange-400/70" />}
+              value={data.pending.length === 0 ? "All settled" : `${data.pending.length} · ${money(data.pendingAmount)}`}
+              valueClass="text-[#F1F5FB]"
+              icon={<CircleAlert className="size-3.5 text-[#F1F5FB]" />}
             />
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 p-3">
-              <p className="text-[10px] font-bold tracking-wide text-neutral-500">PROPINAS</p>
-              <p className="mt-1 text-base font-extrabold text-cyan-300">{money(data.tips)}</p>
+            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+              <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">TIPS</p>
+              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.tips)}</p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 p-3">
-              <p className="text-[10px] font-bold tracking-wide text-neutral-500">TOLLS</p>
-              <p className="mt-1 text-base font-extrabold text-cyan-300">{money(data.tolls)}</p>
+            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+              <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">TOLLS</p>
+              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.tolls)}</p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 p-3">
-              <p className="text-[10px] font-bold tracking-wide text-neutral-500">EXPENSES TODAY</p>
-              <p className="mt-1 text-base font-extrabold text-red-400">{money(data.expensesTotal)}</p>
+            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
+              <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">EXPENSES TODAY</p>
+              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.expensesTotal)}</p>
             </div>
           </div>
 
           {data.platforms.length > 0 && (
-            <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 p-3">
+            <div className="rounded-2xl border border-neutral-800 bg-[#0F1D33] p-3">
               <div className="mb-2 flex items-center gap-1.5">
                 <Banknote className="size-3.5 text-neutral-400" />
-                <p className="text-[10px] font-bold tracking-wide text-neutral-500">BY PLATFORM</p>
+                <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">BY PLATFORM</p>
               </div>
               <div className="flex flex-col gap-2">
                 {data.platforms.map((p) => (
@@ -138,7 +138,7 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
                         {p.count} {p.count === 1 ? "trip" : "trips"}
                       </span>
                     </span>
-                    <span className="text-xs font-extrabold text-yellow-400/90">{money(p.gross)}</span>
+                    <span className="font-barlow-condensed text-xs font-extrabold text-[#F1F5FB]">{money(p.gross)}</span>
                   </div>
                 ))}
               </div>

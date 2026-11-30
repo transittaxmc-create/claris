@@ -60,7 +60,7 @@ export function PlatformBadge({ platform, className }: { platform: Platform; cla
   return (
     <span
       className={cn(
-        "shrink-0 rounded-full border px-1.5 py-0.5 text-[8px] font-bold uppercase leading-none",
+        "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase leading-none",
         meta.badgeClass ?? "border-neutral-600 text-neutral-400",
         className,
       )}

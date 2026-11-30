@@ -62,7 +62,7 @@ export interface BankTx {
 function PendingBadge({ pending }: { pending?: boolean }) {
   if (!pending) return null
   return (
-    <span className="ml-1 inline-block rounded bg-amber-500/15 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-amber-400">
+    <span className="ml-1 inline-block rounded border border-[#F1F5FB]/30 bg-transparent px-1 py-px text-[9px] font-bold uppercase tracking-wide text-[#F1F5FB]">
       Pending
     </span>
   )
@@ -71,7 +71,7 @@ function PendingBadge({ pending }: { pending?: boolean }) {
 /** Etiqueta de movimiento provisional de screenshot (Plan B). */
 function ShotBadge() {
   return (
-    <span className="ml-1 inline-block rounded bg-sky-500/15 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-sky-300">
+    <span className="ml-1 inline-block rounded border border-[#F1F5FB]/30 bg-transparent px-1 py-px text-[9px] font-bold uppercase tracking-wide text-[#F1F5FB]">
       Screenshot
     </span>
   )
@@ -99,13 +99,13 @@ async function resizeShotImage(file: File, maxDim = 1400): Promise<{ base64: str
         canvas.height = height
         const ctx = canvas.getContext("2d")
         if (!ctx) {
-          reject(new Error("Could not prepare the image"))
+          reject(new Error("No se pudo preparar la imagen"))
           return
         }
         ctx.drawImage(img, 0, 0, width, height)
         resolve({ base64: canvas.toDataURL("image/jpeg", 0.85), mimeType: "image/jpeg" })
       }
-      img.onerror = () => reject(new Error("Could not read the image"))
+      img.onerror = () => reject(new Error("No se pudo leer la imagen"))
       img.src = e.target?.result as string
     }
     reader.onerror = reject
@@ -266,7 +266,7 @@ export function RegistersHome(props: {
   })
 
   return (
-    <div className="flex flex-col gap-3 overflow-x-hidden">
+    <div className="flex flex-col gap-2 overflow-x-hidden">
       <MoneyHeader page={vista as 0 | 1 | 2} onPage={setVista} />
       <MoneyTabs page={vista as 0 | 1 | 2} onPage={setVista} registerLabel={`${mainName} Register`} />
       {/* En Proyecciones (vista 1) la tira no se pinta aquí: por orden de
@@ -299,12 +299,12 @@ export function RegistersHome(props: {
 
       {vista === 0 && (
         <>
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#262633] bg-[#111119] px-2 py-1.5 text-center">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#262633] bg-[#0F1D33] px-2 py-1.5 text-center">
             <p className="text-[10px] text-[#9a9cb0]">
-              Available{" "}
+              Disponible{" "}
               <span
                 className={cn(
-                  "font-mono font-bold tabular-nums",
+                  "font-barlow-condensed font-bold tabular-nums",
                   available < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
                 )}
               >
@@ -312,14 +312,14 @@ export function RegistersHome(props: {
               </span>
             </p>
             <p className="border-x border-[#262633] text-[10px] text-[#9a9cb0]">
-              I owe <span className="font-mono font-bold tabular-nums text-[#ff5d6c]">{money(owe)}</span>
+              I owe <span className="font-barlow-condensed font-bold tabular-nums text-[#ff5d6c]">{money(owe)}</span>
             </p>
             <p className="text-[10px] text-[#9a9cb0]">
               Net{" "}
               <span
                 className={cn(
-                  "font-mono font-bold tabular-nums",
-                  net < 0 ? "text-[#ff5d6c]" : "text-[#f2f3f7]",
+                  "font-barlow-condensed font-bold tabular-nums",
+                  net < 0 ? "text-[#ff5d6c]" : "text-[#F1F5FB]",
                 )}
               >
                 {money(net)}
@@ -329,7 +329,7 @@ export function RegistersHome(props: {
 
           <div>
             <MoneySectionTitle>ACCOUNTS · {ordered.length}</MoneySectionTitle>
-            <div className="grid grid-cols-2 gap-2.5 max-[360px]:grid-cols-1">
+            <div className="grid grid-cols-2 gap-2.5">
               {ordered.map((r) => (
                 <MoneyAccountCard
                   key={r.id}
@@ -373,12 +373,12 @@ export function RegistersHome(props: {
             <button
               type="button"
               onClick={props.onOpenTransfers}
-              className="flex items-center justify-between rounded-[14px] border border-[#262633] bg-[#16161f] px-3.5 py-3 text-left active:scale-[.99]"
+              className="flex items-center justify-between rounded-[14px] border border-[#262633] bg-[#0F1D33] px-3.5 py-3 text-left active:scale-[.99]"
             >
-              <span className="flex items-center gap-2 text-[13px] font-bold text-[#f2f3f7]">
-                <ArrowLeftRight className="size-4 text-[#5b8cff]" /> Transfers
+              <span className="flex items-center gap-2 text-[13px] font-bold text-[#F1F5FB]">
+                <ArrowLeftRight className="size-4 text-[#F1F5FB]/60" /> Transfers
               </span>
-              <span className="font-mono text-[10px] font-bold text-[#9a9cb0]">
+              <span className="font-barlow-condensed text-[10px] font-bold text-[#9a9cb0]">
                 {pairCount} matched · {looseCount} open
               </span>
             </button>
@@ -423,7 +423,7 @@ export function RegistersHome(props: {
 function saldoColorBank(after: number, ref: number): string {
   if (after < 0) return "#ff5d6c"
   if (after >= ref) return "#2fbf71"
-  return "#f5b73f"
+  return "#F1F5FB"
 }
 
 function topCats(
@@ -442,7 +442,7 @@ function topCats(
   return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
 }
 
-const BANK_HDR = "overflow-hidden whitespace-nowrap px-1 pb-1 text-left text-[10px] font-extrabold uppercase tracking-[0.01em] text-neutral-400"
+const BANK_HDR = "overflow-hidden whitespace-nowrap px-1 pb-1 text-left font-barlow-condensed text-[10px] font-extrabold uppercase tracking-[0.01em] text-neutral-400"
 
 /**
  * Register de UNA cuenta (pedido de Miguel 2026-10-24): arriba un encabezado
@@ -988,16 +988,16 @@ export function RegisterDetail(props: {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#5b8cff]">
+    <div className="flex flex-col gap-2">
+      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#F1F5FB]">
         ← Accounts
       </button>
 
       {/* ===== Encabezado tipo STATEMENT ===== */}
-      <div className="rounded-2xl border border-[#262633] bg-[#111119] p-3">
+      <div className="rounded-2xl border border-[#262633] bg-[#0F1D33] p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-extrabold uppercase tracking-wide text-neutral-100">{disp.title}</p>
+            <p className="truncate text-[13px] font-extrabold uppercase tracking-wide text-[#F1F5FB]">{disp.title}</p>
             {disp.subtitle && <p className="truncate text-[10px] text-neutral-500">{disp.subtitle}</p>}
             <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-neutral-500">
               Statement · {monthLabel} {monthPrefix.slice(0, 4)}
@@ -1007,8 +1007,8 @@ export function RegisterDetail(props: {
             <p className="text-[9px] font-bold uppercase tracking-widest text-neutral-500">Balance</p>
             <p
               className={cn(
-                "font-mono text-[22px] font-bold tabular-nums",
-                (balance ?? 0) < 0 ? "text-[#ff5d6c]" : "text-[#f2f3f7]",
+                "font-barlow-condensed text-[22px] font-bold tabular-nums",
+                (balance ?? 0) < 0 ? "text-[#ff5d6c]" : "text-[#F1F5FB]",
               )}
             >
               {balance == null ? "—" : money(balance)}
@@ -1026,18 +1026,18 @@ export function RegisterDetail(props: {
         <div className="mt-2 grid grid-cols-3 gap-2 border-t border-[#262633] pt-2">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-widest text-neutral-500">In</p>
-            <p className="font-mono text-[14px] font-semibold tabular-nums text-[#2fbf71]">+{money(inMonth).replace("-", "")}</p>
+            <p className="font-barlow-condensed text-[14px] font-semibold tabular-nums text-[#2fbf71]">+{money(inMonth).replace("-", "")}</p>
           </div>
           <div>
             <p className="text-[9px] font-bold uppercase tracking-widest text-neutral-500">Out</p>
-            <p className="font-mono text-[14px] font-semibold tabular-nums text-[#ff5d6c]">-{money(outMonth).replace("-", "")}</p>
+            <p className="font-barlow-condensed text-[14px] font-semibold tabular-nums text-[#ff5d6c]">-{money(outMonth).replace("-", "")}</p>
           </div>
           <div>
             <p className="text-[9px] font-bold uppercase leading-tight tracking-widest text-neutral-500">
               Bank · Actual Balance
             </p>
             <p
-              className="font-mono text-[14px] font-semibold tabular-nums"
+              className="font-barlow-condensed text-[14px] font-semibold tabular-nums"
               style={{
                 color: myAudit
                   ? Math.abs(myAudit.diff) <= 0.005
@@ -1061,7 +1061,7 @@ export function RegisterDetail(props: {
           <button
             type="button"
             onClick={() => setPrintMenu((v) => !v)}
-            className="rounded-xl bg-[#23232f] px-3 py-2 text-[12px] font-extrabold text-white active:scale-95"
+            className="rounded-xl bg-[#23232f] px-3 py-2 text-[12px] font-extrabold text-[#F1F5FB] active:scale-95"
           >
             🖨 Print statement
           </button>
@@ -1077,7 +1077,7 @@ export function RegisterDetail(props: {
               <button
                 type="button"
                 onClick={() => printStatement(true)}
-                className="rounded-xl bg-amber-600 px-3 py-2 text-[12px] font-bold text-white active:scale-95"
+                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-bold text-[#08111F] active:scale-95"
               >
                 With receipts 🧾
               </button>
@@ -1100,10 +1100,10 @@ export function RegisterDetail(props: {
 
       {/* ===== Plan B: escanear screenshot del banco ===== */}
       {useScan && (
-        <div className="rounded-2xl border border-[#262633] bg-[#111119] p-3">
+        <div className="rounded-2xl border border-[#262633] bg-[#0F1D33] p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[12px] font-bold text-neutral-100">{useBank ? "Is Plaid behind?" : isLyft ? "Your Lyft money, up to date" : "Keep this account up to date"}</p>
+              <p className="text-[12px] font-bold text-[#F1F5FB]">{useBank ? "Is Plaid behind?" : isLyft ? "Your Lyft money, up to date" : "Keep this account up to date"}</p>
               <p className="text-[10.5px] leading-snug text-neutral-400">
                 {useBank
                   ? "Upload one or more photos from your bank (the movements and the balance): they come in as provisionals, the balance is calculated right away and Projections shows the correct one. When Plaid pulls them in, they replace themselves automatically, with no duplicates."
@@ -1117,7 +1117,7 @@ export function RegisterDetail(props: {
                 type="button"
                 disabled={scanBusy}
                 onClick={() => cameraFileRef.current?.click()}
-                className="rounded-xl bg-sky-600 px-3 py-2 text-[12px] font-extrabold text-white active:scale-95 disabled:opacity-50"
+                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-extrabold text-[#08111F] active:scale-95 disabled:opacity-50"
               >
                 {scanBusy ? "Reading…" : "📷 Take photo"}
               </button>
@@ -1125,7 +1125,7 @@ export function RegisterDetail(props: {
                 type="button"
                 disabled={scanBusy}
                 onClick={() => fileRef.current?.click()}
-                className="rounded-xl bg-[#23232f] px-3 py-2 text-[12px] font-extrabold text-white active:scale-95 disabled:opacity-50"
+                className="rounded-xl bg-[#23232f] px-3 py-2 text-[12px] font-extrabold text-[#F1F5FB] active:scale-95 disabled:opacity-50"
               >
                 ⬆ Upload
               </button>
@@ -1178,9 +1178,9 @@ export function RegisterDetail(props: {
                 </button>
               </div>
               <p className="mt-1 text-[11.5px] leading-snug text-neutral-300">
-                {useBank ? "Bank" : isLyft ? "Lyft" : "Account"} (photo): <span className="font-mono font-semibold text-neutral-100">{money(myAudit.shotBalance)}</span>
+                {useBank ? "Bank" : isLyft ? "Lyft" : "Account"} (photo): <span className="font-barlow-condensed font-semibold text-[#F1F5FB]">{money(myAudit.shotBalance)}</span>
                 {" · "}App ({useBank ? "Plaid" : "Base"} {money(myAudit.plaidBalance)} + {useBank ? "provisionals" : "scanned"} {money(myAudit.shotsTotal)}):{" "}
-                <span className="font-mono font-semibold text-neutral-100">
+                <span className="font-barlow-condensed font-semibold text-[#F1F5FB]">
                   {money(Math.round((myAudit.plaidBalance + myAudit.shotsTotal) * 100) / 100)}
                 </span>
               </p>
@@ -1207,11 +1207,11 @@ export function RegisterDetail(props: {
               )}
               {preview.balanceSeen != null && (
                 <p className="mt-0.5 text-[11px] text-neutral-400">
-                  The photo shows balance: <span className="font-mono text-neutral-200">{money(preview.balanceSeen)}</span>
+                  The photo shows balance: <span className="font-barlow-condensed text-neutral-200">{money(preview.balanceSeen)}</span>
                   {balance != null && (
                     <>
                       {" "}· With these:{" "}
-                      <span className="font-mono text-sky-300">
+                      <span className="font-barlow-condensed text-sky-300">
                         {money(balNow + preview.items.filter((i) => i.keep).reduce((s, i) => s + i.amount, 0))}
                       </span>
                       {(() => {
@@ -1276,7 +1276,7 @@ export function RegisterDetail(props: {
                       )}
                     </span>
                   </span>
-                  <span className={cn("shrink-0 font-mono tabular-nums", it.amount < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]")}>
+                  <span className={cn("shrink-0 font-barlow-condensed tabular-nums", it.amount < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]")}>
                     {it.amount < 0 ? "-" : "+"}${Math.abs(it.amount).toFixed(2)}
                   </span>
                 </label>
@@ -1285,7 +1285,7 @@ export function RegisterDetail(props: {
                 <button
                   type="button"
                   onClick={savePreview}
-                  className="flex-1 rounded-lg bg-[#2fbf71] py-2 text-[12px] font-extrabold text-black active:scale-[.99]"
+                  className="flex-1 rounded-lg bg-[#FFC11A] py-2 text-[12px] font-extrabold text-black active:scale-[.99]"
                 >
                   Save provisionals
                 </button>
@@ -1345,10 +1345,10 @@ export function RegisterDetail(props: {
                     : undefined
                 }
                 style={wide && editable ? { cursor: "pointer" } : undefined}
-                className="flex w-full items-start border-b border-[#1d1d28] px-0.5 py-2 text-left"
+                className="flex w-full items-start border-b border-[#1d1d28] px-0.5 py-3 text-left"
               >
                 <span style={{ width: wide ? "14%" : "15%" }} className="pr-1">
-                  <span className="block whitespace-nowrap text-[12px] font-bold uppercase leading-tight text-neutral-100">{fmtFecha(r.date)}</span>
+                  <span className="block whitespace-nowrap text-[12px] font-bold uppercase leading-tight text-[#F1F5FB]">{fmtFecha(r.date)}</span>
                   <span className="block text-[9px] leading-tight text-neutral-500">{fmtWeekday(r.date)}</span>
                 </span>
                 <span
@@ -1357,7 +1357,7 @@ export function RegisterDetail(props: {
                   onClick={wide && !r.shotId ? undefined : (e) => togglePeek(e, r, bankVal)}
                 >
                   <span
-                    className="block break-words text-[12px] font-medium leading-tight text-neutral-100"
+                    className="block break-words text-[12px] font-medium leading-tight text-[#F1F5FB]"
                     style={
                       wide
                         ? undefined
@@ -1398,7 +1398,7 @@ export function RegisterDetail(props: {
                 {wide && (
                   <span
                     style={{ width: "13%" }}
-                    className="whitespace-nowrap pr-1 pt-px font-mono text-[12.5px] font-medium tabular-nums text-neutral-200"
+                    className="whitespace-nowrap pr-1 pt-px font-barlow-condensed text-[12.5px] font-medium tabular-nums text-neutral-200"
                   >
                     {money(bankVal)}
                   </span>
@@ -1406,13 +1406,13 @@ export function RegisterDetail(props: {
                 <span
                   style={{ width: wide ? "17%" : "22%" }}
                   className={cn(
-                    "whitespace-nowrap pr-1 pt-px font-mono text-[13.5px] font-medium tabular-nums",
+                    "whitespace-nowrap pr-1 pt-px font-barlow-condensed text-[13.5px] font-medium tabular-nums",
                     r.amount < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
                   )}
                 >
                   {r.amount < 0 ? "-" : "+"}${Math.abs(r.amount).toFixed(2)}
                 </span>
-                <span style={{ width: wide ? "21%" : "30%" }} className="whitespace-nowrap pt-px text-right font-mono tabular-nums">
+                <span style={{ width: wide ? "21%" : "30%" }} className="whitespace-nowrap pt-px text-right font-barlow-condensed tabular-nums">
                   <span className="block text-[11px] leading-tight text-neutral-500">
                     {r.before < 0 ? "-$" : "$"}{Math.abs(r.before).toFixed(2)}
                   </span>
@@ -1475,13 +1475,13 @@ export function RegisterDetail(props: {
                 ) : null}
                 <p className="flex items-center justify-between">
                   <span className="text-neutral-500">Bank (that day)</span>
-                  <span className="font-mono font-medium tabular-nums text-neutral-200">{money(peek.bank)}</span>
+                  <span className="font-barlow-condensed font-medium tabular-nums text-neutral-200">{money(peek.bank)}</span>
                 </p>
                 <p className="flex items-center justify-between">
                   <span className="text-neutral-500">Amount</span>
                   <span
                     className={cn(
-                      "font-mono font-semibold tabular-nums",
+                      "font-barlow-condensed font-semibold tabular-nums",
                       peek.amount < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
                     )}
                   >
@@ -1496,7 +1496,7 @@ export function RegisterDetail(props: {
                     setPeek(null)
                     setViewReceiptId(peekReceipt.id)
                   }}
-                  className="mt-2.5 w-full rounded-lg bg-amber-600/90 py-1.5 text-[12px] font-bold text-white"
+                  className="mt-2.5 w-full rounded-lg bg-[#F1F5FB]/90 py-1.5 text-[12px] font-bold text-[#08111F]"
                 >
                   🧾 View attached receipt
                 </button>
@@ -1510,7 +1510,7 @@ export function RegisterDetail(props: {
                     if (p.tx) props.onEditBankTx?.(p.tx as BankTx)
                     else if (p.entry) props.onEditEntry?.(p.entry as CashFlowEntry)
                   }}
-                  className="mt-2.5 w-full rounded-lg bg-[#26263a] py-1.5 text-[12px] font-bold text-[#5b8cff]"
+                  className="mt-2.5 w-full rounded-lg bg-[#26263a] py-1.5 text-[12px] font-bold text-[#F1F5FB]"
                 >
                   Edit
                 </button>
@@ -1549,13 +1549,13 @@ export function RegisterDetail(props: {
             onClick={() => setViewReceiptId(null)}
           >
             <div className="flex items-center justify-between gap-2 pb-3">
-              <p className="min-w-0 truncate text-[13px] font-bold text-white">
+              <p className="min-w-0 truncate text-[13px] font-bold text-[#F1F5FB]">
                 🧾 {viewReceipt.vendor} · {fmtFecha(viewReceipt.date)} · ${viewReceipt.amount.toFixed(2)}
               </p>
               <button
                 type="button"
                 onClick={() => setViewReceiptId(null)}
-                className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[12px] font-bold text-white"
+                className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[12px] font-bold text-[#F1F5FB]"
               >
                 Close
               </button>
@@ -1585,7 +1585,7 @@ export function RegisterDetail(props: {
           <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
             Today, {fmtFecha(today)} - Current balance
           </span>
-          <span className="font-mono text-[11px] font-bold tabular-nums text-neutral-100">
+          <span className="font-barlow-condensed text-[11px] font-bold tabular-nums text-[#F1F5FB]">
             {balance == null ? "—" : money(balance)}
           </span>
         </div>
@@ -1600,7 +1600,7 @@ export function RegisterDetail(props: {
           <p className="px-1 pb-1 text-[11px] font-bold uppercase tracking-widest text-neutral-400">
             Breakdown · {monthLabel}
           </p>
-          <div className="rounded-2xl border border-[#262633] bg-[#111119] p-3">
+          <div className="rounded-2xl border border-[#262633] bg-[#0F1D33] p-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="pb-1 text-[9px] font-bold uppercase tracking-widest text-neutral-500">Money in by category</p>
@@ -1610,7 +1610,7 @@ export function RegisterDetail(props: {
                       <span className="inline-block w-[19px] shrink-0 text-center">{catIcon(c, "")}</span>
                       <span className="truncate">{c}</span>
                     </span>
-                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[#2fbf71]">+${v.toFixed(2)}</span>
+                    <span className="font-barlow-condensed text-[11px] font-semibold tabular-nums text-[#2fbf71]">+${v.toFixed(2)}</span>
                   </div>
                 ))}
                 {topCats(monthLines, 1).length === 0 && <p className="text-[11px] text-neutral-600">—</p>}
@@ -1623,7 +1623,7 @@ export function RegisterDetail(props: {
                       <span className="inline-block w-[19px] shrink-0 text-center">{catIcon(c, "")}</span>
                       <span className="truncate">{c}</span>
                     </span>
-                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[#ff5d6c]">-${v.toFixed(2)}</span>
+                    <span className="font-barlow-condensed text-[11px] font-semibold tabular-nums text-[#ff5d6c]">-${v.toFixed(2)}</span>
                   </div>
                 ))}
                 {topCats(monthLines, -1).length === 0 && <p className="text-[11px] text-neutral-600">—</p>}
@@ -1633,7 +1633,7 @@ export function RegisterDetail(props: {
               <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">Net flow for the month</span>
               <span
                 className={cn(
-                  "font-mono text-[14px] font-bold tabular-nums",
+                  "font-barlow-condensed text-[14px] font-bold tabular-nums",
                   inMonth - outMonth < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
                 )}
               >
@@ -1669,7 +1669,7 @@ export function BankTxEdit(props: {
   const [err, setErr] = useState("")
 
   const inputCls =
-    "w-full rounded-xl border border-[#2c2c3e] bg-[#17171f] px-3 py-2.5 text-[14px] text-neutral-100 outline-none focus:border-[#5b8cff]"
+    "w-full rounded-xl border border-[#2c2c3e] bg-[#0F1D33] px-3 py-2.5 font-barlow text-[13px] text-[#F1F5FB] outline-none focus:border-[#F1F5FB]/60"
   const labelCls = "mb-1 block text-[10px] font-bold uppercase tracking-widest text-neutral-500"
 
   async function guardar() {
@@ -1721,13 +1721,13 @@ export function BankTxEdit(props: {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#5b8cff]">
+    <div className="flex flex-col gap-2">
+      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#F1F5FB]">
         ← Register
       </button>
-      <p className="text-[15px] font-extrabold uppercase tracking-wide text-neutral-100">Edit transaction</p>
+      <p className="text-[15px] font-extrabold uppercase tracking-wide text-[#F1F5FB]">Edit transaction</p>
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#2c2c3e] bg-[#17171f] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#2c2c3e] bg-[#0F1D33] p-1">
         {(["gasto", "ingreso"] as const).map((t) => (
           <button
             key={t}
@@ -1737,8 +1737,8 @@ export function BankTxEdit(props: {
               "rounded-lg py-2 text-[13px] font-bold",
               tipo === t
                 ? t === "gasto"
-                  ? "bg-[#ff5d6c] text-white"
-                  : "bg-[#2fbf71] text-white"
+                  ? "bg-[#ff5d6c] text-[#F1F5FB]"
+                  : "bg-[#2fbf71] text-[#F1F5FB]"
                 : "text-neutral-400",
             )}
           >
@@ -1764,8 +1764,8 @@ export function BankTxEdit(props: {
                 className={cn(
                   "rounded-full border px-2.5 py-1.5 text-[11px] font-semibold",
                   cat === c
-                    ? "border-[#5b8cff] bg-[#5b8cff]/15 text-neutral-50"
-                    : "border-[#2c2c3e] bg-[#17171f] text-neutral-400",
+                    ? "border-[#F1F5FB]/60 bg-[#F1F5FB]/10 text-neutral-50"
+                    : "border-[#2c2c3e] bg-[#0F1D33] text-neutral-400",
                 )}
               >
                 {catIcon(c, "")} {c}
@@ -1809,7 +1809,7 @@ export function BankTxEdit(props: {
         <div className="relative">
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] text-neutral-500">$</span>
           <input
-            className={cn(inputCls, "pl-7 font-mono text-[16px] font-bold tabular-nums")}
+            className={cn(inputCls, "pl-7 font-barlow-condensed text-[16px] font-bold tabular-nums")}
             value={monto}
             onChange={(e) => setMonto(e.target.value)}
             inputMode="decimal"
@@ -1830,7 +1830,7 @@ export function BankTxEdit(props: {
         type="button"
         disabled={saving}
         onClick={guardar}
-        className="mt-1 rounded-xl bg-[#2fbf71] py-3 text-[14px] font-extrabold uppercase tracking-wide text-white disabled:opacity-50"
+        className="mt-1 rounded-xl bg-[#FFC11A] py-3 text-[14px] font-extrabold uppercase tracking-wide text-black disabled:opacity-50"
       >
         {saving ? "Saving…" : "Save"}
       </button>
@@ -1840,7 +1840,7 @@ export function BankTxEdit(props: {
         onClick={eliminar}
         className={cn(
           "rounded-xl border py-2.5 text-[12px] font-bold uppercase tracking-wide disabled:opacity-50",
-          confirmDel ? "border-[#ff5d6c] bg-[#ff5d6c] text-white" : "border-[#2c2c3e] text-[#ff5d6c]",
+          confirmDel ? "border-[#ff5d6c] bg-[#ff5d6c] text-[#F1F5FB]" : "border-[#2c2c3e] text-[#ff5d6c]",
         )}
       >
         {confirmDel ? "Are you sure? Tap again to delete" : "Delete"}
@@ -1863,13 +1863,13 @@ export function AddAccountModal(props: {
   const [kind, setKind] = useState<"bank" | "card">("bank")
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3">
-      <div className="w-full max-w-md rounded-2xl border border-[#262633] bg-[#111119] p-4">
-        <p className="mb-3 text-[14px] font-bold text-[#f2f3f7]">Add account</p>
+      <div className="w-full max-w-md rounded-2xl border border-[#262633] bg-[#0F1D33] p-4">
+        <p className="mb-3 text-[14px] font-bold text-[#F1F5FB]">Add account</p>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Name"
-          className="mb-2 w-full rounded-xl border border-[#262633] bg-[#16161f] px-3 py-2 text-[13px] text-[#f2f3f7]"
+          className="mb-2 w-full rounded-xl border border-[#262633] bg-[#0F1D33] px-3 py-2 text-[13px] text-[#F1F5FB]"
         />
         <div className="mb-3 flex gap-2">
           <button
@@ -1877,7 +1877,7 @@ export function AddAccountModal(props: {
             onClick={() => setKind("bank")}
             className={cn(
               "rounded-lg px-3 py-1.5 text-[12px] font-bold",
-              kind === "bank" ? "bg-[#5b8cff] text-white" : "bg-[#262633] text-neutral-400",
+              kind === "bank" ? "bg-[#F1F5FB] text-[#08111F]" : "bg-[#262633] text-neutral-400",
             )}
           >
             Bank
@@ -1887,7 +1887,7 @@ export function AddAccountModal(props: {
             onClick={() => setKind("card")}
             className={cn(
               "rounded-lg px-3 py-1.5 text-[12px] font-bold",
-              kind === "card" ? "bg-[#5b8cff] text-white" : "bg-[#262633] text-neutral-400",
+              kind === "card" ? "bg-[#F1F5FB] text-[#08111F]" : "bg-[#262633] text-neutral-400",
             )}
           >
             Card
@@ -1908,7 +1908,7 @@ export function AddAccountModal(props: {
               props.onSave({ name: name.trim(), kind })
               setName("")
             }}
-            className="flex-1 rounded-xl bg-[#5b8cff] py-2 text-[13px] font-bold text-white"
+            className="flex-1 rounded-xl bg-[#F1F5FB] py-2 text-[13px] font-bold text-[#08111F]"
           >
             Save
           </button>
@@ -1925,11 +1925,11 @@ export function TransfersReport(props: {
   const pairs = props.report?.pairs || []
   const open = (props.report?.unmatchedOut?.length || 0) + (props.report?.unmatchedIn?.length || 0)
   return (
-    <div className="flex flex-col gap-3">
-      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#5b8cff]">
+    <div className="flex flex-col gap-2">
+      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#F1F5FB]">
         ← Back
       </button>
-      <p className="text-[14px] font-bold text-[#f2f3f7]">Transfers</p>
+      <p className="text-[14px] font-bold text-[#F1F5FB]">Transfers</p>
       <p className="text-[12px] text-neutral-400">
         {pairs.length} matched · {open} open
       </p>
@@ -1937,11 +1937,11 @@ export function TransfersReport(props: {
         {pairs.slice(0, 50).map((p) => (
           <div
             key={p.id}
-            className="rounded-xl border border-[#262633] bg-[#16161f] px-3 py-2 text-[12px] text-neutral-200"
+            className="rounded-xl border border-[#262633] bg-[#0F1D33] px-3 py-2 text-[12px] text-neutral-200"
           >
             <p className="font-bold">{money(p.amount)}</p>
             <p className="text-[11px] text-neutral-400">{p.originLabel}</p>
-            <p className="font-mono text-[10px] text-neutral-500">
+            <p className="font-barlow-condensed text-[10px] text-neutral-500">
               {p.outDate} → {p.inDate}
             </p>
           </div>

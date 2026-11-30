@@ -1,6 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:ital,wght@0,400;0,500;0,600;0,700;0,800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
-@import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
 /* DINERO - diseno MONEY: tarjetas de banco con color de marca */
@@ -23,10 +22,17 @@
   border-color: var(--brand);
 }
 .money-card-main {
-  border-color: rgba(245, 184, 76, 0.65);
-  box-shadow: 0 0 0 1px rgba(245, 184, 76, 0.15), 0 8px 24px color-mix(in srgb, var(--brand) 25%, transparent);
+  border-color: #FFC11A;
 }
 
+
+/* Utilidades GLOBALES de tipografía del sistema: Barlow (cuerpo) y Barlow
+   Condensed (titulares y cifras). Antes estas clases solo existían como CSS
+   propio del CRM/AI; las pantallas de finanzas (shell, MONEY, registros,
+   proyecciones) ya las usan y sin esta definición caían a la fuente del
+   sistema. Las familias se cargan en el @import de fuentes de arriba. */
+.font-barlow{font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.font-barlow-condensed{font-family:'Barlow Condensed','Barlow',system-ui,sans-serif}
 
 /* Utilidad de v1 (JetBrains Mono) para el DASHBOARD clonado. */
 .font-mono-jet{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}

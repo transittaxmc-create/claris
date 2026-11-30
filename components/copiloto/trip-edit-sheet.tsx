@@ -13,8 +13,8 @@ import { diffOf, expectedOf, receivedOf, reconStateOf, applyDifferenceToTrip, ro
 // Tono por estado, con el mismo criterio que en REGISTER para no confundir.
 const TONE: Record<ReconState, { text: string; border: string; bg: string; label: string }> = {
   pending: { text: "text-neutral-400", border: "border-neutral-700", bg: "bg-neutral-900/60", label: "Record the payment" },
-  ok: { text: "text-green-400", border: "border-green-500/40", bg: "bg-green-500/10", label: "Payment balances" },
-  short: { text: "text-rose-400", border: "border-rose-500/40", bg: "bg-rose-500/10", label: "Pagaron short" },
+  ok: { text: "text-green-400", border: "border-green-500/40", bg: "", label: "Payment balances" },
+  short: { text: "text-rose-400", border: "border-rose-500/40", bg: "", label: "Pagaron short" },
   over: { text: "text-sky-400", border: "border-sky-500/40", bg: "bg-sky-500/10", label: "Pagaron over" },
 }
 
@@ -115,14 +115,14 @@ export function TripEditSheet({
               de antes. La lista se abre dentro de la hoja, no flotando,
               para que no se salga de Edit trip. */}
           <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold tracking-wide text-neutral-400">PLATAFORMA</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">PLATAFORMA</span>
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setPlatformOpen((o) => !o)}
                 aria-haspopup="listbox"
                 aria-expanded={platformOpen}
-                className="flex h-12 w-full items-center justify-between gap-1 rounded-lg border border-neutral-800 bg-neutral-900 px-2"
+                className="flex h-12 w-full items-center justify-between gap-1 rounded-lg border border-neutral-800 bg-[#0F1D33] px-2"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <SelectorLogo platform={draft.platform} width={56} height={30} />
@@ -133,7 +133,7 @@ export function TripEditSheet({
               {platformOpen && (
                 <div
                   role="listbox"
-                  className="mt-1.5 max-h-[280px] overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-900 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  className="mt-1.5 max-h-[280px] overflow-y-auto rounded-2xl border border-neutral-700 bg-[#0F1D33] shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
                   {PLATFORMS.map((p) => (
                     <button
@@ -189,14 +189,14 @@ export function TripEditSheet({
                     : "border-neutral-700 text-neutral-400",
                 )}
               >
-                {s === "pending" ? "Pending" : "Matched"}
+                {s === "pending" ? "Pendiente" : "Matched"}
               </button>
             ))}
           </div>
 
           {/* Trabajo no realizado: NO SHOW ($5) / CANCELED ($0, récord) */}
           <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold tracking-wide text-neutral-400">TRIP DIDN'T HAPPEN?</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">TRIP DIDN'T HAPPEN?</span>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -251,7 +251,7 @@ export function TripEditSheet({
               onChange={(n) => set("platformFee", n)}
             />
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold tracking-wide text-neutral-400">HOUR</span>
+              <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">HOUR</span>
               <input
                 value={draft.time}
                 onChange={(e) => {
@@ -273,7 +273,7 @@ export function TripEditSheet({
 
           {/* Notes — E-ZPass deja aquí el desglose de peajes */}
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold tracking-wide text-neutral-400">NOTES</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">NOTES</span>
             <textarea
               value={draft.notes || ""}
               onChange={(e) => setDraft((d) => (d ? { ...d, notes: e.target.value } : d))}
@@ -305,26 +305,26 @@ export function TripEditSheet({
 
             <p className="mb-2 text-[10px] leading-tight text-neutral-500">
               Net calculated by the app: <span className="font-bold text-neutral-300">{money(computedNet)}</span>
-              {overrideActive && <span className="text-yellow-400"> · expected set by hand: {money(expected)}</span>}
+              {overrideActive && <span className="text-yellow-400"> · esperado fijado a mano: {money(expected)}</span>}
             </p>
 
             <div className="grid grid-cols-2 gap-3">
               <MoneyInput
                 size="sm"
-                label="EXPECTED"
+                label="ESPERADO"
                 value={expected}
                 onChange={(n) => setRecon({ expected: round2(n) })}
               />
               <MoneyInput
                 size="sm"
-                label="RECEIVED"
+                label="RECIBIDO"
                 value={received ?? 0}
                 onChange={(n) => setRecon({ received: round2(n), reconciledAt: new Date().toISOString() })}
               />
             </div>
 
             <div className="mt-2 flex items-center justify-between rounded-xl border border-neutral-800 bg-black/30 px-3 py-2">
-              <span className="text-[10px] font-bold tracking-wide text-neutral-400">DIFFERENCE</span>
+              <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">DIFERENCIA</span>
               <span className={cn("text-base font-extrabold", tone.text)}>{signedMoney(diff)}</span>
             </div>
 
@@ -365,7 +365,7 @@ export function TripEditSheet({
 
 
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold tracking-wide text-neutral-400">PICKUP</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">PICKUP</span>
             <input
               value={draft.pickup}
               onChange={(e) => set("pickup", e.target.value)}
@@ -374,7 +374,7 @@ export function TripEditSheet({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold tracking-wide text-neutral-400">DROPOFF</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">DROPOFF</span>
             <input
               value={draft.dropoff}
               onChange={(e) => set("dropoff", e.target.value)}
@@ -383,7 +383,7 @@ export function TripEditSheet({
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold tracking-wide text-neutral-400">REF / INVOICE</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">REF / INVOICE</span>
             <input
               value={draft.ref}
               onChange={(e) => set("ref", e.target.value)}
@@ -418,7 +418,7 @@ export function TripEditSheet({
           <button
             type="button"
             onClick={() => onSave(draft)}
-            className="flex-1 rounded-xl bg-gradient-to-r from-yellow-500 to-amber-500 py-3 text-sm font-extrabold text-black active:scale-[0.99]"
+            className="flex-1 rounded-xl bg-[#FFC11A] py-3 text-sm font-extrabold text-black active:scale-[0.99]"
           >
             SAVE CHANGES
           </button>
