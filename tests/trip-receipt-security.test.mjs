@@ -12,6 +12,8 @@ test("TEST_ONLY is never rendered as payment evidence or a paid receipt", () => 
   assert.match(snapshot, /paymentMethod: testOnly \? "" : reservation\.paymentMethod/)
   assert.match(preview, /TEST RECORD — NOT A PAYMENT RECEIPT/)
   assert.match(preview, /snapshot\.paid \? "PAID" : "UNPAID — BALANCE DUE"/)
+  assert.match(snapshot, /passengerPhone: reservation\.passengerPhone/)
+  assert.match(preview, /snapshot\.passengerPhone &&/)
 })
 
 test("completed Reservation Detail opens a reviewable preview before printing", () => {
@@ -19,6 +21,9 @@ test("completed Reservation Detail opens a reviewable preview before printing", 
   assert.match(preview, /onClick=\{createPreview\}/)
   assert.match(preview, /role="dialog" aria-modal="true"/)
   assert.match(preview, /trip-receipt-paper/)
+  assert.match(snapshot, /terminal: reservation\.terminal/)
+  assert.match(snapshot, /gate: reservation\.gate/)
+  assert.match(preview, /snapshot\.fareAllIn \? "Tolls \(recorded, included\)" : "Tolls"/)
   assert.match(preview, /PRINT RECEIPT/)
   assert.match(preview, /window\.print\(\)/)
   assert.match(preview, /PREVIEW ONLY — NOT SAVED TO RECEIPT HISTORY/)
