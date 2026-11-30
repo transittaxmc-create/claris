@@ -27,7 +27,9 @@ test("server writer is isolated to the dedicated CRM project and server-only key
   assert.match(admin, /import "server-only"/)
   assert.match(admin, /CRM_SUPABASE_SERVICE_ROLE_KEY/)
   assert.match(admin, /mimgwleghecseoymgdug\.supabase\.co/)
-  assert.doesNotMatch(admin, /SUPABASE_SERVICE_ROLE_KEY/)
+  // Reject only the legacy finance variable, not the dedicated CRM variable
+  // whose name intentionally contains the same suffix.
+  assert.doesNotMatch(admin, /process\.env\.SUPABASE_SERVICE_ROLE_KEY/)
 })
 
 test("receipt history and print-request audit are owner-scoped and append-only", () => {
