@@ -16,6 +16,16 @@ test("Trip Detail exposes receipt management for the reservation", () => {
   assert.match(preview, /role="dialog" aria-modal="true"/)
 })
 
+test("paid completed Trip Detail retains independent receipt actions after the payment-sheet choice", () => {
+  const receiptMount = reservationDetail.indexOf("<TripReceiptPrint")
+  assert.notEqual(receiptMount, -1)
+  assert.match(reservationDetail.slice(receiptMount - 120, receiptMount + 120), /<TripReceiptPrint ctx=\\{ctx\\}/)
+  assert.doesNotMatch(preview, /receiptChoice/)
+  assert.match(preview, /CREATE \/ VIEW RECEIPT/)
+  assert.match(preview, /PRINT SAVED RECEIPT/)
+  assert.match(preview, /RESEND SAVED RECEIPT BY TEXT/)
+})
+
 test("receipt creation is persisted through the authenticated API and refreshes history", () => {
   assert.match(preview, /fetch\("\/api\/crm\/receipts"/)
   assert.match(preview, /method: "POST"/)
