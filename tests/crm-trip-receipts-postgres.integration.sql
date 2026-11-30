@@ -57,7 +57,7 @@ reset role;
 
 -- The service writer still cannot attach owner A's receipt to owner B's reservation.
 set role service_role;
-do $ begin
+do $cross_owner$ begin
   begin
     insert into public.crm_trip_receipts(
       user_id,reservation_id,receipt_version,receipt_number,snapshot,snapshot_sha256,issued_at
