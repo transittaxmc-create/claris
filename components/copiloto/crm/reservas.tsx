@@ -389,7 +389,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
-      <TripReceiptPrint reservation={r} vehicle={ctx.vehicle} passengerName={resTitle(ctx, r)} businessArea="transport" recipientEmail={ctx.clients.find((c) => c.id === r.clientId)?.email || ""} />
+      <TripReceiptPrint ctx={ctx} reservation={r} vehicle={ctx.vehicle} passengerName={resTitle(ctx, r)} businessArea="transport" recipientEmail={ctx.clients.find((c) => c.id === r.clientId)?.email || ""} />
 
       {/* P4-06/P3-07: PHOTOS colapsada en una fila de ~44 px; al abrir,
           el bloque muestra su fila de miniaturas. */}
