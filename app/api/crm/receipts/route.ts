@@ -11,6 +11,13 @@ import {
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
+type ReceiptRequest = {
+  reservationId?: unknown
+  businessArea?: unknown
+  action?: unknown
+  receiptId?: unknown
+}
+
 async function requireSession() {
   const supabase = await crmSupabaseServer()
   if (!supabase) return { error: NextResponse.json({ error: "crm_cloud_not_configured" }, { status: 503 }) }
@@ -42,9 +49,16 @@ export async function POST(req: Request) {
   const session = await requireSession()
   if ("error" in session) return session.error
 
-  let body: { reservationId?: string; businessArea?: ReceiptBusinessArea; action?: string; receiptId?: string } | null = null
-  try { body = await req.json() as typeof body } catch {}
-  if (!body || typeof body !== "object") return NextResponse.json({ error: "invalid_body" }, { status: 400 })
+  let body: ReceiptRequest
+  try {
+    const parsed: unknown = await req.json()
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "invalid_body" }, { status: 400 })
+    }
+    body = parsed as ReceiptRequest
+  } catch {
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 })
+  }
 
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ error: "crm_receipt_server_storage_not_configured" }, { status: 503 })
@@ -69,7 +83,8 @@ export async function POST(req: Request) {
   }
 
   const reservationId = String(body.reservationId || "")
-  const businessArea = body.businessArea === "taxes" ? "taxes" : body.businessArea === "transport" ? "transport" : null
+  const businessArea: ReceiptBusinessArea | null =
+    body.businessArea === "taxes" ? "taxes" : body.businessArea === "transport" ? "transport" : null
   if (!reservationId || !businessArea) return NextResponse.json({ error: "reservation_and_business_area_required" }, { status: 400 })
 
   // Verify ownership through the caller's authenticated session before using
