@@ -128,3 +128,37 @@ Source inspected: `app/api/ai-chat/route.ts`; Agent Gateway migration files are 
 - SMS/WhatsApp provider choice and authorization (if live outbound messages are required).
 - Whether Plaid/legacy bank feed is part of Copiloto CRM scope.
 - Production release approval after final security and E2E evidence.
+
+
+## 9. VALIDACIÓN DIRECTA DE ESTADO Y CONECTIVIDAD (2026-11-30, actualización)
+Esta sección supersede cualquier inferencia anterior de que solo resta publicar. Se consultaron GitHub, Vercel y el proyecto Supabase CRM directamente; los estados distinguen implementación, pruebas automatizadas y conexión real de proveedor.
+
+### PR / CI / Vercel
+- PR #94 sigue OPEN, DRAFT y NOT MERGED. HEAD consultado: `6b146e217226d09a9661ce172f185f3765aac413`.
+- GitHub Actions run **631** (`CRM synthetic push validation`) asociado al HEAD terminó SUCCESS. Sus cuatro jobs terminaron SUCCESS: Trip Detail migration integration (PostgreSQL descartable, migración idempotente y restricciones); synthetic push endpoint tests; Next.js source build con auditoría TypeScript y validación scoped de Trip Detail; Square crypto/OAuth-state/webhook-signature/amount tests, migración repetida y RLS/AAL2 assertions. Esto prueba código y fixtures sintéticos; no equivale a prueba de proveedor ni de hardware.
+- Los cuatro checks Vercel del HEAD están FAILURE por `build-rate-limit`: `copiloto-v7-review`, `claris`, `claris-lime` y `deploy`. No existe Preview de Vercel del HEAD exacto.
+- Último deployment de `copiloto-v7-review`: READY, pero corresponde a `main` commit `40e40170be01f6f698a548dc10d0faeb9434d1d7`, no al PR #94. Último Preview de la rama PR visible: READY en commit `aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1`, anterior al HEAD. Último deployment del proyecto `claris`: READY en commit `450866d5816dbe2cdd4a50034aa08128c7f439ef`, también anterior al HEAD. Ninguno certifica el código final del PR.
+- No promover, mergear ni marcar como publicado. El límite de Vercel es un bloqueo de plataforma, no evidencia de que el build actual haya pasado.
+
+### Square Terminal
+- La rama PR tiene configuradas variables Preview para Supabase CRM, modo Sandbox, device ID de prueba, versión API, OAuth redirect, token encryption y OAuth-state secret. `SQUARE_LIVE_PAYMENTS_ENABLED=false`.
+- En el proyecto `copiloto-v7-review`, para la rama `fix/copiloto-v7-ios-receipt-print`, no aparecen las variables requeridas por el código `SQUARE_APPLICATION_ID` y `SQUARE_APPLICATION_SECRET`. Tampoco aparecen las variables que la ruta de estado exige para webhook (`SQUARE_WEBHOOK_SIGNATURE_KEY` y `SQUARE_WEBHOOK_NOTIFICATION_URL`). Variables antiguas `SQUARE_SANDBOX_*` en el proyecto distinto `claris` no prueban configuración en el Preview de revisión.
+- La ruta `/api/crm/square/status` informa conexión a partir de una fila de propietario en `crm_square_connections`; el estado de Supabase consultado muestra **0 filas** en `crm_square_connections`, `crm_square_checkouts` y `crm_square_receipt_actions`. Por tanto no hay cuenta Square conectada, pago de Sandbox ni acción de recibo persistida en esta base.
+- Las tres tablas Square existen en el proyecto CRM y tienen RLS habilitado. Las seis migraciones Square figuran aplicadas. Las pruebas sintéticas de CI para criptografía, firma, cálculo, idempotencia, RLS y AAL2 pasan.
+- La UI/settings está diseñada para reflejar MFA, OAuth, webhook, entorno y pairing. No marcar como conectado hasta que una sesión de propietario AAL2 complete OAuth y se verifique la conexión. El propietario aún debe proporcionar/configurar credenciales de la aplicación Square Developer y autorizar la cuenta merchant.
+- No se ha ejecutado checkout real de Square Sandbox contra una cuenta conectada; no se ha emparejado el Square Terminal del vehículo; no se ha verificado papel impreso ni reimpresión física. El test de navegador/PDF y la impresión física de Terminal son criterios diferentes.
+
+### Seguridad y estado del proyecto CRM
+- Proyecto Supabase CRM `mimgwleghecseoymgdug`: ACTIVE_HEALTHY. Las migraciones Square están presentes.
+- Supabase Security Issues devuelve un warning: **Leaked Password Protection Disabled**. Debe habilitarse antes de incorporar clientes reales.
+- El linter también devuelve 8 hallazgos informativos de tablas Agent Gateway con RLS habilitado pero sin políticas (`agent_approvals`, `agent_channel_states`, `agent_events`, `agent_identities`, `agent_messages`, `agent_project_state`, `agent_tasks`, `bank_state`). Revisar explícitamente que el modelo deny-by-default sea intencional y esté cubierto por pruebas; no convertir el warning en verde por estética.
+- El inventario inicial de integraciones sigue vigente: Google Drive tiene fallas críticas de diseño de seguridad (token en Blob público sin cifrado demostrado, archivo global, OAuth state sin protección/owner binding y rutas sin auth consistente); mantenerlo fuera de documentos reales hasta reemplazo seguro. SMS/WhatsApp solo encola y dispatch responde 501; no hay carrier conectado. Push requiere prueba E2E en dispositivo. Plaid pertenece al sistema financiero legado, no al CRM nuevo. Flight tracking usa ADS-B gratuito y tiene límites; no equivale a un feed de horarios garantizado. Maps/Waze y AI chat/Agent Gateway aún requieren auditoría de comportamiento y proveedores.
+- La presencia de nombres de variables o rutas no prueba una conexión externa. Los indicadores deben diferenciar `IMPLEMENTED`, `AUTOMATED TESTS PASS`, `CONNECTED`, `E2E VERIFIED` y `RELEASE APPROVED`.
+
+### Decisión y siguientes pasos exactos
+1. No pintar todo de verde ni declarar “solo publicación”: el estado de proveedor y los tests físicos no están demostrados.
+2. Configurar en el Preview de la rama las credenciales oficiales de Square Developer (`SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET`) y callback exacto; después autorizar OAuth en Sandbox y verificar que se cree la conexión del propietario. Mantener live charges deshabilitados.
+3. Corregir el límite de Vercel o esperar su restablecimiento y desplegar Preview desde el HEAD exacto; verificar build y runtime.
+4. Con sesión del propietario y AAL2, ejecutar checkout de Sandbox, cancelación/reconciliación, receipt print y reprint; luego probar la ruta de fallback en iPhone/Safari y el dispositivo físico Square Terminal con confirmación del papel.
+5. Habilitar Leaked Password Protection y cerrar la revisión de RLS/Transport-Tax y Google Drive antes de datos reales.
+6. Solo después de la evidencia anterior, revisar el gate final de producción. No merge, Production ni cobros reales sin autorización explícita.
