@@ -2164,6 +2164,14 @@ export function HowItWorksScreen() {
         <P><B>Name and faces (Miguel, 2026-11-28):</B> this chat is now called <B>AMANI COPILOT</B> — that is the name in the header (the ONLINE indicator and the &quot;Accounting &amp; Tax Assistant&quot; subtitle stay). And Miguel&apos;s own messages carry HIS avatar — his illustration — next to his bubbles, in his words: &quot;si soy yo el que estoy mandando el mensaje, soy yo&quot;. The assistant&apos;s bubbles keep the Agente Loco, unchanged.</P>
       </Section>
 
+      <Section title="29. TRIP DETAIL — SCHEMA PERSISTENCE GATE (2026-11-30)">
+        <P><B>CRM database target:</B> Supabase project <B>mimgwleghecseoymgdug</B> only. This is separate from the legacy Claris/finance database. Read-only schema audit found the reservation table missing fields already emitted by the application mapper: fare/payment/tolls/stage/wait fields. The API currently retries with reduced payloads and can count a reservation as written even when those fields were stripped. Do not interpret that response as full cloud persistence.</P>
+        <P><B>Exact SQL review artifact:</B> <B>docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql</B> on the isolated Trip Detail branch. It proposes nullable, additive columns for the existing mapper contract plus tip, luggage count, pickup/drop-off coordinates, flight status/landing timestamp, and arrival timestamp. It includes idempotent coordinate/value constraints, metadata-only verification queries, and a commented rollback plan.</P>
+        <P><B>Security:</B> the audit found RLS enabled and owner-scoped policies already present. The proposed SQL does not change RLS, policies, grants, ownership, or existing values. No customer row contents were read. No migration, DDL, grants, policy changes, merge, or Production deployment has been performed.</P>
+        <P><B>Before calling sync reliable:</B> after explicit schema approval, remove the silent reservation-field fallback or make it return a clear persistence error; add synthetic-data POST/GET round-trip tests for every mapped field; verify owner isolation and cross-session retrieval. Existing photo bucket is private, but failed cloud uploads can still leave a device-local-only photo.</P>
+        <P><B>Approval gate:</B> SQL is prepared for review only. Do not apply it until Miguel explicitly approves this exact migration and its rollback/verification plan. Never test with real customer data, real messages, or real payments.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
