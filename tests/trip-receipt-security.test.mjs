@@ -1,0 +1,30 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+
+const snapshot = readFileSync(new URL("../components/copiloto/crm/trip-receipt.ts", import.meta.url), "utf8")
+const preview = readFileSync(new URL("../components/copiloto/crm/trip-receipt-print.tsx", import.meta.url), "utf8")
+const reservationDetail = readFileSync(new URL("../components/copiloto/crm/reservas.tsx", import.meta.url), "utf8")
+
+test("TEST_ONLY is never rendered as payment evidence or a paid receipt", () => {
+  assert.match(snapshot, /const testOnly = reservation\.paymentMethod === "TEST_ONLY" \|\| reservation\.receiptChoice === "TEST_ONLY"/)
+  assert.match(snapshot, /paid: reservation\.paid === true && !testOnly/)
+  assert.match(snapshot, /paymentMethod: testOnly \? "" : reservation\.paymentMethod/)
+  assert.match(preview, /TEST RECORD — NOT A PAYMENT RECEIPT/)
+  assert.match(preview, /snapshot\.paid \? "PAID" : "UNPAID — BALANCE DUE"/)
+})
+
+test("completed Reservation Detail opens a reviewable preview before printing", () => {
+  assert.match(reservationDetail, /<TripReceiptPrint reservation=\{r\} vehicle=\{ctx\.vehicle\} passengerName=\{resTitle\(ctx, r\)\}/)
+  assert.match(preview, /onClick=\{createPreview\}/)
+  assert.match(preview, /role="dialog" aria-modal="true"/)
+  assert.match(preview, /trip-receipt-paper/)
+  assert.match(preview, /PRINT RECEIPT/)
+  assert.match(preview, /window\.print\(\)/)
+  assert.match(preview, /PREVIEW ONLY — NOT SAVED TO RECEIPT HISTORY/)
+})
+
+test("receipt print surface has no payment, Square, or communication side effect", () => {
+  assert.doesNotMatch(preview, /fetch\s*\(|\/api\/|Square|sendSms|sendEmail|payments\/create/i)
+  assert.match(preview, /@page \{ size:80mm auto; margin:4mm; \}/)
+})
