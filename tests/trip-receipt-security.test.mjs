@@ -19,7 +19,7 @@ test("Trip Detail exposes receipt management for the reservation", () => {
 test("paid completed Trip Detail retains independent receipt actions after the payment-sheet choice", () => {
   const receiptMount = reservationDetail.indexOf("<TripReceiptPrint")
   assert.notEqual(receiptMount, -1)
-  assert.match(reservationDetail.slice(receiptMount - 120, receiptMount + 120), /<TripReceiptPrint ctx=\{ctx\}/)
+  assert.ok(reservationDetail.slice(receiptMount - 120, receiptMount + 120).includes("<TripReceiptPrint ctx={ctx}"))
   assert.doesNotMatch(preview, /receiptChoice/)
   assert.match(preview, /CREATE \/ VIEW RECEIPT/)
   assert.match(preview, /PRINT SAVED RECEIPT/)
