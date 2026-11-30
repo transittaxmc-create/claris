@@ -689,3 +689,15 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Read-only verification against CRM Supabase project `mimgwleghecseoymgdug` confirmed the existing reservation schema has the fields needed for the receipt, receipt tables do not exist, and fixture `Pasajero Reserva Prueba` / `275351ae-460c-416b-8e40-62654a0ec25c` remains Completed, $1.00, paid=false, payment_method/receipt_choice TEST_ONLY. No data was changed.
 - Current remaining verification gates: inspect the exact branch head and test wiring; create/retain a draft PR against the scanner branch to trigger CI; observe CRM synthetic tests and source build on the exact head; obtain a non-production Preview if platform quota permits; open the existing fixture, inspect the modal, and then initiate the browser print dialog as the controlled local test.
 - No receipt migration or SQL was run; no payment, invoice, SMS/email, Square OAuth/Terminal action, physical print, Mr. Chad contact, merge or Production deployment occurred.
+
+
+## PR #92 exact-head verification checkpoint — 2026-11-30
+
+- Draft PR #92: https://github.com/transittaxmc-create/claris/pull/92; base `feat/copiloto-v7-reservation-scanner-audit`; head branch `feat/copiloto-v7-independent-trip-receipts`.
+- Current code head at verification start: `253255b688b25fcf76d4dba98e02cf3633536e82`.
+- Source-level regression assertions executed against the current branch files: **18/18 PASS**. These verify TEST_ONLY handling, preview-before-print wiring, browser-only print side effect, 80 mm styling, test registration, CI command wiring, SQL copy equality/owner constraints/RLS/server-only writes/immutability, and documentation index/continuity. This is a direct source assertion pass, not a Node test-runner or browser E2E result.
+- GitHub Actions has **no workflow run or check-run** associated with the current head or the PR's synthetic merge commit. Do not claim the Node test suite or Next.js build passed.
+- Vercel contexts `copiloto-v7-review`, `claris-lime`, `claris`, and `deploy` report build-rate-limit failures. The only READY Vercel deployment returned for this branch was built from older commit `df74d553876870597562454df5a2897b06ac4f5a`, not the current head; it is not valid evidence for the updated preview-first implementation.
+- The existing CRM fixture was rechecked read-only and remains Completed / $1.00 / paid=false / TEST_ONLY. No row was changed.
+- Next gate: obtain exact-head CI and a fresh non-production Preview after the Vercel quota block clears; then visually inspect the receipt and explicitly open the browser print dialog using only the existing synthetic reservation.
+- No migration/SQL execution, payment, invoice, communication, Mr. Chad contact, Square Terminal action, physical print, merge or Production deployment occurred.
