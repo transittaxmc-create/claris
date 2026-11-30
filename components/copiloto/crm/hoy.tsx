@@ -307,7 +307,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
             </a>
           </div>
           <button type="button" className="sec" style={{ width: "100%", marginTop: 8, whiteSpace: "nowrap" }} onClick={() => ctx.patchUi({ car: true, carTripId: current.id })}>
-            🚗 {tx("CAR MODE — trip screen")}
+            🚗 {tx("CURRENT TRIP")}
           </button>
         </section>
       )}

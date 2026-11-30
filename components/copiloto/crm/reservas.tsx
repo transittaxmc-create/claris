@@ -216,7 +216,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
                 {tx(stageBtnLabel(r.stage || ""))}
               </button>
               <button type="button" className="btn" style={{ padding: "7px 10px", fontSize: 13 }} onClick={() => ctx.patchUi({ car: true, carTripId: r.id })}>
-                🚗 {tx("CAR MODE")}
+                🚗 {tx("CURRENT TRIP")}
               </button>
             </div>
           </>
