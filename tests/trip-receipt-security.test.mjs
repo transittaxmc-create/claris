@@ -19,9 +19,10 @@ test("TEST_ONLY is never rendered as payment evidence or a paid receipt", () => 
   assert.match(preview, /snapshot\.passengerPhone &&/)
 })
 
-test("completed Reservation Detail opens a reviewable preview before printing", () => {
+test("Trip Detail creates a saved receipt before opening the management preview", () => {
   assert.match(reservationDetail, /<TripReceiptPrint reservation=\{r\} vehicle=\{ctx\.vehicle\} passengerName=\{resTitle\(ctx, r\)\}/)
-  assert.match(preview, /onClick=\{createPreview\}/)
+  assert.match(preview, /onClick=\{createOrOpenReceipt\}/)
+  assert.match(preview, /fetch\("\/api\/crm\/receipts"/)
   assert.match(preview, /role="dialog" aria-modal="true"/)
   assert.match(preview, /trip-receipt-print-document/)
   assert.match(snapshot, /terminal: reservation\.terminal/)
@@ -29,14 +30,23 @@ test("completed Reservation Detail opens a reviewable preview before printing", 
   assert.match(preview, /snapshot\.fareAllIn \? "Tolls \(included\)" : "Tolls"/)
   assert.match(preview, /PRINT SAVED RECEIPT/)
   assert.match(preview, /window\.print\(\)/)
-  assert.match(preview, /SAVED RECEIPTS|Saved receipt history/)
 })
 
-test("receipt print surface logs print intent but does not trigger payment or communications", () => {
-  assert.doesNotMatch(preview, /fetch\s*\(|\/api\/|Square|sendSms|sendEmail|payments\/create/i)
+test("history reopens a stored snapshot and print logs intent before opening the dialog", () => {
+  assert.match(preview, /SAVED RECEIPTS/)
+  assert.match(preview, /openSavedReceipt\(item\)/)
+  assert.match(preview, /action: "print_requested"/)
+  assert.match(preview, /physical printing is not confirmed/i)
+  assert.match(preview, /Reprint uses this saved snapshot/)
+  assert.match(preview, /snapshot_sha256/)
+})
+
+test("receipt UI never initiates payment or automatic customer communication", () => {
+  assert.doesNotMatch(preview, /Square|sendSms|sendEmail|payments\/create/i)
+  assert.match(preview, /mailto:/)
+  assert.match(preview, /opens a draft and is not sent/)
   assert.match(preview, /@page \{ size:80mm auto; margin:4mm; \}/)
 })
-
 
 test("approved Trip Detail layout replaces the legacy reservation detail content", () => {
   assert.match(reservationDetail, /trip-detail-approved-header/)
@@ -74,18 +84,20 @@ test("receipt identity is selected by Copiloto business area", () => {
   assert.match(reservationDetail, /businessArea="transport"/)
 })
 
-test("screen remains dark while print output is text-only black on white", () => {
+test("screen remains dark while the printable document is text-only black on white", () => {
   assert.match(preview, /background:#08182b/)
   assert.match(preview, /background:#fff; color:#000; font:11px/)
   assert.match(preview, /body \* \{ visibility:hidden !important; \}/)
   assert.match(preview, /trip-receipt-print-document,\.trip-receipt-print-document \* \{ visibility:visible/)
   assert.match(preview, /\.trip-receipt-print-document,\.trip-receipt-print-document \* \{ color:#000 !important; background:#fff !important/)
-  assert.match(preview, /PRINT RECEIPT/)
+  assert.match(preview, /PRINT SAVED RECEIPT/)
   assert.match(preview, /OPEN EMAIL DRAFT/)
-  assert.match(preview, />DONE</)\n  assert.match(preview, /IMMUTABLE SNAPSHOT/)\n  assert.match(preview, /Reprint uses this saved snapshot/)
+  assert.match(preview, />DONE</)
+  assert.match(preview, /IMMUTABLE SNAPSHOT/)
+  assert.match(preview, /Reprint uses this saved snapshot/)
 })
 
-test("Trip Detail includes passenger identity, top route, vehicle, and safe quick-message queue", () => {
+test("Trip Detail includes passenger identity, route, vehicle, and approval-gated arrival message", () => {
   assert.match(reservationDetail, /aria-hidden="true"/)
   assert.match(reservationDetail, /IN PROGRESS/)
   assert.match(reservationDetail, /FULL ROUTE/)
