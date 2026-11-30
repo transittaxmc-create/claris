@@ -2228,6 +2228,13 @@ export function HowItWorksScreen() {
         <P><B>Review conclusion:</B> additive provenance schema, dedupe/attempt keys, JSON checks and one-to-one link design are reviewable, but not execution-ready. Refinements required: conservative direction backfill using all send-state indicators; synthetic-volume lock-duration rehearsal; stable fingerprint/attempt-key and race validation; private evidence path/ownership validation; route/DB invariant and composite-FK isolation tests.</P>
         <P><B>Review note:</B> docs/copiloto-v7-master/reservation-scanner-migration-read-only-review-2026-11-30.md. No DDL/DML, row content, Storage upload, permission/trigger, provider, customer operation, deployment or merge was performed. Anon INSERT remediation remains separate.</P>
       </Section>
+
+      <Section title="§51 — Awaiting CI and separate database-migration approvals (2026-11-29/30)">
+        <P><B>Checkpoint reported by Miguel:</B> documentation continuity updated; PR #89 and Issue #87 updated; 63 synthetic webhook tests passed. Additional CI checks were still running at the close of that review. Treat the 63/63 result as reported evidence and do not infer completion of all CI gates.</P>
+        <P><B>Current hold:</B> wait for the remaining CI checks to finish and review the results at the exact PR head. The two proposed database changes remain separate review/approval items. No SQL or migration was executed, no permissions were changed, no deployment occurred and PR #89 was not merged.</P>
+        <P><B>Next decision:</B> review each database change independently, including exact SQL, dependency/schema preflight, RLS and grants, isolation tests, rollback/recovery plan and acceptance evidence. No approval is implied by this checkpoint.</P>
+        <P><B>Continuity:</B> keep Issue #87 as the master task and PR #89 as the review artifact; record the CI final state, exact commit/head and decision before proceeding.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
