@@ -1129,11 +1129,26 @@ export function CopilotoApp() {
       )}
 
       {mas && (
-        <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/70 backdrop-blur-sm" onClick={() => setMas(false)}>
+        <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm" onClick={() => setMas(false)}>
           <div
-            className="max-h-[78vh] overflow-y-auto rounded-t-3xl border border-[var(--n1-border)] bg-[var(--s1)] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2"
+            className="flex h-full flex-col overflow-hidden bg-[var(--s1)]"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Cabecera FIJA de la hoja (Miguel, 2026-11-30 ~17:55 EST):
+                la hoja More abre como PÁGINA COMPLETA, pegada arriba.
+                Antes era bottom sheet (justify-end + max-h-[78vh]): el
+                22% superior del viewport quedaba como banda muerta del
+                fondo y el contenido, más alto que la hoja, se cortaba
+                abajo. Y la ✕ vivía DENTRO del scroll: al desplazar el
+                contenido, la cabecera se iba con él y cerrar exigía
+                volver arriba o bajar hasta el Close del final. Ahora
+                la cabecera queda fija fuera del scroll — la ✕ siempre
+                visible y alcanzable — y solo se desplaza el contenido.
+                El único espacio superior es el safe-area real del
+                sistema (isla/notch), como en el resto de la app.
+                Nada del contenido de More cambia: ni orden, ni textos,
+                ni colores, ni el comportamiento de los ítems. */}
+            <div className="flex-none pt-[calc(env(safe-area-inset-top)+0.5rem)]">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-neutral-700" />
             {/* Cierre desde ARRIBA (Miguel, 2026-11-28 ~20:04 EST):
                 para cerrar esta hoja había que bajar hasta el final;
@@ -1154,6 +1169,8 @@ export function CopilotoApp() {
                 ✕
               </button>
             </div>
+            </div>
+            <div className="flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="mt-3 grid grid-cols-2 gap-2 px-4">
               <button
                 type="button"
@@ -1324,6 +1341,7 @@ export function CopilotoApp() {
               <button type="button" onClick={() => setMas(false)} className="w-full rounded-2xl border border-[var(--n1-border)] py-3 text-xs font-bold text-[#F1F5FB]">
                 Close
               </button>
+            </div>
             </div>
           </div>
         </div>
