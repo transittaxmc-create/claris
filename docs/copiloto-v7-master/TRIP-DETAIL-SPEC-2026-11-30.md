@@ -1,7 +1,7 @@
 # Copiloto V7 — Trip Detail
 ## Especificación consolidada y plan técnico
 **Fecha:** 2026-11-30  
-**Estado:** Especificación de implementación en rama aislada; no desplegada.
+**Estado:** Migración CRM aplicada y verificada; cambios de persistencia en rama aislada, pendientes de pruebas automatizadas y validación de ida/vuelta.
 
 > **Fuente de autoridad:** `Copiloto V7 - Trip Detail - Instrucciones para el constructor` (PDF original de 3 páginas). Esta especificación conserva sus requisitos. Las recomendaciones técnicas son complementarias y no cambian el diseño solicitado.
 
@@ -168,3 +168,30 @@ A code-aligned additive SQL proposal is now stored at `docs/copiloto-v7-master/T
 **Important implementation gap remains:** `app/api/crm/state/route.ts` currently marks reservation IDs as written after a fallback upsert that can omit critical fields. After the schema is approved and applied, the API must be changed so a failed full-field write is surfaced as an error and is never counted as a successful cloud sync. Add synthetic round-trip tests before calling the persistence work complete.
 
 **No migration has been executed.** The SQL is a review artifact only; no DDL, policy change, grant, production deployment, merge, or real-customer test occurred.
+
+
+## 9. Migración CRM aplicada — 2026-11-30
+
+La migración `copiloto_v7_trip_detail_fields_20261130` fue aplicada al proyecto CRM `mimgwleghecseoymgdug` después de la autorización expresa del propietario y su confirmación de respaldo/restauración.
+
+**Verificación posterior (solo metadatos y conteo):**
+- `public.crm_reservations` conserva 2 registros (conteo previo y posterior: 2).
+- Las 24 columnas previstas existen con los tipos esperados y permiten NULL para no inventar datos históricos.
+- RLS continúa habilitado.
+- Las cuatro políticas `crm_reservations_{select,insert,update,delete}_own` mantienen sus expresiones/roles anteriores.
+- No se modificaron grants, roles, ownership ni políticas.
+- Las seis restricciones nuevas están presentes como `NOT VALID`; no se ha ejecutado validación completa de filas históricas.
+
+**Corrección de persistencia en la rama:**
+- `app/api/crm/state/route.ts`: el upsert de reservas ya no reintenta eliminando columnas. Si falla el upsert completo, no agrega IDs a `written.reservations` y responde con error de escritura.
+- `lib/crm/crm-cloud.ts`: añadidos mapeos de ida y vuelta para propina, maletas, coordenadas, estado de vuelo, aterrizaje y llegada.
+- `components/copiloto/crm/types.ts`: añadidos esos campos opcionales a `CRMReservation` y a la lista de extras preservados durante merge.
+
+**Límites todavía abiertos:**
+- No se ha ejecutado POST/GET round-trip con usuario sintético; no se ha escrito ni leído ninguna reserva de prueba en el proyecto CRM activo.
+- No se ha demostrado aislamiento entre dos propietarios ni recuperación entre sesiones/dispositivos.
+- No se ha ejecutado typecheck, suite de tests o E2E en este hito.
+- Los campos recién añadidos al modelo y mapeo ya pueden transportarse, pero aún falta verificar sus controles de UI y la semántica funcional de GPS/flight/timer.
+- Las restricciones siguen `NOT VALID`; validar históricamente será un paso separado tras revisar datos existentes sin exponer sus contenidos.
+
+**Seguridad y autorización:** no se usaron datos reales de clientes, no se enviaron mensajes, no se procesaron pagos, no se modificó RLS/grants, no se hizo merge ni despliegue Production.
