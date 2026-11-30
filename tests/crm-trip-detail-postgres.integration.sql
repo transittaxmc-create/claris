@@ -18,12 +18,12 @@ BEGIN
     AND column_name = ANY(expected_columns);
 
   IF actual_count <> cardinality(expected_columns) THEN
-    SELECT array_agg(column_name) INTO missing_columns
-    FROM unnest(expected_columns) AS column_name
+    SELECT array_agg(expected.column_name) INTO missing_columns
+    FROM unnest(expected_columns) AS expected(column_name)
     WHERE NOT EXISTS (
       SELECT 1 FROM information_schema.columns c
       WHERE c.table_schema='public' AND c.table_name='crm_reservations'
-        AND c.column_name=column_name
+        AND c.column_name=expected.column_name
     );
     RAISE EXCEPTION 'Expected 23 Trip Detail columns; found %, missing %', actual_count, missing_columns;
   END IF;
