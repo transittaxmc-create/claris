@@ -180,10 +180,10 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     }
     const encoded = encodeURIComponent(body)
     if (channel === "whatsapp") {
-      const phone = (client?.phone || reservation.passengerPhone || "").replace(/\\D/g, "")
+      const phone = (client?.phone || reservation.passengerPhone || "").replace(/\D/g, "")
       window.open("https://wa.me/" + phone + "?text=" + encoded, "_blank", "noopener,noreferrer")
     } else if (channel === "sms") {
-      const phone = (client?.phone || reservation.passengerPhone || "").replace(/[^+\\d]/g, "")
+      const phone = (client?.phone || reservation.passengerPhone || "").replace(/[^+\d]/g, "")
       window.location.href = "sms:" + phone + "?&body=" + encoded
     } else {
       window.location.href = "mailto:" + encodeURIComponent(client!.email) +
@@ -340,7 +340,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     if (choice === "text") {
       const body = "Island City Transit — payment receipt: " + money(total) + " received by " + payLabel(r!.paymentMethod || method) +
         " for your trip on " + r!.serviceDate + ". Thank you! — Miguel"
-      const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\\d]/g, "")
+      const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\d]/g, "")
       window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(body)
     }
     if (choice === "email" && client?.email) {
