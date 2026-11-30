@@ -126,3 +126,21 @@ Miguel reproduced the production defect with a customer: selecting **Send receip
 2. After Vercel quota reset, create exact-head Preview, capture desktop/mobile screenshots, and click the paid-trip → CREATE/VIEW → PRINT SAVED RECEIPT sequence, plus print→text and repeat actions.
 3. Run authenticated receipt POST→GET/history and two-owner denial in an isolated Auth/PostgREST test environment after Miguel approves the stated compute cost.
 4. Miguel performs the physical B/W 80 mm printer test. Keep PR #92 OPEN / DRAFT / UNMERGED; production receipt migration remains unexecuted pending verified backup/restore and separate approval.
+
+## Miguel return-path requirement — completed jobs and payment correction (2026-11-30 18:42 EST)
+
+Miguel adds a second half to the completed-trip workflow: from a clear list of today's processed jobs, find the passenger, open that exact completed trip, then reprint/resend the receipt and correct an incorrectly recorded payment method.
+
+**Source audit of PR #92 HEAD before this note (`e5676c265f2f47881bee06f796726c878a5c6efd`):**
+
+- **Partially covered — completed-trip navigation:** `ReservasTab` already has a `PAST & COMPLETED` section. Its search matches passenger name and pickup/drop-off addresses; each result row opens that exact reservation via `ctx.openReservation(r.id, "reservations")`. Today's completed trips are included in this mixed historical list. However, there is no distinct `TODAY'S COMPLETED JOBS` / processed-today view or explicit today grouping, so the requested obvious daily return path is not fully delivered.
+- **Covered at source level — open exact trip and receipt actions:** selecting a completed row opens its Trip Detail, where the persistent `TripReceiptPrint` control remains available. The prior 18:38 post-text → paid-trip → print recovery finding remains source-verified; browser interaction is NOT VERIFIED.
+- **Missing — payment-method correction:** Trip Detail displays `paymentMethod` and payment metadata but has no edit/correction action when `r.paid` is true. The existing CHARGE action only appears while unpaid. The reservation model has `paymentMethod`, `payVia`, `paidAt` and `payRef`; generic `ctx.updateReservation` can persist a patch, but there is no dedicated, guarded, auditable correction flow. No payment method was changed by this work.
+
+**Required implementation:** add a clearly labeled daily processed/completed-jobs entry point with passenger search and direct opening of the selected trip; add a completed-trip payment correction action that records the previous and new method, timestamp, actor and reason in an append-only audit record. Updating the CRM's recorded method must not imply a refund, transfer, reversal or modification of an actual Square/provider transaction. For Square/provider payments, any external correction/reconciliation must remain a separate explicitly authorized operation. Preserve immutable receipt snapshots; if the payment method is corrected, issue a new receipt version or correction record rather than silently mutating an already-issued snapshot.
+
+### ÚLTIMO PASO
+1. **Receipt return path:** source-verified in PR #92 — after a completed trip, Trip Detail retains receipt create/view, print and saved-text resend independently. Browser click E2E remains NOT VERIFIED.
+2. **Completed-job navigation:** PARTIAL — `PAST & COMPLETED` + passenger/address search + direct row-to-trip navigation exists; a dedicated, obvious today's processed-jobs view/group is still MISSING.
+3. **Payment-method correction:** MISSING — no paid-trip correction UI or append-only audit trail. Implement as a guarded CRM-record correction with old/new value, actor, timestamp and reason; never mutate/reverse real provider payments implicitly.
+4. Next: implement items 2–3 on PR #92; add regression tests for today's completed list, exact reservation opening, paid-method correction and audit trail; then Preview/click tests after quota reset. Keep PR #92 OPEN / DRAFT / UNMERGED; no production migration, live payment action, or deployment without the existing approval gates.
