@@ -7,6 +7,8 @@ const reservationDetail = readFileSync(new URL("../components/copiloto/crm/reser
 const route = readFileSync(new URL("../app/api/crm/receipts/route.ts", import.meta.url), "utf8")
 const snapshot = readFileSync(new URL("../lib/crm/trip-receipt-snapshot.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/proposals/20261130_independent_trip_receipts.sql", import.meta.url), "utf8")
+const nav = readFileSync(new URL("../components/copiloto/crm/logos.tsx", import.meta.url), "utf8")
+const photos = readFileSync(new URL("../components/copiloto/crm/photos-block.tsx", import.meta.url), "utf8")
 
 test("Trip Detail exposes receipt management for the reservation", () => {
   assert.match(reservationDetail, /TripReceiptPrint/)
