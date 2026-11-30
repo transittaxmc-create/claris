@@ -314,6 +314,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [tenderedN, setTenderedN] = useState(0)
   const [textPreview, setTextPreview] = useState("")
   const [squareBusy, setSquareBusy] = useState(false)
+  const [squareCheckoutId, setSquareCheckoutId] = useState<string | null>(null)
   const [squareMessage, setSquareMessage] = useState("")
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
@@ -373,21 +374,44 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       const started = await fetch("/api/crm/square/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationIds: targets.map((t) => t.id) }) })
       const created = await started.json()
       if (!started.ok) throw new Error(created.error || "square_checkout_failed")
+      setSquareCheckoutId(created.checkoutId)
       setSquareMessage(tx("Waiting for the customer to complete payment on the Square Terminal…"))
       for (let i = 0; i < 120; i++) {
         await new Promise((resolve) => setTimeout(resolve, 2500))
         const check = await fetch("/api/crm/square/checkout/" + encodeURIComponent(created.checkoutId), { cache: "no-store" })
         const state = await check.json()
         if (state.status === "COMPLETED" && state.payment_id) {
+          setSquareCheckoutId(null)
           markPaid({ paymentMethod: "Square", payVia: "Square Terminal", payRef: state.payment_id })
           ctx.toast(tx("Square payment confirmed. Reservation marked paid."))
           return
         }
-        if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square payment was not completed.")
+        if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) { setSquareCheckoutId(null); throw new Error("Square payment was not completed.") }
       }
       setSquareMessage(tx("Payment is still pending. Check the Square Terminal before trying again."))
     } catch (error) { const message = error instanceof Error ? error.message : tx("Square checkout failed."); setSquareMessage(message); ctx.toast(message) }
     finally { setSquareBusy(false) }
+  }
+
+  async function cancelSquareCheckout() {
+    if (!squareCheckoutId) { setPopup(null); return }
+    try {
+      const response = await fetch("/api/crm/square/checkout/" + encodeURIComponent(squareCheckoutId) + "/cancel", { method: "POST" })
+      const state = await response.json()
+      if (!response.ok && response.status !== 202) throw new Error(state.error || "square_cancel_failed")
+      if (state.status === "COMPLETED" && state.payment_id) {
+        setSquareCheckoutId(null)
+        markPaid({ paymentMethod: "Square", payVia: "Square Terminal", payRef: state.payment_id })
+        ctx.toast(tx("Square payment had already completed and is confirmed."))
+        return
+      }
+      if (["CANCELED", "CANCELLED", "FAILED"].includes(state.status)) {
+        setSquareCheckoutId(null); setPopup(null)
+        setSquareMessage(tx("Square request cancelled. You can choose another payment method."))
+        return
+      }
+      ctx.toast(tx("Square is still processing the cancellation. Keep the terminal available and check again."))
+    } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square cancellation could not be confirmed.")) }
   }
 
   function sendPayText() {
@@ -597,7 +621,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
           <div className="sheet pay">
             <div className="sheet-h">
               <b>Square</b>
-              <button type="button" className="x" aria-label={tx("Close")} onClick={() => setPopup(null)}>✕</button>
+              <button type="button" className="x" aria-label={tx("Close")} disabled={squareBusy && !squareCheckoutId} onClick={() => void cancelSquareCheckout()}>✕</button>
             </div>
             <div style={{ width: 64, height: 64, margin: "6px auto" }}>
               <PayLogo method="Square" />
@@ -608,8 +632,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <button type="button" className="btn primary" style={{ marginTop: 12, width: "100%", minHeight: 48 }} disabled={squareBusy} onClick={() => void startSquareCheckout()}>
               {squareBusy ? tx("WAITING FOR SQUARE…") : tx("SEND TO SQUARE TERMINAL")}
             </button>
-            <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
-              {tx("Back")}
+            <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} disabled={squareBusy && !squareCheckoutId} onClick={() => void cancelSquareCheckout()}>
+              {squareCheckoutId ? tx("CANCEL TERMINAL REQUEST") : tx("Back")}
             </button>
           </div>
         </div>
