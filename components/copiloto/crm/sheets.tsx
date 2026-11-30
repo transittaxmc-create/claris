@@ -149,8 +149,10 @@ export function MoneyField({
  * sobre la vista embebida puede no hacer nada; una página limpia evita
  * que los estilos/overlays del CRM oculten el recibo. La ventana se abre
  * sincrónicamente desde el toque del usuario para evitar el bloqueador. */
-function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void): boolean {
-  const popup = window.open("", "_blank")
+function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void, reservedPopup?: Window | null): boolean {
+  // Reserve the tab synchronously from the original tap when Square auth
+  // may fail later; iOS Safari can block window.open after an awaited fetch.
+  const popup = reservedPopup === undefined ? window.open("", "_blank") : reservedPopup
   if (!popup) {
     onBlocked()
     return false
@@ -205,7 +207,11 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
   })
   const print = async (source: HTMLElement | null) => {
     if (!source) { ctx.toast(tx("Receipt view is not ready. Reopen Trip Detail and try again.")); return }
-    if (reservation.paid && reservation.paymentMethod === "Square" && reservation.payRef) {
+    const usesSquareTerminal = reservation.paid && reservation.paymentMethod === "Square" && Boolean(reservation.payRef)
+    // window.open must run directly inside the tap handler, before any await,
+    // otherwise Safari/iOS may block the local-print fallback on auth failure.
+    const reservedPrintWindow = usesSquareTerminal ? window.open("", "_blank") : undefined
+    if (usesSquareTerminal) {
       try {
         const started = await fetch("/api/crm/square/receipt", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: reservation.id, duplicate: reservation.receiptChoice === "print" || reservation.receiptChoice === "reprint" }) })
         const created = await started.json()
@@ -215,7 +221,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
           // Square Terminal session/MFA is unavailable. Terminal printing
           // itself stays protected by the authenticated server endpoint.
           if ([401, 403].includes(started.status) || created.error === "unauthorized" || created.error === "mfa_required") {
-            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
+            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")), reservedPrintWindow)
             if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
             return
           }
@@ -227,16 +233,17 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
           const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { credentials: "same-origin", cache: "no-store" })
           const state = await check.json()
           if (check.status === 401 || check.status === 403 || state.error === "unauthorized" || state.error === "mfa_required") {
-            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
+            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")), reservedPrintWindow)
             if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
             return
           }
           if (!check.ok) throw new Error(state.message || state.error || "Square receipt status could not be checked.")
-          if (state.status === "COMPLETED") { ctx.updateReservation(reservation.id, { receiptChoice: created.duplicate ? "reprint" : "print", updatedAt: new Date().toISOString() }); ctx.toast(tx("Square Terminal receipt printed.")); return }
+          if (state.status === "COMPLETED") { reservedPrintWindow?.close(); ctx.updateReservation(reservation.id, { receiptChoice: created.duplicate ? "reprint" : "print", updatedAt: new Date().toISOString() }); ctx.toast(tx("Square Terminal receipt printed.")); return }
           if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square Terminal could not complete the receipt.")
         }
+        reservedPrintWindow?.close()
         ctx.toast(tx("Square Terminal receipt is still pending. Check the terminal before retrying."))
-      } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square Terminal receipt failed.")) }
+      } catch (error) { reservedPrintWindow?.close(); ctx.toast(error instanceof Error ? error.message : tx("Square Terminal receipt failed.")) }
       return
     }
     openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
