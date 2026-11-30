@@ -365,17 +365,20 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       {/* P4-06/P3-07: PHOTOS colapsada en una fila de ~44 px; al abrir,
           el bloque muestra su fila de miniaturas. */}
       <div className="card" style={{ padding: "0 12px", marginBottom: 8 }}>
-        <button
-          type="button"
-          onClick={() => setPhotosOpen((o) => !o)}
-          style={{ display: "flex", width: "100%", alignItems: "center", gap: 8, background: "none", border: "none", padding: "7px 0", cursor: "pointer", color: "inherit" }}
-          aria-expanded={photosOpen}
-        >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0" }}>
           <span className="lab" style={{ flex: 1, textAlign: "left" }}>
             {tx("PHOTOS")}{r.photos.length ? ` · ${r.photos.length}` : ""}
           </span>
-          <span aria-hidden="true">{photosOpen ? "▾" : "▸"}</span>
-        </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setPhotosOpen((o) => !o)}
+            aria-expanded={photosOpen}
+            style={{ width: "auto", padding: "6px 10px", fontSize: 12 }}
+          >
+            {r.photos.length ? (photosOpen ? tx("Hide photos") : tx("View photos")) : tx("Add Photo")}
+          </button>
+        </div>
         {photosOpen && (
           <div style={{ paddingBottom: 12 }}>
             <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />
