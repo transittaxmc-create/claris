@@ -6,6 +6,7 @@ export type TripReceiptSnapshot = {
   reservationId: string
   issuedAt: string
   companyName: string
+  businessArea: "transport" | "taxes"
   driverName: string
   vehicleDescription: string
   vehiclePlate: string
@@ -24,6 +25,7 @@ export type TripReceiptSnapshot = {
   airport: string
   flight: string
   fare: number
+  tip: number
   tolls: number
   waiting: number
   total: number
@@ -42,18 +44,21 @@ export function buildTripReceiptSnapshot(
   vehicle: Vehicle,
   passengerName: string,
   issuedAt = new Date().toISOString(),
+  businessArea: "transport" | "taxes" = "transport",
 ): TripReceiptSnapshot {
   const fare = Number(reservation.fare) || 0
   const tolls = Number(reservation.tolls) || 0
+  const tip = Math.max(0, Number(reservation.tipAmount) || 0)
   const waiting = reservation.fareAllIn ? 0 : waitFeeOf(reservation)
-  const total = chargeTotal(reservation)
+  const total = Math.round((chargeTotal(reservation) + tip) * 100) / 100
   const vehicleDescription = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
   const testOnly = reservation.paymentMethod === "TEST_ONLY" || reservation.receiptChoice === "TEST_ONLY"
   return Object.freeze({
     receiptId: "TR-" + reservation.id.slice(0, 8).toUpperCase(),
     reservationId: reservation.id,
     issuedAt,
-    companyName: "Island City Transit",
+    companyName: businessArea === "taxes" ? "Brakha Group Tax Services" : "Island City Transit",
+    businessArea,
     driverName: vehicle.driver || "",
     vehicleDescription,
     vehiclePlate: vehicle.plate || "",
@@ -72,6 +77,7 @@ export function buildTripReceiptSnapshot(
     airport: reservation.airport || "",
     flight: [reservation.airline, reservation.flightNumber].filter(Boolean).join(" "),
     fare,
+    tip,
     tolls,
     waiting,
     total,
