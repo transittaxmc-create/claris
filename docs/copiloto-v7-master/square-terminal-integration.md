@@ -129,57 +129,17 @@ This capability is not yet proven on Miguel's specific vehicle Terminal. Impleme
 **Current API evidence:** Square's Create Terminal Checkout reference reports API version `2026-11-18` and requires `PAYMENTS_WRITE`. The official Quickstart explicitly states Sandbox does not support Devices API pairing; use a documented Sandbox test device ID for checkout tests. Production pairing uses Devices API and requires `DEVICE_CREDENTIAL_MANAGEMENT`. Do not attempt to pair the vehicle's physical Terminal in Sandbox.
 
 
-## Implementation update — 2026-11-30
+## Payment concurrency and cancellation hardening — 2026-11-30
 
-Implemented on PR #94 branch fix/copiloto-v7-ios-receipt-print:
+Two further database migrations were applied to CRM Supabase:
 
-- Square OAuth authorization/callback with signed state and owner binding.
-- AES-256-GCM encrypted access and refresh tokens. Tokens never leave server code.
-- Owner-scoped RLS tables for connections, checkout attempts and receipt actions.
-- Sandbox Terminal checkout creation. Production checkout is disabled unless SQUARE_LIVE_PAYMENTS_ENABLED=true.
-- Server-derived fare/toll/wait amount. Client-submitted amounts are ignored.
-- Active-checkout reuse, idempotency keys and a database guard preventing overlapping active checkouts for the same reservation.
-- Checkout reconciliation retrieves Square's TerminalCheckout and Payment and requires COMPLETED status, exact amount, currency and location before writing paid state under owner RLS.
-- Signed webhook raw-body validation and event-ID deduplication. The service role is used only to write metadata-only event IDs.
-- Production device-code pairing with authenticated owner-session status polling.
-- Terminal RECEIPT action for direct print and duplicate reprint. Terminal Actions are Beta; direct printing requires the Terminal printer to be enabled.
-- Settings UI and PaySheet wiring.
-- Synthetic tests and CI migration idempotence/RLS checks.
+- 20261130194500_crm_square_payment_lock
+- 20261130200000_crm_square_concurrency_guards
 
-### Database status
+The database now serializes manual payment updates and Square checkout creation using a per-owner transaction lock. A reservation with an active Square Terminal checkout cannot be marked paid through cash or another payment method until the Square checkout is confirmed canceled or completed. The Square completion RPC settles the checkout and reservation rows in one transaction, so a partial state cannot be committed. If a Terminal create request has an uncertain network outcome, Copiloto retries using the persisted Square idempotency key. The PaySheet now offers a cancel-request action and verifies the terminal state before releasing the reservation.
 
-Two additive migrations were applied successfully to CRM Supabase project mimgwleghecseoymgdug:
-- 20261130190000_crm_square_terminal_integration
-- 20261130193000_crm_square_owner_guards
+The new cancellation endpoint is owner-scoped and never treats a cancel request alone as proof of cancellation. If the Square payment completed before cancellation took effect, Copiloto verifies the Payment and marks the reservation paid instead of unlocking it for a second payment.
 
-Verified four new Square tables exist and RLS is enabled on each. Receipt-action records use a composite reservation/user foreign key. The checkout guard validates that all reservation IDs belong to the authenticated owner and prevents concurrent overlapping checkouts.
+### Current test/deployment status
 
-### Required server environment configuration (never commit values)
-
-- SQUARE_ENVIRONMENT=sandbox
-- SQUARE_APPLICATION_ID
-- SQUARE_APPLICATION_SECRET
-- SQUARE_OAUTH_REDIRECT_URI=https://<preview-host>/api/crm/square/callback
-- SQUARE_TOKEN_ENCRYPTION_KEY (32 random bytes, Base64)
-- SQUARE_OAUTH_STATE_SECRET (at least 32 random bytes, hex)
-- SQUARE_SANDBOX_DEVICE_ID (Square-documented Sandbox Terminal test device ID)
-- SQUARE_WEBHOOK_SIGNATURE_KEY
-- SQUARE_WEBHOOK_NOTIFICATION_URL=https://<host>/api/crm/square/webhook
-- CRM_SUPABASE_SERVICE_ROLE_KEY (CRM project only; metadata-only webhook event deduplication)
-- SQUARE_API_VERSION=2026-11-18
-- SQUARE_LIVE_PAYMENTS_ENABLED=false (must remain false during implementation and Sandbox QA)
-
-Register the OAuth redirect URL and webhook URL in Square Developer Console. Subscribe to terminal.checkout.created, terminal.checkout.updated, terminal.action.created, terminal.action.updated, device.code.paired and oauth.authorization.revoked.
-
-Generate secrets outside source control, for example openssl rand -base64 32 for the AES key and openssl rand -hex 32 for OAuth state. Configure them only as server-side environment variables. Never paste them into chat or commit them.
-
-### Remaining verification gates
-
-1. GitHub Actions must pass the scoped TypeScript check, Next build, Square core tests and migration/RLS tests.
-2. Configure Sandbox app credentials and documented Sandbox device ID; authorize the Sandbox seller and verify success, cancellation, failed checkout, duplicate submit, mismatched amount and invalid webhook signature.
-3. Configure Production OAuth and pair the vehicle Terminal using a fresh device code. Pairing itself does not charge a card.
-4. Verify the Beta Terminal RECEIPT action on the actual device. Confirm printer is enabled and Terminal software is current.
-5. Verify iPhone Safari receipt/reprint behavior.
-6. Keep live card charges disabled until the owner separately approves activation after these checks. Deployment remains a separate later step.
-
-The webhook service role is intentionally not used to read/decrypt Square credentials or update reservations. Authenticated owner sessions and RLS perform payment and receipt reconciliation.
+Run 576 passed the previous Square core tests, scoped TypeScript check and Next build. The latest concurrency/cancellation additions require the newest CI run to pass. All four additive migrations have been applied to the dedicated CRM Supabase project. No Square credentials have been placed in source control. Live charges remain disabled, and the actual vehicle terminal plus Sandbox merchant credentials are still required for end-to-end verification.
