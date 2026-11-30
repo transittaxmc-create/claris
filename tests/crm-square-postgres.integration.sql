@@ -1,4 +1,5 @@
-do $$ begin
+-- Validate that Square writes and settlement require owner-scoped AAL2.
+do $ begin
 if not exists(select 1 from pg_class where relname='crm_square_connections')then raise exception 'connections missing';end if;
 if not exists(select 1 from pg_class where relname='crm_square_checkouts')then raise exception 'checkouts missing';end if;
 if not exists(select 1 from pg_class where relname='crm_square_receipt_actions')then raise exception 'receipt actions missing';end if;
