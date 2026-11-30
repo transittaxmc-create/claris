@@ -2161,6 +2161,13 @@ export function HowItWorksScreen() {
         <P><B>Automated evidence:</B> GitHub Actions run <B>#536</B> passed synthetic push/mapping tests, disposable PostgreSQL integration, scoped Trip Detail TypeScript validation and Next.js build. <B>Remaining validation:</B> browser/iPhone print and compose behavior and authenticated CRM persistence still need separate verification. No real messages/payments, RLS/grant changes, merge or Production deployment.</P>
       </Section>
 
+
+      <Section title="33. TRIP DETAIL — ADD NOTE EMPTY STATE + CI #539 (2026-11-30)">
+        <P><B>Add Note empty state:</B> when a reservation has no notes, Trip Detail displays a visible <B>Add Note</B> action. It opens an entry textarea with Cancel and SAVE NOTE; saving uses the reservation update path with an <B>updatedAt</B> timestamp and displays confirmation. Existing notes remain visible directly. Code inspection confirms this branch behavior; no dedicated browser/iPhone interaction test has yet been run.</P>
+        <P><B>Receipt contact normalization/message formatting correction:</B> commit <B>b98388c9a352006aae3a8af7470baea30bf0a41b</B> corrected message newline encoding and WhatsApp/SMS phone-number normalization.</P>
+        <P><B>Automated validation:</B> GitHub Actions run <B>#539</B> (run ID <B>46425803046</B>) passed all three jobs: synthetic push/mapping tests; disposable PostgreSQL integration including migration idempotence, synthetic persistence and constraints; and scoped Trip Detail TypeScript validation plus Next.js build without Production credentials.</P>
+        <P><B>Still gated:</B> authenticated Supabase POST/GET, RLS owner isolation, cross-session/device recovery, and browser/iPhone visual/E2E verification. No live messages/payments, merge or Production deployment.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
