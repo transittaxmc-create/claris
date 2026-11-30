@@ -2247,6 +2247,12 @@ export function HowItWorksScreen() {
         <P><B>New read-only preflight:</B> docs/copiloto-v7-master/reservation-scanner-direction-read-only-preflight.sql provides catalog verification and aggregate-only counts/cross-tab; it is review material, not authorization to query production.</P>
         <P><B>Remaining holds:</B> synthetic performance rehearsal, concurrency/idempotency tests, evidence authorization/path tests, and route-level invariant tests remain unverified. No live SQL was run, no migration or permission change was made, no deployment or merge occurred.</P>
       </Section>
+      <Section title="§54 — SQL delimiter defect fixed (2026-11-30)">
+        <P><B>Concrete syntax blocker:</B> the fail-closed DO block in the migration proposal used mismatched dollar-quote delimiters (opening and closing tags did not match PostgreSQL's required delimiter token).</P>
+        <P><B>Nonproduction correction:</B> fixed the block to use matching $$ delimiters. Commit 27a0a30f2927fb47d38dcae2e09749f7acb78e29. This is a proposal-only edit; no SQL was executed.</P>
+        <P><B>Next validation:</B> perform syntax validation/rehearsal in a disposable PostgreSQL instance and inspect the remaining migration proposal for further syntax or operational blockers. Do not run against CRM Supabase without separate approval.</P>
+        <P><B>Status:</B> still gated; no DDL/DML, permission changes, deployment or merge.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
