@@ -872,3 +872,24 @@ The final report must be an exhaustive table/list with one row per function, not
 ### ÚLTIMO PASO — 2026-11-30
 HEAD 7d8005619565110ed09141a65571479289add2da; PR #92 remains Draft and unmerged.
 Next: after Vercel build quota reset, create an exact-head Preview and capture screenshots; perform authenticated API POST→GET and two-owner isolation only in a dedicated synthetic Supabase Auth harness; test each Trip Detail/Receipt control individually. Keep the receipt migration review-only until Miguel confirms backup/restore and separately approves the exact migration.
+
+
+## 2026-11-30 — Miguel's expanded approval + latest verification (17:23 EST)
+
+- Miguel explicitly approved continuing the full Trip Detail/Receipt work, including individual button verification, permanent receipt storage/history/reprint and authenticated testing. This approval does **not** confirm the CRM database backup and does **not** answer D-2 automatic phone dispatch; both remain separate open items for Amani to clarify with Miguel.
+- New standing rule from Miguel: every assigned workstream is to be completed the same day, with evidence/preview visible to Miguel that same day; publication may wait for the deployment window, but finished work must not be deferred.
+- Exact PR #92 branch head at this checkpoint: `edaea9ed51b332f384d6708fbc78def4df39ec28`. PR remains OPEN / DRAFT / UNMERGED.
+- CRM synthetic validation run **#694 SUCCESS** on that exact HEAD. All four jobs passed: synthetic endpoint/control assertions; disposable PostgreSQL 17 receipt ownership + append-only test; disposable PostgreSQL 17 Trip Detail migration/write-read test; changed-scope TypeScript + Next.js build. Square security run **#620 SUCCESS**.
+- Source-level button inventory is recorded in `docs/copiloto-v7-master/trip-detail-receipt-control-inventory-2026-11-30.md`. It inventories reservation selection/search/create/back, passenger call, trip-stage actions, pickup/destination Maps/Waze, Full Route, arrival-message preparation, flight actions, note, fare/charge, photos, status/edit/delete, form fields/save/cancel, receipt create/history/reopen/print/email/done. Static wiring tests passing are not button-click evidence; every control remains NOT VERIFIED until individually exercised in a rendered Preview.
+- Authenticated API POST→GET and true two-owner Auth/PostgREST tests still require a dedicated isolated Supabase Auth test branch. The CRM project has no existing test branch. Supabase quoted branch compute cost for this organization is **US$0.01344/hour**; branch creation was not performed pending explicit approval of that recurring charge. This cost gate does not authorize or imply any production migration.
+- Exact-head Vercel Preview attempt for `copiloto-v7-review` remains blocked by HTTP 402 `api-deployments-free-per-day`, retryAfter 86400 seconds. No exact-head URL/screenshots exist. Do not change Vercel plan/billing/security automatically.
+- **Production migration exception:** receipt migration proposal remains NOT EXECUTED pending Miguel's explicit verified backup/restore confirmation and migration approval.
+- **Physical B/W printing:** 80 mm black-on-white CSS and source assertion are present; no rendered print-dialog evidence or physical terminal/printer evidence. Miguel's physical check remains an external test after Preview.
+- No merge, Production deploy, live receipt DDL, live synthetic users/records, customer communications, Square actions or real payments occurred.
+
+### ÚLTIMO PASO — 2026-11-30
+1. Obtain explicit approval for Supabase isolated Auth test branch compute cost of US$0.01344/hour; create the branch, use two synthetic owners, execute actual authenticated API POST→GET/history/print-request and cross-owner denial, then delete the branch to stop compute charges.
+2. Retry exact-head Preview only after Vercel's 24-hour free-deployment quota resets; if blocked, keep the precise quota evidence and do not alter plan/billing.
+3. Once Preview exists, capture desktop/mobile screenshots and test each control in the inventory individually, including cancel/error and resulting state/navigation evidence.
+4. Review browser print dialog and produce rendered B/W preview evidence; Miguel performs physical B/W printer/terminal check.
+5. Keep PR #92 Draft/unmerged; no production receipt migration until backup confirmation. D-2 remains open and only blocks actual phone dispatch.
