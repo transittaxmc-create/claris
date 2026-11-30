@@ -136,3 +136,17 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Square integration technical record: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/docs/copiloto-v7-master/square-terminal-integration.md
 
 **Important:** The PR head may advance from documentation commits. At the start of the next session, read the live PR #94 head SHA rather than assuming the last source HEAD listed above is still the branch HEAD.
+
+
+## 11. Initial cross-connector source audit
+- Added `docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md` in commit `cf73e0cf77b25c5281fd2277bf4008851a8437b7`.
+- GitHub Actions run #603 for that audit-document commit completed **SUCCESS**.
+- The audit confirms a critical Google Drive security defect in the current source: OAuth token JSON is written to a public Vercel Blob without encryption; the OAuth state is only base64url-encoded returnTo data, not signed/nonce/session-bound; token storage is global rather than owner-scoped; and upload/restore/status/disconnect routes do not consistently authenticate the CRM owner. **Do not use this connector for real customer documents until it is replaced/hardened.**
+- CRM SMS remains intentionally queue-only; `/api/crm/send/dispatch` returns 501 and does not send. Do not represent queued drafts as sent.
+- Plaid code uses a service-role key and plaintext access tokens in `plaid_items`, and is labeled as Claris/DINERO legacy bank feed. Keep it separate from CRM unless separately approved and redesigned.
+- CRM Push has AES-256-GCM encrypted subscription payloads in Vercel Blob and per-user subscription records; still needs end-to-end delivery and authorization QA.
+- Flight tracking uses ADS-B data from adsb.lol and reservation schedule fields; it is not a paid FlightAware connection or guaranteed schedule/ETA source.
+- AI chat references Gemini/OpenAI credentials but needs provider/auth/rate-limit/privacy/tool-execution audit.
+- Full evidence and remediation order: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md
+- Current Vercel deployment listing showed `claris` READY for docs commit `8470316088fa631e22b81c7badf129f0b7d96c95`, but `copiloto-v7-review` READY is still on old source commit `60ee32d0d53f8389201d11ccce22ab4a6a9904bb`. Neither proves that the current branch HEAD is deployed to the Copiloto V7 Review project.
+- Continue the audit and implementation; do not call Copiloto fully connected or production-ready yet.
