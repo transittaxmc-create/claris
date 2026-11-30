@@ -193,13 +193,20 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     "Cash: " + cash,
     ...((Number(reservation.tolls) || 0) > 0 ? ["Tolls: " + money(reservation.tolls)] : []),
     ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
-    reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: Not marked paid",
-  ].join("\\n")
+    reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: PENDING",
+  ].join("\n")
   const exists = hasTripReceipt(reservation.receiptChoice)
   const markCreated = () => ctx.updateReservation(reservation.id, {
     receiptChoice: "created",
     updatedAt: new Date().toISOString(),
   })
+  const print = (source: HTMLElement | null) => {
+    if (!source) {
+      ctx.toast(tx("Receipt view is not ready. Reopen Trip Detail and try again."))
+      return
+    }
+    openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
+  }
   const prepare = (channel: "whatsapp" | "sms" | "email") => {
     if (channel === "email" && !client?.email) {
       ctx.toast(tx("This client has no email on file. Add it to the client record before preparing an email receipt."))
@@ -212,6 +219,10 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     const encoded = encodeURIComponent(body)
     if (channel === "whatsapp") {
       const phone = (client?.phone || reservation.passengerPhone || "").replace(/\\D/g, "")
+      if (!phone) {
+        ctx.toast(tx("This reservation has no passenger phone number."))
+        return
+      }
       window.open("https://wa.me/" + phone + "?text=" + encoded, "_blank", "noopener,noreferrer")
     } else if (channel === "sms") {
       const phone = (client?.phone || reservation.passengerPhone || "").replace(/[^+\\d]/g, "")
@@ -231,12 +242,20 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
       }`}</style>
       <div className="lab" style={{ marginTop: 0 }}>TRIP RECEIPT</div>
       {!exists ? (
-        <button type="button" className="btn primary" style={{ width: "100%", minHeight: 44 }} onClick={markCreated}>
+        <button type="button" className="btn primary" style={{ width: "100%", minHeight: 48 }} onClick={markCreated}>
           {tx("CREATE RECEIPT")}
         </button>
       ) : (
         <>
-          <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 8 }}>
+          <div className="trip-receipt-actions" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
+            <button type="button" className="btn primary" style={{ minHeight: 48, gridColumn: "1 / -1", fontWeight: 800 }} onClick={(event) => print(event.currentTarget.closest(".trip-receipt"))}>
+              {tx(reservation.receiptChoice === "print" ? "REPRINT RECEIPT" : "PRINT RECEIPT")}
+            </button>
+            <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => prepare("whatsapp")}>WhatsApp</button>
+            <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => prepare("sms")}>SMS</button>
+            <button type="button" className="btn" style={{ minHeight: 44, gridColumn: "1 / -1" }} onClick={() => prepare("email")}>Email</button>
+          </div>
+          <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 10 }}>
             <div style={{ fontWeight: 800, fontSize: 17 }}>Island City Transit</div>
             <div className="kv"><span>{tx("Name")}</span><b>{name}</b></div>
             <div className="kv"><span>{tx("Date")}</span><b>{reservation.serviceDate || "—"}</b></div>
@@ -247,14 +266,8 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx("Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
             {(Number(reservation.tipAmount) || 0) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(reservation.tipAmount)}</b></div>}
             <div style={{ marginTop: 8, fontWeight: 800, color: reservation.paid ? "#15803d" : "var(--muted)" }}>
-              {reservation.paid ? "PAID · " + payLabel(reservation.paymentMethod) : tx("Payment not marked paid")}
+              {reservation.paid ? "PAID · " + payLabel(reservation.paymentMethod) : tx("PAYMENT PENDING")}
             </div>
-          </div>
-          <div className="trip-receipt-actions" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8, marginTop: 10 }}>
-            <button type="button" className="btn" onClick={(event) => { const panel = event.currentTarget.closest(".trip-receipt"); if (panel instanceof HTMLElement) openTripReceiptPrint(panel, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again."))) }}>{tx("Print")}</button>
-            <button type="button" className="btn" onClick={() => prepare("whatsapp")}>WhatsApp</button>
-            <button type="button" className="btn" onClick={() => prepare("sms")}>SMS</button>
-            <button type="button" className="btn" onClick={() => prepare("email")}>Email</button>
           </div>
           <div className="trip-receipt-actions" style={{ fontSize: 11, color: "var(--muted)", marginTop: 7 }}>
             {tx("Share actions open a prepared draft. Nothing is sent automatically.")}
