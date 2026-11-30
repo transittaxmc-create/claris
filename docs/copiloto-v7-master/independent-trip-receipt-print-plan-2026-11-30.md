@@ -106,3 +106,12 @@ Important scope boundary:
 - Terminal API printing is still not tested: no OAuth scopes/secrets, device pairing, webhook subscription or Terminal action was configured or invoked.
 
 This official review refines the Terminal adapter gate; it does not change the existing test fixture or authorize any payment or physical-device operation.
+
+
+## Implementation checkpoint — local print surface (2026-11-30)
+- Added `components/copiloto/crm/independent-trip-receipt-print.tsx` and mounted it in completed Reservation Detail. The component renders a standalone Copiloto trip receipt and invokes only `window.print()`; print CSS targets 80 mm thermal paper.
+- The first layout includes Island City Transit heading, passenger name/phone when present, trip date/time, passenger count, pickup/optional stop/drop-off, airport flight details when applicable, configured vehicle/driver details when present, fare, tolls (marked included when the flat fare is all-inclusive), total, truthful payment status, and Trip reference.
+- `TEST_ONLY` is never treated as a payment method or proof of payment. The existing synthetic fixture stays unpaid.
+- Important limitation: this first-stage preview is generated from current reservation data at view time. It is **not yet a durable immutable snapshot**, and there is no delivery-history row because the live database has no receipt tables. The preview explicitly discloses that it is not saved to receipt history. A reprint after editing the reservation would therefore reflect current fields until the separately approved persistence API/migration exists.
+- Added review-only SQL proposal `independent-trip-receipt-schema-proposal-2026-11-30.sql` for owner-scoped receipt snapshots and append-only browser-print delivery events. It grants authenticated users read access only; writes are intended for a server-side owner-checking API. Proposal NOT EXECUTED.
+- No Square API, Terminal action, OAuth, secrets, payment, SMS/email, customer contact, physical print command, migration, merge or deployment was used.
