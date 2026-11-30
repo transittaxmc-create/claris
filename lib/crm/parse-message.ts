@@ -83,6 +83,50 @@ function dateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
+/** Personas tras un posesivo: "from my wife to …" es una frase
+ *  social, no una dirección de recogida. */
+const ROUTE_PERSON_NOUNS = new Set([
+  "wife", "husband", "mother", "father", "mom", "dad", "sister", "brother",
+  "friend", "friends", "daughter", "son", "family", "boss", "parents",
+  "grandmother", "grandfather", "grandma", "grandpa", "kids", "children",
+  "esposa", "esposo", "madre", "padre", "hermana", "hermano", "amigo",
+  "amiga", "hija", "hijo", "familia", "jefe",
+])
+/** Verbos de acción social: si el lado "to …" EMPIEZA por uno, la
+ *  frase es "… to celebrate / to meet …", no un destino. */
+const ROUTE_ACTION_VERBS = new Set([
+  "celebrate", "celebrating", "congratulate", "meet", "meeting", "see",
+  "visit", "visiting", "attend", "join", "surprise", "pick", "drop",
+  "celebrar", "conocer", "visitar",
+])
+
+/**
+ * GUARDA DE RUTA (ronda Dixie, 2026-11-30): el patrón "from … to …"
+ * corre PRIMERO y sin esta guarda una frase coloquial fijaba
+ * recogida/destino con basura — "a gift from my wife to celebrate,
+ * pick me up at JFK" dejaba pickup="my wife" y dropoff="celebrate",
+ * y el patrón bueno ("pick me up at …") ya nunca tenía turno. La
+ * guarda es conservadora, como todo el parser: solo rechaza la ruta
+ * cuando una captura es DEMOSTRABLEMENTE no-un-lugar —
+ *  1. alguna captura contiene la instrucción "pick me/us up";
+ *  2. la recogida es posesivo + persona ("my wife", "mi esposa");
+ *  3. el destino empieza por un verbo de acción social
+ *     ("to celebrate", "to meet", "to visit"…).
+ * Rechazada la ruta, los patrones específicos (etiquetas, "pick me
+ * up", "recógeme", "llévame") siguen su turno normal.
+ */
+export function plausibleRoute(fromCap: string, toCap: string): boolean {
+  const from = (fromCap || "").trim()
+  const to = (toCap || "").trim()
+  if (!from || !to) return false
+  if (/\bpick (?:me|us) up\b/i.test(from) || /\bpick (?:me|us) up\b/i.test(to)) return false
+  const poss = /^(?:my|his|her|their|our|mi|mis|su|sus)\s+([a-záéíóúñ]+)/i.exec(from)
+  if (poss && ROUTE_PERSON_NOUNS.has(poss[1].toLowerCase())) return false
+  const firstTo = to.toLowerCase().replace(/^[^a-záéíóúñ]+/, "").split(/\s+/)[0]
+  if (ROUTE_ACTION_VERBS.has(firstTo)) return false
+  return true
+}
+
 function cleanPlace(s: string): string {
   return s
     .replace(/\s+on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b.*$/i, "")
@@ -197,15 +241,18 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   }
 
   // ---- Recogida / destino ----
+  // La ruta genérica solo se acepta si pasa la guarda plausibleRoute
+  // (frases coloquiales "from … to …" que no son una ruta quedan
+  // fuera y los patrones específicos de abajo deciden).
   const fromTo = /\bfrom\s+(.+?)\s+to\s+(.+?)(?=(?:\s+at\s+\d)|[.,;!\n]|$)/i.exec(text)
-  if (fromTo) {
+  if (fromTo && plausibleRoute(fromTo[1], fromTo[2])) {
     out.pickupAddress = cleanPlace(fromTo[1]) || undefined
     out.dropoffAddress = cleanPlace(fromTo[2]) || undefined
   }
   if (!out.pickupAddress || !out.dropoffAddress) {
-    // Español: "desde X hasta Y".
+    // Español: "desde X hasta Y" (misma guarda).
     const desde = /\bdesde\s+(.+?)\s+hasta\s+(.+?)(?=(?:\s+a las\s+\d)|[.,;!\n]|$)/i.exec(text)
-    if (desde) {
+    if (desde && plausibleRoute(desde[1], desde[2])) {
       if (!out.pickupAddress) out.pickupAddress = cleanPlace(desde[1]) || undefined
       if (!out.dropoffAddress) out.dropoffAddress = cleanPlace(desde[2]) || undefined
     }
