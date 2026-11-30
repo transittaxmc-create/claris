@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { reservationToRow, rowToReservation } from "../lib/crm/crm-cloud.ts"
+import { hasTripReceipt, reservationToRow, rowToReservation } from "../lib/crm/crm-cloud.ts"
 import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "../lib/crm/trip-timing.ts"
 import { validateArrivalFix } from "../lib/crm/trip-arrival.ts"
-import { hasTripReceipt } from "../components/copiloto/crm/helpers.ts"
 
 const reservation = {
   id: "synthetic-trip-detail-0001",
