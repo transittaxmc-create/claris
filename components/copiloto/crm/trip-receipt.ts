@@ -50,7 +50,7 @@ export function buildTripReceiptSnapshot(
   const tolls = Number(reservation.tolls) || 0
   const tip = Math.max(0, Number(reservation.tipAmount) || 0)
   const waiting = reservation.fareAllIn ? 0 : waitFeeOf(reservation)
-  const total = Math.round((chargeTotal(reservation) + tip) * 100) / 100
+  const total = chargeTotal(reservation)
   const vehicleDescription = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
   const testOnly = reservation.paymentMethod === "TEST_ONLY" || reservation.receiptChoice === "TEST_ONLY"
   return Object.freeze({
