@@ -21,6 +21,7 @@ import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/comp
 import { calcPrice, routeEst, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
 import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "@/lib/crm/trip-timing"
+import { confirmTripArrival } from "./arrival"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
@@ -161,16 +162,24 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
   }
 
-  function advanceStage() {
+  async function advanceStage() {
     if (r!.stage === "onboard") {
       ctx.patchUi({ paySel: r!.id })
       return
     }
     const patch = nextTripStagePatch(r!.stage || "")
     if (!patch) return
-    const next = patch.stage
+    if (patch.stage === "arrived") {
+      try {
+        const confirmed = await confirmTripArrival(r!.id)
+        ctx.updateReservation(r!.id, { ...patch, arrivedAt: confirmed.arrivedAt, updatedAt: confirmed.arrivedAt })
+      } catch (error) {
+        ctx.toast(error instanceof Error ? error.message : tx("Arrival could not be verified."))
+      }
+      return
+    }
     ctx.updateReservation(r!.id, patch)
-    if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
   // P3-07: ficha COMPACTA — la ficha completa (aeropuerto + foto +
@@ -455,9 +464,12 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     try {
       const p = await captureLocation()
       try { localStorage.setItem(field === "pickupAddress" ? CURRENT_PICKUP_KEY : CURRENT_DROPOFF_KEY, JSON.stringify(p)) } catch {}
-      // P2-13: al capturar, el campo de texto se RELLENA con la
-      // dirección resuelta del punto (y sigue editable).
-      if (p.address) set({ [field]: p.address } as Partial<CRMReservation>)
+      // Keep the verified GPS point with the exact address it resolved.
+      // Manual edits below clear the coordinate pair to prevent stale pin reuse.
+      if (p.address) set({
+        [field]: p.address,
+        ...(field === "pickupAddress" ? { pickupLatitude: p.lat, pickupLongitude: p.lng } : { dropoffLatitude: p.lat, dropoffLongitude: p.lng }),
+      } as Partial<CRMReservation>)
       setGpsNote((n) => ({ ...n, [field]: `📍 ${p.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`} (±${Math.round(p.accuracy)} m)` }))
       ctx.toast(tx("Location linked."))
     } catch {
@@ -548,7 +560,10 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             className={(val.trim() ? (ok ? "addr-ok" : "addr-warn") : required ? "req-empty" : "") || undefined}
             value={val}
             onFocus={() => setAddrFocus(field)}
-            onChange={(e) => set({ [field]: e.target.value } as Partial<CRMReservation>)}
+            onChange={(e) => set({
+              [field]: e.target.value,
+              ...(field === "pickupAddress" ? { pickupLatitude: undefined, pickupLongitude: undefined } : field === "dropoffAddress" ? { dropoffLatitude: undefined, dropoffLongitude: undefined } : {}),
+            } as Partial<CRMReservation>)}
             placeholder={tx("Street + number + city")}
           />
           {withGps && (
