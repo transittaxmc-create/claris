@@ -8,5 +8,6 @@ if not(select relrowsecurity from pg_class where oid='public.crm_square_checkout
 if not(select relrowsecurity from pg_class where oid='public.crm_square_receipt_actions'::regclass)then raise exception 'receipt RLS disabled';end if;
 if not(select relrowsecurity from pg_class where oid='public.crm_square_webhook_events'::regclass)then raise exception 'webhook RLS disabled';end if;
 if has_table_privilege('authenticated','public.crm_square_webhook_events','select')then raise exception 'authenticated can read webhook ledger';end if;
+if not has_table_privilege('service_role','public.crm_square_webhook_events','insert')then raise exception 'service_role cannot insert webhook event IDs';end if;
 if has_table_privilege('anon','public.crm_square_connections','select')then raise exception 'anon can read encrypted credentials';end if;
 end $$;

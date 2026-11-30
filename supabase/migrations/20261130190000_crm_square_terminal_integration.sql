@@ -19,3 +19,6 @@ drop policy if exists crm_square_receipt_actions_insert_own on public.crm_square
 drop policy if exists crm_square_receipt_actions_update_own on public.crm_square_receipt_actions;create policy crm_square_receipt_actions_update_own on public.crm_square_receipt_actions for update to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
 create table if not exists public.crm_square_webhook_events(event_id text primary key,event_type text not null,merchant_id text not null,received_at timestamptz not null default now());
 alter table public.crm_square_webhook_events enable row level security;revoke all on public.crm_square_webhook_events from anon,authenticated;
+
+-- The webhook service role writes event IDs only; it never reads seller credentials.
+grant insert on public.crm_square_webhook_events to service_role;
