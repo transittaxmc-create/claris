@@ -33,3 +33,22 @@ test("receipt print surface has no payment, Square, or communication side effect
   assert.doesNotMatch(preview, /fetch\s*\(|\/api\/|Square|sendSms|sendEmail|payments\/create/i)
   assert.match(preview, /@page \{ size:80mm auto; margin:4mm; \}/)
 })
+
+
+test("approved Trip Detail layout replaces the legacy reservation detail content", () => {
+  assert.match(reservationDetail, /trip-detail-redesigned/)
+  assert.match(reservationDetail, /CHECK FLIGHT/)
+  assert.match(reservationDetail, /NAVIGATE TO PICKUP/)
+  assert.match(reservationDetail, /NAVIGATE TO DESTINATION/)
+  assert.match(reservationDetail, /FULL ROUTE/)
+  assert.match(reservationDetail, /TRIP DETAILS/)
+  assert.match(reservationDetail, /ADD PHOTO/)
+  assert.match(reservationDetail, /ADD NOTE/)
+  assert.match(reservationDetail, /Are you sure you want to delete this trip/)
+  assert.match(reservationDetail, /CREATE \/ VIEW TRIP RECEIPT|TripReceiptPrint/)
+})
+
+test("receipt action remains visible for requested, confirmed, and completed trips", () => {
+  assert.doesNotMatch(preview, /reservation\.status !== "Completed"\) return null/)
+  assert.match(preview, /CREATE \/ VIEW TRIP RECEIPT/)
+})
