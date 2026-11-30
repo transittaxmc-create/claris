@@ -4,6 +4,7 @@ import { useState } from "react"
 import type { CRMReservation, Vehicle } from "./types"
 import type { ReceiptBusinessArea } from "@/lib/crm/trip-receipt-snapshot"
 import { money } from "./helpers"
+import type { CrmCtx } from "./ctx"
 
 type SavedReceipt = {
   id: string
@@ -73,17 +74,20 @@ export function TripReceiptPrint({
   passengerName: _passengerName,
   businessArea = "transport",
   recipientEmail = "",
+  ctx,
 }: {
   reservation: CRMReservation
   vehicle: Vehicle
   passengerName: string
   businessArea?: ReceiptBusinessArea
   recipientEmail?: string
+  ctx: CrmCtx
 }) {
   const [receipt, setReceipt] = useState<SavedReceipt | null>(null)
   const [history, setHistory] = useState<SavedReceipt[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [textResendMessageId, setTextResendMessageId] = useState("")
   const snapshot = receipt?.snapshot || null
   const identity = BUSINESS[businessArea]
 
@@ -141,6 +145,57 @@ export function TripReceiptPrint({
     }
   }
 
+  function resendSavedReceiptByText() {
+    if (!snapshot) return
+    setError("")
+    if (!ctx.signedIn) {
+      setError("Sign in to the CRM before queuing a receipt text.")
+      return
+    }
+    if (snapshot.testOnly) {
+      setError("Test-only receipts cannot be sent to a customer.")
+      return
+    }
+    const destination = (snapshot.passengerPhone || "").trim()
+    const phoneDigits = destination.replace(/\\D/g, "")
+    if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+      setError("This saved receipt has no valid passenger phone number.")
+      return
+    }
+    const text = [
+      snapshot.companyName + " — TRIP RECEIPT",
+      "Receipt: " + snapshot.receiptId + " · Version " + snapshot.receiptVersion,
+      "Passenger: " + (snapshot.passengerName || "—"),
+      "Date: " + (snapshot.serviceDate || "—") + (snapshot.pickupTime ? " · " + snapshot.pickupTime : ""),
+      "From: " + (snapshot.pickup || "—"),
+      ...(snapshot.stop ? ["Stop: " + snapshot.stop] : []),
+      "To: " + (snapshot.dropoff || "—"),
+      "Fare: " + money(snapshot.fare),
+      ...(snapshot.tolls > 0 ? ["Tolls: " + money(snapshot.tolls)] : []),
+      ...(snapshot.waiting > 0 ? ["Waiting: " + money(snapshot.waiting)] : []),
+      ...(snapshot.tip > 0 ? ["Tip: " + money(snapshot.tip)] : []),
+      "TOTAL: " + money(snapshot.total),
+      "Payment: " + (snapshot.paid ? "PAID" : "BALANCE DUE") + " · " + (snapshot.paymentMethod || "Not recorded"),
+      ...identity.footer,
+    ].join("\\n")
+    if (text.length > 1600) {
+      setError("This saved receipt is too long for one text message. It was not queued.")
+      return
+    }
+    const queued = ctx.queueOutgoing({
+      clientId: reservation.clientId || "",
+      reservationId: reservation.id,
+      channel: "SMS",
+      lane: "sms_transport",
+      fn: "transport",
+      fromName: snapshot.companyName,
+      fromPhone: destination,
+      body: text,
+      draftReply: "",
+    })
+    setTextResendMessageId(queued.id)
+  }
+
   function emailReceipt() {
     if (!snapshot || !recipientEmail.trim()) return
     const subject = encodeURIComponent(identity.name + " — Receipt " + snapshot.receiptId)
@@ -164,6 +219,18 @@ export function TripReceiptPrint({
   }
 
   const paymentLabel = snapshot?.paymentMethod === "Efectivo" ? "Cash" : snapshot?.paymentMethod || "Not recorded"
+  const textResendMessage = textResendMessageId ? ctx.messages.find((item) => item.id === textResendMessageId) : undefined
+  const textResendStatus = !textResendMessage
+    ? ""
+    : textResendMessage.sendState === "failed"
+      ? "SEND FAILED — OPEN MESSAGES TO RETRY"
+      : textResendMessage.sendState === "sending"
+        ? "SENDING FROM YOUR PHONE…"
+        : textResendMessage.status === "sent"
+          ? textResendMessage.deliveredAt ? "DELIVERED — CARRIER REPORT" : "SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED"
+          : textResendMessage.status === "approved" && textResendMessage.sendState === "queued"
+            ? "IN OUTBOX — NOT SENT YET"
+            : "QUEUED — CHECK MESSAGES"
 
   return (
     <>
@@ -203,9 +270,20 @@ export function TripReceiptPrint({
             <div className="trip-receipt-screen-actions">
               <button type="button" className="btn primary" onClick={printReceipt} disabled={busy}>PRINT SAVED RECEIPT</button>
               <button type="button" className="btn" onClick={emailReceipt} disabled={!recipientEmail.trim()}>OPEN EMAIL DRAFT</button>
+              {businessArea === "transport" && (
+                <button type="button" className="btn" onClick={resendSavedReceiptByText} disabled={busy || !snapshot.passengerPhone.trim()}>
+                  RESEND SAVED RECEIPT BY TEXT
+                </button>
+              )}
               <button type="button" className="btn" onClick={() => setReceipt(null)}>DONE</button>
             </div>
             {error && <div role="alert" className="trip-receipt-error">{error}</div>}
+            {textResendStatus && (
+              <div className={"trip-receipt-text-status" + (textResendMessage?.sendState === "failed" ? " failed" : "")} role="status" aria-live="polite">
+                {textResendStatus}
+                {textResendMessage?.sendError && <small>{textResendMessage.sendError}</small>}
+              </div>
+            )}
             <div className="trip-receipt-screen-note">
               Reprint uses this saved snapshot; it does not recalculate from the current trip. Print history records the dialog request only. Physical printing is not confirmed. Email opens a draft and is not sent.
             </div>
@@ -282,6 +360,9 @@ export function TripReceiptPrint({
             .trip-receipt-history-row { display:flex; justify-content:space-between; gap:10px; width:100%; padding:9px 2px; border:0; border-top:1px solid var(--line); background:transparent; color:var(--text); text-align:left; font-size:12px; }
             .trip-receipt-history-row small { display:block; color:var(--muted); margin-top:2px; }
             .trip-receipt-error { margin-top:8px; padding:8px; color:#fecaca; background:#451a1a; border-radius:8px; font-size:12px; }
+            .trip-receipt-text-status { margin-top:8px; padding:8px; border:1px solid #36536e; border-radius:8px; color:#dbeafe; font-size:11px; font-weight:800; }
+            .trip-receipt-text-status.failed { border-color:#7f1d1d; color:#fecaca; }
+            .trip-receipt-text-status small { display:block; margin-top:3px; font-weight:500; }
             .trip-receipt-print-document { box-sizing:border-box; width:72mm; margin:16px auto 0; padding:0; background:#fff; color:#000; font:11px/1.4 Arial,sans-serif; }
             .tr-center { text-align:center; }
             .tr-logo-text { font-size:15px; font-weight:900; letter-spacing:2px; }
