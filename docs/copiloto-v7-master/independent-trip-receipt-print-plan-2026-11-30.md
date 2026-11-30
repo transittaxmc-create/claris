@@ -247,3 +247,30 @@ After the Vercel quota reset, deploy the latest PR #92 code to the isolated revi
 
 ### ÚLTIMO PASO
 Keep PR #92 OPEN / DRAFT / UNMERGED. Validate the new queue button in Preview when available using a synthetic client/phone only, verify it appears in Messages with the truthful outbox state, and do not attempt a real carrier send. Preserve the existing migration backup gate.
+
+
+## 2026-11-30 18:23 EST — Square printer discovery + isolated thermal print correction
+
+### New owner-reported physical symptoms
+- Miguel confirms the receipt preview is visible and the print action is available, but the device keeps searching and does not discover the printer. This is consistent with an unresolved Square Terminal / printer compatibility or LAN discovery issue; no connection is confirmed.
+- Miguel also reports the print output uses 8.5 × 11 inch Letter paper and includes surrounding screen content. This is a Copiloto browser-print isolation defect, separate from the Square hardware discovery issue.
+
+### Copiloto source correction
+- Replaced printing the current CRM page with a dedicated browser print window.
+- The new print window receives only the saved `.trip-receipt-print-document` element's `outerHTML`; it does not copy the CRM screen, receipt-management overlay, action buttons, saved-receipt history, or surrounding Trip Detail content.
+- The dedicated document has explicit black-on-white thermal styling, 72 mm receipt content width, 80 mm page target, and zero page margins. The browser print dialog still depends on the selected printer driver/paper configuration; Miguel must select the printer's actual 80 mm receipt-roll paper size, monochrome, scale 100% (or fit-to-width), and disable browser headers/footers if exposed.
+- The request is still logged as `print_requested`; neither popup creation nor opening the browser print dialog proves that the printer received or physically printed the receipt.
+- Updated `tests/trip-receipt-security.test.mjs` to assert isolated popup printing, receipt-only HTML transfer and thermal page styles. These are source-contract assertions, not browser rendering evidence.
+
+### Square hardware boundary
+- No remote Copiloto/Square code setting can discover a local Wi-Fi printer or configure the physical Terminal's printer list/profile. Square POS discovery/profile assignment is performed on the Terminal; the printer model/variant must first be confirmed against Square's Terminal-specific compatibility list.
+- No Square Dashboard profile or merchant/device setting was changed. No hardware connection, print job or physical output is claimed.
+
+### Remaining physical verification
+1. Miguel supplies exact printer make/model/variant (photo of label is acceptable) so Wi-Fi compatibility with Square Terminal can be checked.
+2. On Square Terminal, use More → Settings → Hardware → Printers → Printers; select the discovered printer, assign a receipt profile and save.
+3. Run Square's printer test and physically verify the test slip.
+4. Separately test Copiloto's saved receipt using the isolated print window and select the actual 80 mm roll in the OS/driver print dialog. Verify only the receipt emerges, black on white, with no CRM UI.
+
+### ÚLTIMO PASO
+The source correction and source-contract test are committed to PR #92; exact-head CI and rendered browser/print evidence are still pending. The only required input to resolve Square discovery is the exact printer model/variant. Miguel then performs the on-device pairing/profile and physical test. Keep PR #92 OPEN / DRAFT / UNMERGED; no production deploy, migration, Square account changes or physical print claim.
