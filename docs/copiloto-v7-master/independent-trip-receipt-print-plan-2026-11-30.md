@@ -115,3 +115,14 @@ This official review refines the Terminal adapter gate; it does not change the e
 - Important limitation: this first-stage preview is generated from current reservation data at view time. It is **not yet a durable immutable snapshot**, and there is no delivery-history row because the live database has no receipt tables. The preview explicitly discloses that it is not saved to receipt history. A reprint after editing the reservation would therefore reflect current fields until the separately approved persistence API/migration exists.
 - Added review-only SQL proposal `independent-trip-receipt-schema-proposal-2026-11-30.sql` for owner-scoped receipt snapshots and append-only browser-print delivery events. It grants authenticated users read access only; writes are intended for a server-side owner-checking API. Proposal NOT EXECUTED.
 - No Square API, Terminal action, OAuth, secrets, payment, SMS/email, customer contact, physical print command, migration, merge or deployment was used.
+
+
+## Implementation update — preview-first receipt and SQL hardening (2026-11-30)
+
+- Completed Reservation Detail now uses the modal preview component before the print action. The operator can inspect the receipt before pressing PRINT RECEIPT; that action calls only `window.print()`.
+- The duplicate direct-print component was removed. The preview clearly states that it is not saved to receipt history and cannot confirm printer output.
+- `TEST_ONLY` is derived from either payment method or receipt choice, omitted as a payment method, and forces the snapshot's paid state to false. A test-only banner remains visible.
+- Added `tests/trip-receipt-security.test.mjs` and `test:trip-receipt`; the CRM pull-request workflow now runs the regression test.
+- SQL review found that the earlier proposal copies had diverged. The canonical proposal now includes a reservation/owner composite foreign key, a unique receipt/owner key for the delivery-event FK, forced RLS, authenticated read-only access, service-role-only inserts, and immutable-row triggers. Both proposal paths are aligned. This remains a review artifact only and has NOT been executed.
+- Live schema and fixture were read-only checked in CRM project `mimgwleghecseoymgdug`. The existing fixture remains Completed / $1.00 / unpaid / TEST_ONLY.
+- Not yet verified: exact-head CI, Preview deployment, rendered iPhone/browser preview, and opening the system print dialog. No physical printer, Square Terminal, payment, message, migration, merge or Production deployment was used.
