@@ -215,3 +215,12 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Attempted Vercel Preview deployment specifically to `copiloto-v7-review`, project `prj_q4MSuTjeEvcN8ty8Eyjb0uGNG3p9`, team `team_rzqxayvi3E994GB9CwaROebu`, branch/commit above. API denied with HTTP 402: `api-deployments-free-per-day`, limit >100/day, retryAfter 86400. No plan upgrade, billing change or CLI bypass attempted. No Preview for this commit exists yet.
 - Existing READY Preview dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r is commit `aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1`; it does NOT include the blank-preview fix and should not be used to claim validation.
 - Next step after Vercel limit reset or owner resolves limit: deploy branch as Preview only, verify signed-out URL with `?demo=trip-detail`, then proceed to owner MFA and Square Sandbox setup. Production/live charges remain gated.
+
+
+## 16. Resume checkpoint — 2026-11-30 (current verified state)
+- PR #94 is still OPEN, DRAFT, NOT MERGED; branch `fix/copiloto-v7-ios-receipt-print`; current HEAD verified as `f01248ff9c3422131cf95cf32b6be9f00aec9544`.
+- CI on this current HEAD: `CRM synthetic push validation` completed SUCCESS. This is the only workflow run returned for the current HEAD; do not carry forward the four-job #614 success as if it were executed on this commit.
+- Latest Vercel deployment listing remains unchanged: READY deployment `dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r`, URL https://copiloto-v7-review-gn2pntam1-island-city.vercel.app, commit `aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1`. This does not establish that the current PR HEAD or the blank-demo correction has been deployed and validated. Avoid owner testing of this URL for the blank-demo fix until commit contents are verified/deployed.
+- The Preview quota gate remains unresolved; deployment API previously returned HTTP 402 `api-deployments-free-per-day`, limit exceeded, retry after 24h. Do not upgrade plan, change billing, or bypass quota.
+- Continuity and How This Works documentation should be read chronologically: prior sections contain checkpoints that are superseded by this entry. Current next step is to re-check quota and deployment records, deploy Preview only if permitted, and verify synthetic demo without auth and no cloud side effects. Then request owner action for AAL2, Square Sandbox, device pairing, and a controlled receipt test.
+- Production, live card charges, PR merge, and real customer data remain prohibited pending authorization and security gate.
