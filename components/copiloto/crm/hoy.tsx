@@ -361,16 +361,24 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
   // dos veces en pantalla y nunca contaba la espera).
   const total = chargeTotal(trip)
 
-  function advance() {
+  async function advance() {
     if (stage === "onboard") {
       ctx.patchUi({ paySel: trip!.id })
       return
     }
-    const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(stage) + 1, STAGE_FLOW.length - 1)]
-    const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-    if (next === "enroute") patch.tollHits = []
+    const patch = nextTripStagePatch(stage)
+    if (!patch) return
+    if (patch.stage === "arrived") {
+      try {
+        const confirmed = await confirmTripArrival(trip!.id)
+        ctx.updateReservation(trip!.id, { ...patch, arrivedAt: confirmed.arrivedAt, updatedAt: confirmed.arrivedAt })
+      } catch (error) {
+        ctx.toast(error instanceof Error ? error.message : tx("Arrival could not be verified."))
+      }
+      return
+    }
     ctx.updateReservation(trip!.id, patch)
-    if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
   return (
