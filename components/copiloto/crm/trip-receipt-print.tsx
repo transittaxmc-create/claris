@@ -170,6 +170,7 @@ export function TripReceiptPrint({
         .tr-footer { border-top: 1px dashed #000; padding-top: 8px; }
         @media screen { body { padding: 8px; } }
       `
+      printWindow.document.open()
       printWindow.document.title = "Trip Receipt " + receipt.receipt_number
       printWindow.document.head.innerHTML = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trip Receipt</title><style>' + printStyles + '</style>'
       printWindow.document.body.innerHTML = receiptElement.outerHTML
