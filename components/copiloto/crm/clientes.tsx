@@ -118,9 +118,15 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   return (
     <>
-      <button type="button" className="btn" onClick={() => ctx.patchUi({ clientSel: null })}>
-        ‹ {tx("Clients")}
-      </button>
+      {/* Ítem 4 (2026-11-30): salida SIEMPRE visible — además del
+          botón de volver, la X de cierre estándar de las hojas,
+          con la misma acción. Ninguna vista queda sin salida. */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <button type="button" className="btn" style={{ width: "auto" }} onClick={() => ctx.patchUi({ clientSel: null })}>
+          ‹ {tx("Clients")}
+        </button>
+        <button type="button" className="x" aria-label={tx("Close")} onClick={() => ctx.patchUi({ clientSel: null })}>✕</button>
+      </div>
       <div className="card" style={{ marginTop: 10 }}>
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span className="avatar" style={{ width: 52, height: 52, fontSize: 19 }}>{initials(c.name)}</span>

@@ -210,6 +210,22 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
       if (!out.dropoffAddress) out.dropoffAddress = cleanPlace(desde[2]) || undefined
     }
   }
+  if (!out.pickupAddress || !out.dropoffAddress) {
+    // Español (caso Tomás Herrera, 2026-11-30): "recogida en Penn
+    // Station, Manhattan hasta 1120 Old Country Road, Westbury, NY
+    // 11590" — la recogida y el destino van en la misma frase, sin
+    // "desde" y sin etiqueta con dos puntos. La captura de la
+    // recogida admite comas (ciudad) y se corta en el " hasta "; la
+    // del destino admite comas (ciudad, estado, ZIP) y se corta en
+    // fin de frase (punto seguido de espacio, ; ! o salto) o en una
+    // coletilla de hora (" a las …"). Sin este patrón el banner
+    // acusaba FALSAMENTE que faltaban recogida y destino.
+    const recogidaEn = /\brecogida\s+en\s+(.+?)\s+hasta\s+(.+?)(?=(?:\s+a las\s+\d)|[;!\n]|(?:\.\s)|$)/i.exec(text)
+    if (recogidaEn) {
+      if (!out.pickupAddress) out.pickupAddress = cleanPlace(recogidaEn[1]) || undefined
+      if (!out.dropoffAddress) out.dropoffAddress = cleanPlace(recogidaEn[2]) || undefined
+    }
+  }
   if (!out.pickupAddress) {
     const labeled = /(?:pickup|pick-up|pick up|recogida)\s*[:\-]\s*(.+?)(?=[.;!\n]|$)/i.exec(text)
     if (labeled) out.pickupAddress = cleanPlace(labeled[1]) || undefined

@@ -67,6 +67,16 @@ export const CRM_CSS = `
 .crmx .pastwhen{display:block;color:var(--ink);font-size:13px;font-weight:600;margin-top:2px}
 .crmx .pastaddr{display:block;color:var(--muted);font-size:12.5px;margin-top:1px;overflow-wrap:anywhere}
 .crmx .pastacts{display:flex;gap:8px;margin-top:9px}
+/* Lote TODAY (Miguel, 2026-11-30, screenshot 17:15): Completed y
+   Canceled salían de distinto ancho y alto. Gemelos por geometría
+   EXPLÍCITA, no por contenido: flex 1 1 0 con min-width 0 (mitad y
+   mitad exactas de la fila), MISMA altura fija de 48px, mismo
+   padding y misma tipografía, texto centrado en ambos ejes. El par
+   de confirmación de Canceled (Confirm cancel / Keep) vive en un
+   contenedor que ocupa EXACTAMENTE la mitad de Canceled, para que
+   Completed conserve su mitad también en ese estado. */
+.crmx .pastacts .minibtn{flex:1 1 0;min-width:0;height:48px;padding:0 10px;display:flex;align-items:center;justify-content:center;text-align:center}
+.crmx .pastacts .pastconfirm{flex:1 1 0;min-width:0;display:flex;gap:8px}
 .crmx .minibtn{flex:1;border-radius:10px;padding:9px 10px;font-weight:700;font-size:13px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer;min-height:40px}
 .crmx .minibtn.go{background:var(--ok-solid);color:var(--on-ok);border-color:transparent}
 .crmx .minibtn.danger{background:none;color:var(--due);border-color:var(--due)}
@@ -89,7 +99,16 @@ export const CRM_CSS = `
 .crmx .msgsheet-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:8px 12px 12px}
 .crmx .msgbar{flex:none;position:relative;z-index:101;background:var(--surface);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 .crmx .msgbar-main .btn{white-space:nowrap}
-.crmx .msgbar-row{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.crmx .msgbar-row{display:flex;flex-wrap:nowrap;gap:6px;overflow:visible}
+/* Ítem 1 (2026-11-30, foto de Margaret): la primera línea del texto
+   del SUGGESTED REPLY se veía recortada arriba dentro del textarea.
+   Causa: el textarea heredaba el line-height del shorthand de .crmx
+   (1.35 sobre Barlow, cuya caja de línea natural es más alta) y el
+   navegador recortaba el ascenso de la primera línea contra el
+   padding superior. Regla propia para los textarea de campo:
+   line-height 1.45 explícito y respiro superior — la primera línea
+   se pinta ENTERA. */
+.crmx .fld textarea{line-height:1.45;padding-top:12px}
 .crmx .msgtail{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .crmx .msgtail .btn{flex:1}
 /* FREQUENT PLACES con historial (2026-11-30): las direcciones del cliente del formulario se pintan como FILAS completas bajo los 3 lugares fijos — mismo estilo visual que los chips (fondo surface-2, borde amarillo tenue, punto amarillo), pero a ancho completo y con el texto entero: la dirección completa y la terminal se leen sin cortar (los chips llevan ellipsis y escondían la terminal). */

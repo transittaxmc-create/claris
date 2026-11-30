@@ -113,6 +113,28 @@ export function namesClearlyDifferent(a: unknown, b: unknown): boolean {
   return !ta.some((t) => setB.has(t))
 }
 
+/** La ficha cuyo nombre completo es EXACTAMENTE este nombre (mismos
+ *  tokens, mismo orden tras normalizar) — y solo si hay UNA SOLA:
+ *  con dos fichas del mismo nombre no se decide nada. Exige nombre
+ *  completo (≥2 tokens): un nombre suelto no identifica a nadie.
+ *  Es la red de seguridad del caso Tomás Herrera (2026-11-30): su
+ *  ficha y su mensaje quedaron AMBOS sin teléfono (el enlace por
+ *  clientId se perdió en una sincronización); sin esta vía, la hoja
+ *  no encontraba la ficha que sí existía y un segundo toque a
+ *  "Create client file" creaba una ficha DUPLICADA. La usan la hoja
+ *  (clientForMessage) y el handler de crear (findOrCreateClient):
+ *  UNA sola resolución compartida, como manda la orden de Miguel. */
+export function clientByExactName(
+  name: unknown,
+  clients: InfoClientLike[],
+): InfoClientLike | undefined {
+  const tokens = nameTokensOf(name)
+  if (tokens.length < 2) return undefined
+  const target = tokens.join(" ")
+  const hits = clients.filter((c) => nameTokensOf(c.name).join(" ") === target)
+  return hits.length === 1 ? hits[0] : undefined
+}
+
 /** La ficha de un mensaje: la enlazada por clientId o, si aún no
  *  está enlazada, la cuyo teléfono coincide con el número de
  *  origen o con el teléfono que el propio cuerpo trae (D) — con la
@@ -138,6 +160,11 @@ export function clientForMessage(
     const hit = clients.find((c) => phoneKeyOf(c.phone) === k && !namesClearlyDifferent(senderName, c.name))
     if (hit) return hit
   }
+  // Sin NINGÚN teléfono resoluble (ni en la fila ni en el cuerpo):
+  // última vía, el nombre completo exacto — la ficha de Tomás
+  // Herrera existe sin teléfono y su mensaje también; sin esto la
+  // hoja abría en "No client file yet" con la ficha ya creada.
+  if (!keys[0] && !keys[1]) return clientByExactName(senderName, clients)
   return undefined
 }
 

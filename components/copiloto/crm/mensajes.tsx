@@ -341,8 +341,21 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const draftMissing = !(m.draftReply || "").trim() && !draft.trim()
   // P3-13: el caso de la bandeja se lee de un vistazo (sin ficha / con
   // ficha / entrante ya enlazado a una reserva).
-  const sheetCase = m.reservationId ? "Reservation linked" : client ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
-  const actionBtnStyle = { width: "auto", flex: "0 0 auto", padding: "8px 10px", fontSize: 13, borderRadius: 10, whiteSpace: "nowrap" } as const
+  // Ítem 6 (Miguel, 2026-11-30): el encabezado y los botones usan
+  // knownClient — la MISMA resolución que usa el handler de crear
+  // (clientId → teléfono con guarda de identidad → nombre exacto).
+  // Antes solo miraban `client` (el clientId guardado en la fila):
+  // si ese enlace se perdía, la hoja abría en "No client file yet"
+  // con la ficha ya creada, y solo un segundo toque a Create la
+  // "encontraba". Con ficha existente: "Client file on record" y
+  // "Open client" DESDE EL INICIO, sin tocar nada.
+  const sheetCase = m.reservationId ? "Reservation linked" : knownClient ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
+  // Ítem 3 (2026-11-30): los botones de la fila se REPARTEN el ancho
+  // (flex 1 1 0, min-width 0) y su texto puede partirse en dos
+  // líneas dentro del botón — antes eran flex 0 0 auto con nowrap
+  // en una fila con scroll horizontal y el tercero ("Mark
+  // follow-up") quedaba cortado a 360–390px.
+  const actionBtnStyle = { flex: "1 1 0", minWidth: 0, padding: "8px 6px", fontSize: 12.5, borderRadius: 10, whiteSpace: "normal", lineHeight: 1.15 } as const
 
   function createReservation() {
     // P26 (decisión de Miguel, 2026-11-28): de un mensaje, cada dato
@@ -358,7 +371,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // fromName vacío; antes solo viajaban la terminal y la hora).
     const { senderName, senderPhone, priceAsked: _priceAsked, ...resFields } = parsed
     void _priceAsked
-    const name = m!.fromName || senderName || knownClient?.name || ""
+    const name = m!.fromName || senderName || m!.chatName || knownClient?.name || ""
     const phone = m!.fromPhone || senderPhone || knownClient?.phone || ""
     const c = knownClient || ctx.findOrCreateClient(name, phone)
     // Cliente conocido (D): la dirección de casa de su ficha cubre
@@ -540,7 +553,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 let base = m
                 if (!m.clientId) {
                   const parsed = parseMessageForReservation(m.body || "", new Date())
-                  const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
+                  const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || m.chatName || "", m.fromPhone || parsed.senderPhone || "")
                   if (c) {
                     base = {
                       ...m,
@@ -600,7 +613,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
           )}
           <div className="msgbar-row">
-          {!client && m.direction !== "outbound" && (
+          {!knownClient && m.direction !== "outbound" && (
             <button
               type="button"
               className="btn" style={actionBtnStyle}
@@ -609,8 +622,18 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 // fila o, si vienen vacíos (fallo B), el nombre y el
                 // teléfono leídos del cuerpo. El teléfono del cuerpo
                 // queda ESTAMPADO en la fila como su teléfono (D).
+                // Ítem 5 (2026-11-30, caso María): el nombre se
+                // recoge con la MISMA cadena que pinta el encabezado
+                // (fromName → cuerpo → chatName): si el nombre solo
+                // vive en chatName, antes el handler recibía "" y,
+                // sin teléfono, findOrCreateClient devolvía null EN
+                // SILENCIO — el botón parecía muerto y la ficha no
+                // nacía. Con nombre basta: la ficha nace sin
+                // teléfono (se completa en la ficha) y sin ACT. Y
+                // si ni así hay nombre, el aviso se VE: nunca más
+                // un botón que no responde.
                 const parsed = parseMessageForReservation(m.body || "", new Date())
-                const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
+                const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || m.chatName || "", m.fromPhone || parsed.senderPhone || "")
                 if (c) {
                   ctx.saveMessage({
                     ...m,
@@ -619,14 +642,16 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                     updatedAt: new Date().toISOString(),
                   })
                   ctx.toast(tx("Client file created — no account number yet. It is assigned automatically when you save the client's first reservation."))
+                } else {
+                  ctx.toast(tx("The file needs at least a name — this message does not carry one. Open the client list and create it with the name."))
                 }
               }}
             >
               {tx("Create client file")}
             </button>
           )}
-          {client && (
-            <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openClient(client.id, "messages")}>
+          {knownClient && (
+            <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openClient(knownClient.id, "messages")}>
               {tx("Open client")}
             </button>
           )}

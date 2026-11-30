@@ -43,7 +43,7 @@ import type { Session } from "@supabase/supabase-js"
 import { clientToRow, messageToRow, reservationToRow } from "@/lib/crm/crm-cloud"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
-import { clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
+import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -611,6 +611,18 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         // puede pasar es que una persona quede archivada bajo otra.
         if (found && !namesClearlyDifferent(name, found.name)) return found
       }
+      // Ítem 6 (2026-11-30): sin match por teléfono, la MISMA
+      // resolución por nombre exacto que usa la hoja al abrir
+      // (clientByExactName): si la ficha ya existe — p. ej. la de
+      // Tomás Herrera, sin teléfono en la ficha ni en el mensaje —
+      // se devuelve ESA, jamás una duplicada nueva.
+      if (!key) {
+        const byName = clientByExactName(name, clients)
+        if (byName) {
+          const full = clients.find((c) => c.id === byName.id)
+          if (full) return full
+        }
+      }
       if (!name.trim() && !key) return null
       // Regla de Miguel (2026-11-30): la ficha nace SIN número de
       // cuenta; el ACT se asigna AUTOMÁTICAMENTE al guardar la
@@ -789,8 +801,14 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setTab(t)
     setUi((u) => ({ ...u, clientSel: null, resSel: null, msgSel: null }))
   }, [])
-  const openClient = useCallback((id: string, from: CrmTab) => patchUi({ clientSel: id, retTab: from }), [patchUi])
-  const openReservation = useCallback((id: string, from: CrmTab) => patchUi({ resSel: id, retTab: from }), [patchUi])
+  // Ítem 6 (Miguel, 2026-11-30, en vivo): "Open client" NO abría la
+  // ficha — openClient fijaba clientSel pero NO limpiaba msgSel, y
+  // en la pila de hojas la de mensaje se pinta DESPUÉS (encima): el
+  // perfil abría DEBAJO de la hoja de mensaje, invisible. Abrir una
+  // ficha o una reserva desde cualquier sitio CIERRA la hoja de
+  // mensaje: la vista pedida queda arriba y visible, siempre.
+  const openClient = useCallback((id: string, from: CrmTab) => patchUi({ clientSel: id, retTab: from, msgSel: null }), [patchUi])
+  const openReservation = useCallback((id: string, from: CrmTab) => patchUi({ resSel: id, retTab: from, msgSel: null }), [patchUi])
   const openMessage = useCallback((id: string) => patchUi({ msgSel: id }), [patchUi])
   const openReservationForm = useCallback(
     (opts: { id?: string; clientId?: string; prefill?: Partial<CRMReservation> }) => {
