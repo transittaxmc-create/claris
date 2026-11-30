@@ -104,10 +104,15 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   // vacío — el nombre vive solo en el cuerpo ("Hi, this is Laura
   // Bennett", "Hello, Daniel Okafor here", "Buenas, soy Roberto
   // Delgado"). Sin esto, el formulario nacía sin nombre ni cliente.
+  // Apóstrofo en apellidos (2026-11-30): "Daniel O'Connor" es UN
+  // apellido — sin ' y ’ en la clase, el parser cortaba el nombre en
+  // "Daniel" y el banner acusaba un apellido faltante que no faltaba.
+  // En la regex española el token admite además mayúscula tras el
+  // apóstrofo ("D'Angelo"), como en la clase inglesa.
   const nameMatch =
-    /\b(?:this is|my name is|i am|i'm)\s+([A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+(?:\s+[A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+){0,2})/.exec(text) ||
-    /^[\s¡!]*(?:hello|hi|hey)?[\s,]*([A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+(?:\s+[A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ]+){0,2})\s+here\b/i.exec(text) ||
-    /\b(?:soy|me llamo|habla)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,2})/.exec(text)
+    /\b(?:this is|my name is|i am|i'm)\s+([A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ'’]+(?:\s+[A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ'’]+){0,2})/.exec(text) ||
+    /^[\s¡!]*(?:hello|hi|hey)?[\s,]*([A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ'’]+(?:\s+[A-Z][a-zA-ZáéíóúñÁÉÍÓÚÑ'’]+){0,2})\s+here\b/i.exec(text) ||
+    /\b(?:soy|me llamo|habla)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ'’]+(?:[A-ZÁÉÍÓÚÑ][a-záéíóúñ'’]+)*(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ'’]+(?:[A-ZÁÉÍÓÚÑ][a-záéíóúñ'’]+)*){0,2})/.exec(text)
   if (nameMatch) out.senderName = plausibleName(nameMatch[1])
   const phoneMatch = /(\+?1[\s.\-]?)?(\(\d{3}\)|\d{3})[\s.\-]\d{3}[\s.\-]\d{4}\b/.exec(text)
   if (phoneMatch && !out.flightNumber) out.senderPhone = phoneMatch[0].trim()

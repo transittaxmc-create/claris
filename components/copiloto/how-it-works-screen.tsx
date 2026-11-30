@@ -1652,6 +1652,12 @@ export function HowItWorksScreen() {
           <li><B>FREQUENT PLACES:</B> the three fixed places stay as shortcut chips. The form client&apos;s own places — pickup AND drop-off from HER reservations — now show as full-width rows under them with the <B>complete address</B>, including the terminal when it was an airport pickup (e.g. “JFK Terminal 8”) — never cut off, and never another client&apos;s addresses.</li>
           <li><B>Flight number field:</B> it stays in the form and is never required. When the pickup OR the drop-off address is an airport, the field is highlighted (amber while empty, green once filled) and a flight number from the message fills it automatically; with no airport in the trip it stays visible, unhighlighted. No new “type” field was added — the address rules. Flight TRACKING itself is unchanged (its live-data limit is the known open item C-3).</li>
         </ul>
+        <P><B>Apostrophes in last names — the banner only fires when something is really missing (2026-11-30):</B></P>
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li><B>The defect:</B> a sender named “Daniel O&apos;Connor” was read as just “Daniel” — the name reader stopped at the apostrophe — so the missing-information banner asked for a <B>last name</B> the customer had already given.</li>
+          <li><B>The fix:</B> the name reader now accepts both apostrophes (<B>&apos;</B> and <B>&rsquo;</B>) inside names, in the English and Spanish patterns alike, including a capital right after the apostrophe (“D&apos;Angelo”). The banner now asks for a last name only when the message truly carries a first name alone.</li>
+          <li><B>True words on “Create client file”:</B> its confirmation toast no longer says the account number is assigned by hand from the file. It now says what the app does: the file is created with <B>no account number yet</B>, and the number <B>is assigned automatically when the client&apos;s first reservation is saved</B> (the file&apos;s own assign button remains as the manual route).</li>
+        </ul>
       </Section>
 
       <Section title="21. PRIORITY LIST — what is open, in plain language">

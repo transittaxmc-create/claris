@@ -618,7 +618,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                     ...(!m.fromPhone && parsed.senderPhone ? { fromPhone: parsed.senderPhone } : {}),
                     updatedAt: new Date().toISOString(),
                   })
-                  ctx.toast(tx("Client file created — with NO account number. You assign it from the file when the client becomes recurring."))
+                  ctx.toast(tx("Client file created — no account number yet. It is assigned automatically when you save the client's first reservation."))
                 }
               }}
             >

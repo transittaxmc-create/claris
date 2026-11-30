@@ -612,8 +612,11 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         if (found && !namesClearlyDifferent(name, found.name)) return found
       }
       if (!name.trim() && !key) return null
-      // Regla refinada 2026-11-28: la ficha nace SIN número de cuenta;
-      // el ACT se asigna solo con el botón de la ficha.
+      // Regla de Miguel (2026-11-30): la ficha nace SIN número de
+      // cuenta; el ACT se asigna AUTOMÁTICAMENTE al guardar la
+      // primera reserva del cliente (reservas.tsx -> save() llama
+      // assignAccountNumber si la ficha aún no tiene número). El
+      // botón de la ficha sigue existiendo como vía manual.
       const c = normalizeClient({ ...emptyClient(), name: name.trim() || phone.trim(), phone: phone.trim(), status: "Lead" })
       saveClient(c)
       return c
