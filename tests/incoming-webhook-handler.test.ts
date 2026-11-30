@@ -69,6 +69,16 @@ test("rejects missing provider message identity", async () => {
   const result = await run(signedRequest(payload({ externalMessageId: "" })), () => { throw Error("must not connect") })
   assert.equal(result.status, 400)
 })
+test("rejects non-string channel values before database access", async () => {
+  const result = await run(signedRequest(payload({ channel: 42 })), () => { throw Error("must not connect") })
+  assert.equal(result.status, 400)
+})
+test("returns a controlled error when the idempotency lookup fails", async () => {
+  const mock = mockDb({ existingError: true })
+  const result = await run(signedRequest(), () => mock.db)
+  assert.equal(result.status, 502)
+  assert.equal(mock.state.inserted.length, 0)
+})
 test("returns 503 when the server-only admin writer is unavailable", async () => {
   const result = await run(signedRequest(), () => null)
   assert.equal(result.status, 503)
