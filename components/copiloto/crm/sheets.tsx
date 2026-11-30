@@ -94,7 +94,7 @@ export function PriceEditPopup({
 }
 
 export function waitFeeOf(r: CRMReservation): number {
-  const wait = Number(r.waitMinutes) || 0
+  const wait = elapsedWaitMinutes(r)
   const grace = r.pickupKind === "airport" ? 30 : 15
   return Math.max(0, wait - grace) * 1
 }
