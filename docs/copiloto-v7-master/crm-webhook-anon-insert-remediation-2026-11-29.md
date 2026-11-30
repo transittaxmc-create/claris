@@ -37,14 +37,18 @@ The read-only audit of CRM project `mimgwleghecseoymgdug` found:
 
 No secrets were configured and no real provider request was sent.
 
-## Separate SQL proposal — not a migration and not executed
+## Separate SQL proposal — review package only, not a migration and not executed
 
-`docs/copiloto-v7-master/crm-webhook-anon-insert-remediation-proposal-2026-11-29.sql` proposes:
+`docs/copiloto-v7-master/crm-webhook-anon-insert-remediation-proposal-2026-11-29.sql` is now a review package with read-only preflight queries, transaction guards, postflight checks and recovery instructions. It proposes:
 1. Add `provider_account_id` and `external_message_id` to `crm_messages`.
 2. Create an owner-scoped unique index for durable provider-event idempotency, after a duplicate preflight.
 3. Drop `crm_messages_anon_insert` and revoke the anon INSERT grant.
 
-The SQL file is deliberately outside `supabase/migrations`. The owner-fill trigger has now been inspected exactly. No trigger replacement is proposed: its current behavior is compatible with the intended explicit-owner server write and authenticated owner policy once anonymous table INSERT is removed. Its PUBLIC/anon/authenticated EXECUTE ACL remains a separate least-privilege review item; do not change it without a trigger compatibility test. The proposed change requires a fresh read-only audit and separate explicit execution approval.
+**Important dependency:** this SQL does not add `lane`, `fn` or `direction`. Those columns are required by the route and must come from the separate Scanner/CRM schema migration. The proposal now aborts its transaction if those columns are not already present or RLS is disabled. The Scanner schema change and anonymous-write remediation must be reviewed and explicitly authorized as separate change sets.
+
+The SQL file is deliberately outside `supabase/migrations`. The owner-fill trigger has now been inspected exactly. No trigger replacement is proposed: its current behavior is compatible with the intended explicit-owner server write and authenticated owner policy once anonymous table INSERT is removed. Its PUBLIC/anon/authenticated EXECUTE ACL remains a separate least-privilege review item; do not change it without a trigger compatibility test. The proposed change requires a fresh read-only audit and separate explicit execution approval. Preflight checks include project identity, schema/column types, RLS, exact policies and grants, trigger/function definition and ACL, duplicate event identities, existing indexes and PostgREST cache. Postflight verifies anon INSERT is gone, owner policies are unchanged, the unique index is correct, synthetic owner/lane isolation works and PostgREST recognizes the schema.
+
+**Recovery rule:** if a transaction fails before COMMIT, PostgreSQL rolls it back. After COMMIT, do not restore anon INSERT or recreate the permissive policy. Stop provider delivery/keep the route disabled and repair forward; retain additive columns/index rather than risking data loss.
 
 ## Important limitations / next verification
 
