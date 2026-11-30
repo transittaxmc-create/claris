@@ -42,6 +42,7 @@ export function HowItWorksScreen() {
           <li>§26 CRM REPAIR BATCH P0–P4 — sync integrity, data that travels, function and finish (2026-11-28)</li>
           <li>§27 WHOLE-APP INVENTORY FIXES — one home for every number (2026-11-28)</li>
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
+          <li>§29 CRM INCOMING SMS WEBHOOK — branch security work and Vercel Preview checkpoint (2026-11-30)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-neutral-300">
@@ -2050,6 +2051,14 @@ export function HowItWorksScreen() {
         <P><B>Voice Mode:</B> the gold microphone opens the full-screen voice view — Agente Loco large with its gold wave, live mini-cards (spent today, goal, net today). It listens with the browser&apos;s own speech recognition and sends what Miguel said as a normal message; when a question was asked by voice, the short answer is also spoken back. Where the browser has no speech recognition, the view says so honestly and typing works exactly the same. The dictation mic inside the text field fills the field without sending.</P>
         <P><B>Governance kept:</B> the redesign changes the skin and the intake, not the rules — schedules the AI proposes still wait for Miguel&apos;s &quot;sí&quot; before applying, bank matches and expense corrections still report what they actually changed, and if the AI claims something was saved when nothing was, the screen still flags it. The conversation history stays on the device as before (receipt photos themselves are not stored in the chat history — the archived receipt is).</P>
         <P><B>Name and faces (Miguel, 2026-11-28):</B> this chat is now called <B>AMANI COPILOT</B> — that is the name in the header (the ONLINE indicator and the &quot;Accounting &amp; Tax Assistant&quot; subtitle stay). And Miguel&apos;s own messages carry HIS avatar — his illustration — next to his bubbles, in his words: &quot;si soy yo el que estoy mandando el mensaje, soy yo&quot;. The assistant&apos;s bubbles keep the Agente Loco, unchanged.</P>
+      </Section>
+
+      <Section title="29. CRM INCOMING SMS WEBHOOK — VERCEL PREVIEW CHECKPOINT (2026-11-30)">
+        <P><B>Vercel authorization resolved:</B> Miguel approved the one-time Vercel team authorization for islandCity. The prior 403 is cleared for this connection.</P>
+        <P><B>Preview is READY:</B> project claris, branch audit/copiloto-v7-incoming-webhook-security, commit 4ed9dca93cf7bdc8f181a15e7cfc5a0d40ac2d76. Preview URL: https://claris-5qhy14d5k-island-city.vercel.app. Deployment ID dpl_8jYm4hR4La2P9GRccdPFBBvTLYFC.</P>
+        <P><B>Safety boundary:</B> this is a Preview only. Production was not deployed or modified; PR #90 remains Draft and unmerged. No real customer data, phone/provider traffic, HTTP webhook request, or Supabase insert was used.</P>
+        <P><B>Still not verified:</B> opening and reviewing the UI on Miguel&apos;s iPhone; Preview credential validity; incoming SMS HTTP authentication and validation; Supabase insertion and fixed Transport owner assignment. A READY build is not an operational webhook certification.</P>
+        <P><B>Next:</B> Miguel opens the Preview on his iPhone; then perform synthetic-only integration checks and record evidence. Security certification remains pending.</P>
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-neutral-600">
