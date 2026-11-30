@@ -928,3 +928,13 @@ Next: after Vercel build quota reset, create an exact-head Preview and capture s
 - Exact branch HEAD: `d929295de545aba82a2e9533a6726f2cef85e8b9`.
 - Exact-head CI: CRM synthetic validation **#705 SUCCESS**, all four jobs passed (synthetic tests, receipt PostgreSQL ownership/immutability, Trip Detail PostgreSQL integration, changed-scope TypeScript + Next.js build). Square payment/OAuth security **#631 SUCCESS** on the same SHA.
 - **ÚLTIMO PASO:** retain PR #92 OPEN / DRAFT / UNMERGED. The new action queues an SMS receipt snapshot but does not deliver it; phone/provider dispatch remains a separate integration and must not be represented as sent. No production migration until Miguel confirms verified backup/restore and separately approves execution.
+
+## 2026-11-30 18:42 EST — completed-job return path and payment correction requirement
+
+- Miguel requires a clear route from today's processed/completed jobs to the exact passenger trip record, where receipt reprint/resend and payment-method correction are available.
+- Source audit of PR #92 branch HEAD `e5676c265f2f47881bee06f796726c878a5c6efd`: `ReservasTab` has a mixed `PAST & COMPLETED` list with passenger/address search and direct row navigation through `ctx.openReservation`. It includes today's completed records, but there is no dedicated TODAY'S COMPLETED JOBS / processed-today grouping. Therefore navigation is PARTIAL, not fully accepted.
+- The completed Trip Detail already shows receipt management persistently, so the prior post-text → paid trip → reprint path remains source-verified. Browser click E2E is still NOT VERIFIED.
+- Payment method is displayed for paid records but cannot be corrected from Trip Detail. The model stores `paymentMethod`, `payVia`, `paidAt` and `payRef`; no dedicated correction UI or append-only audit record exists. This requirement is MISSING.
+- Design requirement before implementation: correction must capture old/new method, actor, timestamp and reason in append-only audit history; it must correct the CRM record only and must not silently reverse, refund, or modify Square/provider transactions. Preserve immutable receipt snapshots and create a corrected receipt version/record when appropriate.
+- No code change to payment records or live data was made in this audit.
+- **ÚLTIMO PASO:** implement dedicated today's processed/completed jobs list with passenger search and exact-trip opening; implement guarded paid-trip payment-method correction with audit trail and receipt-version handling; add synthetic regression tests. Then run exact-head CI and Preview/browser click verification when Vercel quota permits. Keep PR #92 OPEN / DRAFT / UNMERGED; retain all existing migration, production and payment authorization gates.
