@@ -2214,6 +2214,14 @@ export function HowItWorksScreen() {
         <P><B>Recovery:</B> pre-COMMIT errors roll back transactionally. After COMMIT, never restore anon INSERT or recreate the permissive policy. Stop provider delivery/keep the route disabled and repair forward. Keep additive columns/index rather than dropping possible event data.</P>
         <P><B>Authorization:</B> review package only. No SQL/migration or live database mutation was executed. Scanner schema and webhook remediation remain separate approval items; PR #89 remains OPEN / DRAFT / UNMERGED.</P>
       </Section>
+      <Section title="§49 — Exact-head CI verification for webhook remediation review (2026-11-30)">
+        <P><B>Verified head:</B> 17bd1bba87156c343bb4ec452a7329ef549df9d0. At verification, PR #89 was OPEN / DRAFT / UNMERGED.</P>
+        <P><B>CRM synthetic:</B> workflow 46330482862 passed 63/63, including mocked incoming webhook route coverage; no live Supabase request.</P>
+        <P><B>Next.js source build:</B> job 141558908718 SUCCESS; compiled the incoming webhook and reservation-scan persistence routes. The workflow skips its separate full TypeScript validation, so this is not a repository-wide TypeScript certification.</P>
+        <P><B>Disposable PostgreSQL:</B> workflow 46330482831 SUCCESS. <B>Square payment/OAuth security:</B> workflow 46330482884 passed 16/16.</P>
+        <P><B>Vercel:</B> the four project checks are blocked by the platform build-rate quota. No preview or deployment is claimed.</P>
+        <P><B>Safety:</B> these results apply to the exact head above. A subsequent documentation commit creates a new head and has no fresh CI claim until its own runs finish. No SQL/migration, live DB mutation, policy/grant/trigger change, secret/provider setup, customer-data operation, payment, merge or deployment occurred.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
