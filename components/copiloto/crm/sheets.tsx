@@ -209,8 +209,15 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         const started = await fetch("/api/crm/square/receipt", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: reservation.id, duplicate: reservation.receiptChoice === "print" || reservation.receiptChoice === "reprint" }) })
         const created = await started.json()
         if (!started.ok) {
-          if (started.status === 401 || created.error === "unauthorized") throw new Error("Your Copiloto session is not authenticated. Sign out, sign back in, and try again.")
-          if (started.status === 403 || created.error === "mfa_required") throw new Error("Verify your authenticator in Copiloto Settings before printing a Square receipt.")
+          // Printing the receipt already displayed in Trip Detail is a local
+          // browser action. It must remain available even when the optional
+          // Square Terminal session/MFA is unavailable. Terminal printing
+          // itself stays protected by the authenticated server endpoint.
+          if ([401, 403].includes(started.status) || created.error === "unauthorized" || created.error === "mfa_required") {
+            openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
+            ctx.toast(tx("Printed from the Trip Detail receipt. Square Terminal printing requires an authenticated, verified session."))
+            return
+          }
           throw new Error(created.message || created.error || "square_receipt_request_failed")
         }
         if (!created.receiptActionId) throw new Error("Square did not return a receipt action ID.")
