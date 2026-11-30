@@ -41,6 +41,7 @@ on:
       - "tests/square-*.test.mjs"
       - "tests/square-webhook-executable.test.ts"
       - "tests/crm-push-validation.test.ts"
+      - "tests/trip-receipt-security.test.mjs"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -95,7 +96,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs
 
   source-build:
     name: Next.js source build (no production credentials)
