@@ -2280,6 +2280,10 @@ export function HowItWorksScreen() {
           <li>Next: deploy this branch to Preview after quota reset, validate signed-out isolated demo via <B>?demo=trip-detail</B>, then resume owner MFA/Sandbox payment/receipt test. Production and live payments remain blocked.</li>
         </ul>
       </Section>
+      <Section title="47. HANDOFF ÚNICO — EVITAR CICLOS ENTRE CHATS (2026-11-30)">
+        <P><B>Fuente de continuidad:</B> docs/copiloto-v7-master/ACTIVE-HANDOFF.md. El próximo chat debe iniciar leyendo este handoff, comprobar estado live, y no reconstruir ni repetir investigaciones anteriores salvo que exista discrepancia o nueva evidencia.</P>
+        <P><B>Regla:</B> cada sesión debe producir cambio verificable o evidencia concreta. Etiquetar VERIFIED / NOT VERIFIED / BLOCKED / OWNER ACTION. Actualizar handoff primero, historial después. PR #94 sigue OPEN/DRAFT, Preview deployment bloqueado por cuota Vercel HTTP 402; no merge, Production ni live charges.</P>
+      </Section>
       <Section title="46. CONTINUIDAD VERIFICADA — ESTADO ACTUAL (2026-11-30)">
         <P><B>PR #94:</B> OPEN/DRAFT/NOT MERGED. HEAD verificado: f01248ff9c3422131cf95cf32b6be9f00aec9544. CI para HEAD: CRM synthetic push validation SUCCESS; este checkpoint no debe confundirse con los cuatro jobs del run #614, que correspondían a un commit anterior.</P>
         <P><B>Deployment:</B> el último READY conocido dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r (commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1) no demuestra que HEAD ni la corrección demo estén desplegados. Verificar contenido exacto antes de probar. La cuota Vercel sigue siendo la barrera (HTTP 402 api-deployments-free-per-day en intento previo); no se autorizó upgrade ni bypass.</P>
