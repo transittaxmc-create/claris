@@ -1101,78 +1101,43 @@ export function HowItWorksScreen() {
 
       <Section title="29. COPILOTO V7 — TRIP DETAIL HANDOUT IMPLEMENTATION (2026-11-30)">
         <P>
-          <B>Source of truth:</B> the owner's original three-page PDF handout
-          <B>Instrucciones_x5f_Copiloto_x5f_V7.pdf</B>, titled “Copiloto V7 - Trip Detail -
-          Instrucciones para el constructor”. Its annotated screenshots and exact requirements
-          remain authoritative. Preserve the existing colors, typography, structure, branding and
-          unrelated workflows; this phase is an additive correction, not a redesign.
+          <B>Fuente de autoridad:</B> el PDF original de tres páginas
+          <B>Instrucciones_x5f_Copiloto_x5f_V7.pdf</B> y sus capturas anotadas. Mantener colores,
+          tipografía, estructura y flujos existentes; este trabajo es una corrección incremental,
+          no un rediseño.
         </P>
-        <P><B>Verified implementation checkpoint — branch feat/copiloto-v7-trip-detail-handout:</B></P>
+        <P><B>Estado verificado — rama feat/copiloto-v7-trip-detail-handout / PR #91 Draft:</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li>Spec: docs/copiloto-v7-master/TRIP-DETAIL-SPEC-2026-11-30.md. It keeps original requirements separate from technical safeguards and acceptance criteria.</li>
-          <li>First UI pass in components/copiloto/crm/reservas.tsx: passenger Call action when a phone exists; full-width FULL ROUTE action; zero tolls and zero cash change are hidden; vehicle make/model/year and plate are shown as identification.</li>
-          <li>PR #91 is open as Draft, targeting main. No merge, Production deployment, schema migration, grants or RLS change has been performed.</li>
-          <li>For commit 6247d115dd4722f11bd22f3726e76cfa15c8eb17, Vercel projects copiloto-v7-review and claris report READY. The separate claris-lime project reports ERROR / BUILD_FAILED with “Resource provisioning failed”; this is an infrastructure/provisioning message, not a TypeScript diagnostic. The project has typescript.ignoreBuildErrors=true, so READY is not proof of type safety. No GitHub Actions workflow runs were returned.</li>
+          <li>Especificación consolidada: docs/copiloto-v7-master/TRIP-DETAIL-SPEC-2026-11-30.md.</li>
+          <li>Primer pase de UI en components/copiloto/crm/reservas.tsx: acción Call junto al pasajero si existe teléfono; FULL ROUTE como botón ancho; se ocultan Tolls y Change en cero; identificación de vehículo con marca/modelo/año y placa.</li>
+          <li>La migración copiloto_v7_trip_detail_fields_20261130 fue aplicada al Supabase exclusivo del CRM mimgwleghecseoymgdug con autorización expresa. Se añadieron 24 columnas; el conteo de reservas siguió en 2 antes/después; RLS quedó habilitado y las cuatro políticas propias conservaron sus expresiones/roles. No se cambiaron grants, ownership ni políticas. Seis constraints nuevas siguen NOT VALID.</li>
+          <li>app/api/crm/state/route.ts ahora hace un único upsert completo de reservas: si falla, devuelve error y no confirma IDs como escritos; ya no degrada quitando columnas.</li>
+          <li>lib/crm/crm-cloud.ts y components/copiloto/crm/types.ts incluyen los campos de propina, maletas, coordenadas, estado del vuelo y timestamps de aterrizaje/llegada.</li>
+          <li>GitHub Actions #499 terminó correctamente: 4/4 pruebas de push y 3/3 pruebas nuevas Trip Detail; typecheck acotado de los archivos CRM modificados aprobado; build Next.js sin credenciales Production aprobado. Evidencia: https://github.com/transittaxmc-create/claris/actions/runs/46372538072.</li>
+          <li>La auditoría TypeScript de todo el repositorio registra 64 errores fuera del alcance Trip Detail. Ninguno aparece en los cuatro archivos del typecheck acotado. La aplicación mantiene una deuda global de tipos; no presentar el repositorio completo como type-clean.</li>
+          <li>PR #91 continúa abierto como Draft. No se ha hecho merge ni despliegue Production. PR #90 y su rama de auditoría permanecen intactos.</li>
         </ul>
-        <P><B>Current code audit — do not describe the following as completed:</B></P>
+        <P><B>Persistencia: alcance demostrado y límite pendiente</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li>Existing reservation fields persist flight details, stage, tolls, fare, waitMinutes, payment choice, receiptChoice and cash values through crm-cloud mapping. The model currently has no dedicated tip, luggage-count, pickup/drop-off coordinates, flight-landed timestamp or arrival timestamp.</li>
-          <li>Current flight action is manual Track Flight lookup. It is not a reliable airline/airport landed/delayed/cancelled confirmation service. Do not invent a flight status.</li>
-          <li>Current stage flow is enroute → arrived → onboard and then opens the charge sheet. No server-validated 100 m proximity gate or automatic switch to destination navigation has been verified. Existing FULL ROUTE is a Google route link; the two explicit handout navigation modes and Waze/Google choice are not yet verified as implemented.</li>
-          <li>waitMinutes is a manually stored duration used in the fare calculation; no durable elapsed waiting timer anchored to flightLandedAt/arrivedAt is implemented or verified.</li>
-          <li>Receipt choice currently appears in the payment sheet after the charge flow. Reservation detail does not yet keep a persistent receipt area visible with Create receipt / Print / Resend actions. The inspected choices include print, SMS, email and none; WhatsApp resend is not present in that flow.</li>
-          <li>Photo management exists in the reservation detail as a collapsible Photos area. A dedicated empty-state Add Photo / Add Note presentation matching the handout still needs verification.</li>
-          <li>The reservation detail currently shows date/time/passenger count, addresses, fare/payment, photos and vehicle identification. Handout-specific formatting, darker detail background, large two-line addresses, tip/luggage display, quick-message templates, flight-check completion text and bottom action separation still require implementation or device verification.</li>
+          <li>Las pruebas sintéticas verifican mapeo modelo → columnas, reconstrucción columnas → modelo y que reservas antiguas no reciban datos inventados.</li>
+          <li>No se ha ejecutado todavía POST/GET real de /api/crm/state con usuario/reserva sintéticos, ni reapertura desde otra sesión/dispositivo. No se escribió ninguna reserva de prueba en el CRM activo.</li>
+          <li>Se intentó crear una rama de desarrollo aislada en Supabase, pero el proveedor exigió confirmación de costo. Para obtener el precio se necesita el ID de organización Supabase; crear la rama requiere aprobación explícita del costo. No se creó la rama ni se hicieron escrituras de prueba en Production.</li>
         </ul>
-        <P><B>Data and safety gate:</B> do not add fields by relying on local-only state or the current schema fallback. Inspect the actual CRM Supabase schema and RLS read-only first, then present the exact migration and mapping for owner approval before any DDL. Preserve existing records. Validate GPS accuracy/staleness and proximity server-side; persist stage timestamps; make transitions idempotent; stop location capture after completion/cancellation. Use synthetic data only and do not send real customer messages or process real payments during development.
-        </P>
+        <P><B>Auditoría funcional — no marcar como completado:</B></P>
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>El seguimiento de vuelo actual es una consulta manual de posición ADS-B; no confirma de forma fiable Aterrizó/Retrasado/Cancelado. No inventar el evento ni su hora.</li>
+          <li>Las etapas existentes enroute → arrived → onboard y el cobro existen, pero no se ha implementado/verificado una barrera server-side de GPS válido a menos de 100 m ni el cambio automático de destino.</li>
+          <li>waitMinutes es una duración editable; no hay timer durable verificado anclado a flightLandedAt/arrivedAt.</li>
+          <li>La elección del recibo aparece en PaySheet después del cobro; falta un panel siempre visible en ReservationDetail con Crear recibo / Imprimir / Reenviar y prueba de canales. El flujo inspeccionado no tiene reenvío WhatsApp.</li>
+          <li>Fotos existen con bucket privado, URLs firmadas y caché local, pero un fallo de subida puede dejar el archivo solo en el dispositivo. Falta verificar Add Photo / Add Note según el handout y la recuperación entre dispositivos.</li>
+          <li>Faltan revisión visual móvil contra el PDF, formato final de direcciones/fecha/hora, propina y maletas visibles, mensaje rápido, ETA basada en ruta real y separación final de Edit/Delete con confirmación.</li>
+        </ul>
         <P>
-          <B>Read-only database audit — CRM Supabase project mimgwleghecseoymgdug, 2026-11-30:</B>
-          public.crm_reservations has RLS enabled and currently contains the base reservation
-          columns plus photos and stop_address. The live schema does NOT currently contain the
-          mapped columns fare, fare_all_in, tolls, toll_hits, paid, paid_at, payment_method,
-          pay_ref, pay_via, receipt_choice, cash_tendered, cash_change, stage or wait_minutes.
-          The application route attempts fallback upserts that strip these fields when columns are
-          missing. Consequently, these values can remain device-side and must not be described as
-          reliably cloud-persisted. The table currently reports two rows; no row contents were read.
-        </P>
-        <P>
-          <B>Existing access controls:</B> RLS is enabled on crm_reservations, crm_clients and
-          crm_messages. Policies restrict authenticated select/insert/update/delete to auth.uid()
-          matching user_id; reservation insert/update also checks that client_id belongs to the
-          same owner. The private crm-client-photos bucket exists with owner-folder SELECT/INSERT/
-          UPDATE/DELETE policies. This was a read-only inspection; no policies or data were changed.
-        </P>
-        <P>
-          <B>Migration proposal — NOT APPLIED; owner approval required:</B> before adding new
-          handout fields, prepare one reviewed additive migration to restore the reservation
-          columns already expected by the current application mapping (fare numeric, fare_all_in
-          boolean, tolls numeric, toll_hits text[], paid boolean, paid_at timestamptz,
-          payment_method/pay_ref/pay_via/receipt_choice text, cash_tendered/cash_change numeric,
-          stage text, wait_minutes text), then add tip numeric, luggage_count integer,
-          pickup_latitude/pickup_longitude/dropoff_latitude/dropoff_longitude numeric,
-          flight_landed_at timestamptz and arrived_at timestamptz. Preserve nullable/default
-          semantics for existing rows; validate latitude/longitude ranges; do not fabricate values.
-          Review indexes, constraints, ownership, migration rollback and RLS compatibility before
-          execution. No DDL is authorized by this record.
-        </P>
-        <P>
-          <B>Receipt and photo audit:</B> PaySheet only presents receipt choices after the charge
-          flow reaches its completion panel. Print invokes browser print; text enters the approved
-          SMS outbox; email opens a mailto draft; none records no receipt. There is no persistent
-          receipt panel in ReservationDetail and no WhatsApp receipt action. Photos already have a
-          working component with a private bucket, signed URLs and local device cache; when signed
-          in, it attempts cloud upload, but a failed upload can leave the photo local-only. The
-          empty-state currently uses a generic plus button rather than explicit Add Photo / Add Note
-          actions. Do not claim cloud photo durability until upload success and cross-device reopen
-          are tested.
-        </P>
-        <P>
-          <B>Verification:</B> the two READY preview deployments establish that Vercel completed
-          those builds for the code commit, but do not establish typecheck, visual fidelity, runtime
-          correctness, mobile behavior, database persistence or external provider behavior. These
-          remain explicit tests. Keep PR #91 Draft and do not merge or deploy Production without
-          authorization.
+          <B>Seguridad y límites:</B> solo datos sintéticos; no mensajes reales ni pagos reales.
+          No cambiar RLS, grants, secretos o permisos; no ejecutar nuevas migraciones sin revisión
+          y autorización; no merge ni despliegue Production. Validar precisión/antigüedad del GPS
+          en servidor, transiciones idempotentes, timestamps absolutos y detener captura de
+          ubicación al completar/cancelar.
         </P>
       </Section>
 
