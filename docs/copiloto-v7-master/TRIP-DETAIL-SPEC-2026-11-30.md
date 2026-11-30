@@ -152,3 +152,19 @@ Before implementing durable Trip Detail fields, prepare and review one additive 
 Keep new values nullable or safely defaulted so existing rows are not fabricated. Add coordinate range constraints, review timestamp semantics/time zones, check RLS and API mapping, and include rollback/verification steps. The existing app mapping and route fallback behavior must be corrected so that a failed write cannot silently report cloud persistence while dropping important fields.
 
 **Approval gate:** this is a proposal only. No DDL, migration, policy change, grant, production deployment, or real-customer test has been performed. Obtain explicit owner approval of the exact SQL and implementation plan before applying it.
+
+
+## Exact SQL proposal prepared — 2026-11-30 (not applied)
+
+A code-aligned additive SQL proposal is now stored at `docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql` on the isolated Trip Detail branch.
+
+- Existing mapper contract checked in `lib/crm/crm-cloud.ts`: `fare`, `fare_all_in`, `tolls`, `toll_hits text[]`, `paid`, `paid_at timestamptz`, `payment_method`, `pay_ref`, `pay_via`, `receipt_choice`, `cash_tendered`, `cash_change`, `stage`, and `wait_minutes text`.
+- Additional nullable columns proposed: `tip_amount numeric`, `luggage_count integer`, pickup/drop-off latitude and longitude, `flight_status text`, `flight_landed_at timestamptz`, and `arrived_at timestamptz`.
+- Coordinate range and nonnegative tip/luggage constraints are added as `NOT VALID` so they do not force a scan/validation of legacy records during the initial additive step. A separately reviewed validation step is required.
+- The script uses `ADD COLUMN IF NOT EXISTS`, adds constraints idempotently, and does not change RLS, policies, grants, existing values, or table ownership.
+- Rollback SQL is commented out and explicitly warns that dropping columns destroys any new data. It must not be run without a fresh backup and separate approval.
+- Verification queries inspect metadata/policies and counts only; no customer row contents are requested.
+
+**Important implementation gap remains:** `app/api/crm/state/route.ts` currently marks reservation IDs as written after a fallback upsert that can omit critical fields. After the schema is approved and applied, the API must be changed so a failed full-field write is surfaced as an error and is never counted as a successful cloud sync. Add synthetic round-trip tests before calling the persistence work complete.
+
+**No migration has been executed.** The SQL is a review artifact only; no DDL, policy change, grant, production deployment, merge, or real-customer test occurred.
