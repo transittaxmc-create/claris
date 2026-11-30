@@ -2,6 +2,7 @@
 
 import type { CRMReservation, Client, Vehicle } from "./types"
 import { payLabel } from "./types"
+import { waitFeeOf } from "./sheets"
 
 type Props = {
   reservation: CRMReservation
@@ -22,6 +23,7 @@ export function IndependentTripReceiptPrint({ reservation: r, client, vehicle, t
 
   const receiptRef = `TRIP-${r.id.slice(0, 8).toUpperCase()}`
   const paid = r.paid === true && r.paymentMethod !== "TEST_ONLY"
+  const waiting = r.fareAllIn ? 0 : waitFeeOf(r)
   const currency = (n: number) => new Intl.NumberFormat("en-US", {
     style: "currency", currency: "USD",
   }).format(Number.isFinite(n) ? n : 0)
@@ -101,7 +103,10 @@ export function IndependentTripReceiptPrint({ reservation: r, client, vehicle, t
         <div style={{ fontWeight: 700, marginBottom: 3 }}>FARE SUMMARY</div>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>Trip fare</span><span>{currency(Number(r.fare) || 0)}</span></div>
         {(Number(r.tolls) || 0) > 0 && (
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{r.fareAllIn ? "Tolls (included in flat fare)" : "Tolls"}</span><span>{currency(Number(r.tolls) || 0)}</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{r.fareAllIn ? "Tolls (recorded, included)" : "Tolls"}</span><span>{currency(Number(r.tolls) || 0)}</span></div>
+        )}
+        {waiting > 0 && (
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>Additional waiting</span><span>{currency(waiting)}</span></div>
         )}
         <div className="receipt-rule" style={{ borderTop: "1px solid #333", margin: "6px 0" }} />
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 15, fontWeight: 800 }}><span>TOTAL</span><span>{currency(total)}</span></div>
@@ -109,6 +114,12 @@ export function IndependentTripReceiptPrint({ reservation: r, client, vehicle, t
         <div>Payment method: {r.paymentMethod && r.paymentMethod !== "TEST_ONLY" ? payLabel(r.paymentMethod) : "Not recorded"}</div>
         {paid && r.paidAt && <div>Payment date: {r.paidAt}</div>}
         {paid && r.payRef && <div>Payment reference: {r.payRef}</div>}
+        {paid && r.paymentMethod === "Efectivo" && (Number(r.cashTendered) || 0) > 0 && (
+          <>
+            <div>Cash received: {currency(Number(r.cashTendered) || 0)}</div>
+            <div>Change: {currency(Number(r.cashChange) || 0)}</div>
+          </>
+        )}
         <div className="receipt-rule" style={{ borderTop: "1px dashed #777", margin: "8px 0" }} />
         <footer style={{ textAlign: "center", fontSize: 9 }}>
           Thank you for choosing Island City Transit.
