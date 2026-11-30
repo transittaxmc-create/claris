@@ -27,7 +27,7 @@ import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/l
 import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
-import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
+import { hasTripReceipt, money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
 import { tx } from "./i18n"
 import { PayLogo } from "./logos"
 import { PAYMENT_METHODS, payLabel, type CRMReservation } from "./types"
