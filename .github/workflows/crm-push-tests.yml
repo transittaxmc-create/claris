@@ -9,44 +9,41 @@ on:
       - "app/api/crm/push/subscribe/route.ts"
       - "app/api/crm/push/test/route.ts"
       - "app/api/crm/send/dispatch/route.ts"
-      - "components/copiloto/crm-screen.tsx" # client → reservation → scanner-message sync ordering
+      - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
-      - "app/api/crm/reservation-scan/route.ts"
-      - "app/api/crm/reservation-scan/persist/route.ts"
+      - "app/api/crm/reservation-scan/**"
       - "app/api/crm/state/route.ts"
+      - "app/api/crm/incoming/route.ts"
+      - "app/api/crm/receipts/**"
       - "lib/crm/reservation-scan-validation.ts"
       - "lib/crm/reservation-scan-provenance.ts"
       - "lib/crm/reservation-scan-token.ts"
       - "lib/crm/crm-cloud.ts"
       - "lib/crm/classify-inbound.ts"
-      - "components/copiloto/crm/ctx.ts"
-      - "components/copiloto/crm-screen.tsx"
-      - "tests/reservation-scan-validation.test.ts"
-      - "tests/zapclaw-webhook.test.ts"
       - "lib/crm/zapclaw-webhook.ts"
-      - "app/api/crm/incoming/route.ts"
       - "lib/crm/incoming-webhook-handler.ts"
       - "lib/crm/incoming-webhook-security.ts"
+      - "lib/crm/whatsapp-lane-routing.ts"
+      - "lib/crm/whatsapp-chat-routing.ts"
+      - "lib/crm/trip-receipt-snapshot.ts"
+      - "lib/crm/supabase-admin.ts"
+      - "lib/square/**"
+      - "app/api/square/**"
+      - "supabase/migrations/*square*.sql"
+      - "supabase/proposals/20261130_independent_trip_receipts.sql"
+      - "tests/reservation-scan-validation.test.ts"
+      - "tests/zapclaw-webhook.test.ts"
       - "tests/incoming-webhook-security.test.ts"
       - "tests/incoming-webhook-handler.test.ts"
       - "tests/whatsapp-lane-routing.test.ts"
-      - "lib/crm/whatsapp-lane-routing.ts"
-      - "lib/crm/whatsapp-chat-routing.ts"
       - "tests/whatsapp-chat-routing.test.ts"
-      - "app/api/square/**"
-      - "lib/square/**"
-      - "lib/crm/supabase-admin.ts"
-      - "supabase/migrations/*square*.sql"
       - "tests/square-*.test.mjs"
       - "tests/square-webhook-executable.test.ts"
       - "tests/crm-push-validation.test.ts"
-      - "tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs"
+      - "tests/trip-receipt-security.test.mjs"
       - "tests/crm-trip-receipts-api-security.test.mjs"
       - "tests/crm-trip-receipts-postgres.integration.sql"
-      - "lib/crm/trip-receipt-snapshot.ts"
-      - "app/api/crm/receipts/**"
-      - "supabase/proposals/20261130_independent_trip_receipts.sql"
       - "tests/crm-trip-detail-postgres.integration.sql"
       - "docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql"
       - "package.json"
@@ -58,35 +55,23 @@ on:
       - "lib/crm/push-validation.ts"
       - "lib/crm-push.ts"
       - "lib/crm/push-auth.ts"
-      - "app/api/crm/push/subscribe/route.ts"
-      - "app/api/crm/push/test/route.ts"
+      - "app/api/crm/push/**"
       - "app/api/crm/send/dispatch/route.ts"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
-      - "app/api/crm/reservation-scan/route.ts"
-      - "lib/crm/reservation-scan-validation.ts"
-      - "tests/reservation-scan-validation.test.ts"
-      - "tests/zapclaw-webhook.test.ts"
-      - "lib/crm/zapclaw-webhook.ts"
+      - "app/api/crm/reservation-scan/**"
+      - "app/api/crm/state/route.ts"
       - "app/api/crm/incoming/route.ts"
-      - "lib/crm/incoming-webhook-handler.ts"
-      - "lib/crm/incoming-webhook-security.ts"
-      - "tests/incoming-webhook-security.test.ts"
-      - "tests/incoming-webhook-handler.test.ts"
-      - "tests/whatsapp-lane-routing.test.ts"
-      - "lib/crm/whatsapp-lane-routing.ts"
-      - "lib/crm/whatsapp-chat-routing.ts"
-      - "tests/whatsapp-chat-routing.test.ts"
-      - "app/api/square/**"
-      - "lib/square/**"
+      - "app/api/crm/receipts/**"
+      - "lib/crm/trip-receipt-snapshot.ts"
       - "lib/crm/supabase-admin.ts"
-      - "supabase/migrations/*square*.sql"
-      - "tests/square-*.test.mjs"
-      - "tests/square-webhook-executable.test.ts"
-      - "tests/crm-push-validation.test.ts"
+      - "lib/square/**"
+      - "app/api/square/**"
+      - "supabase/proposals/20261130_independent_trip_receipts.sql"
+      - "tests/crm-trip-receipts-api-security.test.mjs"
+      - "tests/crm-trip-receipts-postgres.integration.sql"
       - "tests/crm-trip-detail-postgres.integration.sql"
-      - "docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -105,7 +90,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs
 
   trip-detail-postgres-integration:
     name: Trip Detail migration integration (disposable PostgreSQL)
@@ -140,8 +125,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
       - name: Verify synthetic field write/read persistence and constraints
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-detail-postgres.integration.sql\n      - name: Verify receipt RLS, ownership and immutable snapshots\n        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-receipts-postgres.integration.sql
-
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-detail-postgres.integration.sql
 
   trip-receipts-postgres-integration:
     name: Trip receipt ownership and immutability (disposable PostgreSQL)
@@ -191,7 +175,7 @@ jobs:
           pnpm exec tsc --noEmit --pretty false > /tmp/tsc.log 2>&1
           tsc_status=$?
           cat /tmp/tsc.log
-          if grep -E '(app/api/crm/receipts/|lib/crm/trip-receipt-snapshot\\.ts|app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/(crm-screen\.tsx|crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts))|app/api/crm/reservation-scan/|app/api/crm/incoming/|app/api/crm/state/route\.ts|lib/crm/(incoming-webhook-handler|incoming-webhook-security|reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
+          if grep -E '(app/api/crm/receipts/|lib/crm/trip-receipt-snapshot\.ts|app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/(crm-screen\.tsx|crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts))|app/api/crm/reservation-scan/|app/api/crm/incoming/|app/api/crm/state/route\.ts|lib/crm/(incoming-webhook-handler|incoming-webhook-security|reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
             echo "TypeScript errors found in changed CRM/Square integration files."
             exit 1
           fi
