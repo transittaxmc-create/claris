@@ -638,3 +638,12 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Vercel checks (copiloto-v7-review, claris-lime, claris and deploy) report failure with the platform build-rate-limit URL. This is a quota block; no successful preview/deployment is claimed.
 - This verifies the CI runs for the exact code/documentation head `17bd1bba87156c343bb4ec452a7329ef549df9d0`. Any subsequent documentation commit creates a new head and must not be described as having these workflows rerun unless fresh runs are observed.
 - No SQL/migration, live DB mutation, policy/grant/trigger change, secret/provider setup, customer-data operation, payment, merge or deployment occurred.
+
+
+## Reservation Scanner migration read-only technical review — 2026-11-30
+
+- Exact-head CI at code/documentation head `f96297efb8be01c901011f5c1ac22b6851e18948`: CRM synthetic 63/63, Next.js source build SUCCESS, disposable PostgreSQL SUCCESS, Square security 16/16. Subsequent documentation commit creates a new head; these checks are not claimed on that new head without rerun.
+- Fresh read-only catalog verification against CRM project `mimgwleghecseoymgdug`: scanner columns and `lane/fn/direction` remain absent; `client_id` and `reservation_id` are UUIDs with owner composite FK constraints; RLS enabled; authenticated owner policies intact; anon INSERT policy/grant still present; existing channel CHECK is compatible with Scanner's `Other` channel.
+- Reviewed the Scanner migration proposal. Design elements include additive columns, JSON shape checks, separate dedupe and attempt keys, owner-scoped indexes and one-to-one reservation linkage checks.
+- Review findings require refinement before execution approval: conservative legacy direction backfill (consider send_state/send_via/dispatched_at in addition to status/sent_at); lock-duration rehearsal at representative synthetic volume; verify stable attempt-key/fingerprint generation and race handling; validate server/Storage evidence path integrity; test source/lane/channel/status/link invariants and owner composite-FK isolation.
+- Review-only note created: `docs/copiloto-v7-master/reservation-scanner-migration-read-only-review-2026-11-30.md`. Proposal is not execution-ready; no DDL/DML or row contents accessed, and no permissions, Storage, provider, customer operations, deployment or merge changed. Anonymous INSERT remediation remains separate.
