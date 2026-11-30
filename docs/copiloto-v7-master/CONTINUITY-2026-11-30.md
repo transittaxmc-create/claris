@@ -251,3 +251,11 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - This preserves server-side MFA/AAL2 enforcement and does not create a payment or bypass Terminal authorization.
 - Code commit: `edda27abb34f2c819eff226cb42366a337e39ac4`.
 - NOT VERIFIED: CI for this exact commit, fresh Preview deployment, iPhone Safari print sheet/PDF, and physical printer output. Re-run checks; do not carry forward earlier CI results.
+
+
+## 20. Final verification gate — 2026-11-30
+- Latest application-code commit: `edda27abb34f2c819eff226cb42366a337e39ac4`. Documentation commits followed; PR #94 HEAD at this checkpoint: `8840b110046f1aaf25915e774befa650527b3056`.
+- GitHub workflow query returned no workflow runs for the latest HEAD and combined commit status returned no checks. Therefore CI for the final iOS popup-gesture change is NOT VERIFIED (earlier SUCCESS applies only to earlier commit `de7fc5b...`).
+- Exact Preview deployment lookup for latest HEAD returned zero deployments. A new Preview-only deployment was attempted against project `prj_q4MSuTjeEvcN8ty8Eyjb0uGNG3p9`; Vercel rejected it with HTTP 402 `api-deployments-free-per-day`, retryAfter 86400 seconds. No billing/plan change and no CLI bypass performed; no CLI execution capability with the checked-out repository source was available.
+- PR #94 confirmed OPEN/DRAFT/NOT MERGED; branch `fix/copiloto-v7-ios-receipt-print`; HEAD `8840b110046f1aaf25915e774befa650527b3056`. No merge or Production deployment.
+- Remaining exact gates: (1) GitHub CI must run and pass on the final code/PR HEAD; (2) owner/Vercel quota resolution or reset is needed before Preview can be created; (3) owner must test the yellow Print button on iPhone Safari and report whether the iOS print sheet/PDF opens; (4) physical Terminal printing remains a separate authenticated AAL2/Square Sandbox/device verification. Do not use live customer data or live charges.
