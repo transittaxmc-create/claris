@@ -151,3 +151,23 @@ Run 576 passed the previous Square core tests, scoped TypeScript check and Next 
 The CRM project has an explicit no-service-role requirement: all CRM reads and writes must remain owner-session/RLS scoped. The webhook event ledger and its service-role insert path were therefore removed. Migration 20261130203000_crm_square_stateless_webhook drops the unused ledger. The webhook endpoint now validates Square's HMAC signature and event envelope, then acknowledges without database writes. Duplicate webhook deliveries are harmless because the webhook has no side effects. Checkout/payment and receipt state continue to be reconciled only through authenticated owner sessions and RLS.
 
 The final Square-specific CRM schema consists of three owner-scoped tables: connections, checkout attempts, and receipt actions. No CRM service-role key is required by this integration.
+
+
+## MFA and Preview configuration — 2026-11-30
+
+Square operations now require a Supabase Auth AAL2 session. The Square Settings panel supports TOTP authenticator enrollment and challenge/verification. The following server routes reject AAL1 sessions: OAuth connect/callback, device-code pairing/status, checkout create/status/cancel, receipt create/status and disconnect. The status endpoint remains available at AAL1 and reports whether the current session is MFA-verified so the user can complete enrollment.
+
+Vercel Preview variables are configured only for branch fix/copiloto-v7-ios-receipt-print:
+- CRM Supabase URL and publishable key for project mimgwleghecseoymgdug
+- SQUARE_ENVIRONMENT=sandbox
+- SQUARE_SANDBOX_DEVICE_ID=9fa747a2-25ff-48ee-b078-04381f7c828f
+- SQUARE_API_VERSION=2026-11-18
+- SQUARE_LIVE_PAYMENTS_ENABLED=false
+- SQUARE_TOKEN_ENCRYPTION_KEY and SQUARE_OAUTH_STATE_SECRET stored as encrypted Vercel Preview variables
+- SQUARE_OAUTH_REDIRECT_URI=https://copiloto-v7-review.vercel.app/api/crm/square/callback
+
+The selected Square Sandbox device ID simulates successful card-present checkouts only up to $25 USD; larger amounts remain pending and time out. Use a synthetic reservation under $25 for the first Sandbox success test. Sandbox does not support Devices API physical pairing. Vercel must redeploy for the new Preview environment variables to become active.
+
+Square Application ID/Secret and webhook signature key are not configured because they must be obtained from the Square Developer Console. The Preview project has SSO protection, so the webhook endpoint must be made safely reachable before registering Square webhooks. Webhooks are optional for the current polling-based reconciliation path.
+
+Supabase Auth currently reports the project-level warning Leaked Password Protection Disabled. Enable this setting before onboarding real customers. The Square code itself does not use a CRM service-role key; all CRM reads/writes remain authenticated owner-session/RLS scoped.
