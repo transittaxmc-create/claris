@@ -259,3 +259,22 @@ Implemented on the Draft PR branch:
 **CI evidence:** GitHub Actions run #507, https://github.com/transittaxmc-create/claris/actions/runs/46375227472 — synthetic push tests PASS; disposable PostgreSQL migration integration PASS; scoped Trip Detail TypeScript PASS; Next.js build PASS. The full-repository TypeScript audit is still non-blocking due to the previously documented unrelated baseline errors.
 
 **Important limits:** these are code/UI changes and CI validation only. No authenticated Supabase API POST/GET, RLS multi-owner test, browser/iPhone visual test, or cross-session/device recovery was performed. The manual flight-state controls record the operator's selection; they do not independently verify the flight with the provider. The durable wait timer, server-validated GPS proximity and arrival workflow, ETA, always-visible receipt panel/actions, explicit Add Photo/Add Note empty states and full handout visual comparison remain open. No real messages/payments, no live CRM test rows, no merge and no Production deployment.
+
+
+## 13. Durable trip stages and wait timer — 2026-11-30
+
+**Implementation on `feat/copiloto-v7-trip-detail-handout`:**
+- Added `lib/crm/trip-timing.ts` with pure timestamp-derived waiting calculations and a shared monotonic stage-transition patch builder.
+- Airport waiting begins from the persisted `flightLandedAt` timestamp after the operator marks the flight Landed. Standard-trip waiting begins from persisted `arrivedAt` when the driver advances to Arrived.
+- The Trip Detail view refreshes the displayed elapsed minutes every 30 seconds. The timer itself is not stored as a local counter; a reload recomputes elapsed time from the absolute timestamp.
+- Existing waiting grace periods remain unchanged: 30 minutes for airport pickups, 15 minutes for standard pickups. The waiting fee uses timestamp-derived elapsed minutes; legacy records without an anchor continue to use their existing `waitMinutes` fallback.
+- Both Today and Trip Detail now use the shared stage-transition helper. It clears toll hits on the transition to `enroute`, records `arrivedAt` on the transition to `arrived`, and rejects unknown/terminal transitions without writing a patch.
+- Existing reservation mapping already persists `stage`, `flight_landed_at`, `arrived_at`, and `wait_minutes`; no new schema or live Supabase write was required for this code pass.
+
+**Tests and CI:** `tests/crm-trip-detail-mapping.test.ts` now also tests timer reconstruction from an airport landing timestamp, standard-trip arrival timing, stage progression, arrival timestamping, and rejection of invalid/terminal transitions. `tsconfig.trip-detail.json` includes the new timing helper. GitHub Actions run [#510](https://github.com/transittaxmc-create/claris/actions/runs/46375838046) passed:
+- Synthetic push/mapping tests.
+- Disposable PostgreSQL migration integration.
+- Scoped Trip Detail TypeScript validation.
+- Next.js source build without Production credentials.
+
+**Not yet proven:** authenticated Supabase POST/GET, RLS owner isolation, cross-session/device restoration, provider-confirmed flight state, server-side GPS proximity, and browser/iPhone visual behavior. The timestamps are currently recorded by operator actions, not verified flight-provider events or server GPS. No live CRM test rows, real messages/payments, RLS/grant changes, merge, or Production deployment occurred. PR #91 remains Draft; PR #90 remains untouched.
