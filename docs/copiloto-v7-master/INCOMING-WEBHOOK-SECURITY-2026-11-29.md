@@ -29,23 +29,25 @@ The current route is expected to fail for ordinary unauthenticated provider requ
 
 The previous four HTTP 200 test messages occurred under the old anonymous INSERT configuration. They are historical evidence only and cannot establish that the route still works after security hardening.
 
-## Remediation design — pending implementation
-1. Confirm the actual inbound provider(s) and their signature verification contract before writing provider-specific authentication. Prefer provider-native signed requests verified against the exact raw request body and canonical URL/headers. If a generic secret is unavoidable, use a high-entropy rotated secret, timing-safe comparison, strict timestamp/replay window, and constant-time-safe parsing.
-2. Bind one explicitly approved Transport owner from server-side configuration. Never accept owner/user_id/tenant from webhook JSON or sender-controlled fields. Fail closed if owner configuration is absent or ambiguous.
-3. Do not use the browser cookie SSR client. Prefer a dedicated Postgres ingestion role with INSERT-only access constrained to the required columns and owner assignment, or a narrowly scoped database function in a non-exposed schema with fixed owner and validated inputs. Avoid broad service_role unless no narrower safe option exists; if used, keep it server-only and isolate it to one insert operation.
-4. Validate content-type, raw body byte limit before parsing, strict schema, channel allowlist, sender normalization, and field lengths. Reject unknown channels rather than silently mapping them to SMS.
-5. Add provider + provider-event identity and a unique constraint for idempotency. Define replay retention and duplicate response semantics.
-6. Add rate limiting, audit events without message-body/secret leakage, generic client errors, and safe operational logs.
-7. Synthetic tests: missing/invalid signature, stale timestamp/replay, malformed JSON, wrong content type, oversized body, invalid channel, invalid sender, duplicate event, missing owner configuration, fixed owner assignment, database failure, and two-account isolation. No real provider/customer data.
-8. Review the SECURITY DEFINER trigger and hard-coded owner lookup. Do not change it casually; assess whether to remove/replace it once a fixed-owner ingestion path is designed, while preserving authenticated owner-scoped behavior.
+## Remediation design — aligned with Miguel's established architecture (pending implementation)
+1. This endpoint is the SMS intake lane for messages that arrive on Miguel's own phone. Twilio is explicitly excluded. ZapClaw is a separate WhatsApp-only lane and must not be routed through this endpoint or merged into its trust boundary.
+2. Keep the existing server-side `CRM_WEBHOOK_SECRET` header check as the endpoint's authentication contract. Require a strong randomly generated secret, compare it in constant time, keep it server-only, and rotate it if exposure is suspected. Do not invent a Twilio/Meta signature flow for this lane. Add timestamp/replay protection only if the actual SMS forwarding mechanism supplies a trustworthy event timestamp/nonce; otherwise record replay defense as a separate design limitation rather than pretending it exists.
+3. Replace the cookie/session `crmSupabaseServer()` client in this route with a server-only Supabase insert client using a dedicated CRM server credential. The credential must exist only in server runtime environment, never NEXT_PUBLIC, browser bundles, logs, issue comments, or client responses. The operation must be insert-only in this route; do not expose reads, updates, deletes, or arbitrary SQL. Prefer a dedicated restricted Postgres role/function if available; if Supabase service_role is the only supported option, isolate it in a server-only helper used only by this ingestion route and minimize the inserted columns.
+4. Do not accept `user_id`, owner, tenant, business, or account identity from the request body. Omit `user_id` from the insert. The existing `crm_messages_fill_owner()` trigger currently assigns the fixed owner by its server-side hard-coded lookup; verify that the intended owner mapping remains correct before relying on it. If that trigger cannot assign the intended owner, fail closed and propose an explicit server-side owner setting for Miguel's approval. Never take owner identity from the sender.
+5. Validate content-type, raw body byte limit before parsing, strict JSON shape, SMS-only channel allowlist for this route, normalized sender phone, and bounded sender-name/message lengths. Reject WhatsApp channel values here; ZapClaw remains on its separate lane.
+6. Idempotency/deduplication is a separate schema proposal, not part of the initial server-side auth/insert change. Do not add a column, unique index, migration, or deduplication behavior until Miguel explicitly approves that proposal.
+7. Add rate limiting, audit events without message-body/secret leakage, generic client errors, and safe operational logs. Be explicit about which of these controls can be implemented without schema changes.
+8. Synthetic tests: missing/wrong secret, missing server credential, malformed JSON, wrong content type, oversized body, invalid channel, invalid sender, too-long fields, fixed owner assignment (without client-supplied user_id), database failure, and two-account isolation. No live phone/provider call and no real customer data.
+9. Review the SECURITY DEFINER trigger and hard-coded owner lookup. Do not change it casually; verify its intended fixed-owner behavior and keep direct EXECUTE revoked.
 
 ## Documentation
 `components/copiloto/how-it-works-screen.tsx` was corrected on this branch to mark the inbound webhook as NOT VERIFIED AS OPERATIONAL after anonymous INSERT was revoked, and to distinguish historical HTTP 200 tests from current proof. This is a branch-only documentation update, not deployed.
 
 ## Next steps
-- Confirm provider(s) and obtain the provider's official current signature docs.
-- Inspect the current default branch and tests/dependencies before coding.
-- Design the least-privilege ingestion role/function and idempotency migration; do not apply schema changes to the live project yet.
+- Treat SMS-on-Miguel's-phone as the only scope of this endpoint; Twilio is excluded and ZapClaw WhatsApp remains separate.
+- Inspect current branch and tests/dependencies before coding.
+- Implement secret-authenticated server-only insert with no request-supplied owner; no schema migration for idempotency in this stage.
+- Present idempotency/deduplication as a separate proposal for Miguel's explicit approval; do not apply it to the live project.
 - Implement on this branch with synthetic tests; create a Draft PR only after source review.
 - Run controlled staging/synthetic integration tests. Do not call a real provider.
 - Re-run the relevant Supabase Security Advisor and cross-account tests.
