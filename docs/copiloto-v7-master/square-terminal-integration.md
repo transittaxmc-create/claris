@@ -85,7 +85,9 @@ Square API version verified from the current API reference on 2026-11-30: `2026-
 - [Devices API — Create Device Code and pairing](https://developer.squareup.com/reference/square/devices-api/create-device-code)
 - [Terminal checkout updated webhook](https://developer.squareup.com/reference/square/terminal-api/webhooks/terminal.checkout.updated)
 - [Square OAuth permissions](https://developer.squareup.com/docs/oauth-api/square-permissions)
-- [Terminal receipt actions / reprints](https://developer.squareup.com/docs/terminal-api/print-or-issue-receipts)
+- [Terminal receipt actions / reprints (Beta)](https://developer.squareup.com/docs/terminal-api/advanced-features/issue-receipts)
+- [Terminal API Quickstart — Sandbox device IDs and pairing limitation](https://developer.squareup.com/docs/terminal-api/quickstart)
+- [Terminal API Sandbox test values](https://developer.squareup.com/docs/devtools/sandbox/testing#terminal-api-checkouts)
 
 
 ## Audit update — 2026-11-30 (repository inspection)
@@ -113,3 +115,15 @@ Square API version verified from the current API reference on 2026-11-30: `2026-
 6. Verify iPhone/browser print behavior on a current Preview and test the physical terminal/printer only when the owner can perform the required device steps.
 
 **Do not cross these gates:** no real charges, production credentials, physical pairing, production webhook activation, merge, or Production deployment without the required owner authorization. The Sandbox/production pairing limitations must be rechecked against the current Square docs before implementation; do not assume a physical terminal can be paired in Sandbox.
+
+
+## Receipt API clarification — official documentation checked 2026-11-30
+
+Square's current guide labels Terminal receipt issuance as a **Beta release** and describes it as supporting receipts for cash payments and previous transactions. The flow uses a `RECEIPT` Terminal Action with a `payment_id` and a `receipt_options` configuration:
+- `is_duplicate: true` identifies a reprint.
+- `print_only: true` asks the Terminal to print without showing the receipt-choice screen.
+- Leaving `print_only` false allows the receipt options screen.
+
+This capability is not yet proven on Miguel's specific vehicle Terminal. Implement the action only after the payment/receipt linkage is correct, then test on the supported Sandbox simulation and physically on the actual Terminal. It does not establish that arbitrary Copiloto-branded HTML/PDF receipts can be printed through the Square Terminal API; preserve and test Copiloto's own print path separately.
+
+**Current API evidence:** Square's Create Terminal Checkout reference reports API version `2026-11-18` and requires `PAYMENTS_WRITE`. The official Quickstart explicitly states Sandbox does not support Devices API pairing; use a documented Sandbox test device ID for checkout tests. Production pairing uses Devices API and requires `DEVICE_CREDENTIAL_MANAGEMENT`. Do not attempt to pair the vehicle's physical Terminal in Sandbox.
