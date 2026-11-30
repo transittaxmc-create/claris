@@ -57,19 +57,20 @@ reset role;
 
 -- The service writer still cannot attach owner A's receipt to owner B's reservation.
 set role service_role;
-do $ begin
-  begin
-    insert into public.crm_trip_receipts(
+DO 'BEGIN
+  BEGIN
+    INSERT INTO public.crm_trip_receipts(
       user_id,reservation_id,receipt_version,receipt_number,snapshot,snapshot_sha256,issued_at
-    ) values (
-      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      '22222222-2222-4222-8222-222222222222',
-      1,'CROSS-OWNER','{"total":1}'::jsonb,repeat('a',64),now()
+    ) VALUES (
+      ''aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'',
+      ''22222222-2222-4222-8222-222222222222'',
+      1,''CROSS-OWNER'',''{"total":1}''::jsonb,repeat(''a'',64),now()
     );
-    raise exception 'cross-owner reservation reference unexpectedly succeeded';
-  exception when foreign_key_violation then null;
-  end;
-end $;
+    RAISE EXCEPTION ''cross-owner reservation reference unexpectedly succeeded'';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+END;' LANGUAGE plpgsql;
 
 reset role;
 
