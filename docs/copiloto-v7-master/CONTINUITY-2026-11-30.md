@@ -1,0 +1,123 @@
+# Copiloto V7 — continuity checkpoint
+**Checkpoint date:** 2026-11-30  
+**Repository:** `transittaxmc-create/claris`  
+**Primary workstream:** PR #94 — secure Square Terminal payments and receipt printing  
+**Purpose:** durable handoff so work can resume in a new chat without repeating completed work.
+
+## 1. Current source-of-truth state (verified from connected GitHub/Vercel/Supabase tools)
+- PR: https://github.com/transittaxmc-create/claris/pull/94
+- PR title: Implement secure Square Terminal payments and receipt printing for Copiloto V7.
+- PR state: **OPEN, DRAFT, NOT MERGED**.
+- Head branch: `fix/copiloto-v7-ios-receipt-print`.
+- Head commit at checkpoint: `b745784d6725839e9f25fab3c8ba88a434743d31`.
+- Base branch: `feat/copiloto-v7-trip-detail-preview-demo`.
+- PR change summary: 29 files, 872 additions, 33 deletions.
+- Latest CI run associated with the head: **run #599 — completed / success** (workflow: CRM synthetic push validation).
+- Do not merge this PR or deploy Production without the required owner review/authorization and completion of external gates.
+
+## 2. Square Terminal implementation recorded on PR #94
+The PR source and PR description report these implementation elements:
+- OAuth authorization/callback with signed owner-bound state and CSRF protection.
+- AES-256-GCM encryption for access/refresh tokens; tokens remain server-side.
+- Three owner-scoped CRM tables with RLS: Square connections, checkout attempts, receipt actions.
+- TOTP MFA; Square mutations require AAL2 at API and database/RLS/function layers.
+- Sandbox Terminal checkout; server calculates fare, tolls and applicable wait charge from reservation data.
+- Idempotency, safe retries after uncertain network outcomes, active-checkout reuse and database concurrency guards.
+- Authoritative settlement: reservation becomes paid only after authenticated owner session retrieves Square checkout/payment and verifies COMPLETED, exact amount, currency and location.
+- Pending Square checkout blocks conflicting manual/cash settlement until Square state is verified.
+- Signed stateless webhook validation; webhook does not write to CRM or use a service-role key. Owner-session polling remains authoritative.
+- Production device-code pairing/status polling.
+- Terminal RECEIPT action for print/reprint; reprint is marked duplicate.
+- Settings readiness indicators; OAuth connect stays disabled until Square Developer credentials are configured.
+- Synthetic crypto, OAuth state, webhook signature, amount, migration and RLS/AAL2 tests.
+
+**Source locations:**
+- `lib/crm/square.ts`
+- `lib/crm/square-core.ts`
+- `app/api/crm/square/**`
+- `components/copiloto/crm/square-terminal-settings.tsx`
+- `components/copiloto/crm/sheets.tsx`
+- `components/copiloto/crm/ajustes.tsx`
+- `tests/crm-square-core.test.ts`
+- `tests/crm-square-postgres.integration.sql`
+
+## 3. Database state
+Dedicated Copiloto CRM Supabase project: `mimgwleghecseoymgdug`. Do not confuse it with the legacy Claris/Island City Transit financial project.
+
+The connected Supabase migration listing includes:
+- `20261130170728_crm_square_terminal_integration_20261130`
+- `20261130170915_crm_square_owner_guards_20261130`
+- `20261130171405_crm_square_payment_lock_20261130`
+- `20261130171459_crm_square_concurrency_guards_20261130`
+- `20261130171724_crm_square_stateless_webhook_20261130`
+- `20261130172440_crm_square_aal2_rls_20261130`
+
+Also present are CRM auth/reservation, Agent Gateway, messaging-security and Trip Detail migrations. The six Square migration versions are present in the live CRM migration list.
+
+### Supabase security follow-up
+- Security advisor warning: **Leaked Password Protection Disabled**. Enable and verify before onboarding real customers.
+- Advisor also reports eight tables with RLS enabled but no policies (INFO): agent_approvals, agent_channel_states, agent_events, agent_identities, agent_messages, agent_project_state, agent_tasks and bank_state. Inspect intended access model and confirm these are intentionally inaccessible or add least-privilege policies; do not add permissive policies just to silence the notice.
+- No critical security findings were returned by the previous recorded check; rerun current security and performance advisors during final audit.
+
+## 4. Vercel deployment state
+Vercel team slug: `island-city`. Relevant project: `copiloto-v7-review` (project ID `prj_q4MSuTjeEvcN8ty8Eyjb0uGNG3p9`).
+
+Latest branch deployment returned by Vercel at checkpoint:
+- State: **READY**
+- Deployment: https://vercel.com/island-city/copiloto-v7-review/DureFCdGqUWVgxcStkbhzW2J4AzV
+- Preview URL: https://copiloto-v7-review-oyow2drff-island-city.vercel.app
+- Deployed branch: `fix/copiloto-v7-ios-receipt-print`
+- Deployed commit: `60ee32d0d53f8389201d11ccce22ab4a6a9904bb`
+- This is **behind** the current PR head `b745784d6725839e9f25fab3c8ba88a434743d31`. Do not claim this Preview contains the current HEAD changes.
+- A Vercel query filtered to exact HEAD SHA returned no deployment at checkpoint.
+- Prior deployment attempts for other linked projects failed with Vercel daily API deployment quota error (>100/day). Do not assume the quota remains blocked; recheck current Vercel state before retrying. Do not upgrade billing or change plans without owner approval.
+
+The Preview project was previously described as SSO-protected. Verify access/SSO before browser QA and before deciding whether a webhook endpoint can safely be made publicly reachable.
+
+## 5. Square external gates — not yet verified end-to-end
+- Square Application ID and Application Secret must be obtained from the owner's Square Developer Console and configured as server-side Preview variables.
+- Register the exact OAuth redirect URI in Square Developer Console.
+- Obtain/configure the webhook signature key only if webhook delivery is enabled; current stateless polling path is authoritative and webhook setup is optional.
+- Owner must enroll TOTP and verify current AAL2 session in Copiloto Settings.
+- Run a real Square Sandbox OAuth exchange and checkout using a synthetic reservation under the documented Sandbox device test limit (the recorded test device simulation succeeds only up to USD $25).
+- Square Sandbox does not support physical Devices API pairing. Production device pairing requires owner authorization and the physical vehicle Terminal.
+- Verify actual Terminal receipt/reprint behavior on the exact device; Square receipt action is Beta and requires built-in printer enabled.
+- Verify iPhone Safari and full UI E2E.
+- Live payments remain explicitly disabled: `SQUARE_LIVE_PAYMENTS_ENABLED=false`. Do not enable live charges without explicit owner approval, full security review and successful Sandbox/hardware verification.
+- No real customer card data or live charge was used in the recorded implementation/testing.
+
+## 6. Broader integration inventory to audit before calling Copiloto V7 complete
+Repository routes found at current HEAD include:
+- **Square:** `app/api/crm/square/**` — implementation reported above; external gates remain.
+- **Plaid:** `app/api/plaid/create-link-token`, `exchange`, `sync`; helper `lib/plaid.ts`. Audit credential setup, item/token lifecycle, webhook/refresh, account isolation, sync errors and user-facing connection status.
+- **Google Drive:** `app/api/gdrive/auth`, `callback`, `disconnect`, `restore`, `status`, `upload`. Audit OAuth scopes, private storage, folder/category mapping, upload/restore, revocation, retention and recovery.
+- **CRM messaging/push:** `app/api/crm/send`, `send/dispatch`, `push/config`, `push/send`, `push/subscribe`, `push/test`, `incoming`. Audit provider adapters, consent/opt-out, delivery receipts, retry/idempotency, secrets and no-send test mode.
+- **Flight tracking:** `app/api/crm/flights/track`. Audit provider, credentials, rate limits, accuracy and failure behavior.
+- **Maps/navigation:** inspect the existing Trip Detail Google Maps/Waze links and routing/ETA behavior; do not assume a paid Maps API connection exists.
+- **Supabase Auth/CRM data:** audit authentication, MFA, session lifecycle, RLS, Transport/Tax isolation, private documents and recovery.
+- **AI chat / Agent Gateway:** `app/api/ai-chat` and Agent Gateway migrations; audit provider configuration, approval boundaries, audit logs, rate limits and secrets.
+- **Legacy finance/bank routes:** `app/api/bank/**`, `app/api/finance/state`, `app/api/data/**`, `app/api/sync`. Confirm whether these belong to this product's intended integration scope. Never redirect CRM to the legacy financial Supabase project or mix Transport/Tax data with legacy finance data.
+
+This inventory is a route-presence list, **not proof that each provider is configured, connected, tested or production-ready**. Build an integration matrix with source evidence, environment readiness, live connection test, owner authorization gate and release status for every connector.
+
+## 7. Required delivery and continuity process
+For every workstream:
+1. Recover this checkpoint and verify live branch/PR/commit/deployment state before coding.
+2. Inspect existing implementation, schemas, policies, settings and provider docs before modifying.
+3. Implement as far as possible up to external authorization gates; do not bypass those gates.
+4. Run targeted tests, migration checks, type checks, production build and security checks; record exact commands/results.
+5. Update this file and Copilot → How This Works after every material milestone.
+6. Record source commit, PR, CI run, Preview URL/commit, database migration state, test evidence, remaining owner actions and next exact task.
+7. Before ending a chat, write and verify a new checkpoint and provide its direct GitHub link plus a copy/paste handoff message.
+
+## 8. Immediate next actions
+1. Verify PR #94 HEAD again and inspect the full diff plus run #599 jobs/logs.
+2. Obtain a Preview deployment built from the exact current HEAD; inspect Vercel quota/status and use the existing READY deployment only for what its commit actually contains.
+3. Run a browser/UI audit of all modified Copiloto screens, especially Trip Detail, payment sheet, receipt actions, Settings and iPhone layout.
+4. Execute Square Sandbox OAuth/checkout/polling/cancel/settlement tests when the owner supplies Square Developer credentials; do not claim success before provider evidence.
+5. Audit Plaid, Google Drive, messaging/push, flight tracking, maps/navigation, Supabase Auth and Agent Gateway using the integration matrix.
+6. Resolve Supabase leaked-password protection and review the eight RLS advisor notices with least privilege.
+7. Close every code/test/documentation issue; prepare release checklist. Keep merge, Production deploy, real payments, live messaging and physical device pairing behind explicit owner authorization and completed safety gates.
+
+## 9. New-chat handoff prompt
+Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the current PR #94, verify the actual current branch/head commit and latest CI/Preview/CRM Supabase state. Do not repeat completed work or trust stale documentation. Continue the full integration audit and completion work across Square, Plaid, Google Drive, messaging/push, flight tracking, maps/navigation, Supabase Auth and Agent Gateway. Work to the door on every item, with tests and evidence, but do not merge, deploy Production, activate real charges, send live messages or cross merchant/device/security gates without explicit owner authorization. Update this checkpoint and Copilot → How This Works at every material milestone and before chat handoff.
