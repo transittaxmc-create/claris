@@ -121,3 +121,18 @@ For every workstream:
 
 ## 9. New-chat handoff prompt
 Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the current PR #94, verify the actual current branch/head commit and latest CI/Preview/CRM Supabase state. Do not repeat completed work or trust stale documentation. Continue the full integration audit and completion work across Square, Plaid, Google Drive, messaging/push, flight tracking, maps/navigation, Supabase Auth and Agent Gateway. Work to the door on every item, with tests and evidence, but do not merge, deploy Production, activate real charges, send live messages or cross merchant/device/security gates without explicit owner authorization. Update this checkpoint and Copilot → How This Works at every material milestone and before chat handoff.
+
+
+## 10. Continuity-documentation commits and live state refresh
+- This checkpoint was created in commit `8470316088fa631e22b81c7badf129f0b7d96c95`.
+- Copilot → How This Works was updated with Section 40 in commit `4dcc9c403b8a98c3420258742cb7240e0f135716`.
+- The Square technical document was reconciled with a current-status addendum in commit `82c5b71e126d797b9921c0c5759d40a3b2a6568e`.
+- These are documentation-only changes after source HEAD `b745784d6725839e9f25fab3c8ba88a434743d31`; they do not alter application behavior or claim additional feature implementation.
+- GitHub Actions run #601 for commit `82c5b71e126d797b9921c0c5759d40a3b2a6568e` was **IN PROGRESS** when checked. Earlier run #599 for source HEAD `b745784d6725839e9f25fab3c8ba88a434743d31` was **SUCCESS**.
+- Vercel project `claris` created deployment `dpl_8kf8pA6Tc21hooGDNWscZXiQAJnK` in **BUILDING** state for documentation commit `8470316088fa631e22b81c7badf129f0b7d96c95`. This is not the `copiloto-v7-review` project and not the latest source HEAD.
+- The latest READY deployment of `copiloto-v7-review` remains on `60ee32d0d53f8389201d11ccce22ab4a6a9904bb`; it is behind source HEAD. Recheck deployment records after this checkpoint before claiming a current Preview.
+- Canonical continuation link: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/docs/copiloto-v7-master/CONTINUITY-2026-11-30.md
+- How This Works manual: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/components/copiloto/how-it-works-screen.tsx
+- Square integration technical record: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/docs/copiloto-v7-master/square-terminal-integration.md
+
+**Important:** The PR head may advance from documentation commits. At the start of the next session, read the live PR #94 head SHA rather than assuming the last source HEAD listed above is still the branch HEAD.
