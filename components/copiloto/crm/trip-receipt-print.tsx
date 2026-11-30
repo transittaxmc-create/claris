@@ -124,7 +124,7 @@ export function TripReceiptPrint({
               .trip-receipt-sheet { display:block !important; position:static !important; max-width:none !important; width:100% !important; max-height:none !important; overflow:visible !important; padding:0 !important; background:#fff !important; box-shadow:none !important; border:0 !important; }
               .trip-receipt-paper,.trip-receipt-paper * { visibility:visible !important; }
               .trip-receipt-paper { position:absolute !important; left:0 !important; top:0 !important; width:72mm !important; max-width:72mm !important; margin:0 !important; padding:0 !important; border-radius:0 !important; }
-              .trip-receipt-toolbar,.trip-receipt-actions { display:none !important; }
+              .trip-receipt-toolbar,.trip-receipt-actions,.trip-receipt-preview-note { display:none !important; }
             }
           `}</style>
         </div>
