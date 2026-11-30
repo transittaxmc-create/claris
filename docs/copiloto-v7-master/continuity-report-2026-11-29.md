@@ -701,3 +701,15 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - The existing CRM fixture was rechecked read-only and remains Completed / $1.00 / paid=false / TEST_ONLY. No row was changed.
 - Next gate: obtain exact-head CI and a fresh non-production Preview after the Vercel quota block clears; then visually inspect the receipt and explicitly open the browser print dialog using only the existing synthetic reservation.
 - No migration/SQL execution, payment, invoice, communication, Mr. Chad contact, Square Terminal action, physical print, merge or Production deployment occurred.
+
+
+## CI results — exact code head f06e5b11 (2026-11-30)
+
+- GitHub Actions ran on exact branch/PR head `f06e5b11a214bd0f5335160537d56bacda9deac5` (PR #92).
+- CRM synthetic workflow #46443602627: **66/66 PASS**, including all three independent receipt regression tests.
+- Next.js source build job: **SUCCESS**; Next.js compiled successfully and generated all application routes.
+- Changed-scope TypeScript gate: **PASS** for the CRM/Square integration files. The workflow observed pre-existing repository-wide TypeScript errors outside the changed scope (for example legacy `components/copiloto/storage.ts`, `types.ts`, `toll-audit.ts` and `trip-edit-sheet.tsx`); those are not represented as fixed or globally type-clean.
+- Square security workflow #46443602675: **16/16 PASS**.
+- Vercel Preview checks still fail with the platform build-rate-limit URL. The READY deployment listed for this branch belongs to older commit `df74d553876870597562454df5a2897b06ac4f5a`; it is not the current receipt implementation. No fresh Preview URL or rendered browser/iPhone test is claimed.
+- The existing synthetic reservation remains Completed / $1.00 / paid=false / TEST_ONLY. No row was changed.
+- Next gate remains a fresh Preview deployment after quota recovery, followed by visual review and a deliberate browser print-dialog test. No physical print has been attempted.
