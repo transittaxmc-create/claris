@@ -204,13 +204,21 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     if (!source) { ctx.toast(tx("Receipt view is not ready. Reopen Trip Detail and try again.")); return }
     if (reservation.paid && reservation.paymentMethod === "Square" && reservation.payRef) {
       try {
-        const started = await fetch("/api/crm/square/receipt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: reservation.id, duplicate: reservation.receiptChoice === "print" || reservation.receiptChoice === "reprint" }) })
+        const started = await fetch("/api/crm/square/receipt", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: reservation.id, duplicate: reservation.receiptChoice === "print" || reservation.receiptChoice === "reprint" }) })
         const created = await started.json()
-        if (!started.ok) throw new Error(created.error || "square_receipt_request_failed")
+        if (!started.ok) {
+          if (started.status === 401 || created.error === "unauthorized") throw new Error("Your Copiloto session is not authenticated. Sign out, sign back in, and try again.")
+          if (started.status === 403 || created.error === "mfa_required") throw new Error("Verify your authenticator in Copiloto Settings before printing a Square receipt.")
+          throw new Error(created.message || created.error || "square_receipt_request_failed")
+        }
+        if (!created.receiptActionId) throw new Error("Square did not return a receipt action ID.")
         for (let i = 0; i < 60; i++) {
           await new Promise((resolve) => setTimeout(resolve, 2000))
-          const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { cache: "no-store" })
+          const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { credentials: "same-origin", cache: "no-store" })
           const state = await check.json()
+          if (check.status === 401 || state.error === "unauthorized") throw new Error("Your Copiloto session expired while checking the receipt. Sign in again before retrying.")
+          if (check.status === 403 || state.error === "mfa_required") throw new Error("Your authenticator verification is no longer active. Verify MFA in Copiloto Settings and try again.")
+          if (!check.ok) throw new Error(state.message || state.error || "Square receipt status could not be checked.")
           if (state.status === "COMPLETED") { ctx.updateReservation(reservation.id, { receiptChoice: created.duplicate ? "reprint" : "print", updatedAt: new Date().toISOString() }); ctx.toast(tx("Square Terminal receipt printed.")); return }
           if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square Terminal could not complete the receipt.")
         }
