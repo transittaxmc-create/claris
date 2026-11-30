@@ -25,7 +25,7 @@ async function createTerminalCheckout(s:SupabaseClient,c:SquareConnection,local:
  return {...local,square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}
 }
 export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,any>){
- if(l.status==="COMPLETED")return l
+ if(["COMPLETED","CANCELED","CANCELLED","FAILED"].includes(l.status))return l
  const c=await getSquareConnection(s,l.user_id);if(!c||c.status!=="connected")return l
  const token=await getSquareAccessToken(s,c)
  let current=l
@@ -45,11 +45,10 @@ export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,a
  }
  const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
  if(!p||p.status!=="COMPLETED"||p.amount_money?.amount!==Number(l.amount_cents)||p.amount_money?.currency!==l.currency||(c.location_id&&p.location_id!==c.location_id))return current
- const now=new Date().toISOString(),{error}=await s.from("crm_reservations").update({paid:true,paid_at:p.created_at||now,payment_method:"Square",pay_via:"Square Terminal",pay_ref:p.id,status:"Completed",updated_at:now}).in("id",l.reservation_ids).eq("user_id",l.user_id).or("paid.is.null,paid.eq.false")
- if(error)throw new Error("square_reservation_payment_update_failed")
- const done={...current,status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}
- await s.from("crm_square_checkouts").update({status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}).eq("id",l.id).eq("user_id",l.user_id)
- return done
+ const now=new Date().toISOString()
+ const {error}=await s.rpc("crm_square_complete_checkout",{p_checkout_id:l.id,p_payment_id:p.id,p_receipt_url:p.receipt_url||null,p_paid_at:p.created_at||now})
+ if(error)throw new Error("square_reservation_payment_settlement_failed")
+ return {...current,status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}
 }
 async function createTerminalReceiptAction(s:SupabaseClient,c:SquareConnection,l:Record<string,any>,token:string){
  const result=await squareRequest<{action?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/actions",{method:"POST",body:JSON.stringify({
