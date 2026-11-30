@@ -220,3 +220,15 @@ This official review refines the Terminal adapter gate; it does not change the e
 
 ### ÚLTIMO PASO
 Wait for exact-head run #695. Retry Preview only after Vercel's quota reset, then complete rendered screenshots, isolated Auth API tests, every individual button exercise, and Miguel's physical B/W printer test. Keep the production migration blocked until backup/restore confirmation and separate approval.
+
+
+## Final exact-code CI closeout — 2026-11-30
+
+- Tested code head `322f9b7b7020e9a68aa5089f25cda5196c88b487`: CRM synthetic validation **#695 SUCCESS**, all four jobs passed (synthetic source/control tests, Trip Detail PostgreSQL, receipt owner/RLS/immutability PostgreSQL, changed-scope TypeScript + Next.js build). Square security **#621 SUCCESS**.
+- Source-discovered control inventory assertions also passed. This proves handler/link presence only; all real browser interactions remain NOT VERIFIED.
+- Branch documentation head after the CI-tested code is `c9713037c4ccbcd880aa745b101a22bd6f3f32cb`; the later commits are documentation only.
+- Exact-head Preview remains blocked by Vercel HTTP 402 daily deployment quota. No screenshot, browser print-dialog or physical B/W output is available. Authenticated API POST→GET against isolated Supabase Auth/PostgREST remains NOT VERIFIED.
+- Receipt migration is still NOT EXECUTED pending Miguel's backup/restore confirmation and separate approval.
+
+### ÚLTIMO PASO
+After the Vercel quota reset, deploy the latest PR #92 code to the isolated review project, capture screenshots, exercise all listed controls, and run isolated two-owner authenticated API tests. Miguel performs the physical B/W printer test after Preview. Keep PR #92 Draft/unmerged and preserve the production migration exception.
