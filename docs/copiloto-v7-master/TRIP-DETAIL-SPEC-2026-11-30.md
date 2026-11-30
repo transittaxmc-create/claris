@@ -313,3 +313,33 @@ Implemented on the Draft PR branch:
 - Commit `b98388c9a352006aae3a8af7470baea30bf0a41b`: receipt message newline encoding and WhatsApp/SMS phone normalization corrections were included in the inspected branch.
 - GitHub Actions run #539 (run ID 46425803046) passed all three jobs: synthetic push/mapping tests, disposable PostgreSQL integration including migration idempotence and synthetic persistence/constraints, and scoped Trip Detail TypeScript validation plus Next.js build without production credentials.
 - Still not verified: authenticated live Supabase POST/GET round-trip, RLS owner isolation, cross-session/device restoration, visual browser/iPhone comparison, or end-to-end Add Note interaction. No live messages/payments, merge or Production deployment.
+
+
+## 17. Final source audit against original handout + next-chat handoff — 2026-11-30
+
+### Re-verified implemented requirements
+- Trip Detail pickup/stop/drop-off address display, navigation links and prominent FULL ROUTE.
+- Passenger call control, reservation status and bottom Edit/Delete with confirmation.
+- Flight status operator controls (landed/delayed/cancelled), durable landed timestamp, tip/luggage, durable wait-time reconstruction and server-validated arrival proximity gate.
+- Persistent receipt panel with print and external compose-draft sharing, not auto-send.
+- Empty Notes CTA and existing note display.
+- Photos block supports multi-file image selection, local-first saving, cloud upload when authenticated and removal; the section is currently collapsible, and its empty add control is a generic plus rather than a text-labelled Add Photo CTA.
+
+### Remaining gaps or verification gates from the source comparison
+- Navigation requirements in the original handout specify separate operational modes: Navigate to Pickup before arrival, then Navigate to Destination after Arrived/Start Trip, and a read-only FULL ROUTE after completion. Current Trip Detail exposes per-address navigation plus FULL ROUTE, while the Today/Car Mode path must be inspected/verified against those mode-specific transitions and user-selected Waze/Google behavior. Do not claim exact compliance yet.
+- Original handout's traffic ETA statement (travel time/traffic) was not confirmed in the inspected Trip Detail code. No real-time traffic ETA evidence is recorded.
+- The one-touch quick passenger message (example: “Ya llegué, estoy en Terminal 8.”) was not found in Trip Detail source. External sending remains approval-gated; a safe compose/approval workflow is needed rather than sending automatically.
+- Empty photo state is functional but lacks a visible text-labelled “Add Photo” CTA; Photos are inside a collapsible section and can be added via the plus/file-picker control.
+- Original handout visual parity: darker detail background, consistent date/time formatting and phone visual/layout behavior have not been rendered or independently verified on iPhone. No screenshots/device evidence.
+- Add Note, photo interaction, receipt print, navigation launch, flight tracking provider and persistence remain untested in browser/device end-to-end.
+
+### Evidence refresh
+- Documentation commits 267d3249f3a0af83ef7d9cd670ab2f276d1ec1fe and 3fdfb3882e10f3914e648f2dc4acb56322d2f26c have GitHub Actions runs #541 and #542 respectively, both completed SUCCESS.
+- PR #91 remains Draft/unmerged. PR #90 is untouched. No live customer data, real outbound communication/payment, Production deployment or additional schema/RLS/grant change occurred.
+
+### Handoff for next chat (continue, do not restart)
+1. Start from repo transittaxmc-create/claris, branch feat/copiloto-v7-trip-detail-handout, PR #91 and Issue #87. Read this document and How This Works §34 handoff.
+2. Complete the remaining original handout gaps in order: mode-specific GPS/navigation (Pickup → Arrived/Start → Destination → Completed/read-only Full Route), traffic ETA source/behavior, safe quick-message approval flow, and visible Add Photo empty-state CTA; preserve current code behavior and scope.
+3. Add tests for deterministic transitions and messaging preparation; run scoped tests, PostgreSQL synthetic CI and Next build. Provide code evidence; browser/iPhone QA requires an available preview/device and is not to be falsely claimed.
+4. Plan isolated authenticated Supabase API/RLS and cross-session tests. Do not write synthetic test rows into the active customer CRM without an approved isolated procedure; Free-plan branch/project limitation remains.
+5. Update docs and PR/Issue handoff at each milestone. Keep PR #91 Draft; never merge/deploy or send real communications/payments without explicit authorization.
