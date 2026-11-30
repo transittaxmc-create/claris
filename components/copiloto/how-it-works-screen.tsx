@@ -2254,6 +2254,13 @@ export function HowItWorksScreen() {
         <P><B>Preview:</B> copiloto-v7-review READY todavía apunta al commit 60ee32d0d53f8389201d11ccce22ab4a6a9904bb, no contiene el arreglo. Vercel reporta api-deployments-free-per-day (&gt;100 deployments/day). No solicitar pruebas al usuario con Preview antiguo ni insistir en despliegues mientras la cuota bloquee.</P>
         <P><B>Próximo paso:</B> cuando la cuota permita, generar Preview del HEAD exacto del PR; después cerrar/abrir sesión en el mismo dominio, verificar AAL2 en Ajustes y probar una sola impresión controlada. Nunca quitar MFA ni hacer merge/Production/cobros reales sin autorización.</P>
       </Section>
+
+      <Section title="44. APROBACIÓN DEL PROPIETARIO Y BLOQUEO DE CUOTA VERCEL (2026-11-30)">
+        <P><B>Aprobación:</B> el propietario autorizó continuar el task hasta completarlo. PR #94 permanece OPEN, DRAFT y NOT MERGED.</P>
+        <P><B>Despliegue Preview:</B> se intentó crear Preview del HEAD 75370956a040d34b810c3067725b4209c2db5758 en copiloto-v7-review. Vercel rechazó la operación con HTTP 402 payment_required: api-deployments-free-per-day, más de 100 despliegues por día; retryAfter 86400 segundos. Es una cuota del proveedor/equipo, no un error del código.</P>
+        <P><B>Estado:</B> no existe Preview que contenga el arreglo; no probar sobre el Preview READY antiguo. No cambiar plan/facturación automáticamente ni usar Production como atajo. No hubo cobro ni impresión real.</P>
+        <P><B>Para completar:</B> esperar reset de cuota o que el propietario resuelva la limitación de Vercel; desplegar Preview del HEAD actual; cerrar/abrir sesión en el mismo origen; verificar AAL2 y probar una sola impresión controlada en Square Terminal. Si persiste 401, inspeccionar metadatos de sesión sin compartir cookies/tokens. La aprobación no sustituye OAuth, MFA, pairing físico ni prueba de impresora.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
