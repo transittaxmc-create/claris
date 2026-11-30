@@ -2267,6 +2267,14 @@ export function HowItWorksScreen() {
         <P><B>Current status:</B> branch and documentation only; no receipt code, migration, secret/OAuth setup, physical terminal command, SMS/email, payment, merge or deployment. The fixture is not yet a generated receipt.</P>
         <P><B>Next:</B> read-only schema/RLS preflight; prepare but do not execute a receipt/delivery schema proposal; implement authenticated receipt snapshot and local print preview with tests; verify official Square Terminal capabilities before requesting Sandbox/device permissions. Each external/irreversible gate remains separate.</P>
       </Section>
+      <Section title="§56 — Independent trip receipt local print test preparation (2026-11-30)">
+        <P><B>Live code on isolated branch:</B> added IndependentTripReceiptPrint to completed Reservation Detail. PRINT RECEIPT opens the browser/device print dialog only. Print CSS targets 80 mm thermal paper and isolates the receipt from the rest of the CRM screen.</P>
+        <P><B>Receipt content:</B> Island City Transit identity, passenger/contact when present, trip reference, date/time, passenger count, pickup/optional stop/drop-off, airport flight details when applicable, vehicle/driver when configured, fare, tolls with all-inclusive treatment, additional waiting when chargeable, total, payment status, payment reference, and cash tender/change when applicable.</P>
+        <P><B>Payment integrity:</B> TEST_ONLY is not shown as a payment method and cannot be labeled PAID. The verified fixture remains Completed / $1.00 / unpaid. The preview states that it is not yet saved to receipt history.</P>
+        <P><B>Database review:</B> read-only inspection confirmed the current reservation schema and owner-scoped RLS. There are no receipt or receipt-delivery tables yet. Added a review-only SQL proposal for immutable owner-scoped snapshots and append-only print handoff events; NOT EXECUTED.</P>
+        <P><B>Unverified gates:</B> no authenticated snapshot API, persistent receipt history, or automated tests/build have been completed. GitHub reports no workflow runs for the latest implementation commit. No printer was invoked; the device print dialog has not been tested.</P>
+        <P><B>Next exact step:</B> validate code/build and receipt preview in a non-production runtime, then use only the existing synthetic fixture to open the system print dialog. Do not send a Square Terminal action, create a payment, execute SQL, merge or deploy. Separate authorization is required for each of those actions.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-neutral-600">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
