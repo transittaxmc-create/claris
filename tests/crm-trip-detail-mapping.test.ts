@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { reservationToRow, rowToReservation } from "../lib/crm/crm-cloud.ts"
+import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "../lib/crm/trip-timing.ts"
 
 const reservation = {
   id: "synthetic-trip-detail-0001",
@@ -98,4 +99,28 @@ test("does not invent new Trip Detail values for legacy reservations", () => {
   assert.equal(row.flight_status, "")
   assert.equal(row.flight_landed_at, null)
   assert.equal(row.arrived_at, null)
+})
+
+
+test("wait timer derives elapsed minutes from landed timestamp across reloads", () => {
+  const trip = { pickupKind: "airport", flightStatus: "landed", flightLandedAt: "2026-11-30T14:00:00.000Z", arrivedAt: "" }
+  const now = Date.parse("2026-11-30T14:42:30.000Z")
+  assert.equal(waitStartedAt(trip), trip.flightLandedAt)
+  assert.equal(elapsedWaitMinutes(trip, now), 42)
+  // A reload has no local counter; the same persisted timestamp reproduces the same result.
+  assert.equal(elapsedWaitMinutes({ ...trip }, now), 42)
+})
+
+test("non-airport wait begins at the persisted pickup-arrival timestamp", () => {
+  const trip = { pickupKind: "standard", arrivedAt: "2026-11-30T15:00:00.000Z" }
+  assert.equal(elapsedWaitMinutes(trip, Date.parse("2026-11-30T15:19:00.000Z")), 19)
+})
+
+test("stage transition is monotonic, timestamps arrival, and is safe at terminal stage", () => {
+  const now = "2026-11-30T15:30:00.000Z"
+  assert.deepEqual(nextTripStagePatch(""), { stage: "enroute", updatedAt: now, tollHits: [] })
+  assert.deepEqual(nextTripStagePatch("enroute", now), { stage: "arrived", updatedAt: now, arrivedAt: now })
+  assert.deepEqual(nextTripStagePatch("arrived", now), { stage: "onboard", updatedAt: now })
+  assert.equal(nextTripStagePatch("onboard", now), null)
+  assert.equal(nextTripStagePatch("unknown", now), null)
 })
