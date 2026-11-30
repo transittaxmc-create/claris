@@ -224,3 +224,14 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - The Preview quota gate remains unresolved; deployment API previously returned HTTP 402 `api-deployments-free-per-day`, limit exceeded, retry after 24h. Do not upgrade plan, change billing, or bypass quota.
 - Continuity and How This Works documentation should be read chronologically: prior sections contain checkpoints that are superseded by this entry. Current next step is to re-check quota and deployment records, deploy Preview only if permitted, and verify synthetic demo without auth and no cloud side effects. Then request owner action for AAL2, Square Sandbox, device pairing, and a controlled receipt test.
 - Production, live card charges, PR merge, and real customer data remain prohibited pending authorization and security gate.
+
+
+
+## 17. Trip Detail yellow Print button — local fallback correction (2026-11-30)
+- Owner clarified the reported authentication error occurs after pressing the yellow Print action in Trip Detail, not at the Copiloto sign-in screen.
+- Source inspection identified the Square receipt branch in `components/copiloto/crm/sheets.tsx`: for a completed Square payment it called the authenticated Square Terminal receipt endpoint, and surfaced 401/403 as an instruction to sign out/sign in or complete MFA. That prevented the user from printing the receipt already rendered in Trip Detail when Terminal auth was unavailable.
+- Implemented a narrow fallback on PR #94 branch: when Square Terminal receipt request returns 401/403 (including `unauthorized` / `mfa_required`), the same button now opens the existing clean local browser-print view from the rendered Trip Detail receipt and tells the user that Terminal printing still requires an authenticated, verified session.
+- Square Terminal API remains protected by the server-side authentication/AAL2 gate. This does not bypass MFA, perform a Terminal receipt action, change payment state, or send data externally. It provides local browser printing only.
+- Code commit: `450866d5816dbe2cdd4a50034aa08128c7f439ef`.
+- Verification pending: CI on this commit, fresh Preview deployment, and owner confirmation of the yellow Print button on iPhone/Safari. Do not claim successful physical printing until the print sheet/PDF or paper receipt is observed.
+- PR remains open/draft; no merge, Production deployment, or live charge.
