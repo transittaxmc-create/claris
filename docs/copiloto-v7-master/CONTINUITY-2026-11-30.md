@@ -243,3 +243,11 @@ Continue CRM Copiloto V7 from this checkpoint. First re-read this file and the c
 - Code commit: `0cfac8702d9d911d65df6071ea72c4644d3b5a4d`.
 - CI run has not yet appeared for this latest commit in the PR-triggered workflow query; do not carry forward the previous commit's SUCCESS. Recheck workflow status.
 - Still NOT VERIFIED: fresh Preview containing this commit, iPhone Safari print sheet/PDF, physical printer output, and authenticated Square Terminal receipt. No merge, Production deployment, MFA bypass, or live charge.
+
+
+## 19. iOS Safari popup-gesture hardening — 2026-11-30
+- Further platform review identified that opening the local print tab only after an awaited Square API request can be blocked by iOS Safari popup protection, even when the 401/403 fallback logic is correct.
+- Updated the Square Print tap handler to reserve the print tab synchronously during the original user gesture, before network awaits. If Square Terminal completes, the reserved tab is closed; if initial request or polling returns 401/403, the already-reserved tab is populated with the Trip Detail receipt for local printing. Error/pending paths close the unused tab.
+- This preserves server-side MFA/AAL2 enforcement and does not create a payment or bypass Terminal authorization.
+- Code commit: `edda27abb34f2c819eff226cb42366a337e39ac4`.
+- NOT VERIFIED: CI for this exact commit, fresh Preview deployment, iPhone Safari print sheet/PDF, and physical printer output. Re-run checks; do not carry forward earlier CI results.
