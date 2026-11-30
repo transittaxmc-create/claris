@@ -26,6 +26,7 @@ import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { ReservationScanner } from "./reservation-scanner"
 import { CrmPhotosBlock } from "./photos-block"
+import { IndependentTripReceiptPrint } from "./independent-trip-receipt-print"
 import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
 
@@ -295,6 +296,8 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </button>
         )}
       </div>
+
+      <IndependentTripReceiptPrint reservation={r} client={ctx.clients.find((c) => c.id === r.clientId)} vehicle={ctx.vehicle} total={total} />
 
       {/* P4-06/P3-07: PHOTOS colapsada en una fila de ~44 px; al abrir,
           el bloque muestra su fila de miniaturas. */}
