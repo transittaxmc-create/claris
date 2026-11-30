@@ -27,11 +27,13 @@ export function TripReceiptPrint({
   vehicle,
   passengerName,
   businessArea = "transport",
+  recipientEmail = "",
 }: {
   reservation: CRMReservation
   vehicle: Vehicle
   passengerName: string
   businessArea?: ReceiptBusinessArea
+  recipientEmail?: string
 }) {
   const [snapshot, setSnapshot] = useState<TripReceiptSnapshot | null>(null)
   const identity = BUSINESS[businessArea]
@@ -57,7 +59,7 @@ export function TripReceiptPrint({
       "Payment: " + (snapshot.paid ? "PAID" : "UNPAID"),
       ...identity.footer,
     ].join("\n"))
-    window.location.href = "mailto:" + encodeURIComponent(snapshot.passengerPhone ? "" : "") + "?subject=" + subject + "&body=" + body
+    window.location.href = "mailto:" + encodeURIComponent(recipientEmail.trim()) + "?subject=" + subject + "&body=" + body
   }
 
   const paymentLabel = snapshot?.paymentMethod === "Efectivo" ? "Cash" : snapshot?.paymentMethod || "Not recorded"
@@ -88,7 +90,7 @@ export function TripReceiptPrint({
             </div>
             <div className="trip-receipt-screen-actions">
               <button type="button" className="btn primary" onClick={() => window.print()}>PRINT RECEIPT</button>
-              <button type="button" className="btn" onClick={emailReceipt}>EMAIL RECEIPT</button>
+              <button type="button" className="btn" onClick={emailReceipt} disabled={!recipientEmail.trim()} title={!recipientEmail.trim() ? "No customer email is on file" : undefined}>EMAIL RECEIPT</button>
               <button type="button" className="btn" onClick={close}>DONE</button>
             </div>
             <div className="trip-receipt-screen-note">
