@@ -1,0 +1,99 @@
+# Trip Detail + Receipt — control inventory and evidence register
+
+Date: 2026-11-30  
+PR: #92 — feat/copiloto-v7-independent-trip-receipts  
+Source review: components/copiloto/crm/reservas.tsx, components/copiloto/crm/logos.tsx, components/copiloto/crm/photos-block.tsx, components/copiloto/crm/trip-receipt-print.tsx.
+
+## Evidence rule
+
+This is a source-discovered inventory, not proof of interaction. Static control-wiring assertions check that handlers/links are present. They do not click controls, prove browser navigation, confirm persisted API state, or validate negative paths. Every row remains **NOT VERIFIED** until a Preview/browser exercise records the actual result. Rendered Preview discovery may reveal additional controls; add them before claiming 100% coverage.
+
+## Trip Detail controls
+
+| Control / function | Source behavior present | Evidence / classification |
+|---|---|---|
+| Select reservation from list | Opens selected reservation detail | Static source assertion; NOT VERIFIED interaction |
+| Search reservations | Updates reservation query filter | Source inspected; NOT VERIFIED |
+| New reservation | Opens new reservation form | Static source assertion; NOT VERIFIED |
+| Back / close detail | Clears selected reservation UI state | Source inspected; NOT VERIFIED |
+| Call passenger | tel: link from passenger phone | Static source assertion; NOT VERIFIED device handoff |
+| Advance trip stage | Calls advanceStage | Static source assertion; NOT VERIFIED state/persistence |
+| Car mode | Opens car mode for current trip | Static source assertion; NOT VERIFIED |
+| Full Route | Google route link for trip route | Static source assertion; NOT VERIFIED Maps handoff |
+| Pickup Google Maps | NavLogos creates Google Maps link for pickup address/coordinates | Static source assertion; NOT VERIFIED |
+| Pickup Waze | NavLogos creates Waze link for pickup address/coordinates | Static source assertion; NOT VERIFIED |
+| Destination Google Maps | NavLogos creates Google Maps link for destination address/coordinates | Static source assertion; NOT VERIFIED |
+| Destination Waze | NavLogos creates Waze link for destination address/coordinates | Static source assertion; NOT VERIFIED |
+| “I've arrived” preparation | Calls GPS arrival verification and queues approval-protected outbound message | Source inspected; NOT VERIFIED end-to-end; never claims dispatch |
+| Mark flight landed | Updates flight status + landed timestamp | Static source assertion; NOT VERIFIED persistence |
+| Mark flight delayed | Updates flight status | Static source assertion; NOT VERIFIED persistence |
+| Mark flight cancelled | Updates flight status | Static source assertion; NOT VERIFIED persistence |
+| Track Flight Live | Calls flight lookup handler | Static source assertion; provider/live result NOT VERIFIED |
+| Add Note | Opens note editor | Static source assertion; NOT VERIFIED |
+| Cancel note | Clears draft and closes editor | Static source assertion; NOT VERIFIED |
+| Save Note | Updates reservation notes | Static source assertion; NOT VERIFIED API persistence |
+| Set fare | Opens reservation edit form | Static source assertion; NOT VERIFIED |
+| CHARGE | Opens payment selection sheet; does not itself prove payment | Static source assertion; payment method E2E NOT VERIFIED |
+| View / Hide photos | Toggles photo panel | Static source assertion; NOT VERIFIED |
+| Add Photo | Opens file picker; photo block stores local copy and may upload to private cloud | Static source assertion; upload/download/delete/auth E2E NOT VERIFIED |
+| Remove photo | Removes local/cloud object and updates reservation photo list | Source inspected; NOT VERIFIED |
+| Status selector | Calls reservation update on status change | Static source assertion; NOT VERIFIED persistence |
+| Edit | Opens edit form for current reservation | Static source assertion; NOT VERIFIED |
+| Delete | Browser confirmation, then remove reservation and close detail | Static source assertion; confirm/cancel + DB E2E NOT VERIFIED |
+
+## Reservation form controls reachable from Trip Detail
+
+| Control / function | Source behavior present | Evidence / classification |
+|---|---|---|
+| Close form | Calls close | Static source assertion; NOT VERIFIED |
+| Pickup GPS capture | Calls GPS handler for pickup address | Source inspected; NOT VERIFIED permission/device/accuracy |
+| Destination GPS capture | Calls GPS handler for dropoff address | Source inspected; NOT VERIFIED permission/device/accuracy |
+| Suggested pickup/destination places | fillPlace fills selected suggested address | Source inspected; NOT VERIFIED |
+| Passenger name / phone | Controlled form fields | Source inspected; NOT VERIFIED save/reload |
+| Service date / pickup time | Controlled form fields | Source inspected; NOT VERIFIED save/reload |
+| Passenger count | Numeric field with minimum 1 | Source inspected; NOT VERIFIED |
+| Pickup kind / airport | Controlled selectors | Source inspected; NOT VERIFIED |
+| Airline / flight / date / scheduled arrival | Controlled flight fields | Source inspected; NOT VERIFIED |
+| Terminal / gate | Controlled fields | Source inspected; NOT VERIFIED |
+| Fare editor | Price edit control opens fare editor | Source inspected; NOT VERIFIED save/reload |
+| Wait minutes | Controlled numeric/text field | Source inspected; NOT VERIFIED |
+| Status | Controlled selector | Source inspected; NOT VERIFIED |
+| Tip | Money field with nonnegative clamp | Source inspected; SQL persistence test exists, API authenticated round-trip NOT VERIFIED |
+| Luggage count | Nonnegative integer field | Source inspected; SQL field test exists, API authenticated round-trip NOT VERIFIED |
+| Payment method / paid state | Controlled selectors; paid timestamp may be set | Source inspected; provider/payment E2E NOT VERIFIED |
+| Notes | Controlled text field | Source inspected; NOT VERIFIED |
+| Photos | Reuses photo block for edit form | Source inspected; NOT VERIFIED |
+| Cancel | Closes edit form | Static source assertion; NOT VERIFIED |
+| Save | Calls reservation save handler | Static source assertion; NOT VERIFIED API POST/GET |
+
+## Receipt controls
+
+| Control / function | Source behavior present | Evidence / classification |
+|---|---|---|
+| Create / View Receipt | Authenticated POST creates or reuses a server snapshot, then loads history | CRM source-contract tests PASS; authenticated Supabase API POST/GET NOT VERIFIED |
+| Saved history entry | Selects and opens the stored snapshot for that version | Static source assertion; NOT VERIFIED browser interaction |
+| Close (X) | Closes receipt management overlay | Static source assertion; NOT VERIFIED |
+| Print Saved Receipt | POSTs print_requested, then calls window.print() | Source/test assertions PASS; actual print dialog NOT VERIFIED |
+| Email Draft | Opens mailto draft only | Source/test assertions PASS; delivery NOT IMPLEMENTED |
+| Done | Closes receipt management overlay | Static source assertion; NOT VERIFIED |
+
+## Test and environment evidence
+
+- CRM synthetic validation run #680 passed on source head be6400e72d27c75c9a1d80088bab37069fa87860; the later #687 run also passed all four jobs on source head 7d8005619565110ed09141a65571479289add2da.
+- Square payment/OAuth security #606 and #613 passed on the corresponding exact heads.
+- The PostgreSQL 17 disposable test proves RLS owner A/B row isolation, composite cross-owner FK rejection, unique receipt versions and append-only receipt/delivery rows. It does not exercise the Next.js API through Supabase Auth.
+- Additional static source-control assertions were added in tests/trip-receipt-security.test.mjs; run #688 is pending for the new source-inventory assertions.
+- Exact-head Vercel Preview creation for copiloto-v7-review was blocked by HTTP 402 api-deployments-free-per-day (retry after 24 hours). No exact-head screenshots exist.
+- B/W 80 mm CSS is source/test verified only. No browser print-dialog capture or physical printer output exists.
+
+## Blockers / next actions
+
+1. After Vercel quota reset, create Preview for the latest exact PR head and capture desktop/mobile screenshots.
+2. Run authenticated API POST→GET, history/reprint event, and two-owner denial in an isolated Supabase Auth/PostgREST test project. Do not use live CRM customer data or synthetic live users.
+3. Click every row above individually in Preview; record success, cancellation, error, resulting state/navigation/API response, and screenshot/evidence ID. Expand inventory if rendered UI reveals more controls.
+4. Miguel performs physical B/W terminal/printer test after safe browser print-dialog review.
+5. Receipt production migration remains NOT EXECUTED pending Miguel's verified backup/restore confirmation and separate migration approval. No merge or Production deployment.
+
+## ÚLTIMO PASO
+
+Await run #688 for the new static inventory assertions. Then, after the Vercel quota reset, deploy the latest exact PR #92 head to copiloto-v7-review, run isolated authenticated API tests, and perform the individual Preview button tests. Keep PR #92 Draft/unmerged and the production migration blocked on backup confirmation.
