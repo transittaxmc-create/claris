@@ -37,16 +37,23 @@ const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clie
 export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
   const q = ctx.ui.resQuery.trim().toLowerCase()
   const today = todayKey()
+  const [todayCompletedOpen, setTodayCompletedOpen] = useState(false)
   const match = (r: CRMReservation) =>
     !q ||
     resTitle(ctx, r).toLowerCase().includes(q) ||
+    (r.passengerPhone || "").toLowerCase().includes(q) ||
     (r.pickupAddress || "").toLowerCase().includes(q) ||
     (r.dropoffAddress || "").toLowerCase().includes(q)
+  // Today's closeout includes trips scheduled today and older trips paid today.
+  const todayCompleted = ctx.reservations
+    .filter((r) => r.status === "Completed" && ((r.serviceDate || "").slice(0, 10) === today || (r.paidAt || "").slice(0, 10) === today) && match(r))
+    .sort((a, b) => ((b.paidAt || b.serviceDate) + b.pickupTime).localeCompare((a.paidAt || a.serviceDate) + a.pickupTime))
+  const todayCompletedIds = new Set(todayCompleted.map((r) => r.id))
   const upcoming = ctx.reservations
     .filter((r) => r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today && match(r))
     .sort((a, b) => (a.serviceDate + a.pickupTime).localeCompare(b.serviceDate + b.pickupTime))
   const past = ctx.reservations
-    .filter((r) => !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
+    .filter((r) => !todayCompletedIds.has(r.id) && !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
     .sort((a, b) => (b.serviceDate + b.pickupTime).localeCompare(a.serviceDate + a.pickupTime))
   const row = (r: CRMReservation) => (
     <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "reservations")}>
@@ -80,6 +87,25 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
         </button>
       </div>
       <ReservationScanner ctx={ctx} />
+      <div className="card" style={{ padding: 10, marginTop: 8, marginBottom: 8 }}>
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={todayCompletedOpen}
+          onClick={() => setTodayCompletedOpen((open) => !open)}
+          style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 44 }}
+        >
+          <span>TODAY'S COMPLETED JOBS</span>
+          <span className="chip">{todayCompleted.length}</span>
+        </button>
+        {todayCompletedOpen && (
+          <div style={{ marginTop: 8 }}>
+            {todayCompleted.length === 0
+              ? <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>No completed jobs for today.</div>
+              : todayCompleted.map(row)}
+          </div>
+        )}
+      </div>
       <div className="sec-t">{tx("UPCOMING")}</div>
       {upcoming.length === 0 && <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>{tx("No upcoming reservations.")}</div>}
       {upcoming.map(row)}
