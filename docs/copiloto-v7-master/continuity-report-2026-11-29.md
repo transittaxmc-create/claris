@@ -855,3 +855,20 @@ The final report must be an exhaustive table/list with one row per function, not
 3. With Preview available, test every discovered Trip Detail and Receipt control individually, recording success/cancel/error and resulting state/navigation/API evidence. Mark each control NOT VERIFIED until its own artifact exists.
 4. Miguel performs the named physical B/W printer/terminal check only after Preview and the safe print-dialog review.
 5. Receipt migration remains the explicit backup-confirmation exception. Do not apply, merge or deploy Production.
+
+
+## 2026-11-30 — Receipt API hardening and exact-head closeout update
+
+- PR #92 remains OPEN / DRAFT / UNMERGED on base feat/copiloto-v7-reservation-scanner-audit. Exact HEAD: 7d8005619565110ed09141a65571479289add2da.
+- Receipt API request parsing was corrected to use an explicit unknown-to-object validation path, eliminating the TypeScript never inference.
+- Updated receipt tests now cover the persisted create/view flow, history loading, immutable saved-snapshot selection, print-request audit, mailto draft semantics, TEST_ONLY handling and the current 80 mm black-on-white print surface.
+- The API security test now rejects only the legacy finance environment variable process.env.SUPABASE_SERVICE_ROLE_KEY while allowing the dedicated CRM-only CRM_SUPABASE_SERVICE_ROLE_KEY.
+- Receipt creation now uses a stable content fingerprint excluding generated receiptId, receiptVersion and issuedAt. Unchanged trips reuse the latest saved immutable snapshot; changed business content creates a new version. Full and content SHA-256 hashes serialize nested object keys deterministically.
+- Corrected the disposable PostgreSQL cross-owner FK test to use a quoted PL/pgSQL body after the dollar-quote delimiter was reduced by the file-write path.
+- Exact-head GitHub Actions evidence: CRM synthetic validation run #687 SUCCESS, all four jobs SUCCESS (synthetic endpoint tests; Trip Detail PostgreSQL 17 integration; receipt ownership/immutability PostgreSQL 17 integration; TypeScript + Next.js source build). Square security run #613 SUCCESS.
+- Current Vercel statuses for claris and copiloto-v7-review report build-rate-limit. No exact-head Preview or screenshots are verified.
+- No live CRM DDL or data writes, no customer data, no customer messages, no payment actions, no merge and no Production deploy.
+
+### ÚLTIMO PASO — 2026-11-30
+HEAD 7d8005619565110ed09141a65571479289add2da; PR #92 remains Draft and unmerged.
+Next: after Vercel build quota reset, create an exact-head Preview and capture screenshots; perform authenticated API POST→GET and two-owner isolation only in a dedicated synthetic Supabase Auth harness; test each Trip Detail/Receipt control individually. Keep the receipt migration review-only until Miguel confirms backup/restore and separately approves the exact migration.
