@@ -101,11 +101,13 @@ jobs:
           CREATE SCHEMA auth;
           CREATE TABLE auth.users (id uuid PRIMARY KEY);
           CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
-          CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY);
+          CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL);
           SQL
       - name: Apply Square migration twice
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
       - name: Verify RLS and webhook ledger grants
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-square-postgres.integration.sql
