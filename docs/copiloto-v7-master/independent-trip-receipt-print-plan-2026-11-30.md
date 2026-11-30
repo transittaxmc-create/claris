@@ -166,3 +166,36 @@ This official review refines the Terminal adapter gate; it does not change the e
 - The receipt schema is still absent from the live DB (crm_trip_receipts does not exist). The append-only receipt snapshot and browser-print delivery-history SQL remains a proposal and has NOT been executed. No receipt history or durable reprint claim is valid yet.
 - Tip serialization mapping and live columns are present, but no authenticated write/read round-trip has been run. No production data was changed.
 - Remaining gates: durable receipt schema/API; Tax-area issuance call site; per-card pickup/destination navigation paired with stage actions; live ETA/100 m arrival; exact-head GitHub Actions; exact-head Vercel Preview and rendered mobile/browser comparison; physical printer test. Email action is mailto draft only. PR remains Draft; no merge or Production deploy.
+
+
+## 2026-11-30 — persistent snapshots and API implementation
+
+### Implemented on PR #92 (review only)
+- Server-only snapshot builder: `lib/crm/trip-receipt-snapshot.ts`. The snapshot is built from the reservation row fetched under the verified session owner, not from a browser-provided receipt object. It includes transport/tax business identity, vehicle settings when available, passenger/trip fields, fare, tolls, wait, tip, paid status and test-only guard.
+- Canonical SHA-256 snapshot hash plus a content hash excluding receipt ID/version/issued timestamp. Reopening an unchanged trip reuses the latest immutable snapshot; changed receipt content creates a new version.
+- Authenticated `GET /api/crm/receipts` supports history and a specific receipt; authenticated `POST /api/crm/receipts` creates/reuses a snapshot and records `print_requested` append-only delivery events. Owner ID comes only from verified session claims; reservation lookup is scoped by both reservation ID and owner. Server writes use the dedicated CRM admin client, not legacy finance credentials.
+- Receipt management UI now reads persisted snapshots, shows per-reservation history, reopens selected historical snapshots, and reprints that exact saved snapshot rather than recalculating current trip data. Print intent is logged before opening the browser print dialog. A logged request is not reported as a completed print. Email remains a mailto draft, not delivery.
+- The proposal adds the composite reservation owner key needed for the composite FK. Both receipt tables have RLS, owner-only SELECT policies, no authenticated writes, service-role INSERT, append-only triggers, unique receipt version and owner receipt number. The proposal is not applied to live Supabase.
+
+### Verification evidence
+- Exact PR #92 code head: `be6400e72d27c75c9a1d80088bab37069fa87860`.
+- CRM synthetic validation **#680: SUCCESS**; Square payment/OAuth security **#606: SUCCESS**.
+- The CRM run's four jobs all passed: synthetic endpoint/source assertions; Trip Detail disposable PostgreSQL; receipt owner-isolation/immutability disposable PostgreSQL; changed-scope TypeScript and Next.js source build.
+- Disposable PostgreSQL receipt test passed: two authenticated role identities see only their own rows; service-role cross-owner reservation FK attempt fails; duplicate owner/reservation/version is rejected; immutable triggers reject receipt/delivery UPDATE and DELETE.
+- These results do not prove authenticated API POST→GET against Supabase Auth/PostgREST. That E2E still needs an isolated Auth harness with two synthetic users. No synthetic users or records were created in the live CRM.
+- Vercel exact-head Preview was requested for the isolated `copiloto-v7-review` project; deployment API returned HTTP 402 `api-deployments-free-per-day` (retry after 24 hours). Therefore no exact-head Preview URL, screenshots, button-level browser interaction or print-dialog capture is available.
+- The dark management screen and 80 mm black-text/white-paper print CSS are source-level verified. Browser print dialog and physical B/W terminal/printer output remain NOT VERIFIED.
+
+### Exceptions / gates
+1. **Production receipt migration:** NOT EXECUTED. Wait for Miguel's verified backup/restore confirmation and separate approval of the exact migration/window.
+2. **Authenticated API E2E:** BLOCKED until an isolated Supabase Auth/PostgREST test environment with two synthetic owners is available.
+3. **Rendered Preview / screenshots / per-button browser tests:** BLOCKED by Vercel's daily deployment quota; retry after 24 hours. Use exact head only.
+4. **Physical B/W output:** NOT VERIFIED; Miguel's actual printer/terminal test remains the named external exception after Preview and print-dialog review.
+5. **Email delivery:** NOT IMPLEMENTED; current action opens a draft only.
+
+### ÚLTIMO PASO — 2026-11-30
+- Wait for Vercel quota reset, then create exact-head Preview in `copiloto-v7-review`; capture desktop/mobile screenshots and compare with the approved handout.
+- Run authenticated POST→GET, owner-A/owner-B denial, saved history and print-event API tests only in an isolated Supabase Auth project.
+- Exercise every discovered Trip Detail and Receipt button one by one in Preview; record evidence for success and negative paths.
+- Miguel checks actual B/W terminal/printer output after safe print preview.
+- Do not apply production migration, merge PR #92, or deploy Production.
