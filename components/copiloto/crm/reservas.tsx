@@ -20,13 +20,15 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, routeEst, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
+import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "@/lib/crm/trip-timing"
+import { confirmTripArrival } from "./arrival"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
-import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
+import { MoneyField, PriceEditPopup, TripReceiptPanel, chargeTotal, waitFeeOf } from "./sheets"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
 
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
@@ -101,7 +103,16 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [flightBusy, setFlightBusy] = useState(false)
   const [flight, setFlight] = useState<FlightData | null>(null)
   const [flightError, setFlightError] = useState("")
-  const [photosOpen, setPhotosOpen] = useState(false)
+  const [photosOpen, setPhotosOpen] = useState(true)
+  const [, setWaitClock] = useState(Date.now())
+  const [noteEntryOpen, setNoteEntryOpen] = useState(false)
+  const [noteDraft, setNoteDraft] = useState("")
+  useEffect(() => { setNoteDraft(r?.notes || ""); setNoteEntryOpen(false) }, [id, r?.notes])
+  useEffect(() => {
+    if (!r) return
+    const timer = window.setInterval(() => setWaitClock(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [id, r?.flightLandedAt, r?.arrivedAt])
   if (!r) {
     return (
       <>
@@ -154,16 +165,24 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
   }
 
-  function advanceStage() {
+  async function advanceStage() {
     if (r!.stage === "onboard") {
       ctx.patchUi({ paySel: r!.id })
       return
     }
-    const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(r!.stage || "") + 1, STAGE_FLOW.length - 1)]
-    const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-    if (next === "enroute") patch.tollHits = []
+    const patch = nextTripStagePatch(r!.stage || "")
+    if (!patch) return
+    if (patch.stage === "arrived") {
+      try {
+        const confirmed = await confirmTripArrival(r!.id)
+        ctx.updateReservation(r!.id, { ...patch, arrivedAt: confirmed.arrivedAt, updatedAt: confirmed.arrivedAt })
+      } catch (error) {
+        ctx.toast(error instanceof Error ? error.message : tx("Arrival could not be verified."))
+      }
+      return
+    }
     ctx.updateReservation(r!.id, patch)
-    if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
   // P3-07: ficha COMPACTA — la ficha completa (aeropuerto + foto +
@@ -173,11 +192,13 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   // acción al pie. P4-07: la barra de fecha lleva fecha · hora ·
   // pasajeros — el nombre va UNA sola vez, como título.
   const addrRow = (label: string, addr: string) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0" }}>
-      <span style={{ flex: "0 0 64px", fontSize: 11, fontWeight: 700, color: "var(--muted)", letterSpacing: ".4px" }}>
-        {tx(label).toUpperCase()}
-      </span>
-      <b style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{addr || "—"}</b>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: "1px solid var(--line)" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: "var(--muted)", letterSpacing: ".5px", marginBottom: 3 }}>
+          {tx(label).toUpperCase()}
+        </div>
+        <b style={{ display: "block", fontSize: 16, lineHeight: 1.35, color: "var(--text)", whiteSpace: "normal", overflowWrap: "anywhere" }}>{addr || "—"}</b>
+      </div>
       <NavLogos address={addr || ""} gps={gps} />
     </div>
   )
@@ -190,6 +211,11 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       <div className="card" style={{ marginTop: 8, padding: 10, marginBottom: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div style={{ font: "700 18px var(--cond)", flex: 1, minWidth: 0 }}>{resTitle(ctx, r)}</div>
+          {r.passengerPhone.trim() && (
+            <a className="btn" href={`tel:${r.passengerPhone.replace(/[^+\\d]/g, "")}`} aria-label={tx("Call passenger")} style={{ width: "auto", padding: "6px 10px", textDecoration: "none" }}>
+              ☎ {tx("Call")}
+            </a>
+          )}
           <span className="chip">{tx(r.status)}</span>
           {r.paid ? <span className="stchip st-sent">{tx("PAID")} · {payLabel(r.paymentMethod)}</span> : r.status === "Completed" ? <span className="stchip st-discarded">{tx("OWES")} {money(total)}</span> : null}
           {r.receiptChoice && <span className="chip">{tx("Receipt:")} {tx(r.receiptChoice)}</span>}
@@ -217,8 +243,8 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {addrRow("Pickup", r.pickupAddress || "")}
         {!!r.stopAddress && addrRow("Stop", r.stopAddress)}
         {addrRow("Drop-off", r.dropoffAddress || "")}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 0 }}>
-          <a style={{ fontSize: 13, fontWeight: 700, textDecoration: "underline" }} href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
+        <div style={{ display: "flex", justifyContent: "stretch", marginTop: 8 }}>
+          <a className="btn primary" style={{ width: "100%", textAlign: "center", textDecoration: "none", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }} href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
             🗺️ {tx("FULL ROUTE")}
           </a>
         </div>
@@ -233,6 +259,23 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {r.terminal ? ` · ${tx("Term")} ${r.terminal}` : ""}
               {r.gate ? ` · ${tx("Gate")} ${r.gate}` : ""}
             </div>
+            {r.flightStatus === "landed" ? (
+              <div role="status" style={{ marginTop: 7, padding: "9px 11px", borderRadius: 9, background: "#dcfce7", color: "#166534", fontWeight: 800, fontSize: 14 }}>
+                ✓ {tx("Landed")}{r.flightLandedAt ? ` · ${fmtDateTime(r.flightLandedAt, "en-US")}` : ""}
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 }}>
+                <button type="button" aria-label={tx("Mark flight landed")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "landed", flightLandedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#dcfce7", color: "#166534", fontWeight: 800 }}>
+                  ✓ {tx("Landed")}
+                </button>
+                <button type="button" aria-label={tx("Mark flight delayed")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "delayed", updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#fef3c7", color: "#92400e", fontWeight: 800 }}>
+                  {tx("Delayed")}
+                </button>
+                <button type="button" aria-label={tx("Mark flight cancelled — do not go")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "cancelled", updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#fee2e2", color: "#991b1b", fontWeight: 800 }}>
+                  {tx("Cancelled — Do not go")}
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="btn primary"
@@ -258,7 +301,24 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             )}
           </div>
         )}
-        {r.notes && <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>{r.notes}</div>}
+        {r.notes ? (
+          <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>{r.notes}</div>
+        ) : (
+          <div style={{ marginTop: 8 }}>
+            {!noteEntryOpen ? (
+              <button type="button" className="btn" onClick={() => setNoteEntryOpen(true)}>＋ {tx("Add Note")}</button>
+            ) : (
+              <div className="fld">
+                <label>{tx("Notes")}</label>
+                <textarea rows={3} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder={tx("Add trip notes…")} />
+                <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                  <button type="button" className="btn" onClick={() => { setNoteDraft(""); setNoteEntryOpen(false) }}>{tx("Cancel")}</button>
+                  <button type="button" className="btn primary" disabled={!noteDraft.trim()} onClick={() => { ctx.updateReservation(r.id, { notes: noteDraft.trim(), updatedAt: new Date().toISOString() }); setNoteEntryOpen(false); ctx.toast(tx("Note saved.")) }}>{tx("SAVE NOTE")}</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="card" style={{ padding: 10, marginBottom: 8 }}>
@@ -275,8 +335,10 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </button>
           )}
         </div>
-        <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>
-        {waitFeeOf(r) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")}</span><b>{money(waitFeeOf(r))}</b></div>}
+        {(Number(r.tolls) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>}
+        {(waitStartedAt(r) || Number(r.waitMinutes) > 0) && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")} · {elapsedWaitMinutes(r)} {tx("min")}</span><b>{money(waitFeeOf(r))}</b></div>}
+        {(Number(r.tipAmount) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tip")}</span><b>{money(Number(r.tipAmount) || 0)}</b></div>}
+        {Number.isInteger(r.luggageCount) && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Luggage")}</span><b>{r.luggageCount}</b></div>}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Total")}</span><b>{money(total)}</b></div>
         {r.fareAllIn && (
           <div className="notebox" style={{ margin: "4px 0" }}>
@@ -286,7 +348,10 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Method")}</span><b>{r.paymentMethod ? payLabel(r.paymentMethod) : "—"}</b></div>
         {r.paid && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Paid on")}</span><b>{r.paidAt || "—"}{r.payRef ? ` · ${r.payRef}` : ""}</b></div>}
         {r.paymentMethod === "Efectivo" && r.paid && (Number(r.cashTendered) || 0) > 0 && (
-          <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Cash / change")}</span><b>{money(r.cashTendered)} / {money(r.cashChange)}</b></div>
+          <>
+            <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Cash")}</span><b>{money(r.cashTendered)}</b></div>
+            {(Number(r.cashChange) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Change")}</span><b>{money(r.cashChange)}</b></div>}
+          </>
         )}
         {!r.paid && (
           <button type="button" className="btn primary" style={{ marginTop: 4, padding: "9px 12px" }} onClick={() => ctx.patchUi({ paySel: r.id })}>
@@ -295,20 +360,25 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
+      <TripReceiptPanel ctx={ctx} reservation={r} />
+
       {/* P4-06/P3-07: PHOTOS colapsada en una fila de ~44 px; al abrir,
           el bloque muestra su fila de miniaturas. */}
       <div className="card" style={{ padding: "0 12px", marginBottom: 8 }}>
-        <button
-          type="button"
-          onClick={() => setPhotosOpen((o) => !o)}
-          style={{ display: "flex", width: "100%", alignItems: "center", gap: 8, background: "none", border: "none", padding: "7px 0", cursor: "pointer", color: "inherit" }}
-          aria-expanded={photosOpen}
-        >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0" }}>
           <span className="lab" style={{ flex: 1, textAlign: "left" }}>
             {tx("PHOTOS")}{r.photos.length ? ` · ${r.photos.length}` : ""}
           </span>
-          <span aria-hidden="true">{photosOpen ? "▾" : "▸"}</span>
-        </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setPhotosOpen((o) => !o)}
+            aria-expanded={photosOpen}
+            style={{ width: "auto", padding: "6px 10px", fontSize: 12 }}
+          >
+            {r.photos.length ? (photosOpen ? tx("Hide photos") : tx("View photos")) : tx("Add Photo")}
+          </button>
+        </div>
         {photosOpen && (
           <div style={{ paddingBottom: 12 }}>
             <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />
@@ -316,6 +386,13 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
+      {(ctx.vehicle.plate || ctx.vehicle.make || ctx.vehicle.model) && (
+        <div className="card" style={{ padding: 10, marginBottom: 8 }}>
+          <div className="lab" style={{ marginTop: 0 }}>{tx("VEHICLE IDENTIFICATION")}</div>
+          <div style={{ fontSize: 14, fontWeight: 700 }}>{[ctx.vehicle.make, ctx.vehicle.model, ctx.vehicle.year].filter(Boolean).join(" ")}</div>
+          {ctx.vehicle.plate && <div style={{ fontSize: 14, marginTop: 2 }}>{tx("Plate")}: <b>{ctx.vehicle.plate}</b></div>}
+        </div>
+      )}
       {/* Barra de acción al pie: Status + Edit + Delete en una fila.
           P4-05: la pastilla suelta "Maps: Google · Apple" desaparece —
           los logos de navegación viven junto a cada dirección. */}
@@ -412,9 +489,12 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     try {
       const p = await captureLocation()
       try { localStorage.setItem(field === "pickupAddress" ? CURRENT_PICKUP_KEY : CURRENT_DROPOFF_KEY, JSON.stringify(p)) } catch {}
-      // P2-13: al capturar, el campo de texto se RELLENA con la
-      // dirección resuelta del punto (y sigue editable).
-      if (p.address) set({ [field]: p.address } as Partial<CRMReservation>)
+      // Keep the verified GPS point with the exact address it resolved.
+      // Manual edits below clear the coordinate pair to prevent stale pin reuse.
+      if (p.address) set({
+        [field]: p.address,
+        ...(field === "pickupAddress" ? { pickupLatitude: p.lat, pickupLongitude: p.lng } : { dropoffLatitude: p.lat, dropoffLongitude: p.lng }),
+      } as Partial<CRMReservation>)
       setGpsNote((n) => ({ ...n, [field]: `📍 ${p.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`} (±${Math.round(p.accuracy)} m)` }))
       ctx.toast(tx("Location linked."))
     } catch {
@@ -505,7 +585,10 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             className={(val.trim() ? (ok ? "addr-ok" : "addr-warn") : required ? "req-empty" : "") || undefined}
             value={val}
             onFocus={() => setAddrFocus(field)}
-            onChange={(e) => set({ [field]: e.target.value } as Partial<CRMReservation>)}
+            onChange={(e) => set({
+              [field]: e.target.value,
+              ...(field === "pickupAddress" ? { pickupLatitude: undefined, pickupLongitude: undefined } : field === "dropoffAddress" ? { dropoffLatitude: undefined, dropoffLongitude: undefined } : {}),
+            } as Partial<CRMReservation>)}
             placeholder={tx("Street + number + city")}
           />
           {withGps && (
@@ -735,6 +818,16 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 <option key={s} value={s}>{tx(s)}</option>
               ))}
             </select>
+          </div>
+        </div>
+        <div className="grid2">
+          <div className="fld">
+            <label>{tx("Tip ($)")}</label>
+            <MoneyField value={Number(draft.tipAmount) || 0} onChange={(n) => set({ tipAmount: Math.max(0, n) })} />
+          </div>
+          <div className="fld">
+            <label>{tx("Luggage count")}</label>
+            <input type="number" inputMode="numeric" min={0} step={1} value={draft.luggageCount ?? ""} onChange={(e) => set({ luggageCount: e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
           </div>
         </div>
         <div className="grid2">

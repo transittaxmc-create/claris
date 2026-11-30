@@ -24,6 +24,8 @@
  */
 import { useMemo, useState } from "react"
 import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
+import { hasTripReceipt } from "@/lib/crm/crm-cloud"
+import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
@@ -94,7 +96,7 @@ export function PriceEditPopup({
 }
 
 export function waitFeeOf(r: CRMReservation): number {
-  const wait = Number(r.waitMinutes) || 0
+  const wait = elapsedWaitMinutes(r)
   const grace = r.pickupKind === "airport" ? 30 : 15
   return Math.max(0, wait - grace) * 1
 }
@@ -143,10 +145,99 @@ export function MoneyField({
   )
 }
 
+export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservation: CRMReservation }) {
+  const client = ctx.clients.find((c) => c.id === reservation.clientId)
+  const name = reservation.passengerName || client?.name || "—"
+  const total = chargeTotal(reservation)
+  const cash = reservation.paymentMethod === "Efectivo" && reservation.paid && (Number(reservation.cashTendered) || 0) > 0
+    ? money(reservation.cashTendered)
+    : "—"
+  const body = [
+    "Island City Transit — Trip Receipt",
+    "Name: " + name,
+    "Date: " + (reservation.serviceDate || "—"),
+    "From: " + (reservation.pickupAddress || "—"),
+    "To: " + (reservation.dropoffAddress || "—"),
+    "Total: " + money(total),
+    "Cash: " + cash,
+    ...((Number(reservation.tolls) || 0) > 0 ? ["Tolls: " + money(reservation.tolls)] : []),
+    ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
+    reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: Not marked paid",
+  ].join("\n")
+  const exists = hasTripReceipt(reservation.receiptChoice)
+  const markCreated = () => ctx.updateReservation(reservation.id, {
+    receiptChoice: "created",
+    updatedAt: new Date().toISOString(),
+  })
+  const prepare = (channel: "whatsapp" | "sms" | "email") => {
+    if (channel === "email" && !client?.email) {
+      ctx.toast(tx("This client has no email on file. Add it to the client record before preparing an email receipt."))
+      return
+    }
+    if (channel === "sms" && !(client?.phone || reservation.passengerPhone)) {
+      ctx.toast(tx("This reservation has no passenger phone number."))
+      return
+    }
+    const encoded = encodeURIComponent(body)
+    if (channel === "whatsapp") {
+      const phone = (client?.phone || reservation.passengerPhone || "").replace(/\D/g, "")
+      window.open("https://wa.me/" + phone + "?text=" + encoded, "_blank", "noopener,noreferrer")
+    } else if (channel === "sms") {
+      const phone = (client?.phone || reservation.passengerPhone || "").replace(/[^+\d]/g, "")
+      window.location.href = "sms:" + phone + "?&body=" + encoded
+    } else {
+      window.location.href = "mailto:" + encodeURIComponent(client!.email) +
+        "?subject=" + encodeURIComponent("Island City Transit — Trip Receipt") + "&body=" + encoded
+    }
+  }
+  return (
+    <section className="card trip-receipt" style={{ padding: 12, marginBottom: 8 }}>
+      <style>{`@media print {
+        body * { visibility: hidden !important; }
+        .trip-receipt, .trip-receipt * { visibility: visible !important; }
+        .trip-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; border: 0 !important; box-shadow: none !important; }
+        .trip-receipt-actions { display: none !important; }
+      }`}</style>
+      <div className="lab" style={{ marginTop: 0 }}>TRIP RECEIPT</div>
+      {!exists ? (
+        <button type="button" className="btn primary" style={{ width: "100%", minHeight: 44 }} onClick={markCreated}>
+          {tx("CREATE RECEIPT")}
+        </button>
+      ) : (
+        <>
+          <div style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12, marginTop: 8 }}>
+            <div style={{ fontWeight: 800, fontSize: 17 }}>Island City Transit</div>
+            <div className="kv"><span>{tx("Name")}</span><b>{name}</b></div>
+            <div className="kv"><span>{tx("Date")}</span><b>{reservation.serviceDate || "—"}</b></div>
+            <div className="kv"><span>{tx("From")}</span><b style={{ textAlign: "right", maxWidth: "68%" }}>{reservation.pickupAddress || "—"}</b></div>
+            <div className="kv"><span>{tx("To")}</span><b style={{ textAlign: "right", maxWidth: "68%" }}>{reservation.dropoffAddress || "—"}</b></div>
+            <div className="kv"><span>{tx("Total")}</span><b>{money(total)}</b></div>
+            <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>
+            {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx("Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
+            {(Number(reservation.tipAmount) || 0) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(reservation.tipAmount)}</b></div>}
+            <div style={{ marginTop: 8, fontWeight: 800, color: reservation.paid ? "#15803d" : "var(--muted)" }}>
+              {reservation.paid ? "PAID · " + payLabel(reservation.paymentMethod) : tx("Payment not marked paid")}
+            </div>
+          </div>
+          <div className="trip-receipt-actions" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 8, marginTop: 10 }}>
+            <button type="button" className="btn" onClick={() => window.print()}>{tx("Print")}</button>
+            <button type="button" className="btn" onClick={() => prepare("whatsapp")}>WhatsApp</button>
+            <button type="button" className="btn" onClick={() => prepare("sms")}>SMS</button>
+            <button type="button" className="btn" onClick={() => prepare("email")}>Email</button>
+          </div>
+          <div className="trip-receipt-actions" style={{ fontSize: 11, color: "var(--muted)", marginTop: 7 }}>
+            {tx("Share actions open a prepared draft. Nothing is sent automatically.")}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 const RECEIPT_LABEL: Record<string, string> = {
   print: "Printed",
-  text: "Sent by text to the client",
-  email: "Sent by email to the client",
+  text: "Prepared in SMS — not sent",
+  email: "Prepared in email — not sent",
   none: "No receipt",
 }
 
@@ -177,7 +268,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const anyAllIn = targets.some((x) => x.fareAllIn)
   const firstName = (r.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
-  const receiptChoice = r.receiptChoice || ""
+  const receiptChoice = r.receiptChoice && r.receiptChoice !== "created" ? r.receiptChoice : ""
 
   function markPaid(patch: Partial<CRMReservation>) {
     targets.forEach((t, i) => {
@@ -247,19 +338,10 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "print") window.print()
     if (choice === "text") {
-      ctx.queueOutgoing({
-        clientId: r!.clientId,
-        reservationId: r!.id,
-        channel: "SMS",
-        lane: "sms_transport",
-        fn: "transport",
-        fromName: "Island City Transit",
-        fromPhone: "",
-        body:
-          "Island City Transit — payment receipt: " + money(total) + " received by " + payLabel(r!.paymentMethod || method) +
-          " for your trip on " + r!.serviceDate + ". Thank you! — Miguel",
-        draftReply: "",
-      })
+      const body = "Island City Transit — payment receipt: " + money(total) + " received by " + payLabel(r!.paymentMethod || method) +
+        " for your trip on " + r!.serviceDate + ". Thank you! — Miguel"
+      const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\d]/g, "")
+      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(body)
     }
     if (choice === "email" && client?.email) {
       window.location.href =

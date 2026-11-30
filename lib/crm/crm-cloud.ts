@@ -13,6 +13,8 @@
  * (path = "<user_id>/<clients|reservations>/<record_id>/<id>.jpg") y en la
  * caché local del dispositivo. path = "" → la foto aún solo existe local.
  */
+export const hasTripReceipt = (choice?: string): boolean => !!choice && choice !== "none"
+
 export type CrmPhoto = {
   id: string
   path: string
@@ -84,6 +86,15 @@ export type CrmReservationRow = {
   cash_change?: number | null
   stage?: string
   wait_minutes?: string
+  tip_amount?: number | null
+  luggage_count?: number | null
+  pickup_latitude?: number | null
+  pickup_longitude?: number | null
+  dropoff_latitude?: number | null
+  dropoff_longitude?: number | null
+  flight_status?: string
+  flight_landed_at?: string | null
+  arrived_at?: string | null
   created_at: string
   updated_at: string
 }
@@ -149,6 +160,15 @@ export type CrmReservationLike = {
   receiptChoice?: string
   cashTendered?: number
   cashChange?: number
+  tipAmount?: number
+  luggageCount?: number
+  pickupLatitude?: number
+  pickupLongitude?: number
+  dropoffLatitude?: number
+  dropoffLongitude?: number
+  flightStatus?: string
+  flightLandedAt?: string
+  arrivedAt?: string
 }
 
 /**
@@ -284,6 +304,15 @@ export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
     cash_change: typeof r.cashChange === "number" ? r.cashChange : null,
     stage: r.stage || "",
     wait_minutes: r.waitMinutes || "",
+    tip_amount: typeof r.tipAmount === "number" ? r.tipAmount : null,
+    luggage_count: typeof r.luggageCount === "number" ? r.luggageCount : null,
+    pickup_latitude: typeof r.pickupLatitude === "number" ? r.pickupLatitude : null,
+    pickup_longitude: typeof r.pickupLongitude === "number" ? r.pickupLongitude : null,
+    dropoff_latitude: typeof r.dropoffLatitude === "number" ? r.dropoffLatitude : null,
+    dropoff_longitude: typeof r.dropoffLongitude === "number" ? r.dropoffLongitude : null,
+    flight_status: r.flightStatus || "",
+    flight_landed_at: r.flightLandedAt || null,
+    arrived_at: r.arrivedAt || null,
     created_at: r.createdAt || new Date().toISOString(),
     updated_at: r.updatedAt || new Date().toISOString(),
   }
@@ -327,6 +356,15 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     cashChange: typeof r.cash_change === "number" ? r.cash_change : 0,
     stage: r.stage || "",
     waitMinutes: r.wait_minutes || "",
+    tipAmount: typeof r.tip_amount === "number" ? r.tip_amount : undefined,
+    luggageCount: typeof r.luggage_count === "number" ? r.luggage_count : undefined,
+    pickupLatitude: typeof r.pickup_latitude === "number" ? r.pickup_latitude : undefined,
+    pickupLongitude: typeof r.pickup_longitude === "number" ? r.pickup_longitude : undefined,
+    dropoffLatitude: typeof r.dropoff_latitude === "number" ? r.dropoff_latitude : undefined,
+    dropoffLongitude: typeof r.dropoff_longitude === "number" ? r.dropoff_longitude : undefined,
+    flightStatus: r.flight_status || "",
+    flightLandedAt: r.flight_landed_at || "",
+    arrivedAt: r.arrived_at || "",
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }

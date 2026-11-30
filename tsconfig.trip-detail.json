@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "lib/crm/crm-cloud.ts",
+    "lib/crm/trip-timing.ts",
+    "lib/crm/trip-arrival.ts",
+    "components/copiloto/crm/arrival.ts",
+    "app/api/crm/trips/[id]/arrive/route.ts",
+    "components/copiloto/crm/types.ts",
+    "components/copiloto/crm/reservas.tsx",
+    "tests/crm-trip-detail-mapping.test.ts"
+  ],
+  "exclude": ["node_modules"]
+}

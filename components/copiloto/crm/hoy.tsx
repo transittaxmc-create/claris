@@ -18,6 +18,8 @@ import { NavLogos, PayLogo } from "./logos"
 import { chargeTotal } from "./sheets"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import type { CRMReservation } from "./types"
+import { nextTripStagePatch } from "@/lib/crm/trip-timing"
+import { confirmTripArrival } from "./arrival"
 
 /** Inventario punto 27 (Miguel, 2026-11-28): la fecha de un viaje se
  *  pinta en UN solo formato en toda la pantalla — el relativo del hero:
@@ -216,16 +218,24 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
           <button
             type="button"
             className="go"
-            onClick={() => {
+            onClick={async () => {
               if ((current.stage || "") === "onboard") {
                 ctx.patchUi({ paySel: current.id })
                 return
               }
-              const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(current.stage || "") + 1, STAGE_FLOW.length - 1)]
-              const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-              if (next === "enroute") patch.tollHits = []
+              const patch = nextTripStagePatch(current.stage || "")
+              if (!patch) return
+              if (patch.stage === "arrived") {
+                try {
+                  const confirmed = await confirmTripArrival(current.id)
+                  ctx.updateReservation(current.id, { ...patch, arrivedAt: confirmed.arrivedAt, updatedAt: confirmed.arrivedAt })
+                } catch (error) {
+                  ctx.toast(error instanceof Error ? error.message : tx("Arrival could not be verified."))
+                }
+                return
+              }
               ctx.updateReservation(current.id, patch)
-              if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+              if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
             }}
           >
             {tx(stageBtnLabel(current.stage || ""))}
@@ -351,16 +361,24 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
   // dos veces en pantalla y nunca contaba la espera).
   const total = chargeTotal(trip)
 
-  function advance() {
+  async function advance() {
     if (stage === "onboard") {
       ctx.patchUi({ paySel: trip!.id })
       return
     }
-    const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(stage) + 1, STAGE_FLOW.length - 1)]
-    const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-    if (next === "enroute") patch.tollHits = []
+    const patch = nextTripStagePatch(stage)
+    if (!patch) return
+    if (patch.stage === "arrived") {
+      try {
+        const confirmed = await confirmTripArrival(trip!.id)
+        ctx.updateReservation(trip!.id, { ...patch, arrivedAt: confirmed.arrivedAt, updatedAt: confirmed.arrivedAt })
+      } catch (error) {
+        ctx.toast(error instanceof Error ? error.message : tx("Arrival could not be verified."))
+      }
+      return
+    }
     ctx.updateReservation(trip!.id, patch)
-    if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
   return (
@@ -382,7 +400,7 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
       {stepsBar(trip)}
       <p className="locline">{locLineText(ctx)}</p>
       <div style={{ maxWidth: 420, margin: "10px auto 0", textAlign: "left" }}>
-        <div className="lab">{stage === "onboard" ? tx("DROP-OFF") : tx("PICKUP")}</div>
+        <div className="lab">{stage === "onboard" ? tx("NAVIGATE TO DESTINATION") : tx("NAVIGATE TO PICKUP")}</div>
         <div style={{ fontWeight: 700, fontSize: 17 }}>{legAddr || "—"}</div>
         <NavLogos address={legAddr || ""} gps={gps} />
       </div>
