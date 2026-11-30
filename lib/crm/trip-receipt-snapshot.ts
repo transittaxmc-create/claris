@@ -22,7 +22,7 @@ export function buildServerTripReceiptSnapshot(
   const total = money((row.fare_all_in === true ? fare : fare + tolls + waiting) + tip)
   const testOnly = row.payment_method === "TEST_ONLY" || row.receipt_choice === "TEST_ONLY"
   const companyName = businessArea === "taxes" ? "Brakha Group Tax Services" : "Island City Transit"
-  const receiptId = "TR-" + string(row.id).replace(/-/g, "").slice(0, 8).toUpperCase() + "-V" + receiptVersion
+  const receiptId = "TR-" + string(row.id).replace(/-/g, "").slice(0, 12).toUpperCase() + "-V" + receiptVersion
   return Object.freeze({
     receiptId,
     receiptVersion,
