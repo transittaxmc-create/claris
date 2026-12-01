@@ -434,3 +434,23 @@ Latest verification:
 - PR #97 remains divergent (49 commits ahead / 158 behind at this comparison snapshot; common ancestor `c798bf20388e8fad6083d0e60a76ecb96fab5177`). Do not merge it as-is or apply its duplicate migration.
 
 No Production DDL, secret changes, merchant OAuth, live charges/refunds, customer messages, merge or Production deployment occurred.
+
+
+## CRM 5 — CI closeout after correction loop (2026-12-01 04:11 UTC)
+
+- Latest verified code HEAD: `306ba869970204202c54525ea0f9d020b38d02ea`.
+- GitHub Actions run `46573864402` passed **3/3 jobs on that exact HEAD**:
+  1. Synthetic push endpoint tests — PASS
+  2. Square security primitives and additive migration / disposable PostgreSQL integration — PASS
+  3. Next.js source build with no production credentials — PASS
+- The CI correction loop resolved:
+  - Manual payment correction test used an unsupported provider tender (Square) while expecting the stale-value guard; changed the test to use a valid manual tender (Zelle).
+  - Square Terminal lifecycle fixture did not provide the owner JWT subject required by the existing checkout owner guard; the disposable fixture now supplies the owner subject.
+  - Manual payment UI uses a stable fingerprint-based idempotency key retained across retries; the static test now verifies the implemented stable-key contract instead of requiring a one-off inline `crypto.randomUUID()`.
+  - Invoice refund UI consolidates full/partial refund warnings; static tests now assert the consolidated safe warning rather than obsolete separate strings.
+- Browser test plan is present and updated with Square's `Payment.refunded_money` aggregate refund source. Current Copiloto does not yet retrieve that field or persist individual refund records; refund amount remains unknown in audit until exact reconciliation exists.
+- The Square webhook route still validates signatures but remains stateless. No refund webhook ingestion is implemented.
+- The phone dispatch API remains disabled by default. The external Amani/Muse continuous watcher, durable Android dispatch ledger and actual phone send operation are not yet connected.
+- Vercel exact-head Preview/browser E2E is still not available/verified. Sandbox OAuth, real seller configuration, real payments, physical Terminal/printer testing and customer messaging remain gated.
+- PR #95 remains Draft/unmerged; no Production schema migration, secret change, OAuth, real charge, customer message, merge or Production deploy was performed.
+- Next technical step: when Preview is available, execute the prepared browser test plan on the exact Preview SHA. Separately, implement and test refund detail reconciliation (GetPayment `refunded_money` and/or individual Refunds API records/webhooks) before describing exact refund amounts as audited.
