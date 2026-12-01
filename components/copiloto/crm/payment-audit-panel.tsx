@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import type { CRMReservation } from "./types"
 
@@ -35,6 +35,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
   const [events, setEvents] = useState<PaymentEvent[]>([])
   const [error, setError] = useState("")
   const [refreshingEventId, setRefreshingEventId] = useState<string | null>(null)
+  const correctionKeys = useRef(new Map<string, string>())
 
   async function loadHistory() {
     setLoading(true)
@@ -91,6 +92,9 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
       ctx.toast("Choose a different payment method.")
       return
     }
+    const fingerprint = JSON.stringify({ reservationId: reservation.id, expectedPaymentMethod, method, reason: reason.trim() })
+    const idempotencyKey = correctionKeys.current.get(fingerprint) || crypto.randomUUID()
+    correctionKeys.current.set(fingerprint, idempotencyKey)
     setBusy(true)
     setError("")
     try {
@@ -102,7 +106,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
           expectedPaymentMethod,
           newPaymentMethod: method,
           reason: reason.trim(),
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey,
         }),
       })
       const result = await response.json()
@@ -114,6 +118,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
         payVia,
         updatedAt: new Date().toISOString(),
       })
+      correctionKeys.current.delete(fingerprint)
       setReason("")
       ctx.toast("Payment method corrected. The paid status, payment time, amount, provider reference and saved receipt were not changed.")
       await loadHistory()
