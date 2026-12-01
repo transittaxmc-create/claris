@@ -29,8 +29,8 @@ begin
      or has_function_privilege('authenticated','public.crm_record_manual_payment(uuid,uuid[],bigint[],text,text,bigint,bigint,text,text)','execute') then
     raise exception 'manual payment RPC grants are unsafe';
   end if;
-  if not has_function_privilege('service_role','public.crm_correct_payment_method(uuid,uuid,text,text,text)','execute')
-     or has_function_privilege('authenticated','public.crm_correct_payment_method(uuid,uuid,text,text,text)','execute') then
+  if not has_function_privilege('service_role','public.crm_correct_payment_method(uuid,uuid,text,text,text,text)','execute')
+     or has_function_privilege('authenticated','public.crm_correct_payment_method(uuid,uuid,text,text,text,text)','execute') then
     raise exception 'payment correction RPC grants are unsafe';
   end if;
   if not exists(select 1 from pg_trigger where tgname='crm_payment_events_append_only') then
@@ -69,8 +69,20 @@ begin
    where user_id=v_owner and idempotency_key='payment-events-manual-test-0001:'||v_manual_res::text;
   if v_count<>1 then raise exception 'manual payment retry duplicated audit event'; end if;
 
+  -- A stale client must not overwrite a correction made since it loaded the trip.
+  begin
+    perform public.crm_correct_payment_method(
+      v_owner,v_manual_res,'Cash','Square',
+      'Stale correction must be rejected by expected-old-value guard.',
+      'payment-events-stale-correction-test-0001'
+    );
+    raise exception 'stale payment-method correction was accepted';
+  exception when others then
+    if sqlerrm not like '%crm_payment_correction_stale_method%' then raise; end if;
+  end;
+
   v_event_id := public.crm_correct_payment_method(
-    v_owner,v_manual_res,'Cash App',
+    v_owner,v_manual_res,'Venmo','Cash App',
     'The original payment method was entered incorrectly; account evidence confirms Cash App.',
     'payment-events-correction-test-0001'
   );
