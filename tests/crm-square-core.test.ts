@@ -545,6 +545,8 @@ test("Zelle, Venmo P2P and Cash App P2P are recorded as Square EXTERNAL and can 
 
 test("manual transfer attestation does not bypass Square cash recording",()=>{
  assert.match(manualPaymentRoute,/new Set\(\["Zelle", "Venmo", "Cash App"\]\)/)
+ assert.match(manualPaymentRoute,/square_external_record_required/)
+ assert.match(manualPaymentRoute,/api\\/crm\\/square\\/external/)
  assert.doesNotMatch(manualPaymentRoute,/new Set\(\["Efectivo", "Cash", "Zelle"/)
  assert.match(paymentSheets,/Manual external transfer/)
 })
