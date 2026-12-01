@@ -10,6 +10,7 @@ declare
   v_terminal_res uuid := '00000000-0000-4000-8000-000000000206';
   v_checkout_id uuid := '00000000-0000-4000-8000-000000000207';
   v_venmo_res uuid := '00000000-0000-4000-8000-000000000208';
+  v_venmo_stale_res uuid := '00000000-0000-4000-8000-000000000209';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -49,7 +50,8 @@ begin
     values(v_manual_res,v_owner,false,125,false,0,0,'Completed'),
           (v_invoice_res,v_owner,false,80,false,0,0,'Completed'),
           (v_terminal_res,v_owner,false,60,false,0,0,'Completed'),
-          (v_venmo_res,v_owner,false,55,false,0,0,'Completed');
+          (v_venmo_res,v_owner,false,55,false,0,0,'Completed'),
+          (v_venmo_stale_res,v_owner,false,55,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -233,6 +235,31 @@ begin
    where user_id=v_owner and reservation_id=v_venmo_res and provider='venmo_paypal'
      and event_type='payment_verified' and provider_reference='synthetic-paypal-capture';
   if v_count<>1 then raise exception 'PayPal Venmo settlement retry duplicated payment event'; end if;
+
+  -- A price edited after order creation must never be settled as the old amount.
+  insert into public.crm_payment_events(
+    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+    verification_status,verification_source,provider_reference,verified_by,verified_at,
+    idempotency_key,old_snapshot,new_snapshot,reason
+  ) values(
+    v_owner,v_venmo_stale_res,'Venmo','venmo_paypal',5500,'USD','payment_initiated',
+    'initiated','paypal_api','synthetic-paypal-order-stale',v_owner,null,
+    'venmo-order-test-stale-0001','{}'::jsonb,
+    jsonb_build_object('environment','sandbox','paypal_order_id','synthetic-paypal-order-stale','payment_source','venmo'),
+    'Synthetic stale Venmo order'
+  );
+  update public.crm_reservations set fare=60 where id=v_venmo_stale_res and user_id=v_owner;
+  begin
+    perform public.crm_paypal_venmo_settle(
+      v_owner,v_venmo_stale_res,'synthetic-paypal-order-stale','synthetic-paypal-capture-stale',
+      5500,'2026-12-01T15:15:00Z'
+    );
+    raise exception 'Stale Venmo order amount was accepted';
+  exception when others then
+    if sqlerrm not like '%paypal_venmo_reservation_amount_changed%' then raise; end if;
+  end;
+  select * into v_row from public.crm_reservations where id=v_venmo_stale_res and user_id=v_owner;
+  if v_row.paid then raise exception 'Stale Venmo order incorrectly marked the trip paid'; end if;
 
   perform set_config('request.jwt.claim.role','authenticated',true);
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
