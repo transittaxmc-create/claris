@@ -305,7 +305,11 @@ begin
   if coalesce(r.payment_method,'') is distinct from coalesce(p_expected_payment_method,'') then
     raise exception 'crm_payment_correction_stale_method' using errcode='40001';
   end if;
-  if coalesce(r.payment_method,'')=v_method then raise exception 'crm_payment_correction_no_change'; end if;
+  if coalesce(r.payment_method,'')=v_method
+     or (lower(coalesce(r.payment_method,'')) in ('cash','efectivo')
+         and lower(v_method) in ('cash','efectivo')) then
+    raise exception 'crm_payment_correction_no_change';
+  end if;
 
   v_provider := case
     when lower(v_method) in ('efectivo','cash') then 'cash'
