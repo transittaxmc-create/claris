@@ -33,7 +33,7 @@ create unique index if not exists crm_messages_provider_message_uidx
 create table if not exists public.crm_message_provider_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  provider text not null check (provider in ('twilio','zapclaw')),
+  provider text not null check (provider in ('zapclaw','muse_phone')),
   event_key text not null,
   event_type text not null,
   external_message_id text not null default '',
