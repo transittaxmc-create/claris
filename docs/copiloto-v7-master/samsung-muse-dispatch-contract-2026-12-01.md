@@ -165,3 +165,28 @@ No real customer message is authorized by this technical contract alone. Existin
 ## Provider exclusion correction — 2026-12-01
 
 The only approved SMS transport is the Samsung S26 Ultra → Muse/Amani phone bridge. Any earlier provider-gateway implementation is excluded. The generic provider-send route rejects SMS and directs it to the phone-dispatch lane; the provider-status route does not query an SMS gateway. The phone result `sent` remains local-send acceptance only, not carrier delivery. Incoming SMS through the phone is a separate signed-ingress work item and is not yet verified end to end.
+
+
+## SMS inbound, carrier receipts and retry contract — 2026-12-01
+
+### Backend implemented
+
+- `POST /api/crm/send/dispatch` accepts three signed actions from the configured Samsung/Muse device: `claim`, `result`, and `inbound`; the carrier-delivery callback is `delivery`.
+- `inbound` accepts a unique external message ID, normalized sender, configured business destination, body and timestamp. It authenticates the exact raw request body with the device HMAC, deduplicates through `crm_message_provider_events`, stores the inbound SMS in `crm_messages`, links a client only when exactly one normalized phone match exists, and applies SMS STOP/START preferences. MMS media is explicitly rejected (422) and is not represented as processed.
+- `claim` atomically returns only approved/queued SMS that pass the explicit-consent guard. Claim request IDs now persist an immutable JSON snapshot of the returned batch, including the original claim tokens. Replaying a request ID cannot return a newer token after an owner-authorized retry.
+- `result` accepts only `sent` or `failed`. A successful result must include the phone-side provider message ID. `sent` records Android/local send acceptance only and never sets `delivered_at`.
+- `delivery` accepts a signed Android carrier-delivery receipt tied to the same message, device and provider message ID. Only an explicit `SMS_DELIVERED`/carrier receipt can set `provider_status=delivered` and `delivered_at`. A carrier failure remains distinct from local send acceptance.
+- Local send failures can be explicitly requeued through the normal approved outbox. A carrier-reported failure can be retried only through the AAL2-protected `POST /api/crm/messages/retry` action. It clears the old provider ID and claim token, preserves the approved text and recipient, and queues a new dispatch attempt. No automatic resend is made after ambiguous delivery.
+- Inbound WhatsApp and outbound WhatsApp delivery remain on ZapClaw coexistence. Outbound send rows now persist the ZapClaw external identity so webhook echoes and status receipts update the original row instead of becoming orphaned.
+
+### Device-side obligations — not yet verified
+
+Muse/Amani must still implement and verify the Android-side receiver/watcher on Miguel's Samsung S26 Ultra:
+
+1. Poll `claim` with a new UUID requestId per polling cycle; persist the complete returned batch and each message's claim token locally before sending.
+2. Use the message ID as the durable local idempotency key. Never send the same claimed message twice after app restart or a retried HTTP request; report the stored result instead.
+3. Send through Android SMS APIs and return `result: sent` only after the OS send-result callback succeeds, with a stable providerMessageId. Return `failed` with a bounded error when the OS send-result callback fails.
+4. Register the Android delivery PendingIntent and call `delivery` only after the OS/carrier delivery broadcast reports success or failure. If the carrier does not provide a delivery report, leave the state at SENT / DELIVERY NOT CONFIRMED.
+5. Forward received SMS through `inbound`, including STOP/START messages. Do not forward MMS until private media upload and storage are implemented.
+
+No actual device test has been performed in this code review. The phone-side watcher, Android permissions, background execution, SIM selection, carrier delivery-report support, and real inbound/outbound tests with Miguel's own numbers remain the external test gate. Do not contact Mr. Shah or any other customer during these tests.
