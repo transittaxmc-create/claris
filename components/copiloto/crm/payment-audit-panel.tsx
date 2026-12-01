@@ -158,7 +158,8 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
             <div key={event.id} style={{ padding: 9, border: "1px solid var(--line)", borderRadius: 8, fontSize: 12 }}>
               <b>{String(event.event_type || "").replaceAll("_", " ").toUpperCase()}</b>
               <div>{event.old_snapshot?.payment_method || "—"} → {event.new_snapshot?.payment_method || event.payment_method || "—"}</div>
-              <div>{String(event.verification_status || "").replaceAll("_", " ")} · {event.created_at ? new Date(event.created_at).toLocaleString() : "—"}</div>
+              <div>{String(event.verification_status || "").replaceAll("_", " ")} · Event: {event.created_at ? new Date(event.created_at).toLocaleString() : "—"}</div>
+              <div>Actor ID: {event.verified_by || "—"} · Verified: {event.verified_at ? new Date(event.verified_at).toLocaleString() : "Not applicable"}</div>
               <div>Provider: {event.provider || "manual"} · Source: {String(event.verification_source || "—").replaceAll("_", " ")}</div>
               {typeof event.amount_cents === "number" && <div>Amount: {event.currency || "USD"} {(event.amount_cents / 100).toFixed(2)}</div>}
               {event.provider_reference && <div>Reference: {event.provider_reference}</div>}
