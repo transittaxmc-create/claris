@@ -114,6 +114,7 @@ export async function POST(req: Request) {
         eventId = data.id
       }
     }
+    if (!eventId) return NextResponse.json({ ok: false, error: "phone_inbound_event_id_missing" }, { status: 503 })
     const { data: duplicateMessage, error: duplicateReadError } = await cfg.supabase.from("crm_messages")
       .select("id").eq("user_id", cfg.ownerId).eq("ext_source", "muse_phone").eq("ext_id", externalMessageId).maybeSingle()
     if (duplicateReadError) return NextResponse.json({ ok: false, error: "phone_inbound_message_lookup_failed" }, { status: 503 })
