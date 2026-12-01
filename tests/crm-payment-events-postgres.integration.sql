@@ -207,7 +207,7 @@ begin
   ) values(
     v_owner,v_venmo_res,'Venmo','venmo_paypal',5500,'USD','payment_initiated',
     'initiated','paypal_api','synthetic-paypal-order',v_owner,null,
-    'venmo-order-test-0001',null,
+    'venmo-order-test-0001','{}'::jsonb,
     jsonb_build_object('environment','sandbox','paypal_order_id','synthetic-paypal-order','payment_source','venmo'),
     'Synthetic Venmo Sandbox order created for database verification'
   );
