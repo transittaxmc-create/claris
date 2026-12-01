@@ -590,3 +590,7 @@ This is the current continuation point and supersedes the earlier ÚLTIMO PASO s
 - Re-check CI for exact PR HEAD 26fcddad952d93ddfe23cf83db1e8ae845a0c61f after the How It Works documentation update. If any job fails, inspect logs, fix and rerun until green.
 - Update Issue #87 with exact-current-HEAD CI and the Vercel rate-limit evidence. Keep PR #95 Draft/unmerged.
 - When Vercel capacity returns, run the prepared browser tests against a Preview for the exact PR SHA using synthetic data and Sandbox only. No live charge, real SMS, OAuth, production migration, merge or Production deployment without Miguel's explicit step-by-step approval.
+
+### UI copy follow-up (2026-12-01 04:35 UTC)
+- The latest entry-screen-only change translates the toll-detection toast from Spanish to English, keeping the CRM UI English-only. It changes only three user-visible strings; no payment, reservation or dispatch logic changed.
+- The previous exact code checkpoint `e8f73fd53ff732edacc53c1f7ffc6b5153160dd3` passed CI 3/3. The current branch head after this copy adjustment needs a fresh CI run; this documentation update also ensures the CRM workflow reruns for the latest exact branch state.
