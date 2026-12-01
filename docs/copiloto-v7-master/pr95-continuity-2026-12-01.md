@@ -785,3 +785,11 @@ This is a preliminary finding, not the completed messaging audit requested by Mi
 - First obtain a green exact-HEAD GitHub Actions run for the latest PR #95 code and documentation HEAD. The last code checkpoint before this note is `fc0d1599f8c0d84da90c016a1e67e47b098ce04c`. Fix every failure and rerun until all three jobs pass on the resulting exact HEAD.
 - Then run the authorized Square Sandbox integration path and, with Miguel, test the paired Production Terminal/thermal printer only after the separate authorization and backup/migration gates are satisfied.
 - Do not close the payment chapter while the exact-head CI, provider-specific Venmo receipt boundary, Square OAuth and physical receipt acceptance remain unresolved. Keep PR #95 OPEN / DRAFT / UNMERGED.
+
+
+### Final payment hardening and messaging identity constraints (2026-12-01)
+
+- Retired the legacy `/api/crm/payment-events/manual` settlement bypass for new Zelle, Venmo and Cash App P2P payments. It now requires AAL2 and returns `square_external_record_required`; the Pay Sheet uses only the Square EXTERNAL endpoint for these new transfers. Historical correction remains a separate audited action.
+- External transfer audit semantics are intentionally `manual_verified / operator_attestation`: Miguel confirms that the funds arrived in the receiving account. Square's COMPLETED EXTERNAL Payment verifies only the Square bookkeeping record; it does not verify the underlying bank/P2P transfer.
+- Latest code HEAD before this continuity update: `9961b4772b5b8b8660243b06c6059723ffbf702e`. Exact-head Actions remains unverified; the connector's PR-run lookup returned no run for this SHA. Vercel Preview remains rate-limited.
+- Preserve the two existing WhatsApp identities as separate records: Island City Transit WhatsApp Business for Transport, and Brakha Group Tax Services personal WhatsApp for Tax. Do not rename, replace, migrate, merge, or alter either number/account/integration without Miguel's explicit approval. Keep Transport and Tax communications separated, and require human approval before any outbound customer message.
