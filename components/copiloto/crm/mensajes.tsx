@@ -62,6 +62,9 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
   if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
     return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
   }
+  if (m.channel === "SMS" && m.sendState === "sent" && ["failed", "undelivered"].includes(providerStatus)) {
+    return { text: "CARRIER REPORTS NOT DELIVERED — REVIEW BEFORE RETRY", cls: "st-discarded" }
+  }
   if (m.sendState === "failed" || providerStatus === "failed" || providerStatus === "undelivered") {
     return { text: "SEND FAILED — REVIEW REQUIRED", cls: "st-discarded" }
   }
@@ -442,7 +445,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function sendNow() {
-    if (!m || m.lane !== "wa_business_transport" || !["queued", "failed"].includes(m.sendState)) return
+    if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane) || !["queued", "failed"].includes(m.sendState)) return
     try {
       let sendable: CRMMessage = m
       if (m.sendState === "failed") {
@@ -511,6 +514,31 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(reason)
     } catch {
       ctx.toast(tx("Could not reach the send service. The message remains in the outbox; check its status before retrying."))
+    }
+  }
+
+  async function retryCarrierDelivery() {
+    if (!m || m.channel !== "SMS" || m.sendState !== "sent" || m.providerStatus !== "failed") return
+    try {
+      const response = await fetch("/api/crm/messages/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: m.id }),
+      })
+      const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
+      if (!response.ok || !result.ok) {
+        ctx.toast(result.error || tx("The carrier-failure retry could not be queued."))
+        return
+      }
+      ctx.saveMessage({
+        ...m, status: "approved", sendState: "queued", sendVia: "",
+        providerStatus: "", providerErrorCode: "", providerMessageId: "",
+        providerReferenceId: "", deliveredAt: "", readAt: "", sendError: "",
+        updatedAt: new Date().toISOString(),
+      })
+      ctx.toast(tx("A new Samsung/Muse attempt is queued. The previous carrier failure remains in the audit history."))
+    } catch {
+      ctx.toast(tx("Could not reach the retry service. The message state was not changed."))
     }
   }
 
@@ -740,6 +768,17 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("SEND NOW")}
             </button>
           )}
+          {m.sendState === "failed" && m.lane === "sms_transport" && m.direction === "outbound" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("RETRY SMS SEND")}
+            </button>
+          )}
+          {m.channel === "SMS" && m.lane === "sms_transport" && m.direction === "outbound" &&
+            m.sendState === "sent" && m.providerStatus === "failed" && (
+              <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void retryCarrierDelivery()}>
+                {tx("RETRY AFTER CARRIER FAILURE")}
+              </button>
+            )}
           {m.sendState === "failed" && m.lane === "wa_business_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
               {tx("RETRY SEND")}
