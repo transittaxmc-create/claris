@@ -449,7 +449,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     try {
       let sendable: CRMMessage = m
       if (m.sendState === "failed") {
-        const to = m.fromPhone || knownClient?.phone || ""
+        const to = m.toPhone || m.fromPhone || knownClient?.phone || ""
         const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
         const queueRes = await fetch("/api/crm/send", {
           method: "POST",
