@@ -403,7 +403,7 @@ test("manual transfer bypass is retired; method correction remains AAL2 and serv
  assert.match(paymentEventsMigration,/crm_payment_correction_stale_method/)
  assert.match(paymentCorrectionRoute,/expectedPaymentMethod/)
  assert.match(paymentCorrectionRoute,/p_expected_payment_method/)
- assert.match(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Cash App"\]\)/)
+ assert.match(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Bank Transfer", "Cash App"\]\)/)
  assert.doesNotMatch(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Cash App", "Square"\]\)/)
  assert.match(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Cash App"\]\)/)
  assert.match(paymentAuditHistoryRoute,/eq\("user_id", s.userId\)/)
@@ -453,7 +453,7 @@ test("Venmo checkout is Sandbox-only, AAL2 owner-scoped and server-settled",()=>
  assert.match(paymentEventsMigration,/crm_paypal_venmo_settle/)
  assert.match(paymentEventsMigration,/paypal_venmo_service_role_required/)
  assert.match(paymentEventsMigration,/paypal-venmo-capture:/)
- assert.match(receiptSheets,/VenmoPayButton/)
+ assert.doesNotMatch(receiptSheets,/VenmoPayButton/)
 })
 
 test("Square Terminal and invoice settlement append provider-verified events atomically",()=>{
@@ -513,7 +513,7 @@ test("Cash is recorded by Square as a CASH Payment before the trip is settled",(
  assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => void markManualPaid\(\{ paymentMethod: "Efectivo"/)
  assert.match(squareTerminalReceiptRoute,/\["Efectivo", "Cash"\]\.includes\(method\)/)
 })
-test("Zelle, Venmo P2P and Cash App P2P are recorded as Square EXTERNAL and can print the verified Square receipt",()=>{
+test("Zelle, Venmo P2P, bank transfers and Cash App P2P are Square EXTERNAL and print a verified Square receipt",()=>{
  assert.ok(squareExternalRoute.includes("getCrmMfaSession"))
  assert.ok(squareExternalRoute.includes('source_id: "EXTERNAL"'))
  assert.ok(squareExternalRoute.includes("external_details: { type: method.externalType, source: method.source }"))
