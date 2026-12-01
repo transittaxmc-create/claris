@@ -305,7 +305,8 @@ test("payment audit is append-only, owner-scoped, and service-role write-only",(
 test("manual payment confirmation calls the audited server RPC before local paid state",()=>{
  assert.match(receiptSheets,/async function markManualPaid/)
  assert.match(receiptSheets,/api\/crm\/payment-events\/manual/)
- assert.match(receiptSheets,/idempotencyKey: crypto\.randomUUID\(\)/)
+ assert.match(receiptSheets,/const idempotencyKey = manualPaymentKeys\.current\.get\(fingerprint\) \|\| crypto\.randomUUID\(\)/)
+ assert.match(receiptSheets,/\bidempotencyKey,/)
  assert.match(receiptSheets,/manualPaymentBusy/)
  assert.match(receiptSheets,/payment_audit_confirmation_missing/)
  assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => markPaid\(\{ paymentMethod: "Efectivo"/)
