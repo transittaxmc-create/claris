@@ -79,3 +79,42 @@ No Venmo or Cash App Pay processor integration, merchant onboarding, secret conf
 6. Miguel's explicit approval before merging, Production migration/deploy, enabling live payments, or sending any real customer message.
 
 **No part of this continuation authorizes merge, Production DDL/deploy, live payments, or external customer messaging.**
+
+
+## CRM 4 — superseding implementation and verification delta (2026-12-01)
+
+This section supersedes the older verification snapshot above where it differs.
+
+### Additional outbox integrity corrections
+
+- The client now sends raw camelCase CRM models to `/api/crm/state`; the server performs the camelCase-to-database mapping exactly once. This fixes a double-mapping defect that could otherwise blank or lose client/reservation/message fields.
+- `messageToRow()` no longer writes server-owned dispatch fields. Ordinary device sync cannot overwrite `send_state`, `send_error`, `send_via`, `dispatched_at`, or the recipient snapshot `to_phone`.
+- Inbound-message approval now has a distinct owner-scoped endpoint: `POST /api/crm/messages/approve`. The UI first confirms the base message row in cloud state, then persists `status=approved`, `approved_reply` and `approved_at` through that endpoint, even if the passenger has no dialable phone. Only after that does it attempt `POST /api/crm/send`.
+- There is no longer a `queued_on_sync` claim. If the server has not acknowledged the durable queue transition, the UI must not say queued. The outbox behavior test script is run in CI.
+- The queue path confirms the message ID was written before requesting queue acceptance. The queue endpoint remains a durable outbox transition only; it does not contact a carrier.
+- Approved, queued, sending, sent and failed message records are protected from device-side deletion in both the UI and `/api/crm/state`. The server checks the lifecycle state before deletion and repeats the safe-state predicate in the DELETE operation.
+- When the additive `tip_amount` migration is absent, ordinary reservation sync may continue for compatible fields, but a positive tip is not reported as cloud-saved. The UI keeps the record dirty and displays that tip persistence is waiting for the approved migration; Square checkout refuses to proceed without the cloud-confirmed reservation tip.
+
+### Square tip semantics and receipt printing
+
+- Square Terminal receives the base trip amount as `amount_money` and the saved tip as `tip_money`; `device_options.tip_settings.allow_tipping=false` prevents a second tip prompt. Reconciliation checks the provider's base amount, tip amount and total against the stored breakdown.
+- The checkout table stores base cents in `amount_cents` and tip cents in `tip_cents`. Pending checkout reuse is rejected if either value differs.
+- Both additive migrations remain unapplied: `20261201140000_crm_reservation_tip_amount.sql` and `20261201150000_crm_square_checkout_tip_breakdown.sql`.
+- Both Pay Sheet print and Trip Receipt print use a separate receipt-only document with 80 mm page width and 72 mm content column, black text on white paper. They do not print the CRM screen or controls. The browser/driver roll configuration and physical printer output remain unverified.
+
+### Current exact-head verification
+
+- Current code/test HEAD: `ef3d87df4e49c83d1d4c03c036fc68636e22cdf5`.
+- GitHub Actions CRM synthetic push validation run **#874**, ID `46565287387`: **SUCCESS, all 3 jobs** — synthetic endpoint tests; Square security primitives + disposable PostgreSQL/migration integration; Next.js source build with no production credentials. The source-build job also passed `node scripts/_test-crm-outbox.mjs`.
+- Vercel deployment lookup for this exact SHA returned **zero deployments**. No exact-head Preview or browser E2E exists.
+- PR #95 remains **OPEN / DRAFT / UNMERGED**, base `main`. No production migration, secret change, Square OAuth, payment, customer message, merge or Production deployment was performed.
+
+### Remaining explicit decisions and external gates
+
+- Miguel's confirmation of a recent restorable CRM backup and a separately approved exact migration window remains required before any production DDL.
+- Miguel's Square OAuth Sandbox authorization and approved server-side configuration remain pending.
+- Miguel's explicit decision on the proposed `crm_payment_events` audit model remains pending. No migration or implementation for that ledger has been created.
+- A fresh exact-head Preview and authenticated synthetic-data browser tests remain pending Vercel build capacity.
+- Physical Square Terminal pairing and 80 mm printer test remain with Miguel.
+- Venmo/Cash App Pay merchant eligibility and onboarding remain undecided; existing handles/QRs are manual transfer instructions only.
+- D-2 authorizes code implementation of Samsung/Muse/Amani dispatch, not live dispatch, secret changes, customer SMS, merge or Production deployment. No real SMS was sent in this block.
