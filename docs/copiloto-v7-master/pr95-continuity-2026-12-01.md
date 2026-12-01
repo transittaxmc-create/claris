@@ -483,3 +483,27 @@ No Production DDL, secret changes, merchant OAuth, live charges/refunds, custome
 - PR #95 remains OPEN / DRAFT / UNMERGED, base `main`.
 - No production DDL, secrets, Square OAuth, merchant onboarding, real payment/refund, real SMS, merge or Production deployment occurred.
 - Miguel's `crm_payment_events` approval from 2026-11-30 22:01 EST remains valid and is not pending.
+
+
+## CRM 5 — correction loop and exact-HEAD verification (2026-12-01 04:28 UTC)
+
+### Corrections completed in Draft
+- Corrected the Venmo source-contract test to assert the implementation's immutable reservation snapshot check (samePayPalVenmoReservationSnapshot) rather than an obsolete direct amount-calculation expression. The previous failure was a test expectation mismatch, not a runtime failure.
+- Hardened Venmo settlement for a race where a different tender completes the reservation while the PayPal capture is in flight. The settlement RPC now preserves the existing paid reservation/tender and appends a separate provider_verified Venmo capture event marked reservation_payment_conflict=true and requires_operator_review=true. It does not overwrite the original tender or discard evidence of captured funds. Added a disposable PostgreSQL regression case for this race.
+- Square invoice creation now rejects both Canceled and Cancelled reservation status spellings (case/whitespace normalized). Added a source-contract regression assertion.
+- Corrected the Samsung/Muse dispatch contract example to include mandatory requestId, and documented that the same ID must be reused for retries of the same logical claim batch.
+
+### CI checkpoints
+- ce97bdea964ffb33cf2c915885ae455758723e1c — GitHub Actions run 46575851218 passed 3/3: Synthetic push endpoint tests, Square security primitives/additive migration + disposable PostgreSQL integration, and Next.js source build.
+- 47244c7c5b61c2c0c23001d6fcee4c524e550b70 — latest code HEAD after the canceled-reservation guard and regression test; run 46575978850 was in progress at the time of this note. Do not call this HEAD green until the run completes.
+- Current PR head may move again for documentation; always fetch PR #95's current head and confirm CI for that exact SHA before any completion claim.
+
+### Square invoice / phone dispatch audit boundary
+- Invoice creation path is AAL2 owner-authenticated, uses stable per-stage idempotency keys, and SHARE_MANUALLY; Square does not send customer communications. Status reconciliation requires exact invoice/order/payment/tender association, completed state, USD, amount and location before the server-only settlement RPC.
+- Partial/full refund status is visible, but exact refund amount and individual refund records are not yet reconciled. Do not infer an amount from the original invoice. Webhook route is signature-verified and stateless; refund webhook ingestion is not implemented.
+- Dispatch API remains disabled by default. Signed claim/result endpoints and SQL idempotency are in Draft. The continuous Amani/Muse watcher and Android durable send ledger/callback retry remain NOT BUILT/CONNECTED; do not claim automatic SMS dispatch is complete.
+- Browser test plan remains PREPARED / NOT EXECUTED pending a fresh Vercel Preview for the exact PR head. No Sandbox OAuth, real charge, customer SMS, production secret/DDL, merge or production deploy occurred.
+
+### ÚLTIMO PASO
+- Keep PR #95 OPEN / DRAFT / UNMERGED on v0/port-pr94-isolated; retain its existing base decision. Wait for run 46575978850 and any run for the later exact PR HEAD. Fix every failure and rerun until green.
+- Then record the exact PR SHA and 3/3 CI evidence in Issue #87 and this file; prepare the browser checks for when Vercel Preview capacity returns. Do not cross any production, OAuth, live-payment, customer-message, merge or deployment gate.
