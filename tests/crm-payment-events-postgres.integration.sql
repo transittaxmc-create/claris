@@ -168,20 +168,50 @@ begin
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_invoice_res and provider_reference='synthetic-square-payment';
   if v_count<>1 then raise exception 'Square invoice retry duplicated payment event'; end if;
+  -- A local invoice status change alone must never create a refund event.
   update public.crm_square_invoices set status='PARTIALLY_REFUNDED'
    where id=v_invoice_id and user_id=v_owner;
   select count(*) into v_count from public.crm_payment_events
-   where user_id=v_owner and reservation_id=v_invoice_res
-     and event_type='payment_refunded' and verification_status='refunded'
-     and amount_cents is null;
-  if v_count<>1 then raise exception 'partial refund event must not overstate refund amount'; end if;
+   where user_id=v_owner and reservation_id=v_invoice_res and event_type='payment_refunded';
+  if v_count<>0 then raise exception 'unverified partial invoice status created a refund event'; end if;
   update public.crm_square_invoices set status='REFUNDED'
    where id=v_invoice_id and user_id=v_owner;
   select count(*) into v_count from public.crm_payment_events
-   where user_id=v_owner and reservation_id=v_invoice_res
-     and event_type='payment_refunded' and verification_status='refunded'
-     and amount_cents is null and provider='square_invoice';
-  if v_count<>2 then raise exception 'full refund event must not overstate refund amount'; end if;
+   where user_id=v_owner and reservation_id=v_invoice_res and event_type='payment_refunded';
+  if v_count<>0 then raise exception 'unverified full invoice status created a refund event'; end if;
+
+  -- The reconciliation route inserts one immutable event per Square Refund
+  -- only after verifying COMPLETED status, payment ID, location, USD and amount.
+  insert into public.crm_payment_events(
+    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+    verification_status,verification_source,provider_reference,verified_by,verified_at,
+    idempotency_key,old_snapshot,new_snapshot,reason
+  ) values
+  (
+    v_owner,v_invoice_res,'Cash App','square_invoice',2500,'USD','payment_refunded',
+    'refunded','square_api','synthetic-square-refund-1',v_owner,now(),
+    'square-refund:synthetic-square-payment:synthetic-square-refund-1',
+    jsonb_build_object('payment_id','synthetic-square-payment','original_amount_cents',8000),
+    jsonb_build_object('payment_id','synthetic-square-payment','refund_id','synthetic-square-refund-1','refund_status','COMPLETED','amount_cents',2500,'currency','USD'),
+    'Synthetic provider-verified partial refund'
+  ),
+  (
+    v_owner,v_invoice_res,'Cash App','square_invoice',5500,'USD','payment_refunded',
+    'refunded','square_api','synthetic-square-refund-2',v_owner,now(),
+    'square-refund:synthetic-square-payment:synthetic-square-refund-2',
+    jsonb_build_object('payment_id','synthetic-square-payment','original_amount_cents',8000),
+    jsonb_build_object('payment_id','synthetic-square-payment','refund_id','synthetic-square-refund-2','refund_status','COMPLETED','amount_cents',5500,'currency','USD'),
+    'Synthetic provider-verified final refund'
+  );
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_invoice_res and event_type='payment_refunded'
+     and verification_status='refunded' and verification_source='square_api'
+     and provider='square_invoice';
+  if v_count<>2 then raise exception 'provider-verified Square refund events missing'; end if;
+  select coalesce(sum(amount_cents),0) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_invoice_res and event_type='payment_refunded'
+     and verification_source='square_api';
+  if v_count<>8000 then raise exception 'provider refund event amounts do not reconcile to original payment'; end if;
 
   -- If Square reports a refund before Copiloto's first payment reconciliation,
   -- settlement must still record the original payment and preserve refund state.
@@ -196,6 +226,9 @@ begin
   );
   update public.crm_square_invoices set status='PARTIALLY_REFUNDED'
    where id=v_refund_first_invoice and user_id=v_owner;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_refund_first_res and event_type='payment_refunded';
+  if v_count<>0 then raise exception 'refund-before-settlement status created unverified refund event'; end if;
   if not public.crm_square_invoice_settle(
     v_owner,v_refund_first_invoice,'synthetic-square-refund-first-payment','2026-12-01T14:30:00Z',
     'Square','Square Invoice Card',7000
