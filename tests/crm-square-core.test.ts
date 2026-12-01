@@ -170,7 +170,7 @@ test("Square checkout includes each reservation tip exactly once after all-in fa
 })
 
 test("SMS approval is persisted in the owner-scoped cloud outbox with a separate recipient",()=>{
- assert.match(sendRoute,/select\("id, send_state, approved_reply, to_phone"\)/)
+ assert.match(sendRoute,/select\("id, send_state, approved_reply, to_phone, client_id"\)/)
  assert.match(sendRoute,/\.eq\("user_id", s\.userId\)/)
  assert.match(sendRoute,/to_phone: to/)
  assert.match(sendRoute,/send_state: "queued"/)
