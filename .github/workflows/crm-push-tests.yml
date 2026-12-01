@@ -29,6 +29,7 @@ on:
       - "supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql"
       - "supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql"
       - "supabase/migrations/20261201140000_crm_reservation_tip_amount.sql"
+      - "supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql"
       - "tests/crm-square-core.test.ts"
       - "tests/crm-square-postgres.integration.sql"
       - "package.json"
@@ -49,6 +50,7 @@ on:
       - "supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql"
       - "supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql"
       - "supabase/migrations/20261201140000_crm_reservation_tip_amount.sql"
+      - "supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql"
       - "tests/crm-square-core.test.ts"
       - "tests/crm-square-postgres.integration.sql"
       - "package.json"
@@ -131,6 +133,7 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130194500_crm_square_payment_lock.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130200000_crm_square_concurrency_guards.sql
@@ -139,6 +142,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130194500_crm_square_payment_lock.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130200000_crm_square_concurrency_guards.sql
