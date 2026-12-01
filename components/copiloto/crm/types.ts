@@ -110,6 +110,7 @@ export type CRMMessage = {
   channel: string
   fromName: string
   fromPhone: string
+  toPhone: string
   body: string
   draftReply: string
   status: MessageStatus
@@ -314,7 +315,7 @@ export function normalizeReservation(raw: Partial<CRMReservation> & { id: string
 }
 
 export const emptyMessage = (): CRMMessage => ({
-  id: uid(), clientId: "", reservationId: "", channel: "SMS", fromName: "", fromPhone: "",
+  id: uid(), clientId: "", reservationId: "", channel: "SMS", fromName: "", fromPhone: "", toPhone: "",
   body: "", draftReply: "", status: "pending", approvedAt: "", sentAt: "", needsFollowUp: false,
   sendState: "", sendError: "", sendVia: "", dispatchedAt: "",
   createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
@@ -326,6 +327,7 @@ export function normalizeMessage(raw: Partial<CRMMessage> & { id: string }): CRM
   const base: CRMMessage = {
     ...emptyMessage(),
     ...raw,
+    toPhone: typeof raw.toPhone === "string" ? raw.toPhone : "",
     needsFollowUp: !!raw.needsFollowUp,
     sendState: typeof raw.sendState === "string" ? raw.sendState : "",
     sendError: typeof raw.sendError === "string" ? raw.sendError : "",
