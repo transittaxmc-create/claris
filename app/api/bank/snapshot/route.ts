@@ -14,11 +14,48 @@ import { NextResponse } from "next/server"
 import { get } from "@vercel/blob"
 import { listPlaidItems, plaidConfigured } from "@/lib/plaid"
 
+// "SOLO LO NUEVO" (Miguel, 2026-12-01): refrescar el banco NO puede volver
+// a bajar el paquete completo (~2 MB, 5,248 movimientos) cuando nada
+// cambió. El cliente manda la versión que ya tiene (`?since=`): el par de
+// marcas register_updated_at|balances_updated_at de su última copia
+// buena. Si la fuente puede verificar que su versión actual es ESA misma,
+// responde solo { changed: false, ... } (unos cientos de bytes) y el
+// teléfono repinta su copia guardada. Si la marca no calza o la fuente no
+// puede verificarla (Plaid directo / upstream legacy), se sirve el
+// paquete completo de siempre: ahorrar jamás rompe el dato.
+function snapshotVersionOf(registerUpdatedAt: string | null, balancesUpdatedAt: string | null): string | null {
+  if (!registerUpdatedAt || !balancesUpdatedAt) return null
+  if (!Number.isFinite(Date.parse(registerUpdatedAt)) || !Number.isFinite(Date.parse(balancesUpdatedAt))) return null
+  return `v1:${registerUpdatedAt}|${balancesUpdatedAt}`
+}
+
+// Respuesta mínima "sin cambios". Los campos de frescura ESPEJAN lo que el
+// camino completo de esa misma fuente calcula, para que las pantallas
+// pinten exactamente igual que con la bajada completa.
+function unchangedResponse(version: string, asOf: string | null, source: string): Response {
+  const asOfMs = asOf && Number.isFinite(Date.parse(asOf)) ? Date.parse(asOf) : 0
+  const ageMs = asOfMs ? Math.max(0, Date.now() - asOfMs) : null
+  const stale = ageMs === null || ageMs > 60 * 60 * 1000
+  return NextResponse.json(
+    {
+      changed: false,
+      snapshot_version: version,
+      as_of: asOfMs ? new Date(asOfMs).toISOString() : null,
+      generated_at: new Date().toISOString(),
+      age_seconds: ageMs === null ? null : Math.floor(ageMs / 1000),
+      stale,
+      freshness: stale ? "stale" : "fresh",
+      source,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  )
+}
+
 // Fase 2 (2026-11-13): el snapshot fresco vive en el Blob privado — lo
 // publica el sync de la VM (POST /api/bank/publish) tras cada bajada de
 // Plaid, ya armado con esta misma forma. Se sirve PRIMERO; Supabase
 // queda solo como respaldo si el Blob aún no tiene nada publicado.
-async function fromBlob(): Promise<Response | null> {
+async function fromBlob(since: string | null): Promise<Response | null> {
   if (!process.env.BLOB_READ_WRITE_TOKEN) return null
   try {
     const result = await get("bank/snapshot.json", { access: "private" })
@@ -32,9 +69,20 @@ async function fromBlob(): Promise<Response | null> {
       typeof j.as_of === "string" && Number.isFinite(Date.parse(j.as_of)) ? Date.parse(j.as_of) : 0
     const ageMs = asOfMs ? Math.max(0, Date.now() - asOfMs) : null
     const stale = ageMs === null || ageMs > 60 * 60 * 1000
+    // "Solo lo nuevo": la versión sale de las marcas que el publicador
+    // guardó en el propio paquete (register + balances). Si el teléfono
+    // ya tiene ESTA versión, no se le reenvía el paquete.
+    const version = snapshotVersionOf(
+      typeof j.register_updated_at === "string" ? j.register_updated_at : null,
+      typeof j.balances_updated_at === "string" ? j.balances_updated_at : null,
+    )
+    if (since && version && since === version) {
+      return unchangedResponse(version, typeof j.as_of === "string" ? j.as_of : null, "blob")
+    }
     return NextResponse.json(
       {
         ...j,
+        snapshot_version: version,
         generated_at: new Date().toISOString(),
         age_seconds: ageMs === null ? null : Math.floor(ageMs / 1000),
         stale,
@@ -42,6 +90,37 @@ async function fromBlob(): Promise<Response | null> {
       },
       { headers: { "Cache-Control": "no-store" } },
     )
+  } catch {
+    return null
+  }
+}
+
+// Pre-chequeo barato del camino Supabase: lee SOLO las dos marcas
+// updated_at (register + balances), sin bajar el registro. Si forman la
+// misma versión que el teléfono ya tiene, la respuesta es la mínima.
+// OJO: la respuesta mínima de este camino pasa as_of null A PROPÓSITO —
+// es el espejo fiel de su camino completo, cuyo as_of sale null porque
+// la lectura histórica de balances no selecciona updated_at (ver
+// fromSupabase). No "arreglar" aquí sin tocar el camino completo.
+async function supabaseUnchanged(since: string): Promise<Response | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !key) return null
+  try {
+    const headers = { apikey: key, Authorization: `Bearer ${key}` }
+    const [rRes, bRes] = await Promise.all([
+      fetch(`${url}/rest/v1/app_state?id=eq.register&select=updated_at`, { headers, cache: "no-store" }),
+      fetch(`${url}/rest/v1/app_state?id=eq.balances&select=updated_at`, { headers, cache: "no-store" }),
+    ])
+    if (!rRes.ok || !bRes.ok) return null
+    const rRows = await rRes.json()
+    const bRows = await bRes.json()
+    const version = snapshotVersionOf(
+      typeof rRows?.[0]?.updated_at === "string" ? rRows[0].updated_at : null,
+      typeof bRows?.[0]?.updated_at === "string" ? bRows[0].updated_at : null,
+    )
+    if (!version || version !== since) return null
+    return unchangedResponse(version, null, "supabase")
   } catch {
     return null
   }
@@ -146,11 +225,31 @@ async function fromSupabase(): Promise<Response | null> {
     const generatedAt = new Date().toISOString()
     const ageMs = asOfMs ? Math.max(0, Date.now() - asOfMs) : null
     const stale = ageMs === null || ageMs > 60 * 60 * 1000 || !balOk
+    // Versión "solo lo nuevo" de ESTE camino: registerUpdatedAt ya se
+    // conoce; el de balances se lee aparte SOLO para la versión (la
+    // lectura histórica de balances de arriba no lo selecciona y su
+    // as_of NO se toca). Si algo falla, la versión queda null y este
+    // camino nunca corta la bajada.
+    let snapshotVersion: string | null = null
+    try {
+      const vRes = await fetch(`${url}/rest/v1/app_state?id=eq.balances&select=updated_at`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        cache: "no-store",
+      })
+      if (vRes.ok) {
+        const vRows = await vRes.json()
+        snapshotVersion = snapshotVersionOf(
+          registerUpdatedAt,
+          typeof vRows?.[0]?.updated_at === "string" ? vRows[0].updated_at : null,
+        )
+      }
+    } catch {}
     return NextResponse.json({
       as_of: asOfMs ? new Date(asOfMs).toISOString() : null,
       generated_at: generatedAt,
       register_updated_at: registerUpdatedAt,
       balances_updated_at: balancesUpdatedAt,
+      snapshot_version: snapshotVersion,
       age_seconds: ageMs === null ? null : Math.floor(ageMs / 1000),
       stale,
       freshness: stale ? "stale" : "fresh",
@@ -212,15 +311,23 @@ function feedDownResponse(): Response {
   )
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   // FIX 2026-11-28: TODO el handler va envuelto — ninguna excepción sin
   // capturar puede volver a convertirse en un 500 con cuerpo vacío; el
   // peor caso es la forma válida con feedDown: true.
   try {
     // Blob primero (Fase 2): es el snapshot fresco que publica el sync de
     // la VM tras cada bajada de Plaid — el registro completo, al día.
-    const blobRes = await fromBlob()
+    const since = new URL(req.url).searchParams.get("since")
+    const blobRes = await fromBlob(since)
     if (blobRes) return blobRes
+
+    // "Solo lo nuevo" en el camino Supabase: chequeo barato de marcas
+    // antes de bajar el registro completo.
+    if (since) {
+      const unch = await supabaseUnchanged(since)
+      if (unch) return unch
+    }
 
     // Supabase: tiene los datos completos del daily sync (7 cuentas), pero
     // quedó congelado el 2026-11-10 (cuota de egress); solo es respaldo.

@@ -17,6 +17,7 @@ import {
   money,
 } from "./types"
 import { MoneyInput } from "./money-input"
+import { bankSnapshotUrl, resolveBankSnapshotResponse } from "./bank-snapshot-cache"
 import { sugerirTipoDoc } from "./cash-flow-store"
 import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from "./receipts"
 import { loadShotTxs, reconcileShots } from "./screenshot-txs"
@@ -391,8 +392,9 @@ export function ExpensesScreen({
   const [bankAccounts, setBankAccounts] = useState<any[]>([])
   useEffect(() => {
     let alive = true
-    fetch("/api/bank/snapshot", { cache: "no-store" })
+    fetch(bankSnapshotUrl(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
+      .then((j) => resolveBankSnapshotResponse(j))
       .then((j) => {
         if (alive && j) {
           if (Array.isArray(j.transactions)) {

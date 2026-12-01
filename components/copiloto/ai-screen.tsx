@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import { grossOf, tripDateOf, daysUntil, netOf, newExpense, type Trip, type Expense, type ScheduledEntry } from "./types"
 import { reconSummary, reconViewOf, expectedOf, receivedOf } from "./reconciliation"
+import { bankSnapshotUrl, resolveBankSnapshotResponse } from "./bank-snapshot-cache"
 import { parseBankCsv } from "@/lib/bank-csv"
 import { localDateKey } from "@/lib/dates"
 import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from "./receipts"
@@ -332,8 +333,9 @@ export function AIScreen({
 
   useEffect(() => {
     let vivo = true
-    fetch(`/api/bank/snapshot?refresh=${Date.now()}`, { cache: "no-store", headers: { "Cache-Control": "no-cache" } })
+    fetch(bankSnapshotUrl(), { cache: "no-store", headers: { "Cache-Control": "no-cache" } })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("bank feed failed"))))
+      .then((j) => resolveBankSnapshotResponse(j))
       .then((j) => {
         if (!vivo) return
         setRegisters(buildRegisters(Array.isArray(j.accounts) ? j.accounts : []))

@@ -13,6 +13,7 @@ import {
   type Trip,
 } from "./types"
 import { expectedOf, receivedOf, reconStateOf } from "./reconciliation"
+import { bankSnapshotUrl, resolveBankSnapshotResponse } from "./bank-snapshot-cache"
 import { BankTxReport } from "./bank-tx-report"
 import { TripReport } from "./trip-report"
 import { MileageReport } from "./mileage-report"
@@ -134,8 +135,9 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
   const [bankTxs, setBankTxs] = useState<FeeBankTx[]>([])
   useEffect(() => {
     let alive = true
-    fetch("/api/bank/snapshot", { cache: "no-store" })
+    fetch(bankSnapshotUrl(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
+      .then((d) => resolveBankSnapshotResponse(d))
       .then((d) => {
         if (!alive) return
         const arr = Array.isArray(d?.transactions) ? d.transactions : []

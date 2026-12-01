@@ -449,6 +449,18 @@ export function HowItWorksScreen() {
             so they can never hang forever.
           </li>
           <li>
+            <B>Bank snapshot — only what&apos;s new downloads (Miguel, 2026-12-01):</B> refreshing
+            the bank data no longer downloads the full register (~2 MB, 5,000+ transactions) when
+            nothing changed. The phone sends the version of the snapshot it already has — the
+            register + balances timestamps of its saved copy — and if the bank data is still that
+            same version, the route answers a tiny “no change” reply (a few hundred bytes) and
+            the app repaints its saved copy: same accounts, same movements, same balances. If
+            anything changed, the full snapshot downloads exactly as before. If a source cannot
+            verify the version (direct Plaid / legacy feed), the full snapshot is served —
+            saving data never breaks the data. The automatic 5-minute refresh in the account
+            registers is now this same cheap check.
+          </li>
+          <li>
             <B>Google Drive tokens:</B> Vercel Blob —{" "}
             <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">gdrive-tokens.json</code>
             . Only the server reads them; the phone only sees whether it is connected or not.

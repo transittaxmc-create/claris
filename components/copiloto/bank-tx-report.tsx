@@ -12,6 +12,7 @@ import {
 } from "./auto-categorize"
 import { AI_TRANSFER_CATEGORY, patchAIApunte } from "./ai-daily-classification"
 import { looksLikeTransfer } from "./transfer-matcher"
+import { bankSnapshotUrl, resolveBankSnapshotResponse } from "./bank-snapshot-cache"
 
 // ============================================================================
 // REPORTE SEMANAL POR VENDOR — Miguel revisa que la categorización esté bien.
@@ -194,8 +195,9 @@ export function BankTxReport() {
     let alive = true
     setLoading(true)
     setError(false)
-    fetch("/api/bank/snapshot", { cache: "no-store" })
+    fetch(bankSnapshotUrl(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
+      .then((d) => resolveBankSnapshotResponse(d))
       .then((d) => {
         if (!alive) return
         const arr = Array.isArray(d?.transactions) ? d.transactions : []

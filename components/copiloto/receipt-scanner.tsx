@@ -6,6 +6,7 @@ import { EXPENSE_CATEGORIES, resolveScheduleEnds, scheduledEntryFromExpense, typ
 import { FINANCE_SCHEDULES_KEY, FINANCE_SYNCED_EVENT } from "./finance-sync"
 import { localDateKey } from "@/lib/dates"
 import { sugerirTipoDoc } from "./cash-flow-store"
+import { bankSnapshotUrl, resolveBankSnapshotResponse } from "./bank-snapshot-cache"
 import { accountBalance, accountDisplayName, buildRegisters } from "./registers-store"
 import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from "./receipts"
 import { loadExpenses } from "./storage"
@@ -146,8 +147,9 @@ export function ReceiptScanner({
   const [cuentaId, setCuentaId] = useState("")
   useEffect(() => {
     let alive = true
-    fetch("/api/bank/snapshot", { cache: "no-store" })
+    fetch(bankSnapshotUrl(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
+      .then((j) => resolveBankSnapshotResponse(j))
       .then((j) => {
         if (alive && j && Array.isArray(j.accounts)) setSnapshotAccounts(j.accounts)
       })
