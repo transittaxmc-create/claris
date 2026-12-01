@@ -73,6 +73,10 @@ export async function POST(req: Request) {
 
   const channel = row.channel === "SMS" ? "sms" : row.channel === "WhatsApp" ? "whatsapp" : ""
   if (!channel) return jsonError("unsupported_message_channel", 400)
+  if ((channel === "sms" && row.lane !== "sms_transport") ||
+      (channel === "whatsapp" && row.lane !== "wa_business_transport")) {
+    return jsonError("message_lane_not_authorized_for_provider", 403)
+  }
   const toDigits = normalizeProviderPhone(row.to_phone || row.from_phone)
   if (!toDigits) return jsonError("invalid_message_recipient", 400)
   const text = String(row.approved_reply || row.body || "").trim()
