@@ -68,7 +68,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
         }),
       })
       const result = await response.json()
-      if (!response.ok) throw new Error(result.code || result.error || "payment_method_correction_failed")
+      if (!response.ok) throw new Error(result.code === "payment_conflict" ? "The payment method changed after this trip was opened. Reload the trip and review the current method." : result.error || "payment_method_correction_failed")
       const payVia = method + " (manual correction)"
       ctx.updateReservation(reservation.id, {
         paymentMethod: method,
