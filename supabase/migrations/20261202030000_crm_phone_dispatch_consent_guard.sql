@@ -28,6 +28,7 @@ declare
   inserted_request_id uuid;
   existing_request public.crm_phone_dispatch_requests%rowtype;
   claimed_ids uuid[];
+  claimed_snapshot jsonb;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'dispatch_service_role_required' using errcode = '42501';
@@ -50,11 +51,18 @@ begin
       raise exception 'dispatch_request_id_conflict' using errcode='42501';
     end if;
     return query
-      select m.id,m.to_phone,m.approved_reply,m.dispatch_claim_token,m.dispatch_claimed_at,
-             m.dispatch_attempts,m.created_at,m.send_state,m.dispatch_result_at
-        from public.crm_messages m
-       where m.user_id=p_user_id and m.id=any(existing_request.claimed_message_ids)
-       order by array_position(existing_request.claimed_message_ids,m.id);
+      select (entry.value->>'id')::uuid,
+             coalesce(entry.value->>'to_phone',''),
+             coalesce(entry.value->>'approved_reply',''),
+             (entry.value->>'dispatch_claim_token')::uuid,
+             (entry.value->>'dispatch_claimed_at')::timestamptz,
+             coalesce((entry.value->>'dispatch_attempts')::integer,0),
+             (entry.value->>'created_at')::timestamptz,
+             coalesce(entry.value->>'send_state',''),
+             nullif(entry.value->>'dispatch_result_at','')::timestamptz
+        from jsonb_array_elements(coalesce(existing_request.claimed_messages,'[]'::jsonb))
+             with ordinality as entry(value,ordinality)
+       order by entry.ordinality;
     return;
   end if;
 
@@ -107,16 +115,32 @@ begin
     into claimed_ids
     from claimed;
 
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id',m.id,'to_phone',m.to_phone,'approved_reply',m.approved_reply,
+      'dispatch_claim_token',m.dispatch_claim_token,'dispatch_claimed_at',m.dispatch_claimed_at,
+      'dispatch_attempts',m.dispatch_attempts,'created_at',m.created_at,
+      'send_state',m.send_state,'dispatch_result_at',m.dispatch_result_at
+    ) order by m.created_at,m.id),'[]'::jsonb)
+    into claimed_snapshot
+    from public.crm_messages m
+   where m.user_id=p_user_id and m.id=any(claimed_ids);
+
   update public.crm_phone_dispatch_requests
-     set claimed_message_ids=claimed_ids
+     set claimed_message_ids=claimed_ids,claimed_messages=claimed_snapshot
    where request_id=p_request_id and user_id=p_user_id and device_id=p_device_id;
 
   return query
-    select m.id,m.to_phone,m.approved_reply,m.dispatch_claim_token,m.dispatch_claimed_at,
-           m.dispatch_attempts,m.created_at,m.send_state,m.dispatch_result_at
-      from public.crm_messages m
-     where m.user_id=p_user_id and m.id=any(claimed_ids)
-     order by array_position(claimed_ids,m.id);
+    select (entry.value->>'id')::uuid,
+           coalesce(entry.value->>'to_phone',''),
+           coalesce(entry.value->>'approved_reply',''),
+           (entry.value->>'dispatch_claim_token')::uuid,
+           (entry.value->>'dispatch_claimed_at')::timestamptz,
+           coalesce((entry.value->>'dispatch_attempts')::integer,0),
+           (entry.value->>'created_at')::timestamptz,
+           coalesce(entry.value->>'send_state',''),
+           nullif(entry.value->>'dispatch_result_at','')::timestamptz
+      from jsonb_array_elements(claimed_snapshot) with ordinality as entry(value,ordinality)
+     order by entry.ordinality;
 end;
 $$;
 
