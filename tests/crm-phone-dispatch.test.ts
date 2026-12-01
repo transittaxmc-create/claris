@@ -7,6 +7,7 @@ const route = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", impo
 const migration = readFileSync(new URL("../supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
 const idempotencyMigration = readFileSync(new URL("../supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql", import.meta.url), "utf8")
 const consentGuardMigration = readFileSync(new URL("../supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql", import.meta.url), "utf8")
+const deliveryMigration = readFileSync(new URL("../supabase/migrations/20261202040000_crm_phone_delivery_receipts.sql", import.meta.url), "utf8")
 const consentIntegration = readFileSync(new URL("./crm-phone-dispatch-postgres.integration.sql", import.meta.url), "utf8")
 
 test("phone dispatch HMAC accepts the exact signed body and current timestamp", () => {
@@ -41,6 +42,10 @@ test("dispatch endpoint is disabled unless explicit CRM-only configuration and H
   assert.match(route, /sendState: row\.send_state/)
   assert.match(route, /phone_dispatch_not_configured/)
   assert.doesNotMatch(route, /outcome: "delivered"/)
+  assert.match(route, /dispatch_provider_message_id_missing/)
+  assert.match(route, /body\.action === "delivery"/)
+  assert.match(route, /crm_record_phone_delivery_receipt/)
+  assert.match(route, /deliveryConfirmed: outcome === "delivered"/)
 })
 
 test("database claim is atomic, owner-scoped and result callbacks are idempotent", () => {
@@ -79,6 +84,15 @@ test("signed phone bridge ingests inbound SMS idempotently and applies STOP/STAR
   assert.match(route, /smsOptIn/)
   assert.match(route, /mms_media_not_yet_supported/)
   assert.match(route, /invalid_dispatch_signature/)
+})
+
+test("carrier delivery receipts are separate from local send acceptance and idempotent", () => {
+  assert.match(deliveryMigration, /crm_record_phone_delivery_receipt/)
+  assert.match(deliveryMigration, /current_row\.send_state <> 'sent'/)
+  assert.match(deliveryMigration, /provider_status = normalized_outcome/)
+  assert.match(deliveryMigration, /delivered_at = case when normalized_outcome = 'delivered'/)
+  assert.match(deliveryMigration, /revoke all on function public\.crm_record_phone_delivery_receipt/i)
+  assert.match(deliveryMigration, /grant execute on function public\.crm_record_phone_delivery_receipt.*to service_role/is)
 })
 
 test("phone claim RPC blocks unknown-consent outbound and every opted-out number", () => {
