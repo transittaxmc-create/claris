@@ -261,7 +261,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "phone_delivery_failure_reason_missing" }, { status: 400 })
     }
 
-    const eventKey = providerEventKey(["muse_phone", "message.delivery", messageId, deliveryId])
+    const eventKey = providerEventKey(["muse_phone", "message.delivery", messageId, deliveryId, outcome])
     const { data: existing, error: eventReadError } = await cfg.supabase.from("crm_message_provider_events")
       .select("id,processed_at").eq("user_id", cfg.ownerId).eq("provider", "muse_phone").eq("event_key", eventKey).maybeSingle()
     if (eventReadError) return NextResponse.json({ ok: false, error: "phone_delivery_event_read_failed" }, { status: 503 })
