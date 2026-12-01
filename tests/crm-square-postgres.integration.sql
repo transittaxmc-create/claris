@@ -353,3 +353,95 @@ begin
   end if;
 end
 $terminal_order_receipt$;
+
+
+-- Square EXTERNAL transfer settlement: provider verification, idempotency,
+-- actual-method preservation, service-role boundary and tender-race audit.
+do $external$
+declare
+  v_owner_id uuid := '00000000-0000-4000-8000-000000000231';
+  v_reservation_id uuid := '00000000-0000-4000-8000-000000000232';
+  v_conflict_reservation_id uuid := '00000000-0000-4000-8000-000000000233';
+  v_event_id uuid;
+  v_retry_id uuid;
+  r public.crm_reservations%rowtype;
+begin
+  insert into auth.users(id) values(v_owner_id);
+  perform set_config('request.jwt.claim.sub',v_owner_id::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',v_owner_id::text,'aal','aal2')::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount,status)
+    values(v_reservation_id,v_owner_id,false,55,false,0,5,'Completed');
+
+  perform set_config('request.jwt.claim.role','service_role',true);
+  v_event_id := public.crm_square_external_settle(
+    v_owner_id,v_reservation_id,'synthetic-square-zelle-payment','synthetic-square-zelle-order',
+    'Zelle','BANK_TRANSFER','Zelle',5500,500,'2026-12-01T14:00:00Z'
+  );
+  select * into r from public.crm_reservations where id=v_reservation_id and user_id=v_owner_id;
+  if not r.paid or r.payment_method<>'Zelle' or r.pay_via<>'Square External'
+     or r.pay_ref<>'synthetic-square-zelle-payment' then
+    raise exception 'Square EXTERNAL Zelle did not settle the trip with its actual method';
+  end if;
+  if not exists(select 1 from public.crm_payment_events
+    where id=v_event_id and user_id=v_owner_id and reservation_id=v_reservation_id
+      and provider='square_external' and provider_reference='synthetic-square-zelle-payment'
+      and amount_cents=6000 and verification_status='provider_verified'
+      and verification_source='square_api'
+      and new_snapshot->>'source_type'='EXTERNAL'
+      and new_snapshot->>'external_type'='BANK_TRANSFER'
+      and new_snapshot->>'external_source'='Zelle'
+      and new_snapshot->>'payment_method'='Zelle') then
+    raise exception 'Square EXTERNAL Zelle provider evidence was not fully audited';
+  end if;
+  v_retry_id := public.crm_square_external_settle(
+    v_owner_id,v_reservation_id,'synthetic-square-zelle-payment','synthetic-square-zelle-order',
+    'Zelle','BANK_TRANSFER','Zelle',5500,500,'2026-12-01T14:00:00Z'
+  );
+  if v_retry_id<>v_event_id or (select count(*) from public.crm_payment_events
+    where user_id=v_owner_id and provider_reference='synthetic-square-zelle-payment')<>1 then
+    raise exception 'Square EXTERNAL retry was not idempotent';
+  end if;
+
+  begin
+    perform public.crm_square_external_settle(
+      v_owner_id,v_reservation_id,'synthetic-square-zelle-payment','synthetic-square-zelle-order',
+      'Zelle','SOCIAL','Venmo',5500,500,'2026-12-01T14:00:00Z'
+    );
+    raise exception 'Square EXTERNAL accepted an incorrect method/source mapping';
+  exception when others then
+    if sqlerrm not like '%square_external_method_mapping_invalid%' then raise; end if;
+  end;
+
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount,status)
+    values(v_conflict_reservation_id,v_owner_id,false,80,false,0,0,'Completed');
+  perform set_config('request.jwt.claim.role','service_role',true);
+  perform public.crm_record_manual_payment(
+    v_owner_id,array[v_conflict_reservation_id]::uuid[],array[8000]::bigint[],
+    'Zelle','Zelle (manual confirmation)',null,null,'Synthetic first tender confirmed by operator',
+    'square-external-conflict-test'
+  );
+  v_event_id := public.crm_square_external_settle(
+    v_owner_id,v_conflict_reservation_id,'synthetic-square-venmo-after-zelle','synthetic-square-venmo-order',
+    'Venmo','SOCIAL','Venmo',8000,0,'2026-12-01T14:05:00Z'
+  );
+  select * into r from public.crm_reservations where id=v_conflict_reservation_id and user_id=v_owner_id;
+  if not r.paid or r.payment_method<>'Zelle' or r.pay_via<>'Zelle (manual confirmation)' then
+    raise exception 'Competing Square EXTERNAL capture overwrote the original tender';
+  end if;
+  if not exists(select 1 from public.crm_payment_events
+    where id=v_event_id and provider='square_external'
+      and provider_reference='synthetic-square-venmo-after-zelle'
+      and new_snapshot->>'reservation_payment_conflict'='true'
+      and new_snapshot->>'requires_operator_review'='true') then
+    raise exception 'Competing Square EXTERNAL capture was not preserved as an audit conflict';
+  end if;
+
+  if not has_function_privilege('service_role','public.crm_square_external_settle(uuid,uuid,text,text,text,text,text,bigint,bigint,timestamp with time zone)','execute')
+     or has_function_privilege('authenticated','public.crm_square_external_settle(uuid,uuid,text,text,text,text,text,bigint,bigint,timestamp with time zone)','execute')
+     or has_function_privilege('anon','public.crm_square_external_settle(uuid,uuid,text,text,text,text,text,bigint,bigint,timestamp with time zone)','execute') then
+    raise exception 'Square EXTERNAL settlement RPC privilege boundary is incorrect';
+  end if;
+end
+$external$;
