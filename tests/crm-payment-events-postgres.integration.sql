@@ -7,6 +7,8 @@ declare
   v_manual_res uuid := '00000000-0000-4000-8000-000000000203';
   v_invoice_res uuid := '00000000-0000-4000-8000-000000000204';
   v_invoice_id uuid := '00000000-0000-4000-8000-000000000205';
+  v_terminal_res uuid := '00000000-0000-4000-8000-000000000206';
+  v_checkout_id uuid := '00000000-0000-4000-8000-000000000207';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -40,7 +42,8 @@ begin
   insert into auth.users(id) values(v_owner),(v_other);
   insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount,status)
     values(v_manual_res,v_owner,false,125,false,0,0,'Completed'),
-          (v_invoice_res,v_owner,false,80,false,0,0,'Completed');
+          (v_invoice_res,v_owner,false,80,false,0,0,'Completed'),
+          (v_terminal_res,v_owner,false,60,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -119,6 +122,16 @@ begin
     'payment-event-customer-key','payment-event-order-key','payment-event-invoice-key','payment-event-publish-key',
     8000,0,'USD','PUBLISHED','synthetic-square-invoice',1,'synthetic-square-order'
   );
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_invoice_res and event_type='receivable_created'
+     and provider='square_invoice' and verification_status='not_applicable';
+  if v_count<>1 then raise exception 'Square invoice receivable creation event missing'; end if;
+  update public.crm_square_invoices set status='PUBLISHED' where id=v_invoice_id and user_id=v_owner;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_invoice_res and event_type='payment_initiated'
+     and provider='square_invoice' and verification_status='initiated';
+  if v_count<>1 then raise exception 'Square invoice publication event missing'; end if;
+
   if not public.crm_square_invoice_settle(
     v_owner,v_invoice_id,'synthetic-square-payment','2026-12-01T14:00:00Z',
     'Cash App','Square Cash App Pay',8000
@@ -135,6 +148,25 @@ begin
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_invoice_res and provider_reference='synthetic-square-payment';
   if v_count<>1 then raise exception 'Square invoice retry duplicated payment event'; end if;
+
+  -- Terminal lifecycle records initiation and failure, but only the server
+  -- settlement RPC may create the provider-verified payment event.
+  insert into public.crm_square_checkouts(
+    id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status
+  ) values(
+    v_checkout_id,v_owner,array[v_terminal_res]::uuid[],6000,0,'USD',
+    'payment-event-terminal-test-0001','sandbox','CREATING'
+  );
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_terminal_res and provider='square_terminal'
+     and event_type='payment_initiated' and verification_status='initiated';
+  if v_count<>1 then raise exception 'Square Terminal initiation event missing'; end if;
+  update public.crm_square_checkouts set status='FAILED',error_code='synthetic_decline'
+   where id=v_checkout_id and user_id=v_owner;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_terminal_res and provider='square_terminal'
+     and event_type='payment_failed' and verification_status='failed';
+  if v_count<>1 then raise exception 'Square Terminal failure event missing'; end if;
 
   perform set_config('request.jwt.claim.role','authenticated',true);
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
