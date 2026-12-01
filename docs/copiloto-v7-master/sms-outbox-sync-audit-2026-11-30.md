@@ -126,3 +126,14 @@ Next: obtain and inspect exact-head CI; fix any failures; then implement guarded
 - Corrected the tests in commits `0b66498eaf3b888501dc0ed2c1cbb9da0d748144`, `3eceb7e449d3b5e24c4c52c1de74a6749eeaebfe`, and `5862e753bb239e79e807995453cd441f17323c1f`.
 - Current branch head: `5862e753bb239e79e807995453cd441f17323c1f`.
 - A new exact-head workflow run has **NOT YET BEEN OBSERVED**. Do not treat the corrected tests or source implementation as passing until the new run completes.
+
+
+### Data-integrity correction — preserve inbound sender identity
+
+Review of the recipient-idempotency change found that `from_phone` is the immutable **inbound customer sender** field populated by `/api/crm/incoming`. It must never be overwritten with the outbound destination. Corrected the queue route to store and compare the approved destination in a dedicated `to_phone` column. Added proposed migration `supabase/migrations/20261201090000_crm_message_outbox_recipient.sql`; it is not applied to production and remains behind the backup + migration-window gates. Regression test now explicitly rejects any `from_phone: to` assignment and verifies the new column/migration.
+
+- Route correction commit: `f3054166599c3adb2eebdd1e54ce6b1e4b1ef15d`.
+- Migration commit: `0723a3929dd8305508c000ebae98cc32a3b76cbf`.
+- Regression test replacement: `488d975d14010c91861c879f0b8bdd0004293aba`.
+- Workflow path update: `9bf018dbf847ced6e8a67d27b87d5e76ae92f8b2`.
+- Exact-head CI has not yet been returned for the current branch head. Do not call this verified until the new run completes.
