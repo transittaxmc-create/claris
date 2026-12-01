@@ -103,7 +103,8 @@ begin
     'tolls', new.tolls, 'tip_amount', new.tip_amount
   );
   v_provider := case
-    when lower(coalesce(new.pay_via,'')) like '%cash app%' then 'square_cash_app_pay'
+    when lower(coalesce(new.pay_via,'')) like '%square%' and lower(coalesce(new.pay_via,'')) like '%cash app%' then 'square_cash_app_pay'
+    when lower(coalesce(new.pay_via,'')) like '%cash app%' or new.payment_method='Cash App' then 'cash_app'
     when lower(coalesce(new.pay_via,'')) like '%square%' or new.payment_method='Square' then 'square'
     when lower(coalesce(new.pay_via,'')) like '%venmo%' or new.payment_method='Venmo' then 'venmo'
     when lower(coalesce(new.pay_via,'')) like '%zelle%' or new.payment_method='Zelle' then 'zelle'
