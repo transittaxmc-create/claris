@@ -280,7 +280,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         body,
         draftReply: "",
       })
-      ctx.toast(tx("Receipt queued in Messages — it has not been sent yet."))
+      ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
     } else {
       window.location.href = "mailto:" + encodeURIComponent(client!.email) +
         "?subject=" + encodeURIComponent("Island City Transit — Trip Receipt") + "&body=" + encoded
@@ -496,7 +496,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       draftReply: "",
     })
     setTextPreview("")
-    ctx.toast(tx("Payment text queued in Messages — it sends only through the approved outbox."))
+    ctx.toast(tx("Payment text submitted to Messages — awaiting outbox confirmation. Not sent yet."))
   }
 
   async function receipt(choice: string) {
