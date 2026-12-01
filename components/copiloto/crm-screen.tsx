@@ -666,6 +666,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const nowIso = new Date().toISOString()
       const approved: CRMMessage = { ...m, draftReply: reply, approvedReply: reply, status: "approved", approvedAt: nowIso, sendState: "", sendError: "", updatedAt: nowIso }
       saveMessage(approved)
+      if (!["sms_transport", "wa_business_transport"].includes(m.lane)) {
+        const draftOnly = {
+          ...approved,
+          sendError: tx("Personal WhatsApp is not connected to the business provider. This reply is saved as a draft; send it manually from the personal WhatsApp app."),
+          updatedAt: new Date().toISOString(),
+        }
+        saveMessage(draftOnly)
+        toast(tx("Draft saved. Personal WhatsApp is kept separate and was not sent."))
+        return true
+      }
       // La decisión de encolado vive en lib/crm/outbox.ts (probada
       // por scripts/_test-crm-outbox.mjs). Fallo 2026-11-28: aquí se
       // mandaba m.fromPhone tal cual y los mensajes de la nube llegan
@@ -729,6 +739,10 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       if (outcome.kind === "queued") {
         const queued: CRMMessage = { ...stamped, sendState: "queued", sendError: "" }
         saveMessage(queued)
+        if (m.lane === "sms_transport") {
+          toast(tx("Approved and safely queued. The paired Samsung/Muse phone sends SMS; its SENT result does not confirm carrier delivery."))
+          return true
+        }
         try {
           const providerRes = await fetch("/api/crm/send/provider", {
             method: "POST",
