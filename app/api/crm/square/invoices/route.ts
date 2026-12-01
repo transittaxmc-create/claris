@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
+import type { SupabaseClient } from "@supabase/supabase-js"
 import {
   calculateSquareCheckoutBreakdown,
   getCrmMfaSession,
@@ -16,7 +17,7 @@ type SquareOrder = { order?: { id?: string } }
 type SquareInvoice = { invoice?: { id?: string; version?: number; status?: string; public_url?: string } }
 
 async function persistInvoice(
-  supabase: Awaited<ReturnType<typeof getCrmMfaSession>> extends { session: infer S } ? NonNullable<S>["supabase"] : never,
+  supabase: SupabaseClient,
   userId: string,
   invoiceId: string,
   patch: Record<string, unknown>,
