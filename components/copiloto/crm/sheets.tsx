@@ -474,24 +474,10 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function receipt(choice: string) {
-    if (choice === "email" && !client?.email) { ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first.")); return }
-    if (choice === "print" && r && (r.paymentMethod === "Square" || method === "Square") && r.payRef) {
-      try {
-        const started = await fetch("/api/crm/square/receipt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: r.id, duplicate: false }) })
-        const created = await started.json()
-        if (!started.ok) throw new Error(created.error || "square_receipt_request_failed")
-        for (let i = 0; i < 60; i++) {
-          await new Promise((resolve) => setTimeout(resolve, 2000))
-          const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { cache: "no-store" })
-          const state = await check.json()
-          if (state.status === "COMPLETED") { for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: "print" }); ctx.toast(tx("Square Terminal receipt printed.")); return }
-          if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square Terminal could not complete the receipt.")
-        }
-        ctx.toast(tx("Square Terminal receipt is still pending. Check the terminal before retrying."))
-      } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square Terminal receipt failed.")) }
+    if (choice === "email" && !client?.email) {
+      ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first."))
       return
     }
-    for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     const receiptBody = [
       "Island City Transit — payment receipt",
       "Trip date: " + r!.serviceDate,
@@ -502,16 +488,20 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       "Total: " + money(total),
       "Received by: " + payLabel(r!.paymentMethod || method),
       "Thank you! — Miguel",
-    ].join("\n")
-    if (choice === "print") window.print()
+    ]
+    if (choice === "print") {
+      const opened = openThermalReceiptLines(receiptBody, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
+      if (!opened) return
+    }
+    for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "text") {
       const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\\d]/g, "")
-      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(receiptBody)
+      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(receiptBody.join("\\n"))
     }
     if (choice === "email" && client?.email) {
       window.location.href =
         "mailto:" + client.email + "?subject=" + encodeURIComponent("Island City Transit — payment receipt") +
-        "&body=" + encodeURIComponent(receiptBody)
+        "&body=" + encodeURIComponent(receiptBody.join("\\n"))
     }
   }
 
