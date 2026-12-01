@@ -14,6 +14,7 @@ import {
 } from "./types"
 import { expectedOf, receivedOf, reconStateOf } from "./reconciliation"
 import { BankTxReport } from "./bank-tx-report"
+import { TripReport } from "./trip-report"
 import { MileageReport } from "./mileage-report"
 import { milesByHalfYear } from "./mileage-log"
 import {
@@ -548,6 +549,8 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
             </>
           )}
         </section>
+
+        <TripReport trips={trips} />
 
         <BankTxReport />
 

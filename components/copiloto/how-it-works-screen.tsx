@@ -45,6 +45,7 @@ export function HowItWorksScreen() {
           <li>§29 CRM TRIP DETAIL &amp; RECEIPT — identical to Miguel&apos;s photos (2026-12-01)</li>
           <li>§30 MORE SHEET — CENTERED (2026-12-01)</li>
           <li>§31 EL LIBRO — THE LEDGER INSIDE COPILOTO, LIVE FOR REVIEW (2026-12-01)</li>
+          <li>§32 RESCUED WORK — TRIP REPORT PDF &amp; PUERTA ÚNICA FEE PROFILES (2026-12-01)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
@@ -2137,6 +2138,11 @@ export function HowItWorksScreen() {
 
       <Section title="31. EL LIBRO — THE LEDGER INSIDE COPILOTO, LIVE FOR REVIEW (2026-12-01)">
         <P><B>What changed (Miguel&apos;s order, 2026-12-01 — publish everything, correct from the review):</B> the Libro is now inside the app: MORE → Operations → <B>LIBRO</B> opens the book (components/libro + lib/libro: home, register, accounts, entry, inbox/tray, reconciliation, statements and the fiscal/payroll/close/audit screens), Phase 5 as signed by Dixie (suite 119/119 in its local copy). The bottom bar and the floating camera hide while the Libro is open, exactly as in its verified copy, and its exit returns to TODAY. The navigation structure of the rest of the app is untouched (menu of 6 + Cajón as approved). <B>Open data step, Miguel&apos;s own:</B> the three ledger migrations (supabase/migrations 20261129210000–210200: schema, functions, seed) travel in the repository with this deployment but are NOT applied until he pastes them in the Supabase SQL Editor (integration block C); until then the Libro runs on its on-device store and seed, and its screens are live for the review exactly as ordered.</P>
+      </Section>
+
+      <Section title="32. RESCUED WORK — TRIP REPORT PDF &amp; PUERTA ÚNICA FEE PROFILES (2026-12-01)">
+        <P><B>Trip Report PDF (approved by Miguel 2026-11-24, rescued from its local folder — it had never crossed to production):</B> REPORTS now carries the Trip Report section (components/copiloto/trip-report.tsx): pick one platform or all (with a subtotal per platform) and a day or a date range, and the letter-format PDF is generated on the spot with the Island City Transit letterhead, the per-trip table (passenger, route, voucher / confirmation / reference), the period summary and the signature block — through the same clean-HTML + Print / Save as PDF mechanism as the other reports. Nothing is stored or sent by itself.</P>
+        <P><B>Puerta única, phase 1 (Miguel, 2026-11-25) — the scanner side:</B> the receipt scanner now accepts a platform ONLY when the document itself evidences it (brand or base name printed on the screen): the scan API returns platformIdentified + the quoted evidence, and a company without evidence is dropped instead of guessed — a wrong guess would apply the wrong fee profile and poison Earnings → Projections → Statement. The document&apos;s own per-job fee (e.g. Classic Ryde&apos;s &quot;Owed to Base&quot;) travels with the scan and is checked against the platform fee profile (components/copiloto/fee-profiles.ts: Classic Ryde = 5% EXACT of the base fare only, tolls never discounted, verified job by job 2026-11-25; CO-OP Drive has NO profile on purpose, by Miguel&apos;s pause order). When the document does not name the platform, TODAY waits for Miguel&apos;s tap on the correct logo — nothing is filled in silence.</P>
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">

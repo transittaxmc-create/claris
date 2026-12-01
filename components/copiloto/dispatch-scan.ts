@@ -11,6 +11,17 @@ import { appendNote } from "./toll-detect"
 
 export type DispatchScan = {
   company?: string
+  /** Puerta única (Miguel, 2026-11-25): true SOLO si el documento
+   *  evidencia la plataforma (nombre/logo impreso). Si es false, la
+   *  compañía NO se aplica al borrador: TODAY queda sin plataforma
+   *  hasta que Miguel toque el logo que es — nunca se adivina. */
+  platformIdentified?: boolean
+  platformEvidence?: string
+  /** Fee/comisión que el documento cobra por este trabajo (ej. el
+   *  "Owed to Base" de un resumen de pago), si lo muestra. Se cruza
+   *  contra el perfil de la plataforma (fee-profiles.ts) antes de
+   *  llenar la casilla FEE del borrador. */
+  platformFee?: number
   date?: string
   time?: string
   amount: number
@@ -80,6 +91,12 @@ export async function scanDispatchPhoto(file: File): Promise<DispatchScan> {
         const r = json.result
         return {
           company: r.company || undefined,
+          platformIdentified: r.platformIdentified === true,
+          platformEvidence: r.platformEvidence || undefined,
+          platformFee:
+            r.platformFee != null && Number.isFinite(Number(r.platformFee)) && Number(r.platformFee) >= 0
+              ? Math.round(Number(r.platformFee) * 100) / 100
+              : undefined,
           date: r.date || undefined,
           time: r.time || undefined,
           amount: Number(r.amount) || 0,
@@ -128,7 +145,11 @@ export function buildDispatchNotes(scan: DispatchScan): string {
  */
 export function applyDispatchToTrip(scan: DispatchScan, base: Trip): Trip {
   const next: Trip = { ...base }
-  if (scan.company) {
+  // Puerta única (Miguel, 2026-11-25): la plataforma de la foto SOLO se
+  // aplica si el documento la EVIDENCIA (platformIdentified). Si la foto
+  // no nombra la plataforma, el borrador NO hereda ninguna: TODAY queda
+  // en espera del toque de Miguel sobre el logo correcto (entry-screen).
+  if (scan.company && scan.platformIdentified) {
     const platform = normalizePlatformName(scan.company)
     next.platform = platform
     // Una plataforma de vale marca el viaje VOUCHER sola (regla de siempre).

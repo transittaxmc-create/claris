@@ -30,6 +30,16 @@ interface AnalysisResult {
   // base (Classic Ryde / Limosys y similares) con el viaje ya asignado.
   isTrip?: boolean
   company?: string
+  // Puerta única (Miguel, 2026-11-25): la plataforma solo se acepta si el
+  // documento la EVIDENCIA (nombre/logo impreso en la pantalla). Algunas
+  // pantallas (el "Ready to Pay" de Classic Ryde) no nombran la
+  // plataforma en ningún lado: ahí platformIdentified=false y la app
+  // pide a Miguel que toque el logo — nunca se adivina en silencio.
+  platformIdentified?: boolean
+  platformEvidence?: string
+  // Fee/comisión de la plataforma que el documento cobra por ESTE trabajo
+  // (ej. la línea "Owed to Base" de un resumen de pago), si lo muestra.
+  platformFee?: number
   time?: string
   passenger?: string
   pickup?: string
@@ -51,14 +61,14 @@ export async function POST(req: Request) {
     if (!apiKey) {
       console.error("[scan-receipt] GEMINI_API_KEY no configurada")
       return NextResponse.json(
-        { error: "AI API not configured (GEMINI_API_KEY missing)" },
+        { error: "API de IA no configurada (GEMINI_API_KEY ausente)" },
         { status: 503 },
       )
     }
 
     const { image, mimeType, kind } = await req.json()
     if (!image) {
-      return NextResponse.json({ error: "Missing base64 image" }, { status: 400 })
+      return NextResponse.json({ error: "Falta la imagen en base64" }, { status: 400 })
     }
 
     const cleanBase64 = image.replace(/^data:[^;]+;base64,/, "")
@@ -92,8 +102,11 @@ export async function POST(req: Request) {
 14. classType: The "Class" value exactly as printed (e.g.: "SD"). If none, return null.
 15. dispatchPhone: The dispatch phone number exactly as printed. If none, return null.
 16. confidence: Decimal number from 0.0 to 1.0 indicating your certainty.
+17. platformIdentified: true ONLY if the platform / base is identified FROM EVIDENCE VISIBLE IN THE DOCUMENT ITSELF — the brand or base name or logo is printed on the screen, or the document is a platform-specific format that NAMES the base. If the company name does NOT appear anywhere in the document, return false — even if you believe you can guess the base from the layout, the dispatch phone number or the addresses. Guessing is FORBIDDEN: some payment screens (for example a "Ready to Pay" summary) show NO platform name at all.
+18. platformEvidence: If platformIdentified is true, quote the exact visible evidence (e.g.: "Header shows 'Classic Ryde'"). If platformIdentified is false, return null.
+19. platformFee: If the document shows a platform commission / fee charged for THIS job (for example an "Owed to Base", "Commission" or "Service fee" line with its amount), return that amount as a float. If no fee line is shown for the job, return null.
 
-Respond with ONLY a valid JSON object with these exact keys: company, date, time, amount, passenger, pickup, dropoff, voucherNo, confNo, refId, fop, pax, lug, classType, dispatchPhone, confidence.`
+Respond with ONLY a valid JSON object with these exact keys: company, date, time, amount, passenger, pickup, dropoff, voucherNo, confNo, refId, fop, pax, lug, classType, dispatchPhone, confidence, platformIdentified, platformEvidence, platformFee.`
       : esBill
       ? `You are an expert accountant. The attached document is a BILL STATEMENT (for example a phone, utility, insurance or service bill) for a small transportation business. Extract the following fields with maximum precision in strict JSON format:
 
@@ -223,7 +236,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       const errText = await response.text()
       console.error("[scan-receipt] Gemini API error:", response.status, errText)
       return NextResponse.json(
-        { error: `AI service error (${response.status})` },
+        { error: `Error del servicio de IA (${response.status})` },
         { status: 502 },
       )
     }
@@ -244,13 +257,30 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         const n = Math.floor(Number(v))
         return Number.isFinite(n) && n >= 0 && n <= 99 ? n : undefined
       }
+      // Puerta única (Miguel, 2026-11-25): la plataforma SOLO viaja si el
+      // documento la evidencia — nombre/logo impreso y la cita de esa
+      // evidencia. Si el modelo devuelve una compañía sin evidencia (o
+      // marca que no la hay), se trata como NO identificada: la compañía
+      // se cae de la respuesta y la app pedirá el toque de Miguel en los
+      // logos. Adivinar en silencio aplicaría el perfil de fees
+      // equivocado y envenenaría Earnings → Proyecciones → Statement.
+      const evidence = cleanText(parsed.platformEvidence, 160)
+      const identified =
+        parsed.platformIdentified === true && Boolean(cleanText(parsed.company, 80)) && Boolean(evidence)
+      const feeRaw = Number(parsed.platformFee)
       const tripResult: AnalysisResult = {
         vendor: "",
         date: /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || "")) ? String(parsed.date) : "",
         amount: Number.isFinite(Number(parsed.amount)) && Number(parsed.amount) > 0 ? Number(parsed.amount) : 0,
         category: "Other",
         isTrip: true,
-        company: cleanText(parsed.company, 80),
+        company: identified ? cleanText(parsed.company, 80) : undefined,
+        platformIdentified: identified,
+        platformEvidence: identified ? evidence : undefined,
+        platformFee:
+          parsed.platformFee != null && Number.isFinite(feeRaw) && feeRaw >= 0
+            ? Math.round(feeRaw * 100) / 100
+            : undefined,
         time: /^\d{1,2}:\d{2}$/.test(String(parsed.time || "")) ? String(parsed.time) : undefined,
         passenger: cleanText(parsed.passenger, 120),
         pickup: cleanText(parsed.pickup),
