@@ -47,16 +47,13 @@ test("protected-recipient phone match cannot be bypassed by a different selected
     { data: { id: "client-1", name: "Regular Client" }, error: null },
     { data: [{ id: "client-2", name: "Mr. Shah", phone: "6315550100" }], error: null },
   ]
-  const supabase = {
-    from: () => ({
-      select: () => ({
-        eq: (column: string) => ({
-          eq: () => ({ maybeSingle: async () => responses.shift() }),
-        }),
-        not: () => ({ limit: async () => responses.shift() }),
-      }),
-    }),
+  const query = {
+    eq: () => query,
+    not: () => query,
+    maybeSingle: async () => responses.shift(),
+    limit: async () => responses.shift(),
   }
+  const supabase = { from: () => ({ select: () => query }) }
   assert.equal(await isProtectedCrmRecipient(supabase as never, "owner", "client-1", "+1 (631) 555-0100"), true)
 })
 
