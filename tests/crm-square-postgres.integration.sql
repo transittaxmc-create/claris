@@ -242,3 +242,73 @@ begin
   delete from auth.users where id in(owner_id,other_owner);
 end;
 $test$;
+
+-- Square Cash App Pay invoice schema and verified settlement RPC.
+do $invoice$
+declare
+  owner_id uuid := '00000000-0000-4000-8000-000000000110';
+  reservation_id uuid := '00000000-0000-4000-8000-000000000111';
+  invoice_id uuid := '00000000-0000-4000-8000-000000000112';
+  saved_event public.crm_payment_events%rowtype;
+  settled boolean;
+begin
+  if not (select relrowsecurity from pg_class where oid='public.crm_square_invoices'::regclass) then
+    raise exception 'Square invoice RLS disabled';
+  end if;
+  if has_table_privilege('anon','public.crm_square_invoices','select') then
+    raise exception 'anon can read Square invoice records';
+  end if;
+  if not has_function_privilege('authenticated','public.crm_square_invoice_settle(uuid,text,timestamp with time zone,text,text,bigint)','execute')
+     or has_function_privilege('anon','public.crm_square_invoice_settle(uuid,text,timestamp with time zone,text,text,bigint)','execute') then
+    raise exception 'Square invoice settlement RPC grants incorrect';
+  end if;
+  if position('square_api' in (select prosrc from pg_proc where proname='crm_square_invoice_settle' limit 1))=0 then
+    raise exception 'Square invoice settlement does not identify provider verification';
+  end if;
+
+  insert into auth.users(id) values(owner_id);
+  perform set_config('request.jwt.claim.sub',owner_id::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
+  insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount)
+  values(reservation_id,owner_id,false,100,false,0,5);
+  insert into public.crm_square_invoices(
+    id,user_id,reservation_id,environment,customer_id,order_id,invoice_id,invoice_version,
+    customer_idempotency_key,order_idempotency_key,invoice_idempotency_key,publish_idempotency_key,
+    base_amount_cents,tip_cents,currency,status
+  ) values (
+    invoice_id,owner_id,reservation_id,'sandbox','customer-test','order-test','invoice-test',1,
+    'customer-key-test','order-key-test','invoice-key-test','publish-key-test',
+    10000,500,'USD','PUBLISHED'
+  );
+
+  settled := public.crm_square_invoice_settle(invoice_id,'payment-cash-app',now(),'Cash App','Square Cash App Pay',10500);
+  if settled is not true then raise exception 'Square invoice settlement RPC did not return true'; end if;
+  if not exists(select 1 from public.crm_square_invoices where id=invoice_id and status='PAID' and payment_id='payment-cash-app') then
+    raise exception 'Square invoice row was not settled';
+  end if;
+  if not exists(select 1 from public.crm_reservations where id=reservation_id and paid=true and payment_method='Cash App' and pay_ref='payment-cash-app') then
+    raise exception 'reservation was not updated from verified Cash App payment';
+  end if;
+  select * into saved_event from public.crm_payment_events e
+   where e.user_id=owner_id and e.reservation_id=reservation_id and e.source='square_api'
+   order by e.created_at desc limit 1;
+  if saved_event.id is null or saved_event.verification_status<>'provider_verified'
+     or saved_event.verification_source<>'square_api'
+     or saved_event.amount_cents<>10500
+     or saved_event.provider<>'square_cash_app_pay' then
+    raise exception 'Square invoice payment event was not provider-verified with the exact amount';
+  end if;
+  settled := public.crm_square_invoice_settle(invoice_id,'payment-cash-app',now(),'Cash App','Square Cash App Pay',10500);
+  if settled is not true then raise exception 'idempotent invoice settlement failed'; end if;
+  begin
+    perform public.crm_square_invoice_settle(invoice_id,'different-payment',now(),'Cash App','Square Cash App Pay',10500);
+    raise exception 'already-settled invoice accepted a different payment id';
+  exception when others then
+    if sqlerrm not like '%square_invoice_already_settled%' then raise; end if;
+  end;
+
+  delete from public.crm_square_invoices where id=invoice_id;
+  delete from public.crm_reservations where id=reservation_id;
+  delete from auth.users where id=owner_id;
+end;
+$invoice$;
