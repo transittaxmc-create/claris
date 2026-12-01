@@ -6,3 +6,17 @@ export function createOAuthState(userId:string):string{const p=userId+"."+random
 export function verifyOAuthState(v:string):string|null{const p=v.split("."),s=process.env.SQUARE_OAUTH_STATE_SECRET||"";if(p.length!==3||!p.every(Boolean)||s.length<32)return null;const a=createHmac("sha256",s).update(p[0]+"."+p[1]).digest(),b=Buffer.from(p[2],"base64url");return a.length===b.length&&timingSafeEqual(a,b)?p[0]:null}
 export function verifySquareWebhookSignature(body:string,sig:string,url:string):boolean{const s=process.env.SQUARE_WEBHOOK_SIGNATURE_KEY||"";if(!s||!sig||!url)return false;const a=createHmac("sha256",s).update(url+body).digest(),b=Buffer.from(sig,"base64");return a.length===b.length&&timingSafeEqual(a,b)}
 export function calculateSquareCheckoutCents(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):number{const total=rows.reduce((sum,r)=>{const fare=Number(r.fare)||0,tolls=Number(r.tolls)||0,a=r.flight_status==="landed"&&r.flight_landed_at?r.flight_landed_at:r.arrived_at||"",elapsed=a&&Number.isFinite(Date.parse(a))?Math.max(0,Math.floor((Date.now()-Date.parse(a))/60000)):Math.max(0,Math.floor(Number(r.wait_minutes)||0)),grace=r.pickup_kind==="airport"?30:15;const line=r.fare_all_in?fare:fare+tolls+Math.max(0,elapsed-grace);return sum+Math.round(line*100)/100},0);const cents=Math.round(total*100);if(!Number.isSafeInteger(cents)||cents<=0||cents>99999999)throw new Error("square_invalid_checkout_amount");return cents}
+
+export function buildSquareAuthorizationUrl(baseUrl:string,clientId:string,scopes:string[],state:string,environment:"sandbox"|"production"):URL{
+ if(!clientId||!state||!scopes.length||scopes.some(x=>!x.trim()))throw new Error("square_oauth_authorize_parameters_invalid")
+ const url=new URL("/oauth2/authorize",baseUrl)
+ url.searchParams.set("client_id",clientId)
+ url.searchParams.set("scope",scopes.join(" "))
+ url.searchParams.set("state",state)
+ url.searchParams.set("session",environment==="production"?"false":"true")
+ return url
+}
+export function buildSquareAuthorizationCodeTokenBody(clientId:string,clientSecret:string,code:string){
+ if(!clientId||!clientSecret||!code)throw new Error("square_oauth_token_parameters_invalid")
+ return{client_id:clientId,client_secret:clientSecret,code,grant_type:"authorization_code" as const}
+}
