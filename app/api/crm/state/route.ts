@@ -134,6 +134,8 @@ export async function POST(req: Request) {
   // sincronizados los ids que aquí se anoten como escritos/borrados.
   const written = { clients: [] as string[], reservations: [] as string[], messages: [] as string[] }
   const deleted = { clients: [] as string[], reservations: [] as string[], messages: [] as string[] }
+  let tipPending = false
+  let tipPendingReservationIds: string[] = []
   try {
     if (Array.isArray(body.upsertClients) && body.upsertClients.length) {
       const rows = body.upsertClients.map((c) => ({ ...clientToRow(c), user_id: userId, updated_at: now }))
@@ -173,12 +175,18 @@ export async function POST(req: Request) {
           // Sin las columnas de pago/tarifa de PC-1 ni toll_hits del
           // lote: la reserva viaja con la forma base y los importes
           // quedan en el dispositivo hasta pegar las migraciones.
-          const baseRows = legacyRows.map(({ fare: _f, fare_all_in: _fai, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, ...rest }) => rest)
+          const baseRows = legacyRows.map(({ fare: _f, fare_all_in: _fai, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, tip_amount: _tip, ...rest }) => rest)
           const retry2 = await supabase.from("crm_reservations").upsert(baseRows, { onConflict: "id" })
           if (retry2.error) throw retry2.error
+          // Never report a positive tip as cloud-saved when the additive
+          // tip_amount migration is not installed. Keep those local rows
+          // dirty so the UI warns and Square checkout cannot proceed.
+          tipPendingReservationIds = rows.filter((row) => Number(row.tip_amount) > 0).map((row) => row.id)
+          tipPending = tipPendingReservationIds.length > 0
         }
       }
-      written.reservations = body.upsertReservations.map((r) => r.id)
+      const pendingTipIds = new Set(tipPendingReservationIds)
+      written.reservations = body.upsertReservations.filter((r) => !pendingTipIds.has(r.id)).map((r) => r.id)
     }
     if (Array.isArray(body.deleteClientIds) && body.deleteClientIds.length) {
       const { error } = await supabase.from("crm_clients").delete().eq("user_id", userId).in("id", body.deleteClientIds)
@@ -328,6 +336,8 @@ export async function POST(req: Request) {
     },
     messagesPending,
     extrasPending,
+    tipPending,
+    tipPendingReservationIds,
     written,
     deleted,
   })
