@@ -205,6 +205,18 @@ export async function POST(req: Request) {
     const fromPhone = normalizeProviderPhone(fromRaw)
     const toPhone = normalizeProviderPhone(toRaw)
     const chatId = String(data.user_id || "")
+    if (!inbound && eventType === "message.echo") {
+      const { data: existingOutbound, error: existingOutboundError } = await admin.from("crm_messages")
+        .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
+        .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId + ",provider_reference_id.eq." + messageId)
+        .limit(1).maybeSingle()
+      if (existingOutboundError) throw new Error("zapclaw_echo_match_failed")
+      if (existingOutbound) {
+        await finishEvent(admin, eventId)
+        return NextResponse.json({ ok: true, duplicate: true, linkedExisting: true })
+      }
+    }
+
     const contactPhone = inbound ? fromPhone : toPhone
     if (inbound && contactPhone) {
       const keyword = String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase()
