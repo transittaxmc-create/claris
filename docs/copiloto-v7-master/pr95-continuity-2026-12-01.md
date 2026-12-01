@@ -851,3 +851,41 @@ The system must never equate "queued", "provider accepted", "sent", "delivered" 
 - Payment code remains verified on exact code HEAD `36b041b535b29cbb11114dd0995c782f8857b8b7`, GitHub Actions run `46587078907`, 3/3 jobs green. The latest combined messaging/docs branch HEAD is `c452daccc2e55a88a2871d514528cf1fe82a27d8`; exact-HEAD CI for that latest HEAD is pending after the final provider-enum correction. The preceding run `46591667038` failed only because the then-current source still contained stale Twilio references while the tests enforce the selected Muse + ZapClaw architecture; those references have been removed. Re-run and fix every failure.
 - Keep PR #95 OPEN / DRAFT / UNMERGED. After exact-head CI, continue with private media ingestion/storage, outbox retry/dead-letter/reconciliation, and the external Samsung/Muse phone acceptance test. Verify ZapClaw credentials/number pinning and provider webhook delivery before any real WhatsApp test.
 - No real SMS/WhatsApp messages, provider credentials, phone pairing, number migration or dashboard changes were performed. Do not enable real provider sends until Miguel approves the provider configuration and test window. Do not apply Production migrations until the backup/export and migration approvals are satisfied.
+
+
+## CRM 7 continuation — payment and messaging hardening (2026-12-01)
+
+### Payment methods — implementation audit
+
+- Zelle, Venmo P2P, Bank Transfer and Cash App P2P are recorded through Square Payments `source_id=EXTERNAL`, with the exact `external_details.type/source` mapping and an owner/AAL2 operator attestation that the funds were received outside Square.
+- Square independently verifies the completed EXTERNAL bookkeeping payment, amount, currency, order and location; this does **not** prove the underlying bank/P2P transfer or add funds to the Square balance.
+- After each Square-confirmed EXTERNAL settlement, Cash settlement, Square Terminal card or Square Invoice tender, the UI calls the owner/AAL2 Terminal `RECEIPT` action with `print_only=true` and polls until Square reports `COMPLETED`. The same action is reused to avoid duplicate automatic prints.
+- Square's documented Terminal receipt action has no custom text/label field. Do not claim the native slip will print the literal word Zelle/Venmo/Bank Transfer/Cash App; the Copiloto passenger receipt is authoritative for that exact method. Physical printer acceptance remains external.
+
+### Messaging corrections in this continuation
+
+- Protected-recipient matching now checks both the selected client ID and the normalized phone across client records. A duplicate non-protected client row can no longer bypass the Mr. Shah block.
+- Samsung claim handling now releases all still-owned claim tokens back to `queued` if current-row retrieval or protected-recipient verification fails. No message is returned to the phone unless every row in the batch passes policy.
+- WhatsApp lost-response reconciliation now replays the exact same ZapClaw request with the same persisted `Idempotency-Key` only inside ZapClaw's documented 10-minute idempotency window. After that window, or without the original key/snapshot, it returns a manual-review state; it never creates a new key or risks a second message.
+- The provider and phone paths still have no Twilio dependency. The old generic incoming route was removed; SMS ingress is device-signed Samsung/Muse and WhatsApp ingress is the signed ZapClaw coexistence webhook.
+- ZapClaw's official docs require enabling the **Messages sent from the WhatsApp Business app** echo event in the ZapClaw Webhook settings. Without that opt-in, app-originated outbound messages may not be captured in the CRM. ZapClaw documents that Windows desktop and WearOS sends do not produce echo/status webhooks; Android/iOS WhatsApp Business app and WhatsApp Web are supported.
+- ZapClaw API idempotency is documented for 10 minutes. Webhook events are separately delivered/retried by ZapClaw; account/webhook delivery configuration and actual connectivity remain external checks.
+- SMS MMS attachments remain unsupported by the current Samsung ingress (422); WhatsApp media is downloaded, SHA-256 checked and stored privately. Do not call inbound SMS/MMS coverage complete.
+
+### Current exact verification
+
+- PR #95 remains OPEN / DRAFT / UNMERGED on `v0/port-pr94-isolated`, base `main`.
+- Latest exact code HEAD at this update: `bf0df07e624f4173d50c35d12dd2c71056b1fab9`.
+- GitHub Actions runs for this head are in progress; earlier run `46625805992` failed in the synthetic source-contract suite (one outdated queue select assertion and one mock query-chain TypeError). Both test defects have been corrected in the commits on the current branch; re-check exact-head Actions before marking green.
+- Vercel `claris` and `copiloto-v7-review` still report the external deployment quota restriction. No exact-head Preview/browser test is available.
+- No CRM Production migration, Square OAuth/secret change, real payment, customer SMS/WhatsApp, merge or Production deployment was performed.
+
+### ÚLTIMO PASO — CRM 7
+
+**HEAD:** `bf0df07e624f4173d50c35d12dd2c71056b1fab9` on PR #95, OPEN / DRAFT / UNMERGED.
+
+**Done in code:** Square EXTERNAL mapping and Terminal receipt request path audited; protected-phone duplicate bypass closed; failed SMS claim batches released safely; WhatsApp indeterminate send response can be reconciled with same-key replay within the provider's 10-minute window; regression tests added.
+
+**Next:** inspect the current exact-head GitHub Actions run, fix each failure until all jobs pass; then continue the webhook-delivery retry audit and complete the payment/message test matrices with synthetic records.
+
+**External gates:** Amani/Muse must build and connect the Samsung background watcher, durable phone idempotency ledger, SMS_SENT/SMS_DELIVERED callbacks and MMS handling; Amani/Miguel must verify ZapClaw webhook signature/number configuration and enable the WhatsApp Business app echo event; Miguel's own device tests and physical Square Terminal receipt test remain required. All test-send gates remain disabled; no real customer communication is authorized.
