@@ -68,33 +68,7 @@ export async function POST(req: Request) {
     }
 
     if (row.channel === "SMS") {
-      const sid = String(row.provider_message_id || "")
-      const accountSid = process.env.TWILIO_ACCOUNT_SID || ""
-      const authToken = process.env.TWILIO_AUTH_TOKEN || ""
-      if (!sid || !/^SM[a-fA-F0-9]{32}$/.test(sid) || !accountSid || !authToken) {
-        return NextResponse.json({ ok: false, error: "twilio_status_reference_unavailable" }, { status: 409 })
-      }
-      const basic = Buffer.from(accountSid + ":" + authToken, "utf8").toString("base64")
-      const response = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + encodeURIComponent(accountSid) + "/Messages/" + encodeURIComponent(sid) + ".json", {
-        headers: { Authorization: "Basic " + basic, Accept: "application/json" },
-        cache: "no-store", signal: AbortSignal.timeout(15_000),
-      })
-      const result = await response.json().catch(() => ({})) as { status?: string; error_code?: number | null; error_message?: string | null; date_sent?: string | null }
-      if (!response.ok || !result.status) return NextResponse.json({ ok: false, error: "twilio_status_lookup_failed" }, { status: 502 })
-      const terminalFailure = ["failed", "undelivered"].includes(result.status)
-      const delivered = ["delivered", "read"].includes(result.status)
-      const at = result.date_sent || new Date().toISOString()
-      const patch: Record<string, unknown> = {
-        provider_status: result.status,
-        provider_status_at: new Date().toISOString(),
-        provider_error_code: String(result.error_code || ""),
-        send_error: result.error_message || "",
-        send_state: terminalFailure ? "failed" : ["sent", "delivered", "read"].includes(result.status) ? "sent" : row.send_state,
-      }
-      if (delivered) patch.delivered_at = at
-      if (result.status === "read") patch.read_at = at
-      const saved = await save(admin, auth.session.userId, messageId, patch)
-      return NextResponse.json({ ok: true, provider: "twilio", status: saved.provider_status, sendState: saved.send_state, deliveryConfirmed: delivered, providerMessageId: saved.provider_message_id || "", providerReferenceId: saved.provider_reference_id || "", providerErrorCode: saved.provider_error_code || "", sendError: saved.send_error || "", deliveredAt: saved.delivered_at || "", readAt: saved.read_at || "" })
+      return NextResponse.json({ ok: false, error: "sms_status_uses_phone_dispatch_evidence" }, { status: 409 })
     }
     return NextResponse.json({ ok: false, error: "unsupported_message_channel" }, { status: 400 })
   } catch {
