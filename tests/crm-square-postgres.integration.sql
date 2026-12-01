@@ -176,6 +176,19 @@ begin
   );
 
   perform set_config('request.jwt.claim.role','service_role',true);
+  begin
+    perform public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',null);
+    raise exception 'null Square invoice settlement amount was accepted';
+  exception when others then
+    if sqlerrm not like '%square_invoice_amount_required%' then raise; end if;
+  end;
+  begin
+    perform public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z',null,'Square Cash App Pay',10500);
+    raise exception 'null Square invoice payment method was accepted';
+  exception when others then
+    if sqlerrm not like '%square_invoice_payment_method_invalid%' then raise; end if;
+  end;
+
   settled := public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
   if not settled then raise exception 'Square invoice settlement did not return true'; end if;
   select * into invoice_row from public.crm_square_invoices where id=v_invoice_id and user_id=v_owner_id;
