@@ -14,6 +14,8 @@ declare
   v_venmo_conflict_res uuid := '00000000-0000-4000-8000-000000000210';
   v_refund_first_res uuid := '00000000-0000-4000-8000-000000000211';
   v_refund_first_invoice uuid := '00000000-0000-4000-8000-000000000212';
+  v_square_conflict_res uuid := '00000000-0000-4000-8000-000000000213';
+  v_square_conflict_invoice uuid := '00000000-0000-4000-8000-000000000214';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -56,7 +58,8 @@ begin
           (v_venmo_res,v_owner,false,55,false,0,0,'Completed'),
           (v_venmo_stale_res,v_owner,false,55,false,0,0,'Completed'),
           (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed'),
-          (v_refund_first_res,v_owner,false,70,false,0,0,'Completed');
+          (v_refund_first_res,v_owner,false,70,false,0,0,'Completed'),
+          (v_square_conflict_res,v_owner,true,90,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -168,6 +171,43 @@ begin
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_invoice_res and provider_reference='synthetic-square-payment';
   if v_count<>1 then raise exception 'Square invoice retry duplicated payment event'; end if;
+  -- A provider-confirmed Square invoice capture racing with a manual tender
+  -- must preserve the original tender and retain the second captured payment.
+  insert into public.crm_square_invoices(
+    id,user_id,reservation_id,environment,customer_idempotency_key,order_idempotency_key,
+    invoice_idempotency_key,publish_idempotency_key,base_amount_cents,tip_cents,currency,status,
+    invoice_id,invoice_version,order_id
+  ) values (
+    v_square_conflict_invoice,v_owner,v_square_conflict_res,'sandbox',
+    'square-conflict-customer-key','square-conflict-order-key',
+    'square-conflict-invoice-key','square-conflict-publish-key',
+    9000,0,'USD','PUBLISHED','synthetic-square-conflict-invoice',1,'synthetic-square-conflict-order'
+  );
+  update public.crm_reservations
+     set paid=true,paid_at='2026-12-01T14:05:00Z',payment_method='Cash',
+         pay_via='Cash',pay_ref='synthetic-original-cash',status='Completed'
+   where id=v_square_conflict_res and user_id=v_owner;
+  if not public.crm_square_invoice_settle(
+    v_owner,v_square_conflict_invoice,'synthetic-square-conflict-payment','2026-12-01T14:06:00Z',
+    'Square','Square Invoice Card',9000
+  ) then raise exception 'Square invoice conflict capture was not retained'; end if;
+  select * into v_row from public.crm_reservations where id=v_square_conflict_res and user_id=v_owner;
+  if not v_row.paid or v_row.payment_method<>'Cash' or v_row.pay_ref<>'synthetic-original-cash' then
+    raise exception 'Square invoice conflict overwrote the original tender';
+  end if;
+  if not exists(
+    select 1 from public.crm_square_invoices where id=v_square_conflict_invoice
+      and status='PAID' and payment_id='synthetic-square-conflict-payment'
+  ) then raise exception 'Square invoice conflict provider payment was not retained'; end if;
+  if not exists(
+    select 1 from public.crm_payment_events where user_id=v_owner
+      and reservation_id=v_square_conflict_res
+      and provider='square_invoice_card' and provider_reference='synthetic-square-conflict-payment'
+      and verification_status='provider_verified'
+      and new_snapshot->>'reservation_payment_conflict'='true'
+      and new_snapshot->>'requires_operator_review'='true'
+  ) then raise exception 'Square invoice conflicting provider capture was not audited'; end if;
+
   -- A local invoice status change alone must never create a refund event.
   update public.crm_square_invoices set status='PARTIALLY_REFUNDED'
    where id=v_invoice_id and user_id=v_owner;
