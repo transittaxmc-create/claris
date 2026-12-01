@@ -36,6 +36,7 @@ declare
   v_checkout_id uuid := '00000000-0000-4000-8000-000000000133';
   v_conflict_reservation_id uuid := '00000000-0000-4000-8000-000000000134';
   v_conflict_checkout_id uuid := '00000000-0000-4000-8000-000000000135';
+  v_competing_invoice_id uuid := '00000000-0000-4000-8000-000000000136';
   settled boolean;
   reservation_row public.crm_reservations%rowtype;
   checkout_row public.crm_square_checkouts%rowtype;
@@ -71,21 +72,30 @@ begin
   insert into public.crm_square_checkouts(id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status)
     values(v_conflict_checkout_id,v_owner_id,array[v_conflict_reservation_id]::uuid[],10000,500,'USD',
       'terminal-conflict-test','sandbox','PENDING');
-  -- The real server-only manual-payment RPC wins the race after checkout
-  -- creation; do not disable or bypass the financial guard in the test.
-  perform public.crm_record_manual_payment(
-    v_owner_id,array[v_conflict_reservation_id]::uuid[],array[10500]::bigint[],
-    'Cash','Cash',null,null,
-    'Synthetic manual cash tender completed before Terminal reconciliation.',
-    'square-terminal-race-manual-tender-0001'
+  -- A separately published Square Invoice wins the reservation after the
+  -- Terminal checkout exists; the Terminal capture is reconciled second.
+  insert into public.crm_square_invoices(
+    id,user_id,reservation_id,environment,customer_idempotency_key,order_idempotency_key,
+    invoice_idempotency_key,publish_idempotency_key,base_amount_cents,tip_cents,currency,status,
+    invoice_id,invoice_version,order_id
+  ) values (
+    v_competing_invoice_id,v_owner_id,v_conflict_reservation_id,'sandbox',
+    'terminal-race-customer-key','terminal-race-order-key',
+    'terminal-race-invoice-key','terminal-race-publish-key',
+    10500,0,'USD','PUBLISHED','synthetic-terminal-race-invoice',1,'synthetic-terminal-race-order'
   );
+  if not public.crm_square_invoice_settle(v_owner_id,v_competing_invoice_id,
+      'synthetic-terminal-invoice-winner','2026-12-01T13:02:30Z',
+      'Square','Square Invoice Card',10500) then
+    raise exception 'Competing Square invoice did not win the synthetic settlement race';
+  end if;
   settled := public.crm_square_complete_checkout(v_owner_id,v_conflict_checkout_id,
     'synthetic-terminal-conflict-payment',null,'2026-12-01T13:03:00Z');
   if not settled then raise exception 'Square Terminal conflicting capture was not retained'; end if;
   select * into reservation_row from public.crm_reservations where id=v_conflict_reservation_id and user_id=v_owner_id;
   select * into checkout_row from public.crm_square_checkouts where id=v_conflict_checkout_id and user_id=v_owner_id;
-  if not reservation_row.paid or reservation_row.payment_method<>'Cash'
-     or reservation_row.pay_ref<>'synthetic-terminal-original-cash' then
+  if not reservation_row.paid or reservation_row.payment_method<>'Square'
+     or reservation_row.pay_ref<>'synthetic-terminal-invoice-winner' then
     raise exception 'Square Terminal conflicting capture overwrote original tender';
   end if;
   if checkout_row.status<>'COMPLETED' or checkout_row.payment_id<>'synthetic-terminal-conflict-payment' then
