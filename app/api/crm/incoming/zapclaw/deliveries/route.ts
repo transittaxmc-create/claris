@@ -105,20 +105,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "zapclaw_delivery_not_redeliverable" }, { status: 409 })
     }
 
-    const replay = await zapclawRequest<{ deliveryId?: string; code?: string; error?: string }>(
-      cfg.base + "/api/v1/webhook/deliveries/" + encodeURIComponent(deliveryId) + "/redeliver",
+    const replay = await zapclawRequest<{ queued?: number; skippedOnHold?: number; skippedNotStored?: number; error?: string }>(
+      cfg.base + "/api/v1/webhook/deliveries/redeliver",
       cfg.apiKey,
-      { method: "POST" },
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [deliveryId] }) },
     )
-    if (replay.response.status !== 202 || !replay.data.deliveryId) {
-      return NextResponse.json({ ok: false, error: "zapclaw_redelivery_not_queued", providerCode: replay.data.code || "" },
-        { status: replay.response.status === 409 ? 409 : 502 })
+    if (replay.response.status !== 202 || typeof replay.data.queued !== "number") {
+      return NextResponse.json({ ok: false, error: "zapclaw_redelivery_not_queued" },
+        { status: replay.response.status === 409 ? 409 : replay.response.status === 429 ? 429 : 502 })
     }
     return NextResponse.json({
       ok: true,
       originalDeliveryId: deliveryId,
-      redeliveryId: replay.data.deliveryId,
-      status: "queued_for_webhook_redelivery",
+      queued: replay.data.queued,
+      skippedOnHold: replay.data.skippedOnHold || 0,
+      skippedNotStored: replay.data.skippedNotStored || 0,
+      status: replay.data.queued > 0 ? "queued_for_webhook_redelivery" : "no_new_redelivery_queued",
       customerMessageSent: false,
     }, { status: 202 })
   } catch {
