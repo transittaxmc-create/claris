@@ -213,6 +213,22 @@ begin
     raise exception 'blocked SMS messages were modified by the dispatcher';
   end if;
 
+  if has_table_privilege('authenticated','public.crm_messages','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','send_state','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','provider_status','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','provider_message_id','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','to_phone','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','sent_at','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','delivered_at','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','media','UPDATE')
+     or has_column_privilege('authenticated','public.crm_messages','provider_message_id','INSERT')
+     or not has_column_privilege('authenticated','public.crm_messages','status','UPDATE')
+     or not has_column_privilege('authenticated','public.crm_messages','approved_reply','UPDATE')
+     or not has_column_privilege('authenticated','public.crm_messages','body','INSERT')
+     or not has_column_privilege('service_role','public.crm_messages','provider_status','UPDATE') then
+    raise exception 'CRM message server-owned column privileges are not enforced';
+  end if;
+
   delete from public.crm_messages where user_id=owner_id and id in (
     sent_id,failed_id,consent_optin_id,consent_unknown_id,consent_optout_id,consent_reply_id
   );
