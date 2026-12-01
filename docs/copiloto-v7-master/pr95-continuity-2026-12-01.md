@@ -689,3 +689,8 @@ The Venmo PayPal settlement RPC already preserved a provider-confirmed capture t
 ### ÚLTIMO PASO
 - Verify the next GitHub Actions run for the current PR head after a4c3836c5a9deff45c2d62932495e099e85d2a42. Fix any remaining integration error and rerun all three jobs until green on the exact HEAD.
 - Keep PR #95 Draft and all external/production authorization gates closed.
+
+### Terminal lifecycle fixture role correction (2026-12-01 04:49 UTC)
+- The disposable integration fixture now creates Terminal checkouts under the authenticated owner context, then performs server-side failure/completion updates under service_role. The provider-conflict scenario creates the checkout first, then simulates the competing payment only in the disposable test database.
+- The prior CI failure on 48e1439bdc875c625df45c225feb51addfc533b0 was the fixture attempting to insert a Terminal checkout while its database role was still service_role; production behavior remains service-role inserts rejected and owner inserts owner-scoped.
+- Current test/doc HEAD: d6010102e8557a4c9d43071e1fb4a8fcbcc05a0a plus this continuity note. A fresh exact-head CI run is required before marking the settlement-conflict block complete.
