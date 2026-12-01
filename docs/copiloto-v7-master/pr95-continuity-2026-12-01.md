@@ -1,0 +1,81 @@
+# PR #95 continuation — 2026-12-01
+
+## Scope and release boundaries
+
+- Repository: `transittaxmc-create/claris`
+- PR: [#95](https://github.com/transittaxmc-create/claris/pull/95)
+- Branch: `v0/port-pr94-isolated`
+- Base: `main`
+- PR remains **OPEN / DRAFT / UNMERGED**.
+- No production migration, secret change, live payment, customer message, merge, or Production deployment was performed.
+- The approval request for `crm_payment_events` remains pending Miguel. No migration or implementation for that audit ledger was created.
+
+## Implemented in this continuation
+
+### Square tip and checkout integrity
+
+- Reservation tip is represented separately as `tip_amount`; its additive migration is `20261201140000_crm_reservation_tip_amount.sql`. The migration is not applied to the live CRM database.
+- Square checkout calculation returns a base amount and a separate tip amount. The Terminal request sends the base in `amount_money`, the tip in `tip_money`, and disables Terminal-entered tipping with `tip_settings.allow_tipping = false`.
+- The response reconciliation verifies the provider payment total against base + tip. Pending checkout reuse is rejected when either the base or tip changed.
+- Tip editing is disabled while a Square checkout is processing.
+- `crm_square_checkouts.tip_cents` is introduced by `20261201150000_crm_square_checkout_tip_breakdown.sql`; both migrations remain unapplied to Production.
+- Disposable PostgreSQL and Node tests cover nonnegative/persisted tips, base/tip separation, amount reconciliation, and rerunnable migrations.
+
+Square's official Terminal API reference explicitly describes `tip_money` as additional to `amount_money` and permits it only when tipping is disabled:
+- https://developer.squareup.com/reference/square/objects/TerminalCheckout
+- https://developer.squareup.com/docs/terminal-api/additional-payment-checkout-features
+
+### Receipt output and SMS approval
+
+- The Pay Sheet's thermal print action now opens a separate receipt-only document: 80 mm page, 72 mm content column, black text on white paper, no CRM screen or controls. Receipt content includes passenger, date, route, fare, tolls (including tolls already covered by an all-in fare, without adding them twice), waiting where chargeable, tip, total, payment method, and cash tender/change where applicable.
+- Receipt text and payment-instruction text use the CRM outbox. No direct `sms:` intent remains in the shared CRM sheets. Missing/invalid recipient numbers stop the action.
+- UI feedback says the message is submitted and awaiting server outbox confirmation; it does not claim the message is already queued or sent before the server acknowledges it.
+- `app/api/crm/send/route.ts` now performs an owner-scoped conditional transition to `send_state = queued`, persists `approved_reply` and the separate `to_phone` destination, handles retries idempotently, and refuses already-dispatched messages.
+- `20261201090000_crm_message_outbox_recipient.sql` adds `to_phone` separately from `from_phone`. This migration is not applied to Production.
+- `app/api/crm/state/route.ts` strips server-owned lifecycle fields (`status`, `approved_at`, `approved_reply`, `sent_at`, `send_state`, `send_error`, `send_via`, `dispatched_at`) from ordinary device upserts. A stale device snapshot can no longer reset an approved/queued/sending/sent outbox row.
+- `queueOutgoing()` starts without an optimistic queued state; it marks the local message queued only after authenticated state sync and the server queue endpoint both acknowledge. Failures remain failed.
+- The server queue endpoint does **not** contact a carrier. It only records the approved outbox item. The Samsung/Muse/Amani dispatcher is a separate integration and delivery is not claimed here.
+
+### Receipt-history boundary
+
+This PR's `TripReceiptPanel` is not a substitute for PR #92's immutable saved-receipt snapshot/history/reprint implementation. That feature remains in PR #92 and must be ported or otherwise integrated deliberately; do not mark permanent receipt history complete based on this PR alone.
+
+## Commercial payment-method research
+
+### Venmo
+
+PayPal Braintree's current Venmo eligibility guidance explicitly excludes selling services in person and receiving payment for services through the Venmo app after service (its examples include a mechanic or plumber collecting after completing work). That makes the Braintree Venmo route unsuitable for Island City Transit transportation-service collection unless PayPal/Venmo provides written confirmation of a supported alternative merchant program.
+
+- Official eligibility: https://developer.paypal.com/braintree/articles/guides/payment-methods/venmo
+
+Do not implement a Braintree Venmo flow for this use case on the assumption that a Venmo handle or QR is an eligible merchant API.
+
+### Cash App Pay
+
+- Square's own POS/Terminal experience can accept Cash App Pay, and Square's help documentation describes it on Square Terminal, Square POS, and invoices: https://squareup.com/help/us/en/article/7635-accept-payments-with-cash-app-pay
+- Square Terminal API's supported payment types are card and NFC methods; Cash App Pay is not a Terminal API checkout method: https://developer.squareup.com/docs/terminal-api/overview
+- A Square Invoice flow that accepts Cash App Pay is a possible Square-native route to investigate separately; it is not the same as initiating a Terminal API checkout.
+- Stripe offers a separate Cash App Pay online flow (redirect on mobile, QR on desktop) through supported Checkout/Payment Intent surfaces: https://docs.stripe.com/payments/cash-app-pay. That requires a separate Stripe merchant setup and is not a Square Terminal integration.
+
+No Venmo or Cash App Pay processor integration, merchant onboarding, secret configuration, or payment test was performed in this continuation. Existing Venmo/Cash App labels/QRs remain manual transfer instructions until an eligible merchant route is selected and tested.
+
+## Verification snapshot
+
+- Code HEAD `8651f889b6138e00417f32bab5e917f84f8cf3f2`: GitHub Actions CRM workflow run `46565005131` passed all **3/3 jobs**:
+  1. Synthetic push endpoint tests
+  2. Square security primitives and disposable PostgreSQL migrations/integration (including outbox recipient separation)
+  3. Next.js source build with no production credentials
+- PR #95 remains Draft and unmerged.
+- Both Vercel project checks were rate-limited for that HEAD; no exact-current-HEAD Preview was available from the `claris` or `copiloto-v7-review` project at that point. A previous `copiloto-v7-review` deployment for older SHA `0e832af889a720a9beace5f1c15cc3503b633bd6` is not current-head evidence.
+- No authenticated browser E2E, physical Terminal payment, physical printer test, or carrier delivery test is claimed.
+
+## Remaining gates
+
+1. Miguel's confirmation of a recent restorable CRM backup and a separately approved exact migration window before any production DDL.
+2. Miguel's Square OAuth Sandbox authorization and the required server-side configuration through the approved secure channel.
+3. A fresh exact-HEAD Preview when Vercel build capacity is available, followed by authenticated synthetic-data browser tests.
+4. Physical Square Terminal pairing and 80 mm printer test with Miguel.
+5. Separate merchant eligibility and onboarding decision for Venmo/Cash App Pay before any processor implementation or live payment.
+6. Miguel's explicit approval before merging, Production migration/deploy, enabling live payments, or sending any real customer message.
+
+**No part of this continuation authorizes merge, Production DDL/deploy, live payments, or external customer messaging.**
