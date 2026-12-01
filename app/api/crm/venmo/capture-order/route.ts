@@ -110,7 +110,7 @@ export async function POST(req: Request) {
     const captures = purchaseUnits.flatMap(unit => unit.payments?.captures || [])
     const capture = captures[0]
     const amountText = capture?.amount?.value || ""
-    const capturedCents = /^\\d+\\.\\d{2}$/.test(amountText) ? Math.round(Number(amountText) * 100) : NaN
+    const capturedCents = /^\d+\.\d{2}$/.test(amountText) ? Math.round(Number(amountText) * 100) : NaN
     const ownerReservationMatches = purchaseUnits.length === 1 &&
       purchaseUnits[0].reference_id === reservationId &&
       purchaseUnits[0].custom_id === reservationId
