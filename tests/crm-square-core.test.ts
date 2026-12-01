@@ -524,6 +524,7 @@ test("Zelle, Venmo P2P and Cash App P2P are recorded as Square EXTERNAL and can 
  assert.ok(squareExternalRoute.includes("crm_square_external_settle"))
  assert.ok(squareExternalRoute.includes("amountReceivedCents !== breakdown.totalCents"))
  assert.ok(squareExternalMigration.includes("square_external_settle_service_role_required"))
+ assert.ok(squareExternalMigration.includes("'manual_verified','operator_attestation'"))
  assert.ok(squareExternalMigration.includes("'square_external'"))
  assert.ok(squareExternalMigration.includes("'EXTERNAL'"))
  assert.ok(squareExternalMigration.includes("reservation_payment_conflict"))
