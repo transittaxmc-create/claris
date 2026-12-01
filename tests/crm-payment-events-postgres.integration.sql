@@ -1,0 +1,150 @@
+-- Payment audit ledger: owner isolation, append-only behavior, manual attestations,
+-- paid-method corrections, and provider-verified Square settlement.
+do $$
+declare
+  v_owner uuid := '00000000-0000-4000-8000-000000000201';
+  v_other uuid := '00000000-0000-4000-8000-000000000202';
+  v_manual_res uuid := '00000000-0000-4000-8000-000000000203';
+  v_invoice_res uuid := '00000000-0000-4000-8000-000000000204';
+  v_invoice_id uuid := '00000000-0000-4000-8000-000000000205';
+  v_event_ids uuid[];
+  v_event_id uuid;
+  v_count integer;
+  v_row public.crm_reservations%rowtype;
+begin
+  if not exists(select 1 from pg_class where oid='public.crm_payment_events'::regclass and relrowsecurity) then
+    raise exception 'payment event RLS is disabled';
+  end if;
+  if has_table_privilege('anon','public.crm_payment_events','select')
+     or has_table_privilege('authenticated','public.crm_payment_events','insert')
+     or has_table_privilege('authenticated','public.crm_payment_events','update')
+     or has_table_privilege('authenticated','public.crm_payment_events','delete') then
+    raise exception 'payment event table grants are too broad';
+  end if;
+  if not exists(select 1 from pg_policies where schemaname='public' and tablename='crm_payment_events'
+     and policyname='crm_payment_events_select_own' and qual like '%auth.uid%') then
+    raise exception 'owner select policy missing';
+  end if;
+  if not has_function_privilege('service_role','public.crm_record_manual_payment(uuid,uuid[],bigint[],text,text,bigint,bigint,text,text)','execute')
+     or has_function_privilege('authenticated','public.crm_record_manual_payment(uuid,uuid[],bigint[],text,text,bigint,bigint,text,text)','execute') then
+    raise exception 'manual payment RPC grants are unsafe';
+  end if;
+  if not has_function_privilege('service_role','public.crm_correct_payment_method(uuid,uuid,text,text,text)','execute')
+     or has_function_privilege('authenticated','public.crm_correct_payment_method(uuid,uuid,text,text,text)','execute') then
+    raise exception 'payment correction RPC grants are unsafe';
+  end if;
+  if not exists(select 1 from pg_trigger where tgname='crm_payment_events_append_only') then
+    raise exception 'append-only trigger missing';
+  end if;
+
+  insert into auth.users(id) values(v_owner),(v_other);
+  insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount,status)
+    values(v_manual_res,v_owner,false,125,false,0,0,'Completed'),
+          (v_invoice_res,v_owner,false,80,false,0,0,'Completed');
+
+  perform set_config('request.jwt.claim.role','service_role',true);
+  v_event_ids := public.crm_record_manual_payment(
+    v_owner,array[v_manual_res]::uuid[],array[12500]::bigint[],
+    'Venmo','Venmo (manual confirmation)',null,null,
+    'Owner checked the Venmo business account and confirmed funds received.',
+    'payment-events-manual-test-0001'
+  );
+  if cardinality(v_event_ids)<>1 then raise exception 'manual payment did not return one audit event'; end if;
+  select * into v_row from public.crm_reservations where id=v_manual_res and user_id=v_owner;
+  if not v_row.paid or v_row.payment_method<>'Venmo' or v_row.pay_via<>'Venmo (manual confirmation)' then
+    raise exception 'manual payment did not update the reservation';
+  end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_manual_res and event_type='payment_verified'
+     and verification_status='manual_verified' and verification_source='operator_attestation';
+  if v_count<>1 then raise exception 'manual verification event missing'; end if;
+
+  if public.crm_record_manual_payment(
+    v_owner,array[v_manual_res]::uuid[],array[12500]::bigint[],
+    'Venmo','Venmo (manual confirmation)',null,null,
+    'Owner checked the Venmo business account and confirmed funds received.',
+    'payment-events-manual-test-0001'
+  ) <> v_event_ids then raise exception 'manual payment retry was not idempotent'; end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and idempotency_key='payment-events-manual-test-0001:'||v_manual_res::text;
+  if v_count<>1 then raise exception 'manual payment retry duplicated audit event'; end if;
+
+  v_event_id := public.crm_correct_payment_method(
+    v_owner,v_manual_res,'Cash App',
+    'The original payment method was entered incorrectly; account evidence confirms Cash App.',
+    'payment-events-correction-test-0001'
+  );
+  select * into v_row from public.crm_reservations where id=v_manual_res and user_id=v_owner;
+  if v_row.payment_method<>'Cash App' or v_row.pay_ref is not null or not v_row.paid then
+    raise exception 'payment correction changed more than the recorded tender method';
+  end if;
+  select count(*) into v_count from public.crm_payment_events
+   where id=v_event_id and event_type='method_corrected'
+     and old_snapshot->>'payment_method'='Venmo' and new_snapshot->>'payment_method'='Cash App'
+     and verification_source='operator_attestation';
+  if v_count<>1 then raise exception 'immutable method correction event missing'; end if;
+
+  begin
+    update public.crm_payment_events set reason='tampered' where id=v_event_id;
+    raise exception 'append-only payment event update unexpectedly succeeded';
+  exception when others then
+    if sqlerrm not like '%crm_payment_events_append_only%' then raise; end if;
+  end;
+
+  -- Provider settlement must append a provider-verified event in the same transaction.
+  insert into public.crm_square_invoices(
+    id,user_id,reservation_id,environment,customer_idempotency_key,order_idempotency_key,
+    invoice_idempotency_key,publish_idempotency_key,base_amount_cents,tip_cents,currency,status,
+    invoice_id,invoice_version,order_id
+  ) values (
+    v_invoice_id,v_owner,v_invoice_res,'sandbox',
+    'payment-event-customer-key','payment-event-order-key','payment-event-invoice-key','payment-event-publish-key',
+    8000,0,'USD','PUBLISHED','synthetic-square-invoice',1,'synthetic-square-order'
+  );
+  if not public.crm_square_invoice_settle(
+    v_owner,v_invoice_id,'synthetic-square-payment','2026-12-01T14:00:00Z',
+    'Cash App','Square Cash App Pay',8000
+  ) then raise exception 'Square invoice settlement returned false'; end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_invoice_res
+     and provider='square_cash_app_pay' and verification_status='provider_verified'
+     and verification_source='square_api' and provider_reference='synthetic-square-payment';
+  if v_count<>1 then raise exception 'Square Cash App Pay provider event missing'; end if;
+  if not public.crm_square_invoice_settle(
+    v_owner,v_invoice_id,'synthetic-square-payment','2026-12-01T14:00:00Z',
+    'Cash App','Square Cash App Pay',8000
+  ) then raise exception 'Square invoice settlement retry was not idempotent'; end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_invoice_res and provider_reference='synthetic-square-payment';
+  if v_count<>1 then raise exception 'Square invoice retry duplicated payment event'; end if;
+
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  begin
+    perform public.crm_record_manual_payment(
+      v_owner,array[v_invoice_res]::uuid[],array[8000]::bigint[],
+      'Cash','Cash (manual confirmation)',null,null,'forged','payment-events-forged-0001'
+    );
+    raise exception 'authenticated user called server-only manual payment RPC';
+  exception when others then
+    if sqlerrm not like '%crm_manual_payment_service_role_required%' then raise; end if;
+  end;
+end
+$$;
+
+-- Exercise owner SELECT RLS under the authenticated role (no writes are granted).
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000201',true);
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.crm_payment_events
+   where reservation_id='00000000-0000-4000-8000-000000000203';
+  if n<>2 then raise exception 'owner cannot read own payment events'; end if;
+  select count(*) into n from public.crm_payment_events
+   where user_id='00000000-0000-4000-8000-000000000202';
+  if n<>0 then raise exception 'owner can read another owner payment events'; end if;
+end
+$$;
+reset role;
