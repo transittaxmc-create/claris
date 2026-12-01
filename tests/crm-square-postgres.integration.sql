@@ -215,6 +215,13 @@ begin
     if sqlerrm not like '%crm_payment_mfa_required%' then raise; end if;
   end;
 
+  begin
+    perform public.crm_correct_payment_method(unpaid_reservation_id,'Venmo','Venmo','Unpaid trip must not be corrected');
+    raise exception 'unpaid reservation accepted payment correction';
+  exception when others then
+    if sqlerrm not like '%crm_reservation_not_paid%' then raise; end if;
+  end;
+
   update public.crm_reservations set paid=true,paid_at=now(),payment_method='Efectivo'
    where id=unpaid_reservation_id and user_id=owner_id;
   if not exists(select 1 from public.crm_payment_events e
@@ -222,13 +229,6 @@ begin
       and e.event_type='payment_recorded' and e.verification_status='manual_verified') then
     raise exception 'paid transition was not recorded as a manual payment';
   end if;
-
-  begin
-    perform public.crm_correct_payment_method(unpaid_reservation_id,'Venmo','Venmo','Unpaid trip must not be corrected');
-    raise exception 'unpaid reservation accepted payment correction';
-  exception when others then
-    if sqlerrm not like '%crm_reservation_not_paid%' then raise; end if;
-  end;
 
   perform set_config('request.jwt.claim.sub',other_owner::text,true);
   perform set_config('request.jwt.claims',json_build_object('sub',other_owner::text,'aal','aal2')::text,true);
@@ -255,7 +255,7 @@ begin
   select count(*) into event_count from public.crm_payment_events e
    where e.user_id=owner_id and e.reservation_id=reservation_id;
   if event_count<3 then raise exception 'payment audit event count too small'; end if;
-  delete from public.crm_reservations where id=reservation_id;
+  delete from public.crm_reservations where id in(reservation_id,unpaid_reservation_id);
   if exists(select 1 from public.crm_payment_events where id=first_event.id and reservation_id is not null) then
     raise exception 'payment audit should survive reservation deletion with a null link';
   end if;
