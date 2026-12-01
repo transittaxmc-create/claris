@@ -30,10 +30,10 @@ Square's official Terminal API reference explicitly describes `tip_money` as add
 - The Pay Sheet's thermal print action now opens a separate receipt-only document: 80 mm page, 72 mm content column, black text on white paper, no CRM screen or controls. Receipt content includes passenger, date, route, fare, tolls (including tolls already covered by an all-in fare, without adding them twice), waiting where chargeable, tip, total, payment method, and cash tender/change where applicable.
 - Receipt text and payment-instruction text use the CRM outbox. No direct `sms:` intent remains in the shared CRM sheets. Missing/invalid recipient numbers stop the action.
 - UI feedback says the message is submitted and awaiting server outbox confirmation; it does not claim the message is already queued or sent before the server acknowledges it.
-- `app/api/crm/send/route.ts` now performs an owner-scoped conditional transition to `send_state = queued`, persists `approved_reply` and the separate `to_phone` destination, handles retries idempotently, and refuses already-dispatched messages.
+- `app/api/crm/send/route.ts` now performs an owner-scoped conditional transition to `send_state = queued`, persists `approved_reply` and the separate `to_phone` destination, handles retries idempotently, and refuses already-dispatched messages. For approvals without a dialable phone, `POST /api/crm/messages/approve` persists the owner's approval/reply but does not queue or send.
 - `20261201090000_crm_message_outbox_recipient.sql` adds `to_phone` separately from `from_phone`. This migration is not applied to Production.
 - `app/api/crm/state/route.ts` strips server-owned lifecycle fields (`status`, `approved_at`, `approved_reply`, `sent_at`, `send_state`, `send_error`, `send_via`, `dispatched_at`) from ordinary device upserts. A stale device snapshot can no longer reset an approved/queued/sending/sent outbox row.
-- `queueOutgoing()` starts without an optimistic queued state; it marks the local message queued only after authenticated state sync and the server queue endpoint both acknowledge. Failures remain failed.
+- `queueOutgoing()` starts without an optimistic queued state; it requires the exact message row ID to be confirmed in the cloud before calling the server queue endpoint, and marks the local message queued only after the authenticated sync and queue endpoint both acknowledge. Failures remain failed.
 - The server queue endpoint does **not** contact a carrier. It only records the approved outbox item. The Samsung/Muse/Amani dispatcher is a separate integration and delivery is not claimed here.
 
 ### Receipt-history boundary
@@ -61,12 +61,12 @@ No Venmo or Cash App Pay processor integration, merchant onboarding, secret conf
 
 ## Verification snapshot
 
-- Code HEAD `8651f889b6138e00417f32bab5e917f84f8cf3f2`: GitHub Actions CRM workflow run `46565005131` passed all **3/3 jobs**:
+- Exact current code/documentation HEAD `ef3d87df4e49c83d1d4c03c036fc68636e22cdf5`: GitHub Actions CRM workflow run `46565287387` passed all **3/3 jobs**:
   1. Synthetic push endpoint tests
   2. Square security primitives and disposable PostgreSQL migrations/integration (including outbox recipient separation)
   3. Next.js source build with no production credentials
 - PR #95 remains Draft and unmerged.
-- Both Vercel project checks were rate-limited for that HEAD; no exact-current-HEAD Preview was available from the `claris` or `copiloto-v7-review` project at that point. A previous `copiloto-v7-review` deployment for older SHA `0e832af889a720a9beace5f1c15cc3503b633bd6` is not current-head evidence.
+- Both Vercel project checks were rate-limited for this exact HEAD; no exact-current-HEAD Preview is available from the `claris` or `copiloto-v7-review` project. A previous `copiloto-v7-review` deployment for older SHA `0e832af889a720a9beace5f1c15cc3503b633bd6` is not current-head evidence.
 - No authenticated browser E2E, physical Terminal payment, physical printer test, or carrier delivery test is claimed.
 
 ## Remaining gates
