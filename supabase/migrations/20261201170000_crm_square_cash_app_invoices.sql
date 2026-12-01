@@ -72,9 +72,10 @@ begin
     raise exception 'square_invoice_service_role_required' using errcode='42501';
   end if;
   if p_user_id is null then raise exception 'square_invoice_owner_required'; end if;
-  if p_payment_id is null or p_payment_id='' then raise exception 'square_payment_id_required'; end if;
-  if p_payment_method not in ('Cash App','Square') then raise exception 'square_invoice_payment_method_invalid'; end if;
-  if p_pay_via not in ('Square Cash App Pay','Square Invoice Card') then raise exception 'square_invoice_payment_source_invalid'; end if;
+  if p_payment_id is null or trim(p_payment_id)='' then raise exception 'square_payment_id_required'; end if;
+  if p_total_cents is null or p_total_cents < 0 then raise exception 'square_invoice_amount_required'; end if;
+  if p_payment_method is null or p_payment_method not in ('Cash App','Square') then raise exception 'square_invoice_payment_method_invalid'; end if;
+  if p_pay_via is null or p_pay_via not in ('Square Cash App Pay','Square Invoice Card') then raise exception 'square_invoice_payment_source_invalid'; end if;
   select * into i from public.crm_square_invoices
    where id=p_invoice_id and user_id=p_user_id for update;
   if not found then raise exception 'square_invoice_not_found'; end if;
