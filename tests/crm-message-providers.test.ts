@@ -147,6 +147,8 @@ test("CRM UI exposes outbound messages, manual send/retry, delivery checks and c
   assert.ok(messageUi.includes("RECORD OPT-IN"))
   assert.ok(messageUi.includes("RECORD OPT-OUT"))
   assert.ok(crmScreen.includes("/api/crm/send/provider"))
+  assert.doesNotMatch(crmScreen, /twilio/i)
+  assert.doesNotMatch(messageUi, /twilio/i)
 })
 
 test("device state sync cannot overwrite provider-owned delivery IDs or timestamps", () => {
