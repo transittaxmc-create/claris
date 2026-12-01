@@ -163,3 +163,11 @@ Venmo separately documents Business Profiles as a way to accept payments for goo
 - Vercel deployment lookup for exact SHA `56c528ad42555e5e093a839992e05ac01a6ae1f8` returned zero deployments. Preview/browser E2E remains unavailable.
 - Documentation-only How It Works update follows this code/test checkpoint; no application code, SQL or tests are changed by that doc commit.
 - PR #95 remains OPEN / DRAFT / UNMERGED. No live migration, OAuth, payment, customer SMS, merge or Production deployment.
+
+
+### Venmo eligibility nuance
+
+The standard Braintree Venmo SDK explicitly excludes in-person services and collecting payment through the Venmo app after service. Braintree separately documents a **limited-release in-person PayPal/Venmo QR** product, but it requires extra PayPal approvals, Braintree in-person onboarding and a Verifone reader/POS integration. Miguel's current hardware is Square Terminal, so that limited-release Braintree route is not a drop-in option and is not selected. The Venmo Business Profile's own in-person QR remains the only immediately relevant route, and it is manually verified in the Venmo app:
+- https://developer.paypal.com/braintree/articles/guides/payment-methods/venmo
+- https://developer.paypal.com/braintree/in-person/legacy/guides/paypal-and-venmo-qrc/
+- https://help.venmo.com/cs/articles/business-profiles-faq-vhel143
