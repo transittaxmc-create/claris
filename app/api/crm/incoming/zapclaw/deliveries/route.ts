@@ -72,7 +72,7 @@ export async function GET() {
         createdAt: item.createdAt || "",
         reason: item.reason || "",
         failureCode: item.failureCode || "",
-        canRedeliver: item.status === "failed" && item.contentStored === true && !!item.id,
+        canRedeliver: item.status === "failed" && item.contentStored === true && !!item.id && ["message.received", "message.echo", "message.status"].includes(String(item.eventType || "")),
       }))
     return NextResponse.json({ ok: true, deliveries, count: deliveries.length })
   } catch {
