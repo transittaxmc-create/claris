@@ -218,6 +218,7 @@ test("CRM UI exposes outbound messages, manual send/retry, delivery checks and c
   assert.ok(messageUi.includes("SEND NOW"))
   assert.ok(messageUi.includes("RETRY SEND"))
   assert.ok(messageUi.includes("CHECK DELIVERY"))
+  assert.ok(messageUi.includes("SEND OUTCOME UNKNOWN — DO NOT RETRY UNTIL DEVICE RECONCILES"))
   assert.ok(messageUi.includes("ZAPCLAW INBOUND WEBHOOK DELIVERY AUDIT"))
   assert.ok(messageUi.includes("/api/crm/incoming/zapclaw/deliveries"))
   assert.ok(messageUi.includes("RETRY WEBHOOK"))
