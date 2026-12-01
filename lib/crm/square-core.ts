@@ -5,21 +5,29 @@ export function decryptSquareToken(v:string):string{const[i,t,d]=v.split(".");if
 export function createOAuthState(userId:string):string{const p=userId+"."+randomBytes(24).toString("base64url"),s=process.env.SQUARE_OAUTH_STATE_SECRET||"";if(s.length<32)throw new Error("square_oauth_state_secret_not_configured");return p+"."+createHmac("sha256",s).update(p).digest("base64url")}
 export function verifyOAuthState(v:string):string|null{const p=v.split("."),s=process.env.SQUARE_OAUTH_STATE_SECRET||"";if(p.length!==3||!p.every(Boolean)||s.length<32)return null;const a=createHmac("sha256",s).update(p[0]+"."+p[1]).digest(),b=Buffer.from(p[2],"base64url");return a.length===b.length&&timingSafeEqual(a,b)?p[0]:null}
 export function verifySquareWebhookSignature(body:string,sig:string,url:string):boolean{const s=process.env.SQUARE_WEBHOOK_SIGNATURE_KEY||"";if(!s||!sig||!url)return false;const a=createHmac("sha256",s).update(url+body).digest(),b=Buffer.from(sig,"base64");return a.length===b.length&&timingSafeEqual(a,b)}
-export function calculateSquareCheckoutCents(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tip_amount?:number|string|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):number{
- const total=rows.reduce((sum,r)=>{
+export type SquareCheckoutBreakdown = { amountCents: number; tipCents: number; totalCents: number }
+
+export function calculateSquareCheckoutBreakdown(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tip_amount?:number|string|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):SquareCheckoutBreakdown{
+ let amountCents=0,tipCents=0
+ for(const r of rows){
   const fare=Number(r.fare)||0,tolls=Number(r.tolls)||0,tip=r.tip_amount==null?0:Number(r.tip_amount)
   if(!Number.isFinite(tip)||tip<0)throw new Error("square_invalid_tip_amount")
   const a=r.flight_status==="landed"&&r.flight_landed_at?r.flight_landed_at:r.arrived_at||""
   const elapsed=a&&Number.isFinite(Date.parse(a))?Math.max(0,Math.floor((Date.now()-Date.parse(a))/60000)):Math.max(0,Math.floor(Number(r.wait_minutes)||0))
   const grace=r.pickup_kind==="airport"?30:15
   const fareAndTrip=r.fare_all_in?fare:fare+tolls+Math.max(0,elapsed-grace)
-  // Tip is a separate line item; add it once after applying the all-in fare rule.
-  const line=fareAndTrip+tip
-  return sum+Math.round(line*100)/100
- },0)
- const cents=Math.round(total*100)
- if(!Number.isSafeInteger(cents)||cents<=0||cents>99999999)throw new Error("square_invalid_checkout_amount")
- return cents
+  const lineTotalCents=Math.round((fareAndTrip+tip)*100)
+  const lineTipCents=Math.round(tip*100)
+  amountCents+=lineTotalCents-lineTipCents
+  tipCents+=lineTipCents
+ }
+ const totalCents=amountCents+tipCents
+ if(!Number.isSafeInteger(amountCents)||amountCents<=0||!Number.isSafeInteger(tipCents)||tipCents<0||!Number.isSafeInteger(totalCents)||totalCents>99999999)throw new Error("square_invalid_checkout_amount")
+ return{amountCents,tipCents,totalCents}
+}
+
+export function calculateSquareCheckoutCents(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tip_amount?:number|string|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):number{
+ return calculateSquareCheckoutBreakdown(rows).totalCents
 }
 
 export function buildSquareAuthorizationUrl(baseUrl:string,clientId:string,scopes:string[],state:string,environment:"sandbox"|"production"):URL{
