@@ -201,7 +201,9 @@ begin
   if last_event.id is null or last_event.reason<>'Correcting mistaken Square selection'
      or last_event.old_values->>'payment_method'<>'Square'
      or last_event.new_values->>'payment_method'<>'Zelle'
-     or last_event.actor_id<>owner_id then
+     or last_event.actor_id<>owner_id
+     or last_event.verification_status<>'not_applicable'
+     or last_event.verified_by is not null then
     raise exception 'payment correction audit metadata incomplete';
   end if;
 
@@ -212,6 +214,14 @@ begin
   exception when others then
     if sqlerrm not like '%crm_payment_mfa_required%' then raise; end if;
   end;
+
+  update public.crm_reservations set paid=true,paid_at=now(),payment_method='Efectivo'
+   where id=unpaid_reservation_id and user_id=owner_id;
+  if not exists(select 1 from public.crm_payment_events e
+    where e.user_id=owner_id and e.reservation_id=unpaid_reservation_id
+      and e.event_type='payment_recorded' and e.verification_status='manual_verified') then
+    raise exception 'paid transition was not recorded as a manual payment';
+  end if;
 
   begin
     perform public.crm_correct_payment_method(unpaid_reservation_id,'Venmo','Venmo','Unpaid trip must not be corrected');
