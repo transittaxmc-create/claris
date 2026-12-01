@@ -10,7 +10,18 @@ on:
       - "app/api/crm/push/subscribe/route.ts"
       - "app/api/crm/push/test/route.ts"
       - "app/api/crm/send/dispatch/route.ts"
+      - "lib/crm/phone-dispatch.ts"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql"
+      - "tests/crm-phone-dispatch.test.ts"
+      - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/send/route.ts"
+      - "app/api/crm/send/dispatch/route.ts"
+      - "lib/crm/phone-dispatch.ts"
+      - "lib/crm/supabase-admin.ts"
+      - "supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql"
+      - "tests/crm-phone-dispatch.test.ts"
+      - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/messages/approve/route.ts"
       - "app/api/crm/state/route.ts"
       - "lib/crm/outbox.ts"
@@ -134,8 +145,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-      - name: Square crypto, OAuth state, webhook signature and amount tests
-        run: node --experimental-strip-types --test tests/crm-square-core.test.ts
+      - name: Square crypto, OAuth, webhook, amount and phone dispatch tests
+        run: node --experimental-strip-types --test tests/crm-square-core.test.ts tests/crm-phone-dispatch.test.ts
       - name: Prepare isolated auth schema
         run: |
           sudo apt-get update && sudo apt-get install --yes postgresql-client
@@ -146,13 +157,15 @@ jobs:
           CREATE SCHEMA auth;
           CREATE TABLE auth.users (id uuid PRIMARY KEY);
           CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $fn$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $fn$;
+          CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $role$ SELECT coalesce(nullif(current_setting('request.jwt.claim.role',true),''),'') $role$;
           CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $jwt$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{"aal":"aal2"}')::jsonb $jwt$;
           CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, fare numeric, fare_all_in boolean, tolls numeric, tip_amount numeric, status text, updated_at timestamptz, UNIQUE(id,user_id));
-          CREATE TABLE public.crm_messages (id uuid PRIMARY KEY, user_id uuid NOT NULL, from_phone text NOT NULL DEFAULT '', approved_reply text, created_at timestamptz NOT NULL DEFAULT now(), send_state text NOT NULL DEFAULT '');
+          CREATE TABLE public.crm_messages (id uuid PRIMARY KEY, user_id uuid NOT NULL, from_phone text NOT NULL DEFAULT '', approved_reply text, created_at timestamptz NOT NULL DEFAULT now(), send_state text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending', channel text NOT NULL DEFAULT 'SMS', send_error text NOT NULL DEFAULT '', send_via text NOT NULL DEFAULT '', dispatched_at timestamptz);
           SQL
       - name: Apply Square migration twice
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
@@ -174,8 +187,11 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql
       - name: Verify owner RLS and stateless webhook design
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-square-postgres.integration.sql
 
       - name: Verify durable outbox recipient separation
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-outbox-postgres.integration.sql
+      - name: Verify authenticated phone dispatch claims and callbacks
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-phone-dispatch-postgres.integration.sql
