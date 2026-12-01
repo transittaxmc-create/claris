@@ -62,7 +62,7 @@ returns trigger language plpgsql security definer
 set search_path = public, auth, pg_temp
 as $fn$
 declare
-  v_actor uuid := auth.uid();
+  v_actor uuid := coalesce(auth.uid(), nullif(current_setting('app.crm_payment_actor_id', true), '')::uuid);
   v_reason text := nullif(btrim(current_setting('app.crm_payment_reason', true)), '');
   v_source text := coalesce(nullif(btrim(current_setting('app.crm_payment_source', true)), ''), 'crm_reservation_write');
   v_type text;
@@ -185,17 +185,21 @@ create trigger crm_payment_events_append_only
   for each row execute function public.crm_payment_events_reject_mutation();
 
 create or replace function public.crm_correct_payment_method(
-  p_reservation_id uuid,p_new_payment_method text,p_new_pay_via text,p_reason text
+  p_user_id uuid,p_reservation_id uuid,p_new_payment_method text,p_new_pay_via text,p_reason text
 )
 returns jsonb language plpgsql security definer
 set search_path=public,auth,pg_temp
 as $fn$
 declare
-  v_user uuid := auth.uid();
   v_reservation public.crm_reservations%rowtype;
 begin
-  if v_user is null then raise exception 'crm_payment_unauthorized'; end if;
-  if coalesce(auth.jwt()->>'aal','') <> 'aal2' then raise exception 'crm_payment_mfa_required'; end if;
+  -- The API validates an authenticated AAL2 owner session before invoking this
+  -- service-role-only RPC. This prevents direct authenticated updates from
+  -- bypassing the paid-reservation financial lock.
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'crm_payment_service_role_required' using errcode='42501';
+  end if;
+  if p_user_id is null then raise exception 'crm_payment_owner_required'; end if;
   if p_new_payment_method is null or p_new_payment_method not in ('Efectivo','Zelle','Venmo','Cash App','Square') then
     raise exception 'crm_payment_method_invalid';
   end if;
@@ -203,24 +207,26 @@ begin
     raise exception 'crm_payment_reason_required';
   end if;
   select * into v_reservation from public.crm_reservations
-   where id=p_reservation_id and user_id=v_user for update;
+   where id=p_reservation_id and user_id=p_user_id for update;
   if not found then raise exception 'crm_reservation_not_found'; end if;
   if not coalesce(v_reservation.paid,false) then raise exception 'crm_reservation_not_paid'; end if;
   if v_reservation.payment_method is not distinct from p_new_payment_method
      and v_reservation.pay_via is not distinct from coalesce(p_new_pay_via,v_reservation.pay_via) then
     raise exception 'crm_payment_method_unchanged';
   end if;
+  perform set_config('app.crm_payment_actor_id',p_user_id::text,true);
   perform set_config('app.crm_payment_reason',btrim(p_reason),true);
   perform set_config('app.crm_payment_source','owner_payment_method_correction',true);
+  perform set_config('app.crm_allow_paid_financial_update','yes',true);
   update public.crm_reservations
      set payment_method=p_new_payment_method,pay_via=coalesce(p_new_pay_via,pay_via),updated_at=now()
-   where id=p_reservation_id and user_id=v_user
+   where id=p_reservation_id and user_id=p_user_id
    returning * into v_reservation;
   return to_jsonb(v_reservation);
 end;
 $fn$;
-revoke all on function public.crm_correct_payment_method(uuid,text,text,text) from public,anon;
-grant execute on function public.crm_correct_payment_method(uuid,text,text,text) to authenticated;
+revoke all on function public.crm_correct_payment_method(uuid,uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.crm_correct_payment_method(uuid,uuid,text,text,text) to service_role;
 
 -- Square Terminal settlement is provider-verified, not an operator attestation.
 create or replace function public.crm_square_complete_checkout(
