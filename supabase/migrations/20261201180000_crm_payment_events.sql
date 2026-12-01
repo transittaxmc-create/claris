@@ -670,6 +670,8 @@ declare
   v_idempotency_key text;
   v_reservation_snapshot jsonb;
   v_snapshot_matches boolean;
+  v_elapsed_minutes bigint;
+  v_current_amount_cents bigint;
   v_old_snapshot jsonb;
   v_new_snapshot jsonb;
 begin
@@ -740,6 +742,24 @@ begin
       is not distinct from nullif(v_reservation_snapshot->>'flight_status','')
     and (case when r.flight_status='landed' then r.flight_landed_at else null end)
       is not distinct from nullif(v_reservation_snapshot->>'flight_landed_at','')::timestamptz;
+
+  -- The arrival timestamp can stay unchanged while elapsed wait crosses a
+  -- billable minute. Recompute the current charge as a final race guard after
+  -- PayPal has captured; if it differs, still record the capture but flag review.
+  if r.flight_status='landed' and r.flight_landed_at is not null then
+    v_elapsed_minutes := greatest(0,floor(extract(epoch from (now()-r.flight_landed_at))/60)::bigint);
+  elsif r.arrived_at is not null then
+    v_elapsed_minutes := greatest(0,floor(extract(epoch from (now()-r.arrived_at))/60)::bigint);
+  else
+    v_elapsed_minutes := greatest(0,floor(coalesce(nullif(trim(r.wait_minutes::text),''),'0')::numeric))::bigint;
+  end if;
+  v_current_amount_cents := round((
+    case when coalesce(r.fare_all_in,false) then coalesce(r.fare,0)
+      else coalesce(r.fare,0)+coalesce(r.tolls,0)
+        +greatest(0,v_elapsed_minutes-case when r.pickup_kind='airport' then 30 else 15 end)
+    end + coalesce(r.tip_amount,0)
+  )*100)::bigint;
+  v_snapshot_matches := v_snapshot_matches and v_current_amount_cents=p_amount_cents;
 
   v_old_snapshot := jsonb_build_object(
     'paid',coalesce(r.paid,false),'paid_at',r.paid_at,
