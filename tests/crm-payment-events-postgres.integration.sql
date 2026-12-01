@@ -211,6 +211,15 @@ begin
       and new_snapshot->>'requires_operator_review'='true'
   ) then raise exception 'Square invoice conflicting provider capture was not audited'; end if;
 
+  if not public.crm_square_invoice_settle(
+    v_owner,v_square_conflict_invoice,'synthetic-square-conflict-payment','2026-12-01T14:06:00Z',
+    'Square','Square Invoice Card',9000
+  ) then raise exception 'Square invoice conflict retry was not idempotent'; end if;
+  select count(*) into v_count from public.crm_payment_events
+    where user_id=v_owner and reservation_id=v_square_conflict_res
+      and provider_reference='synthetic-square-conflict-payment';
+  if v_count<>1 then raise exception 'Square invoice conflict retry duplicated audit evidence'; end if;
+
   -- A local invoice status change alone must never create a refund event.
   update public.crm_square_invoices set status='PARTIALLY_REFUNDED'
    where id=v_invoice_id and user_id=v_owner;
