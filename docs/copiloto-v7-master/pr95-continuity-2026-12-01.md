@@ -757,7 +757,7 @@ Sandbox API and disposable PostgreSQL tests do not prove merchant OAuth, Product
 - Zelle is recorded in Square Payments API with `source_id=EXTERNAL` and `external_details.type=BANK_TRANSFER`, source `Zelle`.
 - Manual Venmo P2P and Cash App P2P are recorded with `source_id=EXTERNAL`, `external_details.type=SOCIAL`, and the real provider name in `external_details.source`.
 - External records are Square bookkeeping entries only; they do not deposit or move the external funds into the Square balance.
-- Added `20261201230000_crm_square_external_settlement.sql` and service-role-only `crm_square_external_settle`. It records the actual method, Square Payment/Order IDs, exact base/tip/total, owner attestation of the external funds, Square API verification of the Square bookkeeping record, idempotency and immutable audit evidence. If another tender already paid the reservation, the original tender is preserved and the later provider capture is appended as a conflict requiring operator review.
+- Added `20261201230000_crm_square_external_settlement.sql` and service-role-only `crm_square_external_settle`. It records the actual method, Square Payment/Order IDs, exact base/tip/total, owner attestation of the external funds, Square API verification of the Square bookkeeping record (not the underlying transfer), idempotency and immutable audit evidence. If another tender already paid the reservation, the original tender is preserved and the later provider capture is appended as a conflict requiring operator review.
 - Updated Pay Sheet: external tenders require the exact amount received and a cloud-confirmed trip write before creating the Square EXTERNAL Payment. The operator's AAL2 confirmation is the evidence that the external funds were received; Square's matching COMPLETED Payment confirms only that Square recorded the EXTERNAL bookkeeping entry. The trip is not marked paid until both checks and the settlement/audit RPC succeed.
 - Updated Terminal receipt reprint verification to accept Square Terminal card, Square Invoice card, Square Invoice Cash App Pay, Square CASH and Square EXTERNAL Payment IDs. Every reprint re-fetches the Square Payment and verifies its actual source/tender before requesting the paired terminal action.
 - Updated Payment Audit reprint visibility and Copilot → How This Works. The native Square receipt is not guaranteed to display the external provider name; the Copiloto passenger receipt remains the authoritative method-labelled receipt.
@@ -765,7 +765,7 @@ Sandbox API and disposable PostgreSQL tests do not prove merchant OAuth, Product
 
 ### Exact verification boundary
 
-- Latest PR #95 branch HEAD at this note: `917a4e2587ed448376ee34efcc9b0d7bf78bf969`.
+- Latest code HEAD before this continuity correction: `fc0d1599f8c0d84da90c016a1e67e47b098ce04c`.
 - Exact-HEAD GitHub Actions workflow run: **NOT YET VERIFIED**. The commit-specific workflow lookup returned no run for the current HEAD. Earlier green runs do not certify this new route, migration, tests or UI.
 - Vercel checks remain rate-limited (HTTP 402 `api-deployments-free-per-day`); no exact-HEAD Preview/browser E2E is claimed.
 - No CRM Production DDL, Square OAuth reauthorization, secret change, live payment, real customer message, physical printer test, merge or Production deployment was performed.
@@ -782,6 +782,6 @@ This is a preliminary finding, not the completed messaging audit requested by Mi
 
 ### ÚLTIMO PASO
 
-- First obtain a green exact-HEAD GitHub Actions run for `917a4e2587ed448376ee34efcc9b0d7bf78bf969`. Fix every failure and rerun until all three jobs pass on the resulting exact HEAD.
+- First obtain a green exact-HEAD GitHub Actions run for the latest PR #95 code and documentation HEAD. The last code checkpoint before this note is `fc0d1599f8c0d84da90c016a1e67e47b098ce04c`. Fix every failure and rerun until all three jobs pass on the resulting exact HEAD.
 - Then run the authorized Square Sandbox integration path and, with Miguel, test the paired Production Terminal/thermal printer only after the separate authorization and backup/migration gates are satisfied.
 - Do not close the payment chapter while the exact-head CI, provider-specific Venmo receipt boundary, Square OAuth and physical receipt acceptance remain unresolved. Keep PR #95 OPEN / DRAFT / UNMERGED.
