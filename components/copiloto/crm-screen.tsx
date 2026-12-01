@@ -727,8 +727,49 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       })
       const stamped: CRMMessage = { ...approved, ...(phone && phone !== m.fromPhone ? { fromPhone: phone } : {}), updatedAt: new Date().toISOString() }
       if (outcome.kind === "queued") {
-        saveMessage({ ...stamped, sendState: "queued" })
-        toast(tx("Approved — in the outbox. It sends from your phone; SMS does not confirm delivery."))
+        const queued: CRMMessage = { ...stamped, sendState: "queued", sendError: "" }
+        saveMessage(queued)
+        try {
+          const providerRes = await fetch("/api/crm/send/provider", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ messageId: m.id }),
+          })
+          const providerData = await providerRes.json().catch(() => ({})) as {
+            ok?: boolean; provider?: string; status?: string; sendState?: string
+            providerMessageId?: string | null; providerReferenceId?: string | null
+            providerErrorCode?: string; sendError?: string; error?: string
+          }
+          if (providerRes.ok && providerData.ok) {
+            saveMessage({
+              ...queued, status: "sent", sendState: providerData.sendState || "sent",
+              sendVia: providerData.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
+              providerStatus: providerData.status || "sent",
+              providerMessageId: providerData.providerMessageId || "",
+              providerReferenceId: providerData.providerReferenceId || "",
+              providerErrorCode: providerData.providerErrorCode || "",
+              sendError: providerData.sendError || "",
+              sentAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+            })
+            toast(providerData.status === "delivered" || providerData.status === "read"
+              ? tx("Approved and delivered — provider confirmed.")
+              : tx("Provider accepted the approved reply. Delivery is still pending confirmation."))
+          } else if (providerRes.status === 202) {
+            saveMessage({ ...queued, sendState: "indeterminate", providerStatus: "indeterminate", sendError: providerData.error || "Delivery is indeterminate. Check provider status.", updatedAt: new Date().toISOString() })
+            toast(tx("The provider's response is indeterminate. Check status before any retry."))
+          } else {
+            const reason = providerData.error || tx("Provider sending is not available yet.")
+            saveMessage({ ...queued, sendState: "queued", sendError: reason, updatedAt: new Date().toISOString() })
+            toast(reason === "mfa_required"
+              ? tx("Approval saved in the outbox. Complete MFA, then use SEND NOW.")
+              : reason === "recipient_consent_required"
+                ? tx("Approval saved in the outbox. Record channel consent before sending a new outbound message.")
+                : tx("Approval saved in the outbox; provider sending remains blocked until configuration and authorization are complete."))
+          }
+        } catch {
+          saveMessage({ ...queued, sendState: "queued", sendError: tx("Send service is unreachable. Message remains in the outbox; check before retrying."), updatedAt: new Date().toISOString() })
+          toast(tx("Message is safely queued, but the provider send could not be confirmed."))
+        }
         return true
       }
       const why =
