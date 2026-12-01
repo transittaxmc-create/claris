@@ -531,7 +531,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         return
       }
       ctx.saveMessage({
-        ...m, status: "approved", sendState: "queued", sendVia: "",
+        ...m, status: "approved", sendState: "queued", sendVia: "muse_phone",
         providerStatus: "", providerErrorCode: "", providerMessageId: "",
         providerReferenceId: "", deliveredAt: "", readAt: "", sendError: "",
         updatedAt: new Date().toISOString(),
