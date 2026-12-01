@@ -36,7 +36,6 @@ on:
       - "app/api/crm/square/**"
       - "app/api/crm/reservations/**"
       - "app/api/crm/payment-events/**"
-      - "app/api/crm/payment-events/**"
       - "supabase/migrations/20261201180000_crm_payment_events.sql"
       - "tests/crm-payment-events-postgres.integration.sql"
       - "supabase/migrations/20261201180000_crm_payment_events.sql"
