@@ -1,6 +1,7 @@
-import { createHash, createHmac, timingSafeEqual, randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
+import { verifyPhoneDispatchSignature } from "@/lib/crm/phone-dispatch-security"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -9,15 +10,7 @@ type DispatchBody =
   | { action: "claim" }
   | { action: "result"; messageId: string; attemptId: string; outcome: "sent" | "failed"; error?: string }
 
-function verifySignature(raw: string, timestamp: string, requestId: string, signature: string, secret: string) {
-  const seconds = Number(timestamp)
-  if (!Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > 300) return false
-  const expected = createHmac("sha256", secret).update(timestamp + "." + requestId + "." + raw).digest()
-  const suppliedHex = signature.replace(/^sha256=/i, "")
-  if (!/^[a-f0-9]{64}$/i.test(suppliedHex)) return false
-  const supplied = Buffer.from(suppliedHex, "hex")
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected)
-}
+
 
 export async function POST(req: Request) {
   const secret = process.env.CRM_PHONE_DISPATCH_SECRET || ""
@@ -27,7 +20,7 @@ export async function POST(req: Request) {
   const timestamp = req.headers.get("x-crm-dispatch-timestamp") || ""
   const requestId = req.headers.get("x-crm-dispatch-request-id") || ""
   const signature = req.headers.get("x-crm-dispatch-signature") || ""
-  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !verifySignature(raw, timestamp, requestId, signature, secret)) {
+  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !verifyPhoneDispatchSignature(raw, timestamp, requestId, signature, secret)) {
     return NextResponse.json({ ok: false, error: "invalid_dispatch_signature" }, { status: 401 })
   }
 
