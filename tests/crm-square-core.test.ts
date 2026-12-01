@@ -13,7 +13,19 @@ const crmStateRoute=readFileSync(new URL("../app/api/crm/state/route.ts",import.
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
-test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
+const paymentAuditRoute=readFileSync(new URL("../app/api/crm/reservations/[id]/payment-method/route.ts",import.meta.url),"utf8")
+
+test("payment correction is MFA-protected, owner-scoped and exposes immutable audit history",()=>{
+ assert.match(paymentAuditRoute,/getCrmMfaSession/)
+ assert.match(paymentAuditRoute,/crm_correct_payment_method/)
+ assert.match(paymentAuditRoute,/p_reservation_id: id/)
+ assert.match(paymentAuditRoute,/p_reason: body\.reason\.trim\(\)/)
+ assert.match(paymentAuditRoute,/crm_payment_events/)
+ assert.match(paymentAuditRoute,/reservation_not_found/)
+ assert.match(paymentAuditRoute,/payment_audit_migration_required/)
+ assert.match(paymentAuditRoute,/limit\(100\)/)
+})
+\ntest("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
   {fare:100,fare_all_in:true,tolls:20,tip_amount:5},
   {fare:50,fare_all_in:false,tolls:10,wait_minutes:"0",tip_amount:3},
