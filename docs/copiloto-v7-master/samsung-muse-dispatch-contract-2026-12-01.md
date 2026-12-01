@@ -144,7 +144,7 @@ The CRM refreshes messages every 15 seconds while visible, every 60 seconds whil
 
 ## Database proposal
 
-Migration proposal: `supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql`
+Migration proposal: `supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql`
 
 It adds claim/result metadata and two service-role-only RPCs:
 - `crm_claim_outbox_messages`
