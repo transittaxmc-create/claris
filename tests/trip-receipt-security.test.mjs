@@ -151,6 +151,7 @@ test("saved receipt SMS resend uses the existing CRM outbox and snapshot only", 
   assert.match(preview, /fromPhone: destination/)
   assert.match(preview, /setTextResendMessageId\(queued\.id\)/)
   assert.match(preview, /IN OUTBOX — NOT SENT YET/)
+  assert.match(preview, /SUBMITTING TO OUTBOX…/)
   assert.match(preview, /SEND FAILED — OPEN MESSAGES TO RETRY/)
   assert.match(preview, /RESEND SAVED RECEIPT BY TEXT/)
   assert.match(preview, /OPEN EMAIL DRAFT/)
