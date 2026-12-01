@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { verifyPhoneDispatchSignature } from "@/lib/crm/phone-dispatch"
-import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone } from "@/lib/crm/message-providers"
+import { isMessageRecipientAllowedInMode, isMessageSendEnabled, isProtectedCrmRecipient, normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone } from "@/lib/crm/message-providers"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 
 export const runtime = "nodejs"
@@ -170,6 +170,7 @@ export async function POST(req: Request) {
     const requestId = String(body.requestId || "")
     if (limit < 1 || limit > 20) return NextResponse.json({ ok: false, error: "invalid_claim_limit" }, { status: 400 })
     if (!UUID.test(requestId)) return NextResponse.json({ ok: false, error: "invalid_claim_request_id" }, { status: 400 })
+    if (!isMessageSendEnabled()) return NextResponse.json({ ok: false, error: "live_message_send_disabled" }, { status: 503 })
 
     const { data, error } = await cfg.supabase.rpc("crm_claim_outbox_messages", {
       p_user_id: cfg.ownerId,
@@ -182,33 +183,68 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: status === 409 ? "dispatch_claim_conflict" : status === 400 ? "invalid_claim_request" : "dispatch_claim_failed" }, { status })
     }
 
-    const messages = (Array.isArray(data) ? data : []).map((row: {
-      id: string
-      to_phone: string
-      approved_reply: string
-      dispatch_claim_token: string
-      dispatch_claimed_at: string
-      dispatch_attempts: number
-      created_at: string
-      send_state: string
-      dispatch_result_at: string | null
-    }) => ({
-      messageId: row.id,
-      idempotencyKey: row.id,
-      toPhone: row.to_phone,
-      text: row.approved_reply,
-      claimToken: row.dispatch_claim_token,
-      claimedAt: row.dispatch_claimed_at,
-      attempt: row.dispatch_attempts,
-      createdAt: row.created_at,
-      sendState: row.send_state,
-      resultAt: row.dispatch_result_at,
-    }))
+    const snapshots = Array.isArray(data) ? data as Array<{
+      id: string; to_phone: string; approved_reply: string; dispatch_claim_token: string;
+      dispatch_claimed_at: string; dispatch_attempts: number; created_at: string;
+      send_state: string; dispatch_result_at: string | null;
+    }> : []
+    const ids = snapshots.map(row => row.id).filter(Boolean)
+    if (!ids.length) return NextResponse.json({
+      ok: true, deviceId, messages: [], pollAfterSeconds: 5, blockedByRecipientPolicy: 0,
+      deliveryMeaning: "A sent result means Muse/Android accepted the send operation. Only a signed Android SMS_DELIVERED receipt may set provider_status=delivered.",
+    })
+
+    const { data: currentRows, error: currentError } = await cfg.supabase.from("crm_messages")
+      .select("id,client_id,to_phone,send_state,dispatch_claim_token,dispatch_attempts")
+      .eq("user_id", cfg.ownerId).in("id", ids)
+    if (currentError) return NextResponse.json({ ok: false, error: "dispatch_claim_state_unavailable" }, { status: 503 })
+    const currentById = new Map((currentRows || []).map(row => [row.id, row]))
+    const validSnapshots = snapshots.filter(snapshot => {
+      const current = currentById.get(snapshot.id)
+      return current && current.send_state === "sending" && current.dispatch_claim_token === snapshot.dispatch_claim_token
+    })
+
+    const messages: Array<Record<string, unknown>> = []
+    let blockedByRecipientPolicy = 0
+    for (const snapshot of validSnapshots) {
+      const current = currentById.get(snapshot.id)!
+      let protectedRecipient = false
+      try {
+        protectedRecipient = await isProtectedCrmRecipient(cfg.supabase, cfg.ownerId, current.client_id, current.to_phone || snapshot.to_phone)
+      } catch {
+        return NextResponse.json({ ok: false, error: "recipient_policy_lookup_failed" }, { status: 503 })
+      }
+      const testRecipientAllowed = isMessageRecipientAllowedInMode(current.to_phone || snapshot.to_phone)
+      if (protectedRecipient || !testRecipientAllowed) {
+        blockedByRecipientPolicy++
+        await cfg.supabase.from("crm_messages").update({
+          send_state: "queued", send_via: "", dispatch_claim_token: null,
+          dispatch_claimed_at: null, dispatch_device_id: null, dispatch_result_at: null,
+          dispatch_attempts: Math.max(0, Number(current.dispatch_attempts || 0) - 1),
+          updated_at: new Date().toISOString(),
+        }).eq("id", snapshot.id).eq("user_id", cfg.ownerId)
+          .eq("dispatch_claim_token", snapshot.dispatch_claim_token)
+        continue
+      }
+      messages.push({
+        messageId: snapshot.id,
+        idempotencyKey: snapshot.id,
+        toPhone: snapshot.to_phone,
+        text: snapshot.approved_reply,
+        claimToken: snapshot.dispatch_claim_token,
+        claimedAt: snapshot.dispatch_claimed_at,
+        attempt: snapshot.dispatch_attempts,
+        createdAt: snapshot.created_at,
+        sendState: snapshot.send_state,
+        resultAt: snapshot.dispatch_result_at,
+      })
+    }
 
     return NextResponse.json({
       ok: true,
       deviceId,
       messages,
+      blockedByRecipientPolicy,
       pollAfterSeconds: 5,
       deliveryMeaning: "A sent result means Muse/Android accepted the send operation. Only a signed Android SMS_DELIVERED receipt may set provider_status=delivered.",
     })
