@@ -14,7 +14,11 @@ export async function POST(req:Request){
   if(c.environment==="sandbox"&&!process.env.SQUARE_SANDBOX_DEVICE_ID)return NextResponse.json({error:"square_sandbox_device_id_missing"},{status:409})
   if(c.environment==="production"&&!c.device_id)return NextResponse.json({error:"square_terminal_not_paired"},{status:409})
   const{data:rows,error}=await s.supabase.from("crm_reservations").select("id,status,paid,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at").in("id",ids).eq("user_id",s.userId)
-  if(error||!rows||rows.length!==ids.length)return NextResponse.json({error:"reservation_read_failed"},{status:404})
+  if(error){
+   if(String(error.message||"").includes("tip_amount"))return NextResponse.json({error:"reservation_tip_migration_required",message:"Trip tip storage is not installed. Square checkout is blocked until the approved CRM migration is applied."},{status:409})
+   return NextResponse.json({error:"reservation_read_failed"},{status:502})
+  }
+  if(!rows||rows.length!==ids.length)return NextResponse.json({error:"reservation_read_failed"},{status:404})
   if(rows.some(r=>r.paid||r.status==="Cancelled"))return NextResponse.json({error:"reservation_not_chargeable"},{status:409})
   const breakdown=calculateSquareCheckoutBreakdown(rows),amount=breakdown.totalCents
   const{data:pending}=await s.supabase.from("crm_square_checkouts").select("id,status,amount_cents,tip_cents,reservation_ids").eq("user_id",s.userId).in("status",["CREATING","PENDING","IN_PROGRESS"]).overlaps("reservation_ids",ids).order("created_at",{ascending:false}).limit(1).maybeSingle()
@@ -25,7 +29,10 @@ export async function POST(req:Request){
   }
   const id=randomUUID(),key=randomUUID()
   const{error:insertError}=await s.supabase.from("crm_square_checkouts").insert({id,user_id:s.userId,reservation_ids:ids,amount_cents:breakdown.amountCents,tip_cents:breakdown.tipCents,currency:"USD",idempotency_key:key,environment:c.environment,status:"CREATING",created_at:new Date().toISOString(),updated_at:new Date().toISOString()})
-  if(insertError)return NextResponse.json({error:"square_checkout_record_failed"},{status:502})
+  if(insertError){
+   if(String(insertError.message||"").includes("tip_cents"))return NextResponse.json({error:"square_tip_breakdown_migration_required",message:"Square tip breakdown storage is not installed. Checkout is blocked until the approved CRM migration is applied."},{status:409})
+   return NextResponse.json({error:"square_checkout_record_failed"},{status:502})
+  }
   const{data:local}=await s.supabase.from("crm_square_checkouts").select("*").eq("id",id).eq("user_id",s.userId).single()
   try{
    const current=await reconcileSquareCheckout(s.supabase,local)
