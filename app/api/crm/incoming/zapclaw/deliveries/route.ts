@@ -84,6 +84,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const auth = await getCrmMfaSession()
   if (!auth.session) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.error === "mfa_required" ? 403 : 401 })
+  if (!authorizeZapClawOwner(auth.session.userId)) return NextResponse.json({ ok: false, error: "owner_only" }, { status: 403 })
   const cfg = zapclawConfig()
   if (!cfg) return NextResponse.json({ ok: false, error: "zapclaw_delivery_audit_not_configured" }, { status: 503 })
 
