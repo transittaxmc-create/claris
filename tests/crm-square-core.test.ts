@@ -90,6 +90,8 @@ test("payment audit ledger is append-only and Square settlements are provider-ve
  assert.ok(paymentAuditRoute.includes('new Set(["Efectivo", "Zelle", "Venmo", "Cash App", "Square"])'))
  assert.ok(paymentAuditRoute.includes("crm_reservation_not_paid"))
  assert.ok(paymentAuditRoute.includes("getCrmMfaSession"))
+ assert.ok(paymentAuditRoute.includes("crmSupabaseAdmin"))
+ assert.ok(paymentAuditRoute.includes("p_user_id: s.userId"))
  assert.ok(paymentAuditRoute.includes("crm_payment_events"))
  assert.ok(paymentAuditRoute.includes("crm_correct_payment_method"))
  assert.ok(paymentAuditRoute.includes("payment_audit_migration_required"))
