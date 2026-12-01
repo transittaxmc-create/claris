@@ -83,7 +83,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const counts = useMemo(() => pendingByView(ctx), [ctx])
   const hiddenPending = counts.taxes + counts.work + counts.quar > 0
   const outbox = ctx.messages
-    .filter((m) => m.direction === "outbound" && msgViewKey(m) === view && ["approved", "sent"].includes(m.status))
+    .filter((m) => m.direction === "outbound" && ((view === "sms" && m.lane === "sms_transport") || (view === "wab" && m.lane === "wa_business_transport")) && ["approved", "sent"].includes(m.status))
     .sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""))
     .slice(0, 30)
   const list = ctx.messages
