@@ -64,6 +64,8 @@ test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events a
   assert.ok(zapRoute.includes("read_at"))
   assert.ok(zapRoute.includes("message_row_not_yet_present"))
   assert.ok(zapRoute.includes("provider_reference_id.eq."))
+  assert.ok(zapRoute.includes("matchedPendingSend"))
+  assert.ok(zapRoute.includes("eq(\"approved_reply\", messageText)"))
   assert.ok(zapRoute.includes("uniqueClientIdForPhone"))
   assert.ok(zapRoute.includes("client_id: clientId"))
 })
