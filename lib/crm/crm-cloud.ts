@@ -438,10 +438,7 @@ export function messageToRow(m: CrmMessageLike): CrmMessageRow {
     approved_at: m.approvedAt ? m.approvedAt : null,
     sent_at: m.sentAt ? m.sentAt : null,
     needs_follow_up: !!m.needsFollowUp,
-    send_state: m.sendState || "",
-    send_error: m.sendError || "",
-    send_via: m.sendVia || "",
-    dispatched_at: m.dispatchedAt ? m.dispatchedAt : null,
+    // Dispatch state is server-owned. Device sync must never overwrite it.
     lane: m.lane || "",
     fn: m.fn || "",
     direction: m.direction || "inbound",
