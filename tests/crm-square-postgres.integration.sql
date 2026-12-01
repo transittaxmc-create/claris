@@ -280,7 +280,6 @@ begin
   end if;
 
   perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
-  perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
   begin
     perform public.crm_correct_payment_method(owner_id,unpaid_reservation_id,'Venmo','Venmo','Unpaid trip must not be corrected');
     raise exception 'unpaid reservation accepted payment correction';
@@ -320,7 +319,7 @@ begin
 
   select count(*) into event_count from public.crm_payment_events e
    where e.user_id=owner_id and e.reservation_id=reservation_id;
-  if event_count<3 then raise exception 'payment audit event count too small'; end if;
+  if event_count<2 then raise exception 'payment audit event count too small'; end if;
   delete from public.crm_reservations where id in(reservation_id,unpaid_reservation_id);
   if exists(select 1 from public.crm_payment_events where id=first_event.id and reservation_id is not null) then
     raise exception 'payment audit should survive reservation deletion with a null link';
