@@ -890,3 +890,39 @@ The system must never equate "queued", "provider accepted", "sent", "delivered" 
 **Next:** inspect the current exact-head GitHub Actions run, fix each failure until all jobs pass; then continue the webhook-delivery retry audit and complete the payment/message test matrices with synthetic records.
 
 **External gates:** Amani/Muse must build and connect the Samsung background watcher, durable phone idempotency ledger, SMS_SENT/SMS_DELIVERED callbacks and MMS handling; Amani/Miguel must verify ZapClaw webhook signature/number configuration and enable the WhatsApp Business app echo event; Miguel's own device tests and physical Square Terminal receipt test remain required. All test-send gates remain disabled; no real customer communication is authorized.
+
+
+## CRM 7 latest verified close — 2026-12-01 10:40 UTC
+
+### Exact HEAD and CI
+
+- PR #95 HEAD: `5d1e6264450f8c28ad3f7f3cdeb4e56d607942d7`; PR remains OPEN / DRAFT / UNMERGED.
+- GitHub Actions run `46628752828` is **SUCCESS** on that exact HEAD. All three jobs passed: synthetic endpoint tests, Square security/additive migration/PostgreSQL integration, and Next.js source build with no Production credentials.
+- The PostgreSQL run applies the Draft migrations twice, verifies RLS/owner boundaries, immutable phone-claim snapshots, consent/STOP suppression, carrier delivery receipts, payment audit/corrections, Square CASH, and the four Square EXTERNAL methods. The test suite explicitly asserts no anonymous INSERT privilege or INSERT policy on `crm_messages`.
+- Branch search for `twilio` returns zero results; the old generic incoming route is absent. Tests now enforce this.
+- Venmo P2P and Cash App P2P use Square's documented `SOCIAL` ExternalPaymentDetails type; Zelle and Bank Transfer use `BANK_TRANSFER`. The SQL settlement RPC, receipt validation route, UI, and PostgreSQL integration fixtures agree.
+
+### Preview gate
+
+- Attempted to create an explicit Preview deployment for exact HEAD `5d1e6264...` on `copiloto-v7-review`; Vercel rejected resource creation with HTTP 402 `resource_creation_blocked` because the team exceeded fair-use limits.
+- No CLI fallback is installed in the working environment. No billing, plan, security or team settings were changed. Vercel requires the team owner to resolve the restriction before another Preview can be created.
+- The latest previously listed Preview deployments are for older SHAs, not this HEAD. The old failed Preview on `33255b2` showed a duplicate `crmSupabaseAdmin` import in SMS retry; that import was removed in the branch before the exact-head CI success. Do not treat the old failed Preview as current code.
+
+### Payment and messaging acceptance boundary
+
+- Code + synthetic CI: green on exact HEAD.
+- Square Terminal native receipt: code requests the Square `RECEIPT` action and waits for `COMPLETED`; the physical printer and the literal external source label still require a device test. Square's API has no custom receipt text field, so the Copiloto receipt remains authoritative for Zelle/Venmo/Bank Transfer/Cash App labels.
+- Real Square Sandbox/Production merchant calls were not made; no payment was processed.
+- No live SMS/WhatsApp send, receive, or delivery callback was tested. The test mode and live-send gates remain unset. Synthetic tests do not send communications.
+- SMS MMS is not yet supported by the phone ingress; WhatsApp text and supported media have private-storage handling.
+- The ZapClaw inbox audit can list failed/pending/retrying native webhook deliveries and request duplicate-safe bulk redelivery of a single failed supported event. It reports only that a redelivery was queued, not that the CRM received it; refresh and confirm the event row.
+
+### ÚLTIMO PASO — CRM 7
+
+**HEAD:** `5d1e6264450f8c28ad3f7f3cdeb4e56d607942d7` — PR #95 OPEN / DRAFT / UNMERGED.
+
+**Completed:** payment-method implementation and Square SOCIAL mapping; payment audit settlement/correction tests; SMS/WhatsApp ingress/outbound code audit and hardening; Twilio removal; protected-recipient phone matching; consent/STOP suppression; signed SMS send/delivery callbacks; ZapClaw status/echo handling, same-key indeterminate recovery and failed-webhook redelivery UI; no-anonymous-insert regression test. Exact-head GitHub Actions 3/3 green.
+
+**Next internal work:** continue any remaining code/test audit without crossing production or real-send gates; review the exact Preview build once Vercel resource creation is restored.
+
+**External gates:** (1) team owner resolves Vercel HTTP 402 `resource_creation_blocked`; (2) Amani completes and verifies the Samsung S26 Ultra/Muse background watcher, durable local idempotency, inbound SMS retry, SMS_SENT/SMS_DELIVERED callbacks and MMS handling; (3) Amani enables and verifies ZapClaw native coexistence webhook configuration including WhatsApp Business app echo; (4) Miguel authorizes and runs tests only to his own test numbers; (5) Miguel/Amani verify the physical Square Terminal receipt. No secrets, Production migrations, real payments, customer communications, merge or Production deployment were performed.
