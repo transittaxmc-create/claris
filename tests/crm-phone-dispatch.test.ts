@@ -70,6 +70,14 @@ test("database claim is atomic, owner-scoped and result callbacks are idempotent
   assert.match(migration, /revoke all on function public\.crm_claim_outbox_messages/i)
   assert.match(migration, /grant execute on function public\.crm_claim_outbox_messages.*to service_role/is)
 })
+test("SMS claim snapshots are released when current state or recipient-policy checks fail", () => {
+  assert.match(route, /async function releaseDispatchClaims/)
+  assert.match(route, /dispatch_claim_state_unavailable/)
+  assert.match(route, /recipient_policy_lookup_failed/)
+  assert.match(route, /dispatch_claim_release_failed/)
+  assert.match(route, /releaseDispatchClaims\(cfg\.supabase, cfg\.ownerId, validSnapshots\)/)
+})
+
 test("a signed claim request ID returns the same batch on retries", () => {
   assert.match(idempotencyMigration, /crm_phone_dispatch_requests/)
   assert.match(idempotencyMigration, /claimed_messages jsonb/)
