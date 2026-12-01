@@ -10,7 +10,6 @@ const sendRoute=readFileSync(new URL("../app/api/crm/send/route.ts",import.meta.
 const crmStateRoute=readFileSync(new URL("../app/api/crm/state/route.ts",import.meta.url),"utf8")
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
-const crmScreen=readFileSync(new URL("../components/copiloto/crm-screen.tsx",import.meta.url),"utf8")
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
