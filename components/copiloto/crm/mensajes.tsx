@@ -137,6 +137,8 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       {outbox.length > 0 && (
         <section style={{ margin: "12px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
+          {view === "sms" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS is sent by the paired Samsung/Muse phone. SENT confirms the phone accepted the send operation, not carrier delivery.")}</div>}
+          {view === "wab" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("WhatsApp Business sends through ZapClaw. Delivery and read states appear only after provider callbacks.")}</div>}
           {outbox.map((m) => {
             const chip = deliveryChip(m)
             return (
@@ -417,7 +419,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function sendNow() {
-    if (!m || !["queued", "failed"].includes(m.sendState)) return
+    if (!m || m.lane !== "wa_business_transport" || !["queued", "failed"].includes(m.sendState)) return
     try {
       let sendable: CRMMessage = m
       if (m.sendState === "failed") {
@@ -490,7 +492,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function checkDelivery() {
-    if (!m) return
+    if (!m || m.lane !== "wa_business_transport") return
     try {
       const response = await fetch("/api/crm/send/provider/status", {
         method: "POST",
@@ -715,7 +717,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("SEND NOW")}
             </button>
           )}
-          {m.sendState === "failed" && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
+          {m.sendState === "failed" && m.lane === "wa_business_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
               {tx(m.channel === "SMS" ? "REQUEUE FOR PHONE" : "RETRY SEND")}
             </button>
