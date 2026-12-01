@@ -172,7 +172,7 @@ begin
   if coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' then
     raise exception 'crm_payment_mfa_required';
   end if;
-  if p_new_payment_method not in ('Efectivo','Zelle','Venmo','Cash App','Square','Cuenta') then
+  if p_new_payment_method is null or p_new_payment_method not in ('Efectivo','Zelle','Venmo','Cash App','Square','Cuenta') then
     raise exception 'crm_payment_method_invalid';
   end if;
   if p_reason is null or length(btrim(p_reason)) < 8 or length(p_reason) > 500 then
