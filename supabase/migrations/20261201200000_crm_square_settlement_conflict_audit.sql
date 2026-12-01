@@ -47,7 +47,7 @@ grant execute on function public.crm_square_checkouts_owner_guard() to authentic
 -- must be recorded. Manual owner-confirmed payments remain blocked while a
 -- Square checkout is active; the checkout settlement then audits the conflict.
 create or replace function public.crm_square_reservations_payment_guard()
-returns trigger language plpgsql set search_path=public,auth,pg_temp as $
+returns trigger language plpgsql set search_path=public,auth,pg_temp as $$
 declare
   v_provider_source text := coalesce(current_setting('app.crm_payment_source',true),'');
 begin
@@ -65,7 +65,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 create or replace function public.crm_square_invoice_settle(
   p_user_id uuid,p_invoice_id uuid,p_payment_id text,p_paid_at timestamptz,
