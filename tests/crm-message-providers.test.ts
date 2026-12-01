@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { createHash, createHmac } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { downloadZapClawMediaToPrivateStorage } from "../lib/crm/message-media.ts"
 import {
   normalizeProviderPhone,
@@ -27,6 +27,16 @@ const mediaHelper = readFileSync(new URL("../lib/crm/message-media.ts", import.m
 const messageUi = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
 const crmCloud = readFileSync(new URL("../lib/crm/crm-cloud.ts", import.meta.url), "utf8")
 const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
+const smsQueueRoute = readFileSync(new URL("../app/api/crm/send/route.ts", import.meta.url), "utf8")
+const phoneDispatchRoute = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
+const smsApprovalRoute = readFileSync(new URL("../app/api/crm/messages/approve/route.ts", import.meta.url), "utf8")
+const smsRetryRoute = readFileSync(new URL("../app/api/crm/messages/retry/route.ts", import.meta.url), "utf8")
+
+test("active CRM messaging has no Twilio integration or legacy generic ingress", () => {
+  assert.equal(existsSync(new URL("../app/api/crm/incoming/route.ts", import.meta.url)), false)
+  const activeRoutes = [zapRoute, zapDeliveryRoute, providerSend, providerStatus, smsQueueRoute, phoneDispatchRoute, smsApprovalRoute, smsRetryRoute].join("\\n")
+  assert.doesNotMatch(activeRoutes, /twilio/i)
+})
 
 test("protected-recipient and Miguel-only test-mode send gates are fail-closed", () => {
   assert.equal(isProtectedRecipientName("Mr. Shah"), true)
