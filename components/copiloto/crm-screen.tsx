@@ -698,11 +698,35 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         return true
       }
       if (outcome.kind === "queued_on_sync") {
-        // La fila aún no está en la nube: la aprobación entra a la
-        // cola cuando la sync la suba (el push lleva su send_state).
-        saveMessage({ ...stamped, sendState: "queued" })
-        toast(tx("Approved — it enters the outbox when the cloud syncs."))
-        return true
+        // First persist the message row without trusting its client-supplied
+        // dispatch fields; then ask the server to make the durable queue
+        // transition. Never show IN OUTBOX based only on local state.
+        try {
+          const syncRes = await fetch("/api/crm/state", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ upsertMessages: [messageToRow(stamped)] }),
+          })
+          const syncData = (await syncRes.json().catch(() => ({}))) as { ok?: boolean; messagesPending?: boolean }
+          if (!syncRes.ok || !syncData.ok || syncData.messagesPending) throw new Error("message sync failed")
+
+          const queueRes = await fetch("/api/crm/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ messageId: stamped.id, to: phone, text: reply }),
+          })
+          const queueData = (await queueRes.json().catch(() => ({}))) as { ok?: boolean }
+          if (!queueRes.ok || !queueData.ok) throw new Error("queue transition failed")
+
+          saveMessage({ ...stamped, sendState: "queued", sendError: "" })
+          toast(tx("Approved — in the outbox. It sends from your phone; SMS does not confirm delivery."))
+          return true
+        } catch {
+          const why = tx("Approval saved on this device, but the cloud did not confirm the outbox. Refresh and retry.")
+          saveMessage({ ...stamped, sendState: "", sendError: why })
+          toast(why)
+          return false
+        }
       }
       const why =
         outcome.kind === "no_phone"
@@ -742,9 +766,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       if (to && text) {
         void (async () => {
           try {
-            // La fila debe existir en la nube para que la ruta la
-            // encuentre: primero la sync de mensajes, luego la cola.
-            await pushCollection("messages")
+            // Persist this exact new row first. The state endpoint ignores
+            // client-supplied dispatch fields; /api/crm/send then records
+            // the authoritative queue transition on the server.
+            const syncRes = await fetch("/api/crm/state", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ upsertMessages: [messageToRow(m)] }),
+            })
+            const syncData = (await syncRes.json().catch(() => ({}))) as { ok?: boolean; messagesPending?: boolean }
+            if (!syncRes.ok || !syncData.ok || syncData.messagesPending) throw new Error("message sync failed")
             const res = await fetch("/api/crm/send", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
