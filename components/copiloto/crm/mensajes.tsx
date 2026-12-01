@@ -279,6 +279,10 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // para este mensaje — la hoja pinta "Reservation was created" y
   // el botón lleva a verla en vez de abrir el formulario.
   const [dupResId, setDupResId] = useState("")
+  const [consentOpen, setConsentOpen] = useState(false)
+  const [consentEvidence, setConsentEvidence] = useState("")
+  const [consentBusy, setConsentBusy] = useState(false)
+  const [consentStatus, setConsentStatus] = useState({ sms: "unknown", whatsapp: "unknown" })
   const editedRef = useRef(false)
   useEffect(() => {
     editedRef.current = false
@@ -318,6 +322,23 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     setDraft((d) => (d === cloudDraft ? d : cloudDraft))
     setLocalDraft(false)
   }, [cloudDraft])
+  useEffect(() => {
+    if (!consentOpen || !m) return
+    const phone = m.fromPhone || ctx.clients.find((x) => x.id === m.clientId)?.phone || ""
+    if (!phone) return
+    let active = true
+    void fetch("/api/crm/messages/consent?phone=" + encodeURIComponent(phone))
+      .then((response) => response.json())
+      .then((data) => {
+        if (!active || !data?.ok) return
+        setConsentStatus({
+          sms: data.preferences?.sms_consent_status || "unknown",
+          whatsapp: data.preferences?.whatsapp_consent_status || "unknown",
+        })
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [consentOpen, m?.id, m?.fromPhone, m?.clientId, ctx.clients])
   if (!m) return null
   const client = ctx.clients.find((c) => c.id === m.clientId)
   // Cliente conocido por el número de origen aunque la fila aún no
@@ -358,6 +379,42 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // ficha / entrante ya enlazado a una reserva).
   const sheetCase = m.reservationId ? "Reservation linked" : client ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
   const actionBtnStyle = { width: "auto", flex: "1 1 auto", padding: "8px 10px", fontSize: 13, borderRadius: 10 } as const
+
+  async function recordConsent(status: "opted_in" | "opted_out") {
+    if (!m) return
+    const phone = m.fromPhone || knownClient?.phone || ""
+    if (!phone || !["SMS", "WhatsApp"].includes(m.channel)) {
+      ctx.toast(tx("A valid channel and contact phone are required to manage consent."))
+      return
+    }
+    if (status === "opted_in" && consentEvidence.trim().length < 10) {
+      ctx.toast(tx("Record how the client gave consent (at least 10 characters)."))
+      return
+    }
+    setConsentBusy(true)
+    try {
+      const response = await fetch("/api/crm/messages/consent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, channel: m.channel, status, source: "operator_attestation", evidence: consentEvidence.trim() }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) {
+        ctx.toast(data.error === "mfa_required" ? tx("Complete MFA to change messaging consent.") : data.error || tx("Consent could not be saved."))
+        return
+      }
+      setConsentStatus({
+        sms: data.preferences?.sms_consent_status || "unknown",
+        whatsapp: data.preferences?.whatsapp_consent_status || "unknown",
+      })
+      setConsentEvidence("")
+      ctx.toast(status === "opted_in" ? tx("Channel opt-in recorded.") : tx("Channel opt-out recorded."))
+    } catch {
+      ctx.toast(tx("Consent service is unavailable. No change was made."))
+    } finally {
+      setConsentBusy(false)
+    }
+  }
 
   async function sendNow() {
     if (!m || m.status !== "approved" || m.sendState !== "queued") return
@@ -606,6 +663,25 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           </>
         )}
 
+        {["sms_transport", "wa_business_transport"].includes(m.lane) && (
+          <div style={{ margin: "10px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 10 }}>
+            <button type="button" className="btn" onClick={() => setConsentOpen((value) => !value)}>
+              {tx(consentOpen ? "HIDE CONSENT" : "MANAGE CHANNEL CONSENT")}
+            </button>
+            {consentOpen && (
+              <div style={{ marginTop: 8 }}>
+                <div style={{ fontSize: 12, marginBottom: 6 }}>
+                  SMS: <b>{consentStatus.sms.toUpperCase()}</b> · WhatsApp: <b>{consentStatus.whatsapp.toUpperCase()}</b>
+                </div>
+                <textarea rows={2} value={consentEvidence} onChange={(e) => setConsentEvidence(e.target.value)} placeholder={tx("Record consent evidence: date, how it was given, and what the client agreed to.")} />
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                  <button type="button" className="btn primary" disabled={consentBusy || consentEvidence.trim().length < 10} onClick={() => void recordConsent("opted_in")}>{tx("RECORD OPT-IN")}</button>
+                  <button type="button" className="btn" disabled={consentBusy} onClick={() => void recordConsent("opted_out")}>{tx("RECORD OPT-OUT")}</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {m.status === "approved" && m.sendState === "queued" && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
