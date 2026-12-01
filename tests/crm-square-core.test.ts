@@ -25,6 +25,12 @@ const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx"
 
 
 
+test("Square OAuth requests and stores every invoice/reconciliation permission",()=>{
+ for (const scope of ["INVOICES_READ","INVOICES_WRITE","ORDERS_READ","ORDERS_WRITE","CUSTOMERS_WRITE","MERCHANT_PROFILE_READ"]) {
+  assert.ok(squareConnectRoute.includes('"'+scope+'"'), "connect scope missing: "+scope)
+  assert.ok(squareCallbackRoute.includes('"'+scope+'"'), "callback scope missing: "+scope)
+ }
+})
 test("Square Cash App Pay invoices are manually shared and settled only after provider verification",()=>{
  assert.ok(squareInvoiceRoute.includes("getCrmMfaSession"))
  assert.ok(squareInvoiceRoute.includes("INVOICES_WRITE"))
