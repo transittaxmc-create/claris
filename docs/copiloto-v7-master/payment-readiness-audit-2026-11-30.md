@@ -177,3 +177,26 @@ The workflow in this branch now includes Square paths in its `pull_request` filt
 4. Complete the provider-specific integrations for Venmo/Cash App and the approved manual-payment ledger only after Miguel explicitly approves the payment-event schema contract and the respective merchant accounts/credentials are available.
 5. Enable leaked-password protection before onboarding real users.
 6. Keep PR #95 Draft; no live charges, production secrets, migration, merge, or Production deploy without the separate approvals.
+
+
+## Persistence hardening continuation — 2026-11-30 21:08 EST
+
+The Square Terminal routes and reconciliation helpers previously awaited several Supabase UPDATE calls but did not inspect the returned error or verify that an owner-scoped row was actually updated. This could report pairing, checkout state, or receipt state from Square while the CRM database still lacked the identifier/state needed for the next request.
+
+The following writes now require both no database error and a returned owner-scoped row before reporting success:
+
+- Save a newly issued Terminal device-code ID before returning the one-time pairing code to the UI.
+- Save the paired physical device ID and clear the pairing-code fields before returning `paired: true`.
+- Save the Square checkout ID and initial status before returning the created checkout.
+- Save pending/in-progress/canceled checkout status before returning that state.
+- Save the Square receipt-action ID and status before returning the action.
+- Save the reservation receipt-choice and receipt-action terminal status before reporting the receipt action complete.
+
+Provider rejections also attempt to persist `FAILED`; a database persistence failure is surfaced rather than silently returning a stale state. A transient lease-release write may still leave a lock until its 60-second expiry, but it cannot cause a false payment-success result.
+
+**Verification:** CRM synthetic push validation workflow on exact code HEAD `66a84b68c7e54a73f12feb037d4c86fdb23ff837`, run `46558679752`, completed **3/3 SUCCESS**:
+- Synthetic push endpoint tests
+- Square security primitives and additive migration PostgreSQL integration
+- Next.js source build
+
+GitHub Advanced Security AI scan runs were still in progress at the time of this snapshot. Vercel status contexts remain failing and the only READY Preview is still the older `78c2b052...` build, not this code HEAD. No browser E2E was run against the shared live CRM database.
