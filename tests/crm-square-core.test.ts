@@ -39,6 +39,17 @@ test("SMS approval is persisted in the owner-scoped cloud outbox with a separate
  assert.match(sendRoute,/message_already_dispatched/)
 })
 
+test("device sync cannot overwrite server-owned outbox approval or dispatch fields",()=>{
+ const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertMessages)")
+ const end=crmStateRoute.indexOf("if (Array.isArray(body.deleteMessageIds)",start)
+ const action=crmStateRoute.slice(start,end)
+ for (const field of ["status: _status","approved_at: _approvedAt","approved_reply: _approvedReply","sent_at: _sentAt","send_state: _sendState","send_error: _sendError","send_via: _sendVia","dispatched_at: _dispatchedAt"]) {
+  assert.ok(action.includes(field), "server-owned field not stripped: "+field)
+ }
+ assert.match(action,/upsert\(safeRows/)
+ assert.doesNotMatch(action,/upsert\(rows/)
+})
+
 test("outbox shows queued only after authenticated cloud sync and queue acknowledgement",()=>{
  const start=crmScreen.indexOf("const queueOutgoing = useCallback(")
  const end=crmScreen.indexOf("/* ── Enlace automático",start)
