@@ -263,3 +263,31 @@ The payment code and automated CI workstream is complete to the external-access 
 4. PayPal Venmo remains Sandbox-only and requires a separate production-eligibility/onboarding decision before it can be called a production payment method. Manual Venmo P2P is the implemented EXTERNAL path.
 
 No Production migration, real payment, merchant secret change, physical printer action, merge or Production deployment was performed. PR #95 remains OPEN / DRAFT / UNMERGED.
+
+
+## Square EXTERNAL tenders and Terminal receipt dispatch — 2026-12-01
+
+### Square API contract verified
+
+- External funds are bookkeeping records, not funds deposited into the seller's Square balance. The Payments API uses `source_id: "EXTERNAL"` and `external_details`.
+- Square-supported `ExternalPaymentDetails.type` values include `BANK_TRANSFER`, `OTHER_GIFT_CARD`, `EXTERNAL` and `OTHER`. The invalid `SOCIAL` value has been removed from active implementation.
+- Method mapping: Zelle → `BANK_TRANSFER` / source `Zelle`; Venmo P2P → `OTHER` / source `Venmo`; Bank Transfer → `BANK_TRANSFER` / source `Bank Transfer`; Cash App P2P → `OTHER` / source `Cash App`.
+- When an EXTERNAL payment is attached to an Order, Square requires delayed capture (`autocomplete: false`) and the Orders API `PayOrder` call before the order/payment can be verified as completed. The route now checks the final Payment and Order objects before settling the reservation.
+- Terminal paper receipts use a Terminal API `RECEIPT` action with `receipt_options.payment_id`, `print_only: true` and a unique idempotency key. The app reuses active/completed receipt actions to prevent duplicate automatic prints; explicit reprints create a duplicate receipt action.
+- The payment UI requests a Terminal receipt after Square Terminal card, Square invoice card, Square Cash App Pay, Square CASH and Square EXTERNAL payments. The terminal checkout suppresses its separate receipt screen so the print action is the single receipt path.
+
+### Physical terminal prerequisite / verification gate
+
+The Square Terminal must be paired in Production and its built-in printer must be enabled. Square's Terminal guide specifies the device setting: **Hardware → Printer → Receipts → Print Receipts → Automatically**. The Terminal receipt action is a Beta feature and the API's `print_only` option requires the printer to be enabled. Code does not claim a receipt was printed until Square reports the Terminal action as `COMPLETED`.
+
+### Official Square references
+
+- External Payments: https://developer.squareup.com/docs/payments-api/take-payments/external-payments
+- ExternalPaymentDetails: https://developer.squareup.com/reference/square/objects/ExternalPaymentDetails
+- PayOrder: https://developer.squareup.com/reference/square/orders-api/pay-order
+- Print or Issue Receipts: https://developer.squareup.com/docs/terminal-api/advanced-features/issue-receipts
+- ReceiptOptions: https://developer.squareup.com/reference/square/objects/ReceiptOptions
+
+### Remaining external test
+
+The sandbox/Preview CI validates request construction, SQL settlement, idempotency and method mapping. Physical receipt printing and Square dashboard visibility still require the authorized Production Preview session and Miguel's paired Terminal. No Production migration, merge or live payment is performed by this work.
