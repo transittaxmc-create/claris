@@ -93,6 +93,7 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
 }
 
 export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
+  const [squareSyncing, setSquareSyncing] = useState(false)
   const c = ctx.clients.find((x) => x.id === id)
   if (!c) {
     return (
@@ -229,6 +230,41 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <button type="button" className="btn primary" onClick={() => ctx.openReservationForm({ clientId: c.id })}>
           + {tx("NEW RESERVATION")}
         </button>
+        {ctx.signedIn && (
+          <button
+            type="button"
+            className="btn"
+            disabled={squareSyncing}
+            onClick={async () => {
+              setSquareSyncing(true)
+              try {
+                const response = await fetch("/api/square/customers/sync", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ clientId: c.id }),
+                })
+                const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; outcome?: string }
+                if (response.ok && result.ok) {
+                  ctx.toast(tx(result.outcome === "created" ? "Square customer created and linked." : "Square customer linked."))
+                } else if (result.error === "not_connected") {
+                  ctx.toast(tx("Connect Square Sandbox in Settings first."))
+                } else if (result.error === "multiple_matches") {
+                  ctx.toast(tx("More than one Square customer matches. Review the records before linking."))
+                } else if (result.error === "server_not_configured") {
+                  ctx.toast(tx("Square Sandbox is not configured on the server yet."))
+                } else {
+                  ctx.toast(tx("Square customer sync failed."))
+                }
+              } catch {
+                ctx.toast(tx("Square customer sync failed."))
+              } finally {
+                setSquareSyncing(false)
+              }
+            }}
+          >
+            {squareSyncing ? tx("Syncing with Square…") : tx("Sync customer to Square")}
+          </button>
+        )}
         <button type="button" className="btn" onClick={() => ctx.patchUi({ clientForm: c.id })}>
           {tx("Edit")}
         </button>

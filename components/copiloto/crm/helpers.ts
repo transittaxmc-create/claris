@@ -159,6 +159,10 @@ export const payPhoneOf = (vehicle: Vehicle, method: string): string =>
   method === "Zelle" ? vehicle.zellePhone : method === "Venmo" ? vehicle.venmoPhone : method === "Cash App" ? vehicle.cashappPhone : ""
 export const payLinkOf = (vehicle: Vehicle, method: string, amt: number, note: string): string => {
   if (method === "Venmo") {
+    // An official Business Profile QR/share URL is used exactly as supplied.
+    // Do not append amount/query parameters to Venmo's signed business QR URL.
+    const businessUrl = String(vehicle.venmoBusinessProfileUrl || "").trim()
+    if (/^https:\/\/(www\.)?venmo\.com\//i.test(businessUrl)) return businessUrl
     const u = (vehicle.venmo || "").replace(/^@/, "")
     return "https://venmo.com/" + u + (amt > 0 ? "?txn=pay&amount=" + amt.toFixed(2) + "&note=" + encodeURIComponent(note) : "")
   }
@@ -173,11 +177,13 @@ export const payLinkOf = (vehicle: Vehicle, method: string, amt: number, note: s
 export const payQrPayload = (vehicle: Vehicle, method: string, amt: number, note: string): string =>
   method === "Zelle" ? payIdOf(vehicle, "Zelle") : payLinkOf(vehicle, method, amt, note)
 export function payInfoText(vehicle: Vehicle, method: string, amt: number): string {
+  if (method === "Bank Transfer") return "Bank Transfer: request verified business bank details before sending" + (amt > 0 ? " · Amount " + money(amt) : "")
   const id = payIdOf(vehicle, method)
   const tel = payPhoneOf(vehicle, method)
   return method + ": " + id + (tel ? " · Tel " + tel : "") + (amt > 0 ? " · Amount " + money(amt) : "")
 }
 export function paySendText(vehicle: Vehicle, method: string, amt: number, firstName: string): string {
+  if (method === "Bank Transfer") return "Hello " + firstName + ", you can pay " + money(amt) + " by bank transfer. Please contact Island City Transit for verified business bank details before sending. Thank you! — Miguel"
   const id = payIdOf(vehicle, method)
   const tel = payPhoneOf(vehicle, method)
   const link = payLinkOf(vehicle, method, amt, "Island City Transit")

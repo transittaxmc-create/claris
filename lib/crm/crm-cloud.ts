@@ -13,6 +13,8 @@
  * (path = "<user_id>/<clients|reservations>/<record_id>/<id>.jpg") y en la
  * caché local del dispositivo. path = "" → la foto aún solo existe local.
  */
+export const hasTripReceipt = (choice?: string): boolean => !!choice && choice !== "none"
+
 export type CrmPhoto = {
   id: string
   path: string
@@ -72,6 +74,7 @@ export type CrmReservationRow = {
   // precio cerrado todo incluido. Sin la columna, la ruta de estado
   // reintenta sin ella y el marcador queda en el dispositivo.
   fare_all_in?: boolean
+  tip_amount?: number | null
   tolls?: number | null
   toll_hits?: string[]
   paid?: boolean
@@ -84,6 +87,14 @@ export type CrmReservationRow = {
   cash_change?: number | null
   stage?: string
   wait_minutes?: string
+  luggage_count?: number | null
+  pickup_latitude?: number | null
+  pickup_longitude?: number | null
+  dropoff_latitude?: number | null
+  dropoff_longitude?: number | null
+  flight_status?: string
+  flight_landed_at?: string | null
+  arrived_at?: string | null
   created_at: string
   updated_at: string
 }
@@ -140,6 +151,7 @@ export type CrmReservationLike = {
   tollHits?: string[]
   fare?: number
   fareAllIn?: boolean
+  tipAmount?: number
   waitMinutes?: string
   paymentMethod?: string
   paid?: boolean
@@ -149,6 +161,14 @@ export type CrmReservationLike = {
   receiptChoice?: string
   cashTendered?: number
   cashChange?: number
+  luggageCount?: number
+  pickupLatitude?: number
+  pickupLongitude?: number
+  dropoffLatitude?: number
+  dropoffLongitude?: number
+  flightStatus?: string
+  flightLandedAt?: string
+  arrivedAt?: string
 }
 
 /**
@@ -284,6 +304,15 @@ export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
     cash_change: typeof r.cashChange === "number" ? r.cashChange : null,
     stage: r.stage || "",
     wait_minutes: r.waitMinutes || "",
+    tip_amount: typeof r.tipAmount === "number" ? r.tipAmount : null,
+    luggage_count: typeof r.luggageCount === "number" ? r.luggageCount : null,
+    pickup_latitude: typeof r.pickupLatitude === "number" ? r.pickupLatitude : null,
+    pickup_longitude: typeof r.pickupLongitude === "number" ? r.pickupLongitude : null,
+    dropoff_latitude: typeof r.dropoffLatitude === "number" ? r.dropoffLatitude : null,
+    dropoff_longitude: typeof r.dropoffLongitude === "number" ? r.dropoffLongitude : null,
+    flight_status: r.flightStatus || "",
+    flight_landed_at: r.flightLandedAt || null,
+    arrived_at: r.arrivedAt || null,
     created_at: r.createdAt || new Date().toISOString(),
     updated_at: r.updatedAt || new Date().toISOString(),
   }
@@ -315,6 +344,7 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     photos: cleanPhotos(r.photos),
     fare: typeof r.fare === "number" ? r.fare : 0,
     fareAllIn: !!r.fare_all_in,
+    tipAmount: typeof r.tip_amount === "number" ? r.tip_amount : 0,
     tolls: typeof r.tolls === "number" ? r.tolls : 0,
     tollHits: Array.isArray(r.toll_hits) ? r.toll_hits : [],
     paid: !!r.paid,
@@ -327,6 +357,14 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     cashChange: typeof r.cash_change === "number" ? r.cash_change : 0,
     stage: r.stage || "",
     waitMinutes: r.wait_minutes || "",
+    luggageCount: typeof r.luggage_count === "number" ? r.luggage_count : undefined,
+    pickupLatitude: typeof r.pickup_latitude === "number" ? r.pickup_latitude : undefined,
+    pickupLongitude: typeof r.pickup_longitude === "number" ? r.pickup_longitude : undefined,
+    dropoffLatitude: typeof r.dropoff_latitude === "number" ? r.dropoff_latitude : undefined,
+    dropoffLongitude: typeof r.dropoff_longitude === "number" ? r.dropoff_longitude : undefined,
+    flightStatus: r.flight_status || "",
+    flightLandedAt: r.flight_landed_at || "",
+    arrivedAt: r.arrived_at || "",
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }
@@ -356,16 +394,18 @@ export type CrmMessageRow = {
   channel: string
   from_name: string
   from_phone: string
+  to_phone?: string | null
   body: string
   draft_reply: string
   status: string
   approved_at: string | null
-  sent_at: string | null
+  sent_at?: string | null
   needs_follow_up: boolean
   send_state?: string
   send_error?: string
   send_via?: string
   dispatched_at?: string | null
+  dispatch_claimed_at?: string | null
   // P1-03 (PC-1 + migración 20261128190000): carril e identidad externa
   // y extras de conversación que antes vivían solo en el dispositivo.
   lane?: string
@@ -379,7 +419,23 @@ export type CrmMessageRow = {
   approved_reply?: string
   delivered_at?: string | null
   read_at?: string | null
+  provider_message_id?: string | null
+  provider_reference_id?: string | null
+  provider_status?: string
+  provider_error_code?: string
+  media?: Record<string, unknown>[]
   campaign_ref?: string
+  source_type?: string
+  source_platform?: string
+  source_reference?: string
+  source_metadata?: Record<string, unknown>
+  extraction_original?: Record<string, unknown>
+  extraction_reviewed?: Record<string, unknown>
+  evidence?: { evidenceId: string; path: string; filename: string; mimeType: string; byteSize: number; sha256: string; imageIndex: number }[]
+  evidence_hashes?: string[]
+  dedupe_key?: string | null
+  source_review_state?: string
+  scan_attempt_key?: string | null
   created_at: string
   updated_at: string
 }
@@ -391,6 +447,7 @@ export type CrmMessageLike = {
   channel: string
   fromName: string
   fromPhone: string
+  toPhone?: string
   body: string
   draftReply: string
   status: string
@@ -401,6 +458,7 @@ export type CrmMessageLike = {
   sendError: string
   sendVia: string
   dispatchedAt: string
+  dispatchClaimedAt?: string
   createdAt: string
   updatedAt: string
   // EXTRA transportados desde el lote P1 (antes solo dispositivo)
@@ -415,7 +473,23 @@ export type CrmMessageLike = {
   approvedReply?: string
   deliveredAt?: string
   readAt?: string
+  providerStatus?: string
+  providerErrorCode?: string
+  providerMessageId?: string
+  providerReferenceId?: string
+  media?: Record<string, unknown>[]
   campaignRef?: string
+  sourceType?: string
+  sourcePlatform?: string
+  sourceReference?: string
+  sourceMetadata?: Record<string, unknown>
+  extractionOriginal?: Record<string, unknown>
+  extractionReviewed?: Record<string, unknown>
+  evidence?: { evidenceId: string; path: string; filename: string; mimeType: string; byteSize: number; sha256: string; imageIndex: number }[]
+  evidenceHashes?: string[]
+  dedupeKey?: string | null
+  sourceReviewState?: string
+  scanAttemptKey?: string | null
 }
 
 export function messageToRow(m: CrmMessageLike): CrmMessageRow {
@@ -430,24 +504,34 @@ export function messageToRow(m: CrmMessageLike): CrmMessageRow {
     draft_reply: m.draftReply || "",
     status: m.status || "pending",
     approved_at: m.approvedAt ? m.approvedAt : null,
-    sent_at: m.sentAt ? m.sentAt : null,
+    // Delivery timestamps are server-owned and never written by device state sync.
     needs_follow_up: !!m.needsFollowUp,
-    send_state: m.sendState || "",
-    send_error: m.sendError || "",
-    send_via: m.sendVia || "",
-    dispatched_at: m.dispatchedAt ? m.dispatchedAt : null,
+    // Dispatch state is server-owned. Device sync must never overwrite it.
     lane: m.lane || "",
     fn: m.fn || "",
     direction: m.direction || "inbound",
-    ext_id: m.extId || "",
-    ext_source: m.extSource || "",
-    chat_id: m.chatId || "",
-    chat_name: m.chatName || "",
-    ref_code: m.refCode || "",
-    approved_reply: m.approvedReply || "",
-    delivered_at: m.deliveredAt ? m.deliveredAt : null,
-    read_at: m.readAt ? m.readAt : null,
-    campaign_ref: m.campaignRef || "",
+    ...(m.sourceType === "reservation_scan" || m.sourceType === "job_offer" ? {} : {
+      ext_id: m.extId || "",
+      ext_source: m.extSource || "",
+      chat_id: m.chatId || "",
+      chat_name: m.chatName || "",
+      ref_code: m.refCode || "",
+      approved_reply: m.approvedReply || "",
+      campaign_ref: m.campaignRef || "",
+    }),
+    ...(m.sourceType === "reservation_scan" || m.sourceType === "job_offer" ? {
+      source_type: m.sourceType,
+      source_platform: m.sourcePlatform || "",
+      source_reference: m.sourceReference || "",
+      source_metadata: m.sourceMetadata || {},
+      extraction_original: m.extractionOriginal || {},
+      extraction_reviewed: m.extractionReviewed || {},
+      evidence: m.evidence || [],
+      evidence_hashes: m.evidenceHashes || [],
+      dedupe_key: m.dedupeKey || null,
+      source_review_state: m.sourceReviewState || "pending",
+      scan_attempt_key: m.scanAttemptKey || null,
+    } : {}),
     created_at: m.createdAt || new Date().toISOString(),
     updated_at: m.updatedAt || new Date().toISOString(),
   }
@@ -461,6 +545,7 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     channel: r.channel || "SMS",
     fromName: r.from_name || "",
     fromPhone: r.from_phone || "",
+    toPhone: r.to_phone || "",
     body: r.body || "",
     draftReply: r.draft_reply || "",
     status: r.status || "pending",
@@ -472,6 +557,7 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     sendError: r.send_error || "",
     sendVia: r.send_via || "",
     dispatchedAt: r.dispatched_at || "",
+    dispatchClaimedAt: r.dispatch_claimed_at || "",
     lane: r.lane || "",
     fn: r.fn || "",
     direction: r.direction || "inbound",
@@ -483,7 +569,25 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     approvedReply: r.approved_reply || "",
     deliveredAt: r.delivered_at || "",
     readAt: r.read_at || "",
+    providerStatus: r.provider_status || "",
+    providerErrorCode: r.provider_error_code || "",
+    providerMessageId: r.provider_message_id || "",
+    providerReferenceId: r.provider_reference_id || "",
+    media: Array.isArray(r.media) ? r.media : [],
     campaignRef: r.campaign_ref || "",
+    ...(r.source_type === "reservation_scan" || r.source_type === "job_offer" ? {
+      sourceType: r.source_type,
+      sourcePlatform: r.source_platform || "",
+      sourceReference: r.source_reference || "",
+      sourceMetadata: r.source_metadata || {},
+      extractionOriginal: r.extraction_original || {},
+      extractionReviewed: r.extraction_reviewed || {},
+      evidence: r.evidence || [],
+      evidenceHashes: r.evidence_hashes || [],
+      dedupeKey: r.dedupe_key || null,
+      sourceReviewState: r.source_review_state || "pending",
+      scanAttemptKey: r.scan_attempt_key || null,
+    } : {}),
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }

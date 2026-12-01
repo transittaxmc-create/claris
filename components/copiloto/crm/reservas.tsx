@@ -22,13 +22,17 @@ import { calcPrice, routeEst, specialFareMatch, specialFareProp, zoneOf, type Fa
 import { findDuplicateReservation } from "@/lib/crm/message-info"
 import { stageButtonPress } from "@/lib/crm/stage"
 import type { CrmCtx } from "./ctx"
-import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
-import { stageBtnLabel, stepsBar } from "./hoy"
+import { fmtDateTime, googleRouteLink, money, todayKey, navGoogleLink, navWazeLink } from "./helpers"
+import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
+import { ReservationScanner } from "./reservation-scanner"
 import { CrmPhotosBlock } from "./photos-block"
-import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
+import { TripReceiptPrint } from "./trip-receipt-print"
 import { TripDetailScreen } from "./trip-detail"
+import { MoneyField, PriceEditPopup, TripReceiptPanel, chargeTotal, waitFeeOf } from "./sheets"
+import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "@/lib/crm/trip-timing"
+import { confirmTripArrival } from "./arrival"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
 
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
@@ -36,16 +40,23 @@ const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clie
 export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
   const q = ctx.ui.resQuery.trim().toLowerCase()
   const today = todayKey()
+  const [todayCompletedOpen, setTodayCompletedOpen] = useState(false)
   const match = (r: CRMReservation) =>
     !q ||
     resTitle(ctx, r).toLowerCase().includes(q) ||
+    (r.passengerPhone || "").toLowerCase().includes(q) ||
     (r.pickupAddress || "").toLowerCase().includes(q) ||
     (r.dropoffAddress || "").toLowerCase().includes(q)
+  // Today's closeout includes trips scheduled today and older trips paid today.
+  const todayCompleted = ctx.reservations
+    .filter((r) => r.status === "Completed" && ((r.serviceDate || "").slice(0, 10) === today || (r.paidAt || "").slice(0, 10) === today) && match(r))
+    .sort((a, b) => ((b.paidAt || b.serviceDate) + b.pickupTime).localeCompare((a.paidAt || a.serviceDate) + a.pickupTime))
+  const todayCompletedIds = new Set(todayCompleted.map((r) => r.id))
   const upcoming = ctx.reservations
     .filter((r) => r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today && match(r))
     .sort((a, b) => (a.serviceDate + a.pickupTime).localeCompare(b.serviceDate + b.pickupTime))
   const past = ctx.reservations
-    .filter((r) => !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
+    .filter((r) => !todayCompletedIds.has(r.id) && !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
     .sort((a, b) => (b.serviceDate + b.pickupTime).localeCompare(a.serviceDate + a.pickupTime))
   const row = (r: CRMReservation) => (
     <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "reservations")}>
@@ -77,6 +88,26 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
         <button type="button" className="btn primary" onClick={() => ctx.openReservationForm({})}>
           + {tx("NEW")}
         </button>
+      </div>
+      <ReservationScanner ctx={ctx} />
+      <div className="card" style={{ padding: 10, marginTop: 8, marginBottom: 8 }}>
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={todayCompletedOpen}
+          onClick={() => setTodayCompletedOpen((open) => !open)}
+          style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 44 }}
+        >
+          <span>TODAY'S COMPLETED JOBS</span>
+          <span className="chip">{todayCompleted.length}</span>
+        </button>
+        {todayCompletedOpen && (
+          <div style={{ marginTop: 8 }}>
+            {todayCompleted.length === 0
+              ? <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>No completed jobs for today.</div>
+              : todayCompleted.map(row)}
+          </div>
+        )}
       </div>
       <div className="sec-t">{tx("UPCOMING")}</div>
       {upcoming.length === 0 && <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>{tx("No upcoming reservations.")}</div>}
@@ -206,9 +237,12 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     try {
       const p = await captureLocation()
       try { localStorage.setItem(field === "pickupAddress" ? CURRENT_PICKUP_KEY : CURRENT_DROPOFF_KEY, JSON.stringify(p)) } catch {}
-      // P2-13: al capturar, el campo de texto se RELLENA con la
-      // dirección resuelta del punto (y sigue editable).
-      if (p.address) set({ [field]: p.address } as Partial<CRMReservation>)
+      // Keep the verified GPS point with the exact address it resolved.
+      // Manual edits below clear the coordinate pair to prevent stale pin reuse.
+      if (p.address) set({
+        [field]: p.address,
+        ...(field === "pickupAddress" ? { pickupLatitude: p.lat, pickupLongitude: p.lng } : { dropoffLatitude: p.lat, dropoffLongitude: p.lng }),
+      } as Partial<CRMReservation>)
       setGpsNote((n) => ({ ...n, [field]: `📍 ${p.address || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`} (±${Math.round(p.accuracy)} m)` }))
       ctx.toast(tx("Location linked."))
     } catch {
@@ -273,6 +307,13 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     } else if (sfPrice === 0 && (fareChanged || routeChanged)) {
       out = { ...out, fareAllIn: false }
     }
+    const sourceMessage = ctx.ui.resFromMessage
+      ? ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
+      : undefined
+    if (sourceMessage?.sourceType === "reservation_scan" && sourceMessage.reservationId && sourceMessage.reservationId !== out.id) {
+      setError(tx("This scanner source is already linked to another reservation."))
+      return
+    }
     ctx.saveReservation(out)
     // Regla de Miguel (2026-11-30): el número de cuenta NACE con la
     // primera reserva del cliente. El formulario abrió sin número
@@ -288,6 +329,30 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     if (ctx.ui.resFromMessage) {
       const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
       if (m) ctx.saveMessage({ ...m, reservationId: out.id, updatedAt: new Date().toISOString() })
+    }
+    if (sourceMessage) {
+      const priorReviewed = sourceMessage.extractionReviewed || sourceMessage.extractionOriginal || {}
+      const reviewed = sourceMessage.sourceType === "reservation_scan" ? {
+        ...priorReviewed,
+        passengerName: out.passengerName,
+        passengerPhone: out.passengerPhone,
+        serviceDate: out.serviceDate,
+        pickupTime: out.pickupTime,
+        passengers: out.passengers,
+        pickupAddress: out.pickupAddress,
+        stopAddress: out.stopAddress,
+        dropoffAddress: out.dropoffAddress,
+        fare: out.fare,
+        tolls: out.tolls,
+        notes: out.notes,
+      } : priorReviewed
+      ctx.saveMessage({
+        ...sourceMessage,
+        clientId: out.clientId,
+        reservationId: out.id,
+        ...(sourceMessage.sourceType === "reservation_scan" ? { extractionReviewed: reviewed, sourceReviewState: "linked" as const } : {}),
+        updatedAt: new Date().toISOString(),
+      })
     }
     close()
     ctx.toast(tx("Reservation saved."))
@@ -310,7 +375,10 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             className={(val.trim() ? (ok ? "addr-ok" : "addr-warn") : required ? "req-empty" : "") || undefined}
             value={val}
             onFocus={() => setAddrFocus(field)}
-            onChange={(e) => set({ [field]: e.target.value } as Partial<CRMReservation>)}
+            onChange={(e) => set({
+              [field]: e.target.value,
+              ...(field === "pickupAddress" ? { pickupLatitude: undefined, pickupLongitude: undefined } : field === "dropoffAddress" ? { dropoffLatitude: undefined, dropoffLongitude: undefined } : {}),
+            } as Partial<CRMReservation>)}
             placeholder={tx("Street + number + city")}
           />
           {withGps && (
@@ -572,6 +640,16 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 <option key={s} value={s}>{tx(s)}</option>
               ))}
             </select>
+          </div>
+        </div>
+        <div className="grid2">
+          <div className="fld">
+            <label>{tx("Tip ($)")}</label>
+            <MoneyField value={Number(draft.tipAmount) || 0} onChange={(n) => set({ tipAmount: Math.max(0, n) })} />
+          </div>
+          <div className="fld">
+            <label>{tx("Luggage count")}</label>
+            <input type="number" inputMode="numeric" min={0} step={1} value={draft.luggageCount ?? ""} onChange={(e) => set({ luggageCount: e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
           </div>
         </div>
         <div className="grid2">

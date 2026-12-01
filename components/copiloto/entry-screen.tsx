@@ -1170,12 +1170,12 @@ export function EntryScreen({
         <div className="flex h-[18px] items-center">
           {tollPing ? (
             <span key={tollPing.n} className="truncate text-[11px] font-semibold text-emerald-300">
-              ✓ Peaje detectado · {tollPing.plaza}
-              {tollPing.amount != null ? ` $${tollPing.amount.toFixed(2)}` : ""} · sumando al tablero
+              ✓ Toll detected · {tollPing.plaza}
+              {tollPing.amount != null ? ` $${tollPing.amount.toFixed(2)}` : ""} · added to your trip total
             </span>
           ) : (
             <span className="truncate text-[10px] font-semibold tracking-[0.12em] text-neutral-500">
-              🛣️ E-ZPASS · LOS PEAJES SE SUMAN EN EL DASHBOARD
+              🛣️ E-ZPass · Tolls are added to your trip total
             </span>
           )}
         </div>

@@ -90,6 +90,7 @@ export type CRMReservation = {
   // las notas) pero NO se suman encima. Sin este marcador, la tarifa
   // estándar manda: fare + tolls + espera.
   fareAllIn: boolean
+  tipAmount: number
   waitMinutes: string
   paymentMethod: string
   paid: boolean
@@ -99,11 +100,22 @@ export type CRMReservation = {
   receiptChoice: string
   cashTendered: number
   cashChange: number
+  // Trip Detail cloud-persisted additions (nullable/optional for legacy rows).
+  luggageCount?: number
+  pickupLatitude?: number
+  pickupLongitude?: number
+  dropoffLatitude?: number
+  dropoffLongitude?: number
+  flightStatus?: string
+  flightLandedAt?: string
+  arrivedAt?: string
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
-  "stage", "tolls", "tollHits", "fare", "tip", "luggage", "fareAllIn", "waitMinutes", "paymentMethod",
+  "stage", "tolls", "tollHits", "fare", "tip", "tipAmount", "luggage", "fareAllIn", "waitMinutes", "paymentMethod",
   "paid", "paidAt", "payRef", "payVia", "receiptChoice", "cashTendered", "cashChange",
+  "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
+  "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"
@@ -115,6 +127,7 @@ export type CRMMessage = {
   channel: string
   fromName: string
   fromPhone: string
+  toPhone?: string
   body: string
   draftReply: string
   status: MessageStatus
@@ -139,12 +152,32 @@ export type CRMMessage = {
   approvedReply: string
   deliveredAt: string
   readAt: string
+  providerStatus: string
+  providerErrorCode: string
+  providerMessageId: string
+  providerReferenceId: string
+  dispatchClaimedAt: string
+  media: Record<string, unknown>[]
   campaignRef: string
+  // Scanner provenance is populated only for native AI Scanner messages.
+  sourceType?: "conversation" | "reservation_scan" | "job_offer"
+  sourcePlatform?: string
+  sourceReference?: string
+  sourceMetadata?: Record<string, unknown>
+  extractionOriginal?: Record<string, unknown>
+  extractionReviewed?: Record<string, unknown>
+  evidence?: { evidenceId: string; path: string; filename: string; mimeType: string; byteSize: number; sha256: string; imageIndex: number }[]
+  evidenceHashes?: string[]
+  dedupeKey?: string | null
+  sourceReviewState?: "not_applicable" | "pending" | "needs_review" | "linked" | "dismissed"
+  scanAttemptKey?: string | null
 }
 
 export const MESSAGE_EXTRA_FIELDS = [
   "lane", "fn", "direction", "extId", "extSource", "chatId", "chatName",
   "refCode", "approvedReply", "deliveredAt", "readAt", "campaignRef",
+  "sourceType", "sourcePlatform", "sourceReference", "sourceMetadata", "extractionOriginal",
+  "extractionReviewed", "evidence", "evidenceHashes", "dedupeKey", "sourceReviewState", "scanAttemptKey",
 ] as const
 
 export type CrmGroup = {
@@ -185,6 +218,8 @@ export type Vehicle = {
   zellePhone: string
   venmo: string
   venmoPhone: string
+  /** Exact HTTPS share URL from Venmo Business Profile QR; manual verification only. */
+  venmoBusinessProfileUrl?: string
   cashapp: string
   cashappPhone: string
 }
@@ -207,6 +242,7 @@ export const VEHICLE_DEFAULTS: Vehicle = {
   zellePhone: "(555) 010-1234",
   venmo: "@IslandCityDemo",
   venmoPhone: "(555) 010-1234",
+  venmoBusinessProfileUrl: "",
   cashapp: "$IslandCityDemo",
   cashappPhone: "(555) 010-1234",
 }
@@ -251,7 +287,7 @@ export function vehicleWithDefaults(saved: Partial<Vehicle>): Vehicle {
   const out: Vehicle = { ...VEHICLE_DEFAULTS, ...saved }
   const identity: (keyof Vehicle)[] = ["make", "model", "year", "color"]
   for (const k of identity) {
-    if (!String(out[k] || "").trim()) out[k] = VEHICLE_DEFAULTS[k]
+    if (!String(out[k] || "").trim()) out[k] = (VEHICLE_DEFAULTS[k] ?? out[k]) as string
   }
   return out
 }
@@ -269,9 +305,9 @@ export const RES_STATUSES: ReservationStatus[] = ["Requested", "Confirmed", "Com
 /** Lista ÚNICA de métodos de pago en ESTE orden FINAL (Miguel,
  *  2026-11-28 — Cuenta va de último): formulario de reserva, pantalla
  *  de cobro e historial/CHARGES leen TODOS de aquí. */
-export const PAYMENT_METHODS = ["Efectivo", "Zelle", "Venmo", "Cash App", "Square", "Cuenta"]
+export const PAYMENT_METHODS = ["Efectivo", "Zelle", "Venmo", "Bank Transfer", "Cash App", "Square", "Cuenta"]
 const PAY_LABEL_EN: Record<string, string> = {
-  Efectivo: "Cash", Zelle: "Zelle", Venmo: "Venmo", "Cash App": "Cash App", Square: "Square", Cuenta: "On account",
+  Efectivo: "Cash", Zelle: "Zelle", Venmo: "Venmo", "Bank Transfer": "Bank Transfer", "Cash App": "Cash App", Square: "Square", Cuenta: "On account",
 }
 export const payLabel = (p: string) => PAY_LABEL_EN[p] || p
 
@@ -317,7 +353,7 @@ export const emptyReservation = (): CRMReservation => ({
   pickupAddress: "", stopAddress: "", dropoffAddress: "", airport: "", airline: "",
   flightNumber: "", flightDate: "", scheduledArrival: "", terminal: "", gate: "",
   notes: "", photos: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-  stage: "", tolls: 0, tollHits: [], fare: 0, tip: 0, luggage: 0, fareAllIn: false, waitMinutes: "", paymentMethod: "", paid: false,
+  stage: "", tolls: 0, tollHits: [], fare: 0, tip: 0, tipAmount: 0, luggage: 0, fareAllIn: false, waitMinutes: "", paymentMethod: "", paid: false,
   paidAt: "", payRef: "", payVia: "", receiptChoice: "", cashTendered: 0, cashChange: 0,
 })
 
@@ -330,28 +366,36 @@ export function normalizeReservation(raw: Partial<CRMReservation> & { id: string
     fareAllIn: !!raw.fareAllIn,
     tip: Math.max(0, Number(raw.tip) || 0),
     luggage: Math.max(0, Math.floor(Number(raw.luggage) || 0)),
+    tipAmount: Math.max(0, Number(raw.tipAmount) || 0),
     passengers: Math.max(1, Number(raw.passengers) || 1),
   }
 }
 
 export const emptyMessage = (): CRMMessage => ({
-  id: uid(), clientId: "", reservationId: "", channel: "SMS", fromName: "", fromPhone: "",
+  id: uid(), clientId: "", reservationId: "", channel: "SMS", fromName: "", fromPhone: "", toPhone: "",
   body: "", draftReply: "", status: "pending", approvedAt: "", sentAt: "", needsFollowUp: false,
   sendState: "", sendError: "", sendVia: "", dispatchedAt: "",
   createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   lane: "sms_transport", fn: "transport", direction: "inbound", extId: "", extSource: "",
-  chatId: "", chatName: "", refCode: "", approvedReply: "", deliveredAt: "", readAt: "", campaignRef: "",
+  chatId: "", chatName: "", refCode: "", approvedReply: "", deliveredAt: "", readAt: "", providerStatus: "", providerErrorCode: "", providerMessageId: "", providerReferenceId: "", dispatchClaimedAt: "", media: [], campaignRef: "",
 })
 
 export function normalizeMessage(raw: Partial<CRMMessage> & { id: string }): CRMMessage {
   const base: CRMMessage = {
     ...emptyMessage(),
     ...raw,
+    toPhone: typeof raw.toPhone === "string" ? raw.toPhone : "",
     needsFollowUp: !!raw.needsFollowUp,
     sendState: typeof raw.sendState === "string" ? raw.sendState : "",
     sendError: typeof raw.sendError === "string" ? raw.sendError : "",
     sendVia: typeof raw.sendVia === "string" ? raw.sendVia : "",
     dispatchedAt: typeof raw.dispatchedAt === "string" ? raw.dispatchedAt : "",
+    dispatchClaimedAt: typeof raw.dispatchClaimedAt === "string" ? raw.dispatchClaimedAt : "",
+    providerStatus: typeof raw.providerStatus === "string" ? raw.providerStatus : "",
+    providerErrorCode: typeof raw.providerErrorCode === "string" ? raw.providerErrorCode : "",
+    providerMessageId: typeof raw.providerMessageId === "string" ? raw.providerMessageId : "",
+    providerReferenceId: typeof raw.providerReferenceId === "string" ? raw.providerReferenceId : "",
+    media: Array.isArray(raw.media) ? raw.media.filter((item): item is Record<string, unknown> => !!item && typeof item === "object") : [],
     direction: typeof raw.direction === "string" && raw.direction ? raw.direction : "inbound",
   }
   // Fila anterior a los carriles: se deriva UNA vez (spec §2.4). Una

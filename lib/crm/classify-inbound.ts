@@ -19,7 +19,7 @@
 
 export type CrmLane = "sms_transport" | "wa_business_transport" | "wa_personal"
 export type CrmFn = "transport" | "taxes" | "work_groups" | ""
-export type LaneViewKey = "sms" | "wab" | "taxes" | "work" | "quar"
+export type LaneViewKey = "sms" | "wab" | "taxes" | "work" | "quar" | "scanner"
 
 export type CrmGroupLike = {
   groupId: string
@@ -59,6 +59,7 @@ export type LaneMessageLike = {
   fn?: string
   channel?: string
   direction?: string
+  sourceType?: string
 }
 
 /** Carril derivado para filas que aún no traen lane (histórico anterior
@@ -80,6 +81,7 @@ export function isConversationMsg(m: LaneMessageLike): boolean {
 
 /** La vista (pestaña de carril) a la que pertenece un mensaje. */
 export function msgViewKey(m: LaneMessageLike): LaneViewKey | null {
+  if (m.sourceType === "reservation_scan") return "scanner"
   if (!isConversationMsg(m)) return null
   const { lane, fn } = deriveLane(m)
   if (lane === "sms_transport") return "sms"
@@ -90,6 +92,7 @@ export function msgViewKey(m: LaneMessageLike): LaneViewKey | null {
 }
 
 export function laneShortLabel(m: LaneMessageLike): string {
+  if (m.sourceType === "reservation_scan") return "AI Scanner · Transport"
   const { lane, fn } = deriveLane(m)
   if (lane === "wa_business_transport") return "WhatsApp Business · Transporte"
   if (lane === "wa_personal") {
