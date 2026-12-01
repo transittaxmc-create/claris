@@ -126,7 +126,7 @@ test("Venmo Sandbox checkout is owner-scoped, eligible-only and reconciles an ex
  assert.ok(venmoCaptureRoute.includes("capture.final_capture === false"))
  assert.ok(venmoCaptureRoute.includes("crm_paypal_venmo_settle"))
  assert.ok(venmoCreateRoute.includes("reservation_snapshot: reservationSnapshot"))
- assert.ok(venmoCreateRoute.includes("samePayPalVenmoReservationSnapshot(reservation, existing.new_snapshot?.reservation_snapshot)"))
+ assert.match(venmoCreateRoute,/samePayPalVenmoReservationSnapshot\(reservation,\s*existing\.new_snapshot\?\.reservation_snapshot\)/)
  assert.ok(venmoCaptureRoute.includes('const orderPath = "/v2/checkout/orders/" + encodeURIComponent(orderId)'))
  assert.ok(venmoCaptureRoute.includes('order.status === "APPROVED"'))
  assert.ok(venmoCaptureRoute.includes('orderPath + "/capture"'))
