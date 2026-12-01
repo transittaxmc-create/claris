@@ -6,6 +6,8 @@ import { createPhoneDispatchSignature, verifyPhoneDispatchSignature } from "../l
 const route = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
 const idempotencyMigration = readFileSync(new URL("../supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql", import.meta.url), "utf8")
+const consentGuardMigration = readFileSync(new URL("../supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql", import.meta.url), "utf8")
+const consentIntegration = readFileSync(new URL("./crm-phone-dispatch-postgres.integration.sql", import.meta.url), "utf8")
 
 test("phone dispatch HMAC accepts the exact signed body and current timestamp", () => {
   const secret = "synthetic-crm-phone-dispatch-secret-32-bytes-minimum"
@@ -65,4 +67,27 @@ test("a signed claim request ID returns the same batch on retries", () => {
   assert.match(idempotencyMigration, /for update skip locked/i)
   assert.ok(idempotencyMigration.includes("grant execute on function public.crm_claim_outbox_messages(uuid,text,integer,uuid) to service_role"))
   assert.doesNotMatch(idempotencyMigration, /grant execute on function public\.crm_claim_outbox_messages\(uuid, text, integer, uuid\) to authenticated/i)
+})
+
+test("signed phone bridge ingests inbound SMS idempotently and applies STOP/START", () => {
+  assert.match(route, /body\.action === "inbound"/)
+  assert.match(route, /CRM_PHONE_DISPATCH_PHONE_NUMBER/)
+  assert.match(route, /externalMessageId/)
+  assert.match(route, /provider: "muse_phone"/)
+  assert.match(route, /ext_source: "muse_phone"/)
+  assert.match(route, /smsOptOut/)
+  assert.match(route, /smsOptIn/)
+  assert.match(route, /mms_media_not_yet_supported/)
+  assert.match(route, /invalid_dispatch_signature/)
+})
+
+test("phone claim RPC blocks unknown-consent outbound and every opted-out number", () => {
+  assert.match(consentGuardMigration, /sms_consent_status='opted_out'/)
+  assert.match(consentGuardMigration, /sms_consent_status='opted_in'/)
+  assert.match(consentGuardMigration, /coalesce\(m\.direction,'inbound'\)='inbound'/)
+  assert.match(consentGuardMigration, /for update skip locked/i)
+  assert.match(consentIntegration, /No consent outbound receipt/)
+  assert.match(consentIntegration, /Reply after STOP/)
+  assert.match(consentIntegration, /Contextual reply to customer/)
+  assert.match(consentIntegration, /opt-in and STOP suppression/)
 })
