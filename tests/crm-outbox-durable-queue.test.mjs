@@ -33,7 +33,7 @@ test("outbox approval writes a durable owner-scoped conditional state transition
   assert.match(sendRoute, /\.or\("send_state\.is\.null,send_state\.eq\.,send_state\.eq\.failed"\)/)
   assert.match(sendRoute, /alreadyQueued: true/)
   assert.match(sendRoute, /message_already_dispatched/)
-  assert.doesNotMatch(sendRoute, /messages\\.create\\(/i)
+  assert.equal(sendRoute.includes("messages.create("), false)
 })
 
 test("the UI only reports an unsynced approval queued after cloud sync and queue acknowledgement", () => {
