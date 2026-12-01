@@ -45,6 +45,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_payment_amounts_or_reservations" }, { status: 400 })
   }
   if (!METHODS.has(paymentMethod)) return NextResponse.json({ error: "manual_payment_method_not_supported" }, { status: 400 })
+  return NextResponse.json({ error: "square_external_record_required", message: "New Zelle, Venmo and Cash App P2P payments must be recorded through Square EXTERNAL after the owner confirms the funds." }, { status: 409 })
   if (payVia.length > 120 || reason.length < 5 || reason.length > 500 || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
     return NextResponse.json({ error: "invalid_payment_audit_details" }, { status: 400 })
   }
