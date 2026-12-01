@@ -137,3 +137,29 @@ Review of the recipient-idempotency change found that `from_phone` is the immuta
 - Regression test replacement: `488d975d14010c91861c879f0b8bdd0004293aba`.
 - Workflow path update: `9bf018dbf847ced6e8a67d27b87d5e76ae92f8b2`.
 - Exact-head CI has not yet been returned for the current branch head. Do not call this verified until the new run completes.
+
+
+## CRM 3 continuation — protected status and signed phone-dispatch contract (2026-12-01)
+
+### Additional implementation
+
+- Normal state sync now strips `status` as well as approval/dispatch lifecycle fields. This closes the stale-device status overwrite path.
+- Existing Ignore action now calls `POST /api/crm/messages/status`; that route authenticates the CRM owner and conditionally transitions only `pending → discarded`. It is idempotent for already-discarded rows and cannot discard another owner's row.
+- Outbound destination is stored in a separate `to_phone` field. The inbound customer's `from_phone` remains unchanged. A safe one-time repair permits an already-queued legacy row with matching approved text and an empty `to_phone` to save only its missing recipient; it does not change the text or inbound sender.
+- `POST /api/crm/send/dispatch` is no longer a 501 stub in the PR source. It now defines a signed HMAC-SHA256 phone bridge contract: timestamp freshness (±5 minutes), request UUID, request-body hash ledger for replay/idempotency, owner-data server access via the CRM-only admin helper, conditional one-message claim, two-minute lease, attempt UUID, expired-lease reclaim, and attempt-bound sent/failed callback. A phone success records SENT FROM YOUR PHONE / DELIVERY NOT CONFIRMED only.
+- Proposed schema files: `20261201090000_crm_message_outbox_recipient.sql`, `20261201100000_crm_phone_dispatch_lease.sql`, `20261201110000_crm_phone_dispatch_request_idempotency.sql`. Added disposable PostgreSQL integration script `tests/crm-phone-dispatch-postgres.integration.sql` and a sixth workflow job to apply all three migrations twice and verify sender/recipient separation, lease columns, RLS and grants.
+- Contract document: `docs/copiloto-v7-master/phone-dispatch-contract-2026-12-01.md`.
+
+### Verification boundary
+
+- Exact-head CI run `46549572701` (CRM synthetic validation) and `46549572825` (Square security) passed on PR head `4e8d30394ccc4c8fd136c22bf89d0c418190a33a`. The CRM run included all five jobs and the guarded Ignore/status change, recipient separation, and outbox tests.
+- Signed dispatch, lease/replay ledger, SQL integration job, latest test corrections and later documentation commits were added after that run. Their exact-head CI is **NOT YET OBSERVED / NOT VERIFIED**. Do not extrapolate the earlier green result to the newer HEAD.
+- Vercel Preview remains HTTP 402 build-rate limited. No exact-head browser test or phone E2E is available.
+- The watcher process on Muse/Amani/Samsung is still an external runtime not present in this repository. No secret is configured, no device settings changed, and no SMS was sent.
+- Production schema remains unchanged. All three migrations are proposals pending Miguel's backup/restoration confirmation and separate exact-window approval. PR #92 remains Draft/unmerged; no Production deployment.
+
+## ÚLTIMO PASO — CRM 3 (latest code slice)
+
+The outbox now has server-owned message status, a guarded Ignore action, separate immutable inbound sender/outbound recipient fields, and a signed HMAC claim/result API with leases and replay protection. The schema changes and a dedicated disposable PostgreSQL job are prepared but not applied to production. The most recent confirmed green CI is still the earlier HEAD `4e8d30394ccc4c8fd136c22bf89d0c418190a33a`; latest signed-dispatch code has not yet been verified by CI.
+
+Next: obtain exact-head CI for the latest branch state and fix any failures; inspect the six-job disposable PostgreSQL run; then build/attach the Muse/Amani watcher using the published contract when that runtime is accessible. No waiting on Miguel/Amani for source work. External gates remain explicitly: secret provisioning and phone runtime connection; restorable-backup confirmation plus migration-window approval; Vercel Preview quota. No merge, migration, or Production deploy.
