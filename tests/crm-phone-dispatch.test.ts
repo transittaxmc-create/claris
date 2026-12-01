@@ -5,11 +5,12 @@ import { createPhoneDispatchSignature, verifyPhoneDispatchSignature } from "../l
 
 const route = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
+const idempotencyMigration = readFileSync(new URL("../supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql", import.meta.url), "utf8")
 
 test("phone dispatch HMAC accepts the exact signed body and current timestamp", () => {
   const secret = "synthetic-crm-phone-dispatch-secret-32-bytes-minimum"
   const timestamp = String(Math.floor(Date.now() / 1000))
-  const rawBody = JSON.stringify({ action: "claim", deviceId: "samsung-s26-ultra", limit: 5 })
+  const rawBody = JSON.stringify({ action: "claim", deviceId: "samsung-s26-ultra", limit: 5, requestId: "00000000-0000-4000-8000-000000000001" })
   const signature = createPhoneDispatchSignature(secret, timestamp, rawBody)
   assert.equal(verifyPhoneDispatchSignature({ secret, timestamp, signature, rawBody }), true)
   assert.equal(verifyPhoneDispatchSignature({ secret, timestamp, signature, rawBody: rawBody + " " }), false)
@@ -33,6 +34,9 @@ test("dispatch endpoint is disabled unless explicit CRM-only configuration and H
   assert.match(route, /X-CRM-Dispatch-Timestamp|x-crm-dispatch-timestamp/)
   assert.match(route, /x-crm-dispatch-signature/)
   assert.match(route, /crmSupabaseAdmin/)
+  assert.match(route, /body\.requestId/)
+  assert.match(route, /p_request_id: requestId/)
+  assert.match(route, /sendState: row\.send_state/)
   assert.match(route, /phone_dispatch_not_configured/)
   assert.doesNotMatch(route, /outcome: "delivered"/)
 })
@@ -52,4 +56,13 @@ test("database claim is atomic, owner-scoped and result callbacks are idempotent
   assert.match(migration, /not carrier delivery/)
   assert.match(migration, /revoke all on function public\.crm_claim_outbox_messages/i)
   assert.match(migration, /grant execute on function public\.crm_claim_outbox_messages.*to service_role/is)
+})
+test("a signed claim request ID returns the same batch on retries", () => {
+  assert.match(idempotencyMigration, /crm_phone_dispatch_requests/)
+  assert.match(idempotencyMigration, /on conflict\(request_id\) do nothing/i)
+  assert.match(idempotencyMigration, /existing_request\.claimed_message_ids/)
+  assert.match(idempotencyMigration, /dispatch_request_id_conflict/)
+  assert.match(idempotencyMigration, /for update skip locked/i)
+  assert.match(idempotencyMigration, /grant execute on function public\.crm_claim_outbox_messages\(uuid, text, integer, uuid\) to service_role/i)
+  assert.doesNotMatch(idempotencyMigration, /grant execute on function public\.crm_claim_outbox_messages\(uuid, text, integer, uuid\) to authenticated/i)
 })
