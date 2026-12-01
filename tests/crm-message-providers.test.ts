@@ -92,6 +92,8 @@ test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events a
   assert.ok(zapRoute.includes("message.received"))
   assert.ok(zapRoute.includes("message.echo"))
   assert.ok(zapRoute.includes("message.status"))
+  assert.ok(zapRoute.includes('["HELP", "INFO"].includes(inboundKeyword)'))
+  assert.ok(zapRoute.includes("inbound && waHelp"))
   assert.ok(zapRoute.includes('ext_source: "zapclaw"'))
   assert.ok(zapRoute.includes("provider_message_id: messageId"))
   assert.ok(zapRoute.includes("provider_status"))
