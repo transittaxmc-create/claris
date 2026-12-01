@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { verifyPhoneDispatchSignature } from "@/lib/crm/phone-dispatch"
-import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey } from "@/lib/crm/message-providers"
+import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone } from "@/lib/crm/message-providers"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 
 export const runtime = "nodejs"
@@ -119,6 +119,10 @@ export async function POST(req: Request) {
       .select("id").eq("user_id", cfg.ownerId).eq("ext_source", "muse_phone").eq("ext_id", externalMessageId).maybeSingle()
     if (duplicateReadError) return NextResponse.json({ ok: false, error: "phone_inbound_message_lookup_failed" }, { status: 503 })
     if (!duplicateMessage) {
+      const { data: clientRows, error: clientReadError } = await cfg.supabase.from("crm_clients")
+        .select("id,phone").eq("user_id", cfg.ownerId).not("phone", "is", null).limit(5000)
+      if (clientReadError) return NextResponse.json({ ok: false, error: "phone_inbound_contact_lookup_failed" }, { status: 503 })
+      const clientId = uniqueClientIdForPhone(clientRows || [], fromPhone)
       const keyword = messageText.toUpperCase()
       const smsOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
       const smsOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
@@ -136,7 +140,7 @@ export async function POST(req: Request) {
       }
       const parsed = parseMessageForReservation(messageText)
       const { error } = await cfg.supabase.from("crm_messages").insert({
-        user_id: cfg.ownerId, client_id: null, reservation_id: null,
+        user_id: cfg.ownerId, client_id: clientId, reservation_id: null,
         channel: "SMS", from_name: fromName || fromPhone, from_phone: fromPhone, to_phone: toPhone,
         body: messageText, draft_reply: "", approved_reply: "", status: "pending",
         send_state: "", send_error: "", send_via: "",
