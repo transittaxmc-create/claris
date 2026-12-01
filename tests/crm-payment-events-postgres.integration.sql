@@ -9,6 +9,7 @@ declare
   v_invoice_id uuid := '00000000-0000-4000-8000-000000000205';
   v_terminal_res uuid := '00000000-0000-4000-8000-000000000206';
   v_checkout_id uuid := '00000000-0000-4000-8000-000000000207';
+  v_venmo_res uuid := '00000000-0000-4000-8000-000000000208';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -35,6 +36,10 @@ begin
      or has_function_privilege('authenticated','public.crm_correct_payment_method(uuid,uuid,text,text,text,text)','execute') then
     raise exception 'payment correction RPC grants are unsafe';
   end if;
+  if not has_function_privilege('service_role','public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz)','execute')
+     or has_function_privilege('authenticated','public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz)','execute') then
+    raise exception 'PayPal Venmo settlement RPC grants are unsafe';
+  end if;
   if not exists(select 1 from pg_trigger where tgname='crm_payment_events_append_only') then
     raise exception 'append-only trigger missing';
   end if;
@@ -43,7 +48,8 @@ begin
   insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount,status)
     values(v_manual_res,v_owner,false,125,false,0,0,'Completed'),
           (v_invoice_res,v_owner,false,80,false,0,0,'Completed'),
-          (v_terminal_res,v_owner,false,60,false,0,0,'Completed');
+          (v_terminal_res,v_owner,false,60,false,0,0,'Completed'),
+          (v_venmo_res,v_owner,false,55,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -191,6 +197,42 @@ begin
    where user_id=v_owner and reservation_id=v_terminal_res and provider='square_terminal'
      and event_type='payment_failed' and verification_status='failed';
   if v_count<>1 then raise exception 'Square Terminal failure event missing'; end if;
+
+  -- Synthetic PayPal Venmo Sandbox order/capture settlement. No PayPal
+  -- credentials or network calls are used by this database integration test.
+  insert into public.crm_payment_events(
+    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+    verification_status,verification_source,provider_reference,verified_by,verified_at,
+    idempotency_key,old_snapshot,new_snapshot,reason
+  ) values(
+    v_owner,v_venmo_res,'Venmo','venmo_paypal',5500,'USD','payment_initiated',
+    'initiated','paypal_api','synthetic-paypal-order',v_owner,null,
+    'venmo-order-test-0001',null,
+    jsonb_build_object('environment','sandbox','paypal_order_id','synthetic-paypal-order','payment_source','venmo'),
+    'Synthetic Venmo Sandbox order created for database verification'
+  );
+  if not public.crm_paypal_venmo_settle(
+    v_owner,v_venmo_res,'synthetic-paypal-order','synthetic-paypal-capture',
+    5500,'2026-12-01T15:15:00Z'
+  ) then raise exception 'PayPal Venmo settlement RPC returned false'; end if;
+  select * into v_row from public.crm_reservations where id=v_venmo_res and user_id=v_owner;
+  if not v_row.paid or v_row.payment_method<>'Venmo' or v_row.pay_via<>'PayPal Venmo'
+     or v_row.pay_ref<>'synthetic-paypal-capture' then
+    raise exception 'PayPal Venmo settlement did not update the reservation';
+  end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_venmo_res and provider='venmo_paypal'
+     and event_type='payment_verified' and verification_status='provider_verified'
+     and verification_source='paypal_api' and provider_reference='synthetic-paypal-capture';
+  if v_count<>1 then raise exception 'PayPal Venmo provider-verified event missing'; end if;
+  if not public.crm_paypal_venmo_settle(
+    v_owner,v_venmo_res,'synthetic-paypal-order','synthetic-paypal-capture',
+    5500,'2026-12-01T15:15:00Z'
+  ) then raise exception 'PayPal Venmo settlement retry returned false'; end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_venmo_res and provider='venmo_paypal'
+     and event_type='payment_verified' and provider_reference='synthetic-paypal-capture';
+  if v_count<>1 then raise exception 'PayPal Venmo settlement retry duplicated payment event'; end if;
 
   perform set_config('request.jwt.claim.role','authenticated',true);
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
