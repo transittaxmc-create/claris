@@ -43,6 +43,7 @@
 ## C. Refund reconciliation boundary
 
 - Square `GET /v2/refunds` does not offer a `payment_id` filter. It is time-window/pagination based and eventually consistent. Any future refund reconciler must page the result set and match `refund.payment_id`, or consume verified `refund.created` / `refund.updated` webhooks and correlate the refund to its payment/invoice.
+- Square's invoice refund guide also says the associated Payment exposes aggregate `refunded_money` on GetPayment; this is a useful cross-check, while the Refunds API provides individual refund amount/status records. Current Copiloto reconciliation does not yet retrieve `refunded_money` or persist individual refund records.
 - Test full and partial refunds separately. A refund event may not claim the original invoice total as the refund amount. Until individual refund amount/currency/status is verified, keep `amount_cents` null for the refund event.
 - Verify that webhook signature validation rejects an invalid signature and that a valid webhook currently remains stateless/side-effect free. Do not describe webhook refund ingestion as implemented; it is not.
 - Confirm a refund status change never rewrites the immutable original payment event or saved receipt snapshot.
