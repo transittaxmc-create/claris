@@ -50,7 +50,8 @@ export async function isProtectedCrmRecipient(
       .eq("user_id", userId).eq("id", clientId).maybeSingle()
     if (error) throw new Error("message_recipient_lookup_failed")
     if (data && isProtectedRecipientName(data.name)) return true
-    if (data) return false
+    // Still inspect the phone: a duplicate/legacy client record can carry the
+    // same protected number even when the selected client row has another name.
   }
   const targetKeys = new Set(phoneMatchKeys(phone))
   if (!targetKeys.size) return false
