@@ -42,7 +42,8 @@ export async function GET(_req: Request, context: Context) {
   if (!row) return NextResponse.json({ error: "square_invoice_not_found" }, { status: 404 })
   // A locally PAID invoice is still reconciled with Square so refunds or
   // cancellations are not hidden forever behind a cached terminal state.
-  if (!(["PUBLISHED", "PAID"] as string[]).includes(row.status) || !row.invoice_id || !row.order_id) {
+  const reconcilableStatuses = ["PUBLISHED", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"]
+  if (!reconcilableStatuses.includes(row.status) || !row.invoice_id || !row.order_id) {
     return NextResponse.json({ ok: true, status: row.status, publicUrl: row.public_url, pending: true })
   }
 
@@ -61,6 +62,12 @@ export async function GET(_req: Request, context: Context) {
     )
     const invoice = invoiceResponse.invoice
     if (!invoice?.id || invoice.id !== row.invoice_id) return NextResponse.json({ error: "square_invoice_not_verified" }, { status: 502 })
+    if (row.status === "REFUNDED" && invoice.status !== "REFUNDED") {
+      return NextResponse.json({ error: "square_invoice_refund_state_mismatch" }, { status: 409 })
+    }
+    if (row.status === "PARTIALLY_REFUNDED" && !["PARTIALLY_REFUNDED", "REFUNDED"].includes(invoice.status || "")) {
+      return NextResponse.json({ error: "square_invoice_refund_state_mismatch" }, { status: 409 })
+    }
     if (invoice.status !== "PAID") {
       const terminalStatuses = ["CANCELED", "FAILED", "REFUNDED", "PARTIALLY_REFUNDED"]
       if (row.status === "PAID" && !terminalStatuses.includes(invoice.status || "")) {
