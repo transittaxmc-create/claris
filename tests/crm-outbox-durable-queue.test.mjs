@@ -5,17 +5,10 @@ import { readFileSync } from "node:fs"
 const stateRoute = readFileSync(new URL("../app/api/crm/state/route.ts", import.meta.url), "utf8")
 const sendRoute = readFileSync(new URL("../app/api/crm/send/route.ts", import.meta.url), "utf8")
 const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
+const messageMigration = readFileSync(new URL("../supabase/migrations/20261201090000_crm_message_outbox_recipient.sql", import.meta.url), "utf8")
 
 test("ordinary CRM state sync excludes dispatcher-owned message lifecycle fields", () => {
-  for (const field of [
-    "approved_at",
-    "approved_reply",
-    "sent_at",
-    "send_state",
-    "send_error",
-    "send_via",
-    "dispatched_at",
-  ]) {
+  for (const field of ["approved_at", "approved_reply", "sent_at", "send_state", "send_error", "send_via", "dispatched_at"]) {
     assert.match(stateRoute, new RegExp(field + ": _"))
   }
   assert.match(stateRoute, /safeRows = regularRows\.map\(\(row\) => withoutDispatchState\(row\)\)/)
@@ -29,11 +22,17 @@ test("outbox approval writes a durable owner-scoped conditional state transition
   assert.match(sendRoute, /\.eq\("user_id", s\.userId\)/)
   assert.match(sendRoute, /\.update\(\{/)
   assert.match(sendRoute, /send_state: "queued"/)
-  assert.match(sendRoute, /approved_reply: text/)\n  assert.match(sendRoute, /from_phone: to/)\n  assert.match(sendRoute, /message_already_queued/)\n  assert.match(sendRoute, /sameQueuedRequest/)
+  assert.match(sendRoute, /approved_reply: text/)
+  assert.match(sendRoute, /to_phone: to/)
+  assert.match(sendRoute, /message_already_queued/)
+  assert.match(sendRoute, /sameQueuedRequest/)
   assert.match(sendRoute, /\.or\("send_state\.is\.null,send_state\.eq\.,send_state\.eq\.failed"\)/)
   assert.match(sendRoute, /alreadyQueued: true/)
   assert.match(sendRoute, /message_already_dispatched/)
   assert.equal(sendRoute.includes("messages.create("), false)
+  assert.match(sendRoute, /select\("id, send_state, approved_reply, to_phone"\)/)
+  assert.doesNotMatch(sendRoute, /from_phone: to/)
+  assert.match(messageMigration, /add column if not exists to_phone text not null default ''/)
 })
 
 test("the UI only reports an unsynced approval queued after cloud sync and queue acknowledgement", () => {
