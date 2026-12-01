@@ -42,6 +42,9 @@ begin
   if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='crm_square_connections' and column_name='refresh_token_expires_at') then
     raise exception 'refresh token expiry column missing';
   end if;
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='crm_square_connections' and column_name='token_refreshed_at') then
+    raise exception 'access token refresh timestamp column missing';
+  end if;
 
   insert into auth.users(id) values(test_user) on conflict(id) do nothing;
   insert into public.crm_square_connections(user_id,environment,merchant_id,access_token_ciphertext,refresh_token_ciphertext,status)
