@@ -186,7 +186,6 @@ export async function POST(req: Request) {
     const snapshots = Array.isArray(data) ? data as Array<{
       id: string; to_phone: string; approved_reply: string; dispatch_claim_token: string;
       dispatch_claimed_at: string; dispatch_attempts: number; created_at: string;
-      send_state: string; dispatch_result_at: string | null;
     }> : []
     const ids = snapshots.map(row => row.id).filter(Boolean)
     if (!ids.length) return NextResponse.json({
@@ -195,7 +194,7 @@ export async function POST(req: Request) {
     })
 
     const { data: currentRows, error: currentError } = await cfg.supabase.from("crm_messages")
-      .select("id,client_id,to_phone,send_state,dispatch_claim_token,dispatch_attempts")
+      .select("id,client_id,to_phone,send_state,dispatch_claim_token,dispatch_attempts,dispatch_result_at")
       .eq("user_id", cfg.ownerId).in("id", ids)
     if (currentError) return NextResponse.json({ ok: false, error: "dispatch_claim_state_unavailable" }, { status: 503 })
     const currentById = new Map((currentRows || []).map(row => [row.id, row] as const))
@@ -236,8 +235,8 @@ export async function POST(req: Request) {
         claimedAt: snapshot.dispatch_claimed_at,
         attempt: snapshot.dispatch_attempts,
         createdAt: snapshot.created_at,
-        sendState: snapshot.send_state,
-        resultAt: snapshot.dispatch_result_at,
+        sendState: current.send_state,
+        resultAt: current.dispatch_result_at,
       })
     }
 
