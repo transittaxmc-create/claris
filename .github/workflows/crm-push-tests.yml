@@ -15,6 +15,7 @@ on:
       - "supabase/migrations/20261201090000_crm_message_outbox_recipient.sql"
       - "supabase/migrations/20261201100000_crm_phone_dispatch_lease.sql"
       - "supabase/migrations/20261201110000_crm_phone_dispatch_request_idempotency.sql"
+      - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
@@ -224,3 +225,30 @@ jobs:
           fi
       - name: Build with synthetic/no production credentials
         run: pnpm run build
+
+  phone-dispatch-schema-postgres-integration:
+    name: Phone dispatcher schema and replay ledger (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_dispatch_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_dispatch_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply phone outbox migrations twice and verify isolation
+        run: psql "postgresql://postgres:postgres@localhost:5432/copiloto_dispatch_test" -v ON_ERROR_STOP=1 -f tests/crm-phone-dispatch-postgres.integration.sql
