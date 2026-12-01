@@ -124,6 +124,7 @@ create or replace function public.crm_record_outbox_dispatch_result(
   p_user_id uuid,
   p_message_id uuid,
   p_claim_token uuid,
+  p_device_id text,
   p_outcome text,
   p_provider_message_id text default null,
   p_error text default null
@@ -163,6 +164,9 @@ begin
   if current_row.dispatch_claim_token is distinct from p_claim_token then
     raise exception 'dispatch_claim_mismatch' using errcode = '40001';
   end if;
+  if current_row.dispatch_device_id is distinct from p_device_id then
+    raise exception 'dispatch_device_mismatch' using errcode = '42501';
+  end if;
 
   if current_row.send_state in ('sent', 'failed') and current_row.dispatch_result_at is not null then
     if normalized_outcome = 'sent'
@@ -196,8 +200,8 @@ end;
 $$;
 
 revoke all on function public.crm_claim_outbox_messages(uuid, text, integer) from public, anon, authenticated;
-revoke all on function public.crm_record_outbox_dispatch_result(uuid, uuid, uuid, text, text, text) from public, anon, authenticated;
+revoke all on function public.crm_record_outbox_dispatch_result(uuid, uuid, uuid, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.crm_claim_outbox_messages(uuid, text, integer) to service_role;
-grant execute on function public.crm_record_outbox_dispatch_result(uuid, uuid, uuid, text, text, text) to service_role;
+grant execute on function public.crm_record_outbox_dispatch_result(uuid, uuid, uuid, text, text, text, text) to service_role;
 
 commit;
