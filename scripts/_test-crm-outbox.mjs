@@ -105,7 +105,7 @@ console.log("— El approve NUEVO con la fila exacta de Laura —")
 {
   const { fetchFn, calls } = fakeServer(new Set(["laura-1"]))
   const laura = { id: "laura-1", fromPhone: "", body: LAURA_BODY, clientId: "" }
-  const r = await queueApproval({ message: laura, clients: [], reply: "Hola", isSynced: true, fetchFn })
+  const r = await queueApproval({ message: laura, clients: [], reply: "Hola", fetchFn })
   check("sin teléfono en ningún sitio → no_phone (motivo exacto, sin 'try again' ciego)", r.outcome, { kind: "no_phone" })
   check("sin destino NO se llama a la ruta", calls.length, 0)
   check("resolveSendPhone de Laura = ''", resolveSendPhone(laura, []), "")
@@ -116,18 +116,18 @@ console.log("— El destino se resuelve: texto, ficha, campo —")
   const cloud = new Set(["m-body", "m-client", "m-own"])
   const { fetchFn, calls } = fakeServer(cloud)
   const bodyMsg = { id: "m-body", fromPhone: "", body: "Hi, this is Kevin. I need a car tomorrow at 5:30 AM to Newark Airport. My number is 516-555-0134.", clientId: "" }
-  const r1 = await queueApproval({ message: bodyMsg, clients: [], reply: "Confirmed.", isSynced: true, fetchFn })
+  const r1 = await queueApproval({ message: bodyMsg, clients: [], reply: "Confirmed.", fetchFn })
   check("teléfono dentro del texto → queued", r1.outcome, { kind: "queued" })
   check("la ruta recibió el número del texto, normalizado", calls[0].body.to, "15165550134")
 
   const clientMsg = { id: "m-client", fromPhone: "", body: LAURA_BODY, clientId: "c-laura" }
   const clients = [{ id: "c-laura", phone: "(516) 555-0134" }]
-  const r2 = await queueApproval({ message: clientMsg, clients, reply: "Confirmed.", isSynced: true, fetchFn })
+  const r2 = await queueApproval({ message: clientMsg, clients, reply: "Confirmed.", fetchFn })
   check("teléfono en la ficha del cliente → queued", r2.outcome, { kind: "queued" })
   check("phone devuelto = el de la ficha (la pantalla lo estampa en la fila)", r2.phone, "15165550134")
 
   const ownMsg = { id: "m-own", fromPhone: "934-200-8109", body: "Buenas, soy Roberto Delgado.", clientId: "" }
-  const r3 = await queueApproval({ message: ownMsg, clients: [], reply: "Claro que sí.", isSynced: true, fetchFn })
+  const r3 = await queueApproval({ message: ownMsg, clients: [], reply: "Claro que sí.", fetchFn })
   check("el camino de Roberto (26-nov, from_phone válido) sigue → queued", r3.outcome, { kind: "queued" })
   check("la ruta recibió su número tal cual", calls[2].body.to, "19342008109")
 }
@@ -137,15 +137,14 @@ console.log("— Idempotencia del reintento —")
   const cloud = new Set()
   const { fetchFn, calls } = fakeServer(cloud)
   const local = { id: "m-new", fromPhone: "5165550134", body: "Hi, this is Grace.", clientId: "" }
-  // La fila aún no subió: la ruta dice message_not_in_cloud y la
-  // aprobación entra a la cola con la sync.
-  const r1 = await queueApproval({ message: local, clients: [], reply: "Confirmed.", isSynced: false, fetchFn })
-  check("fila aún no en la nube → queued_on_sync", r1.outcome, { kind: "queued_on_sync" })
-  // La sync la sube (upsert por id, con su send_state) y Miguel
-  // re-aprueba: la fila queda "queued" UNA vez — el estado es uno
-  // solo por fila, no una entrada por intento.
+  // La fila aún no subió: message_not_in_cloud NO es una aceptación.
+  // La pantalla debe confirmar el upsert antes de llamar a /api/crm/send.
+  const r1 = await queueApproval({ message: local, clients: [], reply: "Confirmed.", fetchFn })
+  check("fila aún no en la nube → failed/generic (no falso queued)", r1.outcome, { kind: "failed", reason: "generic" })
+  // Tras una sync confirmada, re-aprobar la misma fila queda queued
+  // una sola vez: la cola es el estado de la fila, no un duplicado.
   cloud.add("m-new")
-  const r2 = await queueApproval({ message: { ...local }, clients: [], reply: "Confirmed.", isSynced: true, fetchFn })
+  const r2 = await queueApproval({ message: { ...local }, clients: [], reply: "Confirmed.", fetchFn })
   check("re-aprobar tras la sync → queued (el mismo estado, sin duplicar)", r2.outcome, { kind: "queued" })
   check("la ruta se llamó 2 veces y ninguna creó una segunda cola: la cola es el estado de LA fila", calls.length, 2)
 
@@ -153,8 +152,8 @@ console.log("— Idempotencia del reintento —")
   // se enlaza y se aprueba de nuevo → queued, una sola vez.
   const { fetchFn: f2 } = fakeServer(new Set(["laura-1"]))
   const laura = { id: "laura-1", fromPhone: "", body: LAURA_BODY, clientId: "" }
-  const fail = await queueApproval({ message: laura, clients: [], reply: "Hola", isSynced: true, fetchFn: f2 })
-  const fixed = await queueApproval({ message: { ...laura, clientId: "c-laura" }, clients: [{ id: "c-laura", phone: "5165550134" }], reply: "Hola, confirmed for 2:30 PM.", isSynced: true, fetchFn: f2 })
+  const fail = await queueApproval({ message: laura, clients: [], reply: "Hola", fetchFn: f2 })
+  const fixed = await queueApproval({ message: { ...laura, clientId: "c-laura" }, clients: [{ id: "c-laura", phone: "5165550134" }], reply: "Hola, confirmed for 2:30 PM.", fetchFn: f2 })
   check("Laura: 1er intento no_phone → tras poner teléfono, queued", [fail.outcome.kind, fixed.outcome.kind], ["no_phone", "queued"])
 }
 
@@ -162,13 +161,13 @@ console.log("— Motivos exactos y red caída —")
 {
   const { fetchFn } = fakeServer(new Set(["m-1"]))
   const m = { id: "m-1", fromPhone: "5165550134", body: "Hi.", clientId: "" }
-  const long = await queueApproval({ message: m, clients: [], reply: "x".repeat(1601), isSynced: true, fetchFn })
+  const long = await queueApproval({ message: m, clients: [], reply: "x".repeat(1601), fetchFn })
   check("texto de 1601 → failed/too_long (no el aviso genérico)", long.outcome, { kind: "failed", reason: "too_long" })
 
   const down = async () => { throw new Error("network down") }
-  const notSynced = await queueApproval({ message: m, clients: [], reply: "Hi.", isSynced: false, fetchFn: down })
-  check("sin red y fila sin subir → queued_on_sync", notSynced.outcome, { kind: "queued_on_sync" })
-  const synced = await queueApproval({ message: m, clients: [], reply: "Hi.", isSynced: true, fetchFn: down })
+  const notSynced = await queueApproval({ message: m, clients: [], reply: "Hi.", fetchFn: down })
+  check("sin red y sin ACK → failed/generic (no falso queued)", notSynced.outcome, { kind: "failed", reason: "generic" })
+  const synced = await queueApproval({ message: m, clients: [], reply: "Hi.", fetchFn: down })
   check("sin red y fila en la nube → failed/generic (la aprobación queda guardada)", synced.outcome, { kind: "failed", reason: "generic" })
 }
 
