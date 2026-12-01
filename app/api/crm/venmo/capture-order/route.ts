@@ -80,7 +80,7 @@ export async function POST(req: Request) {
 
   const { data: reservation, error: reservationError } = await auth.session.supabase
     .from("crm_reservations")
-    .select("id,user_id,paid,status,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind")
+    .select("id,user_id,paid,status,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at")
     .eq("id", reservationId)
     .eq("user_id", auth.session.userId)
     .maybeSingle()
