@@ -24,7 +24,7 @@
  * created" al crear la reservación; y el número de origen enlaza
  * solo a la ficha del cliente conocido.
  */
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
@@ -104,6 +104,52 @@ export const totalPending = (ctx: CrmCtx): number =>
   Object.values(pendingByView(ctx)).reduce((s, n) => s + n, 0)
 
 export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
+  type ZapDelivery = {
+    id: string; eventType: string; status: string; responseStatus: number | null
+    attempt: number; contentStored: boolean; createdAt: string; reason: string
+    failureCode: string; canRedeliver: boolean
+  }
+  const [zapDeliveries, setZapDeliveries] = useState<ZapDelivery[]>([])
+  const [zapAuditBusy, setZapAuditBusy] = useState(false)
+  const [zapRedeliveringId, setZapRedeliveringId] = useState("")
+  const [zapAuditError, setZapAuditError] = useState("")
+  const refreshZapDeliveries = useCallback(async () => {
+    setZapAuditBusy(true)
+    setZapAuditError("")
+    try {
+      const response = await fetch("/api/crm/incoming/zapclaw/deliveries", { cache: "no-store" })
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; deliveries?: ZapDelivery[]; error?: string }
+      if (!response.ok || !data.ok) throw new Error(data.error || "ZapClaw webhook audit is unavailable.")
+      setZapDeliveries(Array.isArray(data.deliveries) ? data.deliveries : [])
+    } catch (error) {
+      setZapAuditError(error instanceof Error ? error.message : "ZapClaw webhook audit is unavailable.")
+    } finally {
+      setZapAuditBusy(false)
+    }
+  }, [])
+  useEffect(() => {
+    if (view === "wab") void refreshZapDeliveries()
+  }, [view, refreshZapDeliveries])
+  async function redeliverZapDelivery(deliveryId: string) {
+    setZapRedeliveringId(deliveryId)
+    try {
+      const response = await fetch("/api/crm/incoming/zapclaw/deliveries", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliveryId }),
+      })
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; status?: string }
+      if (response.status !== 202 || !data.ok) {
+        ctx.toast(data.error || "Webhook redelivery could not be queued.")
+        return
+      }
+      ctx.toast("Webhook redelivery queued. Refresh to verify CRM intake; no customer message was sent.")
+      await refreshZapDeliveries()
+    } catch {
+      ctx.toast("Could not request webhook redelivery.")
+    } finally {
+      setZapRedeliveringId("")
+    }
+  }
   const view = ctx.ui.laneView
   const setView = (v: LaneViewKey) => ctx.patchUi({ laneView: v })
   const counts = useMemo(() => pendingByView(ctx), [ctx])
@@ -147,6 +193,38 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
           ⋯{hiddenPending && <span className="lanedot" />}
         </button>
       </div>
+      {view === "wab" && (
+        <section style={{ margin: "10px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+            <b style={{ fontSize: 11, letterSpacing: ".06em" }}>ZAPCLAW INBOUND WEBHOOK DELIVERY AUDIT</b>
+            <button type="button" className="btn" disabled={zapAuditBusy} onClick={() => void refreshZapDeliveries()}>
+              {zapAuditBusy ? "CHECKING…" : "REFRESH"}
+            </button>
+          </div>
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px" }}>
+            Failed, pending and retrying webhook deliveries from ZapClaw. Retrying a webhook replays an inbound event to this CRM; it does not send a WhatsApp message to a customer.
+          </p>
+          {zapAuditError && <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>{zapAuditError}</p>}
+          {!zapAuditError && zapDeliveries.length === 0 && !zapAuditBusy && (
+            <p style={{ fontSize: 12, color: "var(--muted)" }}>No failed or pending native webhook deliveries reported.</p>
+          )}
+          {zapDeliveries.map((delivery) => (
+            <div key={delivery.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ fontSize: 12 }}>{delivery.eventType || "Webhook event"} · {delivery.status.toUpperCase()}</b>
+                <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {delivery.createdAt ? fmtDateTime(delivery.createdAt, "en-US") : "Time unavailable"} · Attempt {delivery.attempt} · HTTP {delivery.responseStatus ?? "no response"} · {delivery.reason || delivery.failureCode || "No failure detail"}
+                </div>
+              </div>
+              {delivery.canRedeliver ? (
+                <button type="button" className="btn primary" disabled={!!zapRedeliveringId} onClick={() => void redeliverZapDelivery(delivery.id)}>
+                  {zapRedeliveringId === delivery.id ? "QUEUING…" : "RETRY WEBHOOK"}
+                </button>
+              ) : <span className="chip">REVIEW</span>}
+            </div>
+          ))}
+        </section>
+      )}
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
         <button type="button" className="btn" onClick={() => ctx.patchUi({ intake: true })}>
           + {tx("LOG MESSAGE")}
