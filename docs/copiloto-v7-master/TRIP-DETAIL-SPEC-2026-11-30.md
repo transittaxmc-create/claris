@@ -353,3 +353,19 @@ Implemented on the Draft PR branch:
 - Code commits for this pass: `36639f6003205a77890e8b44ce91d388cd00705c` (visible photo CTA), `83b9fd58fafeba63c78e6507980640ebdec49b69` (picker label), `111b5aec7fba7025cba4776438c38f4554efd86a` (expand photo empty state), `ba6eb4901f7b90702505d78bb352fc5bb8a6bb7b` (server-validated Car Mode arrival), `5df5efe11624b54e7a4fb9ebe2316dd81f99298e` (stage-specific navigation label).
 - **Preview blocker:** Vercel preview deployment creation was attempted for the existing `copiloto-v7-review` project, explicitly targeting the Trip Detail feature branch and latest code commit. Vercel rejected the deployment with HTTP 402 because the free daily API deployment quota (>100 deployments) is exhausted; retry-after is 86,400 seconds. No plan/billing setting was changed. An earlier READY preview exists but points to older commit `5be02dc8717d9b2b35d789048757f97fa8c8901e`, so it does not contain these latest changes and must not be presented as current.
 - Automated CI for the five new commits is not yet confirmed. Browser/iPhone visual and print QA remain pending until a current preview can be built. No Production deployment, merge, live messages/payments, CRM live test rows, or RLS/grant changes were made.
+
+## 8. Synthetic Preview demo — 2026-11-30
+
+A phone-friendly, disposable sample reservation is available only when the Preview URL is opened with `?demo=trip-detail`. On an empty local-only CRM build, it seeds:
+
+- Passenger: `TEST PASSENGER — DEMO ONLY` (no phone number)
+- Service: December 1, 2026 at 11:30 AM; one passenger
+- Pickup: JFK Airport, Terminal 4, Queens, NY
+- Drop-off: Grand Central Terminal, 89 E 42nd St, New York, NY
+- Fare: $65.00; status: Confirmed
+
+**Hard safety conditions:** seed only when CRM cloud is not configured, no authenticated owner session exists, and the local reservation list is empty. No API calls or Supabase writes are made. Existing local reservations are never overwritten. This sample is local to the Preview browser/device and may be deleted after visual inspection. It is not a real booking and is not evidence of cloud persistence.
+
+**Branch:** `feat/copiloto-v7-trip-detail-preview-demo` (created from Trip Detail handout commit `f3b87d386df1c3abfed62af2a4dce41e3b9e7b74`).
+**Implementation commit:** `2209cb18944cdda68f88d3ed3b9bb8c74bea9167`.
+**Validation/deployment:** pending CI and a fresh Preview deployment. Do not tell the user the reservation is available until the exact deployment is READY and the sample is confirmed in the browser. Production remains untouched.
