@@ -139,7 +139,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
       {expanded && (
         <div style={{ marginTop: 10, padding: 10, border: "1px solid var(--line)", borderRadius: 10 }}>
           <div className="notebox">
-            This changes the CRM's recorded payment method only. It does not refund, reverse or move money, change PAID status, payment time, amount, provider reference or an issued receipt.
+            This changes the CRM's recorded payment method only. It does not refund, reverse or move money, change PAID status, payment time, amount, provider reference or an issued receipt. Only manual tenders can be selected as a correction. Square payment methods must be reconciled with Square, not operator-attested here.
           </div>
           <label className="lab" style={{ display: "block", marginTop: 8 }}>Correct payment method</label>
           <select value={method} onChange={event => setMethod(event.target.value)} style={{ width: "100%", minHeight: 42 }}>
