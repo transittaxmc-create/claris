@@ -150,7 +150,7 @@ jobs:
           CREATE SCHEMA auth;
           CREATE TABLE auth.users (id uuid PRIMARY KEY);
           CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $fn$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $fn$;
-          CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{"aal":"aal2"}')::jsonb $;
+          CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $jwt$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{"aal":"aal2"}')::jsonb $jwt$;
           CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, fare numeric, fare_all_in boolean, tolls numeric, tip_amount numeric, status text, updated_at timestamptz, UNIQUE(id,user_id));
           CREATE TABLE public.crm_messages (id uuid PRIMARY KEY, user_id uuid NOT NULL, from_phone text NOT NULL DEFAULT '', approved_reply text, created_at timestamptz NOT NULL DEFAULT now(), send_state text NOT NULL DEFAULT '');
           SQL
