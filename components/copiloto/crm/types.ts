@@ -110,7 +110,7 @@ export type CRMMessage = {
   channel: string
   fromName: string
   fromPhone: string
-  toPhone: string
+  toPhone?: string
   body: string
   draftReply: string
   status: MessageStatus
