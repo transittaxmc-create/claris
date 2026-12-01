@@ -303,12 +303,18 @@ test("manual payment confirmation calls the audited server RPC before local paid
 })
 
 test("manual payment and method correction require AAL2 owner session and server-only RPCs",()=>{
- for(const source of [manualPaymentRoute,paymentCorrectionRoute,paymentAuditHistoryRoute]){
+ for(const source of [manualPaymentRoute,paymentCorrectionRoute]){
   assert.match(source,/getCrmMfaSession/)
   assert.match(source,/crmSupabaseAdmin/)
   assert.match(source,/admin\.rpc/)
   assert.doesNotMatch(source,/service_role_key|SUPABASE_SERVICE_ROLE_KEY/)
  }
+ // History reads use the caller's session-scoped Supabase client and owner
+ // filters; they must not use the service-role client.
+ assert.match(paymentAuditHistoryRoute,/getCrmMfaSession/)
+ assert.match(paymentAuditHistoryRoute,/s\.supabase/)
+ assert.match(paymentAuditHistoryRoute,/eq\("user_id", s\.userId\)/)
+ assert.doesNotMatch(paymentAuditHistoryRoute,/crmSupabaseAdmin|admin\.rpc|SUPABASE_SERVICE_ROLE_KEY/)
  assert.match(paymentEventsMigration,/crm_record_manual_payment/)
  assert.match(paymentEventsMigration,/crm_manual_payment_service_role_required/)
  assert.match(paymentEventsMigration,/crm_correct_payment_method/)
