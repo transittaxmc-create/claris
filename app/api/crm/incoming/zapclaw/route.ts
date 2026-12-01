@@ -23,6 +23,47 @@ function textFor(data: Record<string, unknown>): { body: string; media: Record<s
   const mediaBlock = data.media && typeof data.media === "object" ? data.media as Record<string, unknown> : {}
   const content = data[type] && typeof data[type] === "object" ? data[type] as Record<string, unknown> : mediaBlock
   if (type === "text") return { body: String((content.body ?? data.body) || "").slice(0, 4096), media: [] }
+
+  if (type === "location") {
+    const location = data.location && typeof data.location === "object" ? data.location as Record<string, unknown> : content
+    const name = String(location.name || "").slice(0, 160)
+    const address = String(location.address || "").slice(0, 300)
+    const latitude = Number(location.latitude)
+    const longitude = Number(location.longitude)
+    const coordinates = Number.isFinite(latitude) && Number.isFinite(longitude) ? " (" + latitude + ", " + longitude + ")" : ""
+    return { body: ("[WhatsApp location] " + [name, address].filter(Boolean).join(" · ") + coordinates).slice(0, 4096), media: [] }
+  }
+
+  if (type === "contacts") {
+    const contacts = Array.isArray(data.contacts) ? data.contacts : Array.isArray(content.contacts) ? content.contacts : []
+    const summaries = contacts.slice(0, 5).map((entry) => {
+      const contact = entry && typeof entry === "object" ? entry as Record<string, unknown> : {}
+      const nameObj = contact.name && typeof contact.name === "object" ? contact.name as Record<string, unknown> : {}
+      const name = String(nameObj.formatted_name || nameObj.first_name || "Contact").slice(0, 120)
+      const phones = Array.isArray(contact.phones) ? contact.phones.slice(0, 5).map((phone) => {
+        const item = phone && typeof phone === "object" ? phone as Record<string, unknown> : {}
+        return String(item.phone || item.wa_id || "").slice(0, 40)
+      }).filter(Boolean) : []
+      return name + (phones.length ? " — " + phones.join(", ") : "")
+    })
+    return { body: ("[WhatsApp contact] " + summaries.join("; ")).slice(0, 4096), media: [] }
+  }
+
+  if (type === "interactive") {
+    const interactive = data.interactive && typeof data.interactive === "object" ? data.interactive as Record<string, unknown> : content
+    const button = interactive.button_reply && typeof interactive.button_reply === "object" ? interactive.button_reply as Record<string, unknown> : {}
+    const list = interactive.list_reply && typeof interactive.list_reply === "object" ? interactive.list_reply as Record<string, unknown> : {}
+    return { body: ("[WhatsApp reply] " + String(button.title || list.title || button.id || list.id || "Interactive response")).slice(0, 4096), media: [] }
+  }
+
+  if (type === "button" || type === "reaction") {
+    const item = data[type] && typeof data[type] === "object" ? data[type] as Record<string, unknown> : content
+    const value = String(item.text || item.title || item.emoji || item.payload || "")
+    return { body: ("[WhatsApp " + type + "] " + value).slice(0, 4096), media: [] }
+  }
+
+  const mediaTypes = new Set(["image", "video", "audio", "document", "sticker"])
+  if (!mediaTypes.has(type)) return { body: ("[WhatsApp " + type + " message]").slice(0, 4096), media: [] }
   const caption = String(content.caption || data.caption || "").slice(0, 1024)
   const body = caption || "[WhatsApp " + type + " message]"
   return {
