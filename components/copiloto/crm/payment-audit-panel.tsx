@@ -45,6 +45,8 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
   const [events, setEvents] = useState<PaymentEvent[]>([])
   const [error, setError] = useState("")
   const [refreshingEventId, setRefreshingEventId] = useState<string | null>(null)
+  const [receiptBusy, setReceiptBusy] = useState(false)
+  const [receiptMessage, setReceiptMessage] = useState("")
   const correctionKeys = useRef(new Map<string, string>())
 
   async function loadHistory() {
@@ -90,6 +92,44 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
       ctx.toast(message)
     } finally {
       setRefreshingEventId(null)
+    }
+  }
+
+  async function reprintSquareTerminalReceipt() {
+    setReceiptBusy(true)
+    setReceiptMessage("")
+    try {
+      const response = await fetch("/api/crm/square/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reservationId: reservation.id, duplicate: true }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || result.error || "square_receipt_request_failed")
+      if (!result.receiptActionId) throw new Error("square_receipt_action_id_missing")
+      let status = String(result.status || "CREATING")
+      for (let attempt = 0; attempt < 20 && ["CREATING", "PENDING", "IN_PROGRESS"].includes(status); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        const poll = await fetch("/api/crm/square/receipt/" + encodeURIComponent(result.receiptActionId), { cache: "no-store" })
+        const current = await poll.json()
+        if (!poll.ok) throw new Error(current.error || "square_receipt_status_failed")
+        status = String(current.status || status)
+      }
+      if (status === "COMPLETED") {
+        setReceiptMessage("Square confirmed the receipt print on the paired Terminal.")
+        ctx.toast("Square receipt printed on the paired Terminal.")
+      } else if (["FAILED", "CANCELED", "CANCELLED"].includes(status)) {
+        throw new Error("Square Terminal could not print the receipt. Check the terminal and try again.")
+      } else {
+        setReceiptMessage("The Square Terminal print request is still pending. Check the terminal before retrying.")
+        ctx.toast("Square receipt request is pending on the Terminal.")
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "square_receipt_request_failed"
+      setReceiptMessage(message)
+      ctx.toast(message)
+    } finally {
+      setReceiptBusy(false)
     }
   }
 
@@ -153,6 +193,14 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
           {loading ? "LOADING…" : "VIEW PAYMENT HISTORY"}
         </button>
       </div>
+      {reservation.paid && reservation.paymentMethod === "Square" && reservation.payRef && (
+        <div style={{ marginTop: 8 }}>
+          <button type="button" className="btn" style={{ width: "100%", minHeight: 42 }} disabled={receiptBusy} onClick={() => void reprintSquareTerminalReceipt()}>
+            {receiptBusy ? "REQUESTING TERMINAL PRINT…" : "REPRINT SQUARE RECEIPT ON CAR TERMINAL"}
+          </button>
+          {receiptMessage && <p role="status" style={{ fontSize: 12, color: "var(--muted)" }}>{receiptMessage}</p>}
+        </div>
+      )}
       {expanded && (
         <div style={{ marginTop: 10, padding: 10, border: "1px solid var(--line)", borderRadius: 10 }}>
           <div className="notebox">
