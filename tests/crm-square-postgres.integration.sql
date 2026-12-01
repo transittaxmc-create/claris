@@ -178,15 +178,15 @@ begin
   insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,tip_amount)
   values(reservation_id,owner_id,true,now(),'Efectivo','Cash','cash-original',98,5);
 
-  select * into first_event from public.crm_payment_events
-   where user_id=owner_id and reservation_id=reservation_id and event_type='payment_recorded'
+  select * into first_event from public.crm_payment_events e
+   where e.user_id=owner_id and e.reservation_id=reservation_id and event_type='payment_recorded'
    order by created_at asc limit 1;
   if first_event.id is null then raise exception 'initial payment was not audited'; end if;
 
   update public.crm_reservations set payment_method='Square',pay_via='Square Terminal'
    where id=reservation_id and user_id=owner_id;
-  select * into last_event from public.crm_payment_events
-   where user_id=owner_id and reservation_id=reservation_id and event_type='payment_method_corrected'
+  select * into last_event from public.crm_payment_events e
+   where e.user_id=owner_id and e.reservation_id=reservation_id and event_type='payment_method_corrected'
    order by created_at desc limit 1;
   if last_event.id is null then raise exception 'direct payment method correction was not audited'; end if;
   if last_event.old_values->>'payment_method'<>'Efectivo' or last_event.new_values->>'payment_method'<>'Square' then
@@ -195,8 +195,8 @@ begin
 
   result := public.crm_correct_payment_method(reservation_id,'Zelle','Zelle','Correcting mistaken Square selection');
   if result->>'payment_method'<>'Zelle' then raise exception 'payment correction RPC did not update method'; end if;
-  select * into last_event from public.crm_payment_events
-   where user_id=owner_id and reservation_id=reservation_id and source='owner_payment_method_correction'
+  select * into last_event from public.crm_payment_events e
+   where e.user_id=owner_id and e.reservation_id=reservation_id and source='owner_payment_method_correction'
    order by created_at desc limit 1;
   if last_event.id is null or last_event.reason<>'Correcting mistaken Square selection' then
     raise exception 'payment correction reason/source missing from audit';
@@ -238,7 +238,7 @@ begin
     if sqlerrm not like '%crm_payment_events_append_only%' then raise; end if;
   end;
 
-  select count(*) into event_count from public.crm_payment_events where user_id=owner_id and reservation_id=reservation_id;
+  select count(*) into event_count from public.crm_payment_events e where e.user_id=owner_id and e.reservation_id=reservation_id;
   if event_count<3 then raise exception 'payment audit event count too small'; end if;
   delete from public.crm_reservations where id=reservation_id;
   delete from auth.users where id in(owner_id,other_owner);
