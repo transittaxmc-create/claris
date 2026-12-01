@@ -496,12 +496,12 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "text") {
       const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\\d]/g, "")
-      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(receiptBody.join("\\n"))
+      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(receiptBody.join("\n"))
     }
     if (choice === "email" && client?.email) {
       window.location.href =
         "mailto:" + client.email + "?subject=" + encodeURIComponent("Island City Transit — payment receipt") +
-        "&body=" + encodeURIComponent(receiptBody.join("\\n"))
+        "&body=" + encodeURIComponent(receiptBody.join("\n"))
     }
   }
 
