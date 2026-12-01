@@ -564,7 +564,8 @@ begin
     idempotency_key,old_snapshot,new_snapshot,reason
   ) values (
     new.user_id,new.reservation_id,'Square Invoice','square_invoice',
-    new.base_amount_cents+coalesce(new.tip_cents,0),'USD',v_event_type,v_status,v_source,
+    case when new.status='PARTIALLY_REFUNDED' then null else new.base_amount_cents+coalesce(new.tip_cents,0) end,
+    'USD',v_event_type,v_status,v_source,
     coalesce(new.invoice_id,new.id::text),v_actor,null,
     'square-invoice-lifecycle:'||new.id::text||':'||v_event_type||':'||new.status||':'||txid_current()::text,
     v_old,v_new,left(v_reason,500)
