@@ -76,3 +76,28 @@ begin
   delete from public.crm_square_connections where user_id=test_user;
   delete from auth.users where id=test_user;
 end $$;
+-- Persisted tip amount is nonnegative and survives readback for Square totals.
+do $$
+declare
+  reservation_id uuid := '00000000-0000-4000-8000-000000000094';
+  owner_id uuid := '00000000-0000-4000-8000-000000000095';
+  saved_tip numeric;
+begin
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='crm_reservations' and column_name='tip_amount') then
+    raise exception 'reservation tip_amount column missing';
+  end if;
+  if not exists(select 1 from pg_constraint where conname='crm_reservations_tip_amount_nonnegative') then
+    raise exception 'tip nonnegative constraint missing';
+  end if;
+  insert into public.crm_reservations(id,user_id,paid,tip_amount)
+  values(reservation_id,owner_id,false,12.34);
+  select tip_amount into saved_tip from public.crm_reservations where id=reservation_id;
+  if saved_tip <> 12.34 then raise exception 'reservation tip did not persist'; end if;
+  begin
+    update public.crm_reservations set tip_amount=-0.01 where id=reservation_id;
+    raise exception 'negative tip was accepted';
+  exception when check_violation then
+    null;
+  end;
+  delete from public.crm_reservations where id=reservation_id;
+end $$;
