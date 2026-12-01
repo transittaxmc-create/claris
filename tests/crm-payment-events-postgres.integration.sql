@@ -477,18 +477,16 @@ if not public.crm_paypal_venmo_settle(
      and new_snapshot->>'requires_operator_review'='true';
   if v_count<>1 then raise exception 'Venmo concurrent manual-payment capture was not audited for review'; end if;
 
-perform set_config('request.jwt.claim.role','authenticated',true);
-  perform set_config('request.jwt.claim.sub',v_owner::text,true);
-  perform set_config('request.jwt.claims',json_build_object('sub',v_owner::text,'role','authenticated','aal','aal2')::text,true);
-  begin
-    perform public.crm_record_manual_payment(
-      v_owner,array[v_invoice_res]::uuid[],array[8000]::bigint[],
-      'Cash','Cash (manual confirmation)',null,null,'forged','payment-events-forged-0001'
-    );
-    raise exception 'authenticated user called server-only manual payment RPC';
-  exception when others then
-    if sqlerrm not like '%crm_manual_payment_service_role_required%' then raise; end if;
-  end;
+  if not has_function_privilege('service_role',
+       'public.crm_record_manual_payment(uuid,uuid[],bigint[],text,text,bigint,bigint,text,text)','execute') then
+    raise exception 'service role manual payment execute privilege missing';
+  end if;
+  if has_function_privilege('authenticated',
+       'public.crm_record_manual_payment(uuid,uuid[],bigint[],text,text,bigint,bigint,text,text)','execute')
+     or has_function_privilege('anon',
+       'public.crm_record_manual_payment(uuid,uuid[],bigint[],text,text,bigint,bigint,text,text)','execute') then
+    raise exception 'authenticated or anon can execute manual payment RPC';
+  end if;
 end
 $$;
 
