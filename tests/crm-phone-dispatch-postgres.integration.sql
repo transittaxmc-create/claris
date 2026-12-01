@@ -106,6 +106,14 @@ begin
   if result->>'alreadyProcessed' <> 'true' then
     raise exception 'duplicate carrier delivery receipt was not idempotent';
   end if;
+  begin
+    perform public.crm_record_phone_delivery_receipt(
+      owner_id,sent_id,'samsung-s26-ultra','muse-device-message-001','failed',null,'Late contradictory carrier failure'
+    );
+    raise exception 'a late failed receipt downgraded a delivered SMS';
+  exception when others then
+    if sqlerrm not like '%phone_delivery_result_conflict%' then raise; end if;
+  end;
   if (select send_state from public.crm_messages where id=sent_id and user_id=owner_id) <> 'sent'
      or (select provider_status from public.crm_messages where id=sent_id and user_id=owner_id) <> 'delivered'
      or (select delivered_at from public.crm_messages where id=sent_id and user_id=owner_id) is null then
