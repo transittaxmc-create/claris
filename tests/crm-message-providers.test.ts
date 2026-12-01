@@ -16,6 +16,7 @@ import {
 } from "../lib/crm/message-providers.ts"
 
 const zapRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts", import.meta.url), "utf8")
+const zapDeliveryRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/deliveries/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261202010000_crm_message_provider_delivery.sql", import.meta.url), "utf8")
 const preferencesMigration = readFileSync(new URL("../supabase/migrations/20261202020000_crm_message_contact_preferences.sql", import.meta.url), "utf8")
 const providerSend = readFileSync(new URL("../app/api/crm/send/provider/route.ts", import.meta.url), "utf8")
@@ -103,6 +104,18 @@ test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events a
   assert.ok(zapRoute.includes("eq(\"approved_reply\", messageText)"))
   assert.ok(zapRoute.includes("uniqueClientIdForPhone"))
   assert.ok(zapRoute.includes("client_id: clientId"))
+})
+
+test("ZapClaw webhook delivery audit is owner/AAL2 scoped and only redelivers failed stored native events", () => {
+  assert.ok(zapDeliveryRoute.includes("getCrmMfaSession"))
+  assert.ok(zapDeliveryRoute.includes("integrationMode=native"))
+  assert.ok(zapDeliveryRoute.includes('const states = ["failed", "pending", "retrying"]'))
+  assert.ok(zapDeliveryRoute.includes('detail.data.integrationMode !== "native"'))
+  assert.ok(zapDeliveryRoute.includes('detail.data.status !== "failed"'))
+  assert.ok(zapDeliveryRoute.includes("detail.data.contentStored !== true"))
+  assert.ok(zapDeliveryRoute.includes('"/redeliver"'))
+  assert.ok(zapDeliveryRoute.includes("customerMessageSent: false"))
+  assert.doesNotMatch(zapDeliveryRoute, /crm_messages.*insert|send\/text/)
 })
 
 test("provider delivery schema is service-role only and keeps webhook retry evidence", () => {
