@@ -18,6 +18,9 @@ on:
       - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/send/route.ts"
       - "app/api/crm/incoming/**"
+      - "app/api/crm/send/provider/**"
+      - "app/api/crm/messages/consent/**"
+      - "supabase/migrations/20261202020000_crm_message_contact_preferences.sql"
       - "lib/crm/message-providers.ts"
       - "supabase/migrations/20261202010000_crm_message_provider_delivery.sql"
       - "tests/crm-message-providers.test.ts"
@@ -91,6 +94,13 @@ on:
       - "components/copiloto/crm/types.ts"
       - "supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql"
       - "app/api/crm/send/route.ts"
+      - "app/api/crm/incoming/**"
+      - "app/api/crm/send/provider/**"
+      - "app/api/crm/messages/consent/**"
+      - "lib/crm/message-providers.ts"
+      - "supabase/migrations/20261202010000_crm_message_provider_delivery.sql"
+      - "supabase/migrations/20261202020000_crm_message_contact_preferences.sql"
+      - "tests/crm-message-providers.test.ts"
       - "app/api/crm/send/dispatch/route.ts"
       - "lib/crm/phone-dispatch.ts"
       - "lib/crm/supabase-admin.ts"
@@ -218,6 +228,7 @@ jobs:
             supabase/migrations/20261201220000_crm_square_cash_settlement.sql
             supabase/migrations/20261201230000_crm_square_external_settlement.sql
             supabase/migrations/20261202010000_crm_message_provider_delivery.sql
+            supabase/migrations/20261202020000_crm_message_contact_preferences.sql
           )
           for pass in 1 2; do
             for migration in "${migrations[@]}"; do
