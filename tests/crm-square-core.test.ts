@@ -274,6 +274,8 @@ test("Square access tokens refresh on a seven-day cadence",()=>{
 const paymentEventsMigration=readFileSync(new URL("../supabase/migrations/20261201180000_crm_payment_events.sql",import.meta.url),"utf8")
 const manualPaymentRoute=readFileSync(new URL("../app/api/crm/payment-events/manual/route.ts",import.meta.url),"utf8")
 const paymentCorrectionRoute=readFileSync(new URL("../app/api/crm/payment-events/correct-method/route.ts",import.meta.url),"utf8")
+const paymentAuditHistoryRoute=readFileSync(new URL("../app/api/crm/payment-events/route.ts",import.meta.url),"utf8")
+const paymentAuditPanel=readFileSync(new URL("../components/copiloto/crm/payment-audit-panel.tsx",import.meta.url),"utf8")
 
 test("payment audit is append-only, owner-scoped, and service-role write-only",()=>{
  assert.match(paymentEventsMigration,/create table if not exists public\.crm_payment_events/i)
@@ -292,7 +294,7 @@ test("payment audit is append-only, owner-scoped, and service-role write-only",(
 })
 
 test("manual payment and method correction require AAL2 owner session and server-only RPCs",()=>{
- for(const source of [manualPaymentRoute,paymentCorrectionRoute]){
+ for(const source of [manualPaymentRoute,paymentCorrectionRoute,paymentAuditHistoryRoute]){
   assert.match(source,/getCrmMfaSession/)
   assert.match(source,/crmSupabaseAdmin/)
   assert.match(source,/admin\.rpc/)
@@ -301,6 +303,13 @@ test("manual payment and method correction require AAL2 owner session and server
  assert.match(paymentEventsMigration,/crm_record_manual_payment/)
  assert.match(paymentEventsMigration,/crm_manual_payment_service_role_required/)
  assert.match(paymentEventsMigration,/crm_correct_payment_method/)
+ assert.match(paymentEventsMigration,/p_expected_payment_method text/)
+ assert.match(paymentEventsMigration,/crm_payment_correction_stale_method/)
+ assert.match(paymentCorrectionRoute,/expectedPaymentMethod/)
+ assert.match(paymentCorrectionRoute,/p_expected_payment_method/)
+ assert.match(paymentAuditHistoryRoute,/eq\("user_id", s.userId\)/)
+ assert.match(paymentAuditPanel,/PAYMENT AUDIT & CORRECTION/)
+ assert.match(paymentAuditPanel,/VIEW PAYMENT HISTORY/)
  assert.match(paymentEventsMigration,/crm_payment_correction_service_role_required/)
  assert.match(paymentEventsMigration,/method_corrected/)
  assert.match(paymentEventsMigration,/operator_attestation/)
