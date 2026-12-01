@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { calculateSquareCheckoutBreakdown } from "@/lib/crm/square-core"
-import { getPayPalSandboxAccessToken, paypalMoneyValue, paypalSandboxRequest, paypalSandboxConfigured } from "@/lib/crm/paypal-venmo"
+import { buildPayPalVenmoReservationSnapshot, samePayPalVenmoReservationSnapshot, getPayPalSandboxAccessToken, paypalMoneyValue, paypalSandboxRequest, paypalSandboxConfigured } from "@/lib/crm/paypal-venmo"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -39,8 +39,12 @@ export async function POST(req: Request) {
   }
 
   let amountCents: number
+  let breakdown: ReturnType<typeof calculateSquareCheckoutBreakdown>
+  let reservationSnapshot: ReturnType<typeof buildPayPalVenmoReservationSnapshot>
   try {
-    amountCents = calculateSquareCheckoutBreakdown([reservation]).totalCents
+    breakdown = calculateSquareCheckoutBreakdown([reservation])
+    amountCents = breakdown.totalCents
+    reservationSnapshot = buildPayPalVenmoReservationSnapshot(reservation)
     paypalMoneyValue(amountCents)
   } catch {
     return NextResponse.json({ error: "venmo_checkout_amount_invalid" }, { status: 400 })
@@ -100,6 +104,10 @@ export async function POST(req: Request) {
         paypal_order_id: order.id,
         reservation_id: reservationId,
         amount_cents: amountCents,
+        base_amount_cents: breakdown.amountCents,
+        tip_cents: breakdown.tipCents,
+        calculated_at: new Date().toISOString(),
+        reservation_snapshot: reservationSnapshot,
         payment_source: "venmo",
       },
       reason: "PayPal Venmo Sandbox order created; funds are not yet verified.",
