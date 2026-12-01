@@ -291,3 +291,17 @@ The Square Terminal must be paired in Production and its built-in printer must b
 ### Remaining external test
 
 The sandbox/Preview CI validates request construction, SQL settlement, idempotency and method mapping. Physical receipt printing and Square dashboard visibility still require the authorized Production Preview session and Miguel's paired Terminal. No Production migration, merge or live payment is performed by this work.
+
+
+## Native Square Terminal receipt limitation — 2026-12-01
+
+The official Terminal API `RECEIPT` action documents `payment_id`, `is_duplicate`, and `print_only` as its receipt options; it does not expose a custom text/label field. Square's ExternalPaymentDetails object records the external `type` and `source` on the Payment record, but the API documentation does not guarantee that the native Terminal slip prints the exact source label (Zelle, Venmo, or Bank Transfer). Therefore:
+
+- Copiloto sends the verified receipt action for every completed Square tender and waits for Square's `COMPLETED` status.
+- The native Square slip is expected to show the Square payment/tender details; the exact external source label must be verified on the physical Terminal and is not claimed as guaranteed by the API.
+- The Copiloto passenger receipt remains the authoritative document for the exact method name and amount.
+- Do not add a zero-price line item or mutate order totals to force a label onto the native slip without a separate Square-supported design and test.
+
+Official references:
+- https://developer.squareup.com/docs/terminal-api/advanced-features/issue-receipts
+- https://developer.squareup.com/reference/square/objects/ExternalPaymentDetails
