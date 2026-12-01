@@ -116,6 +116,7 @@ on:
       - "scripts/_test-crm-outbox.mjs"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
+      - "components/copiloto/crm/mensajes.tsx"
       - "docs/copiloto-v7-master/**"
       - "lib/crm/crm-cloud.ts"
       - "supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql"
