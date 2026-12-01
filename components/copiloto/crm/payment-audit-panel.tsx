@@ -15,11 +15,13 @@ type PaymentEvent = {
   created_at?: string
 }
 
-const METHODS = ["Cash", "Zelle", "Venmo", "Cash App", "Square"]
+const METHODS = ["Cash", "Zelle", "Venmo", "Cash App"]
 
 export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservation: CRMReservation }) {
   const [expanded, setExpanded] = useState(false)
-  const [method, setMethod] = useState(reservation.paymentMethod === "Efectivo" ? "Cash" : reservation.paymentMethod || "Cash")
+  const currentMethod = reservation.paymentMethod === "Efectivo" ? "Cash" : reservation.paymentMethod || "Cash"
+  const options = METHODS.includes(currentMethod) ? METHODS : [currentMethod, ...METHODS]
+  const [method, setMethod] = useState(currentMethod)
   const [reason, setReason] = useState("")
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -69,6 +71,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.code === "payment_conflict" ? "The payment method changed after this trip was opened. Reload the trip and review the current method." : result.error || "payment_method_correction_failed")
+      if (!result.eventId) throw new Error("payment_audit_confirmation_missing")
       const payVia = method + " (manual correction)"
       ctx.updateReservation(reservation.id, {
         paymentMethod: method,
@@ -104,7 +107,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
           </div>
           <label className="lab" style={{ display: "block", marginTop: 8 }}>Correct payment method</label>
           <select value={method} onChange={event => setMethod(event.target.value)} style={{ width: "100%", minHeight: 42 }}>
-            {METHODS.map(value => <option key={value} value={value}>{value}</option>)}
+            {options.map(value => <option key={value} value={value}>{value}</option>)}
           </select>
           <label className="lab" style={{ display: "block", marginTop: 8 }}>Reason for correction</label>
           <textarea value={reason} onChange={event => setReason(event.target.value)} rows={3} maxLength={500} style={{ width: "100%", resize: "vertical" }} placeholder="Example: selected Cash by mistake; customer paid by Zelle." />
