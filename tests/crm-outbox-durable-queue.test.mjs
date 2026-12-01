@@ -7,6 +7,9 @@ const sendRoute = readFileSync(new URL("../app/api/crm/send/route.ts", import.me
 const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
 const messageMigration = readFileSync(new URL("../supabase/migrations/20261201090000_crm_message_outbox_recipient.sql", import.meta.url), "utf8")
 const statusRoute = readFileSync(new URL("../app/api/crm/messages/status/route.ts", import.meta.url), "utf8")
+const dispatchRoute = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
+const leaseMigration = readFileSync(new URL("../supabase/migrations/20261201100000_crm_phone_dispatch_lease.sql", import.meta.url), "utf8")
+const requestMigration = readFileSync(new URL("../supabase/migrations/20261201110000_crm_phone_dispatch_request_idempotency.sql", import.meta.url), "utf8")
 const messagesScreen = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
 
 test("ordinary CRM state sync excludes dispatcher-owned message lifecycle fields", () => {
@@ -68,4 +71,26 @@ test("message Ignore is a guarded owner-authenticated status action, not a stale
   assert.match(statusRoute, /alreadyIgnored: true/)
   assert.match(messagesScreen, /fetch\("\/api\/crm\/messages\/status"/)
   assert.match(stateRoute, /status: _status/)
+})
+
+
+test("phone dispatcher requires signed, fresh, idempotent requests and claims with leases", () => {
+  assert.match(dispatchRoute, /CRM_PHONE_DISPATCH_SECRET/)
+  assert.match(dispatchRoute, /x-crm-dispatch-timestamp/)
+  assert.match(dispatchRoute, /x-crm-dispatch-request-id/)
+  assert.match(dispatchRoute, /x-crm-dispatch-signature/)
+  assert.match(dispatchRoute, /timingSafeEqual/)
+  assert.match(dispatchRoute, /request_hash/)
+  assert.match(dispatchRoute, /dispatch_request_in_progress/)
+  assert.match(dispatchRoute, /dispatch_lease_expires_at/)
+  assert.match(dispatchRoute, /dispatch_attempt_id/)
+  assert.match(dispatchRoute, /send_state: "sending"/)
+  assert.match(dispatchRoute, /send_state: "sent"/)
+  assert.match(dispatchRoute, /dispatch_attempt_stale/)
+  assert.match(dispatchRoute, /send_via: "phone"/)
+  assert.doesNotMatch(dispatchRoute, /delivered/)
+  assert.match(leaseMigration, /dispatch_attempt_id uuid/)
+  assert.match(leaseMigration, /dispatch_lease_expires_at timestamptz/)
+  assert.match(requestMigration, /create table if not exists public\.crm_dispatch_requests/)
+  assert.match(requestMigration, /revoke all on public\.crm_dispatch_requests from anon, authenticated/)
 })
