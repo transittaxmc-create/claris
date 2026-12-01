@@ -217,6 +217,13 @@ function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void): boole
 
 export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservation: CRMReservation }) {
   const client = ctx.clients.find((c) => c.id === reservation.clientId)
+  const [showPaymentCorrection, setShowPaymentCorrection] = useState(false)
+  const [paymentCorrectionMethod, setPaymentCorrectionMethod] = useState(reservation.paymentMethod || "Efectivo")
+  const [paymentCorrectionReason, setPaymentCorrectionReason] = useState("")
+  const [paymentCorrectionBusy, setPaymentCorrectionBusy] = useState(false)
+  const [paymentAuditLoading, setPaymentAuditLoading] = useState(false)
+  const [paymentAuditEvents, setPaymentAuditEvents] = useState<Array<Record<string, any>>>([])
+  const [paymentAuditError, setPaymentAuditError] = useState("")
   const name = reservation.passengerName || client?.name || "—"
   const total = chargeTotal(reservation)
   const cash = reservation.paymentMethod === "Efectivo" && reservation.paid && (Number(reservation.cashTendered) || 0) > 0
@@ -241,6 +248,63 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     receiptChoice: "created",
     updatedAt: new Date().toISOString(),
   })
+  async function loadPaymentAudit() {
+    setPaymentAuditLoading(true)
+    setPaymentAuditError("")
+    try {
+      const response = await fetch("/api/crm/reservations/" + encodeURIComponent(reservation.id) + "/payment-method", { cache: "no-store" })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "payment_audit_read_failed")
+      setPaymentAuditEvents(Array.isArray(result.events) ? result.events : [])
+    } catch (error) {
+      setPaymentAuditError(error instanceof Error ? error.message : "payment_audit_read_failed")
+    } finally {
+      setPaymentAuditLoading(false)
+    }
+  }
+
+  async function savePaymentCorrection() {
+    if (!reservation.paid) return
+    if (!paymentCorrectionReason.trim() || paymentCorrectionReason.trim().length < 8) {
+      ctx.toast(tx("Enter a reason of at least 8 characters."))
+      return
+    }
+    setPaymentCorrectionBusy(true)
+    try {
+      const payViaByMethod: Record<string, string> = {
+        Efectivo: "Cash (manual correction)",
+        Zelle: "Zelle (manual correction)",
+        Venmo: "Venmo Business Profile (manual correction)",
+        "Cash App": "Cash App (manual correction)",
+        Square: "Square (manual correction)",
+      }
+      const response = await fetch("/api/crm/reservations/" + encodeURIComponent(reservation.id) + "/payment-method", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentMethod: paymentCorrectionMethod,
+          payVia: payViaByMethod[paymentCorrectionMethod] || paymentCorrectionMethod,
+          reason: paymentCorrectionReason.trim(),
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "payment_method_correction_failed")
+      ctx.updateReservation(reservation.id, {
+        paymentMethod: paymentCorrectionMethod,
+        payVia: payViaByMethod[paymentCorrectionMethod] || paymentCorrectionMethod,
+        updatedAt: new Date().toISOString(),
+      })
+      setPaymentCorrectionReason("")
+      setShowPaymentCorrection(false)
+      ctx.toast(tx("Payment method corrected and audit entry saved. The payment status and receipt snapshot were not changed."))
+      await loadPaymentAudit()
+    } catch (error) {
+      ctx.toast(error instanceof Error ? error.message : tx("Payment method correction failed."))
+    } finally {
+      setPaymentCorrectionBusy(false)
+    }
+  }
+
   const print = (source: HTMLElement | null) => {
     if (!source) { ctx.toast(tx("Receipt view is not ready. Reopen Trip Detail and try again.")); return }
     openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
@@ -328,6 +392,48 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
           <div className="trip-receipt-actions" style={{ fontSize: 11, color: "var(--muted)", marginTop: 7 }}>
             {tx("Share actions open a prepared draft. Nothing is sent automatically.")}
           </div>
+          {reservation.paid && (
+            <div className="trip-receipt-actions" style={{ marginTop: 12, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <button type="button" className="btn" style={{ minHeight: 42 }} onClick={() => setShowPaymentCorrection(v => !v)}>
+                  {tx(showPaymentCorrection ? "CANCEL CORRECTION" : "CORRECT PAYMENT METHOD")}
+                </button>
+                <button type="button" className="btn" style={{ minHeight: 42 }} disabled={paymentAuditLoading} onClick={() => void loadPaymentAudit()}>
+                  {paymentAuditLoading ? tx("LOADING…") : tx("VIEW PAYMENT AUDIT")}
+                </button>
+              </div>
+              {showPaymentCorrection && (
+                <div style={{ marginTop: 10, padding: 10, border: "1px solid var(--line)", borderRadius: 10 }}>
+                  <div className="notebox">{tx("This corrects the recorded payment method only. It does not change PAID status, payment time, amount, or the saved receipt snapshot. An audit entry records the previous method, new method, reason and time.")}</div>
+                  <label className="lab" style={{ display: "block", marginTop: 8 }}>{tx("Correct method")}</label>
+                  <select value={paymentCorrectionMethod} onChange={e => setPaymentCorrectionMethod(e.target.value)} style={{ width: "100%", minHeight: 42 }}>
+                    {PAYMENT_METHODS.filter(method => method !== "Cuenta").map(method => (
+                      <option key={method} value={method}>{payLabel(method)}</option>
+                    ))}
+                  </select>
+                  <label className="lab" style={{ display: "block", marginTop: 8 }}>{tx("Reason for correction")}</label>
+                  <textarea value={paymentCorrectionReason} onChange={e => setPaymentCorrectionReason(e.target.value)} rows={3} maxLength={500} style={{ width: "100%", resize: "vertical" }} placeholder={tx("Example: selected Cash by mistake; customer paid by Zelle.")} />
+                  <button type="button" className="btn primary" style={{ width: "100%", minHeight: 44, marginTop: 8 }} disabled={paymentCorrectionBusy || paymentCorrectionReason.trim().length < 8} onClick={() => void savePaymentCorrection()}>
+                    {paymentCorrectionBusy ? tx("SAVING AUDIT…") : tx("SAVE CORRECTION")}
+                  </button>
+                </div>
+              )}
+              {paymentAuditError && <p role="alert" style={{ color: "#b91c1c", fontSize: 12 }}>{paymentAuditError}</p>}
+              {paymentAuditEvents.length > 0 && (
+                <div style={{ marginTop: 10, display: "grid", gap: 7 }}>
+                  <div className="lab">{tx("PAYMENT AUDIT HISTORY")}</div>
+                  {paymentAuditEvents.map(event => (
+                    <div key={String(event.id)} style={{ padding: 9, border: "1px solid var(--line)", borderRadius: 8, fontSize: 12 }}>
+                      <b>{String(event.event_type || "").replaceAll("_", " ").toUpperCase()}</b>
+                      <div>{String(event.old_values?.payment_method || "—")} → {String(event.new_values?.payment_method || event.payment_method || "—")}</div>
+                      <div>{String(event.verification_status || "").replaceAll("_", " ")} · {event.created_at ? new Date(String(event.created_at)).toLocaleString() : "—"}</div>
+                      {event.reason && <div style={{ color: "var(--muted)" }}>{String(event.reason)}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </section>
