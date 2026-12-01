@@ -669,6 +669,7 @@ declare
   v_paid_at timestamptz := coalesce(p_paid_at,now());
   v_idempotency_key text;
   v_expected_cents bigint;
+  v_elapsed_minutes bigint;
 begin
   if coalesce(auth.role(),'') <> 'service_role' then
     raise exception 'paypal_venmo_service_role_required' using errcode='42501';
@@ -724,10 +725,17 @@ begin
   if coalesce(r.status,'') in ('Canceled','Cancelled') then
     raise exception 'paypal_venmo_reservation_not_payable';
   end if;
+  if r.flight_status='landed' and r.flight_landed_at is not null then
+    v_elapsed_minutes := greatest(0,floor(extract(epoch from (now()-r.flight_landed_at))/60)::bigint);
+  elsif r.arrived_at is not null then
+    v_elapsed_minutes := greatest(0,floor(extract(epoch from (now()-r.arrived_at))/60)::bigint);
+  else
+    v_elapsed_minutes := greatest(0,coalesce(r.wait_minutes,0)::bigint);
+  end if;
   v_expected_cents := round((
     case when coalesce(r.fare_all_in,false) then coalesce(r.fare,0)
       else coalesce(r.fare,0)+coalesce(r.tolls,0)
-        +greatest(0,coalesce(r.wait_minutes,0)-case when r.pickup_kind='airport' then 30 else 15 end)
+        +greatest(0,v_elapsed_minutes-case when r.pickup_kind='airport' then 30 else 15 end)
     end + coalesce(r.tip_amount,0)
   )*100)::bigint;
   if p_amount_cents is distinct from v_expected_cents then
