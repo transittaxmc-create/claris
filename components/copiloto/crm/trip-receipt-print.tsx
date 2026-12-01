@@ -273,7 +273,9 @@ export function TripReceiptPrint({
           ? textResendMessage.deliveredAt ? "DELIVERED — CARRIER REPORT" : "SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED"
           : textResendMessage.status === "approved" && textResendMessage.sendState === "queued"
             ? "IN OUTBOX — NOT SENT YET"
-            : "QUEUED — CHECK MESSAGES"
+            : !textResendMessage.sendState
+              ? "SUBMITTING TO OUTBOX…"
+              : "QUEUED — CHECK MESSAGES"
 
   return (
     <>
