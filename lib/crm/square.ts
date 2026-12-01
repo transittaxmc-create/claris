@@ -2,11 +2,10 @@ import "server-only"
 import {randomUUID} from "node:crypto"
 import type {SupabaseClient} from "@supabase/supabase-js"
 import {crmSupabaseServer} from "@/lib/crm/supabase-server"
-import {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
-export {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
+import {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
+export {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
 export type SquareEnvironment="sandbox"|"production"
-export type SquareConnection={user_id:string;environment:SquareEnvironment;merchant_id:string;location_id:string|null;device_id:string|null;device_code_id?:string|null;access_token_ciphertext:string;refresh_token_ciphertext:string;token_expires_at:string|null;refresh_token_expires_at?:string|null;refresh_lock_id?:string|null;refresh_lock_until?:string|null;status:string;scopes:string[]}
-const ACCESS_TOKEN_REFRESH_SKEW_MS=7*24*60*60*1000
+export type SquareConnection={user_id:string;environment:SquareEnvironment;merchant_id:string;location_id:string|null;device_id:string|null;device_code_id?:string|null;access_token_ciphertext:string;refresh_token_ciphertext:string;token_expires_at:string|null;token_refreshed_at?:string|null;refresh_token_expires_at?:string|null;refresh_lock_id?:string|null;refresh_lock_until?:string|null;status:string;scopes:string[]}
 const REFRESH_LEASE_MS=60_000
 const REFRESH_WAIT_MS=12_000
 const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -16,7 +15,7 @@ export async function getCrmSession(){const supabase=await crmSupabaseServer();i
 export async function getCrmMfaSession(){const session=await getCrmSession();if(!session)return{session:null,error:"unauthorized"}as const;if(session.aal!=="aal2")return{session:null,error:"mfa_required"}as const;return{session,error:null}as const}
 export async function getSquareConnection(s:SupabaseClient,id:string){const{data,error}=await s.from("crm_square_connections").select("*").eq("user_id",id).maybeSingle();if(error)throw new Error("square_connection_read_failed");return data as SquareConnection|null}
 export async function squareRequest<T>(e:SquareEnvironment,t:string,path:string,init:RequestInit={}):Promise<T>{const r=await fetch(squareBaseUrl(e)+path,{...init,headers:{Authorization:"Bearer "+t,"Square-Version":process.env.SQUARE_API_VERSION||"2026-11-18","Content-Type":"application/json",...(init.headers||{})},cache:"no-store"}),d=await r.json().catch(()=>({}));if(!r.ok){const x=new Error("square_api_error")as Error&{status?:number;details?:unknown};x.status=r.status;x.details=d;throw x}return d as T}
-function hasFreshAccessToken(c:SquareConnection,now=Date.now()){const expiry=c.token_expires_at?Date.parse(c.token_expires_at):0;return Number.isFinite(expiry)&&expiry>now+ACCESS_TOKEN_REFRESH_SKEW_MS}
+function hasFreshAccessToken(c:SquareConnection,now=Date.now()){return isSquareAccessTokenFresh(c.token_expires_at,c.token_refreshed_at,now)}
 async function acquireRefreshLease(s:SupabaseClient,userId:string,lockId:string){const now=new Date(),nowIso=now.toISOString(),until=new Date(now.getTime()+REFRESH_LEASE_MS).toISOString();const{data,error}=await s.from("crm_square_connections").update({refresh_lock_id:lockId,refresh_lock_until:until,updated_at:nowIso}).eq("user_id",userId).eq("status","connected").or(`refresh_lock_id.is.null,refresh_lock_until.is.null,refresh_lock_until.lt.${nowIso}`).select("*").maybeSingle();if(error)throw new Error("square_refresh_lease_acquire_failed");return data as SquareConnection|null}
 async function releaseRefreshLease(s:SupabaseClient,userId:string,lockId:string,expired=false){const update:Record<string,unknown>={refresh_lock_id:null,refresh_lock_until:null,updated_at:new Date().toISOString()};if(expired)update.status="expired";await s.from("crm_square_connections").update(update).eq("user_id",userId).eq("refresh_lock_id",lockId)}
 export async function getSquareAccessToken(s:SupabaseClient,c:SquareConnection):Promise<string>{
@@ -56,7 +55,7 @@ export async function getSquareAccessToken(s:SupabaseClient,c:SquareConnection):
    const expiry=payload.expires_at?Date.parse(payload.expires_at):NaN
    if(!payload.access_token||!payload.refresh_token||!Number.isFinite(expiry)||expiry<=Date.now())throw new Error("square_token_refresh_response_invalid")
    const now=new Date().toISOString(),refreshExpiresAt=locked.refresh_token_expires_at||null
-   const{data:saved,error:saveError}=await s.from("crm_square_connections").update({access_token_ciphertext:encryptSquareToken(payload.access_token),refresh_token_ciphertext:encryptSquareToken(payload.refresh_token),token_expires_at:new Date(expiry).toISOString(),refresh_token_expires_at:refreshExpiresAt,refresh_lock_id:null,refresh_lock_until:null,status:"connected",updated_at:now}).eq("user_id",locked.user_id).eq("refresh_lock_id",lockId).select("user_id").maybeSingle()
+   const{data:saved,error:saveError}=await s.from("crm_square_connections").update({access_token_ciphertext:encryptSquareToken(payload.access_token),refresh_token_ciphertext:encryptSquareToken(payload.refresh_token),token_expires_at:new Date(expiry).toISOString(),token_refreshed_at:now,refresh_token_expires_at:refreshExpiresAt,refresh_lock_id:null,refresh_lock_until:null,status:"connected",updated_at:now}).eq("user_id",locked.user_id).eq("refresh_lock_id",lockId).select("user_id").maybeSingle()
    if(saveError)throw new Error("square_token_persist_failed")
    if(!saved)throw new Error("square_refresh_lease_lost")
    return payload.access_token
