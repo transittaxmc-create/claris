@@ -263,8 +263,24 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
       }
       window.open("https://wa.me/" + phone + "?text=" + encoded, "_blank", "noopener,noreferrer")
     } else if (channel === "sms") {
-      const phone = (client?.phone || reservation.passengerPhone || "").replace(/[^+\\d]/g, "")
-      window.location.href = "sms:" + phone + "?&body=" + encoded
+      const recipient = (client?.phone || reservation.passengerPhone || "").trim()
+      const digits = recipient.replace(/\D/g, "")
+      if (digits.length < 10 || digits.length > 15) {
+        ctx.toast(tx("This reservation has no valid passenger phone number."))
+        return
+      }
+      ctx.queueOutgoing({
+        clientId: reservation.clientId,
+        reservationId: reservation.id,
+        channel: "SMS",
+        lane: "sms_transport",
+        fn: "transport",
+        fromName: "Island City Transit",
+        fromPhone: recipient,
+        body,
+        draftReply: "",
+      })
+      ctx.toast(tx("Receipt queued in Messages — it has not been sent yet."))
     } else {
       window.location.href = "mailto:" + encodeURIComponent(client!.email) +
         "?subject=" + encodeURIComponent("Island City Transit — Trip Receipt") + "&body=" + encoded
