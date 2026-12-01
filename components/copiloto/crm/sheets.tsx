@@ -220,7 +220,9 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
   const client = ctx.clients.find((c) => c.id === reservation.clientId)
   const name = reservation.passengerName || client?.name || "—"
   const total = chargeTotal(reservation)
-  const cash = reservation.paymentMethod === "Efectivo" && reservation.paid ? money(Number(reservation.cashTendered) || total) : "—"
+  const cashAmount = Number(reservation.cashTendered)
+  const cashValid = Number.isFinite(cashAmount) && cashAmount > 0
+  const cash = reservation.paymentMethod === "Efectivo" && reservation.paid && cashValid ? money(cashAmount) : "NOT RECORDED"
   const body = [
     "Island City Transit — Trip Receipt",
     "Name: " + name,
@@ -232,7 +234,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     ...((Number(reservation.tolls) || 0) > 0 ? [reservation.fareAllIn ? "Tolls recorded (included in flat fare): " + money(reservation.tolls) : "Tolls: " + money(reservation.tolls)] : []),
     ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
     "Total: " + money(total),
-    ...(reservation.paymentMethod === "Efectivo" && reservation.paid ? ["Cash received: " + cash, "Change: " + money(reservation.cashChange)] : []),
+    ...(reservation.paymentMethod === "Efectivo" && reservation.paid && cashValid ? ["CASH PAID: " + cash, "Change: " + money(reservation.cashChange)] : []),
     reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: PENDING",
   ].join("\n")
   const exists = hasTripReceipt(reservation.receiptChoice)
@@ -241,10 +243,12 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     updatedAt: new Date().toISOString(),
   })
   const print = (source: HTMLElement | null) => {
+    if (reservation.paymentMethod === "Efectivo" && reservation.paid && !cashValid) { ctx.toast(tx("Cash amount is missing. Correct the payment record before issuing this receipt.")); return }
     if (!source) { ctx.toast(tx("Receipt view is not ready. Reopen Trip Detail and try again.")); return }
     openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
   }
   const prepare = (channel: "whatsapp" | "sms" | "email") => {
+    if (reservation.paymentMethod === "Efectivo" && reservation.paid && !cashValid) { ctx.toast(tx("Cash amount is missing. Correct the payment record before sharing this receipt.")); return }
     if (channel === "email" && !client?.email) {
       ctx.toast(tx("This client has no email on file. Add it to the client record before preparing an email receipt."))
       return
@@ -319,7 +323,9 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx(reservation.fareAllIn ? "Tolls included" : "Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
             {(Number(reservation.tipAmount) || 0) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(reservation.tipAmount)}</b></div>}
             <div className="kv"><span>{tx("Total")}</span><b>{money(total)}</b></div>
-            <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>
+            {reservation.paymentMethod === "Efectivo" && reservation.paid
+              ? <><div className="kv"><span>{tx("CASH PAID")}</span><b>{cash}</b></div><div className="kv"><span>{tx("Change")}</span><b>{money(reservation.cashChange)}</b></div></>
+              : <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>}
             <div style={{ marginTop: 8, fontWeight: 800, color: reservation.paid ? "#15803d" : "var(--muted)" }}>
               {reservation.paid ? "PAID · " + payLabel(reservation.paymentMethod) : tx("PAYMENT PENDING")}
             </div>
@@ -466,8 +472,16 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
   async function recordSquareCashPayment() {
     if (group || targets.length !== 1) { ctx.toast(tx("Record cash one trip at a time so Square and the trip receipt reconcile exactly.")); return }
-    const cashTendered = tenderedN > 0 ? tenderedN : total
+    const cashTendered = tenderedN
+    if (!Number.isFinite(cashTendered) || cashTendered <= 0) {
+      ctx.toast(tx("Enter the exact cash amount received before confirming payment."))
+      return
+    }
     const cashTenderedCents = Math.round(cashTendered * 100)
+    if (!Number.isSafeInteger(cashTenderedCents) || cashTenderedCents <= 0) {
+      ctx.toast(tx("Enter a valid cash amount in dollars and cents."))
+      return
+    }
     setSquareCashBusy(true)
     try {
       const synced = await fetch("/api/crm/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upsertReservations: targets }) })
@@ -695,8 +709,12 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first."))
       return
     }
-    const cashTendered = r!.paymentMethod === "Efectivo" ? (tenderedN > 0 ? tenderedN : (Number(r!.cashTendered) || total)) : 0
-    const cashChangeAmount = r!.paymentMethod === "Efectivo" ? (Number(r!.cashChange) || Math.max(0, cashTendered - total)) : 0
+    const cashTendered = r!.paymentMethod === "Efectivo" ? Number(r!.cashTendered) : 0
+    if (r!.paymentMethod === "Efectivo" && (!Number.isFinite(cashTendered) || cashTendered <= 0)) {
+      ctx.toast(tx("Cash amount is missing. Correct the payment record before issuing this receipt."))
+      return
+    }
+    const cashChangeAmount = r!.paymentMethod === "Efectivo" ? Math.max(0, Number(r!.cashChange) || 0) : 0
     const receiptBody = [
       "ISLAND CITY TRANSIT",
       "PAYMENT RECEIPT",
@@ -711,7 +729,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ...(tipSum > 0 ? ["Tip: " + money(tipSum)] : []),
       "TOTAL: " + money(total),
       "Payment method: " + payLabel(r!.paymentMethod || method),
-      ...(r!.paymentMethod === "Efectivo" ? ["Cash received: " + money(cashTendered), "Change: " + money(Math.max(0, cashChangeAmount))] : []),
+      ...(r!.paymentMethod === "Efectivo" ? ["CASH PAID: " + money(cashTendered), "Change: " + money(cashChangeAmount)] : []),
       "Thank you for choosing Island City Transit.",
     ]
     if (choice === "print") {
@@ -964,21 +982,21 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </div>
             <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
             <div className="fld">
-              <label>{tx("Cash received ($)")}</label>
-              <MoneyField value={tenderedN} onChange={setTenderedN} placeholder={total.toFixed(2)} />
+              <label>{tx("Exact cash amount received ($)")}</label>
+              <MoneyField value={tenderedN} onChange={setTenderedN} placeholder="0.00" />
             </div>
             <p style={{ color: "var(--muted)", fontWeight: 600 }}>
               {cashT > 0
                 ? cashChange >= 0
                   ? tx("Change:") + " " + money(cashChange)
                   : tx("Still missing:") + " " + money(-cashChange)
-                : tx("Leave it empty if the client paid the exact amount.")}
+                : tx("Enter the amount actually received. The receipt will show this exact CASH amount.")}
             </p>
             <button
               type="button"
               className="btn primary"
               style={{ height: 48, borderRadius: 8, width: "100%" }}
-              disabled={squareCashBusy || (cashT > 0 && cashChange < 0)}
+              disabled={squareCashBusy || tenderedN <= 0 || cashChange < 0}
               onClick={() => void recordSquareCashPayment()}
             >
               {squareCashBusy ? tx("RECORDING CASH IN SQUARE…") : tx("CONFIRM CASH")}

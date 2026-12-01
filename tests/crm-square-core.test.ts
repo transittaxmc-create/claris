@@ -303,6 +303,19 @@ test("checkout rounds each reservation before summing, matching the CRM charge t
  assert.equal(cents,2002)
 })
 
+test("cash amount must be explicitly entered and the saved exact amount is used on every receipt",()=>{
+ assert.match(paymentSheets,/const cashTendered = tenderedN\s+if \(!Number\.isFinite\(cashTendered\) \|\| cashTendered <= 0\)/)
+ assert.match(paymentSheets,/Enter the exact cash amount received before confirming payment/)
+ assert.match(paymentSheets,/Exact cash amount received \(\$\)/)
+ assert.match(paymentSheets,/CASH PAID: " \+ cash/)
+ assert.match(paymentSheets,/CASH PAID: " \+ money\(cashTendered\)/)
+ assert.doesNotMatch(paymentSheets,/tenderedN > 0 \? tenderedN : total/)
+ assert.doesNotMatch(paymentSheets,/Number\(reservation\.cashTendered\) \|\| total/)
+ assert.match(paymentSheets,/Cash amount is missing\. Correct the payment record before issuing this receipt/)
+ assert.match(squareCashRoute,/cashTenderedCents<totalCents/)
+ assert.match(squareCashRoute,/p_cash_tendered_cents:cashTenderedCents/)
+})
+
 test("Square confidential code-flow URL uses registered callback and space-separated scopes",()=>{
  const u=buildSquareAuthorizationUrl("https://connect.squareupsandbox.com","sandbox-sq0idp-test",["PAYMENTS_READ","PAYMENTS_WRITE"],"signed-state","sandbox")
  assert.equal(u.origin,"https://connect.squareupsandbox.com")
