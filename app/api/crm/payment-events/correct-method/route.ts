@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   if (error) {
     const message = String(error.message || "")
     const status = message.includes("not_found") ? 404
-      : message.includes("not_paid") || message.includes("no_change") ? 409
+      : message.includes("not_paid") || message.includes("no_change") || message.includes("stale_method") ? 409
       : message.includes("method_invalid") || message.includes("reason_required") ? 400 : 502
     return NextResponse.json({ error: "payment_method_correction_failed", code: status === 409 ? "payment_conflict" : status === 404 ? "reservation_not_found" : "payment_audit_unavailable" }, { status })
   }
