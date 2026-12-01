@@ -34,7 +34,10 @@ declare global {
 export function VenmoPayButton({ reservationId, onPaid }: VenmoButtonProps) {
   const clientId = process.env.NEXT_PUBLIC_PAYPAL_SANDBOX_CLIENT_ID || ""
   const containerRef = useRef<HTMLDivElement>(null)
-  const idempotencyKey = useRef<string>(crypto.randomUUID())
+  const idempotencyKey = useRef<string | null>(null)
+  const busyRef = useRef(false)
+  const onPaidRef = useRef(onPaid)
+  onPaidRef.current = onPaid
   const [status, setStatus] = useState("")
   const [busy, setBusy] = useState(false)
 
@@ -77,20 +80,24 @@ export function VenmoPayButton({ reservationId, onPaid }: VenmoButtonProps) {
               if (!response.ok || !result.captureId || !result.paidAt) {
                 throw new Error("venmo_capture_not_confirmed")
               }
-              idempotencyKey.current = crypto.randomUUID()
+              idempotencyKey.current = null
+              busyRef.current = false
               setStatus("Payment confirmed by PayPal Venmo Sandbox.")
               setBusy(false)
-              onPaid({ captureId: result.captureId, paidAt: result.paidAt })
+              onPaidRef.current({ captureId: result.captureId, paidAt: result.paidAt })
             } catch {
+              busyRef.current = false
               setBusy(false)
               setStatus("Venmo capture could not be confirmed. Check the payment audit before retrying.")
             }
           },
           onCancel() {
+            busyRef.current = false
             setBusy(false)
             setStatus("Venmo checkout was cancelled. No payment was recorded.")
           },
           onError() {
+            busyRef.current = false
             setBusy(false)
             setStatus("Venmo checkout failed. No payment was recorded.")
           },
@@ -100,20 +107,22 @@ export function VenmoPayButton({ reservationId, onPaid }: VenmoButtonProps) {
         button.setAttribute("type", "pay")
         button.setAttribute("aria-label", "Pay with Venmo")
         clickHandler = () => {
-          if (busy || disposed) return
+          if (busyRef.current || disposed) return
+          busyRef.current = true
           setBusy(true)
           setStatus("Opening secure Venmo Sandbox checkout…")
           const createOrder = (async () => {
             const response = await fetch("/api/crm/venmo/create-order", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ reservationId, idempotencyKey: idempotencyKey.current }),
+              body: JSON.stringify({ reservationId, idempotencyKey: idempotencyKey.current || (idempotencyKey.current = crypto.randomUUID()) }),
             })
             const result = await response.json()
             if (!response.ok || !result.orderId) throw new Error("venmo_order_creation_failed")
             return { orderId: result.orderId as string }
           })()
           void session.start({ presentationMode: "auto" }, createOrder).catch(() => {
+            busyRef.current = false
             setBusy(false)
             setStatus("Venmo checkout could not start. No payment was recorded.")
           })
@@ -147,7 +156,7 @@ export function VenmoPayButton({ reservationId, onPaid }: VenmoButtonProps) {
       if (button && clickHandler) button.removeEventListener("click", clickHandler)
       button?.remove()
     }
-  }, [clientId, reservationId, onPaid, busy])
+  }, [clientId, reservationId])
 
   if (!clientId) return null
   return (
