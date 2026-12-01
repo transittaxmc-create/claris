@@ -709,6 +709,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("SEND NOW")}
             </button>
           )}
+          {m.sendState === "failed" && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("RETRY SEND")}
+            </button>
+          )}
           {["sms_transport", "wa_business_transport"].includes(m.lane) &&
             (m.providerMessageId || m.providerReferenceId || m.sendState === "indeterminate" || m.status === "sent") && (
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => void checkDelivery()}>
