@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { createPhoneDispatchSignature, verifyPhoneDispatchSignature } from "../lib/crm/phone-dispatch.ts"
 
 const route = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
+const retryRoute = readFileSync(new URL("../app/api/crm/messages/retry/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
 const idempotencyMigration = readFileSync(new URL("../supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql", import.meta.url), "utf8")
 const consentGuardMigration = readFileSync(new URL("../supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql", import.meta.url), "utf8")
@@ -84,6 +85,16 @@ test("signed phone bridge ingests inbound SMS idempotently and applies STOP/STAR
   assert.match(route, /smsOptIn/)
   assert.match(route, /mms_media_not_yet_supported/)
   assert.match(route, /invalid_dispatch_signature/)
+})
+
+test("carrier-failure SMS retries require MFA and an explicit state-checked owner action", () => {
+  assert.match(retryRoute, /getCrmMfaSession/)
+  assert.match(retryRoute, /row\.provider_status !== "failed"/)
+  assert.match(retryRoute, /row\.send_state !== "sent"/)
+  assert.match(retryRoute, /row\.send_via !== "muse_phone"/)
+  assert.match(retryRoute, /send_state: "queued"/)
+  assert.match(retryRoute, /dispatch_claim_token: null/)
+  assert.match(retryRoute, /provider_message_id: null/)
 })
 
 test("carrier delivery receipts are separate from local send acceptance and idempotent", () => {
