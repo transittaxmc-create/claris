@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import {
   calculateSquareCheckoutBreakdown,
   getCrmMfaSession,
@@ -33,9 +34,12 @@ export async function POST(req: Request) {
   const auth = await getCrmMfaSession()
   if (!auth.session) return NextResponse.json({ error: auth.error }, { status: auth.error === "mfa_required" ? 403 : 401 })
   const s = auth.session
+  const admin = crmSupabaseAdmin()
+  if (!admin) return NextResponse.json({ error: "square_invoice_server_storage_not_configured" }, { status: 503 })
+
   let body: { reservationId?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
-  if (typeof body.reservationId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.reservationId)) {
+  if (typeof body.reservationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.reservationId)) {
     return NextResponse.json({ error: "reservation_id_required" }, { status: 400 })
   }
 
@@ -43,7 +47,7 @@ export async function POST(req: Request) {
     const connection = await getSquareConnection(s.supabase, s.userId)
     if (!connection || connection.status !== "connected") return NextResponse.json({ error: "square_not_connected" }, { status: 409 })
     if (!connection.location_id) return NextResponse.json({ error: "square_active_location_required" }, { status: 409 })
-    const requiredScopes = ["INVOICES_READ", "INVOICES_WRITE", "ORDERS_WRITE", "CUSTOMERS_WRITE"]
+    const requiredScopes = ["INVOICES_READ", "INVOICES_WRITE", "ORDERS_READ", "ORDERS_WRITE", "CUSTOMERS_WRITE", "MERCHANT_PROFILE_READ"]
     if (!requiredScopes.every(scope => connection.scopes?.includes(scope))) {
       return NextResponse.json({ error: "square_invoice_oauth_scopes_required", requiredScopes }, { status: 409 })
     }
@@ -53,7 +57,7 @@ export async function POST(req: Request) {
     }
 
     const { data: reservation, error: reservationError } = await s.supabase.from("crm_reservations")
-      .select("id,status,paid,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at,service_date,pickup_address,dropoff_address,passenger_name,passenger_phone,client_id")
+      .select("id,status,paid,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at,service_date,pickup_address,dropoff_address,passenger_name,passenger_phone")
       .eq("id", body.reservationId).eq("user_id", s.userId).maybeSingle()
     if (reservationError) {
       if (String(reservationError.message || "").includes("tip_amount")) return NextResponse.json({ error: "reservation_tip_migration_required" }, { status: 409 })
@@ -63,6 +67,7 @@ export async function POST(req: Request) {
     if (reservation.paid || reservation.status === "Cancelled") return NextResponse.json({ error: "reservation_not_chargeable" }, { status: 409 })
 
     const breakdown = calculateSquareCheckoutBreakdown([reservation])
+    // Existing invoice metadata is read through the caller's owner-scoped RLS session.
     const { data: existing, error: existingError } = await s.supabase.from("crm_square_invoices")
       .select("*").eq("user_id", s.userId).eq("reservation_id", reservation.id)
       .in("status", ["CREATING", "CUSTOMER_CREATED", "ORDER_CREATED", "DRAFT", "PUBLISHED"])
@@ -76,7 +81,7 @@ export async function POST(req: Request) {
     let invoiceRow = existing
     if (!invoiceRow) {
       const id = randomUUID()
-      const { data, error } = await s.supabase.from("crm_square_invoices").insert({
+      const { data, error } = await admin.from("crm_square_invoices").insert({
         id, user_id: s.userId, reservation_id: reservation.id, environment: connection.environment,
         customer_idempotency_key: randomUUID(), order_idempotency_key: randomUUID(),
         invoice_idempotency_key: randomUUID(), publish_idempotency_key: randomUUID(),
@@ -97,7 +102,7 @@ export async function POST(req: Request) {
     const locationResponse = await squareRequest<{ location?: { id?: string; status?: string; country?: string } }>(
       connection.environment, token, "/v2/locations/" + encodeURIComponent(connection.location_id),
     )
-    if (locationResponse.location?.status !== "ACTIVE" || locationResponse.location?.country !== "US") {
+    if (locationResponse.location?.id !== connection.location_id || locationResponse.location.status !== "ACTIVE" || locationResponse.location.country !== "US") {
       return NextResponse.json({ error: "square_cash_app_us_active_location_required" }, { status: 409 })
     }
 
@@ -120,13 +125,13 @@ export async function POST(req: Request) {
         method: "POST", body: JSON.stringify(customerBody),
       })
       if (!customer.customer?.id) throw new Error("square_customer_create_failed")
-      invoiceRow = await persistInvoice(s.supabase, s.userId, invoiceRow.id, {
+      invoiceRow = await persistInvoice(admin, s.userId, invoiceRow.id, {
         customer_id: customer.customer.id, status: "CUSTOMER_CREATED", error_code: null,
       })
     }
 
     if (!invoiceRow.order_id) {
-      const lineItems = [{
+      const lineItems: Array<{ name: string; quantity: string; base_price_money: { amount: number; currency: string } }> = [{
         name: "Trip fare and trip charges",
         quantity: "1",
         base_price_money: { amount: breakdown.amountCents, currency: "USD" },
@@ -149,7 +154,7 @@ export async function POST(req: Request) {
         }),
       })
       if (!order.order?.id) throw new Error("square_order_create_failed")
-      invoiceRow = await persistInvoice(s.supabase, s.userId, invoiceRow.id, {
+      invoiceRow = await persistInvoice(admin, s.userId, invoiceRow.id, {
         order_id: order.order.id, status: "ORDER_CREATED", error_code: null,
       })
     }
@@ -176,7 +181,7 @@ export async function POST(req: Request) {
         }),
       })
       if (!invoice.invoice?.id || typeof invoice.invoice.version !== "number") throw new Error("square_invoice_create_failed")
-      invoiceRow = await persistInvoice(s.supabase, s.userId, invoiceRow.id, {
+      invoiceRow = await persistInvoice(admin, s.userId, invoiceRow.id, {
         invoice_id: invoice.invoice.id, invoice_version: invoice.invoice.version,
         status: "DRAFT", error_code: null,
       })
@@ -189,8 +194,8 @@ export async function POST(req: Request) {
         body: JSON.stringify({ version: invoiceRow.invoice_version, idempotency_key: invoiceRow.publish_idempotency_key }),
       },
     )
-    if (!published.invoice?.id || !published.invoice.public_url) throw new Error("square_invoice_publish_unverified")
-    invoiceRow = await persistInvoice(s.supabase, s.userId, invoiceRow.id, {
+    if (!published.invoice?.id || published.invoice.id !== invoiceRow.invoice_id || !published.invoice.public_url) throw new Error("square_invoice_publish_unverified")
+    invoiceRow = await persistInvoice(admin, s.userId, invoiceRow.id, {
       invoice_version: published.invoice.version ?? invoiceRow.invoice_version,
       public_url: published.invoice.public_url, status: "PUBLISHED", error_code: null,
     })
