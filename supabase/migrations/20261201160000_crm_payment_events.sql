@@ -75,8 +75,9 @@ declare
 begin
   -- Custom GUCs are caller-settable. Trust provider-source/amount stamps only
   -- when the database request is actually running with the CRM service role.
-  if coalesce(auth.role(),'') <> 'service_role' and v_source in ('square_api','paypal_api','bank_reconciliation') then
+  if coalesce(auth.role(),'') <> 'service_role' then
     v_source := 'crm_reservation_write';
+    v_reason := null;
   end if;
   if tg_op = 'UPDATE' then
     if row(new.payment_method, new.pay_via, new.paid, new.paid_at, new.pay_ref,
@@ -189,6 +190,7 @@ create trigger crm_payment_events_append_only
   before update or delete on public.crm_payment_events
   for each row execute function public.crm_payment_events_reject_mutation();
 
+drop function if exists public.crm_correct_payment_method(uuid,text,text,text);
 create or replace function public.crm_correct_payment_method(
   p_user_id uuid,p_reservation_id uuid,p_new_payment_method text,p_new_pay_via text,p_reason text
 )
