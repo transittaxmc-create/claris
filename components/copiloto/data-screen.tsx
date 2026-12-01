@@ -286,7 +286,7 @@ export function DataScreen({
   const restaurarArchivosDrive = async (filename: string) => {
     setShowDriveBackups(false)
     setBackupBusy(true)
-    setBackupNote(`⬇️ Descargando ${filename} de Google Drive…`)
+    setBackupNote(`⬇️ Downloading ${filename} from Google Drive…`)
     try {
       const res = await fetch(`/api/gdrive/restore?filename=${encodeURIComponent(filename)}`, { cache: "no-store" })
       if (!res.ok) {
