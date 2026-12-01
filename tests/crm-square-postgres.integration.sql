@@ -233,8 +233,9 @@ begin
   if not exists(select 1 from pg_trigger where tgname='crm_payment_events_append_only') then
     raise exception 'payment audit immutable trigger missing';
   end if;
-  if not has_function_privilege('authenticated','public.crm_correct_payment_method(uuid,text,text,text)','execute')
-     or has_function_privilege('anon','public.crm_correct_payment_method(uuid,text,text,text)','execute') then
+  if has_function_privilege('authenticated','public.crm_correct_payment_method(uuid,uuid,text,text,text)','execute')
+     or has_function_privilege('anon','public.crm_correct_payment_method(uuid,uuid,text,text,text)','execute')
+     or not has_function_privilege('service_role','public.crm_correct_payment_method(uuid,uuid,text,text,text)','execute') then
     raise exception 'payment correction RPC grants incorrect';
   end if;
 
@@ -254,23 +255,23 @@ begin
     raise exception 'initial manual payment was not audited as operator attestation';
   end if;
 
-  update public.crm_reservations set payment_method='Square',pay_via='Square Terminal'
-   where id=reservation_id and user_id=owner_id;
-  select * into last_event from public.crm_payment_events e
-   where e.user_id=owner_id and e.reservation_id=reservation_id and e.event_type='payment_method_corrected'
-   order by e.created_at desc limit 1;
-  if last_event.id is null or last_event.old_values->>'payment_method'<>'Efectivo'
-     or last_event.new_values->>'payment_method'<>'Square' then
-    raise exception 'payment method old/new snapshot incorrect';
-  end if;
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  begin
+    update public.crm_reservations set payment_method='Square',pay_via='Square Terminal'
+     where id=reservation_id and user_id=owner_id;
+    raise exception 'direct authenticated payment-method update bypassed the financial lock';
+  exception when others then
+    if sqlerrm not like '%crm_paid_reservation_financials_locked%' then raise; end if;
+  end;
 
-  result := public.crm_correct_payment_method(reservation_id,'Zelle','Zelle','Correcting mistaken Square selection');
+  perform set_config('request.jwt.claim.role','service_role',true);
+  result := public.crm_correct_payment_method(owner_id,reservation_id,'Zelle','Zelle','Correcting mistaken Cash selection');
   if result->>'payment_method'<>'Zelle' then raise exception 'payment correction RPC did not update method'; end if;
   select * into last_event from public.crm_payment_events e
    where e.user_id=owner_id and e.reservation_id=reservation_id and e.source='owner_payment_method_correction'
    order by e.created_at desc limit 1;
-  if last_event.id is null or last_event.reason<>'Correcting mistaken Square selection'
-     or last_event.old_values->>'payment_method'<>'Square'
+  if last_event.id is null or last_event.reason<>'Correcting mistaken Cash selection'
+     or last_event.old_values->>'payment_method'<>'Efectivo'
      or last_event.new_values->>'payment_method'<>'Zelle'
      or last_event.actor_id<>owner_id
      or last_event.verification_status<>'not_applicable'
@@ -278,17 +279,10 @@ begin
     raise exception 'payment correction audit metadata incomplete';
   end if;
 
-  perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal1')::text,true);
-  begin
-    perform public.crm_correct_payment_method(reservation_id,'Venmo','Venmo','MFA must be enforced');
-    raise exception 'payment correction accepted without AAL2';
-  exception when others then
-    if sqlerrm not like '%crm_payment_mfa_required%' then raise; end if;
-  end;
-
+  perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
   perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
   begin
-    perform public.crm_correct_payment_method(unpaid_reservation_id,'Venmo','Venmo','Unpaid trip must not be corrected');
+    perform public.crm_correct_payment_method(owner_id,unpaid_reservation_id,'Venmo','Venmo','Unpaid trip must not be corrected');
     raise exception 'unpaid reservation accepted payment correction';
   exception when others then
     if sqlerrm not like '%crm_reservation_not_paid%' then raise; end if;
@@ -303,8 +297,9 @@ begin
 
   perform set_config('request.jwt.claim.sub',other_owner::text,true);
   perform set_config('request.jwt.claims',json_build_object('sub',other_owner::text,'aal','aal2')::text,true);
+  perform set_config('request.jwt.claim.role','service_role',true);
   begin
-    perform public.crm_correct_payment_method(reservation_id,'Venmo','Venmo','Cross-owner test');
+    perform public.crm_correct_payment_method(other_owner,reservation_id,'Venmo','Venmo','Cross-owner test');
     raise exception 'cross-owner payment correction was accepted';
   exception when others then
     if sqlerrm not like '%crm_reservation_not_found%' then raise; end if;
