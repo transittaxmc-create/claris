@@ -277,7 +277,7 @@ begin
     raise exception 'crm_payment_correction_service_role_required' using errcode='42501';
   end if;
   if p_user_id is null or p_reservation_id is null then raise exception 'crm_payment_correction_owner_required'; end if;
-  if v_method not in ('Efectivo','Cash','Zelle','Venmo','Cash App','Square') then
+  if v_method not in ('Efectivo','Cash','Zelle','Venmo','Cash App') then
     raise exception 'crm_payment_correction_method_invalid';
   end if;
   if length(trim(coalesce(p_reason,''))) < 10 or length(p_reason) > 500 then
@@ -316,7 +316,6 @@ begin
     when v_method='Zelle' then 'zelle_manual'
     when v_method='Venmo' then 'venmo_manual'
     when v_method='Cash App' then 'cash_app_manual'
-    when v_method='Square' then 'square_manual'
     else 'manual'
   end;
   v_new_pay_via := v_method || ' (manual correction)';
