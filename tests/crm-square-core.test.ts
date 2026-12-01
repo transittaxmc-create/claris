@@ -24,7 +24,7 @@ const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/rou
 const squareCallbackRoute=readFileSync(new URL("../app/api/crm/square/callback/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 const venmoCreateRoute=readFileSync(new URL("../app/api/crm/venmo/create-order/route.ts",import.meta.url),"utf8")
-const venmoCaptureRoute=readFileSync(new URL("../app/api/crm/venmo/capture-order/route.ts",import.meta.url),"utf8")
+
 const venmoPayButton=readFileSync(new URL("../components/copiloto/crm/venmo-pay-button.tsx",import.meta.url),"utf8")
 const paypalVenmoCore=readFileSync(new URL("../lib/crm/paypal-venmo.ts",import.meta.url),"utf8")
 
