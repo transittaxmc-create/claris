@@ -210,10 +210,18 @@ begin
     v_owner,v_venmo_res,'Venmo','venmo_paypal',5500,'USD','payment_initiated',
     'initiated','paypal_api','synthetic-paypal-order',v_owner,null,
     'venmo-order-test-0001','{}'::jsonb,
-    jsonb_build_object('environment','sandbox','paypal_order_id','synthetic-paypal-order','payment_source','venmo'),
+    jsonb_build_object(
+      'environment','sandbox','paypal_order_id','synthetic-paypal-order',
+      'payment_source','venmo','reservation_id',v_venmo_res::text,'amount_cents',5500,
+      'reservation_snapshot',jsonb_build_object(
+        'fare',55,'fare_all_in',false,'tolls',0,'tip_amount',0,
+        'wait_minutes',0,'pickup_kind','standard','arrived_at',null,
+        'flight_status',null,'flight_landed_at',null
+      )
+    ),
     'Synthetic Venmo Sandbox order created for database verification'
   );
-  if not public.crm_paypal_venmo_settle(
+if not public.crm_paypal_venmo_settle(
     v_owner,v_venmo_res,'synthetic-paypal-order','synthetic-paypal-capture',
     5500,'2026-12-01T15:15:00Z'
   ) then raise exception 'PayPal Venmo settlement RPC returned false'; end if;
@@ -236,7 +244,9 @@ begin
      and event_type='payment_verified' and provider_reference='synthetic-paypal-capture';
   if v_count<>1 then raise exception 'PayPal Venmo settlement retry duplicated payment event'; end if;
 
-  -- A wait fee accrued after order creation must never be settled at the old amount.
+  -- A reservation edit racing after provider capture is recorded as a
+  -- snapshot mismatch instead of orphaning captured money. The HTTP route
+  -- checks the snapshot before capture and rejects edits that happened earlier.
   insert into public.crm_payment_events(
     user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
     verification_status,verification_source,provider_reference,verified_by,verified_at,
@@ -245,23 +255,33 @@ begin
     v_owner,v_venmo_stale_res,'Venmo','venmo_paypal',5500,'USD','payment_initiated',
     'initiated','paypal_api','synthetic-paypal-order-stale',v_owner,null,
     'venmo-order-test-stale-0001','{}'::jsonb,
-    jsonb_build_object('environment','sandbox','paypal_order_id','synthetic-paypal-order-stale','payment_source','venmo'),
+    jsonb_build_object(
+      'environment','sandbox','paypal_order_id','synthetic-paypal-order-stale',
+      'payment_source','venmo','reservation_id',v_venmo_stale_res::text,'amount_cents',5500,
+      'reservation_snapshot',jsonb_build_object(
+        'fare',55,'fare_all_in',false,'tolls',0,'tip_amount',0,
+        'wait_minutes',0,'pickup_kind','standard','arrived_at',null,
+        'flight_status',null,'flight_landed_at',null
+      )
+    ),
     'Synthetic stale Venmo order'
   );
-  update public.crm_reservations set arrived_at=now()-interval '20 minutes' where id=v_venmo_stale_res and user_id=v_owner;
-  begin
-    perform public.crm_paypal_venmo_settle(
-      v_owner,v_venmo_stale_res,'synthetic-paypal-order-stale','synthetic-paypal-capture-stale',
-      5500,'2026-12-01T15:15:00Z'
-    );
-    raise exception 'Stale Venmo order amount was accepted';
-  exception when others then
-    if sqlerrm not like '%paypal_venmo_reservation_amount_changed%' then raise; end if;
-  end;
+  update public.crm_reservations set arrived_at=now()-interval '20 minutes'
+   where id=v_venmo_stale_res and user_id=v_owner;
+  if not public.crm_paypal_venmo_settle(
+    v_owner,v_venmo_stale_res,'synthetic-paypal-order-stale','synthetic-paypal-capture-stale',
+    5500,'2026-12-01T15:15:00Z'
+  ) then raise exception 'PayPal Venmo raced settlement returned false'; end if;
   select * into v_row from public.crm_reservations where id=v_venmo_stale_res and user_id=v_owner;
-  if v_row.paid then raise exception 'Stale Venmo order incorrectly marked the trip paid'; end if;
+  if not v_row.paid then raise exception 'Captured Venmo payment was orphaned after a concurrent reservation edit'; end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_venmo_stale_res
+     and provider='venmo_paypal' and event_type='payment_verified'
+     and new_snapshot->>'reservation_snapshot_matches'='false'
+     and new_snapshot->>'amount_cents'='5500';
+  if v_count<>1 then raise exception 'Concurrent reservation edit was not flagged in the Venmo payment audit'; end if;
 
-  perform set_config('request.jwt.claim.role','authenticated',true);
+perform set_config('request.jwt.claim.role','authenticated',true);
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
   begin
     perform public.crm_record_manual_payment(
