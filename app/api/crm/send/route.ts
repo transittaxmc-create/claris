@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -42,6 +43,8 @@ type QueueBody = {
 export async function POST(req: Request) {
   const s = await requireSession()
   if ("error" in s) return s.error
+  const admin = crmSupabaseAdmin()
+  if (!admin) return NextResponse.json({ ok: false, error: "crm_admin_not_configured" }, { status: 503 })
 
   let body: QueueBody | null = null
   try {
@@ -82,7 +85,7 @@ export async function POST(req: Request) {
     // One-time safe repair for legacy queued rows created before to_phone
     // existed. Never overwrite from_phone or change the approved text.
     if (approvedTextMatches && !savedDestination) {
-      const { data: repaired, error: repairError } = await s.supabase
+      const { data: repaired, error: repairError } = await admin
         .from("crm_messages")
         .update({ to_phone: to })
         .eq("user_id", s.userId)
@@ -102,7 +105,7 @@ export async function POST(req: Request) {
   }
 
   const now = new Date().toISOString()
-  const { data: updated, error: updateError } = await s.supabase
+  const { data: updated, error: updateError } = await admin
     .from("crm_messages")
     .update({
       status: "approved",
