@@ -25,10 +25,10 @@
  *     texto). El estado de cola vive en la fila (send_state), así que
  *     re-aprobar es idempotente: la fila queda "queued" una sola vez,
  *     nunca se duplica una entrada.
- *  3) Si la ruta dice que la fila aún no está en la nube
- *     (message_not_in_cloud), la aprobación entra a la cola cuando la
- *     sync la suba — el push de /api/crm/state es un upsert por id y
- *     lleva el send_state consigo.
+ *  3) La pantalla sincroniza y confirma primero la fila aprobada en
+ *     /api/crm/state. Solo después se llama a /api/crm/send. Si la fila
+ *     no está en la nube, el helper falla: nunca finge que una sync
+ *     futura transportará un send_state que es propiedad del servidor.
  *  4) Cada fallo vuelve con su motivo exacto (sin teléfono / texto
  *     demasiado largo / número no marcable / genérico) para que la
  *     pantalla diga la verdad en vez del mismo aviso para todo.
@@ -83,7 +83,6 @@ export function resolveSendPhone(m: OutboxMessageLike, clients: OutboxClientLike
 
 export type QueueOutcome =
   | { kind: "queued" }
-  | { kind: "queued_on_sync" }
   | { kind: "no_phone" }
   | { kind: "failed"; reason: "too_long" | "bad_phone" | "generic" }
 
@@ -104,7 +103,6 @@ export async function queueApproval(args: {
   message: OutboxMessageLike
   clients: OutboxClientLike[]
   reply: string
-  isSynced: boolean
   fetchFn: SendFetch
 }): Promise<{ outcome: QueueOutcome; phone: string }> {
   const phone = resolveSendPhone(args.message, args.clients)
@@ -117,15 +115,13 @@ export async function queueApproval(args: {
     })
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
     if (res.ok && data.ok) return { outcome: { kind: "queued" }, phone }
-    if (data.error === "message_not_in_cloud") return { outcome: { kind: "queued_on_sync" }, phone }
+    if (data.error === "message_not_in_cloud") return { outcome: { kind: "failed", reason: "generic" }, phone }
     if (data.error === "text_too_long") return { outcome: { kind: "failed", reason: "too_long" }, phone }
     if (data.error === "invalid_phone") return { outcome: { kind: "failed", reason: "bad_phone" }, phone }
     return { outcome: { kind: "failed", reason: "generic" }, phone }
   } catch {
-    // Sin red: si la fila aún no subió, la cola entra con la sync
-    // (mismo criterio que tenía la pantalla); si ya estaba en la
-    // nube, es un fallo de verdad y se dice.
-    if (!args.isSynced) return { outcome: { kind: "queued_on_sync" }, phone }
+    // No hay "queued on sync": sin confirmación del servidor no se
+    // puede afirmar que el mensaje entró en la cola.
     return { outcome: { kind: "failed", reason: "generic" }, phone }
   }
 }
