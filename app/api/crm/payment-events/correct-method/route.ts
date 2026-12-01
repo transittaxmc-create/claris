@@ -15,13 +15,15 @@ export async function POST(req: Request) {
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ error: "crm_payment_server_storage_not_configured" }, { status: 503 })
 
-  let body: { reservationId?: unknown; newPaymentMethod?: unknown; reason?: unknown; idempotencyKey?: unknown }
+  let body: { reservationId?: unknown; expectedPaymentMethod?: unknown; newPaymentMethod?: unknown; reason?: unknown; idempotencyKey?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
   const reservationId = String(body.reservationId || "")
+  const expectedPaymentMethod = typeof body.expectedPaymentMethod === "string" ? body.expectedPaymentMethod : null
   const newPaymentMethod = String(body.newPaymentMethod || "")
   const reason = String(body.reason || "").trim()
   const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : randomUUID()
   if (!UUID.test(reservationId)) return NextResponse.json({ error: "reservation_id_required" }, { status: 400 })
+  if (expectedPaymentMethod === null || expectedPaymentMethod.length > 40) return NextResponse.json({ error: "expected_payment_method_required" }, { status: 400 })
   if (!METHODS.has(newPaymentMethod)) return NextResponse.json({ error: "payment_method_not_supported_for_manual_correction" }, { status: 400 })
   if (reason.length < 10 || reason.length > 500) return NextResponse.json({ error: "correction_reason_required" }, { status: 400 })
   if (idempotencyKey.length < 8 || idempotencyKey.length > 128) return NextResponse.json({ error: "invalid_idempotency_key" }, { status: 400 })
@@ -29,6 +31,7 @@ export async function POST(req: Request) {
   const { data, error } = await admin.rpc("crm_correct_payment_method", {
     p_user_id: auth.session.userId,
     p_reservation_id: reservationId,
+    p_expected_payment_method: expectedPaymentMethod,
     p_new_payment_method: newPaymentMethod,
     p_reason: reason,
     p_idempotency_key: idempotencyKey,
