@@ -163,6 +163,25 @@ export async function POST(req: Request) {
     const toPhone = normalizeProviderPhone(toRaw)
     const chatId = String(data.user_id || "")
     const contactPhone = inbound ? fromPhone : toPhone
+    if (inbound && contactPhone) {
+      const keyword = String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase()
+      const waOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
+      const waOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
+      if (waOptOut || waOptIn) {
+        const now = new Date().toISOString()
+        const { error: preferenceError } = await admin.from("crm_message_contact_preferences").upsert({
+          user_id: ownerId,
+          phone: contactPhone,
+          whatsapp_consent_status: waOptOut ? "opted_out" : "opted_in",
+          whatsapp_consent_at: waOptIn ? now : null,
+          whatsapp_opted_out_at: waOptOut ? now : null,
+          whatsapp_consent_source: "zapclaw_keyword",
+          whatsapp_consent_evidence: keyword,
+          updated_at: now,
+        }, { onConflict: "user_id,phone" })
+        if (preferenceError) throw new Error("zapclaw_consent_update_failed")
+      }
+    }
     const contact = contactPhone
       ? await admin.from("crm_clients").select("id").eq("user_id", ownerId).eq("phone", contactPhone).limit(1).maybeSingle()
       : { data: null, error: null }
