@@ -61,8 +61,10 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
       const response = await fetch("/api/crm/square/invoices/" + encodeURIComponent(invoiceRecordId), { cache: "no-store" })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "square_invoice_reconciliation_failed")
-      if (result.refunded || ["REFUNDED", "PARTIALLY_REFUNDED"].includes(String(result.status || ""))) {
-        ctx.toast("Square reports a refund. The payment audit has been refreshed; the trip's completion record remains intact.")
+      if (result.status === "PARTIALLY_REFUNDED") {
+        ctx.toast("Square reports a partial refund. The payment audit has been refreshed; the trip's completion record remains intact.")
+      } else if (result.status === "REFUNDED") {
+        ctx.toast("Square reports a full refund. The payment audit has been refreshed; the trip's completion record remains intact.")
       } else if (result.status === "PAID") {
         ctx.toast("Square still confirms this invoice as paid.")
       } else {
