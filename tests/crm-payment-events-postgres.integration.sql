@@ -68,7 +68,11 @@ begin
           (v_refund_first_res,v_owner,false,70,false,0,0,'Completed'),
           (v_square_conflict_res,v_owner,false,90,false,0,0,'Completed'),
           (v_terminal_conflict_res,v_owner,false,90,false,0,0,'Completed'),
-          (v_cash_res,v_owner,false,55,false,0,0,'Completed');
+          (v_cash_res,v_owner,false,55,false,0,0,'Completed'),
+          (v_zelle_external_res,v_owner,false,55,false,0,0,'Completed'),
+          (v_venmo_external_res,v_owner,false,55,false,0,0,'Completed'),
+          (v_bank_external_res,v_owner,false,55,false,0,0,'Completed'),
+          (v_cashapp_external_res,v_owner,false,55,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
