@@ -511,7 +511,7 @@ test("Cash is recorded by Square as a CASH Payment before the trip is settled",(
  assert.match(receiptSheets,/recordSquareCashPayment/)
  assert.match(receiptSheets,/api\/crm\/square\/cash/)
  assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => void markManualPaid\(\{ paymentMethod: "Efectivo"/)
- assert.match(squareTerminalReceiptRoute,/r\.payment_method==="Efectivo"/)
+ assert.match(squareTerminalReceiptRoute,/\["Efectivo", "Cash"\]\.includes\(method\)/)
 })
 test("Zelle, Venmo P2P and Cash App P2P are recorded as Square EXTERNAL and can print the verified Square receipt",()=>{
  assert.ok(squareExternalRoute.includes("getCrmMfaSession"))
