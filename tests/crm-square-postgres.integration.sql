@@ -194,3 +194,74 @@ begin
   delete from auth.users where id=owner_id;
 end;
 $cashapp$;
+
+-- Cash App Pay invoice metadata is read-only to authenticated clients; only
+-- the server service role can write/settle after verifying Square objects.
+do $invoice$
+declare
+  owner_id uuid := '00000000-0000-4000-8000-000000000121';
+  reservation_id uuid := '00000000-0000-4000-8000-000000000122';
+  invoice_id uuid := '00000000-0000-4000-8000-000000000123';
+  settled boolean;
+  reservation_row public.crm_reservations%rowtype;
+  invoice_row public.crm_square_invoices%rowtype;
+begin
+  if not (select relrowsecurity from pg_class where oid='public.crm_square_invoices'::regclass) then
+    raise exception 'Square invoice RLS is disabled';
+  end if;
+  if has_table_privilege('authenticated','public.crm_square_invoices','insert')
+     or has_table_privilege('authenticated','public.crm_square_invoices','update')
+     or has_table_privilege('authenticated','public.crm_square_invoices','delete') then
+    raise exception 'authenticated can mutate Square invoice state';
+  end if;
+  if not has_table_privilege('authenticated','public.crm_square_invoices','select') then
+    raise exception 'authenticated cannot read owner-scoped Square invoices';
+  end if;
+  if not has_table_privilege('service_role','public.crm_square_invoices','insert')
+     or not has_table_privilege('service_role','public.crm_square_invoices','update') then
+    raise exception 'service role cannot persist Square invoice state';
+  end if;
+  if has_function_privilege('authenticated','public.crm_square_invoice_settle(uuid,uuid,text,timestamptz,text,text,bigint)','execute')
+     or not has_function_privilege('service_role','public.crm_square_invoice_settle(uuid,uuid,text,timestamptz,text,text,bigint)','execute') then
+    raise exception 'Square invoice settlement RPC grants are unsafe';
+  end if;
+
+  insert into auth.users(id) values(owner_id);
+  insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,fare_all_in,tolls,tip_amount)
+  values(reservation_id,owner_id,false,null,'','', '',100,false,0,5);
+  insert into public.crm_square_invoices(
+    id,user_id,reservation_id,environment,customer_idempotency_key,order_idempotency_key,
+    invoice_idempotency_key,publish_idempotency_key,base_amount_cents,tip_cents,currency,status
+  ) values (
+    invoice_id,owner_id,reservation_id,'sandbox',gen_random_uuid()::text,gen_random_uuid()::text,
+    gen_random_uuid()::text,gen_random_uuid()::text,10000,500,'USD','PUBLISHED'
+  );
+
+  perform set_config('request.jwt.claim.role','service_role',true);
+  settled := public.crm_square_invoice_settle(owner_id,invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
+  if not settled then raise exception 'Square invoice settlement did not return true'; end if;
+  select * into invoice_row from public.crm_square_invoices where id=invoice_id and user_id=owner_id;
+  select * into reservation_row from public.crm_reservations where id=reservation_id and user_id=owner_id;
+  if invoice_row.status<>'PAID' or invoice_row.payment_id<>'synthetic-square-payment' then
+    raise exception 'Square invoice payment state was not persisted';
+  end if;
+  if not coalesce(reservation_row.paid,false) or reservation_row.payment_method<>'Cash App'
+     or reservation_row.pay_via<>'Square Cash App Pay' or reservation_row.pay_ref<>'synthetic-square-payment' then
+    raise exception 'reservation was not settled from verified invoice payment';
+  end if;
+  settled := public.crm_square_invoice_settle(owner_id,invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
+  if not settled then raise exception 'Square invoice settlement retry was not idempotent'; end if;
+
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  begin
+    perform public.crm_square_invoice_settle(owner_id,invoice_id,'forged-payment','2026-12-01T12:00:00Z','Square','Square Invoice Card',10500);
+    raise exception 'authenticated user invoked server-only Square invoice settlement';
+  exception when others then
+    if sqlerrm not like '%square_invoice_service_role_required%' then raise; end if;
+  end;
+
+  delete from public.crm_square_invoices where id=invoice_id and user_id=owner_id;
+  delete from public.crm_reservations where id=reservation_id and user_id=owner_id;
+  delete from auth.users where id=owner_id;
+end
+$invoice$;
