@@ -118,3 +118,38 @@ This section supersedes the older verification snapshot above where it differs.
 - Physical Square Terminal pairing and 80 mm printer test remain with Miguel.
 - Venmo/Cash App Pay merchant eligibility and onboarding remain undecided; existing handles/QRs are manual transfer instructions only.
 - D-2 authorizes code implementation of Samsung/Muse/Amani dispatch, not live dispatch, secret changes, customer SMS, merge or Production deployment. No real SMS was sent in this block.
+
+
+## Commercial payments research update — official provider routes (2026-12-01)
+
+The earlier "evaluate Square Invoice" note is now resolved at the API-feasibility level:
+
+### Cash App Pay — preferred Square-native route
+
+Square's official Invoices API documentation confirms:
+- `accepted_payment_methods.cash_app_pay = true` enables Cash App Pay on the Square-hosted invoice payment page for eligible US sellers.
+- `delivery_method = SHARE_MANUALLY` tells Square not to send the invoice or receipt. Copiloto can therefore obtain the published invoice `public_url` and queue that URL through its own approved CRM outbox.
+- The `public_url` is a temporary Square-hosted payment link added after publishing; the invoice ID must be retained so Copiloto can retrieve a fresh link if the old one expires.
+- `invoice.payment_made` is the relevant webhook event and requires `INVOICES_READ`. Square documents retrieving the associated payment with the payment ID from the tender on the invoice's underlying order.
+- Creating the invoice requires the corresponding order/customer setup and invoice permissions. The existing Square OAuth scopes must be extended for the Invoice/Order/Customer operations before Miguel reauthorizes Sandbox.
+
+Official references:
+- https://developer.squareup.com/docs/invoices-api/overview
+- https://developer.squareup.com/reference/square/objects/InvoiceAcceptedPaymentMethods
+- https://developer.squareup.com/reference/square/invoices-api/webhooks/invoice.payment_made
+- https://developer.squareup.com/docs/invoices-api/pay-refund-invoices
+
+**Implementation direction:** create an owner-scoped Square invoice record linked to reservation IDs and the Square order/invoice IDs; publish with `SHARE_MANUALLY`; queue the public URL using the existing outbox; reconcile only from the signed `invoice.payment_made` webhook plus a verified Square Payment lookup. Do not use the Terminal API for Cash App Pay. This is a code-only/Draft workstream until schema, OAuth and release gates are approved. No invoice has been created or published.
+
+### Venmo — compliant manual Business Profile route; Braintree route excluded
+
+The official Braintree Venmo eligibility page explicitly excludes in-person sale of goods/services and collecting payment through the Venmo app after service. Do not implement Braintree Venmo for Island City Transit rides:
+- https://developer.paypal.com/braintree/articles/guides/payment-methods/venmo
+
+Venmo separately documents Business Profiles as a way to accept payments for goods and services, including in-person QR payments and optional tips. A business-profile QR can prefill an amount, but the customer can edit that amount. Venmo's official materials describe the QR and payment workflow inside the Venmo app; the reviewed documentation does not provide a public CRM transaction API/webhook for automatic reconciliation. Treat this route as **manual verification in the Venmo Business Profile**, not an automated payment processor. Miguel must confirm he has an approved Business Profile and supply its official business QR before the UI can use it:
+- https://help.venmo.com/cs/articles/business-profiles-faq-vhel143
+- https://help.venmo.com/cs/articles/qr-codes-for-business-profiles-vhel305
+- https://help.venmo.com/cs/articles/business-profiles-basic-functions-vhel280
+- https://help.venmo.com/cs/articles/im-interested-in-accepting-venmo-how-do-i-get-this-set-up-vhel241
+
+**No Braintree Venmo code, Square Cash App invoice code, merchant onboarding, QR replacement, secret configuration, invoice, payment or customer message was performed.** The existing manual Venmo/Cash App payment instructions remain unchanged.
