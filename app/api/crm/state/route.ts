@@ -220,6 +220,12 @@ export async function POST(req: Request) {
           send_error: _sendError,
           send_via: _sendVia,
           dispatched_at: _dispatchedAt,
+          dispatch_claim_token: _dispatchClaimToken,
+          dispatch_claimed_at: _dispatchClaimedAt,
+          dispatch_result_at: _dispatchResultAt,
+          dispatch_device_id: _dispatchDeviceId,
+          dispatch_attempts: _dispatchAttempts,
+          provider_message_id: _providerMessageId,
           ...clientFields
         } = row
         return clientFields
