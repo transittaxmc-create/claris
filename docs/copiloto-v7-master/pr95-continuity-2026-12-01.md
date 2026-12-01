@@ -847,6 +847,6 @@ The system must never equate "queued", "provider accepted", "sent", "delivered" 
 
 ### ÚLTIMO PASO
 
-- Payment code HEAD `36b041b535b29cbb11114dd0995c782f8857b8b7` has exact-HEAD CI green (run `46587078907`); keep PR #95 OPEN / DRAFT / UNMERGED.
-- Continue the messaging workstream with outbound ZapClaw and Twilio provider dispatch, consent/STOP state, media storage, status event reconciliation, UI status visibility and synthetic end-to-end tests. Run exact-HEAD CI after each coherent block.
-- Do not activate provider sends or real numbers until Miguel approves the provider credentials/configuration and test window. Do not apply Production migrations until the backup/export and migration approvals are satisfied.
+- Payment code remains verified on exact code HEAD `36b041b535b29cbb11114dd0995c782f8857b8b7`, GitHub Actions run `46587078907`, 3/3 jobs green. The latest combined messaging/docs branch HEAD is `c452daccc2e55a88a2871d514528cf1fe82a27d8`; exact-HEAD CI for that latest HEAD is pending after the final provider-enum correction. The preceding run `46591667038` failed only because the then-current source still contained stale Twilio references while the tests enforce the selected Muse + ZapClaw architecture; those references have been removed. Re-run and fix every failure.
+- Keep PR #95 OPEN / DRAFT / UNMERGED. After exact-head CI, continue with private media ingestion/storage, outbox retry/dead-letter/reconciliation, and the external Samsung/Muse phone acceptance test. Verify ZapClaw credentials/number pinning and provider webhook delivery before any real WhatsApp test.
+- No real SMS/WhatsApp messages, provider credentials, phone pairing, number migration or dashboard changes were performed. Do not enable real provider sends until Miguel approves the provider configuration and test window. Do not apply Production migrations until the backup/export and migration approvals are satisfied.
