@@ -8,6 +8,46 @@ export function normalizeProviderPhone(value: unknown): string {
   return PHONE_DIGITS.test(digits) ? digits : ""
 }
 
+export function isProtectedRecipientName(name: unknown): boolean {
+  const words = String(name || "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+    .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  return words.includes("shah")
+}
+
+export function isMessageSendEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.CRM_MESSAGE_TEST_MODE === "true" || env.CRM_LIVE_MESSAGE_SEND_ENABLED === "true"
+}
+
+export function isMessageRecipientAllowedInMode(phone: unknown, env: Record<string, string | undefined> = process.env): boolean {
+  if (env.CRM_MESSAGE_TEST_MODE !== "true") return true
+  const target = normalizeProviderPhone(phone)
+  if (!target) return false
+  const allowed = String(env.CRM_MESSAGE_TEST_PHONE_ALLOWLIST || "").split(/[;,\\s]+/)
+    .map(value => normalizeProviderPhone(value)).filter(Boolean)
+  return allowed.includes(target)
+}
+
+export async function isProtectedCrmRecipient(
+  supabase: SupabaseClient<any>,
+  userId: string,
+  clientId: string | null | undefined,
+  phone: unknown,
+): Promise<boolean> {
+  if (clientId) {
+    const { data, error } = await supabase.from("crm_clients").select("id,name")
+      .eq("user_id", userId).eq("id", clientId).maybeSingle()
+    if (error) throw new Error("message_recipient_lookup_failed")
+    if (data && isProtectedRecipientName(data.name)) return true
+    if (data) return false
+  }
+  const target = normalizeProviderPhone(phone)
+  if (!target) return false
+  const { data, error } = await supabase.from("crm_clients").select("id,name,phone")
+    .eq("user_id", userId).not("phone", "is", null).limit(5000)
+  if (error) throw new Error("message_recipient_lookup_failed")
+  return (data || []).some(row => normalizeProviderPhone(row.phone) === target && isProtectedRecipientName(row.name))
+}
+
 export function uniqueClientIdForPhone(rows: Array<{ id: string; phone?: string | null }>, phone: unknown): string | null {
   const digits = normalizeProviderPhone(phone)
   if (!digits) return null
