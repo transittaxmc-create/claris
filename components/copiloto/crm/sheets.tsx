@@ -361,6 +361,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [done, setDone] = useState(false)
   const [priceEdit, setPriceEdit] = useState(false)
   const [tenderedN, setTenderedN] = useState(0)
+  const [externalReceivedN, setExternalReceivedN] = useState(0)
   const [textPreview, setTextPreview] = useState("")
   const [squareBusy, setSquareBusy] = useState(false)
   const [manualPaymentBusy, setManualPaymentBusy] = useState(false)
@@ -412,63 +413,66 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
   async function markManualPaid(patch: Partial<CRMReservation>) {
     const paymentMethod = String(patch.paymentMethod || method)
-    const payVia = String(patch.payVia || (payLabel(paymentMethod) + " (manual confirmation)"))
-    const cashTendered = paymentMethod === "Efectivo" ? Math.max(0, Number(patch.cashTendered) || 0) : 0
-    const cashChange = paymentMethod === "Efectivo" ? Math.max(0, Number(patch.cashChange) || 0) : 0
-    const amountsCents = targets.map(t => Math.round(chargeTotal(t) * 100))
-    if (!amountsCents.length || amountsCents.some(amount => !Number.isSafeInteger(amount) || amount <= 0)) {
-      ctx.toast(tx("Each trip must have a positive amount before recording payment."))
+    if (!["Zelle", "Venmo", "Cash App"].includes(paymentMethod)) {
+      ctx.toast(tx("Choose a supported external payment method."))
       return
     }
-    const reason = "Operator confirmed receipt of funds for " + payLabel(paymentMethod) + "."
-    const reservationIds = targets.map(t => t.id)
-    const fingerprint = JSON.stringify({ reservationIds, amountsCents, paymentMethod, payVia, cashTendered, cashChange, reason })
-    const idempotencyKey = manualPaymentKeys.current.get(fingerprint) || crypto.randomUUID()
-    manualPaymentKeys.current.set(fingerprint, idempotencyKey)
+    if (group || targets.length !== 1) {
+      ctx.toast(tx("Record external payments one trip at a time so Square and the receipt reconcile exactly."))
+      return
+    }
+    const amountReceivedCents = Math.round(externalReceivedN * 100)
+    const expectedCents = Math.round(chargeTotal(r) * 100)
+    if (!Number.isSafeInteger(amountReceivedCents) || amountReceivedCents <= 0) {
+      ctx.toast(tx("Enter the exact amount received before confirming this payment."))
+      return
+    }
+    if (amountReceivedCents !== expectedCents) {
+      ctx.toast(tx("The amount received must match the trip total. Do not mark a partial or overpayment as PAID."))
+      return
+    }
     setManualPaymentBusy(true)
     try {
-      const response = await fetch("/api/crm/payment-events/manual", {
+      const synced = await fetch("/api/crm/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reservationIds,
-          amountsCents,
-          paymentMethod,
-          payVia,
-          cashTenderedCents: paymentMethod === "Efectivo" ? Math.round(cashTendered * 100) : null,
-          cashChangeCents: paymentMethod === "Efectivo" ? Math.round(cashChange * 100) : null,
-          reason,
-          idempotencyKey,
-        }),
+        body: JSON.stringify({ upsertReservations: targets }),
+      })
+      const syncData = await synced.json().catch(() => ({})) as { ok?: boolean; written?: { reservations?: string[] } }
+      if (!synced.ok || !syncData.ok || !targets.every(t => syncData.written?.reservations?.includes(t.id))) {
+        throw new Error(tx("Trip and tip details could not be saved. The Square external record was not created."))
+      }
+      const response = await fetch("/api/crm/square/external", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reservationId: r.id, paymentMethod, amountReceivedCents }),
       })
       const result = await response.json()
-      if (!response.ok) throw new Error(result.code || result.error || "manual_payment_record_failed")
-      if (!Array.isArray(result.eventIds) || result.eventIds.length !== targets.length) throw new Error("payment_audit_confirmation_missing")
+      if (!response.ok) throw new Error(result.error || "square_external_payment_failed")
+      if (!result.paymentId || result.sourceType !== "EXTERNAL" || !result.eventId) {
+        throw new Error("square_external_provider_and_audit_confirmation_missing")
+      }
       const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
-      targets.forEach((t, index) => {
-        ctx.updateReservation(t.id, {
-          paymentMethod,
-          payVia,
-          paid: true,
-          paidAt,
-          payRef: "",
-          cashTendered: paymentMethod === "Efectivo" && index === 0 ? cashTendered : 0,
-          cashChange: paymentMethod === "Efectivo" && index === 0 ? cashChange : 0,
-          status: "Completed",
-          updatedAt: paidAt,
-        })
+      ctx.updateReservation(r.id, {
+        paymentMethod,
+        payVia: "Square External",
+        payRef: result.paymentId,
+        paid: true,
+        paidAt,
+        cashTendered: 0,
+        cashChange: 0,
+        status: "Completed",
+        updatedAt: paidAt,
       })
-      manualPaymentKeys.current.delete(fingerprint)
       setPopup(null)
       setDone(true)
-      ctx.toast(tx("Payment recorded with an audit entry. Funds were manually confirmed; no provider verification is implied."))
+      ctx.toast(tx("External funds recorded in Square with the actual payment method and provider-verified audit entry."))
     } catch (error) {
-      ctx.toast(error instanceof Error ? error.message : tx("Manual payment could not be recorded."))
+      ctx.toast(error instanceof Error ? error.message : tx("Square external payment could not be recorded."))
     } finally {
       setManualPaymentBusy(false)
     }
   }
-
 
   async function recordSquareCashPayment() {
     if (group || targets.length !== 1) { ctx.toast(tx("Record cash one trip at a time so Square and the trip receipt reconcile exactly.")); return }
@@ -511,7 +515,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       }
       ctx.toast(tx("Left on account — it stays in CHARGES as owed."))
       close()
-    } else setPopup("app")
+    } else { setExternalReceivedN(total); setPopup("app") }
   }
 
   async function startSquareCheckout() {
@@ -1022,6 +1026,13 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="zbig">{appId || "—"}</p>
             {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
+            {["Zelle", "Venmo", "Cash App"].includes(method) && (
+              <div className="fld">
+                <label>{tx("Exact amount received ($)")}</label>
+                <MoneyField value={externalReceivedN} onChange={setExternalReceivedN} placeholder="0.00" />
+                <p className="notebox">{tx("Confirm the funds are in your account. Copiloto records this as Square EXTERNAL (not CASH) and saves the real method for the receipt.")}</p>
+              </div>
+            )}
             <div className="notebox">{tx("Manual external transfer. Copiloto cannot verify that funds reached your account. Check your bank or provider account before selecting MARK AS PAID.")}</div>
             {method === "Zelle" && (
               <div className="notebox">{tx("Zelle does not allow pre-filling the amount — the client enters it in their bank app.")}</div>
@@ -1116,7 +1127,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   disabled={manualPaymentBusy}
                   onClick={() => void markManualPaid({ paymentMethod: method, payVia: payLabel(method) + " (manual confirmation)" })}
                 >
-                  {tx("MARK AS PAID")}
+                  {tx("CONFIRM FUNDS RECEIVED & RECORD IN SQUARE")}
                 </button>
                 <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
                   {tx("Close")}
