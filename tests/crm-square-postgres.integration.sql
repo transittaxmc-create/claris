@@ -187,6 +187,13 @@ begin
      or reservation_row.pay_via<>'Square Cash App Pay' or reservation_row.pay_ref<>'synthetic-square-payment' then
     raise exception 'reservation was not settled from verified invoice payment';
   end if;
+  begin
+    update public.crm_reservations set payment_method='Zelle', fare=1
+      where id=reservation_id and user_id=owner_id;
+    raise exception 'paid reservation financial fields were mutable';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%crm_paid_reservation_financials_locked%' then raise; end if;
+  end;
   settled := public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
   if not settled then raise exception 'Square invoice settlement retry was not idempotent'; end if;
 
