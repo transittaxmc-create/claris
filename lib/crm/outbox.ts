@@ -20,11 +20,11 @@
  *     texto del cliente trae. Si ninguno marca, NO hay cola posible:
  *     la aprobación se guarda y el motivo queda escrito (sendError),
  *     sin llamar a la ruta y sin invitar a un reintento inútil.
- *  2) Con destino, se llama a la ruta UNA vez. La ruta no escribe
- *     nada: es una validación (sesión + fila en la nube + teléfono +
- *     texto). El estado de cola vive en la fila (send_state), así que
- *     re-aprobar es idempotente: la fila queda "queued" una sola vez,
- *     nunca se duplica una entrada.
+ *  2) Con destino y con la fila ya confirmada en la nube, se llama a
+ *     /api/crm/send UNA vez. La ruta realiza el cambio duradero de
+ *     send_state a queued; la pantalla solo muestra IN OUTBOX después
+ *     de recibir su ACK. Re-aprobar es idempotente: la fila queda
+ *     queued una sola vez, nunca se duplica una entrada.
  *  3) La pantalla sincroniza y confirma primero la fila aprobada en
  *     /api/crm/state. Solo después se llama a /api/crm/send. Si la fila
  *     no está en la nube, el helper falla: nunca finge que una sync
