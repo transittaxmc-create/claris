@@ -120,7 +120,7 @@ begin
   ) values (
     v_invoice_id,v_owner,v_invoice_res,'sandbox',
     'payment-event-customer-key','payment-event-order-key','payment-event-invoice-key','payment-event-publish-key',
-    8000,0,'USD','PUBLISHED','synthetic-square-invoice',1,'synthetic-square-order'
+    8000,0,'USD','CREATING','synthetic-square-invoice',1,'synthetic-square-order'
   );
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_invoice_res and event_type='receivable_created'
