@@ -10,11 +10,10 @@
  * App = enlace con monto), SEND BY TEXT enseña el texto exacto antes
  * de encolarlo y COPY PAYMENT INFO.
  *
- * Square [PC-SQ1/2/3]: el cobro real abre la app de Square con Miguel
- * conectado (él entra una sola vez y teclea el código del Terminal);
- * el token vive solo en el servidor. Hasta ese paso — que se hace con
- * Miguel presente — el popup marca el PUNTO DE CONEXIÓN y simula el
- * regreso aprobado; ningún cargo real sale de aquí todavía.
+ * Square Terminal API: this sheet creates a server-side Terminal checkout only after the seller OAuth connection,
+ * AAL2 session, paired Production device and live-payment gate are valid. Copiloto polls Square and marks the trip paid
+ * only after the provider Payment is retrieved and its status, amount, tip, currency and location are verified.
+ * Sandbox uses a configured virtual Terminal device; no live charge is made while live payments remain disabled.
  *
  * Estado PAGADO (flujo de Miguel, 2026-11-28 10:15 EST): al pasar el
  * pago, la hoja muestra PAGADO con la referencia y la pregunta del
