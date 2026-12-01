@@ -588,7 +588,19 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         ctx.toast(tx("Square verified the invoice payment. The trip is marked paid."))
         return
       }
-      setCashAppInvoiceMessage(tx("Square has not confirmed payment yet. The trip remains unpaid."))
+      if (["REFUNDED", "PARTIALLY_REFUNDED"].includes(result.status)) {
+        const message = tx("Square reports a refund or partial refund. The trip remains marked PAID in Copiloto until an operator reviews the payment audit; no automatic reversal was applied.")
+        setCashAppInvoiceMessage(message)
+        ctx.toast(message)
+        return
+      }
+      if (["CANCELED", "FAILED"].includes(result.status)) {
+        const message = tx("Square reports that this invoice was canceled or failed. Copiloto did not change the trip's payment status; review Payment Audit before taking further action.")
+        setCashAppInvoiceMessage(message)
+        ctx.toast(message)
+        return
+      }
+      setCashAppInvoiceMessage(tx("Square has not confirmed a new payment state. No automatic change was made to the trip's payment status."))
     } catch (error) {
       const message = error instanceof Error ? error.message : tx("Square invoice status is unavailable.")
       setCashAppInvoiceMessage(message)
