@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
-import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, verifyZapClawSignature } from "@/lib/crm/message-providers"
+import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone, verifyZapClawSignature } from "@/lib/crm/message-providers"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -182,16 +182,17 @@ export async function POST(req: Request) {
         if (preferenceError) throw new Error("zapclaw_consent_update_failed")
       }
     }
-    const contact = contactPhone
-      ? await admin.from("crm_clients").select("id").eq("user_id", ownerId).eq("phone", contactPhone).limit(1).maybeSingle()
-      : { data: null, error: null }
-    if (contact.error) throw new Error("zapclaw_contact_lookup_failed")
+    const { data: clientRows, error: contactError } = contactPhone
+      ? await admin.from("crm_clients").select("id,phone").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
+      : { data: [], error: null }
+    if (contactError) throw new Error("zapclaw_contact_lookup_failed")
+    const clientId = uniqueClientIdForPhone(clientRows || [], contactPhone)
     const { body, media } = textFor(data)
     if (!body && !media.length) throw new Error("zapclaw_message_content_missing")
     const parsed = parseMessageForReservation(body)
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
-      client_id: contact.data?.id || null,
+      client_id: clientId,
       reservation_id: null,
       channel: "WhatsApp",
       from_name: inbound ? String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120) : "Island City Transit",
