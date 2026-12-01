@@ -106,10 +106,13 @@ export function waitFeeOf(r: CRMReservation): number {
  *  notas (registro de Miguel) pero NO se suman encima, y la espera
  *  tampoco. Sin el marcador, el camino estándar: fare + tolls +
  *  espera. TODAS las superficies de cobro pasan por aquí. */
-export const chargeTotal = (r: CRMReservation): number =>
-  r.fareAllIn
-    ? roundMoney(Number(r.fare) || 0)
-    : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r))
+export const chargeTotal = (r: CRMReservation): number => {
+  const base = r.fareAllIn
+    ? Number(r.fare) || 0
+    : (Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r)
+  // Tip is stored separately and added exactly once, regardless of fare type.
+  return roundMoney(base + Math.max(0, Number(r.tipAmount) || 0))
+}
 
 /** Campo de dinero del CRM (P3-15, regla de Miguel): los decimales se
  *  ven MIENTRAS se escribe — el texto tecleado se conserva tal cual
