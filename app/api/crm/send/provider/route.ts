@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createHash } from "node:crypto"
+import { randomUUID } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { normalizeProviderPhone } from "@/lib/crm/message-providers"
@@ -105,8 +105,7 @@ export async function POST(req: Request) {
     )) return jsonError("zapclaw_whatsapp_sending_not_approved_or_configured", 503)
 
   const now = new Date().toISOString()
-  const idempotencyKey = row.provider_idempotency_key ||
-    createHash("sha256").update("copiloto-message:" + messageId + ":" + text).digest("hex")
+  const idempotencyKey = row.provider_idempotency_key || "copiloto-zapclaw-" + randomUUID()
   const { data: claimed, error: claimError } = await admin.from("crm_messages").update({
     send_state: "sending",
     send_error: "",
