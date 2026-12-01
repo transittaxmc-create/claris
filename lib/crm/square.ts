@@ -135,7 +135,7 @@ export async function reconcileSquareReceiptAction(s:SupabaseClient,l:Record<str
  const{data:r}=await s.from("crm_reservations").select("id,paid,payment_method,pay_via,pay_ref").eq("id",l.reservation_id).eq("user_id",l.user_id).maybeSingle()
  if(!r||!r.paid||r.pay_ref!==l.payment_id)throw new Error("square_receipt_payment_mismatch")
  const method=String(r.payment_method||""),payVia=String(r.pay_via||"")
- const external=method==="Zelle"?{type:"BANK_TRANSFER",source:"Zelle"}:method==="Venmo"?{type:"SOCIAL",source:"Venmo"}:method==="Cash App"?{type:"SOCIAL",source:"Cash App"}:null
+ const external=method==="Zelle"?{type:"BANK_TRANSFER",source:"Zelle"}:method==="Venmo"?{type:"OTHER",source:"Venmo"}:method==="Bank Transfer"?{type:"BANK_TRANSFER",source:"Bank Transfer"}:method==="Cash App"?{type:"OTHER",source:"Cash App"}:null
  const squareCard=(method==="Square"&&["Square Terminal","Square Invoice Card"].includes(payVia))
  const squareCashApp=(method==="Cash App"&&payVia==="Square Cash App Pay")
  const methodAllowed=squareCard||squareCashApp||
