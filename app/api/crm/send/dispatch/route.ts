@@ -158,6 +158,7 @@ export async function POST(req: Request) {
       const keyword = messageText.toUpperCase()
       const smsOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
       const smsOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
+      const smsHelp = ["HELP", "INFO"].includes(keyword)
       if (smsOptOut || smsOptIn) {
         const { error } = await cfg.supabase.from("crm_message_contact_preferences").upsert({
           user_id: cfg.ownerId, phone: fromPhone,
@@ -174,9 +175,9 @@ export async function POST(req: Request) {
       const { error } = await cfg.supabase.from("crm_messages").insert({
         user_id: cfg.ownerId, client_id: clientId, reservation_id: null,
         channel: "SMS", from_name: fromName || fromPhone, from_phone: fromPhone, to_phone: toPhone,
-        body: messageText, draft_reply: "", approved_reply: "", status: "pending",
+        body: messageText, draft_reply: smsHelp ? "Thanks for reaching out. What can we help you with?" : "", approved_reply: "", status: "pending",
         send_state: "", send_error: "", send_via: "",
-        needs_follow_up: !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate),
+        needs_follow_up: smsHelp || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate),
         lane: "sms_transport", fn: "transport", direction: "inbound",
         ext_source: "muse_phone", ext_id: externalMessageId,
         provider_message_id: externalMessageId, provider_status: "received",
