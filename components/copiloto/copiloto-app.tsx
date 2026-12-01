@@ -927,7 +927,7 @@ export function CopilotoApp() {
   if (!hydrated) {
     return (
       <div className="flex h-[100dvh] items-center justify-center bg-[var(--bg-app)] text-[#F1F5FB]/60">
-        Cargando…
+        Loading…
       </div>
     )
   }
