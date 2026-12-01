@@ -22,7 +22,7 @@ type PaymentEvent = {
   created_at?: string
 }
 
-const METHODS = ["Cash", "Zelle", "Venmo", "Cash App", "Square"]
+const METHODS = ["Cash", "Zelle", "Venmo", "Cash App"]
 
 export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservation: CRMReservation }) {
   const [expanded, setExpanded] = useState(false)
