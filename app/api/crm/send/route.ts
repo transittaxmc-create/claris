@@ -74,10 +74,26 @@ export async function POST(req: Request) {
 
   const currentState = String(row.send_state || "").toLowerCase()
   if (currentState === "queued") {
-    const sameQueuedRequest =
-      String(row.approved_reply || "") === text && normalizeTo(String(row.to_phone || "")) === to
-    if (sameQueuedRequest) {
+    const approvedTextMatches = String(row.approved_reply || "") === text
+    const savedDestination = normalizeTo(String(row.to_phone || ""))
+    if (approvedTextMatches && savedDestination === to) {
       return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
+    }
+    // One-time safe repair for legacy queued rows created before to_phone
+    // existed. Never overwrite from_phone or change the approved text.
+    if (approvedTextMatches && !savedDestination) {
+      const { data: repaired, error: repairError } = await s.supabase
+        .from("crm_messages")
+        .update({ to_phone: to })
+        .eq("user_id", s.userId)
+        .eq("id", messageId)
+        .eq("send_state", "queued")
+        .eq("approved_reply", text)
+        .or("to_phone.is.null,to_phone.eq.")
+        .select("id")
+        .maybeSingle()
+      if (repairError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
+      if (repaired) return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to })
     }
     return NextResponse.json({ ok: false, error: "message_already_queued" }, { status: 409 })
   }
