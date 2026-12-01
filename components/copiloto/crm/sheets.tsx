@@ -151,9 +151,10 @@ export function MoneyField({
 }
 
 function escapeReceiptHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
+  const replacements: Record<string, string> = {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[character] || character)
+  }
+  return value.replace(/[&<>"']/g, (character) => replacements[character] || character)
 }
 
 /** Opens a receipt-only 80mm document. The page contains plain black text,
@@ -184,10 +185,8 @@ function openThermalReceiptLines(lines: string[], onBlocked: () => void): boolea
  * sobre la vista embebida puede no hacer nada; una página limpia evita
  * que los estilos/overlays del CRM oculten el recibo. La ventana se abre
  * sincrónicamente desde el toque del usuario para evitar el bloqueador. */
-function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void, reservedPopup?: Window | null): boolean {
-  // Reserve the tab synchronously from the original tap when Square auth
-  // may fail later; iOS Safari can block window.open after an awaited fetch.
-  const popup = reservedPopup === undefined ? window.open("", "_blank") : reservedPopup
+function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void): boolean {
+  const popup = window.open("", "_blank")
   if (!popup) {
     onBlocked()
     return false
