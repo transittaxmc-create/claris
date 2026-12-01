@@ -82,3 +82,39 @@ File: `docs/agent-integration-audit-2026-11-27.md`
 ## ÚLTIMO PASO
 
 The first-priority audit is complete and has identified a concrete stale-sync overwrite race: the browser's whole-row message upsert can overwrite dispatcher-owned state. The current `/api/crm/send` route only checks row existence; `/api/crm/send/dispatch` remains HTTP 501. Next: implement server-owned dispatch-field preservation and a durable owner-approved queue transition with synthetic regression tests, then build the authenticated Amani callback against the actual external runtime contract when Amani supplies it.
+
+## Implementation progress — CRM 3 continuation (2026-12-01)
+
+This section supersedes the earlier "Required safe design" status for the pieces implemented below. The implementation is source-level only and awaits the PR's exact-head CI.
+
+### Implemented on the PR branch
+
+- `app/api/crm/state/route.ts`: ordinary regular-message and scanner-message upserts now omit `approved_at`, `approved_reply`, `sent_at`, `send_state`, `send_error`, `send_via`, and `dispatched_at`. The browser can no longer overwrite those columns through the normal state-sync payload. Message `status` remains client-synced for the existing Ignore workflow; therefore status itself is not yet protected against stale-client regression and remains an explicit follow-up.
+- `app/api/crm/send/route.ts`: after verifying the authenticated owner and validating destination/text, the route now performs an owner-scoped conditional UPDATE that writes `status=approved`, `approved_at`, `approved_reply`, and `send_state=queued`. It only transitions rows whose state is null/empty/failed. Repeated calls against an already-queued row return idempotent success; sending/sent rows are rejected; a lost race is re-read before a response is returned.
+- `components/copiloto/crm-screen.tsx`: when an approved message is not yet in the cloud, the exact message is first synced, then the queue endpoint is called again. Outgoing messages likewise sync their row before asking the server to queue it. The UI reports queued only after the server acknowledges the queue transition.
+- `tests/crm-outbox-durable-queue.test.mjs`: added source-contract regressions for protected dispatch columns, owner-scoped conditional queue updates, duplicate queue behavior, and client acknowledgement ordering.
+- `.github/workflows/crm-push-tests.yml`: added the new test and the send endpoint to the PR workflow path filters/test command.
+
+### Commit evidence
+
+- `986ffbf6de010517521c80e1226f7cfcf6abb88e` — protect dispatcher-owned columns during normal state sync.
+- `cc3b2ea68ef6446fa490284303a24e84d2cdcd73` — durable owner-approved queue transition.
+- `ff5e9d991dbe4363be86003a949fc88d9d7a65e9` — UI waits for cloud queue acknowledgement.
+- `244f7a126177c56784b9d79b7309fe83fd286200` — initial source-contract regression tests.
+- `fa6d938dee464cbeaca0fef21db4355e682399d8` — include tests and send endpoint in workflow.
+- `c55a224715887539861eb3df0f794ae402e1f465` — preserve existing client-editable message status behavior.
+- Current branch head when this section was written: `3da4da67359b1099c5b33192125f99034a2b55a9`.
+
+### Verification state and remaining gaps
+
+- New CI run on the latest branch head: **NOT YET RETURNED / NOT VERIFIED**. The workflow file contains the test command, but no successful exact-head run has been observed yet.
+- Vercel exact-head Preview remains blocked by HTTP 402 build-rate limit; no browser or live Supabase Auth E2E was performed.
+- The `status` field remains client-synced because the current Ignore workflow writes `status=discarded` locally. A separate owner-scoped status-action endpoint or guarded transition is needed to protect it without regressing Ignore.
+- No atomic claim/lease, dispatch attempt idempotency key, authenticated Amani callback, automatic worker, realtime subscription, or carrier delivery callback exists yet. `/api/crm/send/dispatch` remains HTTP 501.
+- No live SMS, secret, external device configuration, CRM production DDL/data, merge, or deploy occurred.
+
+## ÚLTIMO PASO — CRM 3
+
+The first implementation slice is committed: ordinary sync no longer carries dispatch-owned columns; approval now creates a conditional owner-authenticated cloud queue transition; the UI waits for cloud acknowledgement; and static regression tests are wired into CI. The remaining status-field stale-write gap is explicitly open, and CI has not yet returned for current HEAD `3da4da67359b1099c5b33192125f99034a2b55a9`.
+
+Next: obtain and inspect exact-head CI; fix any failures; then implement guarded status transitions, dispatch claim/lease/idempotency and the authenticated Muse/Amani result callback against the actual external runtime contract. Keep PR #92 Draft/unmerged and do not deploy or apply production migrations.
