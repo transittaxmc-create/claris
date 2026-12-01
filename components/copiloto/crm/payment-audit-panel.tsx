@@ -8,14 +8,21 @@ type PaymentEvent = {
   id: string
   event_type?: string
   payment_method?: string
+  provider?: string
+  amount_cents?: number | null
+  currency?: string
   verification_status?: string
+  verification_source?: string
+  provider_reference?: string | null
+  verified_by?: string | null
+  verified_at?: string | null
   old_snapshot?: { payment_method?: string }
-  new_snapshot?: { payment_method?: string }
+  new_snapshot?: { payment_method?: string; crm_invoice_record_id?: string }
   reason?: string
   created_at?: string
 }
 
-const METHODS = ["Cash", "Zelle", "Venmo", "Cash App"]
+const METHODS = ["Cash", "Zelle", "Venmo", "Cash App", "Square"]
 
 export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservation: CRMReservation }) {
   const [expanded, setExpanded] = useState(false)
@@ -27,6 +34,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
   const [loading, setLoading] = useState(false)
   const [events, setEvents] = useState<PaymentEvent[]>([])
   const [error, setError] = useState("")
+  const [refreshingEventId, setRefreshingEventId] = useState<string | null>(null)
 
   async function loadHistory() {
     setLoading(true)
@@ -41,6 +49,32 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
       setError(cause instanceof Error ? cause.message : "payment_audit_read_failed")
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function refreshSquareInvoice(event: PaymentEvent) {
+    const invoiceRecordId = event.new_snapshot?.crm_invoice_record_id
+    if (!invoiceRecordId) return
+    setRefreshingEventId(event.id)
+    setError("")
+    try {
+      const response = await fetch("/api/crm/square/invoices/" + encodeURIComponent(invoiceRecordId), { cache: "no-store" })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "square_invoice_reconciliation_failed")
+      if (result.refunded || ["REFUNDED", "PARTIALLY_REFUNDED"].includes(String(result.status || ""))) {
+        ctx.toast("Square reports a refund. The payment audit has been refreshed; the trip's completion record remains intact.")
+      } else if (result.status === "PAID") {
+        ctx.toast("Square still confirms this invoice as paid.")
+      } else {
+        ctx.toast("Square invoice status: " + String(result.status || "unknown") + ". No new payment was recorded.")
+      }
+      await loadHistory()
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "square_invoice_reconciliation_failed"
+      setError(message)
+      ctx.toast(message)
+    } finally {
+      setRefreshingEventId(null)
     }
   }
 
@@ -125,7 +159,15 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
               <b>{String(event.event_type || "").replaceAll("_", " ").toUpperCase()}</b>
               <div>{event.old_snapshot?.payment_method || "—"} → {event.new_snapshot?.payment_method || event.payment_method || "—"}</div>
               <div>{String(event.verification_status || "").replaceAll("_", " ")} · {event.created_at ? new Date(event.created_at).toLocaleString() : "—"}</div>
+              <div>Provider: {event.provider || "manual"} · Source: {String(event.verification_source || "—").replaceAll("_", " ")}</div>
+              {typeof event.amount_cents === "number" && <div>Amount: {event.currency || "USD"} {(event.amount_cents / 100).toFixed(2)}</div>}
+              {event.provider_reference && <div>Reference: {event.provider_reference}</div>}
               {event.reason && <div style={{ color: "var(--muted)" }}>{event.reason}</div>}
+              {event.new_snapshot?.crm_invoice_record_id && ["square_cash_app_pay", "square_invoice_card"].includes(String(event.provider || "")) && (
+                <button type="button" className="btn" style={{ minHeight: 34, marginTop: 6 }} disabled={refreshingEventId === event.id} onClick={() => void refreshSquareInvoice(event)}>
+                  {refreshingEventId === event.id ? "CHECKING SQUARE…" : "CHECK SQUARE PAYMENT / REFUND STATUS"}
+                </button>
+              )}
             </div>
           ))}
         </div>
