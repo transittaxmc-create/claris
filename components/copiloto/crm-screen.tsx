@@ -857,7 +857,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             if (!res.ok || !data.ok) throw new Error("queue failed")
             const queued: CRMMessage = { ...m, sendState: "queued", sendVia: m.lane === "sms_transport" ? "muse_phone" : m.sendVia, sendError: "", updatedAt: new Date().toISOString() }
             saveMessage(queued)
-            if (m.lane === "sms_transport") return
+            if (m.lane === "sms_transport") { toast(tx("SMS is queued for the Samsung/Muse phone. Carrier delivery remains unconfirmed.")); return }
             try {
               const providerRes = await fetch("/api/crm/send/provider", {
                 method: "POST",
