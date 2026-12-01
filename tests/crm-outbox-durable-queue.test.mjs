@@ -81,6 +81,26 @@ test("message Ignore is a guarded owner-authenticated status action, not a stale
 })
 
 
+test("approved and dispatched outbox records cannot be deleted by stale device sync", () => {
+  const start = stateRoute.indexOf("if (Array.isArray(body.deleteMessageIds)")
+  const end = stateRoute.indexOf("\n    }\n  } catch", start)
+  assert.ok(start >= 0 && end > start)
+  const deletion = stateRoute.slice(start, end)
+  assert.match(deletion, /\.not\("send_state", "is", null\)/)
+  assert.match(deletion, /\.neq\("send_state", ""\)/)
+  assert.match(deletion, /outbox_messages_cannot_be_deleted/)
+  assert.match(deletion, /\.or\("send_state\.is\.null,send_state\.eq\."\)/)
+  assert.match(deletion, /\.select\("id"\)/)
+  const removeStart = crmScreen.indexOf("const removeMessage = useCallback")
+  const removeEnd = crmScreen.indexOf("\n  const findOrCreateClient", removeStart)
+  const remove = crmScreen.slice(removeStart, removeEnd)
+  assert.match(remove, /sendState/)
+  assert.match(remove, /messageStatus === "approved"/)
+  assert.match(remove, /messageStatus === "sent"/)
+  assert.match(remove, /Approved or dispatched SMS records cannot be deleted/)
+  assert.match(remove, /return/)
+})
+
 test("phone dispatcher requires signed, fresh, idempotent requests and claims with leases", () => {
   assert.match(dispatchRoute, /CRM_PHONE_DISPATCH_SECRET/)
   assert.match(dispatchRoute, /x-crm-dispatch-timestamp/)
