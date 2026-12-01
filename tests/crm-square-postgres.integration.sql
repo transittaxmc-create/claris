@@ -93,6 +93,15 @@ begin
     raise exception 'Square Terminal conflicting provider capture was not audited';
   end if;
 
+  settled := public.crm_square_complete_checkout(v_owner_id,v_conflict_checkout_id,
+    'synthetic-terminal-conflict-payment',null,'2026-12-01T13:03:00Z');
+  if not settled then raise exception 'Square Terminal conflict retry was not idempotent'; end if;
+  if (select count(*) from public.crm_payment_events where user_id=v_owner_id
+      and reservation_id=v_conflict_reservation_id
+      and provider_reference='synthetic-terminal-conflict-payment')<>1 then
+    raise exception 'Square Terminal conflict retry duplicated audit evidence';
+  end if;
+
   perform set_config('request.jwt.claim.role','authenticated',true);
   begin
     perform public.crm_square_complete_checkout(v_owner_id,v_checkout_id,'forged-terminal-payment',null,'2026-12-01T13:01:00Z');
