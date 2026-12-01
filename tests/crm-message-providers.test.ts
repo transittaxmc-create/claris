@@ -144,6 +144,16 @@ test("outbound provider dispatch requires AAL2, explicit approval, opt-out check
   assert.ok(!providerSend.includes("StatusCallback"))
 })
 
+test("lost ZapClaw send responses are reconciled only by same-key replay inside the 10-minute window", () => {
+  assert.ok(providerStatus.includes("provider_send_started_at"))
+  assert.ok(providerStatus.includes("provider_idempotency_key"))
+  assert.ok(providerStatus.includes('"Idempotency-Key": idempotencyKey'))
+  assert.ok(providerStatus.includes("10 * 60 * 1000"))
+  assert.ok(providerStatus.includes("zapclaw_indeterminate_requires_manual_review"))
+  assert.ok(providerStatus.includes("Never generate a replacement key here"))
+  assert.ok(providerStatus.includes("IDEMPOTENCY_IN_PROGRESS"))
+})
+
 test("provider status reconciliation distinguishes accepted, delivered, read, failed and indeterminate", () => {
   assert.ok(providerStatus.includes("getCrmMfaSession"))
   assert.ok(providerStatus.includes("/api/v1/send/status/"))
