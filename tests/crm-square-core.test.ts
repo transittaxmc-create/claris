@@ -371,15 +371,15 @@ test("payment audit is append-only, owner-scoped, and service-role write-only",(
 
 test("manual external payment records Square EXTERNAL before local paid state",()=>{
  assert.match(receiptSheets,/async function markManualPaid/)
- assert.match(receiptSheets,/api\\/crm\\/square\\/external/)
+ assert.match(receiptSheets,/api\/crm\/square\/external/)
  assert.match(receiptSheets,/amountReceivedCents/)
  assert.match(receiptSheets,/sourceType !== "EXTERNAL"/)
  assert.match(receiptSheets,/eventId/)
  assert.match(receiptSheets,/Exact amount received/)
- assert.match(receiptSheets,/Square EXTERNAL \\(not CASH\\)/)
- assert.doesNotMatch(receiptSheets,/api\\/crm\\/payment-events\\/manual/)
+ assert.match(receiptSheets,/Square EXTERNAL \(not CASH\)/)
+ assert.doesNotMatch(receiptSheets,/api\/crm\/payment-events\/manual/)
  assert.doesNotMatch(receiptSheets,/manualPaymentKeys/)
- assert.doesNotMatch(receiptSheets,/onClick=\\{\\(\\) => markPaid\\(\\{ paymentMethod: method/)
+ assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => markPaid\(\{ paymentMethod: method/)
 })
 
 test("manual transfer bypass is retired; method correction remains AAL2 and server-only",()=>{
@@ -410,7 +410,7 @@ test("manual transfer bypass is retired; method correction remains AAL2 and serv
  assert.match(paymentAuditPanel,/PAYMENT AUDIT & CORRECTION/)
  assert.match(paymentAuditPanel,/VIEW PAYMENT HISTORY/)
  assert.match(paymentAuditPanel,/Actor ID:/)
- assert.match(paymentAuditPanel,/event\\.provider === "square_external" \\? "Square External"/)
+ assert.match(paymentAuditPanel,/event\.provider === "square_external" \? "Square External"/)
  assert.match(paymentAuditPanel,/reservation_payment_conflict\?: boolean/)
  assert.match(paymentAuditPanel,/PAYMENT CAPTURE CONFLICT/)
  assert.match(paymentAuditPanel,/Trip tender preserved:/)
@@ -545,7 +545,7 @@ test("Zelle, Venmo P2P and Cash App P2P are recorded as Square EXTERNAL and can 
 test("manual transfer attestation does not bypass Square cash recording",()=>{
  assert.match(manualPaymentRoute,/new Set\(\["Zelle", "Venmo", "Cash App"\]\)/)
  assert.match(manualPaymentRoute,/square_external_record_required/)
- assert.match(manualPaymentRoute,/api\\/crm\\/square\\/external/)
+ assert.match(manualPaymentRoute,/api\/crm\/square\/external/)
  assert.doesNotMatch(manualPaymentRoute,/new Set\(\["Efectivo", "Cash", "Zelle"/)
  assert.match(paymentSheets,/Manual external transfer/)
 })
