@@ -1,0 +1,211 @@
+import { NextResponse } from "next/server"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
+import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, verifyZapClawSignature } from "@/lib/crm/message-providers"
+
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const EXTERNAL_ID = /^[A-Za-z0-9._:-]{1,200}$/
+type ZapEvent = {
+  event?: string
+  timestamp?: string
+  sequence?: number
+  data?: Record<string, unknown>
+  account?: { phone_number_id?: string; display_phone_number?: string; display_name?: string }
+  held?: { since?: string; seconds?: number; reason?: string }
+}
+
+function textFor(data: Record<string, unknown>): { body: string; media: Record<string, unknown>[] } {
+  const type = String(data.type || "text").toLowerCase()
+  const content = data[type] && typeof data[type] === "object" ? data[type] as Record<string, unknown> : {}
+  if (type === "text") return { body: String((content.body ?? data.body) || "").slice(0, 4096), media: [] }
+  const caption = String(content.caption || "").slice(0, 1024)
+  const body = caption || "[WhatsApp " + type + " message]"
+  return {
+    body,
+    media: [{
+      type,
+      id: typeof content.id === "string" ? content.id : "",
+      mime_type: typeof content.mime_type === "string" ? content.mime_type : "",
+      sha256: typeof content.sha256 === "string" ? content.sha256 : "",
+      filename: typeof content.filename === "string" ? content.filename : "",
+    }],
+  }
+}
+
+async function persistEvent(admin: ReturnType<typeof crmSupabaseAdmin> & {}, userId: string, provider: string, eventKey: string, eventType: string, externalId: string, payload: Record<string, unknown>) {
+  const { data: existing, error: readError } = await admin.from("crm_message_provider_events")
+    .select("id,processed_at").eq("user_id", userId).eq("provider", provider).eq("event_key", eventKey).maybeSingle()
+  if (readError) throw new Error("provider_event_read_failed")
+  if (existing?.processed_at) return { id: existing.id, duplicate: true }
+  if (existing) return { id: existing.id, duplicate: false }
+  const { data, error } = await admin.from("crm_message_provider_events").insert({
+    user_id: userId, provider, event_key: eventKey, event_type,
+    external_message_id: externalId, payload,
+  }).select("id").single()
+  if (error || !data) {
+    if (error?.code === "23505") {
+      const { data: raced, error: racedError } = await admin.from("crm_message_provider_events")
+        .select("id,processed_at").eq("user_id", userId).eq("provider", provider).eq("event_key", eventKey).maybeSingle()
+      if (!racedError && raced) return { id: raced.id, duplicate: !!raced.processed_at }
+    }
+    throw new Error("provider_event_persist_failed")
+  }
+  return { id: data.id, duplicate: false }
+}
+
+async function finishEvent(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin>>, userId: string, id: string) {
+  const { error } = await admin.from("crm_message_provider_events")
+    .update({ processed_at: new Date().toISOString(), processing_error: "" })
+    .eq("id", id).eq("user_id", userId)
+  if (error) throw new Error("provider_event_ack_failed")
+}
+
+export async function POST(req: Request) {
+  const secret = process.env.ZAPCLAW_WEBHOOK_SIGNING_SECRET || ""
+  const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || ""
+  const expectedPhoneId = process.env.ZAPCLAW_PHONE_NUMBER_ID || ""
+  const admin = crmSupabaseAdmin()
+  if (!secret || !UUID.test(ownerId) || !admin) {
+    return NextResponse.json({ ok: false, error: "zapclaw_webhook_not_configured" }, { status: 503 })
+  }
+
+  const rawBody = await req.text()
+  if (Buffer.byteLength(rawBody, "utf8") > 1_000_000) {
+    return NextResponse.json({ ok: false, error: "request_too_large" }, { status: 413 })
+  }
+  const signature = req.headers.get("x-zapclaw-signature") || ""
+  if (!verifyZapClawSignature(rawBody, signature, secret)) {
+    return NextResponse.json({ ok: false, error: "invalid_zapclaw_signature" }, { status: 401 })
+  }
+
+  let event: ZapEvent
+  try { event = JSON.parse(rawBody) as ZapEvent } catch {
+    return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 })
+  }
+  const eventType = String(event.event || "")
+  if (!["message.received", "message.echo", "message.status"].includes(eventType)) {
+    // ZapClaw can also forward account-level events. They are acknowledged,
+    // not misclassified as passenger messages.
+    return NextResponse.json({ ok: true, ignored: true, event: eventType })
+  }
+  const data = event.data
+  const messageId = String(data?.message_id || "")
+  if (!data || !EXTERNAL_ID.test(messageId)) {
+    return NextResponse.json({ ok: false, error: "invalid_zapclaw_event" }, { status: 400 })
+  }
+  const phoneNumberId = String(event.account?.phone_number_id || "")
+  if (expectedPhoneId && phoneNumberId !== expectedPhoneId) {
+    return NextResponse.json({ ok: false, error: "zapclaw_number_mismatch" }, { status: 403 })
+  }
+
+  const providerStatus = String(data.status || "").toLowerCase()
+  const eventTimestamp = parseProviderTimestamp(data.timestamp) || parseProviderTimestamp(event.timestamp) || new Date().toISOString()
+  const key = eventType === "message.status"
+    ? providerEventKey(["zapclaw", messageId, providerStatus, data.timestamp || event.timestamp])
+    : providerEventKey(["zapclaw", eventType, messageId])
+  const safePayload: Record<string, unknown> = {
+    event: eventType, message_id: messageId, timestamp: eventTimestamp,
+    phone_number_id: phoneNumberId,
+    status: eventType === "message.status" ? providerStatus : undefined,
+    from: eventType === "message.received" ? data.from : undefined,
+    to: eventType === "message.echo" ? data.to : undefined,
+    type: data.type,
+    text: eventType === "message.received" || eventType === "message.echo"
+      ? String(((data.text as Record<string, unknown> | undefined)?.body) || "").slice(0, 4096) : undefined,
+  }
+
+  try {
+    const saved = await persistEvent(admin, ownerId, "zapclaw", key, eventType, messageId, safePayload)
+    if (saved.duplicate) return NextResponse.json({ ok: true, duplicate: true, event: eventType })
+
+    if (eventType === "message.status") {
+      if (!["sent", "delivered", "read", "played", "failed"].includes(providerStatus)) {
+        await finishEvent(admin, ownerId, saved.id)
+        return NextResponse.json({ ok: true, ignoredStatus: providerStatus })
+      }
+      const update: Record<string, unknown> = {
+        provider_status: providerStatus,
+        provider_status_at: eventTimestamp,
+        provider_error_code: providerStatus === "failed"
+          ? String(((data.errors as Array<Record<string, unknown>> | undefined)?.[0]?.code) || "WHATSAPP_DELIVERY_FAILED")
+          : "",
+      }
+      if (["delivered", "read", "played"].includes(providerStatus)) update.delivered_at = eventTimestamp
+      if (["read", "played"].includes(providerStatus)) update.read_at = eventTimestamp
+      if (providerStatus === "failed") {
+        update.send_state = "failed"
+        update.send_error = String(((data.errors as Array<Record<string, unknown>> | undefined)?.[0]?.message) || "WhatsApp delivery failed").slice(0, 500)
+      } else if (providerStatus === "sent") {
+        update.send_state = "sent"
+      }
+      const { data: updated, error } = await admin.from("crm_messages").update(update)
+        .eq("user_id", ownerId).eq("ext_source", "zapclaw")
+        .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId)
+        .select("id").limit(1)
+      if (error) throw new Error("zapclaw_status_update_failed")
+      if (!updated?.length) {
+        await admin.from("crm_message_provider_events").update({ processing_error: "message_row_not_yet_present" })
+          .eq("id", saved.id).eq("user_id", ownerId)
+        // Retry gives the send path time to persist the outbound message ID.
+        return NextResponse.json({ ok: false, error: "message_row_not_yet_present" }, { status: 503 })
+      }
+      await finishEvent(admin, ownerId, saved.id)
+      return NextResponse.json({ ok: true, updated: true, status: providerStatus })
+    }
+
+    const inbound = eventType === "message.received"
+    const fromRaw = inbound ? data.from : event.account?.display_phone_number
+    const toRaw = inbound ? event.account?.display_phone_number : data.to
+    const fromPhone = normalizeProviderPhone(fromRaw)
+    const toPhone = normalizeProviderPhone(toRaw)
+    const chatId = String(data.user_id || "")
+    const contactPhone = inbound ? fromPhone : toPhone
+    const contact = contactPhone
+      ? await admin.from("crm_clients").select("id").eq("user_id", ownerId).eq("phone", contactPhone).limit(1).maybeSingle()
+      : { data: null, error: null }
+    if (contact.error) throw new Error("zapclaw_contact_lookup_failed")
+    const { body, media } = textFor(data)
+    if (!body && !media.length) throw new Error("zapclaw_message_content_missing")
+    const parsed = parseMessageForReservation(body)
+    const { error: insertError } = await admin.from("crm_messages").insert({
+      user_id: ownerId,
+      client_id: contact.data?.id || null,
+      reservation_id: null,
+      channel: "WhatsApp",
+      from_name: inbound ? String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120) : "Island City Transit",
+      from_phone: fromPhone,
+      to_phone: toPhone,
+      body,
+      draft_reply: "",
+      approved_reply: "",
+      status: inbound ? "pending" : "sent",
+      send_state: inbound ? "" : "sent",
+      send_error: "",
+      send_via: inbound ? "" : "whatsapp_business_app",
+      sent_at: inbound ? null : eventTimestamp,
+      approved_at: null,
+      needs_follow_up: inbound && !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate),
+      lane: "wa_business_transport",
+      fn: "transport",
+      direction: inbound ? "inbound" : "outbound",
+      ext_source: "zapclaw",
+      ext_id: messageId,
+      provider_message_id: messageId,
+      provider_status: inbound ? "received" : "sent",
+      provider_status_at: eventTimestamp,
+      media,
+      chat_id: chatId,
+      chat_name: String(data.contact_name || ""),
+      created_at: eventTimestamp,
+      updated_at: new Date().toISOString(),
+    })
+    if (insertError && insertError.code !== "23505") throw new Error("zapclaw_message_persist_failed")
+    await finishEvent(admin, ownerId, saved.id)
+    return NextResponse.json({ ok: true, duplicate: insertError?.code === "23505", direction: inbound ? "inbound" : "outbound" })
+  } catch (error) {
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "zapclaw_webhook_processing_failed" }, { status: 503 })
+  }
+}
