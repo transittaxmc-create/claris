@@ -13,6 +13,8 @@ on:
       - "app/api/crm/messages/status/route.ts"
       - "tests/crm-outbox-durable-queue.test.mjs"
       - "supabase/migrations/20261201090000_crm_message_outbox_recipient.sql"
+      - "supabase/migrations/20261201100000_crm_phone_dispatch_lease.sql"
+      - "supabase/migrations/20261201110000_crm_phone_dispatch_request_idempotency.sql"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
