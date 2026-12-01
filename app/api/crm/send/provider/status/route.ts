@@ -38,8 +38,8 @@ export async function POST(req: Request) {
   if (readError) return NextResponse.json({ ok: false, error: "message_read_failed" }, { status: 502 })
   if (!row) return NextResponse.json({ ok: false, error: "message_not_found" }, { status: 404 })
 
-  if (row.channel === "SMS" && row.send_via !== "twilio_sms") {
-    return NextResponse.json({ ok: false, error: "sms_phone_dispatch_status_is_not_carrier_delivery", sendState: row.send_state }, { status: 409 })
+  if (row.channel === "SMS") {
+    return NextResponse.json({ ok: false, error: "sms_status_uses_phone_dispatch_evidence", sendState: row.send_state }, { status: 409 })
   }
 
   try {
