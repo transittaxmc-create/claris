@@ -114,3 +114,7 @@ The Terminal schema already present in the CRM database defines the same table n
 7. Obtain Miguel's separate approval for Production secrets, live charges, production migrations, merge, and Production deployment.
 
 **Current status:** code hardening in progress; live provider connections and end-to-end payment verification are NOT VERIFIED.
+
+## UI control static audit
+
+All 71 `components/copiloto/**/*.tsx` files on this branch were scanned: 482 native `<button>` tags and 514 `onClick` attributes. No empty/no-op `onClick={() => {}}`, `onClick={undefined}`, unconditional `disabled={true}`, or actual FIXME / “coming soon” / “not implemented” placeholders were found. This is static source inspection only; it does not prove each control works against authenticated backend state. A full click-by-click browser E2E remains NOT VERIFIED because the official `claris` Preview is blocked by Vercel HTTP 402 and the separate `deploy` preview has not been used for an authenticated provider test.
