@@ -57,6 +57,7 @@ export async function isProtectedCrmRecipient(
   const { data, error } = await supabase.from("crm_clients").select("id,name,phone")
     .eq("user_id", userId).not("phone", "is", null).limit(5000)
   if (error) throw new Error("message_recipient_lookup_failed")
+  if ((data || []).length >= 1000) return true
   return (data || []).some(row => phoneMatchKeys(row.phone).some(key => targetKeys.has(key)) && isProtectedRecipientName(row.name))
 }
 
