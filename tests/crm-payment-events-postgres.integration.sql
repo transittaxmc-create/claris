@@ -90,6 +90,12 @@ begin
   exception when others then
     if sqlerrm not like '%crm_payment_events_append_only%' then raise; end if;
   end;
+  begin
+    delete from public.crm_payment_events where id=v_event_id;
+    raise exception 'append-only payment event delete unexpectedly succeeded';
+  exception when others then
+    if sqlerrm not like '%crm_payment_events_append_only%' then raise; end if;
+  end;
 
   -- Provider settlement must append a provider-verified event in the same transaction.
   insert into public.crm_square_invoices(
@@ -133,9 +139,9 @@ end
 $$;
 
 -- Exercise owner SELECT RLS under the authenticated role (no writes are granted).
-set local role authenticated;
-select set_config('request.jwt.claim.role','authenticated',true);
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000201',true);
+set role authenticated;
+select set_config('request.jwt.claim.role','authenticated',false);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000201',false);
 do $$
 declare n integer;
 begin
