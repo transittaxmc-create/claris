@@ -20,6 +20,8 @@ on:
       - "app/api/crm/incoming/**"
       - "app/api/crm/send/provider/**"
       - "app/api/crm/messages/consent/**"
+      - "app/api/crm/messages/media/**"
+      - "lib/crm/message-media.ts"
       - "supabase/migrations/20261202020000_crm_message_contact_preferences.sql"
       - "supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql"
       - "supabase/migrations/20261202040000_crm_phone_delivery_receipts.sql"
