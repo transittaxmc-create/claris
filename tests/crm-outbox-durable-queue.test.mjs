@@ -46,7 +46,7 @@ test("the UI only reports an unsynced approval queued after cloud sync and queue
   assert.match(branch, /fetch\("\/api\/crm\/send"/)
   assert.match(branch, /queueData\.ok/)
   assert.match(branch, /saveMessage\(\{ \.\.\.stamped, sendState: "queued"/)
-  assert.match(branch, /sendState: ""/)
+  assert.match(crmScreen, /sendState: "", sendError: why/)
 })
 
 test("outgoing messages are synced before the durable queue endpoint is called", () => {
