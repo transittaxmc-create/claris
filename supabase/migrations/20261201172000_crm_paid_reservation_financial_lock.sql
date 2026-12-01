@@ -1,6 +1,6 @@
 -- Prevent stale or direct client sync from rewriting financial fields after a trip is paid.
--- The explicit audited correction path can later set app.crm_allow_paid_financial_update
--- inside its own tightly scoped SECURITY DEFINER RPC after Miguel approves that model.
+-- Only a trusted service-role correction RPC may set app.crm_allow_paid_financial_update.
+-- The custom GUC alone is NOT an authorization check: authenticated callers can set custom GUCs.
 create or replace function public.crm_reservations_lock_paid_financials()
 returns trigger
 language plpgsql
@@ -9,7 +9,10 @@ set search_path = public, auth, pg_temp
 as $$
 begin
   if coalesce(old.paid, false)
-     and coalesce(current_setting('app.crm_allow_paid_financial_update', true), '') <> 'yes'
+     and not (
+       coalesce(auth.role(), '') = 'service_role'
+       and coalesce(current_setting('app.crm_allow_paid_financial_update', true), '') = 'yes'
+     )
      and row(
        new.paid, new.paid_at, new.payment_method, new.pay_via, new.pay_ref,
        new.cash_tendered, new.cash_change, new.fare, new.fare_all_in,
