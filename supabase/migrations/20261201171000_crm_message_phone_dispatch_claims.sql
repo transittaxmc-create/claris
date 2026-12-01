@@ -152,6 +152,9 @@ begin
   if normalized_outcome = 'failed' and normalized_error = '' then
     raise exception 'dispatch_failure_reason_missing' using errcode = '22023';
   end if;
+  if normalized_outcome = 'sent' and normalized_provider_id is null then
+    raise exception 'dispatch_provider_message_id_missing' using errcode = '22023';
+  end if;
 
   select * into current_row
   from public.crm_messages
@@ -191,6 +194,11 @@ begin
       status = case when normalized_outcome = 'sent' then 'sent' else status end,
       send_via = 'muse_phone',
       send_error = case when normalized_outcome = 'failed' then normalized_error else '' end,
+      provider_status = normalized_outcome,
+      provider_status_at = now(),
+      provider_error_code = case when normalized_outcome = 'failed' then 'PHONE_SEND_FAILED' else '' end,
+      delivered_at = null,
+      read_at = null,
       dispatched_at = case when normalized_outcome = 'sent' then now() else null end,
       dispatch_result_at = now(),
       provider_message_id = case when normalized_outcome = 'sent' then normalized_provider_id else null end
