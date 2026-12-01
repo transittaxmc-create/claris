@@ -352,6 +352,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           ok?: boolean
           written?: Record<string, string[]>
           deleted?: Record<string, string[]>
+          tipPending?: boolean
+          messagesPending?: boolean
         }
         if (!res.ok || !data.ok) throw new Error("push failed")
         const writtenIds = data.written?.[kind]
@@ -371,7 +373,17 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         if (Array.isArray(deletedIds)) {
           for (const id of deletedIds) pendingDeletes.current[kind].delete(id)
         }
-        setCloudError("")
+        const missingWrites = snapshot.some((item) => !writtenIds?.includes(item.id))
+        const missingDeletes = deletes.some((id) => !deletedIds?.includes(id))
+        if (kind === "reservations" && data.tipPending) {
+          setCloudError("Trip tips are still stored on this device. Cloud persistence is waiting for the approved CRM migration.")
+        } else if (kind === "messages" && data.messagesPending) {
+          setCloudError("Messages could not be saved to the cloud. They remain on this device.")
+        } else if (missingWrites || missingDeletes) {
+          setCloudError("Some CRM records are still waiting for cloud confirmation. They remain on this device.")
+        } else {
+          setCloudError("")
+        }
       } catch {
         setCloudError(tx("Cloud sync problem — your records are safe on this device."))
       }
