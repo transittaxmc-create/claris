@@ -62,7 +62,7 @@ begin
           (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed'),
           (v_refund_first_res,v_owner,false,70,false,0,0,'Completed'),
           (v_square_conflict_res,v_owner,true,90,false,0,0,'Completed'),
-          (v_terminal_conflict_res,v_owner,true,90,false,0,0,'Completed');
+          (v_terminal_conflict_res,v_owner,false,90,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -326,10 +326,14 @@ begin
     v_terminal_conflict_checkout,v_owner,array[v_terminal_conflict_res]::uuid[],9000,0,'USD',
     'payment-event-terminal-conflict-0001','sandbox','CREATING'
   );
+  -- Inject this race state in disposable PostgreSQL only. Production guard
+  -- normally prevents another tender while a Terminal checkout is active.
+  alter table public.crm_reservations disable trigger crm_square_reservations_payment_guard;
   update public.crm_reservations
      set paid=true,paid_at='2026-12-01T14:40:00Z',payment_method='Cash',
          pay_via='Cash',pay_ref='synthetic-terminal-original-cash',status='Completed'
    where id=v_terminal_conflict_res and user_id=v_owner;
+  alter table public.crm_reservations enable trigger crm_square_reservations_payment_guard;
   if not public.crm_square_complete_checkout(
     v_owner,v_terminal_conflict_checkout,'synthetic-terminal-conflict-payment',
     null,'2026-12-01T14:41:00Z'
