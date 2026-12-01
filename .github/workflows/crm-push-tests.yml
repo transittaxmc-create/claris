@@ -35,7 +35,10 @@ on:
       - "lib/crm/square-core.ts"
       - "app/api/crm/square/**"
       - "app/api/crm/reservations/**"
-      - "supabase/migrations/20261201160000_crm_payment_events.sql"
+      - "app/api/crm/payment-events/**"
+      - "supabase/migrations/20261201180000_crm_payment_events.sql"
+      - "tests/crm-payment-events-postgres.integration.sql"
+      - "supabase/migrations/20261201180000_crm_payment_events.sql"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/helpers.ts"
       - "components/copiloto/crm/ajustes.tsx"
@@ -75,7 +78,7 @@ on:
       - "lib/crm/square-core.ts"
       - "app/api/crm/square/**"
       - "app/api/crm/reservations/**"
-      - "supabase/migrations/20261201160000_crm_payment_events.sql"
+      - "supabase/migrations/20261201180000_crm_payment_events.sql"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/helpers.ts"
       - "components/copiloto/crm/ajustes.tsx"
@@ -205,6 +208,7 @@ jobs:
             supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
             supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
             supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql
+            supabase/migrations/20261201180000_crm_payment_events.sql
           )
           for pass in 1 2; do
             for migration in "${migrations[@]}"; do
@@ -218,3 +222,5 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-outbox-postgres.integration.sql
       - name: Verify authenticated phone dispatch claims and callbacks
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-phone-dispatch-postgres.integration.sql
+      - name: Verify owner-scoped payment audit and corrections
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-payment-events-postgres.integration.sql

@@ -270,3 +270,47 @@ test("Square access tokens refresh on a seven-day cadence",()=>{
  assert.equal(isSquareAccessTokenFresh(new Date(now+29*86400000).toISOString(),null,now),false)
  assert.equal(isSquareAccessTokenFresh(new Date(now+2*86400000).toISOString(),new Date(now-1*86400000).toISOString(),now),false)
 })
+
+const paymentEventsMigration=readFileSync(new URL("../supabase/migrations/20261201180000_crm_payment_events.sql",import.meta.url),"utf8")
+const manualPaymentRoute=readFileSync(new URL("../app/api/crm/payment-events/manual/route.ts",import.meta.url),"utf8")
+const paymentCorrectionRoute=readFileSync(new URL("../app/api/crm/payment-events/correct-method/route.ts",import.meta.url),"utf8")
+
+test("payment audit is append-only, owner-scoped, and service-role write-only",()=>{
+ assert.match(paymentEventsMigration,/create table if not exists public\.crm_payment_events/i)
+ assert.match(paymentEventsMigration,/enable row level security/i)
+ assert.match(paymentEventsMigration,/crm_payment_events_select_own/i)
+ assert.match(paymentEventsMigration,/crm_payment_events_append_only/i)
+ assert.match(paymentEventsMigration,/revoke all on public\.crm_payment_events from public,anon,authenticated/i)
+ assert.match(paymentEventsMigration,/grant select on public\.crm_payment_events to authenticated/i)
+ assert.match(paymentEventsMigration,/unique \(user_id,idempotency_key\)/i)
+ assert.match(paymentEventsMigration,/old_snapshot jsonb/i)
+ assert.match(paymentEventsMigration,/new_snapshot jsonb/i)
+ assert.match(paymentEventsMigration,/verification_source text not null/i)
+ assert.match(paymentEventsMigration,/square_api/i)
+ assert.match(paymentEventsMigration,/paypal_api/i)
+ assert.match(paymentEventsMigration,/bank_reconciliation/i)
+})
+
+test("manual payment and method correction require AAL2 owner session and server-only RPCs",()=>{
+ for(const source of [manualPaymentRoute,paymentCorrectionRoute]){
+  assert.match(source,/getCrmMfaSession/)
+  assert.match(source,/crmSupabaseAdmin/)
+  assert.match(source,/admin\.rpc/)
+  assert.doesNotMatch(source,/service_role_key|SUPABASE_SERVICE_ROLE_KEY/)
+ }
+ assert.match(paymentEventsMigration,/crm_record_manual_payment/)
+ assert.match(paymentEventsMigration,/crm_manual_payment_service_role_required/)
+ assert.match(paymentEventsMigration,/crm_correct_payment_method/)
+ assert.match(paymentEventsMigration,/crm_payment_correction_service_role_required/)
+ assert.match(paymentEventsMigration,/method_corrected/)
+ assert.match(paymentEventsMigration,/operator_attestation/)
+})
+
+test("Square Terminal and invoice settlement append provider-verified events atomically",()=>{
+ assert.match(paymentEventsMigration,/square-terminal:/)
+ assert.match(paymentEventsMigration,/square-invoice:/)
+ assert.match(paymentEventsMigration,/provider_verified/)
+ assert.match(paymentEventsMigration,/crm_square_invoice_settle/)
+ assert.match(paymentEventsMigration,/crm_square_complete_checkout/)
+ assert.match(paymentEventsMigration,/case when cardinality\(c\.reservation_ids\)=1 then c\.amount_cents\+coalesce\(c\.tip_cents,0\) else null end/)
+})

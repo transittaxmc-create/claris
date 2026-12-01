@@ -8,7 +8,7 @@
 - Base: `main`
 - PR remains **OPEN / DRAFT / UNMERGED**.
 - No production migration, secret change, live payment, customer message, merge, or Production deployment was performed.
-- The approval request for `crm_payment_events` remains pending Miguel. No migration or implementation for that audit ledger was created.
+- Miguel explicitly approved `crm_payment_events` on 2026-11-30 at 22:01 EST. That approval is resolved; implement in Draft only. Production DDL remains separately gated.
 
 ## Implemented in this continuation
 
@@ -265,3 +265,34 @@ This is the newest state and supersedes earlier verification snapshots in this f
 8. Miguel's explicit release approval before merge, Production migration/deploy, live payments or real customer messages.
 
 **Release remains NOT READY.** No production DDL, secret changes, Square OAuth, live payments, real customer SMS, merge or Production deployment were performed.
+
+## CRM 5 — payment audit ledger implementation (2026-12-01)
+
+Miguel's explicit approval for crm_payment_events is active and was not re-requested.
+
+Implemented on this Draft branch:
+- Additive migration 20261201180000_crm_payment_events.sql creates an owner-scoped, append-only ledger with payment method/provider, optional cents amount, currency, event type, verification status/source, provider reference, verifier/time, idempotency key, immutable old/new snapshots, reason and created time.
+- Authenticated owners can read only their own events. Anonymous access and authenticated direct writes are revoked. UPDATE/DELETE are blocked by an append-only trigger.
+- Server-only crm_record_manual_payment atomically marks one or more trips paid and writes manual_verified / operator_attestation events. It rejects Square and On Account as manual methods, uses owner-scoped rows, protects active Square checkouts, and is idempotent per reservation.
+- Server-only crm_correct_payment_method changes only the CRM's recorded tender method on an already-paid trip and appends an immutable method_corrected event with reason and old/new snapshots. It does not change provider transactions, payment references, paid time or receipt snapshots.
+- Square invoice and Square Terminal settlement RPCs now append provider_verified / square_api events in the same database transaction. Group Terminal events deliberately use a NULL per-trip amount rather than copying the group total onto every trip.
+- Added AAL2-authenticated server endpoints for manual payment attestation and paid-trip method correction. No client-side service-role credential is used.
+
+Files:
+- supabase/migrations/20261201180000_crm_payment_events.sql
+- app/api/crm/payment-events/manual/route.ts
+- app/api/crm/payment-events/correct-method/route.ts
+- tests/crm-payment-events-postgres.integration.sql
+
+Verification is pending exact-HEAD CI. The migration is included only in disposable PostgreSQL workflow tests; it has not been applied to the live CRM database. No real payment, merchant connection, secret, OAuth, customer message, merge or Production deployment was performed.
+
+### Current provider documentation correction
+
+The prior Braintree-only Venmo assessment does not rule out PayPal's separate JavaScript SDK v6 Venmo checkout. PayPal's current official guide says Venmo is available to eligible US merchants using a PayPal Business account, for US customers and USD; the client must run findEligibleMethods before showing Venmo, and order creation/capture remain server-side. Sandbox supports one-time checkout, app-switch and web-login testing, but not settlement/disbursement or merchant reporting:
+- https://developer.paypal.com/venmo
+- https://developer.paypal.com/venmo/test
+
+Square's Invoice API currently exposes cash_app_pay for US seller locations. The current Draft Cash App Pay path uses Square-hosted invoices with SHARE_MANUALLY; no invoice was created or published during this code work:
+- https://developer.squareup.com/reference/square/objects/InvoiceAcceptedPaymentMethods
+
+## CRM 5 — exact-head verification to be added after CI completes

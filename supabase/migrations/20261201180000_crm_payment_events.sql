@@ -132,6 +132,26 @@ begin
        where user_id=p_user_id and id=any(p_reservation_ids)) <> cardinality(p_reservation_ids) then
     raise exception 'crm_manual_payment_reservation_not_found';
   end if;
+  perform 1 from public.crm_reservations
+   where user_id=p_user_id and id=any(p_reservation_ids) order by id for update;
+  select count(*) into v_existing_count
+    from public.crm_payment_events
+   where user_id=p_user_id
+     and idempotency_key = any (
+       select p_idempotency_key || ':' || x::text from unnest(p_reservation_ids) x
+     );
+  if v_existing_count = cardinality(p_reservation_ids) then
+    select array_agg(e.id order by array_position(p_reservation_ids,e.reservation_id))
+      into v_event_ids
+      from public.crm_payment_events e
+     where e.user_id=p_user_id
+       and e.idempotency_key = any (
+         select p_idempotency_key || ':' || x::text from unnest(p_reservation_ids) x
+       );
+    return v_event_ids;
+  elsif v_existing_count > 0 then
+    raise exception 'crm_payment_idempotency_conflict';
+  end if;
 
   v_provider := case
     when lower(v_method) in ('efectivo','cash') then 'cash'
@@ -256,6 +276,7 @@ begin
     else 'manual'
   end;
   v_new_pay_via := v_method || ' (manual correction)';
+  perform set_config('app.crm_allow_paid_financial_update','yes',true);
 
   update public.crm_reservations
      set payment_method=v_method,pay_via=v_new_pay_via,updated_at=now()
