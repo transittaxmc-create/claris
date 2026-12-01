@@ -23,31 +23,6 @@ export function verifyZapClawSignature(rawBody: string, signature: string, secre
   return constantTimeTextEqual(expected, supplied)
 }
 
-/**
- * Twilio signs the exact configured public URL plus every form parameter,
- * sorted by parameter name. TWILIO_SMS_INBOUND_URL / TWILIO_SMS_STATUS_URL
- * must exactly match the URLs configured in Twilio Console.
- */
-export function verifyTwilioFormSignature(input: {
-  authToken: string
-  signature: string
-  configuredUrl: string
-  rawBody: string
-}): boolean {
-  const { authToken, signature, configuredUrl, rawBody } = input
-  if (!authToken || !signature || !configuredUrl) return false
-  let params: URLSearchParams
-  try { params = new URLSearchParams(rawBody) } catch { return false }
-  const values = new Map<string, string>()
-  for (const [key, value] of params.entries()) {
-    if (values.has(key)) return false
-    values.set(key, value)
-  }
-  const canonical = configuredUrl + [...values.keys()].sort().map(key => key + values.get(key)).join("")
-  const expected = createHmac("sha1", authToken).update(canonical, "utf8").digest("base64")
-  return constantTimeTextEqual(expected, signature)
-}
-
 export function providerEventKey(parts: Array<string | number | null | undefined>): string {
   return createHash("sha256").update(parts.map(x => String(x ?? "")).join("|")).digest("hex")
 }
