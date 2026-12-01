@@ -74,6 +74,7 @@ export type CrmReservationRow = {
   // precio cerrado todo incluido. Sin la columna, la ruta de estado
   // reintenta sin ella y el marcador queda en el dispositivo.
   fare_all_in?: boolean
+  tip_amount?: number | null
   tolls?: number | null
   toll_hits?: string[]
   paid?: boolean
@@ -142,6 +143,7 @@ export type CrmReservationLike = {
   tollHits?: string[]
   fare?: number
   fareAllIn?: boolean
+  tipAmount?: number
   waitMinutes?: string
   paymentMethod?: string
   paid?: boolean
@@ -271,6 +273,7 @@ export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
     photos: cleanPhotos(r.photos),
     fare: typeof r.fare === "number" ? r.fare : null,
     fare_all_in: !!r.fareAllIn,
+    tip_amount: typeof r.tipAmount === "number" ? r.tipAmount : 0,
     tolls: typeof r.tolls === "number" ? r.tolls : null,
     toll_hits: Array.isArray(r.tollHits) ? r.tollHits : [],
     paid: !!r.paid,
@@ -317,6 +320,7 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     photos: cleanPhotos(r.photos),
     fare: typeof r.fare === "number" ? r.fare : 0,
     fareAllIn: !!r.fare_all_in,
+    tipAmount: typeof r.tip_amount === "number" ? r.tip_amount : 0,
     tolls: typeof r.tolls === "number" ? r.tolls : 0,
     tollHits: Array.isArray(r.toll_hits) ? r.toll_hits : [],
     paid: !!r.paid,
