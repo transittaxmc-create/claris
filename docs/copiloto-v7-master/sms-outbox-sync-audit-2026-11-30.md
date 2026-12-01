@@ -118,3 +118,11 @@ This section supersedes the earlier "Required safe design" status for the pieces
 The first implementation slice is committed: ordinary sync no longer carries dispatch-owned columns; approval now creates a conditional owner-authenticated cloud queue transition; the UI waits for cloud acknowledgement; and static regression tests are wired into CI. The remaining status-field stale-write gap is explicitly open, and CI has not yet returned for current HEAD `3da4da67359b1099c5b33192125f99034a2b55a9`.
 
 Next: obtain and inspect exact-head CI; fix any failures; then implement guarded status transitions, dispatch claim/lease/idempotency and the authenticated Muse/Amani result callback against the actual external runtime contract. Keep PR #92 Draft/unmerged and do not deploy or apply production migrations.
+
+
+### CI follow-up after the first implementation attempt
+
+- CRM synthetic workflow run `46548854046` on prior head `f06e55215af70133dbdacbc2e114b8d2c04261d4` failed only in the newly added source-contract test step. The two reported failures were test assertions: the route's explanatory comment mentioned Twilio (the test incorrectly treated that word as an integration), and the UI assertion sliced the branch before the failure handler it intended to inspect.
+- Corrected the tests in commits `0b66498eaf3b888501dc0ed2c1cbb9da0d748144`, `3eceb7e449d3b5e24c4c52c1de74a6749eeaebfe`, and `5862e753bb239e79e807995453cd441f17323c1f`.
+- Current branch head: `5862e753bb239e79e807995453cd441f17323c1f`.
+- A new exact-head workflow run has **NOT YET BEEN OBSERVED**. Do not treat the corrected tests or source implementation as passing until the new run completes.
