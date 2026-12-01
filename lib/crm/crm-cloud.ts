@@ -392,6 +392,7 @@ export type CrmMessageRow = {
   channel: string
   from_name: string
   from_phone: string
+  to_phone?: string
   body: string
   draft_reply: string
   status: string
