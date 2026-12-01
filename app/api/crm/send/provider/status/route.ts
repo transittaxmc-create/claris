@@ -16,7 +16,7 @@ type StatusMessage = {
 
 async function save(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin>>, userId: string, messageId: string, patch: Record<string, unknown>) {
   const { data, error } = await admin.from("crm_messages").update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("id", messageId).eq("user_id", userId).select("id,send_state,provider_status,provider_error_code").maybeSingle()
+    .eq("id", messageId).eq("user_id", userId).select("id,send_state,provider_status,provider_error_code,provider_message_id,provider_reference_id,delivered_at,read_at,send_error").maybeSingle()
   if (error || !data) throw new Error("provider_status_persist_failed")
   return data
 }
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       if (delivered) patch.delivered_at = status.updatedAt || new Date().toISOString()
       if (status.status === "read") patch.read_at = status.updatedAt || new Date().toISOString()
       const saved = await save(admin, auth.session.userId, messageId, patch)
-      return NextResponse.json({ ok: true, provider: "zapclaw", status: saved.provider_status, sendState: saved.send_state, deliveryConfirmed: delivered })
+      return NextResponse.json({ ok: true, provider: "zapclaw", status: saved.provider_status, sendState: saved.send_state, deliveryConfirmed: delivered, providerMessageId: saved.provider_message_id || "", providerReferenceId: saved.provider_reference_id || "", providerErrorCode: saved.provider_error_code || "", sendError: saved.send_error || "", deliveredAt: saved.delivered_at || "", readAt: saved.read_at || "" })
     }
 
     if (row.channel === "SMS") {
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
       if (delivered) patch.delivered_at = at
       if (result.status === "read") patch.read_at = at
       const saved = await save(admin, auth.session.userId, messageId, patch)
-      return NextResponse.json({ ok: true, provider: "twilio", status: saved.provider_status, sendState: saved.send_state, deliveryConfirmed: delivered })
+      return NextResponse.json({ ok: true, provider: "twilio", status: saved.provider_status, sendState: saved.send_state, deliveryConfirmed: delivered, providerMessageId: saved.provider_message_id || "", providerReferenceId: saved.provider_reference_id || "", providerErrorCode: saved.provider_error_code || "", sendError: saved.send_error || "", deliveredAt: saved.delivered_at || "", readAt: saved.read_at || "" })
     }
     return NextResponse.json({ ok: false, error: "unsupported_message_channel" }, { status: 400 })
   } catch {
