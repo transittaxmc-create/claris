@@ -223,6 +223,11 @@ export async function POST(req: Request) {
           .in("send_state", ["sending", "indeterminate", "sent"]).is("provider_message_id", null)
           .gte("created_at", cutoff).limit(2)
         if (pendingError) throw new Error("zapclaw_echo_pending_match_failed")
+        if ((pendingOutbound?.length || 0) > 1) {
+          await admin.from("crm_message_provider_events").update({ processing_error: "zapclaw_echo_match_ambiguous" })
+            .eq("id", eventId).eq("user_id", ownerId)
+          return NextResponse.json({ ok: false, error: "zapclaw_echo_match_ambiguous" }, { status: 409 })
+        }
         if (pendingOutbound?.length === 1) {
           const { error: linkError } = await admin.from("crm_messages").update({
             ext_source: "zapclaw", ext_id: messageId, provider_message_id: messageId,
