@@ -76,6 +76,9 @@ The access-token refresh cadence is now checked at each server-side Square API u
 
 ### Provider capability boundaries
 
+The existing Venmo handle and Cash App tag/QR fields in Copiloto are peer-to-peer transfer instructions. They are not the same as a PayPal/Venmo merchant checkout or Square Cash App Pay merchant checkout. Replacing them with provider-backed checkout requires separate order/capture flows, merchant eligibility, and credentials; a username/tag alone cannot verify that the merchant received funds.
+
+
 - Square Terminal API supports card payments and NFC wallets such as Apple Pay and Google Pay. It does not support cash or Cash App Pay through Terminal API checkouts.
 - Square's own Square POS experience can accept Cash App Pay on Square Terminal, but that is a different control path from Copiloto's custom Terminal API integration. For Copiloto-controlled Cash App Pay, use a separate Square Web Payments SDK flow or a provider-approved partner integration.
 - Venmo can be offered online through PayPal's JavaScript SDK v6 for eligible US merchants and buyers in USD. This requires a PayPal Business account and server-side PayPal credentials.
@@ -86,7 +89,7 @@ Official provider references:
 - Square Cash App Pay through Web Payments SDK: https://developer.squareup.com/docs/web-payments/add-cash-app-pay
 - Square Cash App Pay acceptance on Square Terminal/POS: https://squareup.com/help/us/en/article/7635-accept-payments-with-cash-app-pay
 - PayPal/Venmo JavaScript SDK v6: https://developer.paypal.com/venmo/
-- Zelle receiving/disbursement information: https://www.zellepay.com/faq/disbursements-zelle
+- Zelle receiving/disbursement information: https://www.zellepay.com/faq/i-was-asked-send-money-zelle-tag-small-business
 
 ## Legacy Square Web Payments integration conflict
 
