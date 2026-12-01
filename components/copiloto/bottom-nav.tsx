@@ -35,7 +35,10 @@ const ITEMS: { key: Tab; label: string; icon: typeof Home }[] = [
 // Cajón (abajo). TAX 2026 volvió a More activo por decisión final
 // de Miguel (2026-11-29 20:52 EST, tras el veredicto de diseño de
 // Claude): NO va al Cajón. More activo queda con 8 entradas.
+// Orden de la hoja More (Miguel, 2026-12-01): arriba va lo que se usa,
+// lo importante — LIBRO primero. El resto conserva su orden.
 export const TABS_EN_MAS: { key: Tab; label: string; hint: string; icon: typeof Home }[] = [
+  { key: "LIBRO", label: "LIBRO", hint: "The book — accounts, journal, reconciliation and statements", icon: BookOpen },
   { key: "EXPENSES", label: "EXPENSES", hint: "Bills, receipts and categories", icon: Receipt },
   { key: "CREDIT", label: "CREDIT", hint: "Cards & builders — due dates, payoff plans, scores", icon: CreditCard },
   { key: "V1DASH", label: "DASHBOARD", hint: "v1-style hourly board", icon: Gauge },
@@ -44,7 +47,6 @@ export const TABS_EN_MAS: { key: Tab; label: string; hint: string; icon: typeof 
   { key: "TOLLAUDIT", label: "TOLL AUDIT", hint: "E-ZPass statement vs GPS log — catch duplicates", icon: Route },
   { key: "HELP", label: "HOW IT WORKS", hint: "Guide, dual register, reconciliation, Bill/Receipt", icon: BookOpen },
   { key: "TAX2026", label: "TAX 2026", hint: "Checklist, 1099s and Schedule C prep for year-end", icon: Calculator },
-  { key: "LIBRO", label: "LIBRO", hint: "The book — accounts, journal, reconciliation and statements", icon: BookOpen },
 ]
 
 // El Cajón (Miguel, Lista Única sección A2, 2026-11-29): páginas
