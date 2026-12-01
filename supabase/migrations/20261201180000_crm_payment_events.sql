@@ -404,7 +404,7 @@ begin
     'provider_verified','square_api',p_payment_id,p_user_id,v_paid_at,
     'square-invoice:'||p_payment_id||':'||r.id::text,
     jsonb_build_object('paid',coalesce(r.paid,false),'paid_at',r.paid_at,'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref),
-    jsonb_build_object('paid',true,'paid_at',v_paid_at,'payment_method',p_payment_method,'pay_via',p_pay_via,'pay_ref',p_payment_id),
+    jsonb_build_object('paid',true,'paid_at',v_paid_at,'payment_method',p_payment_method,'pay_via',p_pay_via,'pay_ref',p_payment_id,'crm_invoice_record_id',i.id,'square_invoice_id',i.invoice_id,'square_order_id',i.order_id),
     'Square invoice payment verified against the Square Payment API'
   ) on conflict(user_id,idempotency_key) do nothing;
 
