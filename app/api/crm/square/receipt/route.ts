@@ -14,7 +14,7 @@ type Payment = {
   wallet_details?: { brand?: string }
 }
 
-const EXTERNAL_METHODS: Record<string, { type: "BANK_TRANSFER" | "SOCIAL" | "OTHER"; source: string }> = {
+const EXTERNAL_METHODS: Record<string, { type: "BANK_TRANSFER" | "SOCIAL"; source: string }> = {
   Zelle: { type: "BANK_TRANSFER", source: "Zelle" },
   Venmo: { type: "SOCIAL", source: "Venmo" },
   "Bank Transfer": { type: "BANK_TRANSFER", source: "Bank Transfer" },
