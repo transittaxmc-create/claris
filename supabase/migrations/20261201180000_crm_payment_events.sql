@@ -50,14 +50,14 @@ create or replace function public.crm_payment_events_reject_mutation()
 returns trigger
 language plpgsql
 set search_path=public,pg_temp
-as $
+as $$
 begin
   -- Account deletion may cascade through the owner FK; direct row deletion
   -- and every UPDATE remain forbidden.
   if tg_op='DELETE' and pg_trigger_depth()>1 then return old; end if;
   raise exception 'crm_payment_events_append_only' using errcode='42501';
 end;
-$;
+$$;
 revoke all on function public.crm_payment_events_reject_mutation() from public,anon,authenticated;
 drop trigger if exists crm_payment_events_append_only on public.crm_payment_events;
 create trigger crm_payment_events_append_only
