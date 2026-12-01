@@ -112,3 +112,15 @@ The browser block is complete only when all cases pass against the exact Preview
 - Square Invoice: simulate a reservation already paid by Cash, then a provider-confirmed Square Invoice payment. The reservation must remain Cash; the invoice is recorded PAID with its provider payment ID; a separate immutable provider-verified conflict event flags operator review/refund.
 - Square Terminal: simulate a reservation already paid by Cash, then a provider-confirmed Terminal checkout. The reservation must remain Cash; the checkout is recorded COMPLETED with its provider payment ID; a separate immutable provider-verified conflict event flags operator review/refund.
 - Verify idempotent retry, no duplicate event, no mutation of the original trip payment, and no production resources.
+
+## Addendum — provider settlement conflict acceptance (2026-12-01)
+When a Preview for the exact PR HEAD is available, add these synthetic Sandbox-only checks:
+
+1. Create an unpaid reservation and a Square Terminal checkout as the authenticated owner.
+2. Simulate a second provider-confirmed Square Invoice payment winning before the Terminal capture callback completes.
+3. Complete the Terminal checkout through the service-role settlement path. Verify the first reservation tender is unchanged, the checkout reaches its provider-confirmed terminal state, and a separate immutable conflict event records the additional capture and requires operator review/refund.
+4. Verify an authenticated owner cannot change the active checkout state to evade the unpaid-reservation guard, and cannot create/retarget a checkout for a paid reservation.
+5. Verify a manual owner-attested payment is blocked while a Square checkout is active; provider-confirmed Square/PayPal settlement is allowed to finish the in-flight race through the service-role RPC only.
+6. Repeat the competing-tender scenario with a Venmo Sandbox capture and a manual tender. Verify the original method/reference stays intact and the PayPal capture is separately audited.
+
+These conflict scenarios are source/SQL integration tested in disposable PostgreSQL, not browser-verified yet. Current code checkpoint 4864494c04d5070f9eb6795fb0c0845885d60799 passed GitHub Actions 3/3; Vercel remains rate-limited for 24 hours on both Preview projects. Browser execution is PREPARED / NOT EXECUTED.
