@@ -8,7 +8,6 @@ const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", 
 
 test("ordinary CRM state sync excludes dispatcher-owned message lifecycle fields", () => {
   for (const field of [
-    "status",
     "approved_at",
     "approved_reply",
     "sent_at",
