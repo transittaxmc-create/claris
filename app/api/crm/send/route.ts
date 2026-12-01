@@ -63,7 +63,7 @@ export async function POST(req: Request) {
   // the same message cannot create two queue entries.
   const { data: row, error: readError } = await s.supabase
     .from("crm_messages")
-    .select("id, send_state, approved_reply, from_phone")
+    .select("id, send_state, approved_reply, to_phone")
     .eq("user_id", s.userId)
     .eq("id", messageId)
     .maybeSingle()
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
   const currentState = String(row.send_state || "").toLowerCase()
   if (currentState === "queued") {
     const sameQueuedRequest =
-      String(row.approved_reply || "") === text && normalizeTo(String(row.from_phone || "")) === to
+      String(row.approved_reply || "") === text && normalizeTo(String(row.to_phone || "")) === to
     if (sameQueuedRequest) {
       return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
     }
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
       status: "approved",
       approved_at: now,
       approved_reply: text,
-      from_phone: to,
+      to_phone: to,
       send_state: "queued",
       send_error: "",
       send_via: "",
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
   // cloud state instead of guessing that this request was accepted.
   const { data: latest, error: latestError } = await s.supabase
     .from("crm_messages")
-    .select("send_state, approved_reply, from_phone")
+    .select("send_state, approved_reply, to_phone")
     .eq("user_id", s.userId)
     .eq("id", messageId)
     .maybeSingle()
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
   if (
     String(latest?.send_state || "").toLowerCase() === "queued" &&
     String(latest?.approved_reply || "") === text &&
-    normalizeTo(String(latest?.from_phone || "")) === to
+    normalizeTo(String(latest?.to_phone || "")) === to
   ) {
     return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
   }
