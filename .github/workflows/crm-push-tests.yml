@@ -12,6 +12,7 @@ on:
       - "app/api/crm/send/route.ts"
       - "app/api/crm/messages/status/route.ts"
       - "tests/crm-outbox-durable-queue.test.mjs"
+      - "tests/crm-phone-dispatch-security.test.ts"
       - "supabase/migrations/20261201090000_crm_message_outbox_recipient.sql"
       - "supabase/migrations/20261201100000_crm_phone_dispatch_lease.sql"
       - "supabase/migrations/20261201110000_crm_phone_dispatch_request_idempotency.sql"
@@ -28,6 +29,7 @@ on:
       - "lib/crm/reservation-scan-provenance.ts"
       - "lib/crm/reservation-scan-token.ts"
       - "lib/crm/crm-cloud.ts"
+      - "lib/crm/phone-dispatch-security.ts"
       - "lib/crm/classify-inbound.ts"
       - "lib/crm/zapclaw-webhook.ts"
       - "lib/crm/incoming-webhook-handler.ts"
@@ -102,7 +104,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs tests/crm-payment-method-correction.test.mjs tests/crm-outbox-durable-queue.test.mjs
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs tests/crm-payment-method-correction.test.mjs tests/crm-outbox-durable-queue.test.mjs tests/crm-phone-dispatch-security.test.ts
 
   trip-detail-postgres-integration:
     name: Trip Detail migration integration (disposable PostgreSQL)
