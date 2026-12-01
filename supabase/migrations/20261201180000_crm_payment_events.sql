@@ -537,8 +537,11 @@ begin
       v_event_type := 'payment_failed';
       v_status := 'failed';
     elsif new.status in ('REFUNDED','PARTIALLY_REFUNDED') then
-      v_event_type := 'payment_refunded';
-      v_status := 'refunded';
+      -- A local invoice status is not proof that money was refunded. The
+      -- authenticated reconciliation route must retrieve each Square Refund,
+      -- verify COMPLETED + payment/location/currency/amount, and append one
+      -- immutable event per provider refund ID. Never infer refunds here.
+      return new;
     else
       -- PAID is recorded atomically by the settlement RPC; intermediate
       -- CUSTOMER_CREATED / ORDER_CREATED / DRAFT states are not payment events.
@@ -547,7 +550,6 @@ begin
     v_source := case when v_role='service_role' then 'square_api' else 'crm_sync' end;
     v_reason := case
       when new.status='PUBLISHED' then 'Square confirmed the hosted invoice was published; payment remains unverified.'
-      when new.status in ('REFUNDED','PARTIALLY_REFUNDED') then 'Square invoice refund state recorded from the provider.'
       else 'Square invoice is no longer payable; no payment is recorded as received.'
     end;
     v_old := jsonb_build_object('status',old.status,'invoice_id',old.invoice_id,'payment_id',old.payment_id);
@@ -570,7 +572,7 @@ begin
     idempotency_key,old_snapshot,new_snapshot,reason
   ) values (
     new.user_id,new.reservation_id,'Square Invoice','square_invoice',
-    case when new.status in ('REFUNDED','PARTIALLY_REFUNDED') then null else new.base_amount_cents+coalesce(new.tip_cents,0) end,
+    new.base_amount_cents+coalesce(new.tip_cents,0),
     'USD',v_event_type,v_status,v_source,
     coalesce(new.invoice_id,new.id::text),v_actor,null,
     'square-invoice-lifecycle:'||new.id::text||':'||v_event_type||':'||new.status||':'||txid_current()::text,
