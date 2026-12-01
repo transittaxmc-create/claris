@@ -328,3 +328,47 @@ begin
   delete from auth.users where id in(owner_id,other_owner);
 end;
 $test$;
+
+-- Square Terminal service-role settlement produces a provider-verified ledger event.
+do $terminal$
+declare
+  owner_id uuid := '00000000-0000-4000-8000-000000000210';
+  reservation_id uuid := '00000000-0000-4000-8000-000000000211';
+  checkout_id uuid := '00000000-0000-4000-8000-000000000212';
+  saved_event public.crm_payment_events%rowtype;
+  settled boolean;
+begin
+  insert into auth.users(id) values(owner_id);
+  perform set_config('request.jwt.claim.sub',owner_id::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount)
+  values(reservation_id,owner_id,false,100,false,0,5);
+  insert into public.crm_square_checkouts(
+    id,user_id,environment,location_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,status
+  ) values(
+    checkout_id,owner_id,'sandbox','location-test',array[reservation_id],10000,500,'USD','terminal-idempotency-test','PENDING'
+  );
+
+  perform set_config('request.jwt.claim.role','service_role',true);
+  settled := public.crm_square_complete_checkout(owner_id,checkout_id,'payment-terminal-test',null,now());
+  if settled is not true then raise exception 'Terminal settlement RPC did not return true'; end if;
+  if not exists(select 1 from public.crm_reservations where id=reservation_id and paid=true and payment_method='Square' and pay_ref='payment-terminal-test') then
+    raise exception 'Terminal settlement did not mark reservation paid';
+  end if;
+  select * into saved_event from public.crm_payment_events e
+   where e.user_id=owner_id and e.reservation_id=reservation_id and e.source='square_api'
+   order by e.created_at desc limit 1;
+  if saved_event.id is null or saved_event.verification_status<>'provider_verified'
+     or saved_event.verification_source<>'square_api'
+     or saved_event.amount_cents<>10500
+     or saved_event.provider<>'square' or saved_event.actor_id<>owner_id then
+    raise exception 'Terminal settlement audit event missing provider verification/owner attribution';
+  end if;
+  settled := public.crm_square_complete_checkout(owner_id,checkout_id,'payment-terminal-test',null,now());
+  if settled is not true then raise exception 'Terminal settlement retry was not idempotent'; end if;
+  delete from public.crm_square_checkouts where id=checkout_id;
+  delete from public.crm_reservations where id=reservation_id;
+  delete from auth.users where id=owner_id;
+end;
+$terminal$;
