@@ -71,12 +71,15 @@ export async function POST(req: Request) {
 
   if (body.action === "claim") {
     const limit = typeof body.limit === "number" && Number.isInteger(body.limit) ? body.limit : 5
+    const requestId = String(body.requestId || "")
     if (limit < 1 || limit > 20) return NextResponse.json({ ok: false, error: "invalid_claim_limit" }, { status: 400 })
+    if (!UUID.test(requestId)) return NextResponse.json({ ok: false, error: "invalid_claim_request_id" }, { status: 400 })
 
     const { data, error } = await cfg.supabase.rpc("crm_claim_outbox_messages", {
       p_user_id: cfg.ownerId,
       p_device_id: deviceId,
       p_limit: limit,
+      p_request_id: requestId,
     })
     if (error) {
       return NextResponse.json({ ok: false, error: "dispatch_claim_failed" }, { status: 502 })
@@ -90,6 +93,8 @@ export async function POST(req: Request) {
       dispatch_claimed_at: string
       dispatch_attempts: number
       created_at: string
+      send_state: string
+      dispatch_result_at: string | null
     }) => ({
       messageId: row.id,
       idempotencyKey: row.id,
@@ -99,6 +104,8 @@ export async function POST(req: Request) {
       claimedAt: row.dispatch_claimed_at,
       attempt: row.dispatch_attempts,
       createdAt: row.created_at,
+      sendState: row.send_state,
+      resultAt: row.dispatch_result_at,
     }))
 
     return NextResponse.json({
