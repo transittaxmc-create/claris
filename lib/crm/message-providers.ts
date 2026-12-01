@@ -20,10 +20,14 @@ export function isMessageSendEnabled(env: Record<string, string | undefined> = p
 
 export function isMessageRecipientAllowedInMode(phone: unknown, env: Record<string, string | undefined> = process.env): boolean {
   if (env.CRM_MESSAGE_TEST_MODE !== "true") return true
-  const target = normalizeProviderPhone(phone)
+  const normalizeAllowedPhone = (value: unknown) => {
+    const digits = normalizeProviderPhone(value)
+    return digits.length === 10 ? "1" + digits : digits
+  }
+  const target = normalizeAllowedPhone(phone)
   if (!target) return false
   const allowed = String(env.CRM_MESSAGE_TEST_PHONE_ALLOWLIST || "").split(/[;,\\n]+/)
-    .map(value => normalizeProviderPhone(value)).filter(Boolean)
+    .map(normalizeAllowedPhone).filter(Boolean)
   return allowed.includes(target)
 }
 
