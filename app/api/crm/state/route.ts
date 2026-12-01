@@ -153,31 +153,11 @@ export async function POST(req: Request) {
       written.clients = body.upsertClients.map((c) => c.id)
     }
     if (Array.isArray(body.upsertReservations) && body.upsertReservations.length) {
+      // Trip Detail writes are strict: never strip tip, coordinates, payment,
+      // or stage fields and then acknowledge a successful cloud save.
       const rows = body.upsertReservations.map((r) => ({ ...reservationToRow(r), user_id: userId }))
       const { error } = await supabase.from("crm_reservations").upsert(rows, { onConflict: "id" })
-      let resDone = !error
-      if (error) {
-        // Sin fare_all_in (pre-migración 20261128200000): SOLO el
-        // marcador todo-incluido queda en el dispositivo; la tarifa y
-        // el resto de columnas viajan igual que siempre.
-        const noAllInRows = rows.map(({ fare_all_in: _fai, ...rest }) => rest)
-        const retry0 = await supabase.from("crm_reservations").upsert(noAllInRows, { onConflict: "id" })
-        resDone = !retry0.error
-      }
-      if (!resDone) {
-        // Sin photos y sin stop_address (pre-migración 20261126190000):
-        // la parada queda en el dispositivo hasta que la columna exista.
-        const legacyRows = rows.map(({ photos: _p, stop_address: _s, ...rest }) => rest)
-        const retry = await supabase.from("crm_reservations").upsert(legacyRows, { onConflict: "id" })
-        if (retry.error) {
-          // Sin las columnas de pago/tarifa de PC-1 ni toll_hits del
-          // lote: la reserva viaja con la forma base y los importes
-          // quedan en el dispositivo hasta pegar las migraciones.
-          const baseRows = legacyRows.map(({ fare: _f, fare_all_in: _fai, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, ...rest }) => rest)
-          const retry2 = await supabase.from("crm_reservations").upsert(baseRows, { onConflict: "id" })
-          if (retry2.error) throw retry2.error
-        }
-      }
+      if (error) throw error
       written.reservations = body.upsertReservations.map((r) => r.id)
     }
     if (Array.isArray(body.deleteClientIds) && body.deleteClientIds.length) {
@@ -203,37 +183,84 @@ export async function POST(req: Request) {
       const scannerRows = rows.filter((row) => row.source_type === "reservation_scan" || row.source_type === "job_offer")
       const regularRows = rows.filter((row) => row.source_type !== "reservation_scan" && row.source_type !== "job_offer")
 
+      // Dispatch lifecycle fields are server-owned. A stale browser snapshot
+      // must never move an approved/queued/sending/sent message backwards.
+      // PostgREST only updates columns present in the payload, so omit these
+      // columns from every ordinary state-sync upsert. The dedicated
+      // /api/crm/send approval endpoint is the only client-facing queue writer.
+      const withoutDispatchState = (row: Record<string, unknown>) => {
+        const {
+          status: _status,
+          approved_at: _approvedAt,
+          approved_reply: _approvedReply,
+          sent_at: _sentAt,
+          send_state: _sendState,
+          send_error: _sendError,
+          send_via: _sendVia,
+          dispatched_at: _dispatchedAt,
+          ...clientFields
+        } = row
+        return clientFields
+      }
+
       // Legacy conversation rows keep their pre-migration fallback behavior.
       if (regularRows.length) {
-        const { error } = await supabase.from("crm_messages").upsert(regularRows, { onConflict: "id" })
+        const safeRows = regularRows.map((row) => withoutDispatchState(row))
+        const { error } = await supabase.from("crm_messages").upsert(safeRows, { onConflict: "id" })
         if (error) {
-          const noDelivery = regularRows.map(({ send_state: _p, send_error: _s, send_via: _e, dispatched_at: _u, ...rest }) => rest)
-          const retry = await supabase.from("crm_messages").upsert(noDelivery, { onConflict: "id" })
+          const legacyRows = safeRows.map(({ needs_follow_up: _f, ...rest }) => rest)
+          const retry = await supabase.from("crm_messages").upsert(legacyRows, { onConflict: "id" })
           if (retry.error) {
-            const legacyRows = noDelivery.map(({ needs_follow_up: _f, ...rest }) => rest)
-            const retry2 = await supabase.from("crm_messages").upsert(legacyRows, { onConflict: "id" })
-            if (retry2.error) {
-              const baseRows = legacyRows.map(({ lane: _l, fn: _fn, direction: _d, ext_id: _ei, ext_source: _es, chat_id: _ci, chat_name: _cn, ref_code: _rc, approved_reply: _ar, delivered_at: _da, read_at: _ra, campaign_ref: _cr, ...rest }) => rest)
-              const retry3 = await supabase.from("crm_messages").upsert(baseRows, { onConflict: "id" })
-              if (retry3.error) throw retry3.error
-            }
+            const baseRows = legacyRows.map(({ lane: _l, fn: _fn, direction: _d, ext_id: _ei, ext_source: _es, chat_id: _ci, chat_name: _cn, ref_code: _rc, delivered_at: _da, read_at: _ra, campaign_ref: _cr, ...rest }) => rest)
+            const retry2 = await supabase.from("crm_messages").upsert(baseRows, { onConflict: "id" })
+            if (retry2.error) throw retry2.error
           }
         }
         written.messages = regularRows.map((row) => row.id)
       }
 
-      // Scanner provenance is never downgraded or stripped. If any required
-      // scanner column is absent, report pending and leave the row untouched.
+      // Scanner provenance is preserved, but dispatch lifecycle fields remain
+      // server-owned here too; scanner sync must not rewrite phone results.
       if (scannerRows.length) {
-        const { error } = await supabase.from("crm_messages").upsert(scannerRows, { onConflict: "id" })
+        const safeScannerRows = scannerRows.map((row) => withoutDispatchState(row))
+        const { error } = await supabase.from("crm_messages").upsert(safeScannerRows, { onConflict: "id" })
         if (error) throw error
         written.messages.push(...scannerRows.map((row) => row.id))
       }
     }
     if (Array.isArray(body.deleteMessageIds) && body.deleteMessageIds.length) {
-      const { error } = await supabase.from("crm_messages").delete().eq("user_id", userId).in("id", body.deleteMessageIds)
-      if (error) throw error
-      deleted.messages = body.deleteMessageIds
+      const ids = [...new Set(body.deleteMessageIds.filter((id): id is string => typeof id === "string" && !!id))]
+      if (ids.length) {
+        // A queued, sending, sent, or failed SMS is an operational/audit
+        // record. A device-side delete must never erase the cloud outbox
+        // or the result of a phone dispatch.
+        const { data: protectedRows, error: protectedError } = await supabase
+          .from("crm_messages")
+          .select("id, send_state")
+          .eq("user_id", userId)
+          .in("id", ids)
+          .not("send_state", "is", null)
+          .neq("send_state", "")
+        if (protectedError) throw protectedError
+        if (protectedRows?.length) {
+          return NextResponse.json({
+            ok: false,
+            error: "outbox_messages_cannot_be_deleted",
+            protectedMessageIds: protectedRows.map((row) => row.id),
+          }, { status: 409 })
+        }
+        // Repeat the empty-state condition on DELETE itself so a concurrent
+        // approval/dispatch transition wins over a stale delete request.
+        const { data: deletedRows, error } = await supabase
+          .from("crm_messages")
+          .delete()
+          .eq("user_id", userId)
+          .in("id", ids)
+          .or("send_state.is.null,send_state.eq.")
+          .select("id")
+        if (error) throw error
+        deleted.messages = (deletedRows || []).map((row) => row.id)
+      }
     }
   } catch {
     messagesPending = true

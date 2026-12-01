@@ -466,10 +466,21 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             <button
               type="button"
               className="btn"
-              onClick={() => {
-                ctx.saveMessage({ ...m, status: "discarded", updatedAt: new Date().toISOString() })
-                ctx.setMsgIgnored(m.id, true)
-                close()
+              onClick={async () => {
+                try {
+                  const response = await fetch("/api/crm/messages/status", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ messageId: m.id, action: "ignore" }),
+                  })
+                  const result = (await response.json().catch(() => ({}))) as { ok?: boolean }
+                  if (!response.ok || !result.ok) throw new Error("status update failed")
+                  ctx.saveMessage({ ...m, status: "discarded", updatedAt: new Date().toISOString() })
+                  ctx.setMsgIgnored(m.id, true)
+                  close()
+                } catch {
+                  ctx.toast(tx("Could not update this message in the cloud. Please retry."))
+                }
               }}
             >
               {tx("Ignore")}

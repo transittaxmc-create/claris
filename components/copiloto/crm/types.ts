@@ -93,11 +93,22 @@ export type CRMReservation = {
   receiptChoice: string
   cashTendered: number
   cashChange: number
+  tipAmount?: number
+  luggageCount?: number
+  pickupLatitude?: number
+  pickupLongitude?: number
+  dropoffLatitude?: number
+  dropoffLongitude?: number
+  flightStatus?: string
+  flightLandedAt?: string
+  arrivedAt?: string
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
   "stage", "tolls", "tollHits", "fare", "fareAllIn", "waitMinutes", "paymentMethod",
   "paid", "paidAt", "payRef", "payVia", "receiptChoice", "cashTendered", "cashChange",
+  "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
+  "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"

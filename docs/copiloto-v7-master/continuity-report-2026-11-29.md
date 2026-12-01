@@ -647,3 +647,294 @@ Miguel approved the provenance/origin/deduplication model and exact SQL proposal
 - Reviewed the Scanner migration proposal. Design elements include additive columns, JSON shape checks, separate dedupe and attempt keys, owner-scoped indexes and one-to-one reservation linkage checks.
 - Review findings require refinement before execution approval: conservative legacy direction backfill (consider send_state/send_via/dispatched_at in addition to status/sent_at); lock-duration rehearsal at representative synthetic volume; verify stable attempt-key/fingerprint generation and race handling; validate server/Storage evidence path integrity; test source/lane/channel/status/link invariants and owner composite-FK isolation.
 - Review-only note created: `docs/copiloto-v7-master/reservation-scanner-migration-read-only-review-2026-11-30.md`. Proposal is not execution-ready; no DDL/DML or row contents accessed, and no permissions, Storage, provider, customer operations, deployment or merge changed. Anonymous INSERT remediation remains separate.
+
+
+## Independent trip receipt / print workflow — non-production checkpoint (2026-11-30)
+
+- Created isolated branch `feat/copiloto-v7-independent-trip-receipts` from PR #89's reservation/scanner/Square review branch. PR #89 remains OPEN / DRAFT / UNMERGED; this branch does not merge or deploy anything.
+- Read-only source inspection confirmed `components/copiloto/crm/square-receipt.tsx` retrieves and opens a receipt URL for an existing Square payment; `app/api/square/payments/receipt/route.ts` requires an authenticated owner, a matching CRM Square payment ledger row and `status=completed`. Neither component implements custom trip receipt generation or terminal print jobs.
+- The reservation type currently has payment/receipt-choice fields but no immutable receipt snapshot or append-only print/delivery history. The existing Square panel and receipt API are Sandbox-oriented. PR #89 states Sandbox secrets are not configured and provider E2E has not run.
+- Existing synthetic fixture retained (not newly created): `Pasajero Reserva Prueba`, reservation `275351ae-460c-416b-8e40-62654a0ec25c`, Completed, fare $1.00, `paid=false`, payment_method/receipt_choice `TEST_ONLY`. No Square payment, receipt, message, invoice or print job was created. Mr. Chad was not touched.
+- Added design/test plan `docs/copiloto-v7-master/independent-trip-receipt-print-plan-2026-11-30.md`. It defines payment-independent receipt creation, immutable trip snapshot, local/browser print handoff, append-only delivery events, thermal/standard layouts, security/idempotency tests and a separately gated Square Terminal adapter. It explicitly prohibits interpreting print request as print success or using a fabricated payment.
+- Current phase is design and isolated branch setup only. No receipt schema/migration was applied or executed, no source implementation has yet been added, no Square Sandbox OAuth/secrets configured, no terminal paired or contacted, no SMS/email, no live payment, merge or deployment occurred.
+- Next steps: inspect live schema/RLS read-only and prepare (not execute) receipt/delivery schema proposal; implement authenticated snapshot + preview/browser print in this branch; add tests and run exact-head CI; research official Square Terminal capabilities before deciding if custom receipt printing is supported. Preview secrets, Sandbox OAuth, physical terminal command, migration execution, merge and deployment each remain separate approval gates.
+
+
+## Independent trip receipt / print workflow — implementation checkpoint (2026-11-30)
+
+- Current branch: `feat/copiloto-v7-independent-trip-receipts`, isolated from PR #89's review branch. No PR opened, merge or deployment performed.
+- Implemented `components/copiloto/crm/independent-trip-receipt-print.tsx` and mounted it in `components/copiloto/crm/reservas.tsx`. Completed Reservation Detail now exposes a **PRINT RECEIPT** action. It calls only the browser's `window.print()`; print CSS isolates the receipt and targets 80 mm thermal paper.
+- Receipt preview fields: Island City Transit heading, receipt/trip reference, issue timestamp, passenger and phone when present, service date/time, passenger count, pickup/optional stop/drop-off, airport/airline/flight/terminal/gate when applicable, configured vehicle/driver, fare, tolls, additional waiting where chargeable, total, truthful PAID vs UNPAID state, payment method/reference/date when verified, and cash received/change for paid cash trips.
+- Payment logic explicitly excludes `TEST_ONLY`: it cannot be rendered as a payment method or as PAID. The current synthetic fixture was re-read from CRM Supabase and remains: `Pasajero Reserva Prueba`, ID `275351ae-460c-416b-8e40-62654a0ec25c`, service date 2026-11-30, 09:15, Completed, fare $1.00, paid=false, payment_method/receipt_choice TEST_ONLY, updated_at `2026-11-30 14:27:38.041303+00`. No changes were made to the fixture in this checkpoint.
+- Read-only schema inspection confirmed `public.crm_reservations` fields including fare/tolls/fare_all_in/payment state, cash tender/change, wait_minutes, passenger, route, flight and timestamps. Existing `crm_reservations` RLS policies remain owner-scoped. There are currently no `crm_trip_receipts` or `crm_trip_receipt_deliveries` tables.
+- Added `docs/copiloto-v7-master/independent-trip-receipt-schema-proposal-2026-11-30.sql`: review-only additive proposal for owner-scoped immutable snapshots and append-only browser-print events. NOT EXECUTED. No grants/policies/schema were changed.
+- Preview explicitly says it is not saved to receipt history. The implementation does not yet provide authenticated snapshot persistence, a durable receipt number, append-only event persistence, or protection against reservation edits changing a subsequently reopened preview. Those are required before claiming the complete durable receipt workflow.
+- Validation state: source files were fetched back from the branch; Supabase schema/RLS and exact synthetic fixture were read-only verified. GitHub returned no workflow runs for implementation commit `6882ca348bdc3fa1bfecf33ba6ca4aa695f55b9b`. No build, unit/security test, browser preview, or physical print has been verified. Do not represent these as passing.
+- No Square API/Terminal request, OAuth/secrets, payment, invoice, SMS/email, customer contact, physical print, SQL execution, merge, or deployment occurred. Mr. Chad remains excluded and untouched.
+- Next steps, in order:
+  1. Obtain an isolated non-production runtime and run typecheck/build plus focused receipt tests on the exact current branch head.
+  2. Correct any build/test findings; verify the receipt visually in browser using only the synthetic fixture and inspect 80 mm print preview. No physical print unless separately authorized.
+  3. Implement authenticated owner-checked snapshot API, canonical snapshot hash, durable receipt history and append-only print-request event using the reviewed proposal; first test against disposable PostgreSQL and a non-production Supabase environment.
+  4. Re-read fixture and verify it remains unpaid; test reprint snapshot invariance, owner isolation, idempotency, and unknown/failed print outcomes.
+  5. Once all local tests are green, request only the specific permission needed for the next Sandbox/device step. Square Terminal custom Copiloto receipt printing is not documented as supported; do not promise it. Square Terminal receipt action is for an existing Square payment or genuine cash payment recorded in Square.
+
+
+## Independent trip receipt — preview-first correction and SQL proposal hardening (2026-11-30)
+
+- Current work branch: `feat/copiloto-v7-independent-trip-receipts`; work remains separate from PR #89's reservation/scanner branch.
+- Corrected the UI path: completed Reservation Detail now opens the reviewable `TripReceiptPrint` modal. The operator sees the receipt before pressing PRINT RECEIPT. Printing calls only the browser/system `window.print()` handoff. The duplicate component that printed immediately without a preview was removed.
+- The preview includes an explicit notice that it is not saved to receipt history and does not confirm physical print output. Print CSS targets 80 mm paper and hides the preview toolbar/actions/note.
+- Payment safety: `TEST_ONLY` is recognized from either payment_method or receipt_choice, is omitted from the displayed payment method, and forces `paid=false` in the receipt snapshot. Regression coverage added in `tests/trip-receipt-security.test.mjs`; package script `test:trip-receipt` added; CRM PR workflow updated to run it.
+- SQL review identified divergence between the two proposal copies. Both are now aligned to the hardened design: composite reservation/owner FK; unique receipt/owner key for delivery FK; forced RLS; authenticated read-only grants; service-role-only inserts; no service-role UPDATE/DELETE grants; immutable-row triggers. Both remain outside migrations and are NOT EXECUTED.
+- Read-only verification against CRM Supabase project `mimgwleghecseoymgdug` confirmed the existing reservation schema has the fields needed for the receipt, receipt tables do not exist, and fixture `Pasajero Reserva Prueba` / `275351ae-460c-416b-8e40-62654a0ec25c` remains Completed, $1.00, paid=false, payment_method/receipt_choice TEST_ONLY. No data was changed.
+- Current remaining verification gates: inspect the exact branch head and test wiring; create/retain a draft PR against the scanner branch to trigger CI; observe CRM synthetic tests and source build on the exact head; obtain a non-production Preview if platform quota permits; open the existing fixture, inspect the modal, and then initiate the browser print dialog as the controlled local test.
+- No receipt migration or SQL was run; no payment, invoice, SMS/email, Square OAuth/Terminal action, physical print, Mr. Chad contact, merge or Production deployment occurred.
+
+
+## PR #92 exact-head verification checkpoint — 2026-11-30
+
+- Draft PR #92: https://github.com/transittaxmc-create/claris/pull/92; base `feat/copiloto-v7-reservation-scanner-audit`; head branch `feat/copiloto-v7-independent-trip-receipts`.
+- Current code head at verification start: `253255b688b25fcf76d4dba98e02cf3633536e82`.
+- Source-level regression assertions executed against the current branch files: **18/18 PASS**. These verify TEST_ONLY handling, preview-before-print wiring, browser-only print side effect, 80 mm styling, test registration, CI command wiring, SQL copy equality/owner constraints/RLS/server-only writes/immutability, and documentation index/continuity. This is a direct source assertion pass, not a Node test-runner or browser E2E result.
+- GitHub Actions has **no workflow run or check-run** associated with the current head or the PR's synthetic merge commit. Do not claim the Node test suite or Next.js build passed.
+- Vercel contexts `copiloto-v7-review`, `claris-lime`, `claris`, and `deploy` report build-rate-limit failures. The only READY Vercel deployment returned for this branch was built from older commit `df74d553876870597562454df5a2897b06ac4f5a`, not the current head; it is not valid evidence for the updated preview-first implementation.
+- The existing CRM fixture was rechecked read-only and remains Completed / $1.00 / paid=false / TEST_ONLY. No row was changed.
+- Next gate: obtain exact-head CI and a fresh non-production Preview after the Vercel quota block clears; then visually inspect the receipt and explicitly open the browser print dialog using only the existing synthetic reservation.
+- No migration/SQL execution, payment, invoice, communication, Mr. Chad contact, Square Terminal action, physical print, merge or Production deployment occurred.
+
+
+## CI results — exact code head f06e5b11 (2026-11-30)
+
+- GitHub Actions ran on exact branch/PR head `f06e5b11a214bd0f5335160537d56bacda9deac5` (PR #92).
+- CRM synthetic workflow #46443602627: **66/66 PASS**, including all three independent receipt regression tests.
+- Next.js source build job: **SUCCESS**; Next.js compiled successfully and generated all application routes.
+- Changed-scope TypeScript gate: **PASS** for the CRM/Square integration files. The workflow observed pre-existing repository-wide TypeScript errors outside the changed scope (for example legacy `components/copiloto/storage.ts`, `types.ts`, `toll-audit.ts` and `trip-edit-sheet.tsx`); those are not represented as fixed or globally type-clean.
+- Square security workflow #46443602675: **16/16 PASS**.
+- Vercel Preview checks still fail with the platform build-rate-limit URL. The READY deployment listed for this branch belongs to older commit `df74d553876870597562454df5a2897b06ac4f5a`; it is not the current receipt implementation. No fresh Preview URL or rendered browser/iPhone test is claimed.
+- The existing synthetic reservation remains Completed / $1.00 / paid=false / TEST_ONLY. No row was changed.
+- Next gate remains a fresh Preview deployment after quota recovery, followed by visual review and a deliberate browser print-dialog test. No physical print has been attempted.
+
+## Approved Trip Detail handout replacement — implementation checkpoint (2026-11-30)
+
+- Recovered and read the authoritative Library PDF Instrucciones_Copiloto_V7.pdf (3 pages), “Copiloto V7 - Trip Detail - Instrucciones para el constructor.” Its explicit rule is to keep the same original design, colors, typography and structure; apply the listed corrections only. The handout's second screenshot is the target layout. Do not create a parallel reservation detail page.
+- Replaced the legacy ReservationDetail markup in components/copiloto/crm/reservas.tsx in-place on feat/copiloto-v7-independent-trip-receipts. The new single detail view now follows the handout hierarchy: passenger heading/call action; status and trip metadata; airport flight check; full pickup/stop/destination; Google Maps/Waze launch actions; completed-trip FULL ROUTE; trip details and vehicle/plate; concise fare summary; always-visible receipt area; photos/add-photo/add-note; bottom status selector, Edit and confirmed Delete.
+- Fare display now uses one total and hides zero toll/change rows. PAID cash is highlighted green. The receipt control is always visible as CREATE / VIEW TRIP RECEIPT, including before completion; it opens the existing preview.
+- Updated components/copiloto/crm/trip-receipt-print.tsx so the receipt action is no longer hidden for non-completed trips. PRINT RECEIPT still invokes only window.print() from the reviewable preview. The preview is still NOT saved to durable receipt history; do not call this a persistent REPRINT implementation yet.
+- Added regression assertions to tests/trip-receipt-security.test.mjs for the handout-driven page replacement and always-visible receipt action. Automated tests have not yet been run on the resulting exact head.
+- Important handout gaps identified from the actual CRM model: CRMReservation and its cloud mapping do not currently define persisted tip or luggageCount; UI only reads these as optional values and does not claim cloud persistence. The GPS context does not currently provide geocoded pickup/destination coordinates or a verified 100 m arrival-radius engine; live traffic ETA is also not implemented. One-tap quick SMS/WhatsApp sending is deliberately not wired or sent. These remain explicit follow-up implementation gates, not fabricated functionality.
+- components/copiloto/how-it-works-screen.tsx now includes §57 and its index entry, documenting the exact handout replacement, current capabilities, known gaps and safety boundaries.
+- Latest change commits in order: 815d3ed3564f45aa54f524a7f18809d6ea422036 (ReservationDetail replacement), e2747f4697457ffd89e0ef19b579acfa30b19d74 (always-visible receipt action), 2244c7ee9a026647ca37a5df575a5291ae4b9be4 (regression tests), 40fafd3347e0f10bb023835fef29d945b060148d (How This Works).
+- Next: run the receipt/security test suite and exact-scope TypeScript/build on the latest branch head; fix failures; verify the exact head and PR #92; obtain a fresh non-production preview after Vercel quota recovery; inspect the actual screen on iPhone/browser and the browser print dialog using only the existing synthetic fixture. Do not edit a real trip for testing.
+- No SQL or migration executed, no live schema/data changed, no payment/invoice, no customer communication, no Square OAuth/Terminal, no physical print, no Mr. Chad access, no merge and no Production deployment.
+
+## Post-implementation source audit and PR scope sync (2026-11-30)
+
+- Removed the now-unused NavLogos/fmtDateTime imports after the in-place detail-page replacement. Latest code commit: e8b953f039a9a1120297e8a4e215d4838a32b842.
+- Re-fetched the changed page, receipt component and regression test from the branch and ran 12 direct source assertions: new page root, flight check, both navigation destinations, completed FULL ROUTE, receipt mount, bottom Edit/Delete, delete confirmation, receipt always visible, browser-print-only behavior, 80 mm CSS, new regression cases and TEST_ONLY safety all passed. This is source inspection only, not execution of node --test, TypeScript, Next.js build or browser E2E.
+- Updated PR #92 description to match the actual replacement scope and explicitly list known handout gaps. PR #92 remains OPEN / DRAFT / UNMERGED; no merge or deployment.
+- Current verification blocker remains: no GitHub Actions workflow run was returned for exact head e8b953f039a9a1120297e8a4e215d4838a32b842; Vercel checks report platform build-rate quota failures. A fresh Preview and rendered iPhone/browser inspection are not available yet.
+- Reprint is not yet durable: current preview has no persisted receipt record/history or append-only print event. The button currently opens the current reservation-derived preview; do not claim immutable receipt reprint until the separately gated schema/API is implemented.
+- No SQL/migration, Supabase data change, payment, invoice, message, provider, Square Terminal, physical print, Mr. Chad access, merge or Production deployment occurred.
+
+- Final visual-source correction: address text now inherits the approved dark-screen foreground instead of risking a dark fallback on navy; the trip detail labels the stored appointment as “Pickup time” rather than implying a live traffic ETA. Commit c3460e3404ae8b4f09dc1b31956b510af9a2b092. Live ETA remains explicitly unimplemented.
+
+## 2026-11-30 — Urgent Trip Detail and receipt correction on PR #92
+
+- Work was performed on `feat/copiloto-v7-independent-trip-receipts` (PR #92), without waiting for Vercel's build quota. PR #92 remains review-only; no merge or Production deployment.
+- Replaced the PR #92 ReservationDetail body with the approved handout implementation from PR #91 while retaining PR #92's ReservationScanner integration and independent receipt component. Added the passenger avatar, In Progress indicator, top Full Route/vehicle/plate summary, navigation logos/actions, durable stage/timer flow, GPS arrival verification route, and one-tap arrival-message preparation in the approved page.
+- The quick-arrival action only queues an SMS draft in Copiloto's approval outbox. It does not send a message; SMS dispatch remains a separate provider gate.
+- Added optional persisted `tipAmount`, luggage and route/flight timestamp fields to the CRM model mapping. Reservation cloud writes are now strict for these fields: no fallback strips them and then acknowledges success. The CRM Trip Detail migration was already applied and verified in the dedicated CRM project under the separately approved PR #91 work; this PR does not execute SQL.
+- Updated the shared charge total: standard fare = fare + tolls + waiting + tip; all-inclusive fare = flat fare + tip (tolls/wait remain included, not added twice). The receipt snapshot and print document use the same total, with Tip shown as a separate line.
+- Receipt manager is now a separate dark screen with Print Receipt / Email Receipt / Done. The print-only document is a separate 80 mm thermal surface with plain black text on white; the print stylesheet hides all screen UI and colors. Cash is rendered as “Cash” in the English receipt.
+- Business identity config supports `transport` = Island City Transit and `taxes` = Brakha Group Tax Services. The Trip Detail call site explicitly selects Transport. The current PR #92 scope does not contain a Tax-area receipt issuance component/call site; that integration must pass `businessArea="taxes"` when its actual receipt workflow is wired. No official Brakha logo asset was found in this branch; the current print mark is a monochrome text monogram, not a claim that the official logo has been installed.
+- Receipt history is still not durable. Email opens a prepared mail draft only when a client email exists; it does not send automatically. Physical paper output and printer compatibility have not been tested.
+- Remaining proof gates: exact-head GitHub Actions, changed-scope TypeScript/build, fresh rendered non-production browser/iPhone preview, review against original handout screenshots, and local print-dialog/physical thermal test. Vercel checks still return build-rate-limit failures; this does not block the GitHub code push.
+- No live customer records, payment, invoice, communication dispatch, Square Terminal action, SQL execution, merge or Production deployment occurred.
+
+
+## 2026-11-30 — PR #92 exact audit and handoff correction
+
+- Current PR #92 head at the time of this checkpoint: 4b3279cef0bfb2f08868e29abc23799af08236db (OPEN / DRAFT / UNMERGED).
+- Follow-up source commit 78f9c77bf6934e79d098fef666aea140f230a2fd adds a completed-trip FULL ROUTE Google Maps action and visible Vehicle Details / Plate. Test corrections: a549bd81b3f2169b67398da29d46e7d40acbb7e4 aligns the business-area assertion with the implemented BUSINESS[businessArea] selection; 4b3279cef0bfb2f08868e29abc23799af08236db updates the toll label assertion to the actual “Tolls (included)” output.
+- Previous CRM synthetic push validation #645 failed four of 72 receipt/Trip Detail assertions. Two assertions were stale source expectations (old toll label and a nonexistent businessArea comparison); two exposed missing FULL ROUTE and visible vehicle plate, which were added. The previous Next.js build and changed-scope TypeScript job passed; Square security passed. A new GitHub Actions run on the resulting exact head has NOT yet been observed; do not claim green CI.
+- Read-only Supabase audit confirms the CRM project mimgwleghecseoymgdug is ACTIVE_HEALTHY and migration 20261130070549 (copiloto_v7_trip_detail_fields_20261130) is already present in the live migration ledger. The live crm_reservations table includes tip_amount, luggage_count, coordinates, stage, toll/payment and flight/arrival fields. The earlier statement that the 14-column migration was not applied is stale. ChatGPT did not apply this migration.
+- Read-only security audit: crm_reservations and crm_messages have RLS enabled and owner-scoped authenticated policies; no anon grants or policies were found; crm_messages_anon_insert is absent; crm_messages_fill_owner() EXECUTE is false for anon/authenticated. The 29-Nov security closure remains intact.
+- The live database does NOT contain crm_trip_receipts or its delivery-history table. The SQL proposal remains NOT EXECUTED. Receipt numbering, immutable snapshots, reprint and delivery history are not durable. No authenticated tip write/read round-trip was run.
+- The per-card navigation + stage-action layout, live traffic ETA, 100 m GPS arrival, rendered browser/iPhone comparison, exact-head Preview/screenshots and physical printer test remain unverified. Email opens a prepared mail draft only. Vercel lookup for exact commit 4b3279cef0bfb2f08868e29abc23799af08236db returned no deployment; a READY Preview for an earlier commit is not exact-head evidence.
+- PR #92 description was updated with current implementation, live DB evidence and remaining gaps. No live data writes, receipt migration, customer communications, payments, merge or Production deployment occurred.
+- Next: obtain exact-head GitHub Actions CI; continue the receipt persistence API/schema design without bypassing the SQL approval gate; finish pickup/destination card controls; verify safe authenticated persistence in a synthetic environment; then obtain an exact-head Preview for rendered QA. Keep the PR Draft.
+
+
+## 2026-11-30 — Miguel expanded mandatory closeout standard (Issue #87)
+
+This is an ADDITION to the PR #92 six-step implementation plan and the exact-head CI-first blocker order. It is not a declaration that any newly listed integration is complete.
+
+### 1) Square Terminal + receipt printer
+- Required Sandbox E2E: server creates checkout/payment request using the owner-scoped reservation and server-calculated amount; Square Terminal receives it; terminal approves/completes; webhook/provider reconciliation confirms the authoritative payment; CRM persists paid state exactly once; business-specific B/W receipt is generated and its terminal/print path is verified.
+- Terminal connection must serve both taking payment and printing the receipt. Browser window.print alone does not meet this requirement.
+- Preserve redacted request/response IDs, idempotency, webhook/reconciliation, payment-ledger and print-result evidence. Miguel's physical test on his actual terminal/printer is a named exception only; Sandbox E2E remains required.
+
+### 2) Payment methods — each separately verified
+- Square payment link by text (actual customer send remains specifically approval-gated).
+- Manual card entry through approved hosted/Web Payments SDK tokenization; never store raw PAN/CVV.
+- Tap to Pay on a supported Miguel device.
+- Square Terminal card payment.
+- Zelle, Venmo and Cash App QR display/scan plus external payment recording/reconciliation; never mislabel external wallet payments as Square card payments.
+- Per method: success, cancel/decline, retry/idempotency, timeout/ambiguous result, reconciliation and receipt evidence, from UI through server/provider. No real charges or customer messages in development.
+
+### 3) GPS + navigation
+- Arrival must be server-verified from a fresh, accurate device fix strictly under 100 m from the verified pickup pin, with owner-scoped write and idempotency. Test inside/exactly 100 m/outside, poor accuracy, stale/future/invalid fix, wrong stage, duplicate and cross-owner attempts.
+- Test Google Maps and Waze independently from pickup and destination cards with correct encoded address/coordinates. Never invent a traffic ETA.
+
+### 4) Button-by-button evidence inventory
+- Trip Detail: Call; Google Maps and Waze from pickup; pickup stage action; Google Maps and Waze from destination; destination stage action; quick “I've arrived” message (approval-gated outbox); Edit; Delete with explicit confirmation; Add Photo; Add Note.
+- Receipt: create/open, Print, Email, Done/close, and durable history/reprint actions when implemented.
+- Every control needs interaction evidence plus resulting state/navigation/API response, including cancel/error/disabled paths. No decorative/no-op buttons.
+
+### Preliminary code inspection (not completion evidence)
+- PR #88's inspected code has server-side Square CreatePayment for CASH and card Web Payments SDK source tokens, server-calculated amount and idempotency. Inspected source does not establish Terminal API, Tap to Pay, text payment link, or Zelle/Venmo/Cash App QR/reconciliation. Prior handoff says Sandbox OAuth/provider E2E has not been run and nine Square migrations remain unapplied. Those remain OPEN.
+- PR #92 has GPS arrival route/client logic with a 100 m radius, 50 m accuracy maximum and 60-second freshness limit. This does not prove the requested boundary tests, live authenticated E2E, or all per-card navigation/stage controls.
+- Receipt Print currently calls browser window.print; Email opens mailto draft. Neither is terminal-linked printing nor verified email delivery. crm_trip_receipts remains absent from the live DB.
+
+### Mandatory closeout report — four evidence lines
+1. Terminal/printer: Sandbox E2E evidence; Miguel physical terminal/printer test explicitly named as exception.
+2. Payments: separate result/evidence for every payment method above.
+3. GPS/navigation: boundary tests and separate Maps/Waze pickup/destination evidence.
+4. Buttons: individual test evidence for every Trip Detail and Receipt control.
+Anything without proof is NOT VERIFIED or BLOCKED, never marked complete by assertion. Keep PRs Draft and preserve no-merge/no-Production/no-real-customer-payment/no-unapproved-message gates.
+
+
+## 2026-11-30 — Miguel final precision: exhaustive 100% page-function inventory
+
+This clarification supersedes any interpretation of the earlier “button-by-button” checklist as a limited sample. The closeout scope is **every function exposed anywhere on both Trip Detail and Receipt**, not merely the controls already named in prior checklists. Discover the actual rendered UI and enumerate every action, control, link, menu item, state transition, and receipt operation. The examples below are minimum known scope, not a closed list.
+
+### Required inventory row for EACH function
+1. Page and exact section/control label (include any additional discovered control).
+2. Expected behavior and relevant preconditions.
+3. Exact test identifier or reproducible manual exercise steps that invoked that function.
+4. Observed outcome (including resulting state, navigation, API/provider response, or persisted record as appropriate).
+5. Evidence pointer (CI run/job/test output, redacted request/response IDs, screenshot/recording, or other reproducible artifact).
+6. Negative/cancel/error/disabled-path result where applicable.
+7. Final classification: VERIFIED, FAILED, NOT VERIFIED, or BLOCKED; for the latter three, state cause and exact next action.
+
+### Classification and completion rule
+- VERIFIED: the individual function was exercised and its expected behavior passed, with evidence directly tied to that function.
+- FAILED: it was exercised and produced an incorrect result.
+- NOT VERIFIED: adequate exercise/evidence is absent.
+- BLOCKED: a named dependency, permission, external action, or environment prevents the test; state the exact blocker and next action.
+- A function without its own proof must appear only in Exceptions, never in the completed inventory.
+- Source-code presence, a rendered/decorative control, generic page-level testing, a green unrelated workflow, or an unexercised screenshot is not functional proof.
+- **100% closeout means every discovered function on both pages is VERIFIED.** Any FAILED, NOT VERIFIED, or BLOCKED item prevents a full-closeout claim. External Miguel-only physical terminal/printer test may be called out as an explicit exception, but it does not waive the required Sandbox E2E.
+
+### Minimum known coverage (expand after rendered UI discovery)
+- Trip Detail: Call; pickup Google Maps; pickup Waze; pickup-stage action; destination Google Maps; destination Waze; destination-stage action; quick “I've arrived” message; Edit; Delete and confirmation/cancel; Add Photo; Add Note; plus every other visible action/control discovered.
+- Receipt: create/open; Print; Email; Done/close; history/reopen/reprint when implemented; plus every other visible action/control discovered.
+- For every control, test the success path and relevant cancel/error/disabled paths, and record the actual resulting state/navigation/API response.
+
+### Final report format
+The final report must be an exhaustive table/list with one row per function, not a high-level summary. Keep the four roll-up lines (terminal/printer, payments by method, GPS/navigation, buttons) only as an index to the detailed inventory; they cannot replace it. Every exception must state cause, evidence of the blocker, owner/dependency, and next exact action. No function may be described as complete until its own evidence is recorded.
+
+
+## 2026-11-30 — durable receipt API, immutable history and test checkpoint
+
+- Work continued on PR #92 branch `feat/copiloto-v7-independent-trip-receipts`; PR #92 remains OPEN / DRAFT / UNMERGED. Exact code head verified: `be6400e72d27c75c9a1d80088bab37069fa87860`.
+- Added `lib/crm/trip-receipt-snapshot.ts`: server-generated snapshot from the authenticated owner's reservation row, with fare/tolls/wait/tip total, business identity, vehicle settings, test-only protection and SHA-256 content digest. Content identity excludes generated receipt ID/version/issued timestamp so an unchanged reservation reuses its existing saved receipt rather than creating duplicate versions.
+- Added `app/api/crm/receipts/route.ts`: authenticated GET history/detail and POST create/reuse plus `print_requested` event. Session claims provide the owner; POST reads the reservation through the session client with `id + user_id` filters before privileged server-only write. The request body cannot supply owner or snapshot. Server writer uses only `CRM_SUPABASE_SERVICE_ROLE_KEY` and the CRM-project URL allowlist; no finance Supabase key.
+- Updated `components/copiloto/crm/trip-receipt-print.tsx`: create/open uses the API, saved history is listed per reservation, selecting a prior version reopens that exact immutable snapshot, Print logs a browser-dialog request before `window.print()`, and the screen explicitly states that a physical print is not confirmed. Email remains a prepared mailto draft only.
+- Updated the review-only SQL proposal `supabase/proposals/20261130_independent_trip_receipts.sql` with the composite `crm_reservations(id,user_id)` unique index required by the receipt owner/reservation FK. Receipt and print-event tables use owner-scoped SELECT RLS, no authenticated writes, service-role INSERT only, and append-only mutation triggers. The proposal remains NOT EXECUTED in the live CRM.
+- Added API source-contract tests and a disposable PostgreSQL 17 integration job. CRM synthetic validation run **#680** on exact head: SUCCESS; all four jobs succeeded (synthetic tests, Trip Detail PostgreSQL, receipt ownership/immutability PostgreSQL, Next.js changed-scope TypeScript + source build). Square payment/OAuth security run **#606** on the same exact head: SUCCESS.
+- PostgreSQL receipt test evidence: owner A reads only owner A's receipt and print event; owner B reads neither; service-role cross-owner reservation association is rejected by the composite FK; duplicate owner/reservation/version is rejected; UPDATE/DELETE mutation triggers reject changes. This is a disposable PostgreSQL/RLS test, not a live Supabase write.
+- **Not yet verified:** authenticated API POST→GET against a real isolated Supabase Auth/PostgREST harness; no synthetic auth users were created in the live CRM. Static route-contract tests do not substitute for API E2E. The Vercel Preview deployment for exact head was requested on the isolated `copiloto-v7-review` project but Vercel rejected deployment creation with HTTP 402 `api-deployments-free-per-day` (retry after 24 hours). No exact-head Preview URL or screenshots exist yet.
+- **Buttons and print:** source-level assertions and wiring are present, but no individual browser click/navigation/state tests were performed because there is no exact-head Preview. The B/W 80 mm print CSS is source/test verified only; browser print-dialog output and physical printer/terminal output remain NOT VERIFIED. Miguel's physical device test remains the named external gate.
+- **Migration exception:** do not execute the receipt migration in production until Miguel confirms a verified backup/restore path and explicitly approves the migration window. No live DDL or production data write was made.
+- No merge, Production deployment, real customer communication, payment, Square action, or message dispatch occurred.
+
+### ÚLTIMO PASO — 2026-11-30
+1. After Vercel's 24-hour deployment quota reset, create an exact-head Preview on `copiloto-v7-review`, then capture rendered desktop/mobile screenshots and compare against the approved Trip Detail/receipt design.
+2. Use a dedicated isolated authenticated Supabase test project/harness (two synthetic owners) to exercise actual API POST→GET, receipt history, reprint event and cross-owner denial. Do not use live CRM customers or create test users in the live CRM.
+3. With Preview available, test every discovered Trip Detail and Receipt control individually, recording success/cancel/error and resulting state/navigation/API evidence. Mark each control NOT VERIFIED until its own artifact exists.
+4. Miguel performs the named physical B/W printer/terminal check only after Preview and the safe print-dialog review.
+5. Receipt migration remains the explicit backup-confirmation exception. Do not apply, merge or deploy Production.
+
+
+## 2026-11-30 — Receipt API hardening and exact-head closeout update
+
+- PR #92 remains OPEN / DRAFT / UNMERGED on base feat/copiloto-v7-reservation-scanner-audit. Exact HEAD: 7d8005619565110ed09141a65571479289add2da.
+- Receipt API request parsing was corrected to use an explicit unknown-to-object validation path, eliminating the TypeScript never inference.
+- Updated receipt tests now cover the persisted create/view flow, history loading, immutable saved-snapshot selection, print-request audit, mailto draft semantics, TEST_ONLY handling and the current 80 mm black-on-white print surface.
+- The API security test now rejects only the legacy finance environment variable process.env.SUPABASE_SERVICE_ROLE_KEY while allowing the dedicated CRM-only CRM_SUPABASE_SERVICE_ROLE_KEY.
+- Receipt creation now uses a stable content fingerprint excluding generated receiptId, receiptVersion and issuedAt. Unchanged trips reuse the latest saved immutable snapshot; changed business content creates a new version. Full and content SHA-256 hashes serialize nested object keys deterministically.
+- Corrected the disposable PostgreSQL cross-owner FK test to use a quoted PL/pgSQL body after the dollar-quote delimiter was reduced by the file-write path.
+- Exact-head GitHub Actions evidence: CRM synthetic validation run #687 SUCCESS, all four jobs SUCCESS (synthetic endpoint tests; Trip Detail PostgreSQL 17 integration; receipt ownership/immutability PostgreSQL 17 integration; TypeScript + Next.js source build). Square security run #613 SUCCESS.
+- Current Vercel statuses for claris and copiloto-v7-review report build-rate-limit. No exact-head Preview or screenshots are verified.
+- No live CRM DDL or data writes, no customer data, no customer messages, no payment actions, no merge and no Production deploy.
+
+### ÚLTIMO PASO — 2026-11-30
+HEAD 7d8005619565110ed09141a65571479289add2da; PR #92 remains Draft and unmerged.
+Next: after Vercel build quota reset, create an exact-head Preview and capture screenshots; perform authenticated API POST→GET and two-owner isolation only in a dedicated synthetic Supabase Auth harness; test each Trip Detail/Receipt control individually. Keep the receipt migration review-only until Miguel confirms backup/restore and separately approves the exact migration.
+
+
+## 2026-11-30 — Miguel's expanded approval + latest verification (17:23 EST)
+
+- Miguel explicitly approved continuing the full Trip Detail/Receipt work, including individual button verification, permanent receipt storage/history/reprint and authenticated testing. This approval does **not** confirm the CRM database backup and does **not** answer D-2 automatic phone dispatch; both remain separate open items for Amani to clarify with Miguel.
+- New standing rule from Miguel: every assigned workstream is to be completed the same day, with evidence/preview visible to Miguel that same day; publication may wait for the deployment window, but finished work must not be deferred.
+- Exact PR #92 branch head at this checkpoint: `edaea9ed51b332f384d6708fbc78def4df39ec28`. PR remains OPEN / DRAFT / UNMERGED.
+- CRM synthetic validation run **#694 SUCCESS** on that exact HEAD. All four jobs passed: synthetic endpoint/control assertions; disposable PostgreSQL 17 receipt ownership + append-only test; disposable PostgreSQL 17 Trip Detail migration/write-read test; changed-scope TypeScript + Next.js build. Square security run **#620 SUCCESS**.
+- Source-level button inventory is recorded in `docs/copiloto-v7-master/trip-detail-receipt-control-inventory-2026-11-30.md`. It inventories reservation selection/search/create/back, passenger call, trip-stage actions, pickup/destination Maps/Waze, Full Route, arrival-message preparation, flight actions, note, fare/charge, photos, status/edit/delete, form fields/save/cancel, receipt create/history/reopen/print/email/done. Static wiring tests passing are not button-click evidence; every control remains NOT VERIFIED until individually exercised in a rendered Preview.
+- Authenticated API POST→GET and true two-owner Auth/PostgREST tests still require a dedicated isolated Supabase Auth test branch. The CRM project has no existing test branch. Supabase quoted branch compute cost for this organization is **US$0.01344/hour**; branch creation was not performed pending explicit approval of that recurring charge. This cost gate does not authorize or imply any production migration.
+- Exact-head Vercel Preview attempt for `copiloto-v7-review` remains blocked by HTTP 402 `api-deployments-free-per-day`, retryAfter 86400 seconds. No exact-head URL/screenshots exist. Do not change Vercel plan/billing/security automatically.
+- **Production migration exception:** receipt migration proposal remains NOT EXECUTED pending Miguel's explicit verified backup/restore confirmation and migration approval.
+- **Physical B/W printing:** 80 mm black-on-white CSS and source assertion are present; no rendered print-dialog evidence or physical terminal/printer evidence. Miguel's physical check remains an external test after Preview.
+- No merge, Production deploy, live receipt DDL, live synthetic users/records, customer communications, Square actions or real payments occurred.
+
+### ÚLTIMO PASO — 2026-11-30
+1. Obtain explicit approval for Supabase isolated Auth test branch compute cost of US$0.01344/hour; create the branch, use two synthetic owners, execute actual authenticated API POST→GET/history/print-request and cross-owner denial, then delete the branch to stop compute charges.
+2. Retry exact-head Preview only after Vercel's 24-hour free-deployment quota resets; if blocked, keep the precise quota evidence and do not alter plan/billing.
+3. Once Preview exists, capture desktop/mobile screenshots and test each control in the inventory individually, including cancel/error and resulting state/navigation evidence.
+4. Review browser print dialog and produce rendered B/W preview evidence; Miguel performs physical B/W printer/terminal check.
+5. Keep PR #92 Draft/unmerged; no production receipt migration until backup confirmation. D-2 remains open and only blocks actual phone dispatch.
+
+
+## 2026-11-30 — button source-inventory checkpoint
+
+- Added `docs/copiloto-v7-master/trip-detail-receipt-control-inventory-2026-11-30.md`, enumerating source-discovered Trip Detail, reservation-form, photo, navigation, and Receipt controls. It explicitly distinguishes handler presence from interaction proof and leaves every control NOT VERIFIED pending Preview clicks.
+- Added source-level control wiring assertions in `tests/trip-receipt-security.test.mjs` for reservation open/create, Call, stage/car mode, Full Route, Google Maps/Waze, arrival queue, flight actions, notes, fare/charge, photos, status, edit/delete, GPS/place-fill, form save/cancel, receipt create/history/print/email/close/done.
+- CRM run **#694** passed all four jobs on source head `edaea9ed51b332f384d6708fbc78def4df39ec28`, including the new source-inventory assertions, both disposable PostgreSQL integrations, changed-scope TypeScript and Next.js build. Square security **#620** also passed on that head.
+- A final identifier-width hardening change uses 12 UUID hex characters in deterministic receipt numbers. Exact-head CRM run **#695** on `322f9b7b7020e9a68aa5089f25cda5196c88b487` is still running; synthetic tests, TypeScript and Trip Detail PostgreSQL have passed, while receipt PostgreSQL and Next.js build are still in progress at this note.
+- Source inventory is not button E2E: no Preview URL/captures due Vercel's HTTP 402 daily deployment quota, so no real click/navigation/state tests have been run. The 80 mm B/W stylesheet is source/test verified only; no print dialog or physical paper output.
+- **ÚLTIMO PASO:** wait for exact-head run #695. After Vercel quota reset, create Preview on `copiloto-v7-review`, capture desktop/mobile, run isolated authenticated API POST→GET with two owners, then exercise every listed control individually. Miguel performs the physical B/W printer check. Production receipt migration stays blocked on verified backup/restore confirmation; no merge or Production deploy.
+
+
+## 2026-11-30 — final exact-code verification for receipt block
+
+- Final code head tested: `322f9b7b7020e9a68aa5089f25cda5196c88b487` (deterministic receipt number uses a 12-character UUID prefix). CRM synthetic validation **#695 SUCCESS**; all four jobs passed: synthetic/source-control tests, Trip Detail disposable PostgreSQL, receipt RLS/owner-isolation/immutability PostgreSQL, changed-scope TypeScript and Next.js build. Square payment/OAuth security **#621 SUCCESS** on the same code head.
+- The new source-discovered Trip Detail/Receipt control inventory and static handler-wiring assertions passed in run #694; the same assertions also passed in #695. This is not click-level evidence.
+- Documentation-only commits after the tested code head brought the branch to `c9713037c4ccbcd880aa745b101a22bd6f3f32cb`; application code is unchanged after tested code head `322f9b7...`.
+- **Still blocked:** no exact-head Vercel Preview or screenshots because Vercel rejected deployment creation with HTTP 402 daily quota (retry after 24 hours); no authenticated API POST→GET through isolated Supabase Auth/PostgREST; no individual browser click/navigation tests; no browser print-dialog capture or physical B/W printer output.
+- **Production migration exception remains:** receipt SQL proposal NOT EXECUTED. Await Miguel's verified backup/restore confirmation and separate approval. No live DDL/data write, merge, Production deploy, payment or customer communication.
+- **ÚLTIMO PASO:** after Vercel quota reset, create exact-head Preview on `copiloto-v7-review`; capture desktop/mobile; run isolated two-owner Auth API POST→GET and denial tests; click every inventory row and record state/navigation/API evidence; then Miguel performs physical B/W terminal/printer test. Keep PR #92 Draft/unmerged; do not execute the production migration before the backup gate.
+
+
+## 2026-11-30 18:09 EST — saved receipt resend by SMS outbox
+
+- Implemented Miguel's narrowly scoped instruction in PR #92 branch `feat/copiloto-v7-independent-trip-receipts`.
+- `components/copiloto/crm/trip-receipt-print.tsx`: added one **RESEND SAVED RECEIPT BY TEXT** action in the existing saved-receipt management overlay. The SMS body is composed only from the currently selected immutable `receipt.snapshot` (receipt number/version, passenger, trip, itemized charges, total and payment state); it does not recalculate from the live reservation.
+- The action uses the existing `ctx.queueOutgoing()` path with the current reservation/client IDs, `SMS`, `sms_transport`, transport lane, and the passenger phone stored in the saved snapshot. No new send endpoint, provider, direct dispatch or alternate queue was added.
+- `components/copiloto/crm/reservas.tsx`: only the existing `TripReceiptPrint` call site was given `ctx={ctx}` so the receipt component can access the existing outbox. No other Trip Detail logic was changed.
+- Added guardrails: signed-in CRM session required; test-only receipts cannot be queued; saved passenger phone must be valid; messages over the existing 1,600-character outbox limit are rejected before queueing. The button is unavailable when the saved snapshot has no passenger phone.
+- Added a status indicator tied to the queued CRM message: `IN OUTBOX — NOT SENT YET`, `SEND FAILED`, `SENDING`, or actual sent/delivery states only when the outbox message reports them. The existing CRM `/api/crm/send` route only authenticates/validates and confirms queue acceptance; it does not contact a carrier. No real SMS was sent.
+- Existing CREATE/VIEW, SAVED RECEIPTS, PRINT SAVED RECEIPT, history, immutable reprint and OPEN EMAIL DRAFT were not modified. Email remains mailto. No migration, production write, merge or deployment.
+- Focused source-contract test added to `tests/trip-receipt-security.test.mjs`, checking snapshot-only text content, existing queue use, status feedback, test-only/phone guards, and preservation of the email draft path.
+- Exact branch HEAD: `d929295de545aba82a2e9533a6726f2cef85e8b9`.
+- Exact-head CI: CRM synthetic validation **#705 SUCCESS**, all four jobs passed (synthetic tests, receipt PostgreSQL ownership/immutability, Trip Detail PostgreSQL integration, changed-scope TypeScript + Next.js build). Square payment/OAuth security **#631 SUCCESS** on the same SHA.
+- **ÚLTIMO PASO:** retain PR #92 OPEN / DRAFT / UNMERGED. The new action queues an SMS receipt snapshot but does not deliver it; phone/provider dispatch remains a separate integration and must not be represented as sent. No production migration until Miguel confirms verified backup/restore and separately approves execution.
+
+## 2026-11-30 18:42 EST — completed-job return path and payment correction requirement
+
+- Miguel requires a clear route from today's processed/completed jobs to the exact passenger trip record, where receipt reprint/resend and payment-method correction are available.
+- Source audit of PR #92 branch HEAD `e5676c265f2f47881bee06f796726c878a5c6efd`: `ReservasTab` has a mixed `PAST & COMPLETED` list with passenger/address search and direct row navigation through `ctx.openReservation`. It includes today's completed records, but there is no dedicated TODAY'S COMPLETED JOBS / processed-today grouping. Therefore navigation is PARTIAL, not fully accepted.
+- The completed Trip Detail already shows receipt management persistently, so the prior post-text → paid trip → reprint path remains source-verified. Browser click E2E is still NOT VERIFIED.
+- Payment method is displayed for paid records but cannot be corrected from Trip Detail. The model stores `paymentMethod`, `payVia`, `paidAt` and `payRef`; no dedicated correction UI or append-only audit record exists. This requirement is MISSING.
+- Design requirement before implementation: correction must capture old/new method, actor, timestamp and reason in append-only audit history; it must correct the CRM record only and must not silently reverse, refund, or modify Square/provider transactions. Preserve immutable receipt snapshots and create a corrected receipt version/record when appropriate.
+- No code change to payment records or live data was made in this audit.
+- **ÚLTIMO PASO:** implement dedicated today's processed/completed jobs list with passenger search and exact-trip opening; implement guarded paid-trip payment-method correction with audit trail and receipt-version handling; add synthetic regression tests. Then run exact-head CI and Preview/browser click verification when Vercel quota permits. Keep PR #92 OPEN / DRAFT / UNMERGED; retain all existing migration, production and payment authorization gates.

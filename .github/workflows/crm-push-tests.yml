@@ -9,38 +9,58 @@ on:
       - "app/api/crm/push/subscribe/route.ts"
       - "app/api/crm/push/test/route.ts"
       - "app/api/crm/send/dispatch/route.ts"
-      - "components/copiloto/crm-screen.tsx" # client → reservation → scanner-message sync ordering
+      - "app/api/crm/send/route.ts"
+      - "app/api/crm/messages/status/route.ts"
+      - "tests/crm-outbox-durable-queue.test.mjs"
+      - "tests/crm-phone-dispatch-security.test.ts"
+      - "supabase/migrations/20261201090000_crm_message_outbox_recipient.sql"
+      - "supabase/migrations/20261201100000_crm_phone_dispatch_lease.sql"
+      - "supabase/migrations/20261201110000_crm_phone_dispatch_request_idempotency.sql"
+      - "tests/crm-phone-dispatch-postgres.integration.sql"
+      - "docs/copiloto-v7-master/sms-outbox-sync-audit-2026-11-30.md"
+      - "docs/copiloto-v7-master/phone-dispatch-contract-2026-12-01.md"
+      - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
-      - "app/api/crm/reservation-scan/route.ts"
-      - "app/api/crm/reservation-scan/persist/route.ts"
+      - "app/api/crm/reservation-scan/**"
       - "app/api/crm/state/route.ts"
+      - "app/api/crm/incoming/route.ts"
+      - "app/api/crm/receipts/**"
+      - "app/api/crm/reservations/**"
       - "lib/crm/reservation-scan-validation.ts"
       - "lib/crm/reservation-scan-provenance.ts"
       - "lib/crm/reservation-scan-token.ts"
       - "lib/crm/crm-cloud.ts"
+      - "lib/crm/phone-dispatch-security.ts"
       - "lib/crm/classify-inbound.ts"
-      - "components/copiloto/crm/ctx.ts"
-      - "components/copiloto/crm-screen.tsx"
-      - "tests/reservation-scan-validation.test.ts"
-      - "tests/zapclaw-webhook.test.ts"
       - "lib/crm/zapclaw-webhook.ts"
-      - "app/api/crm/incoming/route.ts"
       - "lib/crm/incoming-webhook-handler.ts"
       - "lib/crm/incoming-webhook-security.ts"
+      - "lib/crm/whatsapp-lane-routing.ts"
+      - "lib/crm/whatsapp-chat-routing.ts"
+      - "lib/crm/trip-receipt-snapshot.ts"
+      - "lib/crm/supabase-admin.ts"
+      - "lib/square/**"
+      - "app/api/square/**"
+      - "supabase/migrations/*square*.sql"
+      - "supabase/proposals/20261130_independent_trip_receipts.sql"
+      - "supabase/proposals/20261130_payment_method_correction.sql"
+      - "tests/reservation-scan-validation.test.ts"
+      - "tests/zapclaw-webhook.test.ts"
       - "tests/incoming-webhook-security.test.ts"
       - "tests/incoming-webhook-handler.test.ts"
       - "tests/whatsapp-lane-routing.test.ts"
-      - "lib/crm/whatsapp-lane-routing.ts"
-      - "lib/crm/whatsapp-chat-routing.ts"
       - "tests/whatsapp-chat-routing.test.ts"
-      - "app/api/square/**"
-      - "lib/square/**"
-      - "lib/crm/supabase-admin.ts"
-      - "supabase/migrations/*square*.sql"
       - "tests/square-*.test.mjs"
       - "tests/square-webhook-executable.test.ts"
       - "tests/crm-push-validation.test.ts"
+      - "tests/trip-receipt-security.test.mjs"
+      - "tests/crm-trip-receipts-api-security.test.mjs"
+      - "tests/crm-trip-receipts-postgres.integration.sql"
+      - "tests/crm-payment-method-correction.test.mjs"
+      - "tests/crm-payment-method-correction-postgres.integration.sql"
+      - "tests/crm-trip-detail-postgres.integration.sql"
+      - "docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -50,33 +70,24 @@ on:
       - "lib/crm/push-validation.ts"
       - "lib/crm-push.ts"
       - "lib/crm/push-auth.ts"
-      - "app/api/crm/push/subscribe/route.ts"
-      - "app/api/crm/push/test/route.ts"
+      - "app/api/crm/push/**"
       - "app/api/crm/send/dispatch/route.ts"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
-      - "app/api/crm/reservation-scan/route.ts"
-      - "lib/crm/reservation-scan-validation.ts"
-      - "tests/reservation-scan-validation.test.ts"
-      - "tests/zapclaw-webhook.test.ts"
-      - "lib/crm/zapclaw-webhook.ts"
+      - "app/api/crm/reservation-scan/**"
+      - "app/api/crm/state/route.ts"
       - "app/api/crm/incoming/route.ts"
-      - "lib/crm/incoming-webhook-handler.ts"
-      - "lib/crm/incoming-webhook-security.ts"
-      - "tests/incoming-webhook-security.test.ts"
-      - "tests/incoming-webhook-handler.test.ts"
-      - "tests/whatsapp-lane-routing.test.ts"
-      - "lib/crm/whatsapp-lane-routing.ts"
-      - "lib/crm/whatsapp-chat-routing.ts"
-      - "tests/whatsapp-chat-routing.test.ts"
-      - "app/api/square/**"
-      - "lib/square/**"
+      - "app/api/crm/receipts/**"
+      - "app/api/crm/reservations/**"
+      - "lib/crm/trip-receipt-snapshot.ts"
       - "lib/crm/supabase-admin.ts"
-      - "supabase/migrations/*square*.sql"
-      - "tests/square-*.test.mjs"
-      - "tests/square-webhook-executable.test.ts"
-      - "tests/crm-push-validation.test.ts"
+      - "lib/square/**"
+      - "app/api/square/**"
+      - "supabase/proposals/20261130_independent_trip_receipts.sql"
+      - "tests/crm-trip-receipts-api-security.test.mjs"
+      - "tests/crm-trip-receipts-postgres.integration.sql"
+      - "tests/crm-trip-detail-postgres.integration.sql"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -95,7 +106,96 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs tests/crm-payment-method-correction.test.mjs tests/crm-outbox-durable-queue.test.mjs tests/crm-phone-dispatch-security.test.ts
+
+  trip-detail-postgres-integration:
+    name: Trip Detail migration integration (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/copiloto_test
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Create synthetic legacy reservation table
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE TABLE public.crm_reservations (id text PRIMARY KEY);"
+      - name: Apply Trip Detail migration twice (idempotence)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/copiloto-v7-master/TRIP-DETAIL-MIGRATION-PROPOSAL-2026-11-30.sql
+      - name: Verify synthetic field write/read persistence and constraints
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-trip-detail-postgres.integration.sql
+
+  trip-receipts-postgres-integration:
+    name: Trip receipt ownership and immutability (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_receipts_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_receipts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Verify receipt RLS, owner isolation and append-only snapshots
+        run: psql "postgresql://postgres:postgres@localhost:5432/copiloto_receipts_test" -v ON_ERROR_STOP=1 -f tests/crm-trip-receipts-postgres.integration.sql
+
+  payment-method-audit-postgres-integration:
+    name: Paid-trip payment correction audit and owner isolation (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_payment_audit_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_payment_audit_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Verify atomic correction, owner isolation and append-only audit
+        run: psql "postgresql://postgres:postgres@localhost:5432/copiloto_payment_audit_test" -v ON_ERROR_STOP=1 -f tests/crm-payment-method-correction-postgres.integration.sql
 
   source-build:
     name: Next.js source build (no production credentials)
@@ -118,7 +218,7 @@ jobs:
           pnpm exec tsc --noEmit --pretty false > /tmp/tsc.log 2>&1
           tsc_status=$?
           cat /tmp/tsc.log
-          if grep -E '(app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/(crm-screen\.tsx|crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts))|app/api/crm/reservation-scan/|app/api/crm/incoming/|app/api/crm/state/route\.ts|lib/crm/(incoming-webhook-handler|incoming-webhook-security|reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
+          if grep -E '(app/api/crm/receipts/|lib/crm/trip-receipt-snapshot\.ts|app/api/square/|lib/square/|lib/crm/supabase-admin\.ts|components/copiloto/(crm-screen\.tsx|crm/(square-|sheets\.tsx|ajustes\.tsx|clientes\.tsx|i18n\.ts|cobros\.tsx|reservation-scanner\.tsx|reservas\.tsx|mensajes\.tsx|ctx\.ts|types\.ts))|app/api/crm/reservation-scan/|app/api/crm/incoming/|app/api/crm/state/route\.ts|app/api/crm/reservations/|lib/crm/(incoming-webhook-handler|incoming-webhook-security|reservation-scan-validation|reservation-scan-provenance|reservation-scan-token|crm-cloud|classify-inbound)\.ts|lib/crm/whatsapp-)' /tmp/tsc.log; then
             echo "TypeScript errors found in changed CRM/Square integration files."
             exit 1
           fi
@@ -129,3 +229,30 @@ jobs:
           fi
       - name: Build with synthetic/no production credentials
         run: pnpm run build
+
+  phone-dispatch-schema-postgres-integration:
+    name: Phone dispatcher schema and replay ledger (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_dispatch_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_dispatch_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply phone outbox migrations twice and verify isolation
+        run: psql "postgresql://postgres:postgres@localhost:5432/copiloto_dispatch_test" -v ON_ERROR_STOP=1 -f tests/crm-phone-dispatch-postgres.integration.sql

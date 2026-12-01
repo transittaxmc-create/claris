@@ -20,13 +20,16 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, routeEst, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import type { CrmCtx } from "./ctx"
-import { fmtDateTime, googleRouteLink, money, todayKey } from "./helpers"
+import { fmtDateTime, googleRouteLink, money, todayKey, navGoogleLink, navWazeLink } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { ReservationScanner } from "./reservation-scanner"
 import { CrmPhotosBlock } from "./photos-block"
+import { TripReceiptPrint } from "./trip-receipt-print"
 import { MoneyField, PriceEditPopup, chargeTotal, waitFeeOf } from "./sheets"
+import { elapsedWaitMinutes, nextTripStagePatch, waitStartedAt } from "@/lib/crm/trip-timing"
+import { confirmTripArrival } from "./arrival"
 import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel, type CRMReservation, type ReservationStatus } from "./types"
 
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
@@ -34,16 +37,23 @@ const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clie
 export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
   const q = ctx.ui.resQuery.trim().toLowerCase()
   const today = todayKey()
+  const [todayCompletedOpen, setTodayCompletedOpen] = useState(false)
   const match = (r: CRMReservation) =>
     !q ||
     resTitle(ctx, r).toLowerCase().includes(q) ||
+    (r.passengerPhone || "").toLowerCase().includes(q) ||
     (r.pickupAddress || "").toLowerCase().includes(q) ||
     (r.dropoffAddress || "").toLowerCase().includes(q)
+  // Today's closeout includes trips scheduled today and older trips paid today.
+  const todayCompleted = ctx.reservations
+    .filter((r) => r.status === "Completed" && ((r.serviceDate || "").slice(0, 10) === today || (r.paidAt || "").slice(0, 10) === today) && match(r))
+    .sort((a, b) => ((b.paidAt || b.serviceDate) + b.pickupTime).localeCompare((a.paidAt || a.serviceDate) + a.pickupTime))
+  const todayCompletedIds = new Set(todayCompleted.map((r) => r.id))
   const upcoming = ctx.reservations
     .filter((r) => r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today && match(r))
     .sort((a, b) => (a.serviceDate + a.pickupTime).localeCompare(b.serviceDate + b.pickupTime))
   const past = ctx.reservations
-    .filter((r) => !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
+    .filter((r) => !todayCompletedIds.has(r.id) && !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
     .sort((a, b) => (b.serviceDate + b.pickupTime).localeCompare(a.serviceDate + a.pickupTime))
   const row = (r: CRMReservation) => (
     <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "reservations")}>
@@ -77,6 +87,25 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
         </button>
       </div>
       <ReservationScanner ctx={ctx} />
+      <div className="card" style={{ padding: 10, marginTop: 8, marginBottom: 8 }}>
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={todayCompletedOpen}
+          onClick={() => setTodayCompletedOpen((open) => !open)}
+          style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 44 }}
+        >
+          <span>TODAY'S COMPLETED JOBS</span>
+          <span className="chip">{todayCompleted.length}</span>
+        </button>
+        {todayCompletedOpen && (
+          <div style={{ marginTop: 8 }}>
+            {todayCompleted.length === 0
+              ? <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>No completed jobs for today.</div>
+              : todayCompleted.map(row)}
+          </div>
+        )}
+      </div>
       <div className="sec-t">{tx("UPCOMING")}</div>
       {upcoming.length === 0 && <div style={{ padding: "6px 2px", fontSize: 12.5, color: "var(--muted)" }}>{tx("No upcoming reservations.")}</div>}
       {upcoming.map(row)}
@@ -102,7 +131,44 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [flightBusy, setFlightBusy] = useState(false)
   const [flight, setFlight] = useState<FlightData | null>(null)
   const [flightError, setFlightError] = useState("")
-  const [photosOpen, setPhotosOpen] = useState(false)
+  const [photosOpen, setPhotosOpen] = useState(true)
+  const [, setWaitClock] = useState(Date.now())
+  const [noteEntryOpen, setNoteEntryOpen] = useState(false)
+  const [noteDraft, setNoteDraft] = useState("")
+  const [paymentCorrectionOpen, setPaymentCorrectionOpen] = useState(false)
+  const [paymentCorrectionMethod, setPaymentCorrectionMethod] = useState("")
+  const [paymentCorrectionReason, setPaymentCorrectionReason] = useState("")
+  const [paymentCorrectionBusy, setPaymentCorrectionBusy] = useState(false)
+  const [paymentCorrectionError, setPaymentCorrectionError] = useState("")
+  const [paymentAudit, setPaymentAudit] = useState<Array<{ id: string; previous_method: string; new_method: string; reason: string; actor_user_id: string; changed_at: string }>>([])
+  const [paymentAuditUnavailable, setPaymentAuditUnavailable] = useState(false)
+  useEffect(() => { setNoteDraft(r?.notes || ""); setNoteEntryOpen(false) }, [id, r?.notes])
+  useEffect(() => {
+    let active = true
+    if (!r || r.status !== "Completed" || !r.paid || !ctx.signedIn) {
+      setPaymentAudit([])
+      setPaymentAuditUnavailable(false)
+      return
+    }
+    fetch("/api/crm/reservations/" + encodeURIComponent(id) + "/payment-method", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}))
+        if (!active) return
+        if (!response.ok) {
+          setPaymentAuditUnavailable(true)
+          return
+        }
+        setPaymentAudit(Array.isArray(data.audit) ? data.audit : [])
+        setPaymentAuditUnavailable(false)
+      })
+      .catch(() => { if (active) setPaymentAuditUnavailable(true) })
+    return () => { active = false }
+  }, [id, r?.status, r?.paid, ctx.signedIn])
+  useEffect(() => {
+    if (!r) return
+    const timer = window.setInterval(() => setWaitClock(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [id, r?.flightLandedAt, r?.arrivedAt])
   if (!r) {
     return (
       <>
@@ -116,6 +182,57 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
   const total = chargeTotal(r)
   const closed = r.status === "Completed" || r.status === "Cancelled"
+  // Stable alias for async handlers; TypeScript cannot preserve the r null-check across closures.
+  const paymentReservation = r
+
+  async function submitPaymentCorrection() {
+    if (!ctx.signedIn || paymentReservation.status !== "Completed" || !paymentReservation.paid) {
+      setPaymentCorrectionError("A signed-in owner can correct payment methods only on paid, completed trips.")
+      return
+    }
+    if (!PAYMENT_METHODS.includes(paymentCorrectionMethod) || paymentCorrectionMethod === paymentReservation.paymentMethod) {
+      setPaymentCorrectionError("Choose a different valid payment method.")
+      return
+    }
+    if (paymentCorrectionReason.trim().length < 5) {
+      setPaymentCorrectionError("Enter a reason of at least 5 characters.")
+      return
+    }
+    setPaymentCorrectionBusy(true)
+    setPaymentCorrectionError("")
+    try {
+      const response = await fetch("/api/crm/reservations/" + encodeURIComponent(paymentReservation.id) + "/payment-method", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedOldMethod: paymentReservation.paymentMethod || "",
+          newMethod: paymentCorrectionMethod,
+          reason: paymentCorrectionReason.trim(),
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        if (data.error === "payment_audit_storage_not_ready") {
+          throw new Error("Payment correction storage is not installed yet. No change was made.")
+        }
+        if (response.status === 409) throw new Error("This payment was changed elsewhere. Refresh the trip and try again.")
+        throw new Error(data.error || "Payment method correction failed. No change was made.")
+      }
+      const audit = data.audit as { id: string; previous_method: string; new_method: string; reason: string; actor_user_id: string; changed_at: string }
+      // The API transaction updates the CRM row and appends the audit row atomically.
+      // This local update only reflects the committed result; it does not touch Square.
+      ctx.updateReservation(paymentReservation.id, { paymentMethod: audit.new_method, updatedAt: audit.changed_at })
+      setPaymentAudit((current) => [audit, ...current])
+      setPaymentCorrectionOpen(false)
+      setPaymentCorrectionMethod("")
+      setPaymentCorrectionReason("")
+      ctx.toast("Payment method corrected in the CRM. No provider payment was changed.")
+    } catch (error) {
+      setPaymentCorrectionError(error instanceof Error ? error.message : "Payment method correction failed.")
+    } finally {
+      setPaymentCorrectionBusy(false)
+    }
+  }
 
   async function trackFlight() {
     if (!r!.flightNumber.trim()) return
@@ -155,16 +272,24 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
   }
 
-  function advanceStage() {
+  async function advanceStage() {
     if (r!.stage === "onboard") {
       ctx.patchUi({ paySel: r!.id })
       return
     }
-    const next = STAGE_FLOW[Math.min(STAGE_FLOW.indexOf(r!.stage || "") + 1, STAGE_FLOW.length - 1)]
-    const patch: Partial<CRMReservation> = { stage: next, updatedAt: new Date().toISOString() }
-    if (next === "enroute") patch.tollHits = []
+    const patch = nextTripStagePatch(r!.stage || "")
+    if (!patch) return
+    if (patch.stage === "arrived") {
+      try {
+        const confirmed = await confirmTripArrival(r!.id)
+        ctx.updateReservation(r!.id, { ...patch, arrivedAt: confirmed.arrivedAt, updatedAt: confirmed.arrivedAt })
+      } catch (error) {
+        ctx.toast(error instanceof Error ? error.message : tx("Arrival could not be verified."))
+      }
+      return
+    }
     ctx.updateReservation(r!.id, patch)
-    if (next === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (patch.stage === "enroute") ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
   // P3-07: ficha COMPACTA — la ficha completa (aeropuerto + foto +
@@ -174,11 +299,13 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   // acción al pie. P4-07: la barra de fecha lleva fecha · hora ·
   // pasajeros — el nombre va UNA sola vez, como título.
   const addrRow = (label: string, addr: string) => (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0" }}>
-      <span style={{ flex: "0 0 64px", fontSize: 11, fontWeight: 700, color: "var(--muted)", letterSpacing: ".4px" }}>
-        {tx(label).toUpperCase()}
-      </span>
-      <b style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{addr || "—"}</b>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: "1px solid var(--line)" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: "var(--muted)", letterSpacing: ".5px", marginBottom: 3 }}>
+          {tx(label).toUpperCase()}
+        </div>
+        <b style={{ display: "block", fontSize: 16, lineHeight: 1.35, color: "var(--text)", whiteSpace: "normal", overflowWrap: "anywhere" }}>{addr || "—"}</b>
+      </div>
       <NavLogos address={addr || ""} gps={gps} />
     </div>
   )
@@ -188,10 +315,17 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       <button type="button" className="btn" style={{ width: "auto", padding: "5px 12px", fontSize: 13 }} onClick={() => ctx.patchUi({ resSel: null })}>
         ‹ {tx("Back")}
       </button>
-      <div className="card" style={{ marginTop: 8, padding: 10, marginBottom: 8 }}>
+      <div className="card trip-detail-approved-header" style={{ marginTop: 8, padding: 10, marginBottom: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div aria-hidden="true" style={{ width: 42, height: 42, flex: "0 0 42px", borderRadius: "50%", display: "grid", placeItems: "center", background: "#dbeafe", color: "#17385f", fontWeight: 900 }}>{resTitle(ctx, r).trim().split(/\s+/).map((part) => part[0] || "").slice(0, 2).join("").toUpperCase()}</div>
           <div style={{ font: "700 18px var(--cond)", flex: 1, minWidth: 0 }}>{resTitle(ctx, r)}</div>
+          {r.passengerPhone.trim() && (
+            <a className="btn" href={`tel:${r.passengerPhone.replace(/[^+\\d]/g, "")}`} aria-label={tx("Call passenger")} style={{ width: "auto", padding: "6px 10px", textDecoration: "none" }}>
+              ☎ {tx("Call")}
+            </a>
+          )}
           <span className="chip">{tx(r.status)}</span>
+          {!closed && <span style={{ borderRadius: 999, padding: "4px 9px", background: "#dcfce7", color: "#166534", fontSize: 10, fontWeight: 900, letterSpacing: ".5px" }}>IN PROGRESS</span>}
           {r.paid ? <span className="stchip st-sent">{tx("PAID")} · {payLabel(r.paymentMethod)}</span> : r.status === "Completed" ? <span className="stchip st-discarded">{tx("OWES")} {money(total)}</span> : null}
           {r.receiptChoice && <span className="chip">{tx("Receipt:")} {tx(r.receiptChoice)}</span>}
         </div>
@@ -213,16 +347,41 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
+      {r.status === "Completed" && (
+        <a
+          className="btn primary"
+          href={googleRouteLink(r, gps)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Open full trip route in Google Maps"
+          style={{ display: "flex", width: "100%", minHeight: 44, alignItems: "center", justifyContent: "center", marginBottom: 8, textDecoration: "none" }}
+        >
+          FULL ROUTE
+        </a>
+      )}
+
+      <div className="card" style={{ padding: 10, marginBottom: 8 }}>
+        <div className="lab" style={{ marginTop: 0 }}>VEHICLE DETAILS</div>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>
+          {[ctx.vehicle.year, ctx.vehicle.make, ctx.vehicle.model, ctx.vehicle.color].filter(Boolean).join(" ") || "Vehicle details not set"}
+        </div>
+        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 3 }}>
+          PLATE · <b style={{ color: "var(--text)" }}>{ctx.vehicle.plate || "—"}</b>
+        </div>
+      </div>
+
       <div className="card" style={{ padding: 10, marginBottom: 8 }}>
         {/* P4-04: Pickup / Stop / Drop-off con LA MISMA maqueta (addrRow). */}
         {addrRow("Pickup", r.pickupAddress || "")}
         {!!r.stopAddress && addrRow("Stop", r.stopAddress)}
         {addrRow("Drop-off", r.dropoffAddress || "")}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 0 }}>
-          <a style={{ fontSize: 13, fontWeight: 700, textDecoration: "underline" }} href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
-            🗺️ {tx("FULL ROUTE")}
-          </a>
-        </div>
+        {!closed && r.passengerPhone && (
+          <button type="button" className="btn" style={{ width: "100%", marginTop: 8, minHeight: 44 }} onClick={() => {
+            const message = "I've arrived" + (r.terminal ? " at Terminal " + r.terminal : "") + (r.pickupAddress ? " — " + r.pickupAddress : "") + "."
+            ctx.queueOutgoing({ clientId: r.clientId, reservationId: r.id, channel: "SMS", lane: "sms_transport", fn: "transport", fromName: "Island City Transit", fromPhone: "", body: message, draftReply: "" })
+            ctx.toast(tx("Arrival message queued for approval; it has not been sent."))
+          }}>✉ {tx("I'VE ARRIVED — PREPARE MESSAGE")}</button>
+        )}
         {r.pickupKind === "airport" && (
           <div style={{ marginTop: 4, borderTop: "1px solid var(--line)", paddingTop: 6 }}>
             {/* P3-07: el vuelo en UNA línea de metadatos + UN botón. */}
@@ -234,6 +393,23 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {r.terminal ? ` · ${tx("Term")} ${r.terminal}` : ""}
               {r.gate ? ` · ${tx("Gate")} ${r.gate}` : ""}
             </div>
+            {r.flightStatus === "landed" ? (
+              <div role="status" style={{ marginTop: 7, padding: "9px 11px", borderRadius: 9, background: "#dcfce7", color: "#166534", fontWeight: 800, fontSize: 14 }}>
+                ✓ {tx("Landed")}{r.flightLandedAt ? ` · ${fmtDateTime(r.flightLandedAt, "en-US")}` : ""}
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 }}>
+                <button type="button" aria-label={tx("Mark flight landed")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "landed", flightLandedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#dcfce7", color: "#166534", fontWeight: 800 }}>
+                  ✓ {tx("Landed")}
+                </button>
+                <button type="button" aria-label={tx("Mark flight delayed")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "delayed", updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#fef3c7", color: "#92400e", fontWeight: 800 }}>
+                  {tx("Delayed")}
+                </button>
+                <button type="button" aria-label={tx("Mark flight cancelled — do not go")} onClick={() => ctx.updateReservation(r.id, { flightStatus: "cancelled", updatedAt: new Date().toISOString() })} style={{ border: 0, borderRadius: 8, padding: "8px 11px", minHeight: 40, background: "#fee2e2", color: "#991b1b", fontWeight: 800 }}>
+                  {tx("Cancelled — Do not go")}
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="btn primary"
@@ -259,7 +435,24 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             )}
           </div>
         )}
-        {r.notes && <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>{r.notes}</div>}
+        {r.notes ? (
+          <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>{r.notes}</div>
+        ) : (
+          <div style={{ marginTop: 8 }}>
+            {!noteEntryOpen ? (
+              <button type="button" className="btn" onClick={() => setNoteEntryOpen(true)}>＋ {tx("Add Note")}</button>
+            ) : (
+              <div className="fld">
+                <label>{tx("Notes")}</label>
+                <textarea rows={3} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder={tx("Add trip notes…")} />
+                <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                  <button type="button" className="btn" onClick={() => { setNoteDraft(""); setNoteEntryOpen(false) }}>{tx("Cancel")}</button>
+                  <button type="button" className="btn primary" disabled={!noteDraft.trim()} onClick={() => { ctx.updateReservation(r.id, { notes: noteDraft.trim(), updatedAt: new Date().toISOString() }); setNoteEntryOpen(false); ctx.toast(tx("Note saved.")) }}>{tx("SAVE NOTE")}</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="card" style={{ padding: 10, marginBottom: 8 }}>
@@ -276,8 +469,10 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </button>
           )}
         </div>
-        <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>
-        {waitFeeOf(r) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")}</span><b>{money(waitFeeOf(r))}</b></div>}
+        {(Number(r.tolls) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tolls")}</span><b>{money(Number(r.tolls) || 0)}</b></div>}
+        {(waitStartedAt(r) || Number(r.waitMinutes) > 0) && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Waiting")} · {elapsedWaitMinutes(r)} {tx("min")}</span><b>{money(waitFeeOf(r))}</b></div>}
+        {(Number(r.tipAmount) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Tip")}</span><b>{money(Number(r.tipAmount) || 0)}</b></div>}
+        {Number.isInteger(r.luggageCount) && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Luggage")}</span><b>{r.luggageCount}</b></div>}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Total")}</span><b>{money(total)}</b></div>
         {r.fareAllIn && (
           <div className="notebox" style={{ margin: "4px 0" }}>
@@ -286,8 +481,73 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
         <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Method")}</span><b>{r.paymentMethod ? payLabel(r.paymentMethod) : "—"}</b></div>
         {r.paid && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Paid on")}</span><b>{r.paidAt || "—"}{r.payRef ? ` · ${r.payRef}` : ""}</b></div>}
+        {r.status === "Completed" && r.paid && (
+          <div className="notebox" style={{ margin: "8px 0" }}>
+            <div style={{ fontWeight: 800 }}>PAYMENT METHOD CORRECTION</div>
+            <div style={{ fontSize: 12.5, marginTop: 3 }}>
+              This changes the CRM record only. It does not refund, reverse, transfer, or change a Square/provider transaction. Existing receipt snapshots remain unchanged.
+            </div>
+            <button
+              type="button"
+              className="btn"
+              disabled={!ctx.signedIn}
+              onClick={() => {
+                setPaymentCorrectionMethod("")
+                setPaymentCorrectionReason("")
+                setPaymentCorrectionError("")
+                setPaymentCorrectionOpen((open) => !open)
+              }}
+              style={{ width: "100%", marginTop: 8, minHeight: 42 }}
+            >
+              {paymentCorrectionOpen ? "CANCEL CORRECTION" : "CORRECT PAYMENT METHOD"}
+            </button>
+            {paymentCorrectionOpen && (
+              <div style={{ marginTop: 8 }}>
+                <div className="fld">
+                  <label>Correct payment method</label>
+                  <select value={paymentCorrectionMethod} onChange={(event) => setPaymentCorrectionMethod(event.target.value)}>
+                    <option value="">Select payment method</option>
+                    {PAYMENT_METHODS.map((method) => <option key={method} value={method}>{payLabel(method)}</option>)}
+                  </select>
+                </div>
+                <div className="fld">
+                  <label>Reason for correction</label>
+                  <textarea rows={3} maxLength={500} value={paymentCorrectionReason} onChange={(event) => setPaymentCorrectionReason(event.target.value)} placeholder="Explain why the recorded method is incorrect." />
+                </div>
+                {paymentCorrectionError && <div role="alert" style={{ color: "var(--red)", fontSize: 12.5, marginBottom: 8 }}>{paymentCorrectionError}</div>}
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={paymentCorrectionBusy || !paymentCorrectionMethod || paymentCorrectionMethod === r.paymentMethod || paymentCorrectionReason.trim().length < 5}
+                  onClick={() => void submitPaymentCorrection()}
+                  style={{ width: "100%", minHeight: 44 }}
+                >
+                  {paymentCorrectionBusy ? "SAVING CORRECTION…" : "SAVE CORRECTION"}
+                </button>
+              </div>
+            )}
+            {paymentAuditUnavailable && <div style={{ fontSize: 12, marginTop: 8, color: "var(--muted)" }}>Payment correction history is unavailable until its approved storage migration is installed.</div>}
+            {paymentAudit.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontWeight: 800, fontSize: 11, letterSpacing: ".4px" }}>CORRECTION HISTORY</div>
+                {paymentAudit.map((entry) => (
+                  <div key={entry.id} style={{ borderTop: "1px solid var(--line)", paddingTop: 7, marginTop: 7, fontSize: 12 }}>
+                    <div><b>{payLabel(entry.previous_method) || "—"} → {payLabel(entry.new_method)}</b></div>
+                    <div>{entry.reason}</div>
+                    <div style={{ color: "var(--muted)" }}>
+                      {entry.actor_user_id === ctx.ownerId ? "You" : "Authorized user"} · {new Date(entry.changed_at).toLocaleString("en-US")}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {r.paymentMethod === "Efectivo" && r.paid && (Number(r.cashTendered) || 0) > 0 && (
-          <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Cash / change")}</span><b>{money(r.cashTendered)} / {money(r.cashChange)}</b></div>
+          <>
+            <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Cash")}</span><b>{money(r.cashTendered)}</b></div>
+            {(Number(r.cashChange) || 0) > 0 && <div className="kv" style={{ margin: "2px 0" }}><span>{tx("Change")}</span><b>{money(r.cashChange)}</b></div>}
+          </>
         )}
         {!r.paid && (
           <button type="button" className="btn primary" style={{ marginTop: 4, padding: "9px 12px" }} onClick={() => ctx.patchUi({ paySel: r.id })}>
@@ -296,20 +556,25 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
       </div>
 
+      <TripReceiptPrint ctx={ctx} reservation={r} vehicle={ctx.vehicle} passengerName={resTitle(ctx, r)} businessArea="transport" recipientEmail={ctx.clients.find((c) => c.id === r.clientId)?.email || ""} />
+
       {/* P4-06/P3-07: PHOTOS colapsada en una fila de ~44 px; al abrir,
           el bloque muestra su fila de miniaturas. */}
       <div className="card" style={{ padding: "0 12px", marginBottom: 8 }}>
-        <button
-          type="button"
-          onClick={() => setPhotosOpen((o) => !o)}
-          style={{ display: "flex", width: "100%", alignItems: "center", gap: 8, background: "none", border: "none", padding: "7px 0", cursor: "pointer", color: "inherit" }}
-          aria-expanded={photosOpen}
-        >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0" }}>
           <span className="lab" style={{ flex: 1, textAlign: "left" }}>
             {tx("PHOTOS")}{r.photos.length ? ` · ${r.photos.length}` : ""}
           </span>
-          <span aria-hidden="true">{photosOpen ? "▾" : "▸"}</span>
-        </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setPhotosOpen((o) => !o)}
+            aria-expanded={photosOpen}
+            style={{ width: "auto", padding: "6px 10px", fontSize: 12 }}
+          >
+            {r.photos.length ? (photosOpen ? tx("Hide photos") : tx("View photos")) : tx("Add Photo")}
+          </button>
+        </div>
         {photosOpen && (
           <div style={{ paddingBottom: 12 }}>
             <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />
@@ -739,6 +1004,16 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 <option key={s} value={s}>{tx(s)}</option>
               ))}
             </select>
+          </div>
+        </div>
+        <div className="grid2">
+          <div className="fld">
+            <label>{tx("Tip ($)")}</label>
+            <MoneyField value={Number(draft.tipAmount) || 0} onChange={(n) => set({ tipAmount: Math.max(0, n) })} />
+          </div>
+          <div className="fld">
+            <label>{tx("Luggage count")}</label>
+            <input type="number" inputMode="numeric" min={0} step={1} value={draft.luggageCount ?? ""} onChange={(e) => set({ luggageCount: e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
           </div>
         </div>
         <div className="grid2">

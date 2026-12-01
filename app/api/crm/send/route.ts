@@ -8,13 +8,12 @@ export const dynamic = "force-dynamic"
  * CRM SMS outbox endpoint.
  *
  * This route authenticates the CRM owner, validates the destination and text,
- * and verifies that the message exists in the owner's CRM cloud. It returns
- * queued=true so the approved draft can be stored in the CRM outbox.
+ * and atomically records the owner's approval as a durable outbox transition.
  *
  * IMPORTANT: this endpoint does not contact a carrier and does not send SMS.
  * No Twilio sender or paired-phone/Amani bridge is implemented. A queued
- * message must remain visibly NOT SENT until a real sender and authenticated
- * delivery/dispatch integration are implemented and verified.
+ * message must remain visibly NOT SENT until the authenticated phone
+ * dispatcher claims it and records the dispatch result.
  */
 
 async function requireSession() {
@@ -59,17 +58,87 @@ export async function POST(req: Request) {
   if (!text) return NextResponse.json({ ok: false, error: "empty_text" }, { status: 400 })
   if (text.length > 1600) return NextResponse.json({ ok: false, error: "text_too_long" }, { status: 400 })
 
-  // El mensaje debe existir en la nube del CRM y ser de este dueño: la
-  // cola vive en crm_messages (RLS + eq user_id), no en memoria.
-  const { data: rows, error } = await s.supabase
+  // Read the owner's row and treat an already-queued request as idempotent.
+  // The state transition below is conditional, so two approvals racing for
+  // the same message cannot create two queue entries.
+  const { data: row, error: readError } = await s.supabase
     .from("crm_messages")
-    .select("id")
+    .select("id, send_state, approved_reply, to_phone")
     .eq("user_id", s.userId)
     .eq("id", messageId)
-    .limit(1)
-  if (error) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
-  if (!rows || !rows.length) {
+    .maybeSingle()
+  if (readError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
+  if (!row) {
     return NextResponse.json({ ok: false, error: "message_not_in_cloud" }, { status: 409 })
   }
-  return NextResponse.json({ ok: true, queued: true, to })
+
+  const currentState = String(row.send_state || "").toLowerCase()
+  if (currentState === "queued") {
+    const approvedTextMatches = String(row.approved_reply || "") === text
+    const savedDestination = normalizeTo(String(row.to_phone || ""))
+    if (approvedTextMatches && savedDestination === to) {
+      return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
+    }
+    // One-time safe repair for legacy queued rows created before to_phone
+    // existed. Never overwrite from_phone or change the approved text.
+    if (approvedTextMatches && !savedDestination) {
+      const { data: repaired, error: repairError } = await s.supabase
+        .from("crm_messages")
+        .update({ to_phone: to })
+        .eq("user_id", s.userId)
+        .eq("id", messageId)
+        .eq("send_state", "queued")
+        .eq("approved_reply", text)
+        .or("to_phone.is.null,to_phone.eq.")
+        .select("id")
+        .maybeSingle()
+      if (repairError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
+      if (repaired) return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to })
+    }
+    return NextResponse.json({ ok: false, error: "message_already_queued" }, { status: 409 })
+  }
+  if (currentState === "sending" || currentState === "sent") {
+    return NextResponse.json({ ok: false, error: "message_already_dispatched" }, { status: 409 })
+  }
+
+  const now = new Date().toISOString()
+  const { data: updated, error: updateError } = await s.supabase
+    .from("crm_messages")
+    .update({
+      status: "approved",
+      approved_at: now,
+      approved_reply: text,
+      to_phone: to,
+      send_state: "queued",
+      send_error: "",
+      send_via: "",
+      dispatched_at: null,
+      sent_at: null,
+    })
+    .eq("user_id", s.userId)
+    .eq("id", messageId)
+    .or("send_state.is.null,send_state.eq.,send_state.eq.failed")
+    .select("id")
+    .maybeSingle()
+
+  if (updateError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
+  if (updated) return NextResponse.json({ ok: true, queued: true, to })
+
+  // Another request may have won the conditional update. Confirm the actual
+  // cloud state instead of guessing that this request was accepted.
+  const { data: latest, error: latestError } = await s.supabase
+    .from("crm_messages")
+    .select("send_state, approved_reply, to_phone")
+    .eq("user_id", s.userId)
+    .eq("id", messageId)
+    .maybeSingle()
+  if (latestError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
+  if (
+    String(latest?.send_state || "").toLowerCase() === "queued" &&
+    String(latest?.approved_reply || "") === text &&
+    normalizeTo(String(latest?.to_phone || "")) === to
+  ) {
+    return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
+  }
+  return NextResponse.json({ ok: false, error: "message_not_queueable" }, { status: 409 })
 }
