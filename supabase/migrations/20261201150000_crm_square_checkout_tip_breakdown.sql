@@ -24,7 +24,7 @@ alter table public.crm_square_checkouts
   validate constraint crm_square_checkouts_tip_cents_nonnegative;
 
 comment on column public.crm_square_checkouts.amount_cents is
-  'Square Terminal base trip amount in cents, excluding the separate tip_cents field.';
+  'For checkouts created after this migration: Square Terminal base trip amount in cents, excluding tip_cents. Legacy rows retain their historical amount_money semantics.';
 comment on column public.crm_square_checkouts.tip_cents is
   'Owner-entered tip in cents. Sent to Square as tip_money with Terminal tip collection disabled.';
 
