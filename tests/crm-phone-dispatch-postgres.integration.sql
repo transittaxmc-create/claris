@@ -133,6 +133,42 @@ begin
     raise exception 'failed state and error were not persisted';
   end if;
 
+  insert into public.crm_messages(id,user_id,channel,status,lane,direction,send_state,to_phone,approved_reply,created_at)
+  values(indeterminate_id,owner_id,'SMS','approved','sms_transport','inbound','queued','19342008111','Synthetic uncertain send',now());
+
+  select * into claimed
+    from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1,indeterminate_request_id);
+  if claimed.id <> indeterminate_id or claimed.send_state <> 'sending' then
+    raise exception 'indeterminate test message was not claimed';
+  end if;
+
+  result := public.crm_record_outbox_dispatch_result(
+    owner_id,indeterminate_id,claimed.dispatch_claim_token,'samsung-s26-ultra',
+    'indeterminate',null,'Synthetic phone lost the SMS_SENT callback'
+  );
+  if result->>'sendState' <> 'indeterminate'
+     or (select send_state from public.crm_messages where id=indeterminate_id) <> 'indeterminate'
+     or (select provider_status from public.crm_messages where id=indeterminate_id) <> 'indeterminate' then
+    raise exception 'uncertain phone send was not held for manual reconciliation';
+  end if;
+
+  result := public.crm_record_phone_delivery_receipt(
+    owner_id,indeterminate_id,'samsung-s26-ultra','muse-device-message-003','delivered',now(),null
+  );
+  if result->>'sendState' <> 'sent' or result->>'deliveryConfirmed' <> 'true'
+     or (select provider_message_id from public.crm_messages where id=indeterminate_id) <> 'muse-device-message-003'
+     or (select provider_status from public.crm_messages where id=indeterminate_id) <> 'delivered' then
+    raise exception 'signed delivery receipt did not resolve indeterminate phone send';
+  end if;
+
+  result := public.crm_record_outbox_dispatch_result(
+    owner_id,indeterminate_id,claimed.dispatch_claim_token,'samsung-s26-ultra',
+    'sent','muse-device-message-003',null
+  );
+  if result->>'alreadyProcessed' <> 'true' then
+    raise exception 'late SMS_SENT callback was not idempotent after delivery proof';
+  end if;
+
   perform set_config('request.jwt.claim.role','authenticated',true);
   begin
     perform public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5,retry_request_id);
