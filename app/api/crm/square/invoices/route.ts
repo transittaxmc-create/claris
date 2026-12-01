@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     const connection = await getSquareConnection(s.supabase, s.userId)
     if (!connection || connection.status !== "connected") return NextResponse.json({ error: "square_not_connected" }, { status: 409 })
     if (!connection.location_id) return NextResponse.json({ error: "square_active_location_required" }, { status: 409 })
-    const requiredScopes = ["INVOICES_READ", "INVOICES_WRITE", "ORDERS_READ", "ORDERS_WRITE", "CUSTOMERS_WRITE", "MERCHANT_PROFILE_READ"]
+    const requiredScopes = ["INVOICES_READ", "INVOICES_WRITE", "ORDERS_READ", "ORDERS_WRITE", "CUSTOMERS_WRITE", "MERCHANT_PROFILE_READ", "PAYMENTS_READ"]
     if (!requiredScopes.every(scope => connection.scopes?.includes(scope))) {
       return NextResponse.json({ error: "square_invoice_oauth_scopes_required", requiredScopes }, { status: 409 })
     }
