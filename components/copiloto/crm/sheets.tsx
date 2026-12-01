@@ -25,7 +25,6 @@ import { useMemo, useRef, useState } from "react"
 import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { PaymentAuditPanel } from "./payment-audit-panel"
-import { VenmoPayButton } from "./venmo-pay-button"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
@@ -389,6 +388,38 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const close = () => ctx.patchUi({ paySel: null })
   const receiptChoice = r.receiptChoice && r.receiptChoice !== "created" ? r.receiptChoice : ""
 
+  async function requestSquareTerminalReceipt(reservationId: string) {
+    try {
+      const response = await fetch("/api/crm/square/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reservationId, duplicate: false }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        if (result.error === "paired_production_terminal_required") {
+          ctx.toast(tx("Payment is recorded. Pair the Production Square Terminal to print its receipt."))
+          return
+        }
+        throw new Error(result.error || "square_receipt_request_failed")
+      }
+      if (!result.receiptActionId) throw new Error("square_receipt_action_id_missing")
+      let status = String(result.status || "CREATING")
+      for (let attempt = 0; attempt < 20 && ["CREATING", "PENDING", "IN_PROGRESS"].includes(status); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        const poll = await fetch("/api/crm/square/receipt/" + encodeURIComponent(result.receiptActionId), { cache: "no-store" })
+        const current = await poll.json()
+        if (!poll.ok) throw new Error(current.error || "square_receipt_status_failed")
+        status = String(current.status || status)
+      }
+      if (status === "COMPLETED") ctx.toast(tx("Square confirmed the receipt print on the paired Terminal."))
+      else if (["FAILED", "CANCELED", "CANCELLED"].includes(status)) ctx.toast(tx("Payment is recorded, but the Square Terminal could not print the receipt. Review Payment Audit."))
+      else ctx.toast(tx("Payment is recorded. Square Terminal receipt printing is still pending; check the terminal before retrying."))
+    } catch (error) {
+      ctx.toast(error instanceof Error ? error.message : tx("Payment is recorded, but Square receipt printing could not be confirmed."))
+    }
+  }
+
   function markPaid(patch: Partial<CRMReservation>) {
     targets.forEach((t, i) => {
       const p = { ...patch }
@@ -408,11 +439,15 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     })
     setPopup(null)
     setDone(true)
+    const payVia = String(patch.payVia || "")
+    if (["Square Terminal", "Square Invoice Card", "Square Cash App Pay"].includes(payVia) && typeof patch.payRef === "string" && patch.payRef) {
+      void requestSquareTerminalReceipt(targets[0].id)
+    }
   }
 
   async function markManualPaid(patch: Partial<CRMReservation>) {
     const paymentMethod = String(patch.paymentMethod || method)
-    if (!["Zelle", "Venmo", "Cash App"].includes(paymentMethod)) {
+    if (!["Zelle", "Venmo", "Bank Transfer", "Cash App"].includes(paymentMethod)) {
       ctx.toast(tx("Choose a supported external payment method."))
       return
     }
@@ -466,6 +501,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       setPopup(null)
       setDone(true)
       ctx.toast(tx("Your confirmation of received funds was saved. Square confirmed the EXTERNAL bookkeeping record; it does not verify the bank or P2P transfer itself."))
+      void requestSquareTerminalReceipt(r.id)
     } catch (error) {
       ctx.toast(error instanceof Error ? error.message : tx("Square external payment could not be recorded."))
     } finally {
@@ -497,6 +533,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
       ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Square Cash", payRef: result.paymentId, cashTendered: cashTenderedCents / 100, cashChange: Number(result.cashChangeCents || 0) / 100, paid: true, paidAt, status: "Completed", updatedAt: paidAt })
       setPopup(null); setDone(true); ctx.toast(tx("Cash recorded in Square as CASH and verified in the payment audit."))
+      void requestSquareTerminalReceipt(r!.id)
     } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square cash payment could not be recorded.")) }
     finally { setSquareCashBusy(false) }
   }
@@ -1025,7 +1062,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="zbig">{appId || "—"}</p>
             {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
-            {["Zelle", "Venmo", "Cash App"].includes(method) && (
+            {["Zelle", "Venmo", "Bank Transfer", "Cash App"].includes(method) && (
               <div className="fld">
                 <label>{tx("Exact amount received ($)")}</label>
                 <MoneyField value={externalReceivedN} onChange={setExternalReceivedN} placeholder="0.00" />
@@ -1076,18 +1113,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 {cashAppInvoiceMessage && <p className="row-s" role="status">{cashAppInvoiceMessage}</p>}
               </div>
             )}
-            {method === "Venmo" && !group?.length && (
-          <VenmoPayButton
-            reservationId={r.id}
-            onPaid={(result) => markPaid({
-              paymentMethod: "Venmo",
-              payVia: "PayPal Venmo",
-              payRef: result.captureId,
-              paidAt: result.paidAt,
-            })}
-          />
-        )}
-        {textPreview ? (
+{textPreview ? (
               <>
                 <p className="lab">{tx("This exact text will be queued:")}</p>
                 <div className="notebox">{textPreview}</div>
