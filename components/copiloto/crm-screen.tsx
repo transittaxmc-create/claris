@@ -40,7 +40,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { Session } from "@supabase/supabase-js"
-import { clientToRow, messageToRow, reservationToRow } from "@/lib/crm/crm-cloud"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
 import { clientForMessage } from "@/lib/crm/message-info"
@@ -334,13 +333,13 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const snapshotJson = new Map(snapshot.map((x) => [x.id, JSON.stringify(x)]))
       const body: Record<string, unknown> = {}
       if (kind === "clients") {
-        body.upsertClients = clients.map((c) => clientToRow(c))
+        body.upsertClients = clients
         if (deletes.length) body.deleteClientIds = deletes
       } else if (kind === "reservations") {
-        body.upsertReservations = reservations.map((r) => reservationToRow(r))
+        body.upsertReservations = reservations
         if (deletes.length) body.deleteReservationIds = deletes
       } else {
-        body.upsertMessages = messages.map((m) => messageToRow(m))
+        body.upsertMessages = messages
         if (deletes.length) body.deleteMessageIds = deletes
       }
       try {
@@ -663,11 +662,36 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       // imposible. Ahora el destino se resuelve (mensaje → ficha →
       // texto), el motivo exacto queda ESCRITO en sendError y el
       // chip solo dice "IN OUTBOX" cuando la cola confirmó.
+      // Persist the approved message first. The state route maps the
+      // camelCase CRM model to one database row; it deliberately omits
+      // server-owned send_state/to_phone fields.
+      let cloudAccepted = false
+      try {
+        const syncRes = await fetch("/api/crm/state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ upsertMessages: [approved] }),
+        })
+        const syncData = (await syncRes.json().catch(() => ({}))) as {
+          ok?: boolean
+          messagesPending?: boolean
+          written?: { messages?: string[] }
+        }
+        cloudAccepted = !!syncRes.ok && !!syncData.ok && !syncData.messagesPending && !!syncData.written?.messages?.includes(m.id)
+      } catch {
+        cloudAccepted = false
+      }
+      if (!cloudAccepted) {
+        const why = tx("Approval could not be saved to the cloud. No SMS was queued; check the connection and approve again.")
+        saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+        toast(why)
+        return false
+      }
       const { outcome, phone } = await queueApproval({
         message: m,
         clients,
         reply,
-        isSynced: synced.current.messages.has(m.id),
+        isSynced: true,
         fetchFn: (url, init) => fetch(url, init),
       })
       const stamped: CRMMessage = { ...approved, ...(phone && phone !== m.fromPhone ? { fromPhone: phone } : {}), updatedAt: new Date().toISOString() }
@@ -726,7 +750,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             const syncRes = await fetch("/api/crm/state", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ upsertMessages: [messageToRow(m)] }),
+              body: JSON.stringify({ upsertMessages: [m] }),
             })
             const syncData = (await syncRes.json().catch(() => ({}))) as { ok?: boolean; messagesPending?: boolean }
             if (!syncRes.ok || !syncData.ok || syncData.messagesPending) throw new Error("message sync failed")
