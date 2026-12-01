@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -33,12 +34,24 @@ export async function POST(req: Request) {
 
   const { data: row, error: readError } = await session.supabase
     .from("crm_messages")
-    .select("id, send_state, approved_reply")
+    .select("id, send_state, approved_reply, client_id, to_phone, from_phone")
     .eq("user_id", session.userId)
     .eq("id", messageId)
     .maybeSingle()
   if (readError) return NextResponse.json({ ok: false, error: "approval_unavailable" }, { status: 502 })
   if (!row) return NextResponse.json({ ok: false, error: "message_not_in_cloud" }, { status: 404 })
+
+  let protectedRecipient = false
+  const recipientPhone = normalizeProviderPhone(row.to_phone || row.from_phone)
+  try {
+    protectedRecipient = await isProtectedCrmRecipient(session.supabase, session.userId, row.client_id, recipientPhone)
+  } catch {
+    return NextResponse.json({ ok: false, error: "recipient_policy_lookup_failed" }, { status: 503 })
+  }
+  if (protectedRecipient) return NextResponse.json({ ok: false, error: "protected_recipient_requires_specific_approval" }, { status: 403 })
+  if (recipientPhone && !isMessageRecipientAllowedInMode(recipientPhone)) {
+    return NextResponse.json({ ok: false, error: "test_recipient_not_allowlisted" }, { status: 403 })
+  }
 
   const state = String(row.send_state || "").toLowerCase()
   if (state === "sending" || state === "sent") {
