@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { getCrmMfaSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const runtime = "nodejs"
@@ -17,14 +17,6 @@ export const dynamic = "force-dynamic"
  * the phone-side result; that result is not carrier-delivery confirmation.
  */
 
-async function requireSession() {
-  const supabase = await crmSupabaseServer()
-  if (!supabase) return { error: NextResponse.json({ error: "crm_cloud_not_configured" }, { status: 503 }) }
-  const { data, error } = await supabase.auth.getClaims()
-  const userId = (data?.claims as { sub?: string } | undefined)?.sub
-  if (error || !userId) return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) }
-  return { supabase, userId }
-}
 
 /** Normaliza un teléfono de cliente a dígitos: 10 dígitos → prefijo 1 (EE. UU.). */
 function normalizeTo(raw: string): string | null {
@@ -41,8 +33,9 @@ type QueueBody = {
 }
 
 export async function POST(req: Request) {
-  const s = await requireSession()
-  if ("error" in s) return s.error
+  const auth = await getCrmMfaSession()
+  if (!auth.session) return NextResponse.json({ ok: false, error: auth.error || "unauthorized" }, { status: auth.error === "mfa_required" ? 403 : 401 })
+  const s = auth.session
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ ok: false, error: "crm_admin_not_configured" }, { status: 503 })
 
