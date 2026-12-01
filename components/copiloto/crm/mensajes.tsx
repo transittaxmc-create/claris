@@ -104,6 +104,7 @@ export const totalPending = (ctx: CrmCtx): number =>
   Object.values(pendingByView(ctx)).reduce((s, n) => s + n, 0)
 
 export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
+  const view = ctx.ui.laneView
   type ZapDelivery = {
     id: string; eventType: string; status: string; responseStatus: number | null
     attempt: number; contentStored: boolean; createdAt: string; reason: string
@@ -150,7 +151,6 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       setZapRedeliveringId("")
     }
   }
-  const view = ctx.ui.laneView
   const setView = (v: LaneViewKey) => ctx.patchUi({ laneView: v })
   const counts = useMemo(() => pendingByView(ctx), [ctx])
   const hiddenPending = counts.taxes + counts.work + counts.quar > 0
