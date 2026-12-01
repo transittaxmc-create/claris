@@ -417,12 +417,33 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function sendNow() {
-    if (!m || m.status !== "approved" || m.sendState !== "queued") return
+    if (!m || !["queued", "failed"].includes(m.sendState)) return
     try {
+      let sendable: CRMMessage = m
+      if (m.sendState === "failed") {
+        const to = m.fromPhone || knownClient?.phone || ""
+        const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
+        const queueRes = await fetch("/api/crm/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId: m.id, to, text }),
+        })
+        const queueData = await queueRes.json().catch(() => ({})) as { ok?: boolean; error?: string }
+        if (!queueRes.ok || !queueData.ok) {
+          ctx.toast(queueData.error || tx("The failed message could not be requeued."))
+          return
+        }
+        sendable = {
+          ...m, status: "approved", sendState: "queued", sendError: "",
+          providerStatus: "", providerErrorCode: "", providerMessageId: "", providerReferenceId: "",
+          deliveredAt: "", readAt: "", updatedAt: new Date().toISOString(),
+        }
+        ctx.saveMessage(sendable)
+      }
       const response = await fetch("/api/crm/send/provider", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId: m.id }),
+        body: JSON.stringify({ messageId: sendable.id }),
       })
       const result = await response.json().catch(() => ({})) as {
         ok?: boolean; provider?: string; status?: string; sendState?: string
@@ -431,8 +452,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       }
       if (response.ok && result.ok) {
         ctx.saveMessage({
-          ...m, status: "sent", sendState: result.sendState || "sent",
-          sendVia: result.provider === "zapclaw" ? "zapclaw_whatsapp" : "",
+          ...sendable, status: "sent", sendState: result.sendState || "sent",
+          sendVia: result.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
           providerStatus: result.status || "sent",
           providerMessageId: result.providerMessageId || "",
           providerReferenceId: result.providerReferenceId || "",
@@ -446,7 +467,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         return
       }
       if (response.status === 202) {
-        ctx.saveMessage({ ...m, sendState: "indeterminate", providerStatus: "indeterminate", sendError: result.error || "Delivery is indeterminate. Check provider status.", updatedAt: new Date().toISOString() })
+        ctx.saveMessage({ ...sendable, sendState: "indeterminate", providerStatus: "indeterminate", sendError: result.error || "Delivery is indeterminate. Check provider status.", updatedAt: new Date().toISOString() })
         ctx.toast(tx("Delivery is unknown. Do not create a second message; check provider status."))
         return
       }
@@ -455,7 +476,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         return
       }
       const reason = result.error || "Provider send was not accepted."
-      ctx.saveMessage({ ...m, sendState: response.status === 503 ? "queued" : "failed", sendError: reason, updatedAt: new Date().toISOString() })
+      ctx.saveMessage({ ...sendable, sendState: response.status === 503 ? "queued" : "failed", sendError: reason, updatedAt: new Date().toISOString() })
       ctx.toast(reason)
     } catch {
       ctx.toast(tx("Could not reach the send service. The message remains in the outbox; check its status before retrying."))
