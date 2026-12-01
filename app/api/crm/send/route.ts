@@ -71,7 +71,7 @@ export async function POST(req: Request) {
 
   let protectedRecipient = false
   try {
-    protectedRecipient = await isProtectedCrmRecipient(s.supabase, s.userId, row.client_id, to)
+    protectedRecipient = await isProtectedCrmRecipient(admin, s.userId, row.client_id, to)
   } catch {
     return NextResponse.json({ ok: false, error: "recipient_policy_lookup_failed" }, { status: 503 })
   }
