@@ -228,12 +228,26 @@ export async function GET(_req: Request, context: Context) {
     })
     if (settleError) return NextResponse.json({ error: "square_invoice_settlement_failed" }, { status: 502 })
 
+    const persistPendingRefundState = async () => {
+      const { error: updateError } = await admin.from("crm_square_invoices")
+        .update({
+          status: invoice.status,
+          payment_id: payment.id,
+          paid_at: payment.created_at || invoice.updated_at || null,
+          public_url: invoice.public_url || row.public_url,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", row.id).eq("user_id", s.userId)
+      if (updateError) throw new Error("square_invoice_refund_state_persist_failed")
+    }
+
     if (REFUND_STATUSES.includes(invoice.status || "")) {
       const refundIds = Array.isArray(payment.refund_ids) ? [...new Set(payment.refund_ids)] : []
       const reportedRefundCents = Number(payment.refunded_money?.amount)
       if (refundIds.length === 0 || refundIds.length > 100 ||
           !Number.isSafeInteger(reportedRefundCents) || reportedRefundCents <= 0 ||
           payment.refunded_money?.currency !== "USD") {
+        await persistPendingRefundState()
         return NextResponse.json({ ok: true, status: invoice.status, paymentId: payment.id, refundedCents: null, pending: true }, { status: 202 })
       }
       const refundResponses = await Promise.all(refundIds.map(refundId =>
@@ -241,6 +255,7 @@ export async function GET(_req: Request, context: Context) {
       ))
       const refunds = refundResponses.map(result => result.refund).filter((refund): refund is NonNullable<SquareRefund["refund"]> => !!refund)
       if (refunds.length !== refundIds.length) {
+        await persistPendingRefundState()
         return NextResponse.json({ ok: true, status: invoice.status, paymentId: payment.id, refundedCents: null, pending: true }, { status: 202 })
       }
       for (let index = 0; index < refunds.length; index++) {
@@ -256,6 +271,7 @@ export async function GET(_req: Request, context: Context) {
           completedRefundCents > expectedCents ||
           (invoice.status === "REFUNDED" && completedRefundCents !== expectedCents) ||
           (invoice.status === "PARTIALLY_REFUNDED" && (completedRefundCents <= 0 || completedRefundCents >= expectedCents))) {
+        await persistPendingRefundState()
         return NextResponse.json({ ok: true, status: invoice.status, paymentId: payment.id, refundedCents: completedRefundCents, pending: true }, { status: 202 })
       }
 
