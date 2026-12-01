@@ -699,24 +699,30 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         ...partial,
         direction: "outbound",
         status: "approved",
-        sendState: "queued",
+        // Do not present the message as queued until the authenticated
+        // server endpoint confirms the durable outbox transition.
+        sendState: "",
         approvedAt: nowIso,
         refCode: partial.refCode || genRef(),
         createdAt: nowIso,
         updatedAt: nowIso,
       })
       saveMessage(m)
-      // P2-04: el saliente entra a la COLA REAL por la misma ruta que
-      // approveMessage — antes nacía "queued" sin llamar nunca a
-      // /api/crm/send y quedaba invisible en todos los carriles.
       const text = (partial.approvedReply || partial.draftReply || partial.body || "").trim()
       const to = partial.fromPhone || ""
       if (to && text) {
         void (async () => {
           try {
-            // La fila debe existir en la nube para que la ruta la
-            // encuentre: primero la sync de mensajes, luego la cola.
-            await pushCollection("messages")
+            // Persist this exact new row first. The state endpoint ignores
+            // client-supplied dispatch fields; /api/crm/send then records
+            // the authoritative queue transition on the server.
+            const syncRes = await fetch("/api/crm/state", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ upsertMessages: [messageToRow(m)] }),
+            })
+            const syncData = (await syncRes.json().catch(() => ({}))) as { ok?: boolean; messagesPending?: boolean }
+            if (!syncRes.ok || !syncData.ok || syncData.messagesPending) throw new Error("message sync failed")
             const res = await fetch("/api/crm/send", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -724,14 +730,22 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             })
             const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
             if (!res.ok || !data.ok) throw new Error("queue failed")
+            saveMessage({ ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() })
           } catch {
             saveMessage({ ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() })
           }
         })()
+      } else {
+        saveMessage({
+          ...m,
+          sendState: "failed",
+          sendError: tx(!to ? "No valid recipient phone number." : "Message text is empty."),
+          updatedAt: new Date().toISOString(),
+        })
       }
       return m
     },
-    [saveMessage, pushCollection],
+    [saveMessage],
   )
 
   /* ── Enlace automático al cliente conocido (D) ──────────────────
