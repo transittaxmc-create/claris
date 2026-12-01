@@ -508,7 +508,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       "Total: " + money(total),
       "Received by: " + payLabel(r!.paymentMethod || method),
       "Thank you! — Miguel",
-    ].join("\\n")
+    ].join("\n")
     if (choice === "print") window.print()
     if (choice === "text") {
       const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\\d]/g, "")
