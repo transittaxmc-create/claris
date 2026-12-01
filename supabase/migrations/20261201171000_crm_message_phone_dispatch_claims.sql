@@ -143,13 +143,13 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'dispatch_service_role_required' using errcode = '42501';
   end if;
-  if normalized_outcome not in ('sent', 'failed') then
+  if normalized_outcome not in ('sent', 'failed', 'indeterminate') then
     raise exception 'dispatch_outcome_invalid' using errcode = '22023';
   end if;
   if p_user_id is null or p_message_id is null or p_claim_token is null then
     raise exception 'dispatch_result_fields_missing' using errcode = '22023';
   end if;
-  if normalized_outcome = 'failed' and normalized_error = '' then
+  if normalized_outcome in ('failed', 'indeterminate') and normalized_error = '' then
     raise exception 'dispatch_failure_reason_missing' using errcode = '22023';
   end if;
   if normalized_outcome = 'sent' and normalized_provider_id is null then
@@ -172,7 +172,7 @@ begin
   end if;
 
   if current_row.send_state in ('sent', 'failed') and current_row.dispatch_result_at is not null then
-    if normalized_outcome = 'sent'
+    if normalized_outcome = current_row.send_state
        and current_row.send_state = 'sent'
        and coalesce(current_row.provider_message_id, '') = coalesce(normalized_provider_id, '') then
       return jsonb_build_object('ok', true, 'alreadyProcessed', true, 'sendState', 'sent');
@@ -185,7 +185,16 @@ begin
     raise exception 'dispatch_result_conflict' using errcode = '40001';
   end if;
 
-  if current_row.send_state <> 'sending' then
+  if current_row.send_state = 'indeterminate' and current_row.dispatch_result_at is not null then
+    if normalized_outcome = 'indeterminate'
+       and coalesce(current_row.send_error, '') = normalized_error
+       and coalesce(current_row.provider_message_id, '') = coalesce(normalized_provider_id, '') then
+      return jsonb_build_object('ok', true, 'alreadyProcessed', true, 'sendState', 'indeterminate');
+    end if;
+    if normalized_outcome not in ('sent', 'failed') then
+      raise exception 'dispatch_result_conflict' using errcode = '40001';
+    end if;
+  elsif current_row.send_state <> 'sending' then
     raise exception 'dispatch_message_not_claimed' using errcode = '40001';
   end if;
 
@@ -193,15 +202,21 @@ begin
   set send_state = normalized_outcome,
       status = case when normalized_outcome = 'sent' then 'sent' else status end,
       send_via = 'muse_phone',
-      send_error = case when normalized_outcome = 'failed' then normalized_error else '' end,
+      send_error = case when normalized_outcome in ('failed', 'indeterminate') then normalized_error else '' end,
       provider_status = normalized_outcome,
       provider_status_at = now(),
-      provider_error_code = case when normalized_outcome = 'failed' then 'PHONE_SEND_FAILED' else '' end,
+      provider_error_code = case
+        when normalized_outcome = 'failed' then 'PHONE_SEND_FAILED'
+        when normalized_outcome = 'indeterminate' then 'PHONE_SEND_INDETERMINATE'
+        else '' end,
       delivered_at = null,
       read_at = null,
-      dispatched_at = case when normalized_outcome = 'sent' then now() else null end,
+      dispatched_at = case when normalized_outcome = 'sent' then coalesce(current_row.dispatched_at, now()) else null end,
       dispatch_result_at = now(),
-      provider_message_id = case when normalized_outcome = 'sent' then normalized_provider_id else null end
+      provider_message_id = case
+        when normalized_outcome = 'sent' then normalized_provider_id
+        when normalized_outcome = 'indeterminate' then coalesce(normalized_provider_id, current_row.provider_message_id)
+        else null end
   where user_id = p_user_id and id = p_message_id;
 
   return jsonb_build_object('ok', true, 'alreadyProcessed', false, 'sendState', normalized_outcome);
