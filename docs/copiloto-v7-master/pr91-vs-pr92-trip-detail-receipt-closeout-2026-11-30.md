@@ -33,11 +33,10 @@
 - Current code head at this snapshot: `ba2077ba6ddac3e95feba04f06285275c4dfd13e`.
 - CRM synthetic validation run **#733** (`46545168078`): **SUCCESS**, all five jobs:
   1. Synthetic push endpoint tests — PASS.
-  2. Next.js source build — changed-scope TypeScript — PASS.
-  3. Next.js production build with synthetic/no production credentials — PASS.
-  4. Trip Detail migration integration on disposable PostgreSQL 17 — PASS.
-  5. Receipt ownership/immutability on disposable PostgreSQL 17 — PASS.
-  6. Paid-trip payment correction audit/owner isolation on disposable PostgreSQL 17 — PASS.
+  2. Next.js source build job — changed-scope TypeScript PASS and Next.js build PASS.
+  3. Trip Detail migration integration on disposable PostgreSQL 17 — PASS.
+  4. Receipt ownership/immutability on disposable PostgreSQL 17 — PASS.
+  5. Paid-trip payment correction audit/owner isolation on disposable PostgreSQL 17 — PASS.
 - Square payment/OAuth security run **#659** (`46545167961`): **SUCCESS**.
 - The final payment-correction TypeScript fix is in `ba2077b`: async handler uses the stable `paymentReservation` reference. Both workflows above ran after that commit.
 - Vercel contexts `Vercel – copiloto-v7-review` and `Vercel – claris` are **FAILURE** because the provider returned HTTP 402 `api-deployments-free-per-day` / build-rate limit. No exact-head Preview URL or screenshots are available. Do not change billing or plan automatically.
