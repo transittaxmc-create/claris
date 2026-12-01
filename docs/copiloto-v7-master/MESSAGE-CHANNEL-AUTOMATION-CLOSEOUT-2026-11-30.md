@@ -33,7 +33,7 @@ Miguel explicitly confirmed: **use the existing Samsung S26 Ultra → Muse/Amani
 - Exact-head Vercel checks are BLOCKED by the account's `build-rate-limit` / daily deployment quota. No current Preview is available for HTTP or phone E2E.
 - PR #90 implements `POST /api/crm/incoming`, SMS-only validation, constant-time comparison of `x-webhook-secret`, 16 KiB request cap, strict JSON shape and a server-only Supabase insert helper.
 - It inserts a pending SMS row into `crm_messages`, omitting owner identity so the reviewed fixed-owner DB trigger supplies Transport ownership.
-- It does **not** implement a phone listener, polling/worker, Muse/Amani relay, RCS intake, provider event ID, deduplication, replay protection, rate limiting, or an authenticated insert integration test. Its six tests validate payload parsing only; they do not exercise HTTP auth/body streaming, the Supabase insert, trigger ownership or the real phone-to-inbox route.
+- It does **not** implement a phone listener, polling/worker, Muse/Amani relay, RCS intake, provider event ID, deduplication, replay protection or rate limiting. The original six payload tests have been supplemented on stacked Draft PR #96 with a dependency-injected HTTP handler and synthetic tests for missing/short/wrong secret, JSON content type, oversized body, malformed JSON, invalid payload, persistence false/throw and successful normalized insert. On exact PR #96 HEAD bd8e67de91569a4e41c9c08ea092074b5a902c09, workflow run #46545241786: Synthetic incoming SMS validation SUCCESS, Synthetic push endpoint tests SUCCESS, Next.js source build IN PROGRESS at last check. This is HTTP-boundary test coverage only; it does not exercise the real Supabase insert/owner trigger or phone-to-inbox route.
 - The insert helper uses CRM `service_role`, which bypasses RLS. It is server-only and narrow in application code, but a database-enforced least-privilege insert operation is still the preferred hardening path.
 
 ### Vercel configuration metadata — values not decrypted
@@ -84,7 +84,7 @@ Therefore ZapClaw has a documented, supported technical path; it is not necessar
 ## Implementation plan — to the door
 
 ### A. SMS/RCS inbound
-1. Keep PR #90 SMS-only and separate from WhatsApp. Add HTTP route-level tests for missing/invalid secret, invalid content type, oversized/invalid UTF-8 body, malformed JSON, invalid payload and DB failure using mocks.
+1. Keep PR #90 SMS-only and separate from WhatsApp. HTTP route-level tests implemented on stacked Draft PR #96 for missing/short/wrong secret, invalid content type, oversized body, malformed JSON, invalid payload, persistence false/throw and successful normalized insert. Await exact-head source-build completion; UTF-8 streaming edge cases and real Supabase insert/owner-trigger E2E remain open.
 2. Recover and verify the actual Samsung S26 Ultra → Muse/Amani listener/forwarder contract. Do not assume the PR #90 HTTP endpoint itself captures phone messages.
 3. Add a dedicated authenticated bridge contract with HMAC, timestamp/nonce or event sequence, replay protection, stable source event ID, idempotent insert and rate limits. Do not restore the historical ordinary-session dispatch callback.
 4. Add explicit RCS handling only after confirming the phone/bridge can capture RCS. Current schema/validator do not support it.
@@ -125,3 +125,12 @@ Therefore ZapClaw has a documented, supported technical path; it is not necessar
 - No DDL/migration, RLS/grant change, Production write/deploy, or merge until its separate approval gate is met.
 - No `sent` or `delivered` state based on a queue acknowledgement or a UI toast.
 - Do not report a channel as connected until the live channel-state record and a provider/device E2E test support that status.
+
+
+## Incremental engineering checkpoint — 2026-11-30
+
+- Repository audit docs/agent-integration-audit-2026-11-27.md confirms the Samsung S26 Ultra is paired with SMS permission and background execution, and that Muse/Amani uses it for incoming and outgoing SMS. It also explicitly states: **no automatic process empties the CRM outbox**. The Amani/Muse runtime, its paired-device connector and persistent workspace are external to this GitHub repository; no callable runtime contract or device connector is exposed in this ChatGPT session. This is the actual remaining D-2 implementation gate, not a missing provider selection.
+- Refactored the PR #90 SMS HTTP boundary into lib/crm/incoming-handler.ts, dependency-injected for testability; app/api/crm/incoming/route.ts now delegates to that handler. The handler keeps constant-time secret comparison, fail-closed missing secret, JSON-only content type, bounded body reading, fatal UTF-8 decoding, strict SMS payload validation and a narrow persistence callback.
+- Added synthetic HTTP tests in tests/crm-incoming-validation.test.ts covering secret missing/short/wrong, content type, body limit, malformed JSON, invalid channel/payload, successful normalized insert, and persistence false/throw. Workflow path filters now include the handler.
+- Stacked Draft PR #96: https://github.com/transittaxmc-create/claris/pull/96 (base = PR #90 branch; no merge). Exact head at checkpoint: bd8e67de91569a4e41c9c08ea092074b5a902c09. Workflow run #46545241786: Synthetic incoming SMS validation SUCCESS; Synthetic push endpoint tests SUCCESS; Next.js source build IN PROGRESS at last observation. Vercel checks remain failed due the known daily build-rate-limit; no Preview or phone E2E.
+- No schema, secret, Vercel settings, Production data, customer message or device configuration was changed. PR #96 is Draft and unmerged.
