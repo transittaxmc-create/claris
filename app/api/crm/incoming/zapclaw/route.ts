@@ -68,7 +68,7 @@ export async function POST(req: Request) {
   const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || ""
   const expectedPhoneId = process.env.ZAPCLAW_PHONE_NUMBER_ID || ""
   const admin = crmSupabaseAdmin()
-  if (!secret || !UUID.test(ownerId) || !admin) {
+  if (!secret || !UUID.test(ownerId) || !expectedPhoneId || !admin) {
     return NextResponse.json({ ok: false, error: "zapclaw_webhook_not_configured" }, { status: 503 })
   }
 
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "invalid_zapclaw_event" }, { status: 400 })
   }
   const phoneNumberId = String(event.account?.phone_number_id || "")
-  if (expectedPhoneId && phoneNumberId !== expectedPhoneId) {
+  if (!phoneNumberId || phoneNumberId !== expectedPhoneId) {
     return NextResponse.json({ ok: false, error: "zapclaw_number_mismatch" }, { status: 403 })
   }
 
