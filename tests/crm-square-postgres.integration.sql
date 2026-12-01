@@ -67,11 +67,13 @@ begin
 
   -- A verified Terminal capture after a manual tender must be audited as a
   -- conflict without overwriting the original trip payment or rolling back checkout.
+  perform set_config('request.jwt.claim.role','authenticated',true);
   insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount,status)
     values(v_conflict_reservation_id,v_owner_id,false,100,false,0,5,'Completed');
   insert into public.crm_square_checkouts(id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status)
     values(v_conflict_checkout_id,v_owner_id,array[v_conflict_reservation_id]::uuid[],10000,500,'USD',
       'terminal-conflict-test','sandbox','PENDING');
+  perform set_config('request.jwt.claim.role','service_role',true);
   -- A separately provider-verified Square Invoice wins the reservation
   -- after the Terminal checkout exists; Terminal capture is reconciled second.
   insert into public.crm_square_invoices(
