@@ -70,7 +70,7 @@ export async function POST(req: Request) {
   if (deviceId !== cfg.deviceId) return NextResponse.json({ ok: false, error: "dispatch_device_not_allowed" }, { status: 403 })
 
   if (body.action === "claim") {
-    const limit = Number.isInteger(body.limit) ? Number(body.limit) : 5
+    const limit = typeof body.limit === "number" && Number.isInteger(body.limit) ? body.limit : 5
     if (limit < 1 || limit > 20) return NextResponse.json({ ok: false, error: "invalid_claim_limit" }, { status: 400 })
 
     const { data, error } = await cfg.supabase.rpc("crm_claim_outbox_messages", {
