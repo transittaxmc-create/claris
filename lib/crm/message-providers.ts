@@ -8,6 +8,19 @@ export function normalizeProviderPhone(value: unknown): string {
   return PHONE_DIGITS.test(digits) ? digits : ""
 }
 
+export function uniqueClientIdForPhone(rows: Array<{ id: string; phone?: string | null }>, phone: unknown): string | null {
+  const digits = normalizeProviderPhone(phone)
+  if (!digits) return null
+  const keys = new Set([digits, ...(digits.length === 10 ? ["1" + digits] : digits.length === 11 && digits.startsWith("1") ? [digits.slice(1)] : [])])
+  const matches = rows.filter(row => {
+    const candidate = normalizeProviderPhone(row.phone)
+    if (!candidate) return false
+    const candidateKeys = [candidate, ...(candidate.length === 10 ? ["1" + candidate] : candidate.length === 11 && candidate.startsWith("1") ? [candidate.slice(1)] : [])]
+    return candidateKeys.some(key => keys.has(key))
+  })
+  return matches.length === 1 ? matches[0].id : null
+}
+
 function constantTimeTextEqual(a: string, b: string): boolean {
   const left = Buffer.from(a, "utf8")
   const right = Buffer.from(b, "utf8")
