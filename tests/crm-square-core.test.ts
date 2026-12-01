@@ -27,6 +27,8 @@ test("Square checkout includes each reservation tip exactly once after all-in fa
  assert.match(squareServer,/expectedTip/)
  assert.match(squareServer,/total_money\?\.amount!==expectedTotal/)
  assert.match(squareCheckoutRoute,/fare_all_in,tolls,tip_amount,wait_minutes/)
+ assert.match(squareCheckoutRoute,/reservation_tip_migration_required/)
+ assert.match(squareCheckoutRoute,/square_tip_breakdown_migration_required/)
  assert.match(squareCheckoutRoute,/Number\(pending\.amount_cents\)===breakdown\.amountCents/)
  assert.match(crmCloud,/tip_amount: typeof r\.tipAmount/)
  assert.match(crmCloud,/tipAmount: typeof r\.tip_amount/)
