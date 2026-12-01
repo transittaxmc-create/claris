@@ -153,6 +153,8 @@ test("device state sync cannot overwrite provider-owned delivery IDs or timestam
   assert.doesNotMatch(writer, /provider_message_id|provider_reference_id|provider_status|delivered_at|read_at/)
   assert.ok(crmCloud.includes("providerStatus: r.provider_status ||"))
   assert.ok(crmCloud.includes("providerMessageId: r.provider_message_id ||"))
+  assert.ok(crmCloud.includes("media: Array.isArray(r.media) ? r.media : []"))
+  assert.doesNotMatch(writer, /media:/)
 })
 
 test("ZapClaw media is downloaded, hash-verified and stored under the owner's private CRM folder", async () => {
