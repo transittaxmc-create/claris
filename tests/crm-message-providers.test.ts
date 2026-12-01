@@ -44,7 +44,7 @@ test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events a
   assert.ok(zapRoute.includes("message.received"))
   assert.ok(zapRoute.includes("message.echo"))
   assert.ok(zapRoute.includes("message.status"))
-  assert.ok(zapRoute.includes("ext_source: \"zapclaw\""))
+  assert.ok(zapRoute.includes('ext_source: "zapclaw"'))
   assert.ok(zapRoute.includes("provider_message_id: messageId"))
   assert.ok(zapRoute.includes("provider_status"))
   assert.ok(zapRoute.includes("delivered_at"))
@@ -65,7 +65,6 @@ test("provider delivery schema is service-role only and keeps webhook retry evid
   assert.ok(migration.includes("media jsonb"))
 })
 
-
 test("outbound provider dispatch requires AAL2, explicit approval, opt-out checks and channel-specific feature gates", () => {
   assert.ok(providerSend.includes("getCrmMfaSession"))
   assert.ok(providerSend.includes('row.status !== "approved"'))
@@ -75,12 +74,14 @@ test("outbound provider dispatch requires AAL2, explicit approval, opt-out check
   assert.ok(providerSend.includes("CRM_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes("sms_phone_dispatch_required"))
   assert.ok(!/twilio/i.test(providerSend))
+  assert.ok(providerSend.includes('const provider = "zapclaw_whatsapp"'))
+  assert.ok(providerSend.includes('"/api/v1/send/text"'))
   assert.ok(providerSend.includes("CRM_WHATSAPP_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes("Idempotency-Key"))
-  assert.ok(providerSend.includes("StatusCallback"))
   assert.ok(providerSend.includes("provider_idempotency_key"))
   assert.ok(providerSend.includes("deliveryConfirmed: false"))
   assert.ok(providerSend.includes("delivery_indeterminate"))
+  assert.ok(!providerSend.includes("StatusCallback"))
 })
 
 test("provider status reconciliation distinguishes accepted, delivered, read, failed and indeterminate", () => {
@@ -98,7 +99,7 @@ test("channel consent management is AAL2 protected and requires evidence for opt
   assert.ok(consentRoute.includes("sms_consent_status"))
   assert.ok(consentRoute.includes("whatsapp_consent_status"))
   assert.ok(consentRoute.includes("evidence.length < 10"))
-  assert.ok(consentRoute.includes("onConflict: \"user_id,phone\""))
+  assert.ok(consentRoute.includes('onConflict: "user_id,phone"'))
 })
 
 test("WhatsApp STOP/START keywords update the WhatsApp consent record", () => {
