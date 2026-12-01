@@ -703,3 +703,25 @@ The Venmo PayPal settlement RPC already preserved a provider-confirmed capture t
 - Synthetic PostgreSQL tests now cover invoice-vs-Terminal race, Venmo-vs-manual race, preservation of the first tender, and audit of the additional provider capture. The test harness uses authenticated role for owner checkout creation and service_role for server settlement; test-only trigger disable is confined to disposable CI to simulate an external manual tender that bypasses the app.
 - Both Vercel checks on this exact code HEAD remain rate-limited: Deployment rate limited — retry in 24 hours (claris, copiloto-v7-review). No exact-head Preview or browser E2E exists.
 - PR #95 remains OPEN / DRAFT / UNMERGED, base main. No production DDL, secrets, OAuth, merchant onboarding, live payments/refunds, real SMS, merge or Production deployment occurred.
+
+
+## Square Terminal itemized order and receipt printing — Draft continuation (2026-12-01)
+
+### Implementation added
+- `lib/crm/square.ts` now creates a Square Order before a Terminal checkout using a deterministic SHA-256-derived 40-character idempotency key. A retry reuses the same Square Order instead of creating another one.
+- The order ID is persisted to `crm_square_checkouts.square_order_id` before Terminal checkout creation. Existing orders are re-read and must still be `OPEN`, belong to the connected Square location, and match the exact base amount and currency. Any mismatch fails closed.
+- Terminal checkout now includes the verified `order_id` and `show_itemized_cart=true`. Base transportation charges and tip remain separate, so the tip is not double-counted. The Square Terminal can display/print the itemized provider receipt on its built-in printer.
+- Added `20261201210000_crm_square_terminal_order_receipts.sql` to add `square_order_id` and a unique partial index. The CRM CI workflow applies it twice in its disposable PostgreSQL sequence.
+- Payment Audit now has a `REPRINT SQUARE RECEIPT ON CAR TERMINAL` action for a paid Square Terminal trip. It calls the owner/AAL2-protected receipt API and polls the Square Terminal action until a final state is returned.
+- Corrected stale Pay Sheet comments that previously described Square as a simulated app handoff. The live Draft code path is a real server-side Terminal API checkout gated by OAuth, AAL2, device pairing and the live-payment flag.
+- Updated How This Works section 32 with the order/itemization, receipt/reprint and hardware print-setting boundaries.
+
+### Receipt behavior — keep the two documents distinct
+- **Square provider receipt:** printed by the Square Terminal built-in printer. The itemized order is linked to the Terminal checkout. Automatic print is controlled on the physical Terminal under Hardware → Printer → Receipts → Print Receipts → Automatically. A reprint can be requested from Payment Audit.
+- **Copiloto Trip Receipt:** the detailed passenger/route/fare/tolls/tip document uses the phone browser's 80 mm print view. This is separate from Square's provider receipt; the Terminal's built-in printer is not a generic browser printer.
+- The hardware print setting, successful physical card payment, initial paper print, reprint, and iPhone/Samsung browser print still require real-device acceptance testing.
+
+### Verification boundary
+- Code implementation and static/PostgreSQL test changes are Draft only. The exact current PR HEAD after this continuation must pass all 3 GitHub Actions jobs; earlier green runs do not certify these commits.
+- The new migration is not applied to the CRM Production database. No Square OAuth, live merchant secret, real charge/refund, physical pairing, Production migration, merge or deployment was performed.
+- Vercel Preview rate limiting remains an external gate. Browser E2E must use a fresh Preview for the exact PR SHA and synthetic CRM data.
