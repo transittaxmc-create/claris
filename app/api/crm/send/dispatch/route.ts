@@ -217,13 +217,14 @@ export async function POST(req: Request) {
       const testRecipientAllowed = isMessageRecipientAllowedInMode(current.to_phone || snapshot.to_phone)
       if (protectedRecipient || !testRecipientAllowed) {
         blockedByRecipientPolicy++
-        await cfg.supabase.from("crm_messages").update({
+        const { error: releaseError } = await cfg.supabase.from("crm_messages").update({
           send_state: "queued", send_via: "", dispatch_claim_token: null,
           dispatch_claimed_at: null, dispatch_device_id: null, dispatch_result_at: null,
           dispatch_attempts: Math.max(0, Number(current.dispatch_attempts || 0) - 1),
           updated_at: new Date().toISOString(),
         }).eq("id", snapshot.id).eq("user_id", cfg.ownerId)
           .eq("dispatch_claim_token", snapshot.dispatch_claim_token)
+        if (releaseError) return NextResponse.json({ ok: false, error: "dispatch_policy_release_failed" }, { status: 503 })
         continue
       }
       messages.push({
