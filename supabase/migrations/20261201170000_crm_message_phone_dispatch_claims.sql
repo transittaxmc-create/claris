@@ -188,6 +188,7 @@ begin
 
   update public.crm_messages
   set send_state = normalized_outcome,
+      status = case when normalized_outcome = 'sent' then 'sent' else status end,
       send_via = 'muse_phone',
       send_error = case when normalized_outcome = 'failed' then normalized_error else '' end,
       dispatched_at = case when normalized_outcome = 'sent' then now() else null end,
