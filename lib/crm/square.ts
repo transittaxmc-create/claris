@@ -69,7 +69,8 @@ async function createTerminalCheckout(s:SupabaseClient,c:SquareConnection,local:
  const result=await squareRequest<{checkout?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/checkouts",{method:"POST",body:JSON.stringify({idempotency_key:local.idempotency_key,checkout:{amount_money:{amount:Number(local.amount_cents),currency:local.currency||"USD"},reference_id:local.id,note:"Copiloto V7 "+local.id,device_options:{device_id:device,skip_receipt_screen:true}}})})
  if(!result.checkout?.id)throw new Error("square_checkout_id_missing")
  const now=new Date().toISOString()
- await s.from("crm_square_checkouts").update({square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}).eq("id",local.id).eq("user_id",local.user_id)
+ const{data:saved,error}=await s.from("crm_square_checkouts").update({square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}).eq("id",local.id).eq("user_id",local.user_id).select("id").maybeSingle()
+ if(error||!saved)throw new Error("square_checkout_persist_failed")
  return{...local,square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}
 }
 export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,any>){
@@ -83,9 +84,9 @@ export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,a
  }
  const result=await squareRequest<{checkout?:{status:string;payment_ids?:string[]}}>(c.environment,token,"/v2/terminals/checkouts/"+encodeURIComponent(current.square_checkout_id)),checkout=result.checkout
  if(!checkout)return current
- if(["CANCELED","CANCELLED"].includes(checkout.status)){await s.from("crm_square_checkouts").update({status:"CANCELED",updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id);return{...current,status:"CANCELED"}}
+ if(["CANCELED","CANCELLED"].includes(checkout.status)){const{data:saved,error}=await s.from("crm_square_checkouts").update({status:"CANCELED",updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id).select("id").maybeSingle();if(error||!saved)throw new Error("square_checkout_status_persist_failed");return{...current,status:"CANCELED"}}
  if(checkout.status!=="COMPLETED"||!Array.isArray(checkout.payment_ids)||checkout.payment_ids.length!==1){
-  if(["PENDING","IN_PROGRESS"].includes(checkout.status)&&checkout.status!==current.status){await s.from("crm_square_checkouts").update({status:checkout.status,updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id);return{...current,status:checkout.status}}
+  if(["PENDING","IN_PROGRESS"].includes(checkout.status)&&checkout.status!==current.status){const{data:saved,error}=await s.from("crm_square_checkouts").update({status:checkout.status,updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id).select("id").maybeSingle();if(error||!saved)throw new Error("square_checkout_status_persist_failed");return{...current,status:checkout.status}}
   return current
  }
  const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
@@ -98,7 +99,8 @@ async function createTerminalReceiptAction(s:SupabaseClient,c:SquareConnection,l
  const result=await squareRequest<{action?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/actions",{method:"POST",body:JSON.stringify({idempotency_key:l.idempotency_key,action:{device_id:c.device_id,type:"RECEIPT",receipt_options:{payment_id:l.payment_id,is_duplicate:!!l.is_duplicate,print_only:true}}})})
  if(!result.action?.id)throw new Error("square_receipt_action_id_missing")
  const now=new Date().toISOString()
- await s.from("crm_square_receipt_actions").update({square_action_id:result.action.id,status:result.action.status||"PENDING",updated_at:now}).eq("id",l.id).eq("user_id",l.user_id)
+ const{data:saved,error}=await s.from("crm_square_receipt_actions").update({square_action_id:result.action.id,status:result.action.status||"PENDING",updated_at:now}).eq("id",l.id).eq("user_id",l.user_id).select("id").maybeSingle()
+ if(error||!saved)throw new Error("square_receipt_action_persist_failed")
  return{...l,square_action_id:result.action.id,status:result.action.status||"PENDING",updated_at:now}
 }
 export async function reconcileSquareReceiptAction(s:SupabaseClient,l:Record<string,any>){
@@ -115,7 +117,7 @@ export async function reconcileSquareReceiptAction(s:SupabaseClient,l:Record<str
  const result=await squareRequest<{action?:{id:string;status:string;type:string;receipt_options?:{payment_id?:string}}}>(c.environment,token,"/v2/terminals/actions/"+encodeURIComponent(current.square_action_id)),a=result.action
  if(!a||a.type!=="RECEIPT"||a.receipt_options?.payment_id!==l.payment_id)return current
  const now=new Date().toISOString()
- if(a.status==="COMPLETED")await s.from("crm_reservations").update({receipt_choice:l.is_duplicate?"reprint":"print",updated_at:now}).eq("id",l.reservation_id).eq("user_id",l.user_id)
- if(["COMPLETED","CANCELED","CANCELLED","FAILED"].includes(a.status)||current.status!==a.status)await s.from("crm_square_receipt_actions").update({status:a.status,updated_at:now}).eq("id",l.id).eq("user_id",l.user_id)
+ if(a.status==="COMPLETED"){const{data:saved,error}=await s.from("crm_reservations").update({receipt_choice:l.is_duplicate?"reprint":"print",updated_at:now}).eq("id",l.reservation_id).eq("user_id",l.user_id).select("id").maybeSingle();if(error||!saved)throw new Error("square_receipt_choice_persist_failed")}
+ if(["COMPLETED","CANCELED","CANCELLED","FAILED"].includes(a.status)||current.status!==a.status){const{data:saved,error}=await s.from("crm_square_receipt_actions").update({status:a.status,updated_at:now}).eq("id",l.id).eq("user_id",l.user_id).select("id").maybeSingle();if(error||!saved)throw new Error("square_receipt_action_status_persist_failed")}
  return{...current,status:a.status,updated_at:now}
 }
