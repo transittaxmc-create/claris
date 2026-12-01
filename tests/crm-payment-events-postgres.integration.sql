@@ -11,6 +11,7 @@ declare
   v_checkout_id uuid := '00000000-0000-4000-8000-000000000207';
   v_venmo_res uuid := '00000000-0000-4000-8000-000000000208';
   v_venmo_stale_res uuid := '00000000-0000-4000-8000-000000000209';
+  v_venmo_conflict_res uuid := '00000000-0000-4000-8000-000000000210';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -51,7 +52,8 @@ begin
           (v_invoice_res,v_owner,false,80,false,0,0,'Completed'),
           (v_terminal_res,v_owner,false,60,false,0,0,'Completed'),
           (v_venmo_res,v_owner,false,55,false,0,0,'Completed'),
-          (v_venmo_stale_res,v_owner,false,55,false,0,0,'Completed');
+          (v_venmo_stale_res,v_owner,false,55,false,0,0,'Completed'),
+          (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -282,6 +284,45 @@ if not public.crm_paypal_venmo_settle(
      and new_snapshot->>'reservation_snapshot_matches'='false'
      and new_snapshot->>'amount_cents'='5500';
   if v_count<>1 then raise exception 'Concurrent reservation edit was not flagged in the Venmo payment audit'; end if;
+
+  -- A different tender may settle the trip while PayPal capture is in flight.
+  insert into public.crm_payment_events(
+    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+    verification_status,verification_source,provider_reference,verified_by,verified_at,
+    idempotency_key,old_snapshot,new_snapshot,reason
+  ) values(
+    v_owner,v_venmo_conflict_res,'Venmo','venmo_paypal',5500,'USD','payment_initiated',
+    'initiated','paypal_api','synthetic-paypal-order-conflict',v_owner,null,
+    'venmo-order-test-conflict-0001','{}'::jsonb,
+    jsonb_build_object(
+      'environment','sandbox','paypal_order_id','synthetic-paypal-order-conflict',
+      'payment_source','venmo','reservation_id',v_venmo_conflict_res::text,'amount_cents',5500,
+      'reservation_snapshot',jsonb_build_object(
+        'fare',55,'fare_all_in',false,'tolls',0,'tip_amount',0,
+        'wait_minutes',0,'pickup_kind','standard','arrived_at',null,
+        'flight_status',null,'flight_landed_at',null
+      )
+    ),
+    'Synthetic Venmo order racing with manual payment'
+  );
+  update public.crm_reservations
+     set paid=true,paid_at=now(),payment_method='Cash',pay_via='Cash',
+         pay_ref='synthetic-manual-cash',status='Completed'
+   where id=v_venmo_conflict_res and user_id=v_owner;
+  if not public.crm_paypal_venmo_settle(
+    v_owner,v_venmo_conflict_res,'synthetic-paypal-order-conflict','synthetic-paypal-capture-conflict',
+    5500,'2026-12-01T15:15:00Z'
+  ) then raise exception 'Venmo concurrent manual-payment capture was not recorded'; end if;
+  select * into v_row from public.crm_reservations where id=v_venmo_conflict_res and user_id=v_owner;
+  if not v_row.paid or v_row.payment_method<>'Cash' or v_row.pay_ref<>'synthetic-manual-cash' then
+    raise exception 'Venmo concurrent capture overwrote the original manual tender';
+  end if;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_venmo_conflict_res
+     and provider='venmo_paypal' and event_type='payment_verified'
+     and new_snapshot->>'reservation_payment_conflict'='true'
+     and new_snapshot->>'requires_operator_review'='true';
+  if v_count<>1 then raise exception 'Venmo concurrent manual-payment capture was not audited for review'; end if;
 
 perform set_config('request.jwt.claim.role','authenticated',true);
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
