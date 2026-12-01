@@ -21,15 +21,18 @@ function config() {
 }
 
 function rpcStatus(message: string): number {
-  if (message.includes("dispatch_message_not_found")) return 404
+  if (message.includes("dispatch_message_not_found") || message.includes("phone_delivery_message_not_found")) return 404
   if (
     message.includes("dispatch_claim_mismatch") ||
     message.includes("dispatch_device_mismatch") ||
     message.includes("dispatch_message_not_claimed") ||
     message.includes("dispatch_result_conflict") ||
-    message.includes("dispatch_request_id_conflict")
+    message.includes("dispatch_request_id_conflict") ||
+    message.includes("phone_delivery_identity_mismatch") ||
+    message.includes("phone_delivery_send_not_accepted") ||
+    message.includes("phone_delivery_result_conflict")
   ) return 409
-  if (message.includes("dispatch_outcome_invalid") || message.includes("dispatch_result_fields_missing") || message.includes("dispatch_owner_device_or_request_missing")) return 400
+  if (message.includes("dispatch_outcome_invalid") || message.includes("dispatch_result_fields_missing") || message.includes("dispatch_owner_device_or_request_missing") || message.includes("dispatch_provider_message_id_missing") || message.includes("phone_delivery_payload_invalid")) return 400
   return 502
 }
 
@@ -207,7 +210,7 @@ export async function POST(req: Request) {
       deviceId,
       messages,
       pollAfterSeconds: 5,
-      deliveryMeaning: "A sent result means Muse/Android accepted the send operation; carrier delivery is not confirmed.",
+      deliveryMeaning: "A sent result means Muse/Android accepted the send operation. Only a signed Android SMS_DELIVERED receipt may set provider_status=delivered.",
     })
   }
 
@@ -219,6 +222,9 @@ export async function POST(req: Request) {
     const errorText = String(body.error || "").slice(0, 500) || null
     if (!UUID.test(messageId) || !UUID.test(claimToken) || !["sent", "failed"].includes(outcome)) {
       return NextResponse.json({ ok: false, error: "invalid_dispatch_result" }, { status: 400 })
+    }
+    if (outcome === "sent" && !providerMessageId) {
+      return NextResponse.json({ ok: false, error: "dispatch_provider_message_id_missing" }, { status: 400 })
     }
     if (outcome === "failed" && !errorText) {
       return NextResponse.json({ ok: false, error: "dispatch_failure_reason_missing" }, { status: 400 })
@@ -238,6 +244,67 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: status === 409 ? "dispatch_claim_conflict" : status === 404 ? "dispatch_message_not_found" : "dispatch_result_failed" }, { status })
     }
     return NextResponse.json({ ok: true, result: data })
+  }
+
+  if (body.action === "delivery") {
+    const messageId = String(body.messageId || "")
+    const providerMessageId = String(body.providerMessageId || "").slice(0, 200)
+    const deliveryId = String(body.deliveryId || "").slice(0, 200)
+    const outcome = String(body.outcome || "").toLowerCase()
+    const deliveredAt = parseProviderTimestamp(body.deliveredAt)
+    const errorText = String(body.error || "").slice(0, 500) || null
+    if (!UUID.test(messageId) || !/^[A-Za-z0-9._:-]{1,200}$/.test(providerMessageId) ||
+        !/^[A-Za-z0-9._:-]{1,200}$/.test(deliveryId) || !["delivered", "failed"].includes(outcome)) {
+      return NextResponse.json({ ok: false, error: "invalid_phone_delivery_receipt" }, { status: 400 })
+    }
+    if (outcome === "failed" && !errorText) {
+      return NextResponse.json({ ok: false, error: "phone_delivery_failure_reason_missing" }, { status: 400 })
+    }
+
+    const eventKey = providerEventKey(["muse_phone", "message.delivery", messageId, deliveryId])
+    const { data: existing, error: eventReadError } = await cfg.supabase.from("crm_message_provider_events")
+      .select("id,processed_at").eq("user_id", cfg.ownerId).eq("provider", "muse_phone").eq("event_key", eventKey).maybeSingle()
+    if (eventReadError) return NextResponse.json({ ok: false, error: "phone_delivery_event_read_failed" }, { status: 503 })
+    if (existing?.processed_at) return NextResponse.json({ ok: true, duplicate: true, providerStatus: outcome })
+    let eventId = existing?.id as string | undefined
+    if (!eventId) {
+      const { data, error } = await cfg.supabase.from("crm_message_provider_events").insert({
+        user_id: cfg.ownerId, provider: "muse_phone", event_key: eventKey,
+        event_type: "message.delivery", external_message_id: providerMessageId,
+        payload: { message_id: messageId, provider_message_id: providerMessageId, delivery_id: deliveryId, outcome, delivered_at: deliveredAt, error: errorText },
+      }).select("id").single()
+      if (error?.code === "23505") {
+        const { data: raced, error: racedError } = await cfg.supabase.from("crm_message_provider_events")
+          .select("id,processed_at").eq("user_id", cfg.ownerId).eq("provider", "muse_phone").eq("event_key", eventKey).maybeSingle()
+        if (racedError || !raced) return NextResponse.json({ ok: false, error: "phone_delivery_event_retry_required" }, { status: 503 })
+        if (raced.processed_at) return NextResponse.json({ ok: true, duplicate: true, providerStatus: outcome })
+        eventId = raced.id
+      } else if (error || !data) {
+        return NextResponse.json({ ok: false, error: "phone_delivery_event_persist_failed" }, { status: 503 })
+      } else {
+        eventId = data.id
+      }
+    }
+    if (!eventId) return NextResponse.json({ ok: false, error: "phone_delivery_event_id_missing" }, { status: 503 })
+    const { data, error } = await cfg.supabase.rpc("crm_record_phone_delivery_receipt", {
+      p_user_id: cfg.ownerId,
+      p_message_id: messageId,
+      p_device_id: deviceId,
+      p_provider_message_id: providerMessageId,
+      p_outcome: outcome,
+      p_delivered_at: outcome === "delivered" ? deliveredAt : null,
+      p_error: errorText,
+    })
+    if (error) {
+      await cfg.supabase.from("crm_message_provider_events").update({ processing_error: "phone_delivery_record_failed" })
+        .eq("id", eventId).eq("user_id", cfg.ownerId)
+      const status = rpcStatus(error.message || "")
+      return NextResponse.json({ ok: false, error: status === 409 ? "phone_delivery_conflict" : status === 404 ? "message_not_found" : status === 400 ? "invalid_phone_delivery_receipt" : "phone_delivery_record_failed" }, { status })
+    }
+    const { error: finishError } = await cfg.supabase.from("crm_message_provider_events")
+      .update({ processed_at: new Date().toISOString(), processing_error: "" }).eq("id", eventId).eq("user_id", cfg.ownerId)
+    if (finishError) return NextResponse.json({ ok: false, error: "phone_delivery_event_ack_failed" }, { status: 503 })
+    return NextResponse.json({ ok: true, result: data, providerStatus: outcome, deliveryConfirmed: outcome === "delivered" })
   }
 
   return NextResponse.json({ ok: false, error: "unsupported_dispatch_action" }, { status: 400 })
