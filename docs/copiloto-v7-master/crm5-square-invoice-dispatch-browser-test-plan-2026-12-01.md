@@ -81,3 +81,11 @@ The browser block is complete only when all cases pass against the exact Preview
 - The Square webhook route currently verifies the signature but intentionally has no persistence side effects.
 - The phone dispatcher API is implemented and disabled by default. Amani/Muse's continuous watcher and durable Android-side send ledger are not yet implemented/connected.
 - No browser E2E or real payment/SMS is claimed by this document.
+
+## Addendum — latest implementation review (2026-12-01)
+
+- The payment-history UI now renders `Square invoice status: PARTIALLY_REFUNDED` distinctly and labels the exact refund amount as not yet verified. The original payment event and saved receipt are not rewritten.
+- Square's InvoiceStatus reference confirms `PARTIALLY_REFUNDED` and `REFUNDED` are valid invoice states. Square's refund guide says the exact refunded amount is available from the associated Payment's `refunded_money`; Copiloto does not yet retrieve/store that amount or individual refund records. Browser acceptance must verify that the UI does not invent a refund amount.
+- Venmo: do not use Braintree Venmo for completed in-person transportation services; Braintree's published eligibility excludes this use. Venmo Business Profiles do support merchant QR and Tap to Pay for in-person business, but no Copiloto API/webhook reconciliation contract has been verified. Treat that as manual business-profile tender until a supported partner API or written provider approval exists.
+- Current CI at the time of this addendum: code checkpoint `306ba869970204202c54525ea0f9d020b38d02ea` passed 3/3. The newer partial-refund UI HEAD `42177f6e37fe8e03622e1985f3f8ce6e348ba5b6` has a CI run in progress; re-check exact HEAD before declaring this addendum verified.
+- Vercel checks for the earlier exact code checkpoint were rate-limited for 24 hours on both `claris` and `copiloto-v7-review`; the browser plan remains PREPARED / NOT EXECUTED until an exact-HEAD Preview exists.
