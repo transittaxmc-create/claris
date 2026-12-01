@@ -665,11 +665,13 @@ as $$
 declare
   r public.crm_reservations%rowtype;
   order_event public.crm_payment_events%rowtype;
-  v_existing uuid;
+  existing_event public.crm_payment_events%rowtype;
   v_paid_at timestamptz := coalesce(p_paid_at,now());
   v_idempotency_key text;
-  v_expected_cents bigint;
-  v_elapsed_minutes bigint;
+  v_reservation_snapshot jsonb;
+  v_snapshot_matches boolean;
+  v_old_snapshot jsonb;
+  v_new_snapshot jsonb;
 begin
   if coalesce(auth.role(),'') <> 'service_role' then
     raise exception 'paypal_venmo_service_role_required' using errcode='42501';
@@ -682,11 +684,19 @@ begin
   end if;
 
   v_idempotency_key := 'paypal-venmo-capture:'||p_capture_id||':'||p_reservation_id::text;
-  select id into v_existing from public.crm_payment_events
+  select * into existing_event from public.crm_payment_events
    where user_id=p_user_id and reservation_id=p_reservation_id
      and provider='venmo_paypal' and event_type='payment_verified'
      and idempotency_key=v_idempotency_key;
-  if v_existing is not null then return true; end if;
+  if found then
+    if existing_event.provider_reference=p_capture_id
+       and existing_event.amount_cents=p_amount_cents
+       and existing_event.new_snapshot->>'paypal_order_id'=p_order_id
+       and existing_event.new_snapshot->>'environment'='sandbox' then
+      return true;
+    end if;
+    raise exception 'paypal_venmo_capture_idempotency_conflict';
+  end if;
 
   select * into order_event from public.crm_payment_events
    where user_id=p_user_id and reservation_id=p_reservation_id
@@ -695,16 +705,62 @@ begin
      and provider_reference=p_order_id
      and new_snapshot->>'paypal_order_id'=p_order_id
      and new_snapshot->>'environment'='sandbox'
+     and new_snapshot->>'payment_source'='venmo'
+     and new_snapshot->>'reservation_id'=p_reservation_id::text
    order by created_at desc limit 1;
-  if not found or order_event.amount_cents is distinct from p_amount_cents then
+  if not found
+     or order_event.amount_cents is distinct from p_amount_cents
+     or order_event.new_snapshot->>'amount_cents' is distinct from p_amount_cents::text then
     raise exception 'paypal_venmo_order_not_found_or_amount_mismatch';
+  end if;
+
+  v_reservation_snapshot := order_event.new_snapshot->'reservation_snapshot';
+  if v_reservation_snapshot is null or jsonb_typeof(v_reservation_snapshot) <> 'object' then
+    raise exception 'paypal_venmo_reservation_snapshot_missing';
   end if;
 
   select * into r from public.crm_reservations
    where id=p_reservation_id and user_id=p_user_id for update;
   if not found then raise exception 'paypal_venmo_reservation_not_found'; end if;
+  if coalesce(r.status,'') in ('Canceled','Cancelled') then
+    raise exception 'paypal_venmo_reservation_not_payable';
+  end if;
+
+  v_snapshot_matches :=
+    coalesce(r.fare,0) is not distinct from coalesce(nullif(v_reservation_snapshot->>'fare','')::numeric,0)
+    and coalesce(r.fare_all_in,false) is not distinct from coalesce(nullif(v_reservation_snapshot->>'fare_all_in','')::boolean,false)
+    and coalesce(r.tolls,0) is not distinct from coalesce(nullif(v_reservation_snapshot->>'tolls','')::numeric,0)
+    and coalesce(r.tip_amount,0) is not distinct from coalesce(nullif(v_reservation_snapshot->>'tip_amount','')::numeric,0)
+    and greatest(0,floor(coalesce(nullif(trim(r.wait_minutes::text),''),'0')::numeric))::bigint
+      is not distinct from coalesce(nullif(v_reservation_snapshot->>'wait_minutes','')::numeric,0)::bigint
+    and (case when r.pickup_kind='airport' then 'airport' else 'standard' end)
+      is not distinct from coalesce(v_reservation_snapshot->>'pickup_kind','standard')
+    and r.arrived_at is not distinct from nullif(v_reservation_snapshot->>'arrived_at','')::timestamptz
+    and (case when r.flight_status='landed' then 'landed' else null end)
+      is not distinct from nullif(v_reservation_snapshot->>'flight_status','')
+    and (case when r.flight_status='landed' then r.flight_landed_at else null end)
+      is not distinct from nullif(v_reservation_snapshot->>'flight_landed_at','')::timestamptz;
+
+  v_old_snapshot := jsonb_build_object(
+    'paid',coalesce(r.paid,false),'paid_at',r.paid_at,
+    'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref,
+    'fare',r.fare,'fare_all_in',r.fare_all_in,'tolls',r.tolls,
+    'tip_amount',r.tip_amount,'wait_minutes',r.wait_minutes,
+    'pickup_kind',r.pickup_kind,'arrived_at',r.arrived_at,
+    'flight_status',r.flight_status,'flight_landed_at',r.flight_landed_at
+  );
+
   if coalesce(r.paid,false) then
     if r.pay_ref=p_capture_id and r.pay_via='PayPal Venmo' then
+      v_new_snapshot := jsonb_build_object(
+        'paid',true,'paid_at',coalesce(r.paid_at,v_paid_at),
+        'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,
+        'paypal_order_id',p_order_id,'paypal_capture_id',p_capture_id,
+        'environment','sandbox','payment_source','venmo',
+        'amount_cents',p_amount_cents,
+        'reservation_snapshot',v_reservation_snapshot,
+        'reservation_snapshot_matches',v_snapshot_matches
+      );
       insert into public.crm_payment_events(
         user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
         verification_status,verification_source,provider_reference,verified_by,verified_at,
@@ -712,36 +768,17 @@ begin
       ) values (
         p_user_id,p_reservation_id,'Venmo','venmo_paypal',p_amount_cents,'USD',
         'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
-        v_idempotency_key,
-        jsonb_build_object('paid',true,'paid_at',r.paid_at,'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref),
-        jsonb_build_object('paid',true,'paid_at',r.paid_at,'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,'paypal_order_id',p_order_id),
-        'PayPal Venmo capture verified; existing paid reservation audit backfilled'
+        v_idempotency_key,v_old_snapshot,v_new_snapshot,
+        case when v_snapshot_matches
+          then 'PayPal Venmo capture verified; existing paid reservation audit backfilled'
+          else 'PayPal Venmo capture verified; reservation changed after checkout snapshot and requires review'
+        end
       ) on conflict(user_id,idempotency_key) do nothing;
       return true;
     end if;
     raise exception 'paypal_venmo_reservation_already_paid';
   end if;
 
-  if coalesce(r.status,'') in ('Canceled','Cancelled') then
-    raise exception 'paypal_venmo_reservation_not_payable';
-  end if;
-  if r.flight_status='landed' and r.flight_landed_at is not null then
-    v_elapsed_minutes := greatest(0,floor(extract(epoch from (now()-r.flight_landed_at))/60)::bigint);
-  elsif r.arrived_at is not null then
-    v_elapsed_minutes := greatest(0,floor(extract(epoch from (now()-r.arrived_at))/60)::bigint);
-  else
-    v_elapsed_minutes := greatest(0,case when coalesce(r.wait_minutes,'') ~ '^[0-9]+
-  end if;
-  v_expected_cents := round((
-    case when coalesce(r.fare_all_in,false) then coalesce(r.fare,0)
-      else coalesce(r.fare,0)+coalesce(r.tolls,0)
-        +greatest(0,v_elapsed_minutes-case when r.pickup_kind='airport' then 30 else 15 end)
-    end + coalesce(r.tip_amount,0)
-  )*100)::bigint;
-  if p_amount_cents is distinct from v_expected_cents then
-    raise exception 'paypal_venmo_reservation_amount_changed';
-  end if;
-
   update public.crm_reservations
      set paid=true,paid_at=v_paid_at,payment_method='Venmo',
          pay_via='PayPal Venmo',pay_ref=p_capture_id,
@@ -749,6 +786,15 @@ begin
    where id=p_reservation_id and user_id=p_user_id and coalesce(paid,false)=false;
   if not found then raise exception 'paypal_venmo_reservation_payment_conflict'; end if;
 
+  v_new_snapshot := jsonb_build_object(
+    'paid',true,'paid_at',v_paid_at,
+    'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,
+    'paypal_order_id',p_order_id,'paypal_capture_id',p_capture_id,
+    'environment','sandbox','payment_source','venmo',
+    'amount_cents',p_amount_cents,
+    'reservation_snapshot',v_reservation_snapshot,
+    'reservation_snapshot_matches',v_snapshot_matches
+  );
   insert into public.crm_payment_events(
     user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
     verification_status,verification_source,provider_reference,verified_by,verified_at,
@@ -756,46 +802,11 @@ begin
   ) values (
     p_user_id,p_reservation_id,'Venmo','venmo_paypal',p_amount_cents,'USD',
     'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
-    v_idempotency_key,
-    jsonb_build_object('paid',coalesce(r.paid,false),'paid_at',r.paid_at,'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref),
-    jsonb_build_object('paid',true,'paid_at',v_paid_at,'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,'paypal_order_id',p_order_id),
-    'PayPal Venmo capture verified by the server'
-  ) on conflict(user_id,idempotency_key) do nothing;
-  return true;
-end;
-$$;
-revoke all on function public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz) from public,anon,authenticated;
-grant execute on function public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz) to service_role;
- then r.wait_minutes::bigint else 0 end);
-  end if;
-  v_expected_cents := round((
-    case when coalesce(r.fare_all_in,false) then coalesce(r.fare,0)
-      else coalesce(r.fare,0)+coalesce(r.tolls,0)
-        +greatest(0,v_elapsed_minutes-case when r.pickup_kind='airport' then 30 else 15 end)
-    end + coalesce(r.tip_amount,0)
-  )*100)::bigint;
-  if p_amount_cents is distinct from v_expected_cents then
-    raise exception 'paypal_venmo_reservation_amount_changed';
-  end if;
-
-  update public.crm_reservations
-     set paid=true,paid_at=v_paid_at,payment_method='Venmo',
-         pay_via='PayPal Venmo',pay_ref=p_capture_id,
-         status='Completed',updated_at=now()
-   where id=p_reservation_id and user_id=p_user_id and coalesce(paid,false)=false;
-  if not found then raise exception 'paypal_venmo_reservation_payment_conflict'; end if;
-
-  insert into public.crm_payment_events(
-    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
-    verification_status,verification_source,provider_reference,verified_by,verified_at,
-    idempotency_key,old_snapshot,new_snapshot,reason
-  ) values (
-    p_user_id,p_reservation_id,'Venmo','venmo_paypal',p_amount_cents,'USD',
-    'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
-    v_idempotency_key,
-    jsonb_build_object('paid',coalesce(r.paid,false),'paid_at',r.paid_at,'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref),
-    jsonb_build_object('paid',true,'paid_at',v_paid_at,'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,'paypal_order_id',p_order_id),
-    'PayPal Venmo capture verified by the server'
+    v_idempotency_key,v_old_snapshot,v_new_snapshot,
+    case when v_snapshot_matches
+      then 'PayPal Venmo capture verified by the server'
+      else 'PayPal Venmo capture verified; reservation changed after checkout snapshot and requires review'
+    end
   ) on conflict(user_id,idempotency_key) do nothing;
   return true;
 end;
