@@ -222,3 +222,44 @@ All tenders use the same passenger receipt body. Print uses Copiloto's receipt-o
 
 ### Real-world acceptance still pending
 Sandbox API and disposable PostgreSQL tests do not prove merchant OAuth, Production cash recording, physical Terminal receipt printing or actual customer transfer receipt. No CRM Production migration, Square OAuth/secret change, live payment, real message, merge or Production deploy is authorized by this implementation.
+
+
+## CRM 6 — payment implementation verification checkpoint (2026-12-01 ~01:10 EST)
+
+### Code paths implemented and exact-HEAD CI
+
+- Cash received by the driver: Square Payments API `source_id=CASH`, itemized Order, exact buyer-supplied cash, provider-calculated change, owner-scoped settlement and immutable Square Cash audit.
+- Square Terminal card: itemized Order → Terminal checkout → completed Payment verification → reservation settlement and audit.
+- Square Invoice card and Cash App Pay: hosted invoice is shared manually after approval; invoice/order/payment and wallet tender are reconciled before marking PAID.
+- Zelle: after Miguel confirms the bank deposit, Copiloto creates a Square `EXTERNAL / BANK_TRANSFER` bookkeeping record and keeps the actual tender label Zelle.
+- Venmo P2P and Cash App P2P: after Miguel confirms funds, Copiloto creates Square `EXTERNAL / SOCIAL` records and keeps the actual tender label. These are not represented as CASH.
+- Every Terminal receipt reprint re-fetches the Payment and verifies the tender mapping before issuing the Terminal `RECEIPT` action. The Copiloto thermal receipt remains the authoritative passenger-facing receipt because Square does not guarantee that its native slip prints the external source label.
+- Cash App Pay invoice payments are distinct from Cash App P2P. PayPal Venmo remains a separate Sandbox-only provider checkout and is not represented as a Square EXTERNAL capture or production-ready Terminal receipt route.
+
+**Square contract check:** Square documents `EXTERNAL` as a record of payments already processed outside Square; the proceeds are not credited to the seller's Square balance. The ExternalPaymentDetails enum includes `BANK_TRANSFER` and `SOCIAL`, and requires both `type` and `source`. Square's cash object exposes buyer-supplied money and calculates change from the amount due. Square's Terminal receipt feature uses a `RECEIPT` action with a `payment_id` and supports `print_only=true`. Square Invoices supports `cash_app_pay` for eligible US sellers.
+
+Official references:
+- https://developer.squareup.com/docs/payments-api/take-payments/external-payments
+- https://developer.squareup.com/reference/square/objects/ExternalPaymentDetails
+- https://developer.squareup.com/docs/payments-api/take-payments/cash-payments
+- https://developer.squareup.com/docs/terminal-api/advanced-features/issue-receipts
+- https://developer.squareup.com/docs/invoices-api/overview
+
+### Exact verification evidence
+
+- PR #95 branch: `v0/port-pr94-isolated`
+- Exact HEAD: `36b041b535b29cbb11114dd0995c782f8857b8b7`
+- GitHub Actions run: `46587078907` — **3/3 jobs SUCCESS**: Square security/source-contract tests + disposable PostgreSQL integration; synthetic push endpoint tests; Next.js source build.
+- The disposable PostgreSQL workflow applies the included additive migrations twice and passes the Square owner/RLS, settlement, idempotency and competing-tender checks.
+- Vercel checks remain rate-limited (Free/Hobby build quota); there is no exact-HEAD Preview/browser E2E. The physical paired Terminal and printer have not been tested.
+
+### Payment chapter — implementation status and remaining external gates
+
+The payment code and automated CI workstream is complete to the external-access boundary. The remaining actions are not code tasks that can be safely simulated:
+
+1. Miguel/Amani must complete the required manual backup/export and approve the CRM Production migration window before applying the Cash and EXTERNAL settlement migrations. The CRM Supabase Free plan does not provide a restorable backup; do not apply these migrations until the approved backup gate is satisfied.
+2. Miguel must authorize the Square merchant connection/required scopes and the real-device acceptance session. No live charge, invoice publication, refund or real-customer payment is permitted during this development stage.
+3. On the paired physical Square Terminal, test a synthetic/authorized low-risk receipt workflow and confirm that CASH and EXTERNAL payment IDs print. Square's native slip may not show Zelle/Venmo/Cash App as the external source; the Copiloto receipt must show the actual tender.
+4. PayPal Venmo remains Sandbox-only and requires a separate production-eligibility/onboarding decision before it can be called a production payment method. Manual Venmo P2P is the implemented EXTERNAL path.
+
+No Production migration, real payment, merchant secret change, physical printer action, merge or Production deployment was performed. PR #95 remains OPEN / DRAFT / UNMERGED.
