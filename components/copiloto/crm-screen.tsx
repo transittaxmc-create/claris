@@ -628,10 +628,17 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setReservations((prev) => prev.filter((r) => r.id !== id))
   }, [])
   const removeMessage = useCallback((id: string) => {
+    const existing = messages.find((m) => m.id === id)
+    const sendState = String(existing?.sendState || "").trim().toLowerCase()
+    const messageStatus = String(existing?.status || "").trim().toLowerCase()
+    if (sendState || messageStatus === "approved" || messageStatus === "sent") {
+      toast("Approved or dispatched SMS records cannot be deleted.")
+      return
+    }
     dirty.current.messages.delete(id)
     if (synced.current.messages.has(id)) pendingDeletes.current.messages.add(id)
     setMessages((prev) => prev.filter((m) => m.id !== id))
-  }, [])
+  }, [messages, toast])
 
   const findOrCreateClient = useCallback(
     (name: string, phone: string): Client | null => {
