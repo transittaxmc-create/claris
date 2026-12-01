@@ -186,7 +186,7 @@ export async function POST(req: Request) {
       }
       const { data: updated, error } = await admin.from("crm_messages").update(update)
         .eq("user_id", ownerId).eq("ext_source", "zapclaw")
-        .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId)
+        .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId + ",provider_reference_id.eq." + messageId)
         .select("id").limit(1)
       if (error) throw new Error("zapclaw_status_update_failed")
       if (!updated?.length) {
