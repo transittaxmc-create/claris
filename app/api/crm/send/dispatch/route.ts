@@ -284,14 +284,14 @@ export async function POST(req: Request) {
     const outcome = String(body.outcome || "").toLowerCase()
     const providerMessageId = String(body.providerMessageId || "").slice(0, 200) || null
     const errorText = String(body.error || "").slice(0, 500) || null
-    if (!UUID.test(messageId) || !UUID.test(claimToken) || !["sent", "failed"].includes(outcome)) {
+    if (!UUID.test(messageId) || !UUID.test(claimToken) || !["sent", "failed", "indeterminate"].includes(outcome)) {
       return NextResponse.json({ ok: false, error: "invalid_dispatch_result" }, { status: 400 })
     }
     if (outcome === "sent" && !providerMessageId) {
       return NextResponse.json({ ok: false, error: "dispatch_provider_message_id_missing" }, { status: 400 })
     }
-    if (outcome === "failed" && !errorText) {
-      return NextResponse.json({ ok: false, error: "dispatch_failure_reason_missing" }, { status: 400 })
+    if (outcome !== "sent" && !errorText) {
+      return NextResponse.json({ ok: false, error: outcome === "failed" ? "dispatch_failure_reason_missing" : "dispatch_indeterminate_reason_missing" }, { status: 400 })
     }
 
     const { data, error } = await cfg.supabase.rpc("crm_record_outbox_dispatch_result", {
