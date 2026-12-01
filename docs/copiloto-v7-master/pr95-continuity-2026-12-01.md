@@ -171,3 +171,36 @@ The standard Braintree Venmo SDK explicitly excludes in-person services and coll
 - https://developer.paypal.com/braintree/articles/guides/payment-methods/venmo
 - https://developer.paypal.com/braintree/in-person/legacy/guides/paypal-and-venmo-qrc/
 - https://help.venmo.com/cs/articles/business-profiles-faq-vhel143
+
+
+## Miguel approval and commercial-payment implementation continuation — 2026-12-01
+
+### Explicit approval
+Miguel approved at 2026-11-30 22:01 EST:
+- Implement the `crm_payment_events` payment audit model.
+- Continue Square consolidation.
+- Continue commercial Venmo and Cash App Pay integration work.
+
+This resolves the earlier pending approval. It does not authorize Production DDL, secret changes, merchant OAuth connection, live invoice publication/payment, real customer communications, merge, or Production deployment. Each remains a separate gate.
+
+### Provider findings used for implementation
+- **Cash App Pay:** the selected Square-native route is Square Invoices API with `accepted_payment_methods.cash_app_pay=true` and `delivery_method=SHARE_MANUALLY`. Copiloto must not let Square email or text the customer; the published payment URL can be copied or sent through the already-approved CRM outbox. Settlement must be based on the Square invoice, completed order tender and verified Square Payment object, not a customer screenshot or a QR scan.
+- **Square Terminal API:** its supported payment types are card and NFC wallets; Cash App Pay is not a Terminal API checkout method. The Square POS/Terminal product can accept Cash App Pay natively, but that is a Square app flow, not the Copiloto Terminal API route.
+- **Venmo:** standard Braintree Venmo merchant eligibility excludes in-person services and receiving payment through the Venmo app after service. The separate limited-release Braintree PayPal/Venmo QR route requires additional approval and Verifone hardware, not Miguel's Square Terminal. The immediately relevant Venmo Business Profile QR is therefore an operator-verified manual payment, not an API-integrated processor. Do not label it provider-verified without a supported API source.
+
+Official references:
+- Square Cash App Pay invoices: https://developer.squareup.com/docs/invoices-api/overview
+- Square Terminal API supported payment types: https://developer.squareup.com/docs/terminal-api/overview
+- Cash App Pay partner onboarding: https://developers.cash.app/cash-app-pay-partner-api/guides/partnerships/partner-with-cash-app-pay
+- Braintree Venmo eligibility: https://developer.paypal.com/braintree/articles/guides/payment-methods/venmo
+- Limited-release Braintree in-person QR: https://developer.paypal.com/braintree/in-person/legacy/guides/paypal-and-venmo-qrc/
+- Venmo Business Profile QR: https://help.venmo.com/cs/articles/qr-codes-for-business-profiles-vhel305
+
+### Draft code now in progress
+- Square OAuth requests are being expanded to include `INVOICES_READ`, `INVOICES_WRITE`, `ORDERS_WRITE`, and `CUSTOMERS_WRITE` for the Square invoice flow. Existing seller connections with the older scope set must reauthorize before using it.
+- Cash App Pay invoice creation uses a Square customer, order and invoice with independent idempotency keys; invoice delivery is `SHARE_MANUALLY`, and only US active Square locations are accepted.
+- Invoice status reconciliation fetches the Square invoice, its completed order tender, and the referenced Payment object, then checks amount, currency, status and location before calling the owner/MFA-scoped settlement RPC.
+- Manual payment-method corrections use an owner-scoped MFA-protected RPC; the audit trigger records old/new values and reason. The event ledger is append-only and clients cannot insert/update/delete events directly.
+- The Square Terminal settlement RPC is being updated to mark its audit events as `provider_verified` from `square_api`, rather than classifying the Terminal charge as a manual attestation.
+
+All of the above is Draft code/proposed SQL. No migration is applied, no OAuth reauthorization has occurred, no Square invoice has been created or published, no payment has been processed, and no Venmo QR/merchant profile has been changed.
