@@ -132,8 +132,21 @@ export async function reconcileSquareReceiptAction(s:SupabaseClient,l:Record<str
  if(l.status==="COMPLETED")return l
  const c=await getSquareConnection(s,l.user_id);if(!c||c.status!=="connected"||c.environment!=="production"||!c.device_id)return l
  const token=await getSquareAccessToken(s,c)
- const{data:r}=await s.from("crm_reservations").select("id,paid,payment_method,pay_ref").eq("id",l.reservation_id).eq("user_id",l.user_id).maybeSingle()
- if(!r||!r.paid||!["Square","Efectivo","Cash"].includes(String(r.payment_method||""))||r.pay_ref!==l.payment_id)throw new Error("square_receipt_payment_mismatch")
+ const{data:r}=await s.from("crm_reservations").select("id,paid,payment_method,pay_via,pay_ref").eq("id",l.reservation_id).eq("user_id",l.user_id).maybeSingle()
+ if(!r||!r.paid||r.pay_ref!==l.payment_id)throw new Error("square_receipt_payment_mismatch")
+ const method=String(r.payment_method||""),payVia=String(r.pay_via||"")
+ const external=method==="Zelle"?{type:"BANK_TRANSFER",source:"Zelle"}:method==="Venmo"?{type:"SOCIAL",source:"Venmo"}:method==="Cash App"?{type:"SOCIAL",source:"Cash App"}:null
+ const methodAllowed=(method==="Square"&&payVia==="Square Terminal")||
+  (["Efectivo","Cash"].includes(method)&&payVia==="Square Cash")||
+  (!!external&&payVia==="Square External")
+ if(!methodAllowed)throw new Error("square_receipt_payment_mismatch")
+ const verified=await squareRequest<{payment?:{id?:string;status?:string;source_type?:string;location_id?:string;external_details?:{type?:string;source?:string}}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(l.payment_id))
+ const p=verified.payment
+ const providerMatches=!!p&&p.id===l.payment_id&&p.status==="COMPLETED"&&(!c.location_id||p.location_id===c.location_id)&&
+  (method==="Square"?["CARD","WALLET"].includes(String(p.source_type||"")):
+   ["Efectivo","Cash"].includes(method)?p.source_type==="CASH":
+   p.source_type==="EXTERNAL"&&p.external_details?.type===external?.type&&p.external_details?.source===external?.source)
+ if(!providerMatches)throw new Error("square_receipt_provider_payment_mismatch")
  let current=l
  if(!current.square_action_id){
   try{current=await createTerminalReceiptAction(s,c,current,token)}
