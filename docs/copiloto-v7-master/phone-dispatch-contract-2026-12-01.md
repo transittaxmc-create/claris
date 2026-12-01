@@ -54,3 +54,11 @@ None has been applied to production. Applying any migration requires Miguel's ex
 - The external watcher must securely hold the shared secret and must not log it.
 - No phone runtime contract, secret, or external device configuration has been installed by this code change. No live SMS was sent.
 - Preview and phone E2E remain unverified until Vercel Preview is available and the approved device bridge is configured. PR #92 remains Draft/unmerged; no Production deployment.
+
+
+## Latest automated verification — 2026-12-01
+
+- PR HEAD `0f5fe12cf4f5c01afc28b8dbe07fc6a05f080c48`.
+- CRM synthetic workflow `46550542120`: all six jobs SUCCESS, including the HMAC helper unit tests, Next.js production build/type-check, and disposable PostgreSQL application of the recipient, lease and replay-ledger migrations twice.
+- Square payment/OAuth security workflow `46550542827`: SUCCESS.
+- This proves the repository code and schema proposals in isolated test infrastructure. It does not configure the server secret, install the Muse/Amani watcher, send a live SMS, or prove physical-device behavior.
