@@ -831,6 +831,7 @@ This is a preliminary finding, not the completed messaging audit requested by Mi
 - Added `20261202020000_crm_message_contact_preferences.sql` for channel-specific `unknown / opted_in / opted_out` state, evidence and opt-out timestamps. Authenticated users can read only their own preference rows; writes go through the AAL2 consent API.
 - Added `POST/GET /api/crm/messages/consent` for owner-authenticated consent review and AAL2 evidence-backed opt-in/opt-out recording. Consent defaults to unknown.
 - Added the outbox monitor and channel-consent controls to Message Detail. Server-owned provider IDs, delivery timestamps and status cannot be overwritten by device state sync.
+- Added `20261202050000_crm_message_server_owned_delivery_fields.sql`: authenticated state sync has column-level insert/update only for message content and owner-approval fields; recipient snapshot, send state, phone dispatch claims/results, provider IDs/status, sent/delivered/read timestamps and private media metadata are server-owned. `/api/crm/send` and the AAL2 SMS retry route use service-role writes after owner authentication. PostgreSQL tests assert the privilege boundary.
 - Tests cover ZapClaw HMAC, inbound event deduplication, phone signature/inbound SMS, STOP/START, AAL2 consent, provider idempotency, provider delivery state and consent-gated PostgreSQL phone claims. The migrations are included in the disposable CI sequence.
 
 #### Messaging environment gates (names only)
