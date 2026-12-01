@@ -272,7 +272,6 @@ begin
   end;
 
   delete from public.crm_square_invoices where id=v_invoice_id and user_id=v_owner_id;
-  delete from public.crm_reservations where id=v_reservation_id and user_id=v_owner_id;
-  delete from auth.users where id=v_owner_id;
+  -- The immutable payment event intentionally retains the synthetic trip owner/history.
 end
 $invoice$;
