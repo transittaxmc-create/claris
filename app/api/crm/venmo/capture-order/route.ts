@@ -12,6 +12,7 @@ type PayPalCapture = {
   status?: string
   amount?: { currency_code?: string; value?: string }
   create_time?: string
+  final_capture?: boolean
 }
 type PayPalOrder = {
   id?: string
@@ -119,8 +120,10 @@ export async function POST(req: Request) {
       !order.payment_source?.venmo ||
       !ownerReservationMatches ||
       captures.length !== 1 ||
+      captures.length !== 1 ||
       !capture?.id ||
       capture.status !== "COMPLETED" ||
+      capture.final_capture === false ||
       capture.amount?.currency_code !== "USD" ||
       !Number.isSafeInteger(capturedCents) ||
       capturedCents !== Number(initiated.amount_cents)
