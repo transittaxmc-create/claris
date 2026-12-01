@@ -168,8 +168,9 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
               <div>{String(event.verification_status || "").replaceAll("_", " ")} · Event: {event.created_at ? new Date(event.created_at).toLocaleString() : "—"}</div>
               {event.event_type === "payment_refunded" && (
                 <div>
-                  Square invoice status: {event.new_snapshot?.status || "Refunded"}
-                  {event.new_snapshot?.status === "PARTIALLY_REFUNDED" ? " · Exact refund amount not yet verified" : ""}
+                  {event.new_snapshot?.refund_id
+                    ? `Refund record: ${event.new_snapshot.refund_id} · Status: ${event.new_snapshot.refund_status || "—"}`
+                    : `Square invoice status: ${event.new_snapshot?.status || "Refunded"} · Individual refund records are listed separately when available`}
                 </div>
               )}
               <div>Actor ID: {event.verified_by || "—"} · Verified: {event.verified_at ? new Date(event.verified_at).toLocaleString() : "Not applicable"}</div>
