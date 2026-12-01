@@ -96,6 +96,7 @@ begin
     end if;
     raise exception 'square_invoice_reservation_already_paid';
   end if;
+  perform set_config('app.crm_payment_actor_id',p_user_id::text,true);
   perform set_config('app.crm_payment_source','square_api',true);
   perform set_config('app.crm_payment_reason','Square invoice payment verified against the Square Payment API',true);
   perform set_config('app.crm_payment_amount_cents',p_total_cents::text,true);
