@@ -41,6 +41,7 @@ on:
       - "components/copiloto/crm/types.ts"
       - "supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql"
       - "supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql"
+      - "supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql"
       - "components/copiloto/crm/square-terminal-settings.tsx"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/types.ts"
@@ -190,6 +191,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
@@ -212,6 +214,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
       - name: Verify owner RLS and stateless webhook design
