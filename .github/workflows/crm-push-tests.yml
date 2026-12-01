@@ -131,7 +131,7 @@ jobs:
           CREATE ROLE service_role NOLOGIN;
           CREATE SCHEMA auth;
           CREATE TABLE auth.users (id uuid PRIMARY KEY);
-          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;
           CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{"aal":"aal2"}'::jsonb $$;
           CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, status text, updated_at timestamptz);
           CREATE TABLE public.crm_messages (id uuid PRIMARY KEY, user_id uuid NOT NULL, from_phone text NOT NULL DEFAULT '', approved_reply text, created_at timestamptz NOT NULL DEFAULT now(), send_state text NOT NULL DEFAULT '');
