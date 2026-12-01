@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     .eq("provider_reference", orderId)
     .maybeSingle()
   if (auditError) return NextResponse.json({ error: "payment_audit_migration_required" }, { status: 503 })
-  if (!initiated || !Number.isSafeInteger(initiated.amount_cents) || Number(initiated.amount_cents) <= 0) {
+  if (!initiated || !Number.isSafeInteger(Number(initiated.amount_cents)) || Number(initiated.amount_cents) <= 0) {
     return NextResponse.json({ error: "venmo_order_not_found" }, { status: 404 })
   }
   if (initiated.new_snapshot?.environment !== "sandbox" || initiated.new_snapshot?.paypal_order_id !== orderId) {
