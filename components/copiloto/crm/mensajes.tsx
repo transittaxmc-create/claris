@@ -84,6 +84,10 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const setView = (v: LaneViewKey) => ctx.patchUi({ laneView: v })
   const counts = useMemo(() => pendingByView(ctx), [ctx])
   const hiddenPending = counts.taxes + counts.work + counts.quar > 0
+  const outbox = ctx.messages
+    .filter((m) => m.direction === "outbound" && msgViewKey(m) === view && ["approved", "sent"].includes(m.status))
+    .sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""))
+    .slice(0, 30)
   const list = ctx.messages
     // Ignorar (diseño de Miguel, 2026-11-28 ~20:13 EST): el mensaje
     // ignorado SALE de la bandeja principal — vive en el historial
@@ -132,6 +136,27 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
           {tx(laneShortLabel({ lane: view === "sms" ? "sms_transport" : view === "wab" ? "wa_business_transport" : "wa_personal", fn: view === "taxes" ? "taxes" : view === "work" ? "work_groups" : view === "quar" ? "" : "transport" }))}
         </span>
       </div>
+      {outbox.length > 0 && (
+        <section style={{ margin: "12px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
+          {outbox.map((m) => {
+            const chip = deliveryChip(m)
+            return (
+              <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+                <button type="button" className="row msgrow" style={{ flex: 1, minWidth: 0 }} onClick={() => ctx.openMessage(m.id)}>
+                  <span className="rt">
+                    <b>{ctx.clients.find((x) => x.id === m.clientId)?.name || m.fromName || m.fromPhone || "—"}</b>
+                    <small>{(m.approvedReply || m.body || "").slice(0, 90)}</small>
+                    {chip && <small className={chip.cls}>{tx(chip.text)}</small>}
+                  </span>
+                  <span className="time">{fmtClock(m.createdAt)}</span>
+                </button>
+                <button type="button" className="btn" style={{ flex: "0 0 auto" }} onClick={() => ctx.openMessage(m.id)}>{tx("OPEN")}</button>
+              </div>
+            )
+          })}
+        </section>
+      )}
       {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
       {list.map((m) => {
         const chip = deliveryChip(m)
