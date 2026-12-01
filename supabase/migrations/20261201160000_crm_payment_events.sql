@@ -190,7 +190,7 @@ declare
 begin
   if v_user is null then raise exception 'crm_payment_unauthorized'; end if;
   if coalesce(auth.jwt()->>'aal','') <> 'aal2' then raise exception 'crm_payment_mfa_required'; end if;
-  if p_new_payment_method is null or p_new_payment_method not in ('Efectivo','Zelle','Venmo','Cash App','Square','Cuenta') then
+  if p_new_payment_method is null or p_new_payment_method not in ('Efectivo','Zelle','Venmo','Cash App','Square') then
     raise exception 'crm_payment_method_invalid';
   end if;
   if p_reason is null or length(btrim(p_reason)) < 8 or length(p_reason) > 500 then
@@ -199,6 +199,7 @@ begin
   select * into v_reservation from public.crm_reservations
    where id=p_reservation_id and user_id=v_user for update;
   if not found then raise exception 'crm_reservation_not_found'; end if;
+  if not coalesce(v_reservation.paid,false) then raise exception 'crm_reservation_not_paid'; end if;
   if v_reservation.payment_method is not distinct from p_new_payment_method
      and v_reservation.pay_via is not distinct from coalesce(p_new_pay_via,v_reservation.pay_via) then
     raise exception 'crm_payment_method_unchanged';
