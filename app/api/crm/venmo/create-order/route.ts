@@ -94,7 +94,7 @@ export async function POST(req: Request) {
       verified_by: auth.session.userId,
       verified_at: null,
       idempotency_key: auditKey,
-      old_snapshot: null,
+      old_snapshot: {},
       new_snapshot: {
         environment: "sandbox",
         paypal_order_id: order.id,
