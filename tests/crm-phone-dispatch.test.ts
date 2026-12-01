@@ -45,7 +45,7 @@ test("dispatch endpoint is disabled unless explicit CRM-only configuration and H
   assert.match(route, /crmSupabaseAdmin/)
   assert.match(route, /body\.requestId/)
   assert.match(route, /p_request_id: requestId/)
-  assert.match(route, /sendState: row\.send_state/)
+  assert.match(route, /sendState: snapshot\.send_state/)
   assert.match(route, /phone_dispatch_not_configured/)
   assert.doesNotMatch(route, /outcome: "delivered"/)
   assert.match(route, /dispatch_provider_message_id_missing/)
