@@ -1,4 +1,4 @@
-import assert from"node:assert/strict";import{createHmac}from"node:crypto";import{test}from"node:test";import{calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}from"../lib/crm/square-core.ts";process.env.SQUARE_TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,7).toString("base64");process.env.SQUARE_OAUTH_STATE_SECRET="test-only-square-state-secret-32-bytes-minimum";process.env.SQUARE_WEBHOOK_SIGNATURE_KEY="test-square-webhook-signature-key";
+import assert from"node:assert/strict";import{createHmac}from"node:crypto";import{test}from"node:test";import{buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}from"../lib/crm/square-core.ts";process.env.SQUARE_TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,7).toString("base64");process.env.SQUARE_OAUTH_STATE_SECRET="test-only-square-state-secret-32-bytes-minimum";process.env.SQUARE_WEBHOOK_SIGNATURE_KEY="test-square-webhook-signature-key";
 test("AES-GCM tokens",()=>{const x=encryptSquareToken("test-token");assert.notEqual(x,"test-token");assert.equal(decryptSquareToken(x),"test-token");assert.throws(()=>decryptSquareToken(x.slice(0,-2)+"xx"))});
 test("owner-bound OAuth state",()=>{const x=createOAuthState("11111111-1111-4111-8111-111111111111");assert.equal(verifyOAuthState(x),"11111111-1111-4111-8111-111111111111");assert.equal(verifyOAuthState(x+"x"),null)});
 test("raw-body webhook signature",()=>{const b='{"event_id":"evt1"}',u="https://example.test/api/crm/square/webhook",s=createHmac("sha256",process.env.SQUARE_WEBHOOK_SIGNATURE_KEY!).update(u+b).digest("base64");assert.equal(verifySquareWebhookSignature(b,s,u),true);assert.equal(verifySquareWebhookSignature(b+" ",s,u),false)});
@@ -7,4 +7,20 @@ test("all-in and airport wait grace",()=>{const a=new Date(Date.now()-60*60000).
 test("checkout rounds each reservation before summing, matching the CRM charge total",()=>{
  const cents=calculateSquareCheckoutCents([{fare:10.005,fare_all_in:true},{fare:10.005,fare_all_in:true}])
  assert.equal(cents,2002)
+})
+
+test("Square confidential code-flow URL uses registered callback and space-separated scopes",()=>{
+ const u=buildSquareAuthorizationUrl("https://connect.squareupsandbox.com","sandbox-sq0idp-test",["PAYMENTS_READ","PAYMENTS_WRITE"],"signed-state","sandbox")
+ assert.equal(u.origin,"https://connect.squareupsandbox.com")
+ assert.equal(u.searchParams.get("scope"),"PAYMENTS_READ PAYMENTS_WRITE")
+ assert.equal(u.searchParams.get("session"),"true")
+ assert.equal(u.searchParams.has("redirect_uri"),false)
+ const p=buildSquareAuthorizationUrl("https://connect.squareup.com","sq0idp-test",["PAYMENTS_READ"],"signed-state","production")
+ assert.equal(p.searchParams.get("session"),"false")
+ assert.equal(p.searchParams.has("redirect_uri"),false)
+})
+test("Square code-flow token exchange does not send PKCE-only redirect parameters",()=>{
+ const body=buildSquareAuthorizationCodeTokenBody("app-id","app-secret","one-time-code")
+ assert.deepEqual(body,{client_id:"app-id",client_secret:"app-secret",code:"one-time-code",grant_type:"authorization_code"})
+ assert.equal("redirect_uri" in body,false)
 })
