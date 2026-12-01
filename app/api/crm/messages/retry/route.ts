@@ -2,7 +2,6 @@ import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
-import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
