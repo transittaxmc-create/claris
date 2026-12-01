@@ -210,3 +210,58 @@ A prior note in this document claiming that Miguel approved `crm_payment_events`
 - Vercel Preview is still subject to the previously reported build-capacity/HTTP 402 restriction. No exact-HEAD browser E2E is claimed.
 - Remaining gates: Miguel's restorable-backup confirmation and approved migration window; Square Sandbox OAuth reauthorization; CRM-only dispatch secret/device configuration through the approved secure channel; physical Square Terminal/printer testing; Miguel's Venmo Business Profile URL and manual confirmation; exact-HEAD Preview and authenticated synthetic-data tests; separate Miguel approval before merge or Production deployment.
 - No production DDL, secret change, live payment, customer communication, merge or Production deployment was performed.
+
+
+## CRM 4 — current verified closeout (2026-12-01)
+
+This is the newest state and supersedes earlier verification snapshots in this file.
+
+### Current PR and exact-head CI
+
+- PR #95: OPEN / DRAFT / UNMERGED; branch `v0/port-pr94-isolated`; base `main`.
+- Exact current application/test HEAD before this documentation-only update: `e3f511e3c4b6eb00b54c6aafd66ce4878fa065e1`.
+- GitHub Actions CRM run `46568560376`: **3/3 SUCCESS**:
+  1. Synthetic push endpoint tests.
+  2. Square security, OAuth, webhook and amount tests; disposable PostgreSQL applies the migrations twice; owner/RLS, invoice settlement, outbox recipient separation, phone-dispatch claims/callbacks and paid-trip financial lock integration all pass.
+  3. Next.js source build with synthetic/no production credentials.
+- Node tests also verify the OAuth callback contains the invoice/reconciliation scopes, including `PAYMENTS_READ`.
+- Vercel checks for both `claris` and `copiloto-v7-review` remain rate-limited (HTTP 402 / retry in 24 hours). There is no exact-HEAD Preview or authenticated browser E2E evidence.
+
+### Cash App Pay via Square Invoices — implemented in Draft
+
+- Square's official Invoices API object confirms `accepted_payment_methods.cash_app_pay` is supported for US seller locations: https://developer.squareup.com/reference/square/objects/InvoiceAcceptedPaymentMethods
+- The Draft route creates a Square Customer, Order and Invoice with separate idempotency keys, separate base and tip line items, Cash App Pay plus card acceptance, and `delivery_method=SHARE_MANUALLY`. Square must not send the invoice or receipt itself.
+- The operator previews the published Square URL and explicitly queues the approved text through the existing CRM outbox. No carrier delivery is claimed.
+- Reconciliation retrieves the PAID invoice, completed order, one matching tender and the Square Payment. It verifies payment ID, order, location, amount, currency, completed state and tender type. Cash App is recognized only when `source_type=WALLET`, `wallet_details.brand=CASH_APP`, wallet status is `CAPTURED`, and the tender is `WALLET`. Card fallback is separately recorded as Square.
+- The settlement RPC is service-role-only, validates non-null payment ID, amount, payment method and payment source before mutation, and records the CRM owner as the payment actor. The invoice and tip migrations are additive proposals only; no live migration or Square invoice was created/published. Sandbox OAuth reauthorization and exact-head Preview remain external gates.
+- Official Cash App wallet fields: https://developer.squareup.com/reference/square/objects/DigitalWalletDetails
+
+### Paid-trip financial protection — hardened
+
+- Ordinary device sync omits paid/payment/financial fields for trips already marked paid.
+- Database trigger migration `20261201172000_crm_paid_reservation_financial_lock.sql` rejects changes to paid-trip financial fields.
+- Security correction: a custom PostgreSQL setting alone is not authorization because a caller may set custom GUCs. The trigger now permits the future exception only when BOTH `auth.role() = 'service_role'` and the transaction-local `app.crm_allow_paid_financial_update = 'yes'` are present. An authenticated-client test sets the custom GUC to `yes` and verifies the update is still rejected.
+- No paid-trip correction RPC/API has been built. That remains deliberately blocked pending Miguel's decision on `crm_payment_events`; no migration or implementation for that audit ledger exists in the branch.
+
+### SQL/CI defects corrected during CRM 4
+
+- Removed an obsolete test assertion for the former invoice-settlement function signature.
+- Fixed the Cash App invoice PostgreSQL test's ambiguous variable/column identifiers and corrected its reservation foreign-key column.
+- Fixed a missing OAuth callback route fixture in the Node test.
+- Added a regression assertion for `PAYMENTS_READ`, required by the invoice Payment lookup.
+- Added null-argument rejection tests for the invoice settlement RPC.
+- Hardened the paid-trip lock so setting a custom GUC cannot bypass it as an authenticated user.
+- Final exact-head CI at `e3f511e3c4b6eb00b54c6aafd66ce4878fa065e1` passed all three jobs after these fixes.
+
+### Remaining gates — unchanged
+
+1. Miguel's restorable-backup confirmation and separate exact migration-window approval before any production DDL.
+2. Square Sandbox OAuth reauthorization and secure server configuration.
+3. Vercel build capacity restored, then exact-head Preview and authenticated synthetic-data browser tests.
+4. Physical Square Terminal pairing and 80 mm printer test.
+5. Amani's external Samsung/Muse watcher, device identity and CRM-only dispatch secret provisioning through the approved secure channel; no real SMS was sent.
+6. Miguel's official Venmo Business Profile URL and manual test.
+7. Miguel's explicit decision on `crm_payment_events`; do not implement or infer approval.
+8. Miguel's explicit release approval before merge, Production migration/deploy, live payments or real customer messages.
+
+**Release remains NOT READY.** No production DDL, secret changes, Square OAuth, live payments, real customer SMS, merge or Production deployment were performed.
