@@ -303,6 +303,7 @@ begin
   -- The owner guard requires the authenticated owner's JWT subject even in
   -- this disposable service-role fixture.
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
   insert into public.crm_square_checkouts(
     id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status
   ) values(
