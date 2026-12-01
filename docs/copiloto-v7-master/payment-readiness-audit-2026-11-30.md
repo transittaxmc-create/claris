@@ -132,18 +132,19 @@ The Terminal schema already present in the CRM database defines the same table n
 All 71 `components/copiloto/**/*.tsx` files on this branch were scanned: 482 native `<button>` tags and 514 `onClick` attributes. No empty/no-op `onClick={() => {}}`, `onClick={undefined}`, unconditional `disabled={true}`, or actual FIXME / “coming soon” / “not implemented” placeholders were found. This is static source inspection only; it does not prove each control works against authenticated backend state. A full click-by-click browser E2E remains NOT VERIFIED because the official `claris` Preview is blocked by Vercel HTTP 402 and the separate `deploy` preview has not been used for an authenticated provider test.
 
 
-## Proposed manual-payment audit model — approval required
+## Payment audit model — APPROVED by Miguel (2026-11-30 22:01 EST)
 
-The current Cash/Zelle/Venmo/Cash App `MARK AS PAID` path is an operator action; it is not provider verification and does not yet create an append-only payment audit event. Before real customer use, add one owner-scoped, append-only `crm_payment_events` ledger with:
+Miguel explicitly approved implementation of the owner-scoped, append-only `crm_payment_events` ledger and continued Square, Venmo and Cash App Pay integration work. The previous pending approval is resolved; implementation must continue without waiting for another response.
 
-- `id`, `user_id`, `reservation_id` (or a group/payment reference), `method`, `provider`, `amount_cents`, `currency`
-- `event_type` and `verification_status` (for example `initiated`, `manual_verified`, `provider_verified`, `failed`, `refunded`, `disputed`)
-- `verification_source` (`operator_attestation`, `square_api`, `paypal_api`, or an approved bank-reconciliation source)
-- optional `provider_reference` / transaction ID, `verified_by`, `verified_at`, `idempotency_key`, and `created_at`
+The approved model records:
+- `id`, `user_id`, `reservation_id`, `payment_method`, `provider`, optional `amount_cents`, `currency`
+- `event_type` and `verification_status` (`initiated`, `manual_verified`, `provider_verified`, `failed`, `refunded`, `disputed`, plus method/detail corrections)
+- `verification_source` (`operator_attestation`, `square_api`, `paypal_api`, `bank_reconciliation`, or `crm_sync`)
+- `provider_reference`, `verified_by`, `verified_at`, `idempotency_key`, immutable old/new snapshots, reason and creation time.
 
-No full card numbers, CVV, bank credentials, or raw sensitive provider payloads belong in this ledger. Events should be immutable; manual confirmations must record who attested that funds were received and when. Square Terminal events can reference the existing `crm_square_checkouts` row; PayPal/Venmo and Square Cash App Pay attempts can reference their provider order/payment IDs. Zelle and cash remain explicitly manual unless an approved bank-verification integration is added. On Account creates a receivable, not a paid event.
+No full card numbers, CVV, bank credentials, or raw sensitive provider payloads belong in this ledger. Manual confirmations record who attested that funds were received and when. Square Terminal and invoice events reference Square payment IDs; Venmo Business Profile, Zelle and cash remain explicitly manual unless a separately approved provider-verification source is established. On Account creates a receivable, not a paid event.
 
-**No migration or implementation for this new business audit model has been created or applied.** It requires Miguel's explicit approval of the data model before coding the schema, as it changes the CRM's financial recordkeeping contract.
+The migration and correction API are Draft-only implementation work. Production DDL still requires Miguel's separate restorable-backup confirmation and approved migration window.
 
 
 The workflow in this branch now includes Square paths in its `pull_request` filter and a feature-branch `push` trigger. The base `main` workflow did not yet include Square-specific paths, which is why the later Square-only commits did not automatically trigger the custom PR workflow. Run 811 was triggered through the feature-branch push rule. After this workflow update is merged, Square-only pull-request changes will be covered by the updated path filter.
