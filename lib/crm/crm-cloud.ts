@@ -385,6 +385,10 @@ export type CrmMessageRow = {
   approved_reply?: string
   delivered_at?: string | null
   read_at?: string | null
+  provider_message_id?: string | null
+  provider_reference_id?: string | null
+  provider_status?: string
+  provider_error_code?: string
   campaign_ref?: string
   created_at: string
   updated_at: string
@@ -421,6 +425,10 @@ export type CrmMessageLike = {
   approvedReply?: string
   deliveredAt?: string
   readAt?: string
+  providerStatus?: string
+  providerErrorCode?: string
+  providerMessageId?: string
+  providerReferenceId?: string
   campaignRef?: string
 }
 
@@ -448,8 +456,7 @@ export function messageToRow(m: CrmMessageLike): CrmMessageRow {
     chat_name: m.chatName || "",
     ref_code: m.refCode || "",
     approved_reply: m.approvedReply || "",
-    delivered_at: m.deliveredAt ? m.deliveredAt : null,
-    read_at: m.readAt ? m.readAt : null,
+    // Delivery timestamps and provider identifiers are server-owned; device sync cannot overwrite them.
     campaign_ref: m.campaignRef || "",
     created_at: m.createdAt || new Date().toISOString(),
     updated_at: m.updatedAt || new Date().toISOString(),
@@ -486,6 +493,10 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     approvedReply: r.approved_reply || "",
     deliveredAt: r.delivered_at || "",
     readAt: r.read_at || "",
+    providerStatus: r.provider_status || "",
+    providerErrorCode: r.provider_error_code || "",
+    providerMessageId: r.provider_message_id || "",
+    providerReferenceId: r.provider_reference_id || "",
     campaignRef: r.campaign_ref || "",
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
