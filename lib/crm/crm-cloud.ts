@@ -373,6 +373,7 @@ export type CrmMessageRow = {
   send_error?: string
   send_via?: string
   dispatched_at?: string | null
+  dispatch_claimed_at?: string | null
   // P1-03 (PC-1 + migración 20261128190000): carril e identidad externa
   // y extras de conversación que antes vivían solo en el dispositivo.
   lane?: string
@@ -414,6 +415,7 @@ export type CrmMessageLike = {
   sendError: string
   sendVia: string
   dispatchedAt: string
+  dispatchClaimedAt?: string
   createdAt: string
   updatedAt: string
   // EXTRA transportados desde el lote P1 (antes solo dispositivo)
@@ -487,6 +489,7 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     sendError: r.send_error || "",
     sendVia: r.send_via || "",
     dispatchedAt: r.dispatched_at || "",
+    dispatchClaimedAt: r.dispatch_claimed_at || "",
     lane: r.lane || "",
     fn: r.fn || "",
     direction: r.direction || "inbound",
