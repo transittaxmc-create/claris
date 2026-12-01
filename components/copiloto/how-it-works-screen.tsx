@@ -46,7 +46,6 @@ export function HowItWorksScreen() {
           <li>§30 MORE SHEET — CENTERED (2026-12-01)</li>
           <li>§31 EL LIBRO — THE LEDGER INSIDE COPILOTO, LIVE FOR REVIEW (2026-12-01)</li>
           <li>§32 RESCUED WORK — TRIP REPORT PDF &amp; PUERTA ÚNICA FEE PROFILES (2026-12-01)</li>
-          <li>§34 MORE SHEET — LIBRO FIRST: WHAT IS USED GOES ON TOP (2026-12-01)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
@@ -2162,8 +2161,8 @@ export function HowItWorksScreen() {
         <P><B>What changed (Miguel&apos;s order, 2026-12-01 — publish everything, nothing left in the drawer):</B> every color in the app now lives in ONE token set — the <B>:root</B> block and the named-tone <B>@theme</B> block in app/globals.css, mirrored for code contexts in lib/theme-tokens.ts. The 1,196 hard-coded color values that were scattered across 52 files (plus the Libro&apos;s own palette in libro-ui, which now maps onto the same global tokens) were replaced by token references with the SAME values: <B>zero visual change</B> — verified by pixel-identical captures of TODAY, MONEY, Projections, EARNINGS, REPORTS, CRM and the Libro against the previous production build (the only differing pixels were the live clock digits in the MONEY footer). Bank brand colors, platform logos, per-platform chart colors and the print template keep their own colors on purpose — they are not theme. Why: when a design proposal is approved, the whole app takes the new palette by editing those three places only, in minutes, with no screen left behind on the old colors.</P>
       </Section>
 
-      <Section title="34. MORE SHEET — LIBRO FIRST: WHAT IS USED GOES ON TOP (2026-12-01)">
-        <P><B>What changed (Miguel&apos;s order, 2026-12-01):</B> in the MORE sheet, <B>LIBRO</B> now opens the list — the first link at the top, where it used to be last, below HOW IT WORKS and TAX 2026. Miguel&apos;s rule for the sheet: the top carries what is used, what matters — <B>&quot;todo lo importante va arriba&quot;</B>. Nothing else in the sheet changed: every other item keeps its place and the Cajón is untouched.</P>
+      <Section title="34. PUERTA ÚNICA — THE FEE CROSS-CHECK AND PLATFORM CONFIRMATION IN TODAY (2026-12-01)">
+        <P><B>What changed (Miguel&apos;s order, 2026-12-01 — publish everything, nothing left in the drawer):</B> the second half of Puerta Única now lives in TODAY&apos;s entry screen (components/copiloto/entry-screen.tsx); its server half (fee profiles, scan evidence) shipped earlier the same day. The camera door is still ONE door, but the platform is never guessed in silence: when a dispatch photo does not name its platform, the draft carries NO platform — the platform area shows the big logos and SAVE stays blocked (&quot;TAP THE PLATFORM FIRST&quot;) until Miguel taps the right logo. The fee printed on the document is crossed against the platform&apos;s fee profile (fee-profiles.ts) the moment the platform is known: if it matches (Classic Ryde = 5% of the base fare, 1¢ tolerance), the FEE box fills itself; if it does NOT match, the fee is NOT filled, a red POR CONFIRMAR banner shows both numbers, and SAVE stays blocked until Miguel taps CONFIRM (he can fix the FEE box by hand first). A platform with no profile never gets a fee applied. Nothing about manual entry changed: type the fare, pick the platform, SAVE — exactly as before.</P>
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-[var(--ink)]/40">

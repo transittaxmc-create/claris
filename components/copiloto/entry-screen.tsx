@@ -23,6 +23,7 @@ import { moneyTextFromNumber, moneyTextToNumber, normalizeMoneyText } from "@/li
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { detectNewTolls, rateFor, formatTollNote, appendNote } from "./toll-detect"
 import { applyDispatchToTrip, findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
+import { checkFeeAgainstProfile } from "./fee-profiles"
 import { loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
 import { perHourOf, shiftGrossOf, shiftWindowOf, shiftWindowTrips } from "./per-hour"
 import { setHomeGeo } from "./mileage-log"
@@ -396,6 +397,24 @@ export function EntryScreen({
     if (scanMsgTimer.current) window.clearTimeout(scanMsgTimer.current)
     scanMsgTimer.current = window.setTimeout(() => setScanMsg(null), 6000)
   }
+  // Puerta única con confirmación de plataforma (Miguel, 2026-11-25):
+  // la puerta de subida sigue siendo UNA (la cámara), pero la plataforma
+  // NUNCA se adivina en silencio. Si la foto no la evidencia, el borrador
+  // de cámara queda SIN plataforma confirmada — el área de plataformas
+  // enseña los logos grandes y el SAVE queda bloqueado hasta que Miguel
+  // toque el logo que es. Con la plataforma equivocada en silencio, el
+  // perfil de fees equivocado envenenaría Earnings → Proyecciones →
+  // Financial Statement.
+  const [cameraPlatformPending, setCameraPlatformPending] = useState(false)
+  // Fee que el documento (un resumen de pago) trae para este trabajo,
+  // con la base leída: se cruza contra el perfil de la plataforma en
+  // cuanto esta se conoce (identificada en la foto o tocada por Miguel).
+  const [pendingDocFee, setPendingDocFee] = useState<{ fee: number; fare: number } | null>(null)
+  // Fee que NO cuadró con el perfil: no se llena nada y el borrador
+  // queda marcado POR CONFIRMAR hasta el toque expreso de Miguel.
+  const [feeFlag, setFeeFlag] = useState<{ docFee: number; expectedFee: number; platform: Platform } | null>(null)
+  const [feeFlagConfirmed, setFeeFlagConfirmed] = useState(false)
+
   const lastDispatchN = useRef(0)
   useEffect(() => {
     if (!dispatchFill || dispatchFill.n === lastDispatchN.current) return
@@ -408,11 +427,51 @@ export function EntryScreen({
     } else {
       setDraft((d) => applyDispatchToTrip(scan, d))
       setNotesOpen(true)
-      showScanMsg("ok", "Trip filled from the photo — review it and tap SAVE")
+      const identified = Boolean(scan.platformIdentified && scan.company)
+      setCameraPlatformPending(!identified)
+      setPendingDocFee(
+        typeof scan.platformFee === "number" && scan.amount > 0
+          ? { fee: scan.platformFee, fare: scan.amount }
+          : null,
+      )
+      setFeeFlag(null)
+      setFeeFlagConfirmed(false)
+      showScanMsg(
+        "ok",
+        identified
+          ? "Trip filled from the photo — review it and tap SAVE"
+          : "Trip filled from the photo — the platform isn't named in it: tap its logo below, then SAVE",
+      )
     }
     onDispatchConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatchFill])
+
+  // Cruce del fee del documento contra el perfil de la plataforma
+  // (fee-profiles.ts): corre cuando la plataforma del borrador de cámara
+  // ya se conoce. Si cuadra (tolerancia 1¢), la casilla FEE se llena con
+  // el fee del documento. Si NO cuadra, el fee NO se llena y el borrador
+  // queda POR CONFIRMAR. Plataforma sin perfil: el fee no se aplica.
+  useEffect(() => {
+    if (!pendingDocFee || cameraPlatformPending) return
+    const res = checkFeeAgainstProfile(draft.platform, pendingDocFee.fare, pendingDocFee.fee)
+    if (res.status === "ok") {
+      const fee = pendingDocFee.fee
+      setDraft((d) => ({ ...d, platformFee: fee }))
+    } else if (res.status === "mismatch") {
+      setFeeFlag({ docFee: pendingDocFee.fee, expectedFee: res.expectedFee, platform: draft.platform })
+      setFeeFlagConfirmed(false)
+    }
+    setPendingDocFee(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDocFee, cameraPlatformPending, draft.platform])
+
+  // Toque de Miguel en los logos cuando la foto no nombra la plataforma:
+  // recién aquí el borrador de cámara tiene plataforma.
+  function pickCameraPlatform(p: Platform) {
+    setDraft((d) => ({ ...d, platform: p, isVoucher: isVoucherPlatform(p) }))
+    setCameraPlatformPending(false)
+  }
 
   async function capture(which: "pickup" | "dropoff") {
     setGeoError(null)
@@ -564,6 +623,11 @@ export function EntryScreen({
 
   function handleSave() {
     if (lowAccuracy) return
+    // Puerta única: un borrador de cámara sin plataforma tocada por
+    // Miguel, o con un fee POR CONFIRMAR sin su confirmación expresa,
+    // NO se guarda — jamás con una plataforma o un fee adivinados.
+    if (cameraPlatformPending) return
+    if (feeFlag && !feeFlagConfirmed) return
 
     // 1. Limpiar almacenamiento temporal de GPS (el viaje ya lo lleva dentro)
     clearTempLocations()
@@ -575,6 +639,11 @@ export function EntryScreen({
     setStorageSaved(true)
     setTimeout(() => setStorageSaved(false), 2000)
 
+    // El borrador nuevo es manual de nuevo: sin estados de cámara.
+    setCameraPlatformPending(false)
+    setPendingDocFee(null)
+    setFeeFlag(null)
+    setFeeFlagConfirmed(false)
     setDraft(newTrip())
     tollHit.current.clear()
     // Cursor directo a FARE para el siguiente viaje
@@ -814,6 +883,33 @@ export function EntryScreen({
             logos originales de cada plataforma (orden de Miguel,
             2026-10-31: "en la V7 prefiero dejarla como está esa parte").
             La tarjeta del clon NO se aplicó aquí. */}
+        {cameraPlatformPending ? (
+          /* Puerta única (Miguel, 2026-11-25): la foto NO nombró la
+             plataforma — el borrador no tiene ninguna hasta que Miguel
+             toque el logo que es. Los mismos logos grandes del selector
+             de TODAY, en el área de plataformas; el SAVE queda
+             bloqueado mientras tanto. */
+          <div className="sm:col-span-2" data-testid="platform-picker-pending">
+            <p className="text-center text-[11px] font-bold tracking-wide text-amber-300">
+              📷 THIS PHOTO DOESN'T NAME THE PLATFORM — TAP THE PLATFORM FOR THIS JOB
+            </p>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              {PLATFORMS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  data-testid={`platform-tile-${p}`}
+                  onClick={() => pickCameraPlatform(p)}
+                  className="flex h-12 items-center gap-2 rounded-lg border border-neutral-700 bg-neutral-900 px-2 text-left transition-colors active:border-yellow-400 active:bg-yellow-400/15"
+                >
+                  <SelectorLogo platform={p} width={56} height={30} />
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-neutral-100">{p}</span>
+                  <PlatformBadge platform={p} />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
         <div className="flex items-center gap-1.5 sm:col-span-2">
           <div className="relative min-w-0 flex-[1.1]">
             {/* Primer cuadro fijo en el primero de la lista (Miguel,
@@ -881,6 +977,7 @@ export function EntryScreen({
             </button>
           ))}
         </div>
+        )}
 
         {/* Aviso pasajero del llenado por foto (solo mientras dura el
             mensaje; no es una fila permanente). */}
@@ -893,6 +990,42 @@ export function EntryScreen({
             )}
           >
             {scanMsg.texto}
+          </p>
+        )}
+
+        {/* Fee que NO cuadró con el perfil de la plataforma (puerta
+            única, fase 1): el fee del documento NO se llenó; el borrador
+            queda marcado y el SAVE exige el toque expreso de CONFIRM de
+            Miguel aquí mismo (él puede corregir la casilla FEE a mano
+            antes de confirmar). */}
+        {feeFlag && !feeFlagConfirmed && (
+          <div
+            data-testid="fee-flag"
+            className="shrink-0 rounded-lg border border-rose-500/50 bg-rose-950/60 px-3 py-2 sm:col-span-2"
+            role="alert"
+          >
+            <p className="text-[11px] font-extrabold tracking-wide text-rose-300">⚠️ POR CONFIRMAR — PLATFORM FEE</p>
+            <p className="mt-0.5 text-[11px] font-semibold leading-snug text-rose-200">
+              The photo shows a fee of ${feeFlag.docFee.toFixed(2)}, but {feeFlag.platform}&rsquo;s profile is 5% of the
+              fare = ${feeFlag.expectedFee.toFixed(2)}. The fee was NOT filled. Check it, fix the FEE box by hand if
+              needed, and tap CONFIRM to save.
+            </p>
+            <button
+              type="button"
+              data-testid="fee-flag-confirm"
+              onClick={() => setFeeFlagConfirmed(true)}
+              className="mt-1.5 w-full rounded-lg bg-rose-500 py-1.5 text-[11px] font-extrabold tracking-wide text-white active:scale-[0.99]"
+            >
+              CONFIRM — SAVE WITH THIS FEE
+            </button>
+          </div>
+        )}
+        {feeFlag && feeFlagConfirmed && (
+          <p
+            data-testid="fee-flag-confirmed"
+            className="shrink-0 rounded-lg bg-emerald-950/60 px-2.5 py-1.5 text-center text-[11px] font-semibold text-emerald-300 sm:col-span-2"
+          >
+            ✓ Fee confirmed by you — you can SAVE now.
           </p>
         )}
 
@@ -1057,18 +1190,27 @@ export function EntryScreen({
       <div className="shrink-0 border-t border-[var(--n1-border)] bg-[var(--bg-app)] px-4 pb-2 pt-2 sm:px-8 sm:py-5">
         <button
           type="button"
+          data-testid="save-button"
           onClick={handleSave}
-          disabled={!!lowAccuracy}
+          disabled={!!lowAccuracy || cameraPlatformPending || (feeFlag !== null && !feeFlagConfirmed)}
           className={cn(
             "w-full rounded-2xl py-3 text-base font-extrabold tracking-wide transition-all",
             storageSaved
               ? "bg-emerald-500 text-black shadow-lg shadow-emerald-500/20"
-              : lowAccuracy
+              : lowAccuracy || cameraPlatformPending || (feeFlag && !feeFlagConfirmed)
               ? "cursor-not-allowed bg-neutral-800 text-neutral-500 border border-neutral-700"
               : "bg-[var(--yellow)] text-black active:scale-[0.99]"
           )}
         >
-          {storageSaved ? "STORAGE OK ✓" : lowAccuracy ? "⚠️ FIX GPS FIRST" : "+ SAVE TO DISK"}
+          {storageSaved
+            ? "STORAGE OK ✓"
+            : lowAccuracy
+            ? "⚠️ FIX GPS FIRST"
+            : cameraPlatformPending
+            ? "👆 TAP THE PLATFORM FIRST"
+            : feeFlag && !feeFlagConfirmed
+            ? "⚠️ CONFIRM THE FEE FIRST"
+            : "+ SAVE TO DISK"}
         </button>
       </div>
     </div>
