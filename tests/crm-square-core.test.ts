@@ -113,7 +113,7 @@ test("local receipt print uses a separate black-and-white 80mm document",()=>{
  assert.match(receiptSheets,/function openThermalReceiptLines/)
  assert.match(receiptSheets,/@page \{ size: 80mm; margin: 0; \}/)
  assert.match(receiptSheets,/width: 72mm/)
- assert.match(receiptSheets,/Tolls recorded \\(included in flat fare\\)/)
+ assert.match(receiptSheets,/Tolls recorded \(included in flat fare\)/)
  assert.match(receiptSheets,/tollsIncludedSum/)
  assert.match(receiptSheets,/tx\(reservation\.fareAllIn \? "Tolls included" : "Tolls"\)/)
  const start=receiptSheets.indexOf("async function receipt(choice: string)")
