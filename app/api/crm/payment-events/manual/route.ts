@@ -23,7 +23,7 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     error: "square_external_record_required",
-    message: "New Zelle, Venmo and Cash App P2P payments must be recorded through Square EXTERNAL after the owner confirms the funds.",
+    message: "New Zelle, Venmo, bank transfer and Cash App P2P payments must be recorded through Square EXTERNAL after the owner confirms the funds.",
     nextEndpoint: "/api/crm/square/external",
   }, { status: 409 })
 }
