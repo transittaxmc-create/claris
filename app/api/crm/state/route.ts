@@ -226,9 +226,37 @@ export async function POST(req: Request) {
       written.messages = body.upsertMessages.map((m) => m.id)
     }
     if (Array.isArray(body.deleteMessageIds) && body.deleteMessageIds.length) {
-      const { error } = await supabase.from("crm_messages").delete().eq("user_id", userId).in("id", body.deleteMessageIds)
-      if (error) throw error
-      deleted.messages = body.deleteMessageIds
+      const ids = [...new Set(body.deleteMessageIds.filter((id): id is string => typeof id === "string" && !!id))]
+      if (ids.length) {
+        const { data: existingRows, error: lookupError } = await supabase
+          .from("crm_messages")
+          .select("id, send_state, status")
+          .eq("user_id", userId)
+          .in("id", ids)
+        if (lookupError) throw lookupError
+        const protectedRows = (existingRows || []).filter((row) =>
+          !!String(row.send_state || "").trim() || ["approved", "sent"].includes(String(row.status || "").toLowerCase()),
+        )
+        if (protectedRows.length) {
+          return NextResponse.json({
+            ok: false,
+            error: "outbox_messages_cannot_be_deleted",
+            protectedMessageIds: protectedRows.map((row) => row.id),
+          }, { status: 409 })
+        }
+        // Recheck server-owned dispatch fields in the DELETE predicate so
+        // an approval/dispatch transition wins over a stale device delete.
+        const { data: deletedRows, error } = await supabase
+          .from("crm_messages")
+          .delete()
+          .eq("user_id", userId)
+          .in("id", ids)
+          .or("send_state.is.null,send_state.eq.")
+          .not("status", "in", "(approved,sent)")
+          .select("id")
+        if (error) throw error
+        deleted.messages = (deletedRows || []).map((row) => row.id)
+      }
     }
   } catch {
     messagesPending = true
