@@ -46,7 +46,7 @@ export function HowItWorksScreen() {
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li>§10 (second) TWILIO SMS — continuity and security (2026-11-25) · §14 COMMUNICATIONS &amp; COPILOT PLAN — email, SMS, messaging and notices (2026-11-25/26) · §11 (second) CONTINUITY AUDIT (2026-11-25) · §12 PRODUCTION TECHNICAL TEST (2026-11-25/26) · §15 VERCEL BUILD INCIDENT — CRM import (2026-11-25/26) · §16 PREVIOUS CHAT RECOVERY &amp; HANDOFF BETWEEN CHATS (2026-11-25/26)</li>
+          <li>§10 (second) SMS CHANNEL DECISION — superseded provider history (2026-12-01) · §14 COMMUNICATIONS &amp; COPILOT PLAN — email, SMS, messaging and notices (2026-11-25/26) · §11 (second) CONTINUITY AUDIT (2026-11-25) · §12 PRODUCTION TECHNICAL TEST (2026-11-25/26) · §15 VERCEL BUILD INCIDENT — CRM import (2026-11-25/26) · §16 PREVIOUS CHAT RECOVERY &amp; HANDOFF BETWEEN CHATS (2026-11-25/26)</li>
           <li>§31 SMS PHONE DISPATCH — signed Samsung/Muse bridge and no-duplicate contract (2026-12-01)</li>
         </ul>
         <P><B>Priorities</B></P>
@@ -685,7 +685,7 @@ export function HowItWorksScreen() {
           <li><B>Unified history:</B> design objective: that registered calls, emails, SMS and WhatsApp messages that get integrated stay associated with the contact/client and their activity, with date, channel, direction (inbound/outbound) and result. This is a product specification pending implementation, not a current capability.</li>
           <li><B>Automations:</B> plan reminders and follow-up tasks related to contact dates, appointments, pending documents and overdue tasks. Define rules, times, time zone, preferences and consent before activating automatic sends.</li>
           <li><B>Notifications:</B> a first local version documented below already exists: manual test on this device and notice of overdue/today follow-ups when the CRM is opened. This does NOT yet equal automatic appointment reminders or scheduled remote push with the app closed.</li>
-          <li><B>Providers:</B> do not select or invent Twilio, Meta Cloud API or another provider as a decision taken. Research options and costs when the time comes; document the decision and its credentials as server secret variables, never on the client.</li>
+          <li><B>SMS transport:</B> D-2 fixes the Samsung S26 Ultra → Muse/Amani phone bridge. No third-party SMS gateway or alternate provider is permitted.</li>
         </ul>
 
         <P><B>Map of locations, projects and reference links:</B></P>
@@ -749,7 +749,7 @@ export function HowItWorksScreen() {
 
         <P><B>Practical US messaging rules — validate before activating campaigns:</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li>For application-to-person SMS to US numbers through a local 10-digit number, providers/carriers require A2P 10DLC registration. The brand and campaign, purpose, samples and verifiable consent process must be configured before sending production traffic. See the official guide: https://www.twilio.com/docs/messaging/compliance/a2p-10dlc.</li>
+          <li>For application-to-person SMS to US numbers through a local 10-digit number, providers/carriers require A2P 10DLC registration. The brand and campaign, purpose, samples and verifiable consent process must be configured before sending production traffic. Confirm applicable carrier registration and consent requirements before any authorized production SMS activity.</li>
           <li>Save and respect STOP/UNSUBSCRIBE and other opt-outs; do not send campaigns again to anyone who opted out. Keep sender identification and a HELP/STOP mechanism per channel/provider. Service and marketing messaging must be labeled separately and reviewed under the applicable rules.</li>
           <li>WhatsApp Business Platform requires configuring the business account, number, permissions and approved templates when applicable; review Meta's current rules before programming sends outside the permitted window. Do not confuse WhatsApp Business App with API access to integrate it into the CRM.</li>
           <li>Email must also record preferences, opt-outs and bounces; separate service messages from promotions and keep identification/sender and opt-out links for commercial communications under the applicable regulations.</li>
@@ -867,7 +867,7 @@ export function HowItWorksScreen() {
           <li><B>Pending reminders:</B> order by urgency/age and allow configurable later notices. Closing the alert does not change the message's state. Add an “I am driving” mode so no phone interaction is required during a trip.</li>
           <li><B>Discreet indicator:</B> inside the CRM there must be a counter/indicator of pending messages and a list that survives the app closing. The icon badge or additional reminders will only be used if iOS and the PWA really support them; do not assume a universal floating dot exists.</li>
           <li><B>SMS privacy:</B> SMS arriving in the iPhone's personal Messages app cannot be automatically imported into a web PWA. To centralize them, a business number/channel and an SMS provider/API with webhooks will be needed. WhatsApp requires WhatsApp Business Platform/API; the personal WhatsApp app does not automatically connect to the CRM.</li>
-          <li><B>Providers not decided:</B> Twilio, another SMS provider or a WhatsApp provider is not selected. Research options, costs, business number, Meta configuration, consents and applicable rules before activating real messages.</li>
+          <li><B>Current channel decision:</B> SMS uses Samsung/Muse under D-2; WhatsApp Business remains on ZapClaw coexistence. No provider substitution or number migration is authorized.</li>
           <li><B>Channel separation:</B> push is the private notice for Miguel; SMS/WhatsApp are external conversations with the client. Push does not send a reply to the client. The reply only goes out after explicit approval.</li>
         </ul>
 
@@ -911,54 +911,9 @@ export function HowItWorksScreen() {
       </Section>
 
 
-      <Section title="10. TWILIO SMS — continuity and security (2026-11-25)">
-        <P>
-          <B>Objective confirmed by Miguel:</B> first connect SMS with Twilio to CRM Copiloto V7;
-          afterwards evaluate and integrate WhatsApp Business. The CRM is for a small, personal operation,
-          so the first version must be simple, secure and easy to operate from the iPhone.
-        </P>
-        <P><B>Real state at the close of this session:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li>The Twilio account was already created by the owner and its Account SID was identified. Do not save the full SID or secrets in this documentation.</li>
-          <li>The owner accidentally shared an Auth Token in the chat. Treat that token as exposed and never copy it again, show it, or include it in code, GitHub, documentation or messages.</li>
-          <li>The previous review of Vercel environment variables found no TWILIO_* variables and no Twilio SMS integration in the code. Therefore, <B>Twilio is still NOT connected to the CRM</B>; no SMS sending or receiving from Copiloto has been confirmed.</li>
-          <li>It was clarified that terminal <B>export</B> commands are not needed for Miguel to run from the iPhone. The integration will be configured through the backend and Vercel secret variables.</li>
-          <li>He was told to open <B>https://console.twilio.com/</B> and navigate to <B>Account → API keys &amp; tokens → Auth Tokens</B>. The next security step is to request <B>Request a secondary token</B>. Miguel must not paste or send that token in the chat.</li>
-          <li>After creating the secondary token, do not promote it yet until confirming whether another application or service uses the current Twilio credential. When the new token is promoted, the old one stops working; first update and test every integration that depends on it.</li>
-          <li>Rotating the Auth Token does not cancel or close the Twilio account. It is an API credential change. Activate MFA/2FA and review Usage, Messaging Logs and Billing to detect unknown activity or charges.</li>
-          <li>Store credentials only in Vercel Environment Variables of the correct project, never in the frontend, repository, screenshots or chat. Planned variables: <B>TWILIO_ACCOUNT_SID</B> and <B>TWILIO_AUTH_TOKEN</B>; the values must not appear in documentation. Evaluate a restricted API Key for production when applicable.</li>
-        </ul>
-        <P><B>Agreed test — first Twilio, then CRM:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li>From Safari on the iPhone, enter the Twilio Console and locate <B>Messaging → Try out SMS</B> (the label may vary by console).</li>
-          <li>Run a controlled test from Twilio's test tool to his own phone, following the verification restrictions Twilio shows. Do not consider this a CRM integration yet.</li>
-          <li>Once the Twilio test works, implement in the Copiloto V7 backend sending and receiving through secure endpoints/webhooks; persist conversations, messages and provider states.</li>
-          <li>Configure a business number and check US commercial messaging registration requirements, including A2P 10DLC if a local 10-digit number is used for traffic subject to that requirement.</li>
-          <li>Test outbound SMS, inbound SMS, delivery/error states, association with the correct client, consent, STOP/HELP and duplicate prevention. Do not send real campaigns before verifying compliance and consent.</li>
-          <li>Create a persistent message inbox in the CRM. Push notifications are private notices for Miguel; SMS/WhatsApp are external channels with clients. Closing a banner must not delete or resolve a message.</li>
-          <li>Drafts generated by the CRM always require Miguel's review and explicit approval before sending. Do not confirm a reservation if essential data is missing.</li>
-        </ol>
-        <P><B>WhatsApp — decision and safety limit:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li>Miguel currently uses WhatsApp Business App on his iPhone and wants to keep that number and its normal use. <B>Do not migrate, disconnect or register that number in the API</B> without first explaining the consequences and receiving express authorization.</li>
-          <li>For a first future test, evaluate the Twilio WhatsApp Sandbox with a test number. Research coexistence between WhatsApp Business App and WhatsApp Business Platform before proposing a migration of the real number.</li>
-          <li>WhatsApp is addressed after SMS is integrated and tested. Respect consent, approved templates and platform rules.</li>
-        </ul>
-        <P><B>Test state and exact next continuation point:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
-          <li><B>Twilio Console:</B> account created; the secondary token request and an SMS test have not yet been completed in this session.</li>
-          <li><B>Credential rotation:</B> pending; do not declare it resolved until the new token is created, every integration that uses it is updated and it is promoted safely. Do not ask the owner for the secret.</li>
-          <li><B>Twilio SMS test:</B> pending; no PASS result reported yet.</li>
-          <li><B>SMS integration in CRM:</B> pending implementation and tests; no evidence of an active connection.</li>
-          <li><B>WhatsApp:</B> pending, with no migration of the personal WhatsApp Business App number.</li>
-          <li><B>Push:</B> keep the previous section's state: LOCAL iPhone test confirmed; REMOTE test and automatic appointment triggers remain pending and must be reported separately.</li>
-          <li><B>Next action when resuming:</B> guide Miguel from Safari, step by step, to the Auth Tokens screen to request the secondary token without sharing it; then check whether he uses Twilio in another application. Then return to the Twilio Console for the SMS test. Do not ask him for terminal commands.</li>
-        </ul>
-        <P>
-          <B>Closing rule:</B> only mark Twilio as connected when secure credentials exist in
-          Vercel, endpoints/webhooks are implemented, a correct deployment exists and real tests of inbound
-          and outbound SMS are recorded. Update this section together with each code change.
-        </P>
+      <Section title="10. SMS CHANNEL DECISION — SUPERSEDED PROVIDER HISTORY (2026-12-01)">
+        <P><B>Current binding decision:</B> SMS uses only Miguel&apos;s Samsung S26 Ultra through Muse/Amani (D-2). No third-party SMS gateway, sender, callback or provider account is part of Copiloto. Historical provider research and instructions from earlier dates are superseded and do not authorize implementation, credentials, configuration or sending.</P>
+        <P><B>Current verification boundary:</B> the cloud claim/result API is separate from the phone watcher. A phone-level accepted send is not carrier delivery. The phone-side durable ledger, continuous watcher, authenticated inbound SMS ingestion and end-to-end evidence must be completed and tested with Miguel&apos;s own numbers before this channel is called operational.</P>
       </Section>
 
       <Section title="11. CONTINUITY AUDIT — 2026-11-25">
@@ -2127,7 +2082,7 @@ export function HowItWorksScreen() {
         <P><B>Square Terminal itemized receipts and reprints:</B> Terminal checkout creates or reuses an idempotent Square Order, persists its <B>square_order_id</B> in the owner-scoped checkout record, verifies the seller location and exact base amount, then sends <B>order_id</B> and <B>show_itemized_cart=true</B> with the Terminal checkout. The tip remains a separate payment tip. The Payment Audit panel requests a Square Terminal <B>RECEIPT</B> action using the verified Square Payment ID and <B>print_only=true</B>, then polls the action state. This path now accepts verified Square Terminal card, Square Invoice card, Square Invoice Cash App Pay, Square CASH and Square EXTERNAL payment IDs. The Square native slip may not show the source name for an external transfer; the Copiloto 80 mm passenger receipt retains the real method. The Terminal printer setting and actual physical printing still require Miguel&apos;s authorized hardware acceptance test. The receipt/order and settlement migrations remain Draft/unapplied. Exact-head GitHub Actions run <B>46587078907</B> passed 3/3 jobs on code HEAD <B>36b041b535b29cbb11114dd0995c782f8857b8b7</B>; no exact-head Vercel Preview/browser E2E or physical Terminal test exists.</P>
         <P><B>CRM 6 — one close path for every tender:</B> Cash received by Miguel is recorded in Square Payments as <B>source_id=CASH</B>, linked to an itemized Order, with the exact cash tendered and Square-calculated change; the Copiloto receipt prints <B>CASH PAID</B> and the actual amount, never $0.00. Square Terminal card uses itemized Order → Terminal checkout → completed Payment verification. Square Invoice supports card and Cash App Pay, reconciled to the completed Order/Payment. For Zelle, Venmo P2P and Cash App P2P received outside Square, Miguel confirms funds with AAL2 and enters the exact trip total; Copiloto records Square <B>source_id=EXTERNAL</B> with Zelle = <B>BANK_TRANSFER</B> and Venmo/Cash App = <B>SOCIAL</B>. Square EXTERNAL is bookkeeping for money already received elsewhere; it does not credit the Square balance. The actual tender remains visible in Copiloto and the append-only <B>crm_payment_events</B> ledger, and a competing provider capture cannot overwrite the original tender. The shared Square Terminal reprint path re-verifies the Payment source before issuing <B>RECEIPT / print_only</B>; the Copiloto passenger receipt is authoritative when the native slip does not display the external source. Cash and EXTERNAL settlement migrations are Draft/unapplied pending Miguel&apos;s backup/migration approval. PayPal Venmo Checkout remains Sandbox-only and is separate from the implemented manual Venmo P2P EXTERNAL path.</P>
         <P><B>Verification boundary:</B> GitHub Actions run <B>46587078907</B> passed <B>3/3</B> jobs on exact code HEAD <B>36b041b535b29cbb11114dd0995c782f8857b8b7</B>: Square security/source-contract tests, disposable PostgreSQL integration with migrations applied twice, synthetic push endpoint tests and Next.js source build. Vercel still reports build quota exhaustion, so no exact-head Preview/browser E2E exists. No Production migration, merchant OAuth/secret change, live charge/refund, real customer text, merge or Production deployment occurred. The physical Square Terminal and printer test remains an explicit external acceptance gate.</P>
-        <P><B>SMS and WhatsApp — inbound provider routes now in source:</B> <B>Twilio</B> inbound SMS uses <B>POST /api/crm/incoming/twilio</B> with X-Twilio-Signature validation against the configured exact public URL; Twilio delivery callbacks use <B>/api/crm/incoming/twilio/status</B>. <B>WhatsApp Business through ZapClaw</B> uses <B>POST /api/crm/incoming/zapclaw</B> with raw-body X-ZapClaw-Signature HMAC-SHA256 validation and stores message.received, message.echo and message.status events. Provider event IDs are deduplicated and saved in a service-role-only durable event table; inbound SMS/WhatsApp and provider delivery/read/failure states can be synchronized. This is not yet end-to-end complete: outbound Twilio and ZapClaw dispatch, consent and STOP/START suppression, secure media download to private CRM Storage, orphan-status reconciliation and provider dashboard configuration are still pending. A queued message is not sent; a provider-accepted message is not delivered; delivered is not read. Carrier/WhatsApp networks cannot be promised 100% availability, so Copiloto must show confirmed, failed and indeterminate states honestly. ZapClaw documents that Windows desktop and WearOS sends do not produce webhook echoes. No real provider message, secret or phone-number configuration was changed or tested.</P>
+        <P><B>SMS and WhatsApp — separate inbound lanes:</B> SMS must enter through Miguel&apos;s Samsung S26 Ultra and Muse/Amani using a signed, owner/device-bound phone ingress; the current source does not yet prove a complete phone-to-CRM inbound flow. WhatsApp Business remains exclusively on ZapClaw coexistence and uses <B>POST /api/crm/incoming/zapclaw</B> with raw-body HMAC-SHA256 validation. ZapClaw events include message.received, message.echo and message.status, with provider-event deduplication and durable processing evidence. Do not mark SMS delivered from a local Android send result; do not mark WhatsApp delivered without a ZapClaw delivery receipt. Both lanes still require separate end-to-end tests, retry/orphan reconciliation and private media handling. No real provider message or customer contact is authorized by this implementation.</P>
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
