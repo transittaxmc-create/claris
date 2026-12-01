@@ -136,14 +136,17 @@ export async function reconcileSquareReceiptAction(s:SupabaseClient,l:Record<str
  if(!r||!r.paid||r.pay_ref!==l.payment_id)throw new Error("square_receipt_payment_mismatch")
  const method=String(r.payment_method||""),payVia=String(r.pay_via||"")
  const external=method==="Zelle"?{type:"BANK_TRANSFER",source:"Zelle"}:method==="Venmo"?{type:"SOCIAL",source:"Venmo"}:method==="Cash App"?{type:"SOCIAL",source:"Cash App"}:null
- const methodAllowed=(method==="Square"&&payVia==="Square Terminal")||
+ const squareCard=(method==="Square"&&["Square Terminal","Square Invoice Card"].includes(payVia))
+ const squareCashApp=(method==="Cash App"&&payVia==="Square Cash App Pay")
+ const methodAllowed=squareCard||squareCashApp||
   (["Efectivo","Cash"].includes(method)&&payVia==="Square Cash")||
   (!!external&&payVia==="Square External")
  if(!methodAllowed)throw new Error("square_receipt_payment_mismatch")
- const verified=await squareRequest<{payment?:{id?:string;status?:string;source_type?:string;location_id?:string;external_details?:{type?:string;source?:string}}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(l.payment_id))
+ const verified=await squareRequest<{payment?:{id?:string;status?:string;source_type?:string;location_id?:string;external_details?:{type?:string;source?:string};wallet_details?:{brand?:string}}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(l.payment_id))
  const p=verified.payment
  const providerMatches=!!p&&p.id===l.payment_id&&p.status==="COMPLETED"&&(!c.location_id||p.location_id===c.location_id)&&
-  (method==="Square"?["CARD","WALLET"].includes(String(p.source_type||"")):
+  (squareCard?["CARD","WALLET"].includes(String(p.source_type||"")):
+   squareCashApp?p.source_type==="WALLET"&&p.wallet_details?.brand==="CASH_APP":
    ["Efectivo","Cash"].includes(method)?p.source_type==="CASH":
    p.source_type==="EXTERNAL"&&p.external_details?.type===external?.type&&p.external_details?.source===external?.source)
  if(!providerMatches)throw new Error("square_receipt_provider_payment_mismatch")
