@@ -12,14 +12,14 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "lib/crm/phone-dispatch.ts"
       - "lib/crm/supabase-admin.ts"
-      - "supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql"
+      - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
       - "tests/crm-phone-dispatch.test.ts"
       - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/send/route.ts"
       - "app/api/crm/send/dispatch/route.ts"
       - "lib/crm/phone-dispatch.ts"
       - "lib/crm/supabase-admin.ts"
-      - "supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql"
+      - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
       - "tests/crm-phone-dispatch.test.ts"
       - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/messages/approve/route.ts"
@@ -77,7 +77,7 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "lib/crm/phone-dispatch.ts"
       - "lib/crm/supabase-admin.ts"
-      - "supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql"
+      - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
       - "tests/crm-phone-dispatch.test.ts"
       - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/messages/approve/route.ts"
@@ -181,7 +181,7 @@ jobs:
       - name: Apply Square migration twice
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
@@ -205,7 +205,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
       - name: Verify owner RLS and stateless webhook design
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-square-postgres.integration.sql
 
