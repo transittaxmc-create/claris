@@ -71,8 +71,8 @@ begin
   end;
 
   delete from public.crm_square_checkouts where id=v_checkout_id and user_id=v_owner_id;
-  delete from public.crm_reservations where id=v_reservation_id and user_id=v_owner_id;
-  delete from auth.users where id=v_owner_id;
+  -- Keep the synthetic owner and reservation: immutable payment audit rows
+  -- intentionally prevent deleting a trip that has financial history.
 end
 $terminal$;
 
