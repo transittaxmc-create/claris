@@ -63,7 +63,7 @@ export async function POST(req: Request) {
   // the same message cannot create two queue entries.
   const { data: row, error: readError } = await s.supabase
     .from("crm_messages")
-    .select("id, send_state")
+    .select("id, send_state, approved_reply, from_phone")
     .eq("user_id", s.userId)
     .eq("id", messageId)
     .maybeSingle()
@@ -74,7 +74,12 @@ export async function POST(req: Request) {
 
   const currentState = String(row.send_state || "").toLowerCase()
   if (currentState === "queued") {
-    return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
+    const sameQueuedRequest =
+      String(row.approved_reply || "") === text && normalizeTo(String(row.from_phone || "")) === to
+    if (sameQueuedRequest) {
+      return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
+    }
+    return NextResponse.json({ ok: false, error: "message_already_queued" }, { status: 409 })
   }
   if (currentState === "sending" || currentState === "sent") {
     return NextResponse.json({ ok: false, error: "message_already_dispatched" }, { status: 409 })
@@ -87,6 +92,7 @@ export async function POST(req: Request) {
       status: "approved",
       approved_at: now,
       approved_reply: text,
+      from_phone: to,
       send_state: "queued",
       send_error: "",
       send_via: "",
@@ -106,12 +112,16 @@ export async function POST(req: Request) {
   // cloud state instead of guessing that this request was accepted.
   const { data: latest, error: latestError } = await s.supabase
     .from("crm_messages")
-    .select("send_state")
+    .select("send_state, approved_reply, from_phone")
     .eq("user_id", s.userId)
     .eq("id", messageId)
     .maybeSingle()
   if (latestError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
-  if (String(latest?.send_state || "").toLowerCase() === "queued") {
+  if (
+    String(latest?.send_state || "").toLowerCase() === "queued" &&
+    String(latest?.approved_reply || "") === text &&
+    normalizeTo(String(latest?.from_phone || "")) === to
+  ) {
     return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
   }
   return NextResponse.json({ ok: false, error: "message_not_queueable" }, { status: 409 })
