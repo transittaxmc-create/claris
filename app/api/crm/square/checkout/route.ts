@@ -16,13 +16,14 @@ export async function POST(req:Request){
   const{data:rows,error}=await s.supabase.from("crm_reservations").select("id,status,paid,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at").in("id",ids).eq("user_id",s.userId)
   if(error||!rows||rows.length!==ids.length)return NextResponse.json({error:"reservation_read_failed"},{status:404})
   if(rows.some(r=>r.paid||r.status==="Cancelled"))return NextResponse.json({error:"reservation_not_chargeable"},{status:409})
+  const amount=calculateSquareCheckoutCents(rows)
   const{data:pending}=await s.supabase.from("crm_square_checkouts").select("id,status,amount_cents,reservation_ids").eq("user_id",s.userId).in("status",["CREATING","PENDING","IN_PROGRESS"]).overlaps("reservation_ids",ids).order("created_at",{ascending:false}).limit(1).maybeSingle()
   if(pending){
    const same=Array.isArray(pending.reservation_ids)&&pending.reservation_ids.length===ids.length&&ids.every(id=>pending.reservation_ids.includes(id))
-   if(same)return NextResponse.json({ok:true,checkoutId:pending.id,status:pending.status,amountCents:pending.amount_cents,reused:true})
-   return NextResponse.json({error:"reservation_checkout_in_progress"},{status:409})
+   if(same&&Number(pending.amount_cents)===amount)return NextResponse.json({ok:true,checkoutId:pending.id,status:pending.status,amountCents:pending.amount_cents,reused:true})
+   return NextResponse.json({error:same?"reservation_checkout_amount_changed":"reservation_checkout_in_progress"},{status:409})
   }
-  const amount=calculateSquareCheckoutCents(rows),id=randomUUID(),key=randomUUID()
+  const id=randomUUID(),key=randomUUID()
   const{error:insertError}=await s.supabase.from("crm_square_checkouts").insert({id,user_id:s.userId,reservation_ids:ids,amount_cents:amount,currency:"USD",idempotency_key:key,environment:c.environment,status:"CREATING",created_at:new Date().toISOString(),updated_at:new Date().toISOString()})
   if(insertError)return NextResponse.json({error:"square_checkout_record_failed"},{status:502})
   const{data:local}=await s.supabase.from("crm_square_checkouts").select("*").eq("id",id).eq("user_id",s.userId).single()
