@@ -465,6 +465,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [squareBusy, setSquareBusy] = useState(false)
   const [squareCheckoutId, setSquareCheckoutId] = useState<string | null>(null)
   const [squareMessage, setSquareMessage] = useState("")
+  const [cashAppInvoiceBusy, setCashAppInvoiceBusy] = useState(false)
+  const [cashAppInvoiceId, setCashAppInvoiceId] = useState<string | null>(null)
+  const [cashAppInvoiceUrl, setCashAppInvoiceUrl] = useState("")
+  const [cashAppInvoiceMessage, setCashAppInvoiceMessage] = useState("")
+  const [cashAppInvoiceTextPreview, setCashAppInvoiceTextPreview] = useState("")
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
   const client = ctx.clients.find((c) => c.id === r.clientId)
@@ -493,7 +498,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.updateReservation(t.id, {
         ...p,
         paid: true,
-        paidAt: todayKey(),
+        paidAt: typeof p.paidAt === "string" && p.paidAt ? p.paidAt : todayKey(),
         status: "Completed",
         updatedAt: new Date().toISOString(),
       })
@@ -576,6 +581,97 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       }
       ctx.toast(tx("Square is still processing the cancellation. Keep the terminal available and check again."))
     } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square cancellation could not be confirmed.")) }
+  }
+
+  async function createCashAppInvoice() {
+    if (group || targets.length !== 1) {
+      ctx.toast(tx("Square Cash App invoices are created one trip at a time."))
+      return
+    }
+    setCashAppInvoiceBusy(true)
+    setCashAppInvoiceMessage(tx("Saving the trip before creating a Square invoice…"))
+    try {
+      const synced = await fetch("/api/crm/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ upsertReservations: targets }),
+      })
+      const syncData = await synced.json().catch(() => ({})) as { ok?: boolean; written?: { reservations?: string[] } }
+      if (!synced.ok || !syncData.ok || !targets.every((t) => syncData.written?.reservations?.includes(t.id))) {
+        throw new Error(tx("Trip details could not be saved. The Square invoice was not created."))
+      }
+      const response = await fetch("/api/crm/square/invoices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reservationId: r!.id }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || result.error || "square_cash_app_invoice_failed")
+      setCashAppInvoiceId(result.invoiceId || null)
+      setCashAppInvoiceUrl(result.publicUrl || "")
+      setCashAppInvoiceMessage(tx("Square payment link created. It has not been sent to the passenger."))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : tx("Square Cash App invoice creation failed.")
+      setCashAppInvoiceMessage(message)
+      ctx.toast(message)
+    } finally {
+      setCashAppInvoiceBusy(false)
+    }
+  }
+
+  async function checkCashAppInvoice() {
+    if (!cashAppInvoiceId) return
+    setCashAppInvoiceBusy(true)
+    setCashAppInvoiceMessage(tx("Checking payment with Square…"))
+    try {
+      const response = await fetch("/api/crm/square/invoices/" + encodeURIComponent(cashAppInvoiceId), { cache: "no-store" })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "square_invoice_status_failed")
+      if (result.status === "PAID" && result.paymentId) {
+        markPaid({
+          paymentMethod: result.paymentMethod || "Cash App",
+          payVia: result.paymentMethod === "Square" ? "Square Invoice Card" : "Square Cash App Pay",
+          payRef: result.paymentId,
+          paidAt: result.paidAt || todayKey(),
+        })
+        ctx.toast(tx("Square verified the invoice payment. The trip is marked paid."))
+        return
+      }
+      setCashAppInvoiceMessage(tx("Square has not confirmed payment yet. The trip remains unpaid."))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : tx("Square invoice status is unavailable.")
+      setCashAppInvoiceMessage(message)
+      ctx.toast(message)
+    } finally {
+      setCashAppInvoiceBusy(false)
+    }
+  }
+
+  function queueCashAppInvoiceLink() {
+    if (!cashAppInvoiceUrl) return
+    const recipient = (client?.phone || r!.passengerPhone || "").trim()
+    const digits = recipient.replace(/\D/g, "")
+    if (digits.length < 10 || digits.length > 15) {
+      ctx.toast(tx("This client has no valid phone number on file — the link was not queued."))
+      return
+    }
+    if (!cashAppInvoiceTextPreview) {
+      setCashAppInvoiceTextPreview("Use this secure Square invoice link to pay your Island City Transit trip with Cash App Pay or card: " + cashAppInvoiceUrl)
+      return
+    }
+    ctx.queueOutgoing({
+      clientId: r!.clientId,
+      reservationId: r!.id,
+      channel: "SMS",
+      lane: "sms_transport",
+      fn: "transport",
+      fromName: "Island City Transit",
+      fromPhone: recipient,
+      body: cashAppInvoiceTextPreview,
+      draftReply: "",
+    })
+    setCashAppInvoiceTextPreview("")
+    ctx.toast(tx("Payment link submitted to Messages — awaiting outbox confirmation. Not sent yet."))
   }
 
   function sendPayText() {
@@ -916,6 +1012,43 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <div className="qrbox">
               <QrSvg text={payQrPayload(ctx.vehicle, method, total, "Island City Transit")} />
             </div>
+            {method === "Cash App" && !group && (
+              <div className="notebox" style={{ marginTop: 10 }}>
+                <b>{tx("Cash App Pay through Square")}</b>
+                <p>{tx("Creates a Square-hosted invoice with Cash App Pay and card enabled. Square does not send it automatically; Copiloto only shares the link after you approve the exact text.")}</p>
+                <button type="button" className="btn primary" style={{ marginTop: 8, width: "100%", minHeight: 46 }} disabled={cashAppInvoiceBusy} onClick={() => void createCashAppInvoice()}>
+                  {cashAppInvoiceBusy ? tx("PLEASE WAIT…") : tx("CREATE CASH APP PAY LINK")}
+                </button>
+                {cashAppInvoiceUrl && (
+                  <>
+                    <p style={{ overflowWrap: "anywhere", marginTop: 8 }}>{cashAppInvoiceUrl}</p>
+                    <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => { void navigator.clipboard?.writeText(cashAppInvoiceUrl).catch(() => {}); ctx.toast(tx("Square payment link copied.")) }}>
+                      {tx("COPY SQUARE PAYMENT LINK")}
+                    </button>
+                    {cashAppInvoiceTextPreview ? (
+                      <>
+                        <p className="lab" style={{ marginTop: 8 }}>{tx("Review this exact message before queueing:")}</p>
+                        <div className="notebox">{cashAppInvoiceTextPreview}</div>
+                        <button type="button" className="btn primary" style={{ width: "100%", marginTop: 6 }} onClick={queueCashAppInvoiceLink}>
+                          {tx("QUEUE THIS PAYMENT LINK")}
+                        </button>
+                        <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => setCashAppInvoiceTextPreview("")}>
+                          {tx("Cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={queueCashAppInvoiceLink}>
+                        {tx("PREVIEW PAYMENT LINK TEXT")}
+                      </button>
+                    )}
+                    <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} disabled={cashAppInvoiceBusy} onClick={() => void checkCashAppInvoice()}>
+                      {cashAppInvoiceBusy ? tx("CHECKING…") : tx("CHECK SQUARE PAYMENT STATUS")}
+                    </button>
+                  </>
+                )}
+                {cashAppInvoiceMessage && <p className="row-s" role="status">{cashAppInvoiceMessage}</p>}
+              </div>
+            )}
             {textPreview ? (
               <>
                 <p className="lab">{tx("This exact text will be queued:")}</p>
