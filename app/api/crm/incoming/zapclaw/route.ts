@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone, verifyZapClawSignature } from "@/lib/crm/message-providers"
+import { downloadZapClawMediaToPrivateStorage } from "@/lib/crm/message-media"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -19,18 +20,19 @@ type ZapEvent = {
 
 function textFor(data: Record<string, unknown>): { body: string; media: Record<string, unknown>[] } {
   const type = String(data.type || "text").toLowerCase()
-  const content = data[type] && typeof data[type] === "object" ? data[type] as Record<string, unknown> : {}
+  const mediaBlock = data.media && typeof data.media === "object" ? data.media as Record<string, unknown> : {}
+  const content = data[type] && typeof data[type] === "object" ? data[type] as Record<string, unknown> : mediaBlock
   if (type === "text") return { body: String((content.body ?? data.body) || "").slice(0, 4096), media: [] }
-  const caption = String(content.caption || "").slice(0, 1024)
+  const caption = String(content.caption || data.caption || "").slice(0, 1024)
   const body = caption || "[WhatsApp " + type + " message]"
   return {
     body,
     media: [{
       type,
-      id: typeof content.id === "string" ? content.id : "",
-      mime_type: typeof content.mime_type === "string" ? content.mime_type : "",
-      sha256: typeof content.sha256 === "string" ? content.sha256 : "",
-      filename: typeof content.filename === "string" ? content.filename : "",
+      id: String(data.media_id || content.id || mediaBlock.id || ""),
+      mime_type: String(data.mime_type || content.mime_type || mediaBlock.mime_type || ""),
+      sha256: String(content.sha256 || mediaBlock.sha256 || data.sha256 || ""),
+      filename: String(data.file_name || content.filename || mediaBlock.filename || ""),
     }],
   }
 }
@@ -189,6 +191,11 @@ export async function POST(req: Request) {
     const clientId = uniqueClientIdForPhone(clientRows || [], contactPhone)
     const { body, media } = textFor(data)
     if (!body && !media.length) throw new Error("zapclaw_message_content_missing")
+    // Provider media URLs are temporary. Download, hash-check and save the
+    // bytes to the owner's private CRM bucket before acknowledging the event.
+    const storedMedia = await Promise.all(media.map((item) =>
+      downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item)
+    ))
     const parsed = parseMessageForReservation(body)
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
@@ -216,7 +223,7 @@ export async function POST(req: Request) {
       provider_message_id: messageId,
       provider_status: inbound ? "received" : "sent",
       provider_status_at: eventTimestamp,
-      media,
+      media: storedMedia,
       chat_id: chatId,
       chat_name: String(data.contact_name || ""),
       created_at: eventTimestamp,
