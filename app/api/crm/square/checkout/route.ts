@@ -13,7 +13,7 @@ export async function POST(req:Request){
   if(c.environment==="production"&&process.env.SQUARE_LIVE_PAYMENTS_ENABLED!=="true")return NextResponse.json({error:"live_payments_disabled",message:"Los cobros reales permanecen desactivados."},{status:403})
   if(c.environment==="sandbox"&&!process.env.SQUARE_SANDBOX_DEVICE_ID)return NextResponse.json({error:"square_sandbox_device_id_missing"},{status:409})
   if(c.environment==="production"&&!c.device_id)return NextResponse.json({error:"square_terminal_not_paired"},{status:409})
-  const{data:rows,error}=await s.supabase.from("crm_reservations").select("id,status,paid,fare,fare_all_in,tolls,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at").in("id",ids).eq("user_id",s.userId)
+  const{data:rows,error}=await s.supabase.from("crm_reservations").select("id,status,paid,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at").in("id",ids).eq("user_id",s.userId)
   if(error||!rows||rows.length!==ids.length)return NextResponse.json({error:"reservation_read_failed"},{status:404})
   if(rows.some(r=>r.paid||r.status==="Cancelled"))return NextResponse.json({error:"reservation_not_chargeable"},{status:409})
   const{data:pending}=await s.supabase.from("crm_square_checkouts").select("id,status,amount_cents,reservation_ids").eq("user_id",s.userId).in("status",["CREATING","PENDING","IN_PROGRESS"]).overlaps("reservation_ids",ids).order("created_at",{ascending:false}).limit(1).maybeSingle()
