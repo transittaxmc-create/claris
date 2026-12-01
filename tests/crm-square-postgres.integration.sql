@@ -280,7 +280,11 @@ begin
      or last_event.old_values->>'cash_tendered'<>'110'
      or last_event.new_values->>'cash_change'<>'12'
      or jsonb_array_length(last_event.new_values->'toll_hits')<>1
-     or last_event.new_values->>'wait_minutes'<>'5' then
+     or last_event.new_values->>'wait_minutes'<>'5'
+     or last_event.old_values->>'paid_at' is distinct from last_event.new_values->>'paid_at'
+     or last_event.old_values->>'fare' is distinct from last_event.new_values->>'fare'
+     or last_event.old_values->>'tip_amount' is distinct from last_event.new_values->>'tip_amount'
+     or last_event.old_values->>'tolls' is distinct from last_event.new_values->>'tolls' then
     raise exception 'payment correction audit metadata incomplete';
   end if;
 
