@@ -12,6 +12,8 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "app/api/crm/send/route.ts"
       - "app/api/crm/state/route.ts"
+      - "lib/crm/outbox.ts"
+      - "scripts/_test-crm-outbox.mjs"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "tests/crm-push-validation.test.ts"
@@ -50,6 +52,9 @@ on:
       - "app/api/crm/square/**"
       - "app/api/crm/send/route.ts"
       - "app/api/crm/state/route.ts"
+      - "lib/crm/outbox.ts"
+      - "scripts/_test-crm-outbox.mjs"
+      - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/types.ts"
       - "lib/crm/crm-cloud.ts"
@@ -95,6 +100,8 @@ jobs:
         run: npm install --global pnpm@12.3.4
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Run SMS outbox approval behavior tests
+        run: node scripts/_test-crm-outbox.mjs
       - name: Build with synthetic/no production credentials
         run: pnpm run build
 
