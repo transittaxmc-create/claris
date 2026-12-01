@@ -23,6 +23,10 @@ const squareTerminalSettlementMigration=readFileSync(new URL("../supabase/migrat
 const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
 const squareCallbackRoute=readFileSync(new URL("../app/api/crm/square/callback/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
+const venmoCreateRoute=readFileSync(new URL("../app/api/crm/venmo/create-order/route.ts",import.meta.url),"utf8")
+const venmoCaptureRoute=readFileSync(new URL("../app/api/crm/venmo/capture-order/route.ts",import.meta.url),"utf8")
+const venmoPayButton=readFileSync(new URL("../components/copiloto/crm/venmo-pay-button.tsx",import.meta.url),"utf8")
+const paypalVenmoCore=readFileSync(new URL("../lib/crm/paypal-venmo.ts",import.meta.url),"utf8")
 
 
 
@@ -99,6 +103,24 @@ test("Venmo Business Profile QR uses the exact saved official URL and remains ma
  assert.ok(paymentHelpers.includes("Do not append amount/query parameters"))
  assert.ok(paymentSheets.includes("Manual external transfer"))
 })
+test("Venmo Sandbox checkout is owner-scoped, eligible-only and reconciles an exact provider capture",()=>{
+ assert.ok(venmoCreateRoute.includes("getCrmMfaSession"))
+ assert.ok(venmoCreateRoute.includes("paypalSandboxConfigured()"))
+ assert.ok(venmoCreateRoute.includes('"PayPal-Request-Id": idempotencyKey'))
+ assert.ok(venmoCreateRoute.includes('environment: "sandbox"'))
+ assert.ok(venmoCaptureRoute.includes("calculateSquareCheckoutBreakdown([reservation]).totalCents"))
+ assert.ok(venmoCaptureRoute.includes("venmo_reservation_amount_changed"))
+ assert.ok(venmoCaptureRoute.includes("order.payment_source?.venmo"))
+ assert.ok(venmoCaptureRoute.includes("captures.length !== 1"))
+ assert.ok(venmoCaptureRoute.includes("capture.final_capture === false"))
+ assert.ok(venmoCaptureRoute.includes("crm_paypal_venmo_settle"))
+ assert.ok(venmoPayButton.includes("createVenmoOneTimePaymentSession"))
+ assert.ok(venmoPayButton.includes('findEligibleMethods({ currencyCode: "USD" })'))
+ assert.ok(venmoPayButton.includes('methods.isEligible("venmo")'))
+ assert.ok(paypalVenmoCore.includes("https://api-m.sandbox.paypal.com"))
+ assert.doesNotMatch(paypalVenmoCore,/api-m\\.paypal\\.com/)
+})
+
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
   {fare:100,fare_all_in:true,tolls:20,tip_amount:5},
