@@ -78,7 +78,7 @@ test("Square Cash App Pay invoices are manually shared and settled only after pr
  assert.ok(squareInvoiceStatusRoute.includes("expectedCents"))
  assert.ok(squareInvoiceStatusRoute.includes('payment.amount_money?.currency !== "USD"'))
  assert.ok(squareInvoiceStatusRoute.includes("crm_square_invoice_settle"))
- assert.ok(squareInvoiceStatusRoute.includes('["PUBLISHED", "PAID"]'))
+ assert.ok(squareInvoiceStatusRoute.includes('const reconcilableStatuses = ["PUBLISHED", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"]'))
  assert.ok(squareInvoiceStatusRoute.includes("square_invoice_paid_state_mismatch"))
  assert.ok(squareInvoiceStatusRoute.includes('"REFUNDED", "PARTIALLY_REFUNDED"'))
  assert.ok(squareInvoiceStatusRoute.includes('"PUBLISHED", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"'))
