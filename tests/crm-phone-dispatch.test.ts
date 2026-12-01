@@ -8,6 +8,7 @@ const retryRoute = readFileSync(new URL("../app/api/crm/messages/retry/route.ts"
 const migration = readFileSync(new URL("../supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
 const idempotencyMigration = readFileSync(new URL("../supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql", import.meta.url), "utf8")
 const consentGuardMigration = readFileSync(new URL("../supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql", import.meta.url), "utf8")
+const serverOwnedMigration = readFileSync(new URL("../supabase/migrations/20261202050000_crm_message_server_owned_delivery_fields.sql", import.meta.url), "utf8")
 const deliveryMigration = readFileSync(new URL("../supabase/migrations/20261202040000_crm_phone_delivery_receipts.sql", import.meta.url), "utf8")
 const consentIntegration = readFileSync(new URL("./crm-phone-dispatch-postgres.integration.sql", import.meta.url), "utf8")
 
@@ -120,4 +121,12 @@ test("phone claim RPC blocks unknown-consent outbound and every opted-out number
   assert.match(consentIntegration, /Reply after STOP/)
   assert.match(consentIntegration, /Contextual reply to customer/)
   assert.match(consentIntegration, /opt-in and STOP suppression/)
+})
+
+test("CRM delivery, provider and media columns are server-owned", () => {
+  assert.match(serverOwnedMigration, /revoke insert, update on table public\.crm_messages from public, anon, authenticated/i)
+  assert.match(serverOwnedMigration, /grant insert \([\s\S]*approved_reply,campaign_ref/i)
+  assert.match(serverOwnedMigration, /grant update \([\s\S]*approved_reply,campaign_ref/i)
+  assert.match(serverOwnedMigration, /grant select,insert,update,delete on table public\.crm_messages to service_role/i)
+  assert.match(integration, /server-owned column privileges are not enforced/)
 })
