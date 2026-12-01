@@ -92,8 +92,8 @@ begin
       and nullif(trim(coalesce(m.to_phone, '')), '') is not null
       and nullif(trim(coalesce(m.approved_reply, '')), '') is not null
     order by m.created_at asc, m.id asc
-    for update skip locked
     limit greatest(1, least(coalesce(p_limit, 5), 20))
+    for update skip locked
   ),
   claimed as (
     update public.crm_messages m
