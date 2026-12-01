@@ -16,6 +16,8 @@ declare
   v_refund_first_invoice uuid := '00000000-0000-4000-8000-000000000212';
   v_square_conflict_res uuid := '00000000-0000-4000-8000-000000000213';
   v_square_conflict_invoice uuid := '00000000-0000-4000-8000-000000000214';
+  v_terminal_conflict_res uuid := '00000000-0000-4000-8000-000000000215';
+  v_terminal_conflict_checkout uuid := '00000000-0000-4000-8000-000000000216';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -59,7 +61,8 @@ begin
           (v_venmo_stale_res,v_owner,false,55,false,0,0,'Completed'),
           (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed'),
           (v_refund_first_res,v_owner,false,70,false,0,0,'Completed'),
-          (v_square_conflict_res,v_owner,true,90,false,0,0,'Completed');
+          (v_square_conflict_res,v_owner,true,90,false,0,0,'Completed'),
+          (v_terminal_conflict_res,v_owner,true,90,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -305,6 +308,35 @@ begin
    where user_id=v_owner and reservation_id=v_terminal_res and provider='square_terminal'
      and event_type='payment_failed' and verification_status='failed';
   if v_count<>1 then raise exception 'Square Terminal failure event missing'; end if;
+
+  -- A verified Terminal capture racing with a different tender must retain
+  -- provider evidence without replacing the original trip payment.
+  insert into public.crm_square_checkouts(
+    id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status
+  ) values(
+    v_terminal_conflict_checkout,v_owner,array[v_terminal_conflict_res]::uuid[],9000,0,'USD',
+    'payment-event-terminal-conflict-0001','sandbox','CREATING'
+  );
+  update public.crm_reservations
+     set paid=true,paid_at='2026-12-01T14:40:00Z',payment_method='Cash',
+         pay_via='Cash',pay_ref='synthetic-terminal-original-cash',status='Completed'
+   where id=v_terminal_conflict_res and user_id=v_owner;
+  if not public.crm_square_complete_checkout(
+    v_owner,v_terminal_conflict_checkout,'synthetic-terminal-conflict-payment',
+    null,'2026-12-01T14:41:00Z'
+  ) then raise exception 'Square Terminal conflicting capture was not retained'; end if;
+  select * into v_row from public.crm_reservations where id=v_terminal_conflict_res and user_id=v_owner;
+  if not v_row.paid or v_row.payment_method<>'Cash' or v_row.pay_ref<>'synthetic-terminal-original-cash' then
+    raise exception 'Square Terminal conflicting capture overwrote the original tender';
+  end if;
+  if not exists(
+    select 1 from public.crm_payment_events
+     where user_id=v_owner and reservation_id=v_terminal_conflict_res
+       and provider='square_terminal' and provider_reference='synthetic-terminal-conflict-payment'
+       and verification_status='provider_verified'
+       and new_snapshot->>'reservation_payment_conflict'='true'
+       and new_snapshot->>'requires_operator_review'='true'
+  ) then raise exception 'Square Terminal conflicting capture was not audited for review'; end if;
 
   -- Synthetic PayPal Venmo Sandbox order/capture settlement. No PayPal
   -- credentials or network calls are used by this database integration test.
