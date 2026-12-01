@@ -24,7 +24,7 @@
  * created" al crear la reservación; y el número de origen enlaza
  * solo a la ficha del cliente conocido.
  */
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
@@ -32,40 +32,84 @@ import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, initials, phoneKey } from "./helpers"
 import { tx } from "./i18n"
+import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { emptyMessage, type CRMMessage } from "./types"
 
+function MessageMediaPreview({ messageId, media }: { messageId: string; media?: Record<string, unknown>[] }) {
+  if (!Array.isArray(media) || media.length === 0) return null
+  return (
+    <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+      {media.map((item, index) => {
+        const mime = String(item.mime_type || "application/octet-stream")
+        const filename = String(item.filename || "Attachment")
+        const stored = item.storage_status === "stored" && typeof item.storage_path === "string"
+        const url = "/api/crm/messages/media?messageId=" + encodeURIComponent(messageId) + "&index=" + index
+        return (
+          <div key={String(item.id || index)} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 8 }}>
+            {stored && mime.startsWith("image/") && <img src={url} alt={filename} loading="lazy" style={{ display: "block", maxWidth: "100%", maxHeight: 220, objectFit: "contain", borderRadius: 6 }} />}
+            {stored && mime.startsWith("video/") && <video controls preload="metadata" src={url} style={{ display: "block", width: "100%", maxHeight: 240 }} />}
+            {stored && mime.startsWith("audio/") && <audio controls preload="metadata" src={url} style={{ width: "100%" }} />}
+            {stored && !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && <a href={url} target="_blank" rel="noreferrer">{filename}</a>}
+            {!stored && <span style={{ color: "var(--muted)", fontSize: 12 }}>{filename} · Attachment not available in private storage yet.</span>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function deliveryChip(m: CRMMessage): { text: string; cls: string } | null {
-  // Etiquetas y clases del prototipo (stchip): SMS solo pinta
-  // DELIVERED con el reporte real de la operadora (deliveredAt);
-  // WhatsApp Business pinta READ/DELIVERED solo con acuses reales de
-  // la API; el WhatsApp personal nunca pinta delivered en el CRM.
-  if (m.sendState === "failed") return { text: "SEND FAILED", cls: "st-discarded" }
-  if (m.status === "sent") {
-    if (m.lane === "wa_business_transport") {
-      if (m.readAt) return { text: "READ", cls: "st-sent" }
-      if (m.deliveredAt) return { text: "DELIVERED", cls: "st-sent" }
-      return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
+  // Etiquetas del prototipo (stchip) + estados del proveedor (PR #95):
+  // DELIVERED/READ solo se pintan con acuse real (operadora o API);
+  // aprobado sin confirmación de la cola NUNCA pinta "IN OUTBOX"
+  // (lección del 2026-11-28, mensaje de Laura: pintar eso sería mentir).
+  const providerStatus = String(m.providerStatus || "").toLowerCase()
+  if (m.sendState === "sending" && m.channel === "SMS" && m.lane === "sms_transport") {
+    const claimedAt = Date.parse(String(m.dispatchClaimedAt || ""))
+    if (Number.isFinite(claimedAt) && claimedAt > 0 && Date.now() - claimedAt > 5 * 60 * 1000) {
+      return { text: "PHONE RESULT MISSING — CHECK DEVICE LEDGER; DO NOT RETRY", cls: "st-pending" }
     }
+  }
+  if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
+    if (m.channel === "SMS") return { text: "SEND OUTCOME UNKNOWN — DO NOT RETRY UNTIL DEVICE RECONCILES", cls: "st-pending" }
+    return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
+  }
+  if (m.channel === "SMS" && m.sendState === "sent" && ["failed", "undelivered"].includes(providerStatus)) {
+    return { text: "CARRIER REPORTS NOT DELIVERED — REVIEW BEFORE RETRY", cls: "st-discarded" }
+  }
+  if (m.sendState === "failed" || providerStatus === "failed" || providerStatus === "undelivered") {
+    return { text: "SEND FAILED — REVIEW REQUIRED", cls: "st-discarded" }
+  }
+  if (m.readAt || providerStatus === "read" || providerStatus === "played") {
+    return { text: "READ — PROVIDER CONFIRMED", cls: "st-sent" }
+  }
+  if (m.deliveredAt || providerStatus === "delivered") {
+    return { text: m.channel === "SMS" ? "DELIVERED — CARRIER CONFIRMED" : "DELIVERED — WHATSAPP CONFIRMED", cls: "st-sent" }
+  }
+  if (m.status === "sent" || m.sendState === "sent") {
+    if (m.sendVia === "zapclaw_whatsapp") return { text: "SENT VIA WHATSAPP — WAITING FOR DELIVERY", cls: "st-approved" }
+    if (m.lane === "wa_business_transport") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
     if (m.lane === "wa_personal") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED", cls: "st-sent" }
-    if (m.lane === "sms_transport" && m.deliveredAt) return { text: "DELIVERED — CARRIER REPORT", cls: "st-sent" }
     return { text: "SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED", cls: "st-sent" }
   }
   if (m.status === "approved") {
-    if (m.sendState === "sending") return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
+    if (m.sendState === "sending") {
+      if (m.sendVia === "zapclaw_whatsapp") return { text: "SENDING VIA WHATSAPP…", cls: "st-approved" }
+      return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
+    }
     if (m.sendState === "queued") return { text: "IN OUTBOX — NOT SENT YET", cls: "st-approved" }
-    // Aprobado pero la cola NO confirmó (sendState vacío: el
-    // encolado falló y el motivo quedó en sendError, que la hoja
-    // pinta debajo). Pintar "IN OUTBOX" aquí sería mentir — fue
-    // justo lo que pasó el 2026-11-28 con el mensaje de Laura.
     return { text: "APPROVED — NOT IN OUTBOX YET", cls: "st-pending" }
   }
   return null
 }
 
 export function pendingByView(ctx: CrmCtx): Record<LaneViewKey, number> {
-  const out: Record<LaneViewKey, number> = { sms: 0, wab: 0, taxes: 0, work: 0, quar: 0 }
+  const out: Record<LaneViewKey, number> = { sms: 0, wab: 0, taxes: 0, work: 0, quar: 0, scanner: 0 }
   for (const m of ctx.messages) {
-    if (m.status !== "pending" || !isConversationMsg(m)) continue
+    const isPending = m.sourceType === "reservation_scan"
+      ? m.sourceReviewState === "pending" || m.sourceReviewState === "needs_review"
+      : m.status === "pending"
+    if (!isPending || !isConversationMsg(m)) continue
     const k = msgViewKey(m)
     if (k) out[k]++
   }
@@ -76,17 +120,67 @@ export const totalPending = (ctx: CrmCtx): number =>
 
 export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const view = ctx.ui.laneView
+  type ZapDelivery = {
+    id: string; eventType: string; status: string; responseStatus: number | null
+    attempt: number; contentStored: boolean; createdAt: string; reason: string
+    failureCode: string; canRedeliver: boolean
+  }
+  const [zapDeliveries, setZapDeliveries] = useState<ZapDelivery[]>([])
+  const [zapAuditBusy, setZapAuditBusy] = useState(false)
+  const [zapRedeliveringId, setZapRedeliveringId] = useState("")
+  const [zapAuditError, setZapAuditError] = useState("")
+  const refreshZapDeliveries = useCallback(async () => {
+    setZapAuditBusy(true)
+    setZapAuditError("")
+    try {
+      const response = await fetch("/api/crm/incoming/zapclaw/deliveries", { cache: "no-store" })
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; deliveries?: ZapDelivery[]; error?: string }
+      if (!response.ok || !data.ok) throw new Error(data.error || "ZapClaw webhook audit is unavailable.")
+      setZapDeliveries(Array.isArray(data.deliveries) ? data.deliveries : [])
+    } catch (error) {
+      setZapAuditError(error instanceof Error ? error.message : "ZapClaw webhook audit is unavailable.")
+    } finally {
+      setZapAuditBusy(false)
+    }
+  }, [])
+  useEffect(() => {
+    if (view === "wab") void refreshZapDeliveries()
+  }, [view, refreshZapDeliveries])
+  async function redeliverZapDelivery(deliveryId: string) {
+    setZapRedeliveringId(deliveryId)
+    try {
+      const response = await fetch("/api/crm/incoming/zapclaw/deliveries", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliveryId }),
+      })
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; status?: string; queued?: number }
+      if (response.status !== 202 || !data.ok) {
+        ctx.toast(data.error || "Webhook redelivery could not be queued.")
+        return
+      }
+      ctx.toast(data.queued ? "Webhook redelivery queued. Refresh to verify CRM intake; no customer message was sent." : "No new webhook redelivery queued. It may already have a resend, be paused, or no longer retain its payload.")
+      await refreshZapDeliveries()
+    } catch {
+      ctx.toast("Could not request webhook redelivery.")
+    } finally {
+      setZapRedeliveringId("")
+    }
+  }
   const setView = (v: LaneViewKey) => ctx.patchUi({ laneView: v })
   const counts = useMemo(() => pendingByView(ctx), [ctx])
   const hiddenPending = counts.taxes + counts.work + counts.quar > 0
+  const outbox = ctx.messages
+    .filter((m) => m.direction === "outbound" && ((view === "sms" && m.lane === "sms_transport") || (view === "wab" && m.lane === "wa_business_transport")) && ["approved", "sent"].includes(m.status))
+    .sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""))
+    .slice(0, 30)
   const list = ctx.messages
     // Ignorar (diseño de Miguel, 2026-11-28 ~20:13 EST): el mensaje
     // ignorado SALE de la bandeja principal — vive en el historial
     // de su cliente con la etiqueta IGNORED. No es un borrado.
     .filter((m) => isConversationMsg(m) && m.status !== "discarded" && msgViewKey(m) === view)
     .sort((a, b) => {
-      const pa = a.status === "pending" ? 0 : 1
-      const pb = b.status === "pending" ? 0 : 1
+      const pa = (a.sourceType === "reservation_scan" ? a.sourceReviewState === "pending" || a.sourceReviewState === "needs_review" : a.status === "pending") ? 0 : 1
+      const pb = (b.sourceType === "reservation_scan" ? b.sourceReviewState === "pending" || b.sourceReviewState === "needs_review" : b.status === "pending") ? 0 : 1
       if (pa !== pb) return pa - pb
       return pa === 0 ? (a.createdAt || "").localeCompare(b.createdAt || "") : (b.createdAt || "").localeCompare(a.createdAt || "")
     })
@@ -108,12 +202,45 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   return (
     <>
       <div className="lanepills">
+        {laneBtn("scanner", "AI Scanner")}
         {laneBtn("sms", "SMS")}
         {laneBtn("wab", "WhatsApp Business")}
         <button type="button" className="lanemore" onClick={() => ctx.patchUi({ laneSheet: true })} aria-label={tx("More lanes")}>
           ⋯{hiddenPending && <span className="lanedot" />}
         </button>
       </div>
+      {view === "wab" && (
+        <section style={{ margin: "10px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+            <b style={{ fontSize: 11, letterSpacing: ".06em" }}>ZAPCLAW INBOUND WEBHOOK DELIVERY AUDIT</b>
+            <button type="button" className="btn" disabled={zapAuditBusy} onClick={() => void refreshZapDeliveries()}>
+              {zapAuditBusy ? "CHECKING…" : "REFRESH"}
+            </button>
+          </div>
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px" }}>
+            Failed, pending and retrying webhook deliveries from ZapClaw. Retrying a webhook replays an inbound event to this CRM; it does not send a WhatsApp message to a customer.
+          </p>
+          {zapAuditError && <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>{zapAuditError}</p>}
+          {!zapAuditError && zapDeliveries.length === 0 && !zapAuditBusy && (
+            <p style={{ fontSize: 12, color: "var(--muted)" }}>No failed or pending native webhook deliveries reported.</p>
+          )}
+          {zapDeliveries.map((delivery) => (
+            <div key={delivery.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ fontSize: 12 }}>{delivery.eventType || "Webhook event"} · {delivery.status.toUpperCase()}</b>
+                <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                  {delivery.createdAt ? fmtDateTime(delivery.createdAt, "en-US") : "Time unavailable"} · Attempt {delivery.attempt} · HTTP {delivery.responseStatus ?? "no response"} · {delivery.reason || delivery.failureCode || "No failure detail"}
+                </div>
+              </div>
+              {delivery.canRedeliver ? (
+                <button type="button" className="btn primary" disabled={!!zapRedeliveringId} onClick={() => void redeliverZapDelivery(delivery.id)}>
+                  {zapRedeliveringId === delivery.id ? "QUEUING…" : "RETRY WEBHOOK"}
+                </button>
+              ) : <span className="chip">REVIEW</span>}
+            </div>
+          ))}
+        </section>
+      )}
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
         <button type="button" className="btn" onClick={() => ctx.patchUi({ intake: true })}>
           + {tx("LOG MESSAGE")}
@@ -124,12 +251,37 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
           </button>
         )}
         <span className="chip" style={{ alignSelf: "center" }}>
-          {tx(laneShortLabel({ lane: view === "sms" ? "sms_transport" : view === "wab" ? "wa_business_transport" : "wa_personal", fn: view === "taxes" ? "taxes" : view === "work" ? "work_groups" : view === "quar" ? "" : "transport" }))}
+          {tx(laneShortLabel({ sourceType: view === "scanner" ? "reservation_scan" : undefined, lane: view === "sms" ? "sms_transport" : view === "wab" ? "wa_business_transport" : "wa_personal", fn: view === "taxes" ? "taxes" : view === "work" ? "work_groups" : view === "quar" ? "" : "transport" }))}
         </span>
       </div>
+      {outbox.length > 0 && (
+        <section style={{ margin: "12px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
+          {view === "sms" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS is sent by the paired Samsung/Muse phone. SENT confirms the phone accepted the send operation, not carrier delivery.")}</div>}
+          {view === "wab" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("WhatsApp Business sends through ZapClaw. Delivery and read states appear only after provider callbacks.")}</div>}
+          {outbox.map((m) => {
+            const chip = deliveryChip(m)
+            return (
+              <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+                <button type="button" className="row msgrow" style={{ flex: 1, minWidth: 0 }} onClick={() => ctx.openMessage(m.id)}>
+                  <span className="rt">
+                    <b>{ctx.clients.find((x) => x.id === m.clientId)?.name || m.fromName || m.fromPhone || "—"}</b>
+                    <small>{(m.approvedReply || m.body || "").slice(0, 90)}</small>
+                    {chip && <small className={chip.cls}>{tx(chip.text)}</small>}
+                  </span>
+                  <span className="time">{fmtClock(m.createdAt)}</span>
+                </button>
+                <button type="button" className="btn" style={{ flex: "0 0 auto" }} onClick={() => ctx.openMessage(m.id)}>{tx("OPEN")}</button>
+              </div>
+            )
+          })}
+        </section>
+      )}
       {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
       {list.map((m) => {
-        const chip = deliveryChip(m)
+        const chip = m.sourceType === "reservation_scan" ? null : deliveryChip(m)
+        const statusLabel = m.sourceType === "reservation_scan" ? (m.sourceReviewState || "pending") : m.status
+        const statusClass = m.sourceType === "reservation_scan" ? (m.sourceReviewState === "linked" ? "sent" : m.sourceReviewState === "dismissed" ? "discarded" : "pending") : m.status
         // Banner persistente de información faltante (A): derivado
         // del estado guardado — se ve SIN abrir el mensaje y
         // sobrevive a cerrar la hoja; solo se apaga al completar la
@@ -150,7 +302,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 {m.refCode ? <small>{m.refCode}</small> : null}
               </span>
               <span className="msgst">
-                <span className={"stchip st-" + m.status}>{tx(m.status.toUpperCase())}</span>
+                <span className={"stchip st-" + statusClass}>{tx(statusLabel.toUpperCase())}</span>
               </span>
               {m.needsFollowUp && (
                 <span className="flagrow">
@@ -251,11 +403,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // para este mensaje — la hoja pinta "Reservation was created" y
   // el botón lleva a verla en vez de abrir el formulario.
   const [dupResId, setDupResId] = useState("")
+  const [consentOpen, setConsentOpen] = useState(false)
+  const [consentEvidence, setConsentEvidence] = useState("")
+  const [consentBusy, setConsentBusy] = useState(false)
+  const [consentStatus, setConsentStatus] = useState({ sms: "unknown", whatsapp: "unknown" })
   const editedRef = useRef(false)
   useEffect(() => {
     editedRef.current = false
-    setDupResId("")
-    if (!m || m.direction === "outbound") {
+    if (!m || m.direction === "outbound" || m.sourceType === "reservation_scan") {
       setDraft(m?.draftReply || "")
       setLocalDraft(false)
       return
@@ -303,7 +458,25 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     })
     return () => cancelAnimationFrame(raf)
   }, [ctx.ui.msgSel])
+  useEffect(() => {
+    if (!consentOpen || !m) return
+    const phone = m.fromPhone || ctx.clients.find((x) => x.id === m.clientId)?.phone || ""
+    if (!phone) return
+    let active = true
+    void fetch("/api/crm/messages/consent?phone=" + encodeURIComponent(phone))
+      .then((response) => response.json())
+      .then((data) => {
+        if (!active || !data?.ok) return
+        setConsentStatus({
+          sms: data.preferences?.sms_consent_status || "unknown",
+          whatsapp: data.preferences?.whatsapp_consent_status || "unknown",
+        })
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [consentOpen, m?.id, m?.fromPhone, m?.clientId, ctx.clients])
   if (!m) return null
+  if (m.sourceType === "reservation_scan") return <ReservationScanDetail ctx={ctx} message={m} />
   const client = ctx.clients.find((c) => c.id === m.clientId)
   // Cliente conocido por el número de origen aunque la fila aún no
   // traiga clientId (D) — y el banner persistente (A) de esta hoja.
@@ -356,6 +529,153 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // en una fila con scroll horizontal y el tercero ("Mark
   // follow-up") quedaba cortado a 360–390px.
   const actionBtnStyle = { flex: "1 1 0", minWidth: 0, padding: "8px 6px", fontSize: 12.5, borderRadius: 10, whiteSpace: "normal", lineHeight: 1.15 } as const
+
+  async function recordConsent(status: "opted_in" | "opted_out") {
+    if (!m) return
+    const phone = m.fromPhone || knownClient?.phone || ""
+    if (!phone || !["SMS", "WhatsApp"].includes(m.channel)) {
+      ctx.toast(tx("A valid channel and contact phone are required to manage consent."))
+      return
+    }
+    if (status === "opted_in" && consentEvidence.trim().length < 10) {
+      ctx.toast(tx("Record how the client gave consent (at least 10 characters)."))
+      return
+    }
+    setConsentBusy(true)
+    try {
+      const response = await fetch("/api/crm/messages/consent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, channel: m.channel, status, source: "operator_attestation", evidence: consentEvidence.trim() }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) {
+        ctx.toast(data.error === "mfa_required" ? tx("Complete MFA to change messaging consent.") : data.error || tx("Consent could not be saved."))
+        return
+      }
+      setConsentStatus({
+        sms: data.preferences?.sms_consent_status || "unknown",
+        whatsapp: data.preferences?.whatsapp_consent_status || "unknown",
+      })
+      setConsentEvidence("")
+      ctx.toast(status === "opted_in" ? tx("Channel opt-in recorded.") : tx("Channel opt-out recorded."))
+    } catch {
+      ctx.toast(tx("Consent service is unavailable. No change was made."))
+    } finally {
+      setConsentBusy(false)
+    }
+  }
+
+  async function sendNow() {
+    if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane)) return
+    const needsQueue = m.sendState === "failed" || (m.status === "approved" && m.sendState === "")
+    if (!["queued", "failed"].includes(m.sendState) && !needsQueue) return
+    try {
+      let sendable: CRMMessage = m
+      if (needsQueue) {
+        const to = m.toPhone || m.fromPhone || knownClient?.phone || ""
+        const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
+        const queueRes = await fetch("/api/crm/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId: m.id, to, text }),
+        })
+        const queueData = await queueRes.json().catch(() => ({})) as { ok?: boolean; error?: string }
+        if (!queueRes.ok || !queueData.ok) {
+          ctx.toast(queueData.error === "mfa_required"
+            ? tx("Complete MFA before queueing this message. It remains approved but has not been dispatched.")
+            : queueData.error || tx("The message could not be queued."))
+          return
+        }
+        sendable = {
+          ...m, status: "approved", sendState: "queued", sendError: "",
+          providerStatus: "", providerErrorCode: "", providerMessageId: "", providerReferenceId: "",
+          deliveredAt: "", readAt: "", updatedAt: new Date().toISOString(),
+        }
+        ctx.saveMessage(sendable)
+      }
+
+      if (m.channel === "SMS") {
+        ctx.toast(tx("SMS is queued for the paired Samsung/Muse phone. The phone reports send and carrier delivery separately."))
+        return
+      }
+
+      const response = await fetch("/api/crm/send/provider", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: sendable.id }),
+      })
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean; provider?: string; status?: string; sendState?: string
+        providerMessageId?: string | null; providerReferenceId?: string | null
+        providerErrorCode?: string; sendError?: string; error?: string
+      }
+      if (response.ok && result.ok) {
+        ctx.saveMessage({
+          ...sendable, status: "sent", sendState: result.sendState || "sent",
+          sendVia: "zapclaw_whatsapp",
+          providerStatus: result.status || "sent",
+          providerMessageId: result.providerMessageId || "",
+          providerReferenceId: result.providerReferenceId || "",
+          providerErrorCode: result.providerErrorCode || "",
+          sendError: result.sendError || "",
+          sentAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+        })
+        ctx.toast(result.status === "delivered" || result.status === "read"
+          ? tx("Provider confirmed delivery.")
+          : tx("Provider accepted the message. Delivery is not confirmed yet."))
+        return
+      }
+      if (response.status === 202) {
+        ctx.saveMessage({ ...sendable, sendState: "indeterminate", providerStatus: "indeterminate", sendError: result.error || "Delivery is indeterminate. Check provider status.", updatedAt: new Date().toISOString() })
+        ctx.toast(tx("Delivery is unknown. Do not create a second message; check provider status."))
+        return
+      }
+      if (response.status === 403 && result.error === "mfa_required") {
+        ctx.toast(tx("Complete MFA before sending. The message remains safely in the outbox."))
+        return
+      }
+      const reason = result.error || "Provider send was not accepted."
+      ctx.saveMessage({ ...sendable, sendState: response.status === 503 ? "queued" : "failed", sendError: reason, updatedAt: new Date().toISOString() })
+      ctx.toast(reason)
+    } catch {
+      ctx.toast(tx("Could not reach the send service. The message remains in the outbox; check its status before retrying."))
+    }
+  }
+
+  async function checkDelivery() {
+    if (!m || m.lane !== "wa_business_transport") return
+    try {
+      const response = await fetch("/api/crm/send/provider/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: m.id }),
+      })
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean; status?: string; sendState?: string; providerMessageId?: string
+        providerReferenceId?: string; providerErrorCode?: string; sendError?: string
+        deliveredAt?: string; readAt?: string; error?: string
+      }
+      if (!response.ok || !result.ok) {
+        ctx.toast(result.error || tx("Provider status is not available yet."))
+        return
+      }
+      ctx.saveMessage({
+        ...m, providerStatus: result.status || m.providerStatus,
+        sendState: result.sendState || m.sendState,
+        providerMessageId: result.providerMessageId || m.providerMessageId,
+        providerReferenceId: result.providerReferenceId || m.providerReferenceId,
+        providerErrorCode: result.providerErrorCode || "",
+        sendError: result.sendError || "",
+        deliveredAt: result.deliveredAt || m.deliveredAt,
+        readAt: result.readAt || m.readAt,
+        updatedAt: new Date().toISOString(),
+      })
+      ctx.toast(tx("Provider status refreshed:") + " " + String(result.status || "unknown").toUpperCase())
+    } catch {
+      ctx.toast(tx("Could not check provider status. Try again when the connection is available."))
+    }
+  }
 
   function createReservation() {
     // P26 (decisión de Miguel, 2026-11-28): de un mensaje, cada dato
@@ -464,14 +784,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           )}
           {thread.map((x) => (
             <div key={x.id} className={"am-msg" + (x.direction === "outbound" ? " me" : " am")}>
-              <div className="am-bub">{x.body}</div>
+              <div className="am-bub">{x.body}<MessageMediaPreview messageId={x.id} media={x.media} /></div>
               <div style={{ alignSelf: x.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
                 {fmtClock(x.createdAt)}
               </div>
             </div>
           ))}
           <div className={"am-msg" + (m.direction === "outbound" ? " me" : " am")}>
-            <div className="am-bub">{m.body}</div>
+            <div className="am-bub">{m.body}<MessageMediaPreview messageId={m.id} media={m.media} /></div>
             <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
               {fmtClock(m.createdAt)}
             </div>
@@ -528,6 +848,108 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         )}
 
         <div className="msgtail">
+        {["sms_transport", "wa_business_transport"].includes(m.lane) && (
+          <div style={{ margin: "10px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 10 }}>
+            <button type="button" className="btn" onClick={() => setConsentOpen((value) => !value)}>
+              {tx(consentOpen ? "HIDE CONSENT" : "MANAGE CHANNEL CONSENT")}
+            </button>
+            {consentOpen && (
+              <div style={{ marginTop: 8 }}>
+                <div style={{ fontSize: 12, marginBottom: 6 }}>
+                  SMS: <b>{consentStatus.sms.toUpperCase()}</b> · WhatsApp: <b>{consentStatus.whatsapp.toUpperCase()}</b>
+                </div>
+                <textarea rows={2} value={consentEvidence} onChange={(e) => setConsentEvidence(e.target.value)} placeholder={tx("Record consent evidence: date, how it was given, and what the client agreed to.")} />
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                  <button type="button" className="btn primary" disabled={consentBusy || consentEvidence.trim().length < 10} onClick={() => void recordConsent("opted_in")}>{tx("RECORD OPT-IN")}</button>
+                  <button type="button" className="btn" disabled={consentBusy} onClick={() => void recordConsent("opted_out")}>{tx("RECORD OPT-OUT")}</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "wa_business_transport" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("SEND NOW")}
+            </button>
+          )}
+          {m.status === "approved" && m.sendState === "" && m.lane === "sms_transport" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("QUEUE SMS")}
+            </button>
+          )}
+          {m.sendState === "failed" && m.lane === "sms_transport" && m.direction === "outbound" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("RETRY SMS SEND")}
+            </button>
+          )}
+          {m.sendState === "failed" && m.lane === "wa_business_transport" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("RETRY SEND")}
+            </button>
+          )}
+          {m.channel === "WhatsApp" && m.lane === "wa_business_transport" &&
+            (m.providerMessageId || m.providerReferenceId || m.sendState === "indeterminate" || m.status === "sent") && (
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => void checkDelivery()}>
+                {tx("CHECK DELIVERY")}
+              </button>
+            )}
+          {!client && m.direction !== "outbound" && (
+            <button
+              type="button"
+              className="btn" style={actionBtnStyle}
+              onClick={() => {
+                // La ficha se crea con lo que haya: campos de la
+                // fila o, si vienen vacíos (fallo B), el nombre y el
+                // teléfono leídos del cuerpo. El teléfono del cuerpo
+                // queda ESTAMPADO en la fila como su teléfono (D).
+                const parsed = parseMessageForReservation(m.body || "", new Date())
+                const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
+                if (c) {
+                  ctx.saveMessage({
+                    ...m,
+                    clientId: c.id,
+                    ...(!m.fromPhone && parsed.senderPhone ? { fromPhone: parsed.senderPhone } : {}),
+                    updatedAt: new Date().toISOString(),
+                  })
+                  ctx.toast(tx("Client file created — with NO account number. You assign it from the file when the client becomes recurring."))
+                }
+              }}
+            >
+              {tx("Create client file")}
+            </button>
+          )}
+          {client && (
+            <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openClient(client.id, "messages")}>
+              {tx("Open client")}
+            </button>
+          )}
+          {m.direction !== "outbound" &&
+            (createdRes ? (
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openReservation(createdRes.id, "messages")}>
+                {tx("Reservation created — view it")}
+              </button>
+            ) : (
+              <button type="button" className="btn" style={actionBtnStyle} onClick={createReservation}>
+                {tx("Create reservation")}
+              </button>
+            ))}
+          <button
+            type="button"
+            className="btn" style={actionBtnStyle}
+            onClick={() => ctx.saveMessage({ ...m, needsFollowUp: !m.needsFollowUp, updatedAt: new Date().toISOString() })}
+          >
+            📌 {m.needsFollowUp ? tx("Unmark follow-up") : tx("Mark follow-up")}
+          </button>
+          {m.fn === "" && m.chatId && (
+            <>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "taxes")}>→ {tx("TAXES")}</button>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "work_groups")}>→ {tx("WORK")}</button>
+            </>
+          )}
+        </div>
+
+        <div className="sheet-actions sticky">
           <button
             type="button"
             className="btn danger"
@@ -544,7 +966,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             <button
               type="button"
               className="btn"
-              onClick={() => {
+              onClick={async () => {
                 // Ignorar (B): el mensaje sale de la bandeja y queda
                 // en el historial de SU cliente con la etiqueta
                 // IGNORED — si aún no tiene ficha, se enlaza/crea
@@ -562,14 +984,26 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                     }
                   }
                 }
-                ctx.saveMessage({ ...base, status: "discarded", updatedAt: new Date().toISOString() })
-                ctx.setMsgIgnored(m.id, true)
-                close()
+                try {
+                  const response = await fetch("/api/crm/messages/status", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ messageId: m.id, action: "ignore" }),
+                  })
+                  const result = (await response.json().catch(() => ({}))) as { ok?: boolean }
+                  if (!response.ok || !result.ok) throw new Error("status update failed")
+                  ctx.saveMessage({ ...base, status: "discarded", updatedAt: new Date().toISOString() })
+                  ctx.setMsgIgnored(m.id, true)
+                  close()
+                } catch {
+                  ctx.toast(tx("Could not update this message in the cloud. Please retry."))
+                }
               }}
             >
               {tx("Ignore")}
             </button>
           )}
+        </div>
         </div>
         </div>
         <div className="msgbar">
@@ -681,6 +1115,121 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         
           </div>
         </div>
+      </div>
+    </div>
+  )
+}
+
+
+function ReservationScanDetail({ ctx, message }: { ctx: CrmCtx; message: CRMMessage }) {
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({})
+  const [loadingEvidence, setLoadingEvidence] = useState(false)
+  const reviewed = message.extractionReviewed || message.extractionOriginal || {}
+  const evidence = message.evidence || []
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      const sb = crmSupabaseBrowser()
+      if (!sb || !ctx.ownerId || evidence.length === 0) return
+      setLoadingEvidence(true)
+      const next: Record<string, string> = {}
+      for (const item of evidence) {
+        if (!item.path.startsWith(ctx.ownerId + "/reservation-scans/")) continue
+        const { data, error } = await sb.storage.from("crm-client-photos").createSignedUrl(item.path, 300)
+        if (!error && data?.signedUrl) next[item.evidenceId] = data.signedUrl
+      }
+      if (active) { setSignedUrls(next); setLoadingEvidence(false) }
+    }
+    void load()
+    return () => { active = false }
+  }, [ctx.ownerId, message.id])
+
+  const fields: [string, string][] = [
+    ["Platform", "sourcePlatform"], ["Platform reference", "reference"],
+    ["Passenger", "passengerName"], ["Passenger phone", "passengerPhone"],
+    ["Booking created", "bookingCreatedAt"], ["Online by", "onlineBy"],
+    ["Service date", "serviceDate"], ["Pickup time", "pickupTime"],
+    ["Estimated arrival", "estimatedArrival"], ["Passengers", "passengers"],
+    ["Pickup", "pickupAddress"], ["Stop", "stopAddress"], ["Drop-off", "dropoffAddress"],
+    ["Fare", "fare"], ["Tolls", "tolls"], ["Distance", "distance"], ["Duration", "duration"],
+  ]
+  const value = (key: string) => {
+    const v = reviewed[key]
+    return v == null || v === "" ? "—" : String(v)
+  }
+  function reviewReservation() {
+    if (message.reservationId) {
+      ctx.openReservation(message.reservationId, "messages")
+      return
+    }
+    const prefill: Partial<import("./types").CRMReservation> = {
+      clientId: message.clientId || "",
+      passengerName: value("passengerName") === "—" ? "" : value("passengerName"),
+      passengerPhone: value("passengerPhone") === "—" ? "" : value("passengerPhone"),
+      serviceDate: value("serviceDate") === "—" ? "" : value("serviceDate"),
+      pickupTime: value("pickupTime") === "—" ? "" : value("pickupTime"),
+      passengers: Number(reviewed.passengers) > 0 ? Number(reviewed.passengers) : 1,
+      pickupAddress: value("pickupAddress") === "—" ? "" : value("pickupAddress"),
+      stopAddress: value("stopAddress") === "—" ? "" : value("stopAddress"),
+      dropoffAddress: value("dropoffAddress") === "—" ? "" : value("dropoffAddress"),
+      fare: Number(reviewed.fare) || 0,
+      tolls: Number(reviewed.tolls) || 0,
+      notes: typeof reviewed.notes === "string" ? reviewed.notes : "",
+    }
+    ctx.openReservationForm({ clientId: prefill.clientId, prefill })
+    ctx.patchUi({ resFromMessage: message.id })
+  }
+  return (
+    <div className="sheetwrap">
+      <div className="sheet">
+        <div className="sheet-h">
+          <b>{tx("AI Scanner source")}</b>
+          <button type="button" className="x" aria-label={tx("Close")} onClick={() => ctx.patchUi({ msgSel: null })}>✕</button>
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+          <span className="chip">AI Scanner · Transport</span>
+          <span className={"stchip " + (message.sourceReviewState === "linked" ? "st-sent" : message.sourceReviewState === "dismissed" ? "st-discarded" : "st-pending")}>{tx((message.sourceReviewState || "pending").toUpperCase())}</span>
+          <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)" }}>{fmtDateTime(message.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
+        </div>
+        {message.sourceReviewState === "needs_review" && <div className="notebox">{tx("Possible duplicate evidence detected. Review the source before linking a reservation.")}</div>}
+        <div className="lab">{tx("SOURCE AND EXTRACTED DATA")}</div>
+        <div className="card" style={{ padding: 10, marginBottom: 10 }}>
+          {fields.map(([label, key]) => (
+            <div key={key} className="kv" style={{ margin: "4px 0" }}>
+              <span>{tx(label)}</span><b style={{ textAlign: "right", maxWidth: "62%", overflowWrap: "anywhere" }}>{value(key)}</b>
+            </div>
+          ))}
+          {Array.isArray(reviewed.missingFields) && reviewed.missingFields.length > 0 && <div className="notebox">{tx("Missing fields")}: {(reviewed.missingFields as string[]).join(", ")}</div>}
+          {Array.isArray(reviewed.uncertainFields) && reviewed.uncertainFields.length > 0 && <div className="notebox">{tx("Needs verification")}: {(reviewed.uncertainFields as string[]).join(", ")}</div>}
+          {Array.isArray(reviewed.imageIndices) && <div className="row-s">{tx("Confirmed screenshot grouping")}: {(reviewed.imageIndices as number[]).join(", ")}</div>}
+        </div>
+        <details className="card" style={{ padding: 10, marginBottom: 10 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 12 }}>{tx("Original AI extraction")}</summary>
+          <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 11, color: "var(--muted)", marginTop: 8 }}>{JSON.stringify(message.extractionOriginal || {}, null, 2)}</pre>
+        </details>
+        <div className="lab">{tx("PRIVATE SOURCE EVIDENCE")}</div>
+        {loadingEvidence && <p className="row-s">{tx("Loading private evidence…")}</p>}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(112px,1fr))", gap: 8 }}>
+          {evidence.map((item) => (
+            <div key={item.evidenceId} className="card" style={{ padding: 6 }}>
+              {signedUrls[item.evidenceId] ? <img src={signedUrls[item.evidenceId]} alt={item.filename} style={{ width: "100%", height: 116, objectFit: "contain", borderRadius: 8 }} /> : <div style={{ height: 116, display: "grid", placeItems: "center", color: "var(--muted)" }}>🔒</div>}
+              <div style={{ fontSize: 11, overflowWrap: "anywhere" }}>{item.filename}</div>
+              <div className="row-s">Image {item.imageIndex} · {Math.ceil(item.byteSize / 1024)} KB</div>
+            </div>
+          ))}
+        </div>
+        {message.reservationId ? (
+          <div className="notebox">{tx("This source is already linked to a reservation. It cannot create another reservation.")}</div>
+        ) : message.sourceReviewState === "dismissed" ? (
+          <div className="notebox">{tx("This scanner source was dismissed and will not create a reservation.")}</div>
+        ) : (
+          <div className="sheet-actions sticky">
+            <button type="button" className="btn" onClick={() => { ctx.saveMessage({ ...message, status: "discarded", sourceReviewState: "dismissed", updatedAt: new Date().toISOString() }); ctx.patchUi({ msgSel: null }) }}>{tx("Dismiss scan")}</button>
+            <button type="button" className="btn primary" onClick={reviewReservation}>{tx("Review reservation")}</button>
+          </div>
+        )}
+        <div className="row-s" style={{ marginTop: 10 }}>{tx("Original AI extraction is preserved separately from owner-reviewed values.")}</div>
       </div>
     </div>
   )

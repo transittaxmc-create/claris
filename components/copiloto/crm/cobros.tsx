@@ -12,6 +12,8 @@ import { addDaysKey, money, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { chargeTotal } from "./sheets"
 import { payLabel } from "./types"
+import { SquareInvoicesPanel } from "./square-invoices"
+import { SquareReceiptButton } from "./square-receipt"
 
 export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
   const today = todayKey()
@@ -38,6 +40,7 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
 
   return (
     <>
+      <SquareInvoicesPanel signedIn={ctx.signedIn} reservations={ctx.reservations} clients={ctx.clients} />
       <p className="lab" style={{ margin: "2px 0 6px", fontSize: 13 }}>{tx("LAST 7 DAYS — COLLECTED")}</p>
       <div className="card">
         <div className="bars">
@@ -87,20 +90,24 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
       <p className="lab" style={{ margin: "16px 0 6px", fontSize: 13 }}>{tx("PAYMENT HISTORY")}</p>
       {history.length === 0 && <div className="empty">{tx("No payments recorded yet.")}</div>}
       {history.map((r) => (
-        <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "charges")}>
-          <span className="row-main">
-            <span className="row-t">
-              {r.passengerName || clientName(r.clientId)} — {money(chargeTotal(r))}
+        <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button type="button" className="row" style={{ flex: 1, minWidth: 0, textAlign: "left" }} onClick={() => ctx.openReservation(r.id, "charges")}>
+            <span className="row-main">
+              <span className="row-t">
+                {r.passengerName || clientName(r.clientId)} — {money(chargeTotal(r))}
+              </span>
+              <span className="row-s">
+                {tx("Paid")} {r.paidAt || "—"} · {payLabel(r.paymentMethod)}
+                {r.payRef ? ` · ${r.payRef}` : ""}
+                {r.receiptChoice ? ` · ${tx("Receipt:")} ${tx(r.receiptChoice)}` : ""}
+              </span>
             </span>
-            <span className="row-s">
-              {tx("Paid")} {r.paidAt || "—"} · {payLabel(r.paymentMethod)}
-              {r.payRef ? ` · ${r.payRef}` : ""}
-              {r.receiptChoice ? ` · ${tx("Receipt:")} ${tx(r.receiptChoice)}` : ""}
-            </span>
-          </span>
-          <span className="stchip st-sent">{tx("PAID")}</span>
-        </button>
+            <span className="stchip st-sent">{tx("PAID")}</span>
+          </button>
+          {r.paymentMethod === "Square" && r.payRef && <SquareReceiptButton paymentId={r.payRef} />}
+        </div>
       ))}
+      <SquareInvoicesPanel signedIn={ctx.signedIn} reservations={ctx.reservations} clients={ctx.clients} />
     </>
   )
 }

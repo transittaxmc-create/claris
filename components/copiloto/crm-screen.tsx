@@ -40,10 +40,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { Session } from "@supabase/supabase-js"
-import { clientToRow, messageToRow, reservationToRow } from "@/lib/crm/crm-cloud"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
 import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
+import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -189,6 +189,41 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setVehicle(vehicleWithDefaults(readJSON<Partial<Vehicle>>(VEHICLE_KEY, {})))
     setIgnoredMsgIds(new Set(readJSON<string[]>(MSGLIGHT_KEY, [])))
   }, [])
+
+  /* ── Demo sintética de Trip Detail: SOLO Preview local sin nube ──
+     Se activa exclusivamente con ?demo=trip-detail. No crea clientes,
+     no llama APIs y no puede ejecutarse si CRM cloud o sesión están activos.
+     Si ya hay reservas en el dispositivo, no modifica sus datos. */
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    if (new URLSearchParams(window.location.search).get("demo") !== "trip-detail") return
+    if (ownerId || !hydrated.current.reservations) return
+    if (reservations.length > 0) return
+    const nowIso = new Date().toISOString()
+    const demo = normalizeReservation({
+      id: "demo-trip-detail-2026-12-01",
+      clientId: "",
+      passengerName: "TEST PASSENGER — DEMO ONLY",
+      passengerPhone: "",
+      serviceDate: "2026-12-01",
+      pickupTime: "11:30 AM",
+      passengers: 1,
+      status: "Confirmed",
+      pickupKind: "airport",
+      pickupAddress: "JFK Airport, Terminal 4, Queens, NY",
+      stopAddress: "",
+      dropoffAddress: "Grand Central Terminal, 89 E 42nd St, New York, NY",
+      airport: "JFK",
+      notes: "SYNTHETIC PREVIEW DEMO — no real customer or trip",
+      fare: 65,
+      fareAllIn: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    })
+    setReservations((prev) => prev.length === 0 ? [demo] : prev)
+    setTab("reservations")
+    setUi((u) => ({ ...u, resSel: null, retTab: "reservations" }))
+  }, [ownerId, reservations.length])
 
   /* ── Escritura local (solo tras hidratar) ────────────────────── */
   useEffect(() => { if (hydrated.current.clients) writeJSON(CLIENTS_KEY, clients) }, [clients])
@@ -336,13 +371,13 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const snapshotJson = new Map(snapshot.map((x) => [x.id, JSON.stringify(x)]))
       const body: Record<string, unknown> = {}
       if (kind === "clients") {
-        body.upsertClients = clients.map((c) => clientToRow(c))
+        body.upsertClients = clients
         if (deletes.length) body.deleteClientIds = deletes
       } else if (kind === "reservations") {
-        body.upsertReservations = reservations.map((r) => reservationToRow(r))
+        body.upsertReservations = reservations
         if (deletes.length) body.deleteReservationIds = deletes
       } else {
-        body.upsertMessages = messages.map((m) => messageToRow(m))
+        body.upsertMessages = messages
         if (deletes.length) body.deleteMessageIds = deletes
       }
       try {
@@ -355,8 +390,10 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           ok?: boolean
           written?: Record<string, string[]>
           deleted?: Record<string, string[]>
+          tipPending?: boolean
+          messagesPending?: boolean
         }
-        if (!res.ok || !data.ok) throw new Error("push failed")
+        if (!res.ok || !data.ok || (kind === "messages" && data.messagesPending)) throw new Error("push failed")
         const writtenIds = data.written?.[kind]
         const deletedIds = data.deleted?.[kind]
         // Sin confirmación por ids (ruta vieja) NO se marca nada: la
@@ -374,7 +411,17 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         if (Array.isArray(deletedIds)) {
           for (const id of deletedIds) pendingDeletes.current[kind].delete(id)
         }
-        setCloudError("")
+        const missingWrites = snapshot.some((item) => !writtenIds?.includes(item.id))
+        const missingDeletes = deletes.some((id) => !deletedIds?.includes(id))
+        if (kind === "reservations" && data.tipPending) {
+          setCloudError("Trip tips are still stored on this device. Cloud persistence is waiting for the approved CRM migration.")
+        } else if (kind === "messages" && data.messagesPending) {
+          setCloudError("Messages could not be saved to the cloud. They remain on this device.")
+        } else if (missingWrites || missingDeletes) {
+          setCloudError("Some CRM records are still waiting for cloud confirmation. They remain on this device.")
+        } else {
+          setCloudError("")
+        }
       } catch {
         setCloudError(tx("Cloud sync problem — your records are safe on this device."))
       }
@@ -387,16 +434,55 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     const t = setTimeout(() => void pushCollection("clients"), 800)
     return () => clearTimeout(t)
   }, [clients, ownerId, pushCollection])
+
+  // Foreign-key order: a reservation's client must exist in the cloud first.
   useEffect(() => {
     if (!ownerId) return
-    const t = setTimeout(() => void pushCollection("reservations"), 800)
+    const t = setTimeout(() => {
+      void (async () => {
+        const clientIds = [...new Set(reservations.map((r) => r.clientId).filter(Boolean))]
+        const needsClients = clientIds.some((id) => !synced.current.clients.has(id))
+        if (needsClients) {
+          if (!pulledOk.current.clients) return
+          await pushCollection("clients")
+          if (clientIds.some((id) => !synced.current.clients.has(id))) return
+        }
+        await pushCollection("reservations")
+      })()
+    }, 800)
     return () => clearTimeout(t)
-  }, [reservations, ownerId, pushCollection])
+  }, [reservations, clients, ownerId, pushCollection, cloudError])
+
+  // A linked scanner message has two owner-scoped foreign keys. Do not
+  // attempt its upsert until both parent rows are confirmed in the cloud.
   useEffect(() => {
     if (!ownerId) return
-    const t = setTimeout(() => void pushCollection("messages"), 800)
+    const t = setTimeout(() => {
+      void (async () => {
+        const linkedScannerMessages = messages.filter((m) => m.sourceType === "reservation_scan" && m.reservationId)
+        const clientIds = new Set(linkedScannerMessages.map((m) => m.clientId).filter(Boolean))
+        const reservationIds = new Set(linkedScannerMessages.map((m) => m.reservationId).filter(Boolean))
+        const linkedReservations = reservations.filter((r) => reservationIds.has(r.id))
+        for (const reservation of linkedReservations) {
+          if (reservation.clientId) clientIds.add(reservation.clientId)
+        }
+        const needsClients = [...clientIds].some((id) => !synced.current.clients.has(id))
+        if (needsClients) {
+          if (!pulledOk.current.clients) return
+          await pushCollection("clients")
+          if ([...clientIds].some((id) => !synced.current.clients.has(id))) return
+        }
+        const needsReservations = [...reservationIds].some((id) => !synced.current.reservations.has(id))
+        if (needsReservations) {
+          if (!pulledOk.current.reservations) return
+          await pushCollection("reservations")
+          if ([...reservationIds].some((id) => !synced.current.reservations.has(id))) return
+        }
+        await pushCollection("messages")
+      })()
+    }, 800)
     return () => clearTimeout(t)
-  }, [messages, ownerId, pushCollection])
+  }, [messages, reservations, clients, ownerId, pushCollection, cloudError])
 
   /* ── Push de extras (P1-04): grupos, bloques y settings ─────── */
   const pushExtras = useCallback(async () => {
@@ -592,10 +678,17 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setReservations((prev) => prev.filter((r) => r.id !== id))
   }, [])
   const removeMessage = useCallback((id: string) => {
+    const existing = messages.find((m) => m.id === id)
+    const sendState = String(existing?.sendState || "").trim().toLowerCase()
+    const messageStatus = String(existing?.status || "").trim().toLowerCase()
+    if (sendState || messageStatus === "approved" || messageStatus === "sent") {
+      toast("Approved or dispatched SMS records cannot be deleted.")
+      return
+    }
     dirty.current.messages.delete(id)
     if (synced.current.messages.has(id)) pendingDeletes.current.messages.add(id)
     setMessages((prev) => prev.filter((m) => m.id !== id))
-  }, [])
+  }, [messages, toast])
 
   const findOrCreateClient = useCallback(
     (name: string, phone: string): Client | null => {
@@ -674,6 +767,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const nowIso = new Date().toISOString()
       const approved: CRMMessage = { ...m, draftReply: reply, approvedReply: reply, status: "approved", approvedAt: nowIso, sendState: "", sendError: "", updatedAt: nowIso }
       saveMessage(approved)
+      if (!["sms_transport", "wa_business_transport"].includes(m.lane)) {
+        const draftOnly = {
+          ...approved,
+          sendError: tx("Personal WhatsApp is not connected to the business provider. This reply is saved as a draft; send it manually from the personal WhatsApp app."),
+          updatedAt: new Date().toISOString(),
+        }
+        saveMessage(draftOnly)
+        toast(tx("Draft saved. Personal WhatsApp is kept separate and was not sent."))
+        return true
+      }
       // La decisión de encolado vive en lib/crm/outbox.ts (probada
       // por scripts/_test-crm-outbox.mjs). Fallo 2026-11-28: aquí se
       // mandaba m.fromPhone tal cual y los mensajes de la nube llegan
@@ -682,6 +785,51 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       // imposible. Ahora el destino se resuelve (mensaje → ficha →
       // texto), el motivo exacto queda ESCRITO en sendError y el
       // chip solo dice "IN OUTBOX" cuando la cola confirmó.
+      // Persist the approved message first. The state route maps the
+      // camelCase CRM model to one database row; it deliberately omits
+      // server-owned send_state/to_phone fields.
+      let cloudAccepted = false
+      try {
+        const syncRes = await fetch("/api/crm/state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ upsertMessages: [approved] }),
+        })
+        const syncData = (await syncRes.json().catch(() => ({}))) as {
+          ok?: boolean
+          messagesPending?: boolean
+          written?: { messages?: string[] }
+        }
+        cloudAccepted = !!syncRes.ok && !!syncData.ok && !syncData.messagesPending && !!syncData.written?.messages?.includes(m.id)
+      } catch {
+        cloudAccepted = false
+      }
+      if (!cloudAccepted) {
+        const why = tx("Approval could not be saved to the cloud. No SMS was queued; check the connection and approve again.")
+        saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+        toast(why)
+        return false
+      }
+      // Approval/reply is a server-owned field. Persist it explicitly even
+      // when no dialable phone exists, then attempt the separate queue action.
+      let approvalSaved = false
+      try {
+        const approvalRes = await fetch("/api/crm/messages/approve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId: m.id, reply }),
+        })
+        const approvalData = (await approvalRes.json().catch(() => ({}))) as { ok?: boolean; approved?: boolean }
+        approvalSaved = !!approvalRes.ok && !!approvalData.ok && !!approvalData.approved
+      } catch {
+        approvalSaved = false
+      }
+      if (!approvalSaved) {
+        const why = tx("The reply could not be saved as an approval. No SMS was queued; try again.")
+        saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+        toast(why)
+        return false
+      }
       const { outcome, phone } = await queueApproval({
         message: m,
         clients,
@@ -696,11 +844,35 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         return true
       }
       if (outcome.kind === "queued_on_sync") {
-        // La fila aún no está en la nube: la aprobación entra a la
-        // cola cuando la sync la suba (el push lleva su send_state).
-        saveMessage({ ...stamped, sendState: "queued" })
-        toast(tx("Approved — it enters the outbox when the cloud syncs."))
-        return true
+        // First persist the message row without trusting its client-supplied
+        // dispatch fields; then ask the server to make the durable queue
+        // transition. Never show IN OUTBOX based only on local state.
+        try {
+          const syncRes = await fetch("/api/crm/state", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ upsertMessages: [messageToRow(stamped)] }),
+          })
+          const syncData = (await syncRes.json().catch(() => ({}))) as { ok?: boolean; messagesPending?: boolean }
+          if (!syncRes.ok || !syncData.ok || syncData.messagesPending) throw new Error("message sync failed")
+
+          const queueRes = await fetch("/api/crm/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ messageId: stamped.id, to: phone, text: reply }),
+          })
+          const queueData = (await queueRes.json().catch(() => ({}))) as { ok?: boolean }
+          if (!queueRes.ok || !queueData.ok) throw new Error("queue transition failed")
+
+          saveMessage({ ...stamped, sendState: "queued", sendError: "" })
+          toast(tx("Approved — in the outbox. It sends from your phone; SMS does not confirm delivery."))
+          return true
+        } catch {
+          const why = tx("Approval saved on this device, but the cloud did not confirm the outbox. Refresh and retry.")
+          saveMessage({ ...stamped, sendState: "", sendError: why })
+          toast(why)
+          return false
+        }
       }
       const why =
         outcome.kind === "no_phone"
@@ -725,24 +897,39 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         ...partial,
         direction: "outbound",
         status: "approved",
-        sendState: "queued",
+        // Do not present the message as queued until the authenticated
+        // server endpoint confirms the durable outbox transition.
+        sendState: "",
         approvedAt: nowIso,
         refCode: partial.refCode || genRef(),
         createdAt: nowIso,
         updatedAt: nowIso,
       })
       saveMessage(m)
-      // P2-04: el saliente entra a la COLA REAL por la misma ruta que
-      // approveMessage — antes nacía "queued" sin llamar nunca a
-      // /api/crm/send y quedaba invisible en todos los carriles.
+      if (!["sms_transport", "wa_business_transport"].includes(m.lane)) {
+        const draftOnly = {
+          ...m,
+          sendError: tx("Personal WhatsApp is not connected to the business provider. This message is saved as a draft; send it manually from the personal WhatsApp app."),
+          updatedAt: new Date().toISOString(),
+        }
+        saveMessage(draftOnly)
+        return draftOnly
+      }
       const text = (partial.approvedReply || partial.draftReply || partial.body || "").trim()
       const to = partial.fromPhone || ""
       if (to && text) {
         void (async () => {
           try {
-            // La fila debe existir en la nube para que la ruta la
-            // encuentre: primero la sync de mensajes, luego la cola.
-            await pushCollection("messages")
+            // Persist this exact new row first. The state endpoint ignores
+            // client-supplied dispatch fields; /api/crm/send then records
+            // the authoritative queue transition on the server.
+            const syncRes = await fetch("/api/crm/state", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ upsertMessages: [messageToRow(m)] }),
+            })
+            const syncData = (await syncRes.json().catch(() => ({}))) as { ok?: boolean; messagesPending?: boolean }
+            if (!syncRes.ok || !syncData.ok || syncData.messagesPending) throw new Error("message sync failed")
             const res = await fetch("/api/crm/send", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -750,14 +937,22 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             })
             const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
             if (!res.ok || !data.ok) throw new Error("queue failed")
+            saveMessage({ ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() })
           } catch {
             saveMessage({ ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() })
           }
         })()
+      } else {
+        saveMessage({
+          ...m,
+          sendState: "failed",
+          sendError: tx(!to ? "No valid recipient phone number." : "Message text is empty."),
+          updatedAt: new Date().toISOString(),
+        })
       }
       return m
     },
-    [saveMessage, pushCollection],
+    [saveMessage],
   )
 
   /* ── Enlace automático al cliente conocido (D) ──────────────────

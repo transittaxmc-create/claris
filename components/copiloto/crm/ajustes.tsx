@@ -11,7 +11,9 @@
 import { useRef, useState } from "react"
 import { fileToDownscaledDataUrl } from "@/lib/crm/crm-photos"
 import { CRMNotifications } from "../crm-notifications"
+import { SquareTerminalSettings } from "./square-terminal-settings"
 import { CrmCloudPanel } from "./cloud-panel"
+import { SquareConnectionPanel } from "./square-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
 import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, VEHICLE_YEARS, vehiclePhotoSrc, type Vehicle } from "./types"
@@ -157,6 +159,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div className="setsec">{tx("PAYMENT INFO")}</div>
         <div className="notebox">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
+        <div className="notebox">{tx("Zelle, Venmo and Cash App are manual transfer instructions here, not provider-connected payments. Cash is manually confirmed. On Account remains an unpaid receivable. Verify funds in your bank or provider account before marking an external transfer as paid.")}</div>
         <div className="fld">
           <label>Zelle — {tx("email")}</label>
           <input type="email" value={draft.zelle} onChange={(e) => set({ zelle: e.target.value })} />
@@ -182,6 +185,21 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
           </div>
         ))}
+        <div className="fld">
+          <label>Venmo Business Profile QR URL</label>
+          <input
+            type="url"
+            inputMode="url"
+            placeholder="Paste the exact official Venmo Business Profile QR/share URL"
+            value={draft.venmoBusinessProfileUrl || ""}
+            onChange={(e) => set({ venmoBusinessProfileUrl: e.target.value } as Partial<Vehicle>)}
+          />
+        </div>
+        <div className="notebox">{tx("Use only the exact share URL copied from your Venmo Business Profile QR. Copiloto will display that QR without altering the link. Venmo payments remain manually verified in your Business Profile; no automatic payment confirmation is available here.")}</div>
+
+        <SquareTerminalSettings />
+
+        <SquareTerminalSettings />
 
         <div className="setsec">{tx("LANGUAGE")}</div>
         <div className="seg">
@@ -200,6 +218,9 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div style={{ marginTop: 16 }}>
           <CrmCloudPanel ctx={ctx} />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <SquareConnectionPanel signedIn={ctx.signedIn} />
         </div>
         <div style={{ marginTop: 12 }}>
           <CRMNotifications />
