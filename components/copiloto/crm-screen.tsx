@@ -691,20 +691,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         message: m,
         clients,
         reply,
-        isSynced: true,
         fetchFn: (url, init) => fetch(url, init),
       })
       const stamped: CRMMessage = { ...approved, ...(phone && phone !== m.fromPhone ? { fromPhone: phone } : {}), updatedAt: new Date().toISOString() }
       if (outcome.kind === "queued") {
         saveMessage({ ...stamped, sendState: "queued" })
         toast(tx("Approved — in the outbox. It sends from your phone; SMS does not confirm delivery."))
-        return true
-      }
-      if (outcome.kind === "queued_on_sync") {
-        // La fila aún no está en la nube: la aprobación entra a la
-        // cola cuando la sync la suba (el push lleva su send_state).
-        saveMessage({ ...stamped, sendState: "queued" })
-        toast(tx("Approved — it enters the outbox when the cloud syncs."))
         return true
       }
       const why =
