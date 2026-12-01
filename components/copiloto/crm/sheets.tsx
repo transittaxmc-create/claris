@@ -503,16 +503,23 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first."))
       return
     }
+    const cashTendered = method === "Efectivo" ? Math.max(0, tenderedN) : 0
+    const cashChangeAmount = cashTendered > 0 ? roundMoney(cashTendered - total) : 0
     const receiptBody = [
-      "Island City Transit — payment receipt",
-      "Trip date: " + r!.serviceDate,
+      "ISLAND CITY TRANSIT",
+      "PAYMENT RECEIPT",
+      "Passenger: " + (r!.passengerName || client?.name || "—"),
+      "Trip date: " + (r!.serviceDate || "—"),
+      "From: " + (r!.pickupAddress || "—"),
+      "To: " + (r!.dropoffAddress || "—"),
       "Fare: " + money(fareSum),
-      "Tolls: " + money(tollsSum),
-      "Waiting: " + money(waitSum),
-      "Tip: " + money(tipSum),
-      "Total: " + money(total),
-      "Received by: " + payLabel(r!.paymentMethod || method),
-      "Thank you! — Miguel",
+      ...(tollsSum > 0 ? ["Tolls: " + money(tollsSum)] : []),
+      ...(waitSum > 0 ? ["Waiting: " + money(waitSum)] : []),
+      ...(tipSum > 0 ? ["Tip: " + money(tipSum)] : []),
+      "TOTAL: " + money(total),
+      "Payment method: " + payLabel(r!.paymentMethod || method),
+      ...(cashTendered > 0 ? ["Cash received: " + money(cashTendered), "Change: " + money(Math.max(0, cashChangeAmount))] : []),
+      "Thank you for choosing Island City Transit.",
     ]
     if (choice === "print") {
       const opened = openThermalReceiptLines(receiptBody, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
