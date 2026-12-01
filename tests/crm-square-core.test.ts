@@ -109,6 +109,8 @@ test("local receipt print uses a separate black-and-white 80mm document",()=>{
  assert.doesNotMatch(receiptAction,/window\.print\(\)/)
  assert.doesNotMatch(receiptAction,/sms:/i)
  assert.doesNotMatch(receiptSheets,/sms:/i)
+ assert.doesNotMatch(receiptSheets,/Receipt queued in Messages/)
+ assert.match(receiptSheets,/awaiting outbox confirmation/)
  assert.match(receiptSheets,/"Passenger: " \+ \(r!\.passengerName/)
  assert.match(receiptSheets,/"TOTAL: " \+ money\(total\)/)
  assert.match(receiptSheets,/Tolls recorded \(included in flat fare\)/)
