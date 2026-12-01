@@ -196,9 +196,10 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     "Date: " + (reservation.serviceDate || "—"),
     "From: " + (reservation.pickupAddress || "—"),
     "To: " + (reservation.dropoffAddress || "—"),
+    ...((Number(reservation.tolls) || 0) > 0 ? ["Tolls: " + money(reservation.tolls)] : []),
+    ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
     "Total: " + money(total),
     "Cash: " + cash,
-    ...((Number(reservation.tolls) || 0) > 0 ? ["Tolls: " + money(reservation.tolls)] : []),
     reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: PENDING",
   ].join("\n")
   const exists = hasTripReceipt(reservation.receiptChoice)
@@ -303,9 +304,10 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             <div className="kv"><span>{tx("Date")}</span><b>{reservation.serviceDate || "—"}</b></div>
             <div className="kv"><span>{tx("From")}</span><b style={{ textAlign: "right", maxWidth: "68%" }}>{reservation.pickupAddress || "—"}</b></div>
             <div className="kv"><span>{tx("To")}</span><b style={{ textAlign: "right", maxWidth: "68%" }}>{reservation.dropoffAddress || "—"}</b></div>
+            {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx("Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
+            {(Number(reservation.tipAmount) || 0) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(reservation.tipAmount)}</b></div>}
             <div className="kv"><span>{tx("Total")}</span><b>{money(total)}</b></div>
             <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>
-            {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx("Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
             <div style={{ marginTop: 8, fontWeight: 800, color: reservation.paid ? "#15803d" : "var(--muted)" }}>
               {reservation.paid ? "PAID · " + payLabel(reservation.paymentMethod) : tx("PAYMENT PENDING")}
             </div>
@@ -353,6 +355,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   // al desglose del cobro (quedan en el registro de la reserva).
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
+  const tipSum = roundMoney(targets.reduce((s, x) => s + Math.max(0, Number(x.tipAmount) || 0), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
   const firstName = (r.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
@@ -397,8 +400,21 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
   async function startSquareCheckout() {
     setSquareBusy(true)
-    setSquareMessage(tx("Sending payment request to Square Terminal…"))
+    setSquareMessage(tx("Saving trip and tip details before Square checkout…"))
     try {
+      // Square must charge the exact tip currently visible in this sheet.
+      // Sync the owner-scoped reservation rows and require server write
+      // acknowledgement before creating a Terminal checkout.
+      const synced = await fetch("/api/crm/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ upsertReservations: targets }),
+      })
+      const syncData = await synced.json().catch(() => ({})) as { ok?: boolean; written?: { reservations?: string[] } }
+      if (!synced.ok || !syncData.ok || !targets.every((t) => syncData.written?.reservations?.includes(t.id))) {
+        throw new Error(tx("Trip and tip details could not be saved. Square checkout was not started."))
+      }
+      setSquareMessage(tx("Sending payment request to Square Terminal…"))
       const started = await fetch("/api/crm/square/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationIds: targets.map((t) => t.id) }) })
       const created = await started.json()
       if (!started.ok) throw new Error(created.error || "square_checkout_failed")
@@ -484,15 +500,24 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "print") window.print()
     if (choice === "text") {
-      const body = "Island City Transit — payment receipt: " + money(total) + " received by " + payLabel(r!.paymentMethod || method) +
-        " for your trip on " + r!.serviceDate + ". Thank you! — Miguel"
+      const body = [
+        "Island City Transit — payment receipt",
+        "Trip date: " + r!.serviceDate,
+        "Fare: " + money(fareSum),
+        "Tolls: " + money(tollsSum),
+        "Waiting: " + money(waitSum),
+        "Tip: " + money(tipSum),
+        "Total: " + money(total),
+        "Received by: " + payLabel(r!.paymentMethod || method),
+        "Thank you! — Miguel",
+      ].join("\n")
       const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\\d]/g, "")
       window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(body)
     }
     if (choice === "email" && client?.email) {
       window.location.href =
         "mailto:" + client.email + "?subject=" + encodeURIComponent("Island City Transit — payment receipt") +
-        "&body=" + encodeURIComponent("Payment receipt: " + money(total) + " received by " + payLabel(r!.paymentMethod || method) + " for your trip on " + r!.serviceDate + ". Thank you! — Miguel")
+        "&body=" + encodeURIComponent(body)
     }
   }
 
@@ -551,6 +576,32 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="kv">
               <span>{tx("Waiting")}</span>
               <b>{money(waitSum)}</b>
+            </p>
+            {group ? (
+              <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+                <p className="lab" style={{ margin: 0 }}>{tx("TIP BY TRIP")}</p>
+                {targets.map((t) => (
+                  <div key={t.id} className="fld">
+                    <label>{t.passengerName || ctx.clients.find((c) => c.id === t.clientId)?.name || tx("Trip")} · {t.serviceDate}</label>
+                    <MoneyField
+                      value={Number(t.tipAmount) || 0}
+                      onChange={(n) => ctx.updateReservation(t.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="fld" style={{ marginTop: 10 }}>
+                <label>{tx("Tip ($)")}</label>
+                <MoneyField
+                  value={Number(r.tipAmount) || 0}
+                  onChange={(n) => ctx.updateReservation(r.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
+                />
+              </div>
+            )}
+            <p className="kv">
+              <span>{tx("Tip")}</span>
+              <b>{money(tipSum)}</b>
             </p>
             {anyAllIn && (
               <p className="notebox" style={{ margin: "6px 0 0" }}>
