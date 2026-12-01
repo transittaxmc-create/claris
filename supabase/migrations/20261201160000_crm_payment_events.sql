@@ -289,7 +289,7 @@ begin
   perform set_config('app.crm_payment_actor_id',p_user_id::text,true);
   perform set_config('app.crm_payment_source','square_api',true);
   perform set_config('app.crm_payment_reason','Square Terminal payment verified through Square Payments API',true);
-  perform set_config('app.crm_payment_amount_cents',(c.amount_cents+coalesce(c.tip_cents,0))::text,true);
+  perform set_config('app.crm_payment_amount_cents',case when cardinality(c.reservation_ids)=1 then (c.amount_cents+coalesce(c.tip_cents,0))::text else '' end,true);
   update public.crm_reservations
      set paid=true,paid_at=coalesce(p_paid_at,now()),payment_method='Square',
          pay_via='Square Terminal',pay_ref=p_payment_id,status='Completed',updated_at=now()
