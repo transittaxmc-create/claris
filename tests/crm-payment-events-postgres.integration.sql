@@ -124,7 +124,7 @@ begin
   );
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_invoice_res and event_type='receivable_created'
-     and provider='square_invoice' and verification_status='not_applicable';
+     and provider='square_invoice' and verification_status='not_applicable' and verified_by=v_owner;
   if v_count<>1 then raise exception 'Square invoice receivable creation event missing'; end if;
   update public.crm_square_invoices set status='PUBLISHED' where id=v_invoice_id and user_id=v_owner;
   select count(*) into v_count from public.crm_payment_events
@@ -159,13 +159,13 @@ begin
   );
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_terminal_res and provider='square_terminal'
-     and event_type='payment_initiated' and verification_status='initiated';
+     and event_type='payment_initiated' and verification_status='initiated' and verified_by=v_owner;
   if v_count<>1 then raise exception 'Square Terminal initiation event missing'; end if;
   update public.crm_square_checkouts set status='FAILED',error_code='synthetic_decline'
    where id=v_checkout_id and user_id=v_owner;
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_terminal_res and provider='square_terminal'
-     and event_type='payment_failed' and verification_status='failed';
+     and event_type='payment_failed' and verification_status='failed' and verified_by=v_owner;
   if v_count<>1 then raise exception 'Square Terminal failure event missing'; end if;
 
   perform set_config('request.jwt.claim.role','authenticated',true);
