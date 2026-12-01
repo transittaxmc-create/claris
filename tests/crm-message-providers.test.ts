@@ -157,7 +157,7 @@ test("device state sync cannot overwrite provider-owned delivery IDs or timestam
   const start = crmCloud.indexOf("function messageToRow")
   const end = crmCloud.indexOf("export function rowToMessage", start)
   const writer = crmCloud.slice(start, end)
-  assert.doesNotMatch(writer, /provider_message_id|provider_reference_id|provider_status|delivered_at|read_at/)
+  assert.doesNotMatch(writer, /provider_message_id|provider_reference_id|provider_status|send_state|send_via|send_error|sent_at|delivered_at|read_at|to_phone|media:/)
   assert.ok(crmCloud.includes("providerStatus: r.provider_status ||"))
   assert.ok(crmCloud.includes("providerMessageId: r.provider_message_id ||"))
   assert.ok(crmCloud.includes("media: Array.isArray(r.media) ? r.media : []"))
