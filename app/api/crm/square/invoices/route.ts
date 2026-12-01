@@ -109,10 +109,10 @@ export async function POST(req: Request) {
     if (!invoiceRow.customer_id) {
       const name = String(reservation.passenger_name || "").trim()
       if (!name) return NextResponse.json({ error: "passenger_name_required" }, { status: 409 })
-      const pieces = name.split(/\\s+/)
+      const pieces = name.split(/\s+/)
       const givenName = pieces.shift() || ""
       const familyName = pieces.join(" ")
-      const phoneDigits = String(reservation.passenger_phone || "").replace(/\\D/g, "")
+      const phoneDigits = String(reservation.passenger_phone || "").replace(/\D/g, "")
       const phoneNumber = phoneDigits.length === 10 ? "+1" + phoneDigits : phoneDigits.length === 11 && phoneDigits.startsWith("1") ? "+" + phoneDigits : ""
       const customerBody: Record<string, unknown> = {
         idempotency_key: invoiceRow.customer_idempotency_key,
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
         reference_id: reservation.id,
       }
       if (familyName) customerBody.family_name = familyName
-      if (/^\\+[1-9]\\d{8,14}$/.test(phoneNumber)) customerBody.phone_number = phoneNumber
+      if (/^\+[1-9]\d{8,14}$/.test(phoneNumber)) customerBody.phone_number = phoneNumber
       const customer = await squareRequest<SquareCustomer>(connection.environment, token, "/v2/customers", {
         method: "POST", body: JSON.stringify(customerBody),
       })
