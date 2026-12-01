@@ -310,6 +310,7 @@ begin
     v_checkout_id,v_owner,array[v_terminal_res]::uuid[],6000,0,'USD',
     'payment-event-terminal-test-0001','sandbox','CREATING'
   );
+  perform set_config('request.jwt.claim.role','service_role',true);
   select count(*) into v_count from public.crm_payment_events
    where user_id=v_owner and reservation_id=v_terminal_res and provider='square_terminal'
      and event_type='payment_initiated' and verification_status='initiated';
