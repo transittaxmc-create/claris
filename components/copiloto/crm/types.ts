@@ -180,6 +180,8 @@ export type Vehicle = {
   zellePhone: string
   venmo: string
   venmoPhone: string
+  /** Exact HTTPS share URL from Venmo Business Profile QR; manual verification only. */
+  venmoBusinessProfileUrl?: string
   cashapp: string
   cashappPhone: string
 }
@@ -200,6 +202,7 @@ export const VEHICLE_DEFAULTS: Vehicle = {
   zellePhone: "(555) 010-1234",
   venmo: "@IslandCityDemo",
   venmoPhone: "(555) 010-1234",
+  venmoBusinessProfileUrl: "",
   cashapp: "$IslandCityDemo",
   cashappPhone: "(555) 010-1234",
 }
