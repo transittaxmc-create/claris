@@ -189,9 +189,8 @@ export async function POST(req: Request) {
       signal: AbortSignal.timeout(20_000),
     })
     const payload = await response.json().catch(() => ({})) as {
-      message?: { id?: string; wamid?: string | null; status?: string; errorMessage?: string | null; metaErrorCode?: number | null; errorCode?: string | null }
-      code?: string
       message?: string | { id?: string; wamid?: string | null; status?: string; errorMessage?: string | null; metaErrorCode?: number | null; errorCode?: string | null }
+      code?: string
     }
     const msg = payload.message && typeof payload.message === "object" ? payload.message as {
       id?: string; wamid?: string | null; status?: string; errorMessage?: string | null; metaErrorCode?: number | null; errorCode?: string | null
