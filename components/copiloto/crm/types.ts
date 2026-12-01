@@ -138,6 +138,7 @@ export type CRMMessage = {
   providerErrorCode: string
   providerMessageId: string
   providerReferenceId: string
+  media: Record<string, unknown>[]
   campaignRef: string
 }
 
@@ -318,7 +319,7 @@ export const emptyMessage = (): CRMMessage => ({
   sendState: "", sendError: "", sendVia: "", dispatchedAt: "",
   createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   lane: "sms_transport", fn: "transport", direction: "inbound", extId: "", extSource: "",
-  chatId: "", chatName: "", refCode: "", approvedReply: "", deliveredAt: "", readAt: "", providerStatus: "", providerErrorCode: "", providerMessageId: "", providerReferenceId: "", campaignRef: "",
+  chatId: "", chatName: "", refCode: "", approvedReply: "", deliveredAt: "", readAt: "", providerStatus: "", providerErrorCode: "", providerMessageId: "", providerReferenceId: "", media: [], campaignRef: "",
 })
 
 export function normalizeMessage(raw: Partial<CRMMessage> & { id: string }): CRMMessage {
@@ -334,6 +335,7 @@ export function normalizeMessage(raw: Partial<CRMMessage> & { id: string }): CRM
     providerErrorCode: typeof raw.providerErrorCode === "string" ? raw.providerErrorCode : "",
     providerMessageId: typeof raw.providerMessageId === "string" ? raw.providerMessageId : "",
     providerReferenceId: typeof raw.providerReferenceId === "string" ? raw.providerReferenceId : "",
+    media: Array.isArray(raw.media) ? raw.media.filter((item): item is Record<string, unknown> => !!item && typeof item === "object") : [],
     direction: typeof raw.direction === "string" && raw.direction ? raw.direction : "inbound",
   }
   // Fila anterior a los carriles: se deriva UNA vez (spec §2.4). Una
