@@ -17,6 +17,11 @@ type ZapDelivery = {
   failureCode?: string | null
 }
 
+function authorizeZapClawOwner(userId: string): boolean {
+  const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || ""
+  return !!ownerId && userId === ownerId
+}
+
 function zapclawConfig() {
   const apiKey = process.env.ZAPCLAW_API_KEY || ""
   const base = (process.env.ZAPCLAW_API_BASE_URL || "https://api.zapclaw.app").replace(/\/$/, "")
@@ -38,6 +43,7 @@ async function zapclawRequest<T>(url: string, apiKey: string, init?: RequestInit
 export async function GET() {
   const auth = await getCrmMfaSession()
   if (!auth.session) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.error === "mfa_required" ? 403 : 401 })
+  if (!authorizeZapClawOwner(auth.session.userId)) return NextResponse.json({ ok: false, error: "owner_only" }, { status: 403 })
   const cfg = zapclawConfig()
   if (!cfg) return NextResponse.json({ ok: false, error: "zapclaw_delivery_audit_not_configured" }, { status: 503 })
 
