@@ -14,6 +14,10 @@ const zapRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts"
 const twilioInbound = readFileSync(new URL("../app/api/crm/incoming/twilio/route.ts", import.meta.url), "utf8")
 const twilioStatus = readFileSync(new URL("../app/api/crm/incoming/twilio/status/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261202010000_crm_message_provider_delivery.sql", import.meta.url), "utf8")
+const preferencesMigration = readFileSync(new URL("../supabase/migrations/20261202020000_crm_message_contact_preferences.sql", import.meta.url), "utf8")
+const providerSend = readFileSync(new URL("../app/api/crm/send/provider/route.ts", import.meta.url), "utf8")
+const providerStatus = readFileSync(new URL("../app/api/crm/send/provider/status/route.ts", import.meta.url), "utf8")
+const consentRoute = readFileSync(new URL("../app/api/crm/messages/consent/route.ts", import.meta.url), "utf8")
 
 test("ZapClaw HMAC verifies the exact raw body and rejects tampering", () => {
   const secret = "synthetic-zapclaw-webhook-secret"
@@ -88,4 +92,57 @@ test("provider delivery schema is service-role only and keeps webhook retry evid
   assert.ok(migration.includes("grant select, insert, update on public.crm_message_provider_events to service_role"))
   assert.ok(migration.includes("provider_message_id"))
   assert.ok(migration.includes("media jsonb"))
+})
+
+
+test("outbound provider dispatch requires AAL2, explicit approval, opt-out checks and channel-specific feature gates", () => {
+  assert.ok(providerSend.includes("getCrmMfaSession"))
+  assert.ok(providerSend.includes('row.status !== "approved"'))
+  assert.ok(providerSend.includes('row.send_state !== "queued"'))
+  assert.ok(providerSend.includes("recipient_opted_out"))
+  assert.ok(providerSend.includes("recipient_consent_required"))
+  assert.ok(providerSend.includes("CRM_PROVIDER_SEND_ENABLED"))
+  assert.ok(providerSend.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
+  assert.ok(providerSend.includes("TWILIO_SMS_COMPLIANCE_APPROVED"))
+  assert.ok(providerSend.includes("CRM_WHATSAPP_PROVIDER_SEND_ENABLED"))
+  assert.ok(providerSend.includes("Idempotency-Key"))
+  assert.ok(providerSend.includes("StatusCallback"))
+  assert.ok(providerSend.includes("provider_idempotency_key"))
+  assert.ok(providerSend.includes("deliveryConfirmed: false"))
+  assert.ok(providerSend.includes("delivery_indeterminate"))
+})
+
+test("provider status reconciliation distinguishes accepted, delivered, read, failed and indeterminate", () => {
+  assert.ok(providerStatus.includes("getCrmMfaSession"))
+  assert.ok(providerStatus.includes("/api/v1/send/status/"))
+  assert.ok(providerStatus.includes("/Messages/"))
+  assert.ok(providerStatus.includes("provider_status"))
+  assert.ok(providerStatus.includes("delivered_at"))
+  assert.ok(providerStatus.includes("read_at"))
+})
+
+test("channel consent management is AAL2 protected and requires evidence for opt-in", () => {
+  assert.ok(consentRoute.includes("getCrmMfaSession"))
+  assert.ok(consentRoute.includes("sms_consent_status"))
+  assert.ok(consentRoute.includes("whatsapp_consent_status"))
+  assert.ok(consentRoute.includes("evidence.length < 10"))
+  assert.ok(consentRoute.includes("onConflict: \"user_id,phone\""))
+})
+
+test("SMS and WhatsApp STOP/START keywords update separate channel consent records", () => {
+  assert.ok(twilioInbound.includes("smsOptOut"))
+  assert.ok(twilioInbound.includes("smsOptIn"))
+  assert.ok(twilioInbound.includes('sms_consent_status: smsOptOut ? "opted_out" : "opted_in"'))
+  assert.ok(zapRoute.includes("waOptOut"))
+  assert.ok(zapRoute.includes("waOptIn"))
+  assert.ok(zapRoute.includes('whatsapp_consent_status: waOptOut ? "opted_out" : "opted_in"'))
+})
+
+test("consent schema defaults to unknown, preserves separate channels and is owner/service-role protected", () => {
+  assert.ok(preferencesMigration.includes("sms_consent_status text not null default 'unknown'"))
+  assert.ok(preferencesMigration.includes("whatsapp_consent_status text not null default 'unknown'"))
+  assert.ok(preferencesMigration.includes("enable row level security"))
+  assert.ok(preferencesMigration.includes("crm_message_contact_preferences_select_own"))
+  assert.ok(preferencesMigration.includes("grant select, insert, update, delete on public.crm_message_contact_preferences to service_role"))
+  assert.ok(migration.includes("provider_reference_id text"))
 })
