@@ -38,7 +38,7 @@ test("dispatch endpoint is disabled unless explicit CRM-only configuration and H
 })
 
 test("database claim is atomic, owner-scoped and result callbacks are idempotent", () => {
-  assert.match(migration, /FOR UPDATE SKIP LOCKED/)
+  assert.match(migration, /for update skip locked/i)
   assert.match(migration, /m\.user_id = p_user_id/)
   assert.match(migration, /m\.send_state = 'queued'/)
   assert.match(migration, /m\.status = 'approved'/)
