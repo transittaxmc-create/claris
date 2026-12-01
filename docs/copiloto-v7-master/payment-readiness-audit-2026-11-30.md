@@ -105,6 +105,13 @@ The Terminal schema already present in the CRM database defines the same table n
 - Official Square Terminal receipt actions are a separate Terminal action from Copiloto's own printable trip receipt; physical receipt output still requires a real device test.
 - SMS/email receipt actions that open the phone's native app are drafts/handoffs, not proof of delivery.
 
+## Latest code validation
+
+- Tested code HEAD: `a2335ef77c47bf1260d357a191489ee2c1ab6bbb`.
+- GitHub Actions CRM workflow run **811**: all 3 jobs SUCCESS — synthetic push endpoint tests, Square OAuth/security/disposable PostgreSQL integration, and Next.js production build.
+- The tested commit includes the confidential OAuth code-flow helpers, callback URL validation, seven-day access-token refresh cadence, provider-confirmed disconnect, manual-payment warnings, refresh-lease migration, and AAL2 RLS/index migration.
+- Commits after this tested code HEAD in the feature branch are documentation-only.
+
 ## Release and test gates
 
 1. Finish code review and CI on the exact final commit.
