@@ -17,7 +17,7 @@ create table if not exists public.crm_square_invoices (
   base_amount_cents bigint not null check(base_amount_cents > 0),
   tip_cents bigint not null default 0 check(tip_cents >= 0),
   currency text not null default 'USD' check(currency='USD'),
-  status text not null default 'CREATING' check(status in ('CREATING','CUSTOMER_CREATED','ORDER_CREATED','DRAFT','PUBLISHED','PAID','CANCELED','FAILED')),
+  status text not null default 'CREATING' check(status in ('CREATING','CUSTOMER_CREATED','ORDER_CREATED','DRAFT','PUBLISHED','PAID','CANCELED','REFUNDED','PARTIALLY_REFUNDED','FAILED')),
   payment_id text,
   error_code text,
   paid_at timestamptz,
