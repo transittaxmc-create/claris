@@ -61,6 +61,8 @@ The Vercel project inspection showed only Preview-scoped legacy variables such a
 
 The OAuth contract helpers are covered by unit tests for space-separated scopes, Sandbox/Production session behavior, and omission of PKCE-only `redirect_uri` fields. The new lease migration and RLS/index optimization migration are additive and idempotent. Disposable PostgreSQL tests apply both twice, verify lease acquisition/concurrency/expired-lease reclaim, assert the optimized AAL2 policy expressions, and confirm the receipt-owner foreign-key index. They must not be applied to production until Miguel confirms a recent restorable backup and approves the exact migration window.
 
+The access-token refresh cadence is now checked at each server-side Square API use: a token is considered fresh only when it was refreshed within the last seven days and has more than seven days remaining before expiry. If the application has been idle, the next use refreshes before calling Square. No background cron refresh is configured yet; proactive refresh while the app is idle requires a separately approved server-only CRM service credential and cron secret. Square's confidential code-flow refresh token remains non-expiring unless revoked.
+
 ## Payment-method readiness matrix
 
 | Method shown in Copiloto | Current behavior | Automated provider confirmation |
