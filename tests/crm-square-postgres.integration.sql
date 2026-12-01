@@ -34,6 +34,8 @@ declare
   v_owner_id uuid := '00000000-0000-4000-8000-000000000131';
   v_reservation_id uuid := '00000000-0000-4000-8000-000000000132';
   v_checkout_id uuid := '00000000-0000-4000-8000-000000000133';
+  v_conflict_reservation_id uuid := '00000000-0000-4000-8000-000000000134';
+  v_conflict_checkout_id uuid := '00000000-0000-4000-8000-000000000135';
   settled boolean;
   reservation_row public.crm_reservations%rowtype;
   checkout_row public.crm_square_checkouts%rowtype;
@@ -61,6 +63,35 @@ begin
   end if;
   settled := public.crm_square_complete_checkout(v_owner_id,v_checkout_id,'synthetic-terminal-payment',null,'2026-12-01T13:00:00Z');
   if not settled then raise exception 'Square Terminal settlement retry was not idempotent'; end if;
+
+  -- A verified Terminal capture after a manual tender must be audited as a
+  -- conflict without overwriting the original trip payment or rolling back checkout.
+  insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,fare_all_in,tolls,tip_amount,status)
+    values(v_conflict_reservation_id,v_owner_id,true,'2026-12-01T13:02:00Z','Cash','Cash',
+      'synthetic-terminal-original-cash',100,false,0,5,'Completed');
+  insert into public.crm_square_checkouts(id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status)
+    values(v_conflict_checkout_id,v_owner_id,array[v_conflict_reservation_id]::uuid[],10000,500,'USD',
+      'terminal-conflict-test','sandbox','PENDING');
+  settled := public.crm_square_complete_checkout(v_owner_id,v_conflict_checkout_id,
+    'synthetic-terminal-conflict-payment',null,'2026-12-01T13:03:00Z');
+  if not settled then raise exception 'Square Terminal conflicting capture was not retained'; end if;
+  select * into reservation_row from public.crm_reservations where id=v_conflict_reservation_id and user_id=v_owner_id;
+  select * into checkout_row from public.crm_square_checkouts where id=v_conflict_checkout_id and user_id=v_owner_id;
+  if not reservation_row.paid or reservation_row.payment_method<>'Cash'
+     or reservation_row.pay_ref<>'synthetic-terminal-original-cash' then
+    raise exception 'Square Terminal conflicting capture overwrote original tender';
+  end if;
+  if checkout_row.status<>'COMPLETED' or checkout_row.payment_id<>'synthetic-terminal-conflict-payment' then
+    raise exception 'Square Terminal conflicting checkout was not retained as completed';
+  end if;
+  if not exists(select 1 from public.crm_payment_events
+    where user_id=v_owner_id and reservation_id=v_conflict_reservation_id
+      and provider='square_terminal' and provider_reference='synthetic-terminal-conflict-payment'
+      and verification_status='provider_verified'
+      and new_snapshot->>'reservation_payment_conflict'='true'
+      and new_snapshot->>'requires_operator_review'='true') then
+    raise exception 'Square Terminal conflicting provider capture was not audited';
+  end if;
 
   perform set_config('request.jwt.claim.role','authenticated',true);
   begin
