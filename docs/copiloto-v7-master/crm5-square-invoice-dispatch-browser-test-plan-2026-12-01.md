@@ -86,6 +86,17 @@ The browser block is complete only when all cases pass against the exact Preview
 
 - The payment-history UI now renders `Square invoice status: PARTIALLY_REFUNDED` distinctly and labels the exact refund amount as not yet verified. The original payment event and saved receipt are not rewritten.
 - Square's InvoiceStatus reference confirms `PARTIALLY_REFUNDED` and `REFUNDED` are valid invoice states. Square's refund guide says the exact refunded amount is available from the associated Payment's `refunded_money`; Copiloto does not yet retrieve/store that amount or individual refund records. Browser acceptance must verify that the UI does not invent a refund amount.
-- Venmo: do not use Braintree Venmo for completed in-person transportation services; Braintree's published eligibility excludes this use. Venmo Business Profiles do support merchant QR and Tap to Pay for in-person business, but no Copiloto API/webhook reconciliation contract has been verified. Treat that as manual business-profile tender until a supported partner API or written provider approval exists.
+- Venmo: do not use Braintree Venmo for completed in-person transportation services; Braintree's published eligibility excludes this use. Keep the Venmo Business Profile QR as a separate manual tender. A distinct PayPal Pay with Venmo Checkout path is now implemented in Sandbox with the PayPal JavaScript SDK v6, AAL2 owner-scoped order creation, server-side capture, provider-source verification and an immutable reservation/amount snapshot. PayPal's official documentation limits this product to select partners and eligible US merchants/buyers; it is not production-enabled until PayPal partner/seller eligibility, merchant onboarding, Sandbox credentials and end-to-end tests are completed. This is not Braintree and not a Business Profile API.
 - Current CI at the time of this addendum: code checkpoint `306ba869970204202c54525ea0f9d020b38d02ea` passed 3/3. The newer partial-refund UI HEAD `42177f6e37fe8e03622e1985f3f8ce6e348ba5b6` has a CI run in progress; re-check exact HEAD before declaring this addendum verified.
 - Vercel checks for the earlier exact code checkpoint were rate-limited for 24 hours on both `claris` and `copiloto-v7-review`; the browser plan remains PREPARED / NOT EXECUTED until an exact-HEAD Preview exists.
+
+
+## PayPal Venmo Sandbox acceptance checks
+- Confirm the Venmo button renders only when the SDK reports the Venmo method eligible for the US Sandbox buyer; otherwise show a clear unavailable state.
+- Confirm create-order uses a stable idempotency key and writes a `payment_initiated` event with amount, currency, reservation snapshot and Sandbox environment.
+- Confirm a reservation-field change before capture returns HTTP 409 and does not call PayPal capture.
+- Confirm capture first retrieves the order; it captures only an APPROVED order, then re-reads and requires COMPLETED, exactly one final capture, USD amount equal to the immutable order event, matching reservation reference/custom IDs, and `payment_source.venmo`.
+- Confirm a retry after PayPal has already completed the capture recovers from GET order and settles without a second charge.
+- Confirm the server settlement RPC writes exactly one `provider_verified / paypal_api` event and marks the trip paid only after provider verification.
+- Confirm a reservation edit racing after provider capture does not orphan the captured funds: the settlement records `reservation_snapshot_matches=false` for operator review.
+- No live PayPal credentials, merchant onboarding, real customer payment or production checkout during this test.
