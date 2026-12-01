@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     const leaseExpiresAt = new Date(now.getTime() + 2 * 60 * 1000).toISOString()
     const { data: queued, error: queuedError } = await db
       .from("crm_messages")
-      .select("id, user_id, to_phone, approved_reply, dispatch_attempts")
+      .select("id, user_id, to_phone, approved_reply, dispatch_attempt_id, dispatch_attempts")
       .eq("send_state", "queued")
       .eq("channel", "SMS")
       .not("to_phone", "is", null)
