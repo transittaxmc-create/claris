@@ -16,10 +16,11 @@ type PaymentResponse = {
   }
 }
 
-const METHODS: Record<string, { externalType: "BANK_TRANSFER" | "SOCIAL"; source: string }> = {
+const METHODS: Record<string, { externalType: "BANK_TRANSFER" | "OTHER"; source: string }> = {
   Zelle: { externalType: "BANK_TRANSFER", source: "Zelle" },
-  Venmo: { externalType: "SOCIAL", source: "Venmo" },
-  "Cash App": { externalType: "SOCIAL", source: "Cash App" },
+  Venmo: { externalType: "OTHER", source: "Venmo" },
+  "Bank Transfer": { externalType: "BANK_TRANSFER", source: "Bank Transfer" },
+  "Cash App": { externalType: "OTHER", source: "Cash App" },
 }
 const stableKey = (prefix: string, id: string) =>
   createHash("sha256").update(prefix + id).digest("hex").slice(0, 40)
