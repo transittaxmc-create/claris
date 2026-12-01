@@ -8,7 +8,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export async function POST(req: Request) {
   const authToken = process.env.TWILIO_AUTH_TOKEN || ""
-  const configuredUrl = process.env.TWILIO_SMS_STATUS_URL || ""
+  const configuredUrl = (process.env.TWILIO_SMS_STATUS_URL || "").replace(/\/$/, "")
   const callbackMessageId = new URL(req.url).searchParams.get("messageId") || ""
   const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || ""
   const admin = crmSupabaseAdmin()
