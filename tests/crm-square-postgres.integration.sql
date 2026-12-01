@@ -168,7 +168,7 @@ begin
   insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,fare_all_in,tolls,tip_amount)
   values(v_reservation_id,v_owner_id,false,null,'','', '',100,false,0,5);
   insert into public.crm_square_invoices(
-    id,user_id,v_reservation_id,environment,customer_idempotency_key,order_idempotency_key,
+    id,user_id,reservation_id,environment,customer_idempotency_key,order_idempotency_key,
     invoice_idempotency_key,publish_idempotency_key,base_amount_cents,tip_cents,currency,status
   ) values (
     v_invoice_id,v_owner_id,v_reservation_id,'sandbox',gen_random_uuid()::text,gen_random_uuid()::text,
@@ -187,17 +187,19 @@ begin
      or reservation_row.pay_via<>'Square Cash App Pay' or reservation_row.pay_ref<>'synthetic-square-payment' then
     raise exception 'reservation was not settled from verified invoice payment';
   end if;
-  begin
-    update public.crm_reservations set payment_method='Zelle', fare=1
-      where id=reservation_id and user_id=owner_id;
-    raise exception 'paid reservation financial fields were mutable';
-  exception when insufficient_privilege then
-    if sqlerrm not like '%crm_paid_reservation_financials_locked%' then raise; end if;
-  end;
   settled := public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
   if not settled then raise exception 'Square invoice settlement retry was not idempotent'; end if;
 
   perform set_config('request.jwt.claim.role','authenticated',true);
+  -- A client can set arbitrary custom GUCs. That must not authorize a paid-trip edit.
+  perform set_config('app.crm_allow_paid_financial_update','yes',true);
+  begin
+    update public.crm_reservations set payment_method='Zelle', fare=1
+      where id=v_reservation_id and user_id=v_owner_id;
+    raise exception 'authenticated user bypassed the paid reservation financial lock';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%crm_paid_reservation_financials_locked%' then raise; end if;
+  end;
   begin
     perform public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'forged-payment','2026-12-01T12:00:00Z','Square','Square Invoice Card',10500);
     raise exception 'authenticated user invoked server-only Square invoice settlement';
