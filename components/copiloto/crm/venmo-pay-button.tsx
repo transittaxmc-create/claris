@@ -119,13 +119,19 @@ export function VenmoPayButton({ reservationId, onPaid }: VenmoButtonProps) {
               body: JSON.stringify({ reservationId, idempotencyKey: idempotencyKey.current || (idempotencyKey.current = crypto.randomUUID()) }),
             })
             const result = await response.json()
-            if (!response.ok || !result.orderId) throw new Error("venmo_order_creation_failed")
+            if (!response.ok || !result.orderId) {
+              if (response.status === 409) {
+                idempotencyKey.current = null
+                throw new Error("Trip details or amount changed. Refresh the payment sheet and start a new Venmo order.")
+              }
+              throw new Error(result.error || "venmo_order_creation_failed")
+            }
             return { orderId: result.orderId as string }
           })()
-          void session.start({ presentationMode: "auto" }, createOrder).catch(() => {
+          void session.start({ presentationMode: "auto" }, createOrder).catch(cause => {
             busyRef.current = false
             setBusy(false)
-            setStatus("Venmo checkout could not start. No payment was recorded.")
+            setStatus(cause instanceof Error ? cause.message : "Venmo checkout could not start. No payment was recorded.")
           })
         }
         button.addEventListener("click", clickHandler)
