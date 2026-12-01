@@ -350,3 +350,31 @@ Code commits in this block:
 **Verification status:** current branch HEAD after the above work must be read from GitHub before reporting. No exact-head GitHub Actions run or exact-head Vercel Preview has yet been verified for the latest code. The READY `copiloto-v7-review` deployment previously observed is built from the earlier SHA `b32416d1d34299a81c77a02de70dd5999ba53f9c`, not this latest code. Vercel deployment checks for the newer SHA remain rate-limited. The protected Preview also redirects unauthenticated browser sessions to Vercel login.
 
 **Safety:** migrations remain unapplied to the live CRM. No Production DDL, secrets, merchant OAuth, real payment, customer message, merge or Production deployment occurred.
+
+
+## CRM 5 addendum — Square lifecycle events and latest exact-head snapshot
+
+Current branch HEAD at this checkpoint: `96c8fbad7e18babd80e3adcfe57a9aa0cfb843ee` (`v0/port-pr94-isolated`; PR #95 remains Draft/open/unmerged).
+
+The payment ledger now also records lifecycle events without falsely treating them as successful payments:
+- Square Invoice INSERT records `receivable_created / not_applicable`.
+- Invoice publication records `payment_initiated / initiated`.
+- Invoice cancellation/failure records `payment_failed / failed`.
+- Invoice full/partial refund status records `payment_refunded / refunded`. For `PARTIALLY_REFUNDED`, `amount_cents` is NULL because the invoice row does not contain the exact refunded amount; the ledger must not overstate it.
+- Square Terminal checkout creation records `payment_initiated / initiated`; failed/canceled checkout records `payment_failed / failed`.
+- A completed invoice or Terminal payment is still recorded only by its provider-verification settlement RPC as `payment_verified / provider_verified`; lifecycle triggers explicitly skip the PAID/COMPLETED transition to avoid duplicate success events.
+- Service-role lifecycle triggers attribute the event to the owner from the transaction actor GUC, falling back to the owner on the row when no actor GUC is present. Disposable SQL tests assert attribution.
+
+Relevant follow-up commits:
+- `6086d80d04b714fbaa0fdc240e5ab45df7b59ea3` — Square lifecycle actor fallback.
+- `4263279abd9ed59c1aa4fcc7e0182522b8edcaf7` — actor attribution tests.
+- `4673a2739868d0cc1177c78be17ea7670325389a` — partial-refund amount handling.
+- `96c8fbad7e18babd80e3adcfe57a9aa0cfb843ee` — partial-refund regression.
+- How This Works updated to document lifecycle semantics.
+
+Latest verification state:
+- Exact-head GitHub Actions: NOT VERIFIED; the current PR-triggered workflow lookup returned no run for this exact HEAD. Do not reuse earlier green runs on older SHAs as evidence.
+- Vercel `claris` and `copiloto-v7-review` checks remain rate-limited. The last READY review Preview is still older SHA `b32416d1d34299a81c77a02de70dd5999ba53f9c`, and it is protected by Vercel authentication. No latest-code visual or authenticated browser E2E is claimed.
+- PR #97's alternate branch remains divergent from this branch (49 ahead / 120 behind at this comparison snapshot, common ancestor `c798bf20388e8fad6083d0e60a76ecb96fab5177`) and contains a duplicate incompatible payment-events migration. Do not merge it as-is or apply its migration.
+
+No live migration, Production DDL, secret, OAuth, merchant connection, real payment, customer message, merge or Production deployment occurred.
