@@ -248,9 +248,9 @@ export const RES_STATUSES: ReservationStatus[] = ["Requested", "Confirmed", "Com
 /** Lista ÚNICA de métodos de pago en ESTE orden FINAL (Miguel,
  *  2026-11-28 — Cuenta va de último): formulario de reserva, pantalla
  *  de cobro e historial/CHARGES leen TODOS de aquí. */
-export const PAYMENT_METHODS = ["Efectivo", "Zelle", "Venmo", "Cash App", "Square", "Cuenta"]
+export const PAYMENT_METHODS = ["Efectivo", "Zelle", "Venmo", "Bank Transfer", "Cash App", "Square", "Cuenta"]
 const PAY_LABEL_EN: Record<string, string> = {
-  Efectivo: "Cash", Zelle: "Zelle", Venmo: "Venmo", "Cash App": "Cash App", Square: "Square", Cuenta: "On account",
+  Efectivo: "Cash", Zelle: "Zelle", Venmo: "Venmo", "Bank Transfer": "Bank Transfer", "Cash App": "Cash App", Square: "Square", Cuenta: "On account",
 }
 export const payLabel = (p: string) => PAY_LABEL_EN[p] || p
 
