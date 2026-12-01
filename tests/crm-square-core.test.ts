@@ -20,6 +20,7 @@ const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.t
 const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
 const paidFinancialLockMigration=readFileSync(new URL("../supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql",import.meta.url),"utf8")
 const squareTerminalSettlementMigration=readFileSync(new URL("../supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql",import.meta.url),"utf8")
+const squareTerminalOrderMigration=readFileSync(new URL("../supabase/migrations/20261201210000_crm_square_terminal_order_receipts.sql",import.meta.url),"utf8")
 const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
 const squareCallbackRoute=readFileSync(new URL("../app/api/crm/square/callback/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
@@ -456,4 +457,15 @@ test("Square invoice and Terminal settlement preserve and audit competing provid
  assert.match(squareSettlementConflictMigration,/preserve the original trip payment/)
  assert.match(squareSettlementConflictMigration,/grant execute on function public\.crm_square_invoice_settle[\s\S]*to service_role/)
  assert.match(squareSettlementConflictMigration,/grant execute on function public\.crm_square_complete_checkout[\s\S]*to service_role/)
+})
+
+test("Square Terminal uses a durable idempotent itemized order and persists its order ID before checkout",()=>{
+ assert.match(squareServer,/createHash\("sha256"\)/)
+ assert.match(squareServer,/copiloto-square-terminal-order:/)
+ assert.match(squareServer,/\/v2\/orders/)
+ assert.match(squareServer,/square_order_id/)
+ assert.match(squareServer,/order_id:withOrder\.square_order_id/)
+ assert.match(squareServer,/show_itemized_cart:true/)
+ assert.match(squareTerminalOrderMigration,/add column if not exists square_order_id text/i)
+ assert.match(squareTerminalOrderMigration,/create unique index if not exists crm_square_checkouts_square_order_id_uidx/i)
 })
