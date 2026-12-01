@@ -1,8 +1,8 @@
-// Prueba del encolado al aprobar (lib/crm/outbox.ts) con el servidor
-// simulado en el estado ACTUAL de producción: la ruta
-// /api/crm/send valida sesión, messageId, teléfono (normalizeTo),
-// texto y existencia de la fila en la nube, y NO escribe nada — el
-// estado de cola vive en la fila (send_state) y sube por la sync.
+// Prueba del encolado al aprobar (lib/crm/outbox.ts): la pantalla
+// confirma primero la fila base y la aprobación en la nube; después
+// /api/crm/send valida sesión, messageId, teléfono y texto, y realiza
+// el cambio durable server-owned a send_state=queued. No contacta al
+// carrier ni afirma entrega SMS.
 //
 // El caso central es el fallo en vivo del 2026-11-28 19:31 EST: Miguel
 // aprobó la respuesta al mensaje de Laura Bennett y la app dijo
