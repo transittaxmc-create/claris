@@ -16,7 +16,7 @@ type PaymentResponse = {
   }
 }
 
-const METHODS: Record<string, { externalType: "BANK_TRANSFER" | "SOCIAL" | "OTHER"; source: string }> = {
+const METHODS: Record<string, { externalType: "BANK_TRANSFER" | "SOCIAL"; source: string }> = {
   Zelle: { externalType: "BANK_TRANSFER", source: "Zelle" },
   Venmo: { externalType: "SOCIAL", source: "Venmo" },
   "Bank Transfer": { externalType: "BANK_TRANSFER", source: "Bank Transfer" },
