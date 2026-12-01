@@ -4,6 +4,15 @@
 begin;
 
 alter table public.crm_messages
+  add column if not exists to_phone text not null default '',
+  add column if not exists lane text,
+  add column if not exists fn text,
+  add column if not exists direction text,
+  add column if not exists ext_source text,
+  add column if not exists ext_id text,
+  add column if not exists approved_reply text not null default '',
+  add column if not exists delivered_at timestamptz,
+  add column if not exists read_at timestamptz,
   add column if not exists provider_message_id text,
   add column if not exists provider_status text not null default '',
   add column if not exists provider_status_at timestamptz,
@@ -11,6 +20,10 @@ alter table public.crm_messages
   add column if not exists provider_idempotency_key text,
   add column if not exists provider_send_started_at timestamptz,
   add column if not exists media jsonb not null default '[]'::jsonb;
+
+create unique index if not exists crm_messages_ext_identity_uidx
+  on public.crm_messages(user_id, ext_source, ext_id)
+  where ext_id is not null and ext_id <> '';
 
 create unique index if not exists crm_messages_provider_message_uidx
   on public.crm_messages(user_id, ext_source, provider_message_id)
