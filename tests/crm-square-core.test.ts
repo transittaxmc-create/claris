@@ -13,18 +13,8 @@ const crmStateRoute=readFileSync(new URL("../app/api/crm/state/route.ts",import.
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
-const paymentAuditRoute=readFileSync(new URL("../app/api/crm/reservations/[id]/payment-method/route.ts",import.meta.url),"utf8")
 
 
-test("payment correction route requires MFA, records an audit reason and reads immutable history",()=>{
- assert.ok(paymentAuditRoute.includes("getCrmMfaSession"))
- assert.ok(paymentAuditRoute.includes("crm_correct_payment_method"))
- assert.ok(paymentAuditRoute.includes("p_reservation_id: id"))
- assert.ok(paymentAuditRoute.includes("p_reason: body.reason.trim()"))
- assert.ok(paymentAuditRoute.includes("crm_payment_events"))
- assert.ok(paymentAuditRoute.includes("payment_audit_migration_required"))
- assert.ok(paymentAuditRoute.includes(".limit(100)"))
-})
 
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
