@@ -2,8 +2,8 @@ import "server-only"
 import {randomUUID} from "node:crypto"
 import type {SupabaseClient} from "@supabase/supabase-js"
 import {crmSupabaseServer} from "@/lib/crm/supabase-server"
-import {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
-export {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
+import {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutBreakdown,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
+export {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutBreakdown,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
 export type SquareEnvironment="sandbox"|"production"
 export type SquareConnection={user_id:string;environment:SquareEnvironment;merchant_id:string;location_id:string|null;device_id:string|null;device_code_id?:string|null;access_token_ciphertext:string;refresh_token_ciphertext:string;token_expires_at:string|null;token_refreshed_at?:string|null;refresh_token_expires_at?:string|null;refresh_lock_id?:string|null;refresh_lock_until?:string|null;status:string;scopes:string[]}
 const REFRESH_LEASE_MS=60_000
@@ -66,7 +66,7 @@ export async function getSquareAccessToken(s:SupabaseClient,c:SquareConnection):
 async function createTerminalCheckout(s:SupabaseClient,c:SquareConnection,local:Record<string,any>,token:string){
  const device=c.environment==="sandbox"?(process.env.SQUARE_SANDBOX_DEVICE_ID||""):(c.device_id||"")
  if(!device)throw new Error(c.environment==="sandbox"?"square_sandbox_device_id_missing":"square_terminal_not_paired")
- const result=await squareRequest<{checkout?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/checkouts",{method:"POST",body:JSON.stringify({idempotency_key:local.idempotency_key,checkout:{amount_money:{amount:Number(local.amount_cents),currency:local.currency||"USD"},reference_id:local.id,note:"Copiloto V7 "+local.id,device_options:{device_id:device,skip_receipt_screen:true}}})})
+ const result=await squareRequest<{checkout?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/checkouts",{method:"POST",body:JSON.stringify({idempotency_key:local.idempotency_key,checkout:{amount_money:{amount:Number(local.amount_cents),currency:local.currency||"USD"},...(Number(local.tip_cents)>0?{tip_money:{amount:Number(local.tip_cents),currency:local.currency||"USD"}}:{}),reference_id:local.id,note:"Copiloto V7 "+local.id,device_options:{device_id:device,skip_receipt_screen:true,tip_settings:{allow_tipping:false}}}})})
  if(!result.checkout?.id)throw new Error("square_checkout_id_missing")
  const now=new Date().toISOString()
  const{data:saved,error}=await s.from("crm_square_checkouts").update({square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}).eq("id",local.id).eq("user_id",local.user_id).select("id").maybeSingle()
@@ -89,8 +89,9 @@ export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,a
   if(["PENDING","IN_PROGRESS"].includes(checkout.status)&&checkout.status!==current.status){const{data:saved,error}=await s.from("crm_square_checkouts").update({status:checkout.status,updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id).select("id").maybeSingle();if(error||!saved)throw new Error("square_checkout_status_persist_failed");return{...current,status:checkout.status}}
   return current
  }
- const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
- if(!p||p.status!=="COMPLETED"||p.amount_money?.amount!==Number(l.amount_cents)||p.amount_money?.currency!==l.currency||(c.location_id&&p.location_id!==c.location_id))return current
+ const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};tip_money?:{amount:number;currency:string};total_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
+ const expectedAmount=Number(l.amount_cents),expectedTip=Number(l.tip_cents)||0,expectedTotal=expectedAmount+expectedTip
+ if(!p||p.status!=="COMPLETED"||p.amount_money?.amount!==expectedAmount||p.amount_money?.currency!==l.currency||(Number(p.tip_money?.amount)||0)!==expectedTip||p.total_money?.amount!==expectedTotal||p.total_money?.currency!==l.currency||(c.location_id&&p.location_id!==c.location_id))return current
  const now=new Date().toISOString(),{error}=await s.rpc("crm_square_complete_checkout",{p_checkout_id:l.id,p_payment_id:p.id,p_receipt_url:p.receipt_url||null,p_paid_at:p.created_at||now})
  if(error)throw new Error("square_reservation_payment_settlement_failed")
  return{...current,status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}
