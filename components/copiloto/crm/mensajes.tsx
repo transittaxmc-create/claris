@@ -60,6 +60,7 @@ function MessageMediaPreview({ messageId, media }: { messageId: string; media?: 
 export function deliveryChip(m: CRMMessage): { text: string; cls: string } | null {
   const providerStatus = String(m.providerStatus || "").toLowerCase()
   if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
+    if (m.channel === "SMS") return { text: "SEND OUTCOME UNKNOWN — DO NOT RETRY UNTIL DEVICE RECONCILES", cls: "st-pending" }
     return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
   }
   if (m.channel === "SMS" && m.sendState === "sent" && ["failed", "undelivered"].includes(providerStatus)) {
