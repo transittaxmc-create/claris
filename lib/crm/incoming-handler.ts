@@ -69,7 +69,7 @@ export async function handleIncomingSms(
     return Response.json({ error: "unauthorized" }, { status: 401 })
   }
 
-  const contentType = (request.headers.get("content-type") || "").toLowerCase().replaceAll(" ", "").replaceAll("\\t", "").replaceAll("\\r", "").replaceAll("\\n", "")
+  const contentType = (request.headers.get("content-type") || "").toLowerCase().replaceAll(" ", "")
   if (contentType !== "application/json" && contentType !== "application/json;charset=utf-8") {
     return Response.json({ error: "unsupported_media_type" }, { status: 415 })
   }
