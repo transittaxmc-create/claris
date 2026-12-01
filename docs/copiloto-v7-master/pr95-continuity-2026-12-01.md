@@ -556,3 +556,37 @@ This is the current continuation point and supersedes the earlier ÚLTIMO PASO s
 - Current code + disposable CI closeout is green on exact HEAD ba0fadce44068301167271ea18a109da45882ee4 (run 46576665089, 3/3).
 - Next technical step is to obtain a fresh Vercel Preview for that exact SHA and execute the prepared Square invoice/refund + disabled/synthetic phone-dispatch browser plan. If Vercel remains rate-limited, keep the browser block explicitly blocked and continue only non-production review.
 - Keep PR #95 Draft/unmerged; no production schema, secrets, OAuth, live transactions, customer messages or deployment without Miguel's separate step-specific authorization.
+
+## CRM 5 — final technical checkpoint for this continuation (2026-12-01 04:34 UTC)
+
+### Exact code checkpoint
+- PR #95 remains OPEN / DRAFT / UNMERGED, branch v0/port-pr94-isolated, base main.
+- Code checkpoint ba0fadce44068301167271ea18a109da45882ee4 passed GitHub Actions run 46576665089, 3/3 jobs on the exact SHA: Next.js source build, synthetic push endpoint tests, and Square security/additive migration + disposable PostgreSQL integration.
+- The How It Works documentation update then created HEAD 26fcddad952d93ddfe23cf83db1e8ae845a0c61f. CI for this later documentation HEAD must be checked before any exact-current-HEAD green claim.
+
+### Venmo Sandbox — current Draft implementation
+- Official PayPal JavaScript SDK v6 one-time Venmo flow is implemented separately from Venmo Business Profile QR/manual tender and separately from Braintree Venmo.
+- Official prerequisites verified from PayPal docs: PayPal business account, US-based merchant and consumer, USD; button shown only when SDK eligibility returns true.
+- Owner/AAL2 order creation stores idempotency and immutable reservation/amount snapshot. Reusing the same key after a reservation snapshot/amount change is rejected.
+- Server capture re-reads the owner's reservation, validates current amount and snapshot, retrieves/validates PayPal order and capture, requires Venmo payment source, exact reservation IDs, exactly one final COMPLETED capture, USD and exact cents. The service-role-only settlement RPC verifies the initiated order record and idempotency. If a concurrent change happens after provider capture, captured funds are not orphaned or allowed to overwrite a different tender; a separate provider-verified conflict event flags owner review.
+- Only PayPal Sandbox host is used. No live PayPal credentials, merchant enrollment, live charge, or Production configuration changed.
+
+### Square exact refund reconciliation — current Draft implementation
+- Authenticated owner polling reads Payment.refund_ids and Payment.refunded_money, fetches each individual refund through GET /v2/refunds/{refund_id}, verifies refund/payment/location/status/USD/positive cents, and checks the completed-refund sum against the provider aggregate and invoice refund state.
+- Each completed refund is appended as an idempotent crm_payment_events row with its individual amount and provider identifiers. If Square refund objects are delayed or inconsistent, provider invoice status is retained and detail reconciliation returns pending; no amount is inferred.
+- The Square settlement RPC accepts first reconciliation when the invoice has already become PARTIALLY_REFUNDED or REFUNDED, preserving refund state while recording the original provider-verified payment. The trip remains paid/completed; refund events do not reverse the trip or rewrite a saved receipt.
+- Square webhook signature verification remains stateless; refund reconciliation is authenticated polling, not webhook ingestion.
+
+### External Preview gate
+- Vercel checks on ba0fadce44068301167271ea18a109da45882ee4 both report Deployment rate limited — retry in 24 hours (claris and copiloto-v7-review). No Preview for the exact current branch HEAD; browser E2E remains PREPARED / NOT EXECUTED.
+- A fresh Preview must be generated for the exact PR head when capacity returns; do not use an older Preview as evidence.
+
+### Safety boundary
+- No production DDL, secrets, OAuth, merchant onboarding, live payments/refunds, real customer SMS, merge, or Production deployment.
+- Miguel's approval of crm_payment_events (2026-11-30 22:01 EST) remains valid and was not re-requested.
+- Android/Muse continuous watcher and durable phone-side send ledger/callback retry remain NOT BUILT/CONNECTED. No automatic SMS dispatch completion is claimed.
+
+### ÚLTIMO PASO
+- Re-check CI for exact PR HEAD 26fcddad952d93ddfe23cf83db1e8ae845a0c61f after the How It Works documentation update. If any job fails, inspect logs, fix and rerun until green.
+- Update Issue #87 with exact-current-HEAD CI and the Vercel rate-limit evidence. Keep PR #95 Draft/unmerged.
+- When Vercel capacity returns, run the prepared browser tests against a Preview for the exact PR SHA using synthetic data and Sandbox only. No live charge, real SMS, OAuth, production migration, merge or Production deployment without Miguel's explicit step-by-step approval.
