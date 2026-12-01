@@ -171,6 +171,8 @@ The only approved SMS transport is the Samsung S26 Ultra → Muse/Amani phone br
 
 ### Backend implemented
 
+- Security boundary: no anonymous `INSERT` policy or grant is added to `crm_messages`. Phone ingress, provider-event records and claim snapshots use signed server-side routes/service-role access; the provider-event and claim-request tables revoke anon/authenticated privileges.
+
 - `POST /api/crm/send/dispatch` accepts three signed actions from the configured Samsung/Muse device: `claim`, `result`, and `inbound`; the carrier-delivery callback is `delivery`.
 - `inbound` accepts a unique external message ID, normalized sender, configured business destination, body and timestamp. It authenticates the exact raw request body with the device HMAC, deduplicates through `crm_message_provider_events`, stores the inbound SMS in `crm_messages`, links a client only when exactly one normalized phone match exists, and applies SMS STOP/START preferences. MMS media is explicitly rejected (422) and is not represented as processed.
 - `claim` atomically returns only approved/queued SMS that pass the explicit-consent guard, the protected-recipient rule and the configured test/live send gate. Claim request IDs persist an immutable JSON snapshot of the returned batch, including original claim tokens; the API compares each snapshot with current row state and filters stale tokens before returning it, so replay after a retry cannot deliver an old claim to the phone.
