@@ -245,6 +245,7 @@ export async function POST(req: Request) {
       const keyword = String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase()
       const waOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
       const waOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
+      const waHelp = ["HELP", "INFO"].includes(keyword)
       if (waOptOut || waOptIn) {
         const now = new Date().toISOString()
         const { error: preferenceError } = await admin.from("crm_message_contact_preferences").upsert({
@@ -282,7 +283,7 @@ export async function POST(req: Request) {
       from_phone: fromPhone,
       to_phone: toPhone,
       body,
-      draft_reply: "",
+      draft_reply: inbound && waHelp ? "Thanks for reaching out. What can we help you with?" : "",
       approved_reply: "",
       status: inbound ? "pending" : "sent",
       send_state: inbound ? "" : "sent",
@@ -290,7 +291,7 @@ export async function POST(req: Request) {
       send_via: inbound ? "" : "whatsapp_business_app",
       sent_at: inbound ? null : eventTimestamp,
       approved_at: null,
-      needs_follow_up: inbound && !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate),
+      needs_follow_up: inbound && (waHelp || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)),
       lane: "wa_business_transport",
       fn: "transport",
       direction: inbound ? "inbound" : "outbound",
