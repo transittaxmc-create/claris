@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -11,6 +12,8 @@ export async function POST(req: Request) {
   if (!auth.session) {
     return NextResponse.json({ ok: false, error: auth.error || "unauthorized" }, { status: auth.error === "mfa_required" ? 403 : 401 })
   }
+  const admin = crmSupabaseAdmin()
+  if (!admin) return NextResponse.json({ ok: false, error: "crm_admin_not_configured" }, { status: 503 })
 
   let body: { messageId?: unknown }
   try { body = await req.json() } catch {
@@ -31,7 +34,7 @@ export async function POST(req: Request) {
   }
 
   const now = new Date().toISOString()
-  const { data: updated, error: updateError } = await auth.session.supabase.from("crm_messages").update({
+  const { data: updated, error: updateError } = await admin.from("crm_messages").update({
     status: "approved",
     send_state: "queued",
     send_via: "muse_phone",
