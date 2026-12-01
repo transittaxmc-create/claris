@@ -389,6 +389,7 @@ export type CrmMessageRow = {
   provider_reference_id?: string | null
   provider_status?: string
   provider_error_code?: string
+  media?: Record<string, unknown>[]
   campaign_ref?: string
   created_at: string
   updated_at: string
@@ -429,6 +430,7 @@ export type CrmMessageLike = {
   providerErrorCode?: string
   providerMessageId?: string
   providerReferenceId?: string
+  media?: Record<string, unknown>[]
   campaignRef?: string
 }
 
@@ -497,6 +499,7 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     providerErrorCode: r.provider_error_code || "",
     providerMessageId: r.provider_message_id || "",
     providerReferenceId: r.provider_reference_id || "",
+    media: Array.isArray(r.media) ? r.media : [],
     campaignRef: r.campaign_ref || "",
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
