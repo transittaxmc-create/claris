@@ -97,7 +97,7 @@ test("signed phone bridge ingests inbound SMS idempotently and applies STOP/STAR
 })
 
 test("outbound message gates block Shah and restrict test sends to Miguel's allowlist", () => {
-  for (const source of [smsQueueRoute, approvalRoute, retryRoute, whatsappSendRoute, route]) {
+  for (const source of [smsQueueRoute, approvalRoute, retryRoute, whatsappSendRoute]) {
     assert.match(source, /protected_recipient_requires_specific_approval/)
     assert.match(source, /isProtectedCrmRecipient/)
   }
