@@ -20,3 +20,8 @@ export function buildSquareAuthorizationCodeTokenBody(clientId:string,clientSecr
  if(!clientId||!clientSecret||!code)throw new Error("square_oauth_token_parameters_invalid")
  return{client_id:clientId,client_secret:clientSecret,code,grant_type:"authorization_code" as const}
 }
+
+export function isSquareAccessTokenFresh(expiresAt:string|null|undefined,refreshedAt:string|null|undefined,now=Date.now(),refreshIntervalMs=7*24*60*60*1000):boolean{
+ const expiry=expiresAt?Date.parse(expiresAt):NaN,lastRefresh=refreshedAt?Date.parse(refreshedAt):NaN
+ return Number.isFinite(expiry)&&Number.isFinite(lastRefresh)&&expiry>now+refreshIntervalMs&&lastRefresh>now-refreshIntervalMs
+}
