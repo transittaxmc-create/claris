@@ -244,9 +244,9 @@ if not public.crm_paypal_venmo_settle(
      and event_type='payment_verified' and provider_reference='synthetic-paypal-capture';
   if v_count<>1 then raise exception 'PayPal Venmo settlement retry duplicated payment event'; end if;
 
-  -- A reservation edit racing after provider capture is recorded as a
-  -- snapshot mismatch instead of orphaning captured money. The HTTP route
-  -- checks the snapshot before capture and rejects edits that happened earlier.
+  -- An arrival-based wait fee can accrue while the customer is approving
+  -- Venmo. The database must flag the captured amount if that elapsed fee
+  -- crossed a billable minute after the order's calculated_at timestamp.
   insert into public.crm_payment_events(
     user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
     verification_status,verification_source,provider_reference,verified_by,verified_at,
@@ -258,9 +258,11 @@ if not public.crm_paypal_venmo_settle(
     jsonb_build_object(
       'environment','sandbox','paypal_order_id','synthetic-paypal-order-stale',
       'payment_source','venmo','reservation_id',v_venmo_stale_res::text,'amount_cents',5500,
+      'calculated_at',(now()-interval '10 minutes'),
       'reservation_snapshot',jsonb_build_object(
         'fare',55,'fare_all_in',false,'tolls',0,'tip_amount',0,
-        'wait_minutes',0,'pickup_kind','standard','arrived_at',null,
+        'wait_minutes',0,'pickup_kind','standard',
+        'arrived_at',(select arrived_at::text from public.crm_reservations where id=v_venmo_stale_res),
         'flight_status',null,'flight_landed_at',null
       )
     ),
