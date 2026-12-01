@@ -146,6 +146,25 @@ test("HTTP ingress enforces the body byte limit before parsing", async () => {
   assert.equal(calls, 0)
 })
 
+test("HTTP ingress rejects invalid UTF-8 before JSON parsing", async () => {
+  let calls = 0
+  const response = await handleIncomingSms(
+    new Request("https://example.test/api/crm/incoming", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-webhook-secret": WEBHOOK_SECRET,
+      },
+      body: new Uint8Array([0xff, 0xfe]),
+    }),
+    WEBHOOK_SECRET,
+    async () => { calls++; return true },
+  )
+  assert.equal(response.status, 413)
+  assert.equal(await responseError(response), "invalid_or_oversized_body")
+  assert.equal(calls, 0)
+})
+
 test("HTTP ingress rejects malformed JSON and invalid SMS payloads", async () => {
   let calls = 0
   const insert = async () => { calls++; return true }
