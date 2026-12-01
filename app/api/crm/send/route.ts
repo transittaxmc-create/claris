@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
+import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -59,7 +60,7 @@ export async function POST(req: Request) {
   // the same message cannot create two queue entries.
   const { data: row, error: readError } = await s.supabase
     .from("crm_messages")
-    .select("id, send_state, approved_reply, to_phone")
+    .select("id, send_state, approved_reply, to_phone, client_id")
     .eq("user_id", s.userId)
     .eq("id", messageId)
     .maybeSingle()
@@ -67,6 +68,15 @@ export async function POST(req: Request) {
   if (!row) {
     return NextResponse.json({ ok: false, error: "message_not_in_cloud" }, { status: 409 })
   }
+
+  let protectedRecipient = false
+  try {
+    protectedRecipient = await isProtectedCrmRecipient(s.supabase, s.userId, row.client_id, to)
+  } catch {
+    return NextResponse.json({ ok: false, error: "recipient_policy_lookup_failed" }, { status: 503 })
+  }
+  if (protectedRecipient) return NextResponse.json({ ok: false, error: "protected_recipient_requires_specific_approval" }, { status: 403 })
+  if (!isMessageRecipientAllowedInMode(to)) return NextResponse.json({ ok: false, error: "test_recipient_not_allowlisted" }, { status: 403 })
 
   const currentState = String(row.send_state || "").toLowerCase()
   if (currentState === "queued") {
