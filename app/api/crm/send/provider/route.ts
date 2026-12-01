@@ -94,14 +94,10 @@ export async function POST(req: Request) {
     return jsonError("recipient_consent_required", 403)
   }
 
-  const provider = channel === "sms" ? "twilio_sms" : "zapclaw_whatsapp"
+  // SMS is dispatched only by the paired Samsung/Muse phone bridge.
+  if (channel === "sms") return jsonError("sms_phone_dispatch_required", 409)
+  const provider = "zapclaw_whatsapp"
   if (process.env.CRM_PROVIDER_SEND_ENABLED !== "true") return jsonError("provider_sending_disabled", 503)
-  if (channel === "sms" && (
-      process.env.CRM_SMS_PROVIDER_SEND_ENABLED !== "true" ||
-      process.env.TWILIO_SMS_COMPLIANCE_APPROVED !== "true" ||
-      !process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN ||
-      !process.env.TWILIO_SMS_FROM_NUMBER || !process.env.TWILIO_SMS_STATUS_URL
-    )) return jsonError("twilio_sms_sending_not_approved_or_configured", 503)
   if (channel === "whatsapp" && (
       process.env.CRM_WHATSAPP_PROVIDER_SEND_ENABLED !== "true" ||
       !process.env.ZAPCLAW_API_KEY || !process.env.ZAPCLAW_FROM_PHONE ||
@@ -124,55 +120,6 @@ export async function POST(req: Request) {
     .select("id").maybeSingle()
   if (claimError) return jsonError("message_send_claim_failed", 503)
   if (!claimed) return jsonError("message_send_already_claimed", 409)
-
-  if (channel === "sms") {
-    const accountSid = process.env.TWILIO_ACCOUNT_SID || ""
-    const authToken = process.env.TWILIO_AUTH_TOKEN || ""
-    const from = process.env.TWILIO_SMS_FROM_NUMBER || ""
-    const statusBase = (process.env.TWILIO_SMS_STATUS_URL || "").replace(/\/$/, "")
-    const statusCallback = statusBase + "?messageId=" + encodeURIComponent(messageId)
-    const form = new URLSearchParams({ To: "+" + toDigits, From: from, Body: text, StatusCallback: statusCallback })
-    const basic = Buffer.from(accountSid + ":" + authToken, "utf8").toString("base64")
-    try {
-      const response = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + encodeURIComponent(accountSid) + "/Messages.json", {
-        method: "POST",
-        headers: { Authorization: "Basic " + basic, "Content-Type": "application/x-www-form-urlencoded" },
-        body: form.toString(), cache: "no-store", signal: AbortSignal.timeout(20_000),
-      })
-      const payload = await response.json().catch(() => ({})) as { sid?: string; status?: string; code?: number; message?: string }
-      if (!response.ok || !payload.sid) {
-        const indeterminate = response.status >= 500
-        await saveState(admin, auth.session.userId, messageId, {
-          send_state: indeterminate ? "indeterminate" : "failed",
-          provider_status: indeterminate ? "indeterminate" : "failed",
-          provider_error_code: String(payload.code || response.status),
-          send_error: safeError(payload.message, "Twilio rejected the SMS request"),
-          provider_status_at: new Date().toISOString(),
-        })
-        return jsonError(indeterminate ? "twilio_delivery_indeterminate" : "twilio_send_rejected", indeterminate ? 202 : 502)
-      }
-      const saved = await saveState(admin, auth.session.userId, messageId, {
-        send_state: "sent",
-        status: "sent",
-        send_via: provider,
-        provider_message_id: payload.sid,
-        provider_reference_id: null,
-        provider_status: String(payload.status || "queued"),
-        provider_error_code: "",
-        send_error: "",
-        sent_at: new Date().toISOString(),
-        provider_status_at: new Date().toISOString(),
-      })
-      return NextResponse.json({ ok: true, provider: "twilio", providerAccepted: true, deliveryConfirmed: false, status: saved.provider_status, sendState: saved.send_state, providerMessageId: payload.sid, providerReferenceId: "", providerErrorCode: saved.provider_error_code || "", sendError: saved.send_error || "" })
-    } catch {
-      await saveState(admin, auth.session.userId, messageId, {
-        send_state: "indeterminate", provider_status: "indeterminate",
-        send_error: "Twilio request timed out or lost its response; do not resend until reconciled.",
-        provider_status_at: new Date().toISOString(),
-      })
-      return jsonError("twilio_delivery_indeterminate", 202)
-    }
-  }
 
   const base = (process.env.ZAPCLAW_API_BASE_URL || "https://api.zapclaw.app").replace(/\/$/, "")
   const fromDigits = normalizeProviderPhone(process.env.ZAPCLAW_FROM_PHONE)
