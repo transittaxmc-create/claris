@@ -23,9 +23,10 @@ function rpcStatus(message: string): number {
     message.includes("dispatch_claim_mismatch") ||
     message.includes("dispatch_device_mismatch") ||
     message.includes("dispatch_message_not_claimed") ||
-    message.includes("dispatch_result_conflict")
+    message.includes("dispatch_result_conflict") ||
+    message.includes("dispatch_request_id_conflict")
   ) return 409
-  if (message.includes("dispatch_outcome_invalid") || message.includes("dispatch_result_fields_missing")) return 400
+  if (message.includes("dispatch_outcome_invalid") || message.includes("dispatch_result_fields_missing") || message.includes("dispatch_owner_device_or_request_missing")) return 400
   return 502
 }
 
@@ -37,6 +38,7 @@ function rpcStatus(message: string): number {
  *          X-CRM-Dispatch-Signature (hex)
  *
  * action=claim returns only approved SMS rows atomically claimed as sending.
+ * A stable requestId makes a retried claim return the same batch, never a new one.
  * action=result records the phone's local send outcome. "sent" is NOT
  * carrier delivery and there is deliberately no "delivered" outcome.
  */
@@ -82,7 +84,8 @@ export async function POST(req: Request) {
       p_request_id: requestId,
     })
     if (error) {
-      return NextResponse.json({ ok: false, error: "dispatch_claim_failed" }, { status: 502 })
+      const status = rpcStatus(error.message || "")
+      return NextResponse.json({ ok: false, error: status === 409 ? "dispatch_claim_conflict" : status === 400 ? "invalid_claim_request" : "dispatch_claim_failed" }, { status })
     }
 
     const messages = (Array.isArray(data) ? data : []).map((row: {
