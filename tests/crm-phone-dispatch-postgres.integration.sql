@@ -54,4 +54,38 @@ begin
   end if;
 end $$;
 
+-- Deletion must preserve every message that has entered the dispatch lifecycle.
+insert into public.crm_messages (id, user_id, channel, from_phone, to_phone, approved_reply, created_at, send_state)
+values
+  ('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000002', 'SMS', '', '', null, now(), ''),
+  ('00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000002', 'SMS', '', '+15550002222', 'Queued synthetic', now(), 'queued'),
+  ('00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000002', 'SMS', '', '+15550002222', 'Sending synthetic', now(), 'sending'),
+  ('00000000-0000-4000-8000-000000000014', '00000000-0000-4000-8000-000000000002', 'SMS', '', '+15550002222', 'Sent synthetic', now(), 'sent'),
+  ('00000000-0000-4000-8000-000000000015', '00000000-0000-4000-8000-000000000002', 'SMS', '', '+15550002222', 'Failed synthetic', now(), 'failed');
+
+delete from public.crm_messages
+ where id in (
+   '00000000-0000-4000-8000-000000000011',
+   '00000000-0000-4000-8000-000000000012',
+   '00000000-0000-4000-8000-000000000013',
+   '00000000-0000-4000-8000-000000000014',
+   '00000000-0000-4000-8000-000000000015'
+ )
+ and (send_state is null or send_state = '');
+
+do $
+begin
+  if exists(select 1 from public.crm_messages where id='00000000-0000-4000-8000-000000000011') then
+    raise exception 'unsent empty-state message should be deletable';
+  end if;
+  if (select count(*) from public.crm_messages where id in (
+    '00000000-0000-4000-8000-000000000012',
+    '00000000-0000-4000-8000-000000000013',
+    '00000000-0000-4000-8000-000000000014',
+    '00000000-0000-4000-8000-000000000015'
+  )) <> 4 then
+    raise exception 'queued/sending/sent/failed outbox records must be retained';
+  end if;
+end $;
+
 select 'CRM phone dispatcher schema integration: PASS' as result;
