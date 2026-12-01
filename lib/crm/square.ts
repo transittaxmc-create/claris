@@ -2,8 +2,8 @@ import "server-only"
 import {randomUUID} from "node:crypto"
 import type {SupabaseClient} from "@supabase/supabase-js"
 import {crmSupabaseServer} from "@/lib/crm/supabase-server"
-import {calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
-export {calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
+import {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
+export {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
 export type SquareEnvironment="sandbox"|"production"
 export type SquareConnection={user_id:string;environment:SquareEnvironment;merchant_id:string;location_id:string|null;device_id:string|null;device_code_id?:string|null;access_token_ciphertext:string;refresh_token_ciphertext:string;token_expires_at:string|null;refresh_token_expires_at?:string|null;refresh_lock_id?:string|null;refresh_lock_until?:string|null;status:string;scopes:string[]}
 const ACCESS_TOKEN_REFRESH_SKEW_MS=7*24*60*60*1000
