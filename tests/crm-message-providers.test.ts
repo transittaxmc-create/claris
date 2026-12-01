@@ -7,6 +7,7 @@ import {
   parseProviderTimestamp,
   providerEventKey,
   verifyZapClawSignature,
+  uniqueClientIdForPhone,
 } from "../lib/crm/message-providers.ts"
 
 const zapRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts", import.meta.url), "utf8")
@@ -18,6 +19,12 @@ const consentRoute = readFileSync(new URL("../app/api/crm/messages/consent/route
 const messageUi = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
 const crmCloud = readFileSync(new URL("../lib/crm/crm-cloud.ts", import.meta.url), "utf8")
 const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
+
+test("inbound messages link only to one client with a normalized matching phone", () => {
+  assert.equal(uniqueClientIdForPhone([{ id: "client-1", phone: "+1 (631) 555-0100" }], "16315550100"), "client-1")
+  assert.equal(uniqueClientIdForPhone([{ id: "client-1", phone: "(631) 555-0100" }, { id: "client-2", phone: "6315550100" }], "+1 631-555-0100"), null)
+  assert.equal(uniqueClientIdForPhone([{ id: "client-1", phone: "not-a-phone" }], "16315550100"), null)
+})
 
 test("ZapClaw HMAC verifies the exact raw body and rejects tampering", () => {
   const secret = "synthetic-zapclaw-webhook-secret"
@@ -53,6 +60,8 @@ test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events a
   assert.ok(zapRoute.includes("delivered_at"))
   assert.ok(zapRoute.includes("read_at"))
   assert.ok(zapRoute.includes("message_row_not_yet_present"))
+  assert.ok(zapRoute.includes("uniqueClientIdForPhone"))
+  assert.ok(zapRoute.includes("client_id: clientId"))
 })
 
 test("provider delivery schema is service-role only and keeps webhook retry evidence", () => {
@@ -76,6 +85,7 @@ test("outbound provider dispatch requires AAL2, explicit approval, opt-out check
   assert.ok(providerSend.includes("recipient_consent_required"))
   assert.ok(providerSend.includes("CRM_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes("sms_phone_dispatch_required"))
+  assert.ok(providerSend.includes('ext_source: "zapclaw"'))
   assert.ok(!/twilio/i.test(providerSend))
   assert.ok(providerSend.includes('const provider = "zapclaw_whatsapp"'))
   assert.ok(providerSend.includes('"/api/v1/send/text"'))
