@@ -369,19 +369,17 @@ test("payment audit is append-only, owner-scoped, and service-role write-only",(
  assert.match(paymentEventsMigration,/bank_reconciliation/i)
 })
 
-test("manual payment confirmation calls the audited server RPC before local paid state",()=>{
+test("manual external payment records Square EXTERNAL before local paid state",()=>{
  assert.match(receiptSheets,/async function markManualPaid/)
- assert.match(receiptSheets,/api\/crm\/payment-events\/manual/)
- assert.match(receiptSheets,/const idempotencyKey = manualPaymentKeys\.current\.get\(fingerprint\) \|\| crypto\.randomUUID\(\)/)
- assert.match(receiptSheets,/JSON\.stringify\(\{ reservationIds, amountsCents, paymentMethod, payVia, cashTendered, cashChange, reason \}\)/)
- assert.match(receiptSheets,/manualPaymentKeys\.current\.set\(fingerprint, idempotencyKey\)/)
- assert.match(receiptSheets,/manualPaymentKeys\.current\.delete\(fingerprint\)/)
- assert.ok(receiptSheets.indexOf("manualPaymentKeys.current.delete(fingerprint)") > receiptSheets.indexOf("payment_audit_confirmation_missing"))
- assert.match(receiptSheets,/\bidempotencyKey,/)
- assert.match(receiptSheets,/manualPaymentBusy/)
- assert.match(receiptSheets,/payment_audit_confirmation_missing/)
- assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => markPaid\(\{ paymentMethod: "Efectivo"/)
- assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => markPaid\(\{ paymentMethod: method/)
+ assert.match(receiptSheets,/api\\/crm\\/square\\/external/)
+ assert.match(receiptSheets,/amountReceivedCents/)
+ assert.match(receiptSheets,/sourceType !== "EXTERNAL"/)
+ assert.match(receiptSheets,/eventId/)
+ assert.match(receiptSheets,/Exact amount received/)
+ assert.match(receiptSheets,/Square EXTERNAL \\(not CASH\\)/)
+ assert.doesNotMatch(receiptSheets,/api\\/crm\\/payment-events\\/manual/)
+ assert.doesNotMatch(receiptSheets,/manualPaymentKeys/)
+ assert.doesNotMatch(receiptSheets,/onClick=\\{\\(\\) => markPaid\\(\\{ paymentMethod: method/)
 })
 
 test("manual payment and method correction require AAL2 owner session and server-only RPCs",()=>{
