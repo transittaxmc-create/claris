@@ -2,8 +2,8 @@ import { timingSafeEqual } from "node:crypto"
 import {
   MAX_INCOMING_BODY_BYTES,
   parseIncomingSmsPayload,
-} from "./incoming-validation"
-import type { IncomingSmsPayload } from "./incoming-validation"
+} from "./incoming-validation.ts"
+import type { IncomingSmsPayload } from "./incoming-validation.ts"
 
 type InsertIncomingSms = (payload: IncomingSmsPayload) => Promise<boolean>
 
