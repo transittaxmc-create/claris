@@ -84,6 +84,7 @@ export type CRMReservation = {
   // las notas) pero NO se suman encima. Sin este marcador, la tarifa
   // estándar manda: fare + tolls + espera.
   fareAllIn: boolean
+  tipAmount: number
   waitMinutes: string
   paymentMethod: string
   paid: boolean
@@ -96,7 +97,7 @@ export type CRMReservation = {
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
-  "stage", "tolls", "tollHits", "fare", "fareAllIn", "waitMinutes", "paymentMethod",
+  "stage", "tolls", "tollHits", "fare", "fareAllIn", "tipAmount", "waitMinutes", "paymentMethod",
   "paid", "paidAt", "payRef", "payVia", "receiptChoice", "cashTendered", "cashChange",
 ] as const
 
@@ -288,7 +289,7 @@ export const emptyReservation = (): CRMReservation => ({
   pickupAddress: "", stopAddress: "", dropoffAddress: "", airport: "", airline: "",
   flightNumber: "", flightDate: "", scheduledArrival: "", terminal: "", gate: "",
   notes: "", photos: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-  stage: "", tolls: 0, tollHits: [], fare: 0, fareAllIn: false, waitMinutes: "", paymentMethod: "", paid: false,
+  stage: "", tolls: 0, tollHits: [], fare: 0, fareAllIn: false, tipAmount: 0, waitMinutes: "", paymentMethod: "", paid: false,
   paidAt: "", payRef: "", payVia: "", receiptChoice: "", cashTendered: 0, cashChange: 0,
 })
 
@@ -299,6 +300,7 @@ export function normalizeReservation(raw: Partial<CRMReservation> & { id: string
     photos: Array.isArray(raw.photos) ? raw.photos : [],
     tollHits: Array.isArray(raw.tollHits) ? raw.tollHits : [],
     fareAllIn: !!raw.fareAllIn,
+    tipAmount: Math.max(0, Number(raw.tipAmount) || 0),
     passengers: Math.max(1, Number(raw.passengers) || 1),
   }
 }
