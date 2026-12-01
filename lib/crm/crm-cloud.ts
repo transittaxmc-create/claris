@@ -446,7 +446,7 @@ export function messageToRow(m: CrmMessageLike): CrmMessageRow {
     draft_reply: m.draftReply || "",
     status: m.status || "pending",
     approved_at: m.approvedAt ? m.approvedAt : null,
-    sent_at: m.sentAt ? m.sentAt : null,
+    // sent_at is server-owned and never written by device state sync.
     needs_follow_up: !!m.needsFollowUp,
     // Dispatch state is server-owned. Device sync must never overwrite it.
     lane: m.lane || "",
