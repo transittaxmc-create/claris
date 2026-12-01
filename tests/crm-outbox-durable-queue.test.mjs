@@ -63,6 +63,10 @@ test("outgoing messages are synced before the durable queue endpoint is called",
   assert.match(branch, /fetch\("\/api\/crm\/state"/)
   assert.match(branch, /fetch\("\/api\/crm\/send"/)
   assert.ok(branch.indexOf('fetch("/api/crm/state"') < branch.indexOf('fetch("/api/crm/send"'))
+  assert.match(branch, /sendState: ""/)
+  assert.match(branch, /saveMessage\(\{ \.\.\.m, sendState: "queued"/)
+  assert.ok(branch.indexOf('fetch("/api/crm/send"') < branch.indexOf('saveMessage({ ...m, sendState: "queued"'))
+  assert.match(branch, /sendState: "failed"/)
 })
 
 
