@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
+import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const runtime = "nodejs"
@@ -23,10 +24,19 @@ export async function POST(req: Request) {
   if (!UUID.test(messageId)) return NextResponse.json({ ok: false, error: "invalid_message_id" }, { status: 400 })
 
   const { data: row, error: readError } = await auth.session.supabase.from("crm_messages")
-    .select("id,channel,lane,direction,status,send_state,send_via,provider_status,to_phone,approved_reply")
+    .select("id,client_id,channel,lane,direction,status,send_state,send_via,provider_status,to_phone,approved_reply")
     .eq("id", messageId).eq("user_id", auth.session.userId).maybeSingle()
   if (readError) return NextResponse.json({ ok: false, error: "message_read_failed" }, { status: 502 })
   if (!row) return NextResponse.json({ ok: false, error: "message_not_found" }, { status: 404 })
+  let protectedRecipient = false
+  try {
+    protectedRecipient = await isProtectedCrmRecipient(auth.session.supabase, auth.session.userId, row.client_id, row.to_phone)
+  } catch {
+    return NextResponse.json({ ok: false, error: "recipient_policy_lookup_failed" }, { status: 503 })
+  }
+  if (protectedRecipient) return NextResponse.json({ ok: false, error: "protected_recipient_requires_specific_approval" }, { status: 403 })
+  if (!isMessageRecipientAllowedInMode(row.to_phone)) return NextResponse.json({ ok: false, error: "test_recipient_not_allowlisted" }, { status: 403 })
+
   if (row.channel !== "SMS" || row.lane !== "sms_transport" || row.direction !== "outbound" ||
       row.status !== "sent" || row.send_state !== "sent" || row.send_via !== "muse_phone" ||
       row.provider_status !== "failed" || !row.to_phone || !row.approved_reply) {
