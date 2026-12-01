@@ -148,6 +148,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div className="setsec">{tx("PAYMENT INFO")}</div>
         <div className="notebox">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
+        <div className="notebox">{tx("Zelle, Venmo and Cash App are manual transfer instructions here, not provider-connected payments. Cash is manually confirmed. On Account remains an unpaid receivable. Verify funds in your bank or provider account before marking an external transfer as paid.")}</div>
         <div className="fld">
           <label>Zelle — {tx("email")}</label>
           <input type="email" value={draft.zelle} onChange={(e) => set({ zelle: e.target.value })} />
