@@ -20,7 +20,10 @@ const squareInvoiceStatusRoute=readFileSync(new URL("../app/api/crm/square/invoi
 const paymentHelpers=readFileSync(new URL("../components/copiloto/crm/helpers.ts",import.meta.url),"utf8")
 const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.tsx",import.meta.url),"utf8")
 const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
+const paidFinancialLockMigration=readFileSync(new URL("../supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql",import.meta.url),"utf8")
+const squareTerminalSettlementMigration=readFileSync(new URL("../supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql",import.meta.url),"utf8")
 const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
+const squareCallbackRoute=readFileSync(new URL("../app/api/crm/square/callback/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 
 
@@ -28,11 +31,21 @@ const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx"
 
 
 test("Square OAuth requests and stores every invoice/reconciliation permission",()=>{
- for (const scope of ["INVOICES_READ","INVOICES_WRITE","ORDERS_READ","ORDERS_WRITE","CUSTOMERS_WRITE","MERCHANT_PROFILE_READ"]) {
+ for (const scope of ["INVOICES_READ","INVOICES_WRITE","ORDERS_READ","ORDERS_WRITE","CUSTOMERS_WRITE","MERCHANT_PROFILE_READ","PAYMENTS_READ"]) {
   assert.ok(squareConnectRoute.includes('"'+scope+'"'), "connect scope missing: "+scope)
   assert.ok(squareCallbackRoute.includes('"'+scope+'"'), "callback scope missing: "+scope)
  }
 })
+test("Square Terminal provider settlement is server-only and owner-scoped",()=>{
+ assert.ok(squareServer.includes('admin.rpc("crm_square_complete_checkout"'))
+ assert.ok(squareServer.includes("p_user_id:l.user_id"))
+ assert.ok(squareTerminalSettlementMigration.includes("square_checkout_service_role_required"))
+ assert.ok(squareTerminalSettlementMigration.includes("where id=p_checkout_id and user_id=p_user_id"))
+ assert.ok(squareTerminalSettlementMigration.includes("grant execute on function public.crm_square_complete_checkout"))
+ assert.ok(squareTerminalSettlementMigration.includes("to service_role"))
+ assert.ok(!squareTerminalSettlementMigration.includes("to authenticated"))
+})
+
 test("Square Cash App Pay invoices are manually shared and settled only after provider verification",()=>{
  assert.ok(squareInvoiceRoute.includes("getCrmMfaSession"))
  assert.ok(squareInvoiceRoute.includes("INVOICES_WRITE"))
@@ -99,6 +112,9 @@ test("payment audit ledger is append-only and Square settlements are provider-ve
  assert.ok(paymentAuditRoute.includes("crm_payment_events"))
  assert.ok(paymentAuditRoute.includes("crm_correct_payment_method"))
  assert.ok(paymentAuditRoute.includes("payment_audit_migration_required"))
+ assert.ok(receiptSheets.includes("CORRECT PAYMENT METHOD"))
+ assert.ok(receiptSheets.includes("VIEW PAYMENT AUDIT"))
+ assert.ok(receiptSheets.includes("SAVE CORRECTION"))
 })
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
@@ -130,6 +146,16 @@ test("SMS approval is persisted in the owner-scoped cloud outbox with a separate
  assert.match(sendRoute,/message_already_dispatched/)
 })
 
+
+test("paid trip financial fields are locked at the database boundary",()=>{
+ assert.ok(paidFinancialLockMigration.includes("coalesce(old.paid, false)"))
+ assert.ok(paidFinancialLockMigration.includes("app.crm_allow_paid_financial_update"))
+ assert.ok(paidFinancialLockMigration.includes("coalesce(auth.role(), '') = 'service_role'"), "only a trusted service-role correction path may bypass the paid-trip lock")
+ assert.ok(paidFinancialLockMigration.includes("crm_paid_reservation_financials_locked"))
+ assert.ok(paidFinancialLockMigration.includes("before update of paid, paid_at, payment_method"))
+ assert.ok(paidFinancialLockMigration.includes("tip_amount"))
+ assert.ok(paidFinancialLockMigration.includes("revoke all on function"))
+})
 
 test("ordinary device sync cannot overwrite financial fields on an already-paid trip",()=>{
  const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertReservations)")
