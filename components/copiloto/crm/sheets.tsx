@@ -545,7 +545,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         body: receiptBody.join("\n"),
         draftReply: "",
       })
-      ctx.toast(tx("Receipt queued in Messages — it has not been sent yet."))
+      ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
     }
     for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "email" && client?.email) {
