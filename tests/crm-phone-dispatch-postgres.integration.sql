@@ -213,6 +213,15 @@ begin
     raise exception 'blocked SMS messages were modified by the dispatcher';
   end if;
 
+  if has_table_privilege('anon','public.crm_messages','INSERT')
+     or exists (
+       select 1 from pg_policies
+        where schemaname='public' and tablename='crm_messages'
+          and cmd='INSERT' and roles @> ARRAY['anon']::name[]
+     ) then
+    raise exception 'anonymous INSERT on crm_messages is forbidden';
+  end if;
+
   if has_table_privilege('authenticated','public.crm_messages','UPDATE')
      or has_column_privilege('authenticated','public.crm_messages','send_state','UPDATE')
      or has_column_privilege('authenticated','public.crm_messages','provider_status','UPDATE')
