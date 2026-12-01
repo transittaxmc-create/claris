@@ -61,7 +61,7 @@ begin
           (v_venmo_stale_res,v_owner,false,55,false,0,0,'Completed'),
           (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed'),
           (v_refund_first_res,v_owner,false,70,false,0,0,'Completed'),
-          (v_square_conflict_res,v_owner,true,90,false,0,0,'Completed'),
+          (v_square_conflict_res,v_owner,false,90,false,0,0,'Completed'),
           (v_terminal_conflict_res,v_owner,false,90,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
