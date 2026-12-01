@@ -101,7 +101,7 @@ export async function POST(req: Request) {
       cfg.apiKey,
     )
     if (!detail.response.ok) return NextResponse.json({ ok: false, error: "zapclaw_delivery_not_found" }, { status: detail.response.status === 404 ? 404 : 502 })
-    if (detail.data.integrationMode !== "native" || detail.data.status !== "failed" || detail.data.contentStored !== true) {
+    if (detail.data.integrationMode !== "native" || detail.data.status !== "failed" || detail.data.contentStored !== true || !["message.received", "message.echo", "message.status"].includes(String(detail.data.eventType || ""))) {
       return NextResponse.json({ ok: false, error: "zapclaw_delivery_not_redeliverable" }, { status: 409 })
     }
 
