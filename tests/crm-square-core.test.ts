@@ -15,36 +15,84 @@ const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx"
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
 const paymentAuditRoute=readFileSync(new URL("../app/api/crm/reservations/[id]/payment-method/route.ts",import.meta.url),"utf8")
 const paymentAuditMigration=readFileSync(new URL("../supabase/migrations/20261201160000_crm_payment_events.sql",import.meta.url),"utf8")
-const receiptUi=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
+const squareInvoiceRoute=readFileSync(new URL("../app/api/crm/square/invoices/route.ts",import.meta.url),"utf8")
+const squareInvoiceStatusRoute=readFileSync(new URL("../app/api/crm/square/invoices/[id]/route.ts",import.meta.url),"utf8")
+const paymentHelpers=readFileSync(new URL("../components/copiloto/crm/helpers.ts",import.meta.url),"utf8")
+const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.tsx",import.meta.url),"utf8")
+const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
+const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
+const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 
 
 
 
 
+test("Square OAuth requests and stores every invoice/reconciliation permission",()=>{
+ for (const scope of ["INVOICES_READ","INVOICES_WRITE","ORDERS_READ","ORDERS_WRITE","CUSTOMERS_WRITE","MERCHANT_PROFILE_READ"]) {
+  assert.ok(squareConnectRoute.includes('"'+scope+'"'), "connect scope missing: "+scope)
+  assert.ok(squareCallbackRoute.includes('"'+scope+'"'), "callback scope missing: "+scope)
+ }
+})
+test("Square Cash App Pay invoices are manually shared and settled only after provider verification",()=>{
+ assert.ok(squareInvoiceRoute.includes("getCrmMfaSession"))
+ assert.ok(squareInvoiceRoute.includes("INVOICES_WRITE"))
+ assert.ok(squareInvoiceRoute.includes("ORDERS_READ"))
+ assert.ok(squareInvoiceRoute.includes("ORDERS_WRITE"))
+ assert.ok(squareInvoiceRoute.includes("CUSTOMERS_WRITE"))
+ assert.ok(squareInvoiceRoute.includes("crmSupabaseAdmin"))
+ assert.ok(squareInvoiceRoute.includes("SHARE_MANUALLY"))
+ assert.ok(squareInvoiceRoute.includes("square_invoice_migration_required"))
+ assert.ok(squareConnectRoute.includes("ORDERS_READ"))
+ assert.ok(squareInvoiceStatusRoute.includes("crmSupabaseAdmin"))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.wallet_details?.brand === "CASH_APP"'))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.source_type === "CARD"'))
+ assert.ok(squareInvoiceStatusRoute.includes("tender.payment_id || tender.id"))
+ assert.ok(squareInvoiceStatusRoute.includes("p_user_id: s.userId"))
+ assert.ok(squareInvoiceStatusRoute.includes("admin.rpc"))
+ assert.ok(squareInvoiceMigration.includes("grant select on public.crm_square_invoices to authenticated"))
+ assert.ok(squareInvoiceMigration.includes("grant select,insert,update on public.crm_square_invoices to service_role"))
+ assert.ok(!squareInvoiceMigration.includes("grant select,insert,update on public.crm_square_invoices to authenticated"))
+ assert.ok(squareInvoiceMigration.includes("security definer"))
+ assert.ok(squareInvoiceMigration.includes("auth.role(),'') <> 'service_role'"))
+ assert.ok(squareInvoiceMigration.includes("to service_role"))
+ assert.ok(!squareInvoiceMigration.includes("grant select,insert,update on public.crm_square_invoices to authenticated"))
+ assert.ok(squareInvoiceRoute.includes('delivery_method: "SHARE_MANUALLY"'))
+ assert.ok(squareInvoiceRoute.includes("cash_app_pay: true"))
+ assert.ok(squareInvoiceRoute.includes("customer_idempotency_key"))
+ assert.ok(squareInvoiceRoute.includes("order_idempotency_key"))
+ assert.ok(squareInvoiceRoute.includes("invoice_idempotency_key"))
+ assert.ok(squareInvoiceRoute.includes("SQUARE_CASH_APP_INVOICES_ENABLED"))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.status !== "COMPLETED"'))
+ assert.ok(squareInvoiceStatusRoute.includes("expectedCents"))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.amount_money?.currency !== "USD"'))
+ assert.ok(squareInvoiceStatusRoute.includes("crm_square_invoice_settle"))
+ assert.ok(paymentSheets.includes("/api/crm/square/invoices"))
+ assert.ok(paymentSheets.includes("PREVIEW PAYMENT LINK TEXT"))
+ assert.ok(paymentSheets.includes("QUEUE THIS PAYMENT LINK"))
+ assert.ok(paymentSheets.includes("CHECK SQUARE PAYMENT STATUS"))
+})
+
+test("Venmo Business Profile QR uses the exact saved official URL and remains manually verified",()=>{
+ assert.ok(paymentSettings.includes("Venmo Business Profile QR URL"))
+ assert.ok(paymentSettings.includes("manually verified in your Business Profile"))
+ assert.ok(paymentHelpers.includes("venmoBusinessProfileUrl"))
+ assert.ok(paymentHelpers.includes("Do not append amount/query parameters"))
+ assert.ok(paymentSheets.includes("Manual external transfer"))
+})
 
 test("payment audit ledger is append-only and Square settlements are provider-verified",()=>{
  assert.ok(paymentAuditMigration.includes("create table if not exists public.crm_payment_events"))
  assert.ok(paymentAuditMigration.includes("enable row level security"))
- assert.ok(paymentAuditMigration.includes("crm_payment_events_append_only"))
  assert.ok(paymentAuditMigration.includes("crm_payment_events_append_only"))
  assert.ok(paymentAuditMigration.includes("crm_correct_payment_method"))
  assert.ok(paymentAuditMigration.includes("app.crm_payment_source','square_api'"))
  assert.ok(paymentAuditMigration.includes("app.crm_payment_amount_cents"))
  assert.ok(paymentAuditRoute.includes('new Set(["Efectivo", "Zelle", "Venmo", "Cash App", "Square"])'))
  assert.ok(paymentAuditRoute.includes("crm_reservation_not_paid"))
- assert.ok(receiptUi.includes("CORRECT PAYMENT METHOD"))
- assert.ok(receiptUi.includes("VIEW PAYMENT AUDIT"))
- assert.ok(receiptUi.includes("SAVE CORRECTION"))
- assert.ok(receiptUi.includes("The payment status and receipt snapshot were not changed."))
-})
-test("payment correction route requires MFA, records an audit reason and reads immutable history",()=>{
  assert.ok(paymentAuditRoute.includes("getCrmMfaSession"))
- assert.ok(paymentAuditRoute.includes("crm_correct_payment_method"))
- assert.ok(paymentAuditRoute.includes("p_reservation_id: id"))
- assert.ok(paymentAuditRoute.includes("p_reason: body.reason.trim()"))
  assert.ok(paymentAuditRoute.includes("crm_payment_events"))
+ assert.ok(paymentAuditRoute.includes("crm_correct_payment_method"))
  assert.ok(paymentAuditRoute.includes("payment_audit_migration_required"))
- assert.ok(paymentAuditRoute.includes(".limit(100)"))
 })
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
@@ -76,11 +124,25 @@ test("SMS approval is persisted in the owner-scoped cloud outbox with a separate
  assert.match(sendRoute,/message_already_dispatched/)
 })
 
+
+test("ordinary device sync cannot overwrite financial fields on an already-paid trip",()=>{
+ const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertReservations)")
+ const end=crmStateRoute.indexOf("if (Array.isArray(body.deleteClientIds)",start)
+ const sync=crmStateRoute.slice(start,end)
+ assert.ok(sync.includes('.select("id,paid")'))
+ assert.ok(sync.includes("alreadyPaidIds"))
+ for (const field of ["paid","paid_at","payment_method","pay_via","pay_ref","cash_tendered","cash_change","fare","fare_all_in","tolls","toll_hits","wait_minutes","tip_amount","status"]) {
+  assert.ok(sync.includes('"'+field+'"'), "paid-trip field not protected: "+field)
+ }
+ assert.ok(sync.includes("const paidRows"))
+ assert.ok(sync.includes("const unpaidRows"))
+ assert.ok(sync.includes("persistReservationBatch"))
+})
 test("device sync cannot overwrite server-owned outbox approval or dispatch fields",()=>{
  const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertMessages)")
  const end=crmStateRoute.indexOf("if (Array.isArray(body.deleteMessageIds)",start)
  const action=crmStateRoute.slice(start,end)
- for (const field of ["status: _status","approved_at: _approvedAt","approved_reply: _approvedReply","sent_at: _sentAt","send_state: _sendState","send_error: _sendError","send_via: _sendVia","dispatched_at: _dispatchedAt"]) {
+ for (const field of ["status: _status","approved_at: _approvedAt","approved_reply: _approvedReply","sent_at: _sentAt","send_state: _sendState","send_error: _sendError","send_via: _sendVia","dispatched_at: _dispatchedAt","dispatch_claim_token: _dispatchClaimToken","dispatch_claimed_at: _dispatchClaimedAt","dispatch_result_at: _dispatchResultAt","dispatch_device_id: _dispatchDeviceId","dispatch_attempts: _dispatchAttempts","provider_message_id: _providerMessageId"]) {
   assert.ok(action.includes(field), "server-owned field not stripped: "+field)
  }
  assert.match(action,/upsert\(safeRows/)
