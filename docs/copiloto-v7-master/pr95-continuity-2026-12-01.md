@@ -296,3 +296,34 @@ Square's Invoice API currently exposes cash_app_pay for US seller locations. The
 - https://developer.squareup.com/reference/square/objects/InvoiceAcceptedPaymentMethods
 
 ## CRM 5 — exact-head verification to be added after CI completes
+
+
+## CRM 5 — payment audit UI, manual attestation and concurrency guard
+
+Miguel's approval at 2026-11-30 22:01 EST is active. It is not pending.
+
+Additional Draft implementation on `v0/port-pr94-isolated`:
+- The Trip Receipt panel now exposes a payment audit/correction panel for paid trips. It is outside the receipt print content and is removed from the independent 80 mm print document.
+- `GET /api/crm/payment-events?reservationId=...` verifies the AAL2 owner session, confirms reservation ownership, then reads only that owner's event history through the authenticated RLS client.
+- Paid-method correction now requires `expectedPaymentMethod`. The server-only RPC locks the row and rejects a stale expected value with `crm_payment_correction_stale_method`; the API maps this to HTTP 409. It records the old/new snapshots, reason, actor and time without changing paid status, paid time, amount, provider reference or issued receipt snapshot.
+- Cash and external-transfer manual confirmation now calls `POST /api/crm/payment-events/manual` before local UI state is marked paid. The server RPC atomically marks the trips paid and appends idempotent `manual_verified / operator_attestation` events. A failed API call leaves the local trip unpaid.
+- Square Terminal and Square Invoice settlements continue to append provider-verified events only through server-side, provider-confirmed settlement RPCs.
+- Added disposable PostgreSQL stale-correction regression coverage and source-contract tests for manual payment API wiring, history ownership, and the correction UI. Workflow path filters include the new API and component.
+
+Code commits in this block:
+- `80cdf0a` migration expected-old-method guard
+- `39a1857` correction API expected-method input
+- `73fe105` PostgreSQL stale-correction regression
+- `d866d5d` owner-scoped payment history GET
+- `42775f4` payment audit UI component
+- `54c69df` Trip Receipt integration
+- `7d4251c` source-contract tests
+- `beddef8` CI path filters
+- `7b9a500`, `2931b27`, `4f84522`, `0ee990e`, `f7fd53e` follow-up guard, error mapping, UI reset and workflow cleanup
+- `7888ef1` manual-payment UI wired to audited server RPC
+- `045b20f` manual-payment UI regression assertion
+- How This Works update follows these code changes.
+
+**Verification status:** current branch HEAD after the above work must be read from GitHub before reporting. No exact-head GitHub Actions run or exact-head Vercel Preview has yet been verified for the latest code. The READY `copiloto-v7-review` deployment previously observed is built from the earlier SHA `b32416d1d34299a81c77a02de70dd5999ba53f9c`, not this latest code. Vercel deployment checks for the newer SHA remain rate-limited. The protected Preview also redirects unauthenticated browser sessions to Vercel login.
+
+**Safety:** migrations remain unapplied to the live CRM. No Production DDL, secrets, merchant OAuth, real payment, customer message, merge or Production deployment occurred.
