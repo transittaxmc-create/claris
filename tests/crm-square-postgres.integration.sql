@@ -10,13 +10,15 @@ if not(select relrowsecurity from pg_class where oid='public.crm_square_receipt_
 if has_table_privilege('anon','public.crm_square_connections','select')then raise exception 'anon can read encrypted credentials';end if;
 if not exists(select 1 from pg_trigger where tgname='crm_square_checkouts_owner_guard')then raise exception 'checkout owner guard missing';end if;
 if not exists(select 1 from pg_trigger where tgname='crm_square_reservations_payment_guard')then raise exception 'reservation payment lock missing';end if;
-if not exists(select 1 from pg_proc where proname='crm_square_complete_checkout')then raise exception 'atomic settlement function missing';end if;
+if to_regprocedure('public.crm_square_complete_checkout(uuid,uuid,text,text,timestamptz)') is null then raise exception 'server-only Terminal settlement function missing';end if;
+if to_regprocedure('public.crm_square_complete_checkout(uuid,text,text,timestamptz)') is not null then raise exception 'legacy authenticated Terminal settlement function still exists';end if;
 if not exists(select 1 from pg_policies where schemaname='public' and tablename='crm_square_connections' and policyname='crm_square_connections_insert_own' and with_check like '%aal2%')then raise exception 'Square connection inserts do not require AAL2';end if;
 if not exists(select 1 from pg_policies where schemaname='public' and tablename='crm_square_checkouts' and policyname='crm_square_checkouts_insert_own' and with_check like '%aal2%')then raise exception 'Square checkout inserts do not require AAL2';end if;
 if not exists(select 1 from pg_policies where schemaname='public' and tablename='crm_square_receipt_actions' and policyname='crm_square_receipt_actions_insert_own' and with_check like '%aal2%')then raise exception 'Square receipt actions do not require AAL2';end if;
-if position('aal2' in (select prosrc from pg_proc where proname='crm_square_complete_checkout' limit 1))=0 then raise exception 'settlement RPC does not enforce AAL2';end if;
-if not has_function_privilege('authenticated','public.crm_square_complete_checkout(uuid,text,text,timestamp with time zone)','execute')then raise exception 'authenticated settlement execute missing';end if;
-if has_function_privilege('anon','public.crm_square_complete_checkout(uuid,text,text,timestamp with time zone)','execute')then raise exception 'anon can execute settlement';end if;
+if position('service_role' in (select prosrc from pg_proc where proname='crm_square_complete_checkout' limit 1))=0 then raise exception 'settlement RPC does not require service role';end if;
+if not has_function_privilege('service_role','public.crm_square_complete_checkout(uuid,uuid,text,text,timestamp with time zone)','execute')then raise exception 'service role settlement execute missing';end if;
+if has_function_privilege('authenticated','public.crm_square_complete_checkout(uuid,uuid,text,text,timestamp with time zone)','execute')
+   or has_function_privilege('anon','public.crm_square_complete_checkout(uuid,uuid,text,text,timestamp with time zone)','execute')then raise exception 'authenticated/anon can execute provider settlement';end if;
 if not exists(select 1 from pg_constraint where conname='crm_square_receipt_actions_reservation_owner_fk')then raise exception 'receipt owner foreign key missing';end if;
 if exists(select 1 from pg_policies where schemaname='public' and tablename in ('crm_square_connections','crm_square_checkouts','crm_square_receipt_actions')
  and ((position('auth.jwt()' in coalesce(qual,''))>0 and position('SELECT auth.jwt()' in coalesce(qual,''))=0)
@@ -24,6 +26,55 @@ if exists(select 1 from pg_policies where schemaname='public' and tablename in (
 then raise exception 'Square AAL2 policies still evaluate auth.jwt per row';end if;
 if not exists(select 1 from pg_indexes where schemaname='public' and indexname='crm_square_receipt_actions_reservation_owner_idx')then raise exception 'receipt owner foreign key index missing';end if;
 end $$;
+
+
+-- Square Terminal settlement can only be invoked by the server service role.
+do $terminal$
+declare
+  v_owner_id uuid := '00000000-0000-4000-8000-000000000131';
+  v_reservation_id uuid := '00000000-0000-4000-8000-000000000132';
+  v_checkout_id uuid := '00000000-0000-4000-8000-000000000133';
+  settled boolean;
+  reservation_row public.crm_reservations%rowtype;
+  checkout_row public.crm_square_checkouts%rowtype;
+begin
+  insert into auth.users(id) values(v_owner_id);
+  perform set_config('request.jwt.claim.sub',v_owner_id::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',v_owner_id::text,'aal','aal2')::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount)
+    values(v_reservation_id,v_owner_id,false,100,false,0,5);
+  insert into public.crm_square_checkouts(id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status)
+    values(v_checkout_id,v_owner_id,array[v_reservation_id]::uuid[],10000,500,'USD','terminal-server-settlement-test','sandbox','PENDING');
+
+  perform set_config('request.jwt.claim.role','service_role',true);
+  settled := public.crm_square_complete_checkout(v_owner_id,v_checkout_id,'synthetic-terminal-payment',null,'2026-12-01T13:00:00Z');
+  if not settled then raise exception 'Square Terminal server settlement did not return true'; end if;
+  select * into reservation_row from public.crm_reservations where id=v_reservation_id and user_id=v_owner_id;
+  select * into checkout_row from public.crm_square_checkouts where id=v_checkout_id and user_id=v_owner_id;
+  if not coalesce(reservation_row.paid,false) or reservation_row.payment_method<>'Square'
+     or reservation_row.pay_via<>'Square Terminal' or reservation_row.pay_ref<>'synthetic-terminal-payment' then
+    raise exception 'Square Terminal payment did not settle the reservation';
+  end if;
+  if checkout_row.status<>'COMPLETED' or checkout_row.payment_id<>'synthetic-terminal-payment' then
+    raise exception 'Square Terminal checkout state was not completed';
+  end if;
+  settled := public.crm_square_complete_checkout(v_owner_id,v_checkout_id,'synthetic-terminal-payment',null,'2026-12-01T13:00:00Z');
+  if not settled then raise exception 'Square Terminal settlement retry was not idempotent'; end if;
+
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  begin
+    perform public.crm_square_complete_checkout(v_owner_id,v_checkout_id,'forged-terminal-payment',null,'2026-12-01T13:01:00Z');
+    raise exception 'authenticated user invoked server-only Terminal settlement';
+  exception when others then
+    if sqlerrm not like '%square_checkout_service_role_required%' then raise; end if;
+  end;
+
+  delete from public.crm_square_checkouts where id=v_checkout_id and user_id=v_owner_id;
+  delete from public.crm_reservations where id=v_reservation_id and user_id=v_owner_id;
+  delete from auth.users where id=v_owner_id;
+end
+$terminal$;
 
 -- Refresh-token lease columns and single-writer behavior.
 do $$
