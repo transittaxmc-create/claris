@@ -17,6 +17,8 @@ const squareInvoiceRoute=readFileSync(new URL("../app/api/crm/square/invoices/ro
 const squareInvoiceStatusRoute=readFileSync(new URL("../app/api/crm/square/invoices/[id]/route.ts",import.meta.url),"utf8")
 const paymentHelpers=readFileSync(new URL("../components/copiloto/crm/helpers.ts",import.meta.url),"utf8")
 const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.tsx",import.meta.url),"utf8")
+const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
+const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 
 
@@ -26,8 +28,26 @@ const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx"
 test("Square Cash App Pay invoices are manually shared and settled only after provider verification",()=>{
  assert.ok(squareInvoiceRoute.includes("getCrmMfaSession"))
  assert.ok(squareInvoiceRoute.includes("INVOICES_WRITE"))
+ assert.ok(squareInvoiceRoute.includes("ORDERS_READ"))
  assert.ok(squareInvoiceRoute.includes("ORDERS_WRITE"))
  assert.ok(squareInvoiceRoute.includes("CUSTOMERS_WRITE"))
+ assert.ok(squareInvoiceRoute.includes("crmSupabaseAdmin"))
+ assert.ok(squareInvoiceRoute.includes("SHARE_MANUALLY"))
+ assert.ok(squareInvoiceRoute.includes("crm_invoice_migration_required"))
+ assert.ok(squareConnectRoute.includes("ORDERS_READ"))
+ assert.ok(squareInvoiceStatusRoute.includes("crmSupabaseAdmin"))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.wallet_details?.brand === "CASH_APP"'))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.source_type === "CARD"'))
+ assert.ok(squareInvoiceStatusRoute.includes("tender.payment_id || tender.id"))
+ assert.ok(squareInvoiceStatusRoute.includes("p_user_id: s.userId"))
+ assert.ok(squareInvoiceStatusRoute.includes("admin.rpc"))
+ assert.ok(squareInvoiceMigration.includes("grant select on public.crm_square_invoices to authenticated"))
+ assert.ok(squareInvoiceMigration.includes("grant select,insert,update on public.crm_square_invoices to service_role"))
+ assert.ok(!squareInvoiceMigration.includes("grant select,insert,update on public.crm_square_invoices to authenticated"))
+ assert.ok(squareInvoiceMigration.includes("security definer"))
+ assert.ok(squareInvoiceMigration.includes("auth.role(),'') <> 'service_role'"))
+ assert.ok(squareInvoiceMigration.includes("to service_role"))
+ assert.ok(!squareInvoiceMigration.includes("to authenticated;"))
  assert.ok(squareInvoiceRoute.includes('delivery_method: "SHARE_MANUALLY"'))
  assert.ok(squareInvoiceRoute.includes("cash_app_pay: true"))
  assert.ok(squareInvoiceRoute.includes("customer_idempotency_key"))
@@ -85,7 +105,7 @@ test("device sync cannot overwrite server-owned outbox approval or dispatch fiel
  const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertMessages)")
  const end=crmStateRoute.indexOf("if (Array.isArray(body.deleteMessageIds)",start)
  const action=crmStateRoute.slice(start,end)
- for (const field of ["status: _status","approved_at: _approvedAt","approved_reply: _approvedReply","sent_at: _sentAt","send_state: _sendState","send_error: _sendError","send_via: _sendVia","dispatched_at: _dispatchedAt"]) {
+ for (const field of ["status: _status","approved_at: _approvedAt","approved_reply: _approvedReply","sent_at: _sentAt","send_state: _sendState","send_error: _sendError","send_via: _sendVia","dispatched_at: _dispatchedAt","dispatch_claim_token: _dispatchClaimToken","dispatch_claimed_at: _dispatchClaimedAt","dispatch_result_at: _dispatchResultAt","dispatch_device_id: _dispatchDeviceId","dispatch_attempts: _dispatchAttempts","provider_message_id: _providerMessageId"]) {
   assert.ok(action.includes(field), "server-owned field not stripped: "+field)
  }
  assert.match(action,/upsert\(safeRows/)
