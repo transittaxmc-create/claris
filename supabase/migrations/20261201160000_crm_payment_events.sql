@@ -235,6 +235,32 @@ $fn$;
 revoke all on function public.crm_correct_payment_method(uuid,uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.crm_correct_payment_method(uuid,uuid,text,text,text) to service_role;
 
+-- Permit the CRM service-role settlement RPC to advance a checkout after it
+-- validates p_user_id. Authenticated browser writes remain strictly owner-bound.
+create or replace function public.crm_square_checkouts_owner_guard()
+returns trigger language plpgsql set search_path=public
+as $guard$
+declare matched bigint;
+begin
+ if coalesce(auth.role(),'') <> 'service_role' and new.user_id is distinct from auth.uid() then
+   raise exception 'square_checkout_owner_mismatch';
+ end if;
+ select count(distinct r.id) into matched from public.crm_reservations r
+  where r.id=any(new.reservation_ids) and r.user_id=new.user_id;
+ if matched <> cardinality(new.reservation_ids) then raise exception 'square_checkout_reservation_owner_mismatch'; end if;
+ perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,0));
+ if new.status in ('CREATING','PENDING','IN_PROGRESS') and exists(
+  select 1 from public.crm_square_checkouts c
+  where c.user_id=new.user_id and c.id<>new.id
+    and c.status in ('CREATING','PENDING','IN_PROGRESS')
+    and c.reservation_ids && new.reservation_ids
+ ) then raise exception 'square_checkout_in_progress'; end if;
+ return new;
+end;
+$guard$;
+revoke all on function public.crm_square_checkouts_owner_guard() from public,anon;
+grant execute on function public.crm_square_checkouts_owner_guard() to authenticated,service_role;
+
 -- Square Terminal settlement is provider-verified, not an operator attestation.
 drop function if exists public.crm_square_complete_checkout(uuid,text,text,timestamptz);
 create or replace function public.crm_square_complete_checkout(
