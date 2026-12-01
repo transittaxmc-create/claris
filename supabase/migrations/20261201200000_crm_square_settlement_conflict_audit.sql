@@ -9,9 +9,15 @@ returns trigger language plpgsql set search_path=public,auth,pg_temp as $$
 declare
   matched bigint;
   v_service_role boolean := coalesce(auth.role(),'')='service_role';
-  v_newly_active boolean := new.status in ('CREATING','PENDING','IN_PROGRESS')
-    and (tg_op='INSERT' or old.status not in ('CREATING','PENDING','IN_PROGRESS'));
+  v_newly_active boolean;
 begin
+  if tg_op='INSERT' then
+    v_newly_active := new.status in ('CREATING','PENDING','IN_PROGRESS');
+  else
+    v_newly_active := new.status in ('CREATING','PENDING','IN_PROGRESS')
+      and old.status not in ('CREATING','PENDING','IN_PROGRESS');
+  end if;
+
   if v_service_role then
     if tg_op='INSERT' then raise exception 'square_checkout_service_role_insert_not_allowed'; end if;
     if new.user_id is distinct from old.user_id or new.reservation_ids is distinct from old.reservation_ids then
@@ -40,8 +46,6 @@ begin
   return new;
 end;
 $$;
-revoke all on function public.crm_square_checkouts_owner_guard() from public,anon;
-grant execute on function public.crm_square_checkouts_owner_guard() to authenticated;
 
 -- Provider-verified service-role settlements may win an in-flight race and
 -- must be recorded. Manual owner-confirmed payments remain blocked while a
