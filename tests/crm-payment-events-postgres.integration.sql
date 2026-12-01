@@ -19,6 +19,10 @@ declare
   v_terminal_conflict_res uuid := '00000000-0000-4000-8000-000000000215';
   v_terminal_conflict_checkout uuid := '00000000-0000-4000-8000-000000000216';
   v_cash_res uuid := '00000000-0000-4000-8000-000000000217';
+  v_zelle_external_res uuid := '00000000-0000-4000-8000-000000000218';
+  v_venmo_external_res uuid := '00000000-0000-4000-8000-000000000219';
+  v_bank_external_res uuid := '00000000-0000-4000-8000-000000000220';
+  v_cashapp_external_res uuid := '00000000-0000-4000-8000-000000000221';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -482,7 +486,71 @@ if not public.crm_paypal_venmo_settle(
   if v_count<>1 then raise exception 'Venmo concurrent manual-payment capture was not audited for review'; end if;
 
 
-  if not has_function_privilege('service_role','public.crm_square_cash_settle(uuid,uuid,text,text,bigint,bigint,bigint,bigint,timestamptz)','execute')
+     -- Square EXTERNAL P2P mappings use the current Square enum: SOCIAL for
+   -- Venmo and Cash App, BANK_TRANSFER for Zelle and bank transfers.
+   if not has_function_privilege('service_role',
+        'public.crm_square_external_settle(uuid,uuid,text,text,text,text,text,bigint,bigint,timestamptz)','execute')
+      or has_function_privilege('authenticated',
+        'public.crm_square_external_settle(uuid,uuid,text,text,text,text,text,bigint,bigint,timestamptz)','execute')
+      or has_function_privilege('anon',
+        'public.crm_square_external_settle(uuid,uuid,text,text,text,text,text,bigint,bigint,timestamptz)','execute') then
+     raise exception 'Square EXTERNAL settlement RPC grants are unsafe';
+   end if;
+   begin
+     perform public.crm_square_external_settle(v_owner,v_venmo_external_res,
+       'synthetic-wrong-type-payment','synthetic-wrong-type-order','Venmo','OTHER','Venmo',
+       5500,0,'2026-12-01T15:40:00Z');
+     raise exception 'Venmo EXTERNAL accepted obsolete OTHER type';
+   exception when others then
+     if sqlerrm not like '%square_external_method_mapping_invalid%' then raise; end if;
+   end;
+
+   v_event_id := public.crm_square_external_settle(v_owner,v_zelle_external_res,
+     'synthetic-zelle-payment','synthetic-zelle-order','Zelle','BANK_TRANSFER','Zelle',
+     5500,0,'2026-12-01T15:40:00Z');
+   if not exists(select 1 from public.crm_reservations where id=v_zelle_external_res
+      and paid and payment_method='Zelle' and pay_via='Square External' and pay_ref='synthetic-zelle-payment')
+      or not exists(select 1 from public.crm_payment_events where id=v_event_id
+      and provider='square_external' and verification_status='manual_verified'
+      and verification_source='operator_attestation' and new_snapshot->>'external_type'='BANK_TRANSFER'
+      and new_snapshot->>'external_source'='Zelle') then
+     raise exception 'Zelle EXTERNAL settlement did not preserve BANK_TRANSFER mapping and audit';
+   end if;
+
+   v_event_id := public.crm_square_external_settle(v_owner,v_venmo_external_res,
+     'synthetic-venmo-p2p-payment','synthetic-venmo-p2p-order','Venmo','SOCIAL','Venmo',
+     5500,0,'2026-12-01T15:41:00Z');
+   if not exists(select 1 from public.crm_reservations where id=v_venmo_external_res
+      and paid and payment_method='Venmo' and pay_via='Square External' and pay_ref='synthetic-venmo-p2p-payment')
+      or not exists(select 1 from public.crm_payment_events where id=v_event_id
+      and provider='square_external' and verification_status='manual_verified'
+      and verification_source='operator_attestation' and new_snapshot->>'external_type'='SOCIAL'
+      and new_snapshot->>'external_source'='Venmo') then
+     raise exception 'Venmo P2P EXTERNAL settlement did not preserve SOCIAL mapping and audit';
+   end if;
+   if public.crm_square_external_settle(v_owner,v_venmo_external_res,
+     'synthetic-venmo-p2p-payment','synthetic-venmo-p2p-order','Venmo','SOCIAL','Venmo',
+     5500,0,'2026-12-01T15:41:00Z') <> v_event_id then
+     raise exception 'Venmo EXTERNAL retry was not idempotent';
+   end if;
+
+   v_event_id := public.crm_square_external_settle(v_owner,v_bank_external_res,
+     'synthetic-bank-transfer-payment','synthetic-bank-transfer-order','Bank Transfer','BANK_TRANSFER','Bank Transfer',
+     5500,0,'2026-12-01T15:42:00Z');
+   if not exists(select 1 from public.crm_payment_events where id=v_event_id
+      and new_snapshot->>'external_type'='BANK_TRANSFER' and new_snapshot->>'external_source'='Bank Transfer') then
+     raise exception 'Bank Transfer EXTERNAL mapping was not preserved';
+   end if;
+
+   v_event_id := public.crm_square_external_settle(v_owner,v_cashapp_external_res,
+     'synthetic-cashapp-p2p-payment','synthetic-cashapp-p2p-order','Cash App','SOCIAL','Cash App',
+     5500,0,'2026-12-01T15:43:00Z');
+   if not exists(select 1 from public.crm_payment_events where id=v_event_id
+      and new_snapshot->>'external_type'='SOCIAL' and new_snapshot->>'external_source'='Cash App') then
+     raise exception 'Cash App P2P EXTERNAL mapping was not preserved';
+   end if;
+
+if not has_function_privilege('service_role','public.crm_square_cash_settle(uuid,uuid,text,text,bigint,bigint,bigint,bigint,timestamptz)','execute')
      or has_function_privilege('authenticated','public.crm_square_cash_settle(uuid,uuid,text,text,bigint,bigint,bigint,bigint,timestamptz)','execute')
      or has_function_privilege('anon','public.crm_square_cash_settle(uuid,uuid,text,text,bigint,bigint,bigint,bigint,timestamptz)','execute') then raise exception 'Square cash settlement RPC grants are unsafe';end if;
   v_event_id:=public.crm_square_cash_settle(v_owner,v_cash_res,'synthetic-square-cash-payment','synthetic-square-cash-order',5500,0,6000,500,'2026-12-01T15:30:00Z');
