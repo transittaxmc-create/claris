@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -29,6 +30,8 @@ export async function POST(req: Request, context: RouteContext) {
   const auth = await getCrmMfaSession()
   if (!auth.session) return NextResponse.json({ error: auth.error }, { status: auth.error === "mfa_required" ? 403 : 401 })
   const s = auth.session
+  const admin = crmSupabaseAdmin()
+  if (!admin) return NextResponse.json({ error: "payment_correction_server_storage_not_configured" }, { status: 503 })
   const { id } = await context.params
   let body: { paymentMethod?: unknown; payVia?: unknown; reason?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
@@ -41,7 +44,8 @@ export async function POST(req: Request, context: RouteContext) {
   if (typeof body.reason !== "string" || body.reason.trim().length < 8 || body.reason.length > 500) {
     return NextResponse.json({ error: "payment_reason_required" }, { status: 400 })
   }
-  const { data, error } = await s.supabase.rpc("crm_correct_payment_method", {
+  const { data, error } = await admin.rpc("crm_correct_payment_method", {
+    p_user_id: s.userId,
     p_reservation_id: id,
     p_new_payment_method: body.paymentMethod,
     p_new_pay_via: typeof body.payVia === "string" ? body.payVia.trim() || null : null,
