@@ -159,6 +159,10 @@ export const payPhoneOf = (vehicle: Vehicle, method: string): string =>
   method === "Zelle" ? vehicle.zellePhone : method === "Venmo" ? vehicle.venmoPhone : method === "Cash App" ? vehicle.cashappPhone : ""
 export const payLinkOf = (vehicle: Vehicle, method: string, amt: number, note: string): string => {
   if (method === "Venmo") {
+    // An official Business Profile QR/share URL is used exactly as supplied.
+    // Do not append amount/query parameters to Venmo's signed business QR URL.
+    const businessUrl = String(vehicle.venmoBusinessProfileUrl || "").trim()
+    if (/^https:\/\/(www\.)?venmo\.com\//i.test(businessUrl)) return businessUrl
     const u = (vehicle.venmo || "").replace(/^@/, "")
     return "https://venmo.com/" + u + (amt > 0 ? "?txn=pay&amount=" + amt.toFixed(2) + "&note=" + encodeURIComponent(note) : "")
   }
