@@ -200,27 +200,32 @@ export async function POST(req: Request) {
   try {
     if (Array.isArray(body.upsertMessages) && body.upsertMessages.length) {
       const rows = body.upsertMessages.map((m) => ({ ...messageToRow(m), user_id: userId, updated_at: now }))
-      const { error } = await supabase.from("crm_messages").upsert(rows, { onConflict: "id" })
+      // Approval and dispatch lifecycle fields are server-owned. A stale
+      // browser snapshot must never undo an approved/queued/sending/sent row.
+      const safeRows = rows.map((row) => {
+        const {
+          status: _status,
+          approved_at: _approvedAt,
+          approved_reply: _approvedReply,
+          sent_at: _sentAt,
+          send_state: _sendState,
+          send_error: _sendError,
+          send_via: _sendVia,
+          dispatched_at: _dispatchedAt,
+          ...clientFields
+        } = row
+        return clientFields
+      })
+      const { error } = await supabase.from("crm_messages").upsert(safeRows, { onConflict: "id" })
       if (error) {
-        // Degradación en cascada, la sync de mensajes NO se cae por una
-        // columna que aún no exista:
-        // 1) sin las columnas del despacho SMS (pre-migración
-        //    20261126180000): el estado de la cola de salida queda en el
-        //    dispositivo hasta que la migración se aplique.
-        const noDelivery = rows.map(({ send_state: _p, send_error: _s, send_via: _e, dispatched_at: _u, ...rest }) => rest)
-        const retry = await supabase.from("crm_messages").upsert(noDelivery, { onConflict: "id" })
+        // Older CRM schemas may not yet include needs_follow_up or prototype
+        // lane fields. Keep the same server-owned field protection on fallback.
+        const legacyRows = safeRows.map(({ needs_follow_up: _f, ...rest }) => rest)
+        const retry = await supabase.from("crm_messages").upsert(legacyRows, { onConflict: "id" })
         if (retry.error) {
-          // 2) tampoco sin needs_follow_up (pre-migración 20261126170000):
-          //    la marca de seguimiento queda en el dispositivo.
-          const legacyRows = noDelivery.map(({ needs_follow_up: _f, ...rest }) => rest)
-          const retry2 = await supabase.from("crm_messages").upsert(legacyRows, { onConflict: "id" })
-          if (retry2.error) {
-            // 3) tampoco sin las columnas del lote P1-03 ni las de
-            //    carril de PC-1: el mensaje viaja con la forma base.
-            const baseRows = legacyRows.map(({ lane: _l, fn: _fn, direction: _d, ext_id: _ei, ext_source: _es, chat_id: _ci, chat_name: _cn, ref_code: _rc, approved_reply: _ar, delivered_at: _da, read_at: _ra, campaign_ref: _cr, ...rest }) => rest)
-            const retry3 = await supabase.from("crm_messages").upsert(baseRows, { onConflict: "id" })
-            if (retry3.error) throw retry3.error
-          }
+          const baseRows = legacyRows.map(({ lane: _l, fn: _fn, direction: _d, ext_id: _ei, ext_source: _es, chat_id: _ci, chat_name: _cn, ref_code: _rc, delivered_at: _da, read_at: _ra, campaign_ref: _cr, ...rest }) => rest)
+          const retry2 = await supabase.from("crm_messages").upsert(baseRows, { onConflict: "id" })
+          if (retry2.error) throw retry2.error
         }
       }
       written.messages = body.upsertMessages.map((m) => m.id)
