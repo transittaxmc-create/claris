@@ -34,6 +34,29 @@ import { fmtClock, fmtDateTime, initials, phoneKey } from "./helpers"
 import { tx } from "./i18n"
 import { emptyMessage, type CRMMessage } from "./types"
 
+function MessageMediaPreview({ messageId, media }: { messageId: string; media?: Record<string, unknown>[] }) {
+  if (!Array.isArray(media) || media.length === 0) return null
+  return (
+    <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+      {media.map((item, index) => {
+        const mime = String(item.mime_type || "application/octet-stream")
+        const filename = String(item.filename || "Attachment")
+        const stored = item.storage_status === "stored" && typeof item.storage_path === "string"
+        const url = "/api/crm/messages/media?messageId=" + encodeURIComponent(messageId) + "&index=" + index
+        return (
+          <div key={String(item.id || index)} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 8 }}>
+            {stored && mime.startsWith("image/") && <img src={url} alt={filename} loading="lazy" style={{ display: "block", maxWidth: "100%", maxHeight: 220, objectFit: "contain", borderRadius: 6 }} />}
+            {stored && mime.startsWith("video/") && <video controls preload="metadata" src={url} style={{ display: "block", width: "100%", maxHeight: 240 }} />}
+            {stored && mime.startsWith("audio/") && <audio controls preload="metadata" src={url} style={{ width: "100%" }} />}
+            {stored && !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && <a href={url} target="_blank" rel="noreferrer">{filename}</a>}
+            {!stored && <span style={{ color: "var(--muted)", fontSize: 12 }}>{filename} · {tx("Attachment not available in private storage yet.")}</span>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function deliveryChip(m: CRMMessage): { text: string; cls: string } | null {
   const providerStatus = String(m.providerStatus || "").toLowerCase()
   if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
@@ -629,14 +652,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           )}
           {thread.map((x) => (
             <div key={x.id} className={"am-msg" + (x.direction === "outbound" ? " me" : " am")}>
-              <div className="am-bub">{x.body}</div>
+              <div className="am-bub">{x.body}<MessageMediaPreview messageId={x.id} media={x.media} /></div>
               <div style={{ alignSelf: x.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
                 {fmtClock(x.createdAt)}
               </div>
             </div>
           ))}
           <div className={"am-msg" + (m.direction === "outbound" ? " me" : " am")}>
-            <div className="am-bub">{m.body}</div>
+            <div className="am-bub">{m.body}<MessageMediaPreview messageId={m.id} media={m.media} /></div>
             <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
               {fmtClock(m.createdAt)}
             </div>
