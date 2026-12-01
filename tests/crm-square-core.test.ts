@@ -113,6 +113,7 @@ test("SMS approval is persisted in the owner-scoped cloud outbox with a separate
 test("paid trip financial fields are locked at the database boundary",()=>{
  assert.ok(paidFinancialLockMigration.includes("coalesce(old.paid, false)"))
  assert.ok(paidFinancialLockMigration.includes("app.crm_allow_paid_financial_update"))
+ assert.ok(paidFinancialLockMigration.includes("coalesce(auth.role(), '') = 'service_role'"), "only a trusted service-role correction path may bypass the paid-trip lock")
  assert.ok(paidFinancialLockMigration.includes("crm_paid_reservation_financials_locked"))
  assert.ok(paidFinancialLockMigration.includes("before update of paid, paid_at, payment_method"))
  assert.ok(paidFinancialLockMigration.includes("tip_amount"))
