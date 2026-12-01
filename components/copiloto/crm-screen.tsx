@@ -737,7 +737,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       })
       const stamped: CRMMessage = { ...approved, ...(phone && phone !== m.fromPhone ? { fromPhone: phone } : {}), updatedAt: new Date().toISOString() }
       if (outcome.kind === "queued") {
-        const queued: CRMMessage = { ...stamped, sendState: "queued", sendError: "" }
+        const queued: CRMMessage = { ...stamped, sendState: "queued", sendVia: m.lane === "sms_transport" ? "muse_phone" : stamped.sendVia, sendError: "" }
         saveMessage(queued)
         if (m.lane === "sms_transport") {
           toast(tx("Approved and safely queued. The paired Samsung/Muse phone sends SMS; its SENT result does not confirm carrier delivery."))
@@ -855,7 +855,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             })
             const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
             if (!res.ok || !data.ok) throw new Error("queue failed")
-            const queued: CRMMessage = { ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() }
+            const queued: CRMMessage = { ...m, sendState: "queued", sendVia: m.lane === "sms_transport" ? "muse_phone" : m.sendVia, sendError: "", updatedAt: new Date().toISOString() }
             saveMessage(queued)
             if (m.lane === "sms_transport") return
             try {
