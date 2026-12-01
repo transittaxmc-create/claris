@@ -445,10 +445,12 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function sendNow() {
-    if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane) || !["queued", "failed"].includes(m.sendState)) return
+    if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane)) return
+    const needsQueue = m.sendState === "failed" || (m.status === "approved" && m.sendState === "")
+    if (!["queued", "failed"].includes(m.sendState) && !needsQueue) return
     try {
       let sendable: CRMMessage = m
-      if (m.sendState === "failed") {
+      if (needsQueue) {
         const to = m.toPhone || m.fromPhone || knownClient?.phone || ""
         const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
         const queueRes = await fetch("/api/crm/send", {
@@ -458,7 +460,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         })
         const queueData = await queueRes.json().catch(() => ({})) as { ok?: boolean; error?: string }
         if (!queueRes.ok || !queueData.ok) {
-          ctx.toast(queueData.error || tx("The failed message could not be requeued."))
+          ctx.toast(queueData.error === "mfa_required"
+            ? tx("Complete MFA before queueing this message. It remains approved but has not been dispatched.")
+            : queueData.error || tx("The message could not be queued."))
           return
         }
         sendable = {
@@ -470,7 +474,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       }
 
       if (m.channel === "SMS") {
-        ctx.toast(tx("SMS is queued for the paired Samsung/Muse phone. The phone reports send results; carrier delivery is not assumed."))
+        ctx.toast(tx("SMS is queued for the paired Samsung/Muse phone. The phone reports send and carrier delivery separately."))
         return
       }
 
@@ -514,31 +518,6 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(reason)
     } catch {
       ctx.toast(tx("Could not reach the send service. The message remains in the outbox; check its status before retrying."))
-    }
-  }
-
-  async function retryCarrierDelivery() {
-    if (!m || m.channel !== "SMS" || m.sendState !== "sent" || m.providerStatus !== "failed") return
-    try {
-      const response = await fetch("/api/crm/messages/retry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId: m.id }),
-      })
-      const result = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-      if (!response.ok || !result.ok) {
-        ctx.toast(result.error || tx("The carrier-failure retry could not be queued."))
-        return
-      }
-      ctx.saveMessage({
-        ...m, status: "approved", sendState: "queued", sendVia: "muse_phone",
-        providerStatus: "", providerErrorCode: "", providerMessageId: "",
-        providerReferenceId: "", deliveredAt: "", readAt: "", sendError: "",
-        updatedAt: new Date().toISOString(),
-      })
-      ctx.toast(tx("A new Samsung/Muse attempt is queued. The previous carrier failure remains in the audit history."))
-    } catch {
-      ctx.toast(tx("Could not reach the retry service. The message state was not changed."))
     }
   }
 
@@ -763,9 +742,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           </div>
         )}
         <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {m.status === "approved" && m.sendState === "queued" && m.lane === "wa_business_transport" && (
+          {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "wa_business_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
               {tx("SEND NOW")}
+            </button>
+          )}
+          {m.status === "approved" && m.sendState === "" && m.lane === "sms_transport" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("QUEUE SMS")}
             </button>
           )}
           {m.sendState === "failed" && m.lane === "sms_transport" && m.direction === "outbound" && (
