@@ -453,4 +453,33 @@ No Production DDL, secret changes, merchant OAuth, live charges/refunds, custome
 - The phone dispatch API remains disabled by default. The external Amani/Muse continuous watcher, durable Android dispatch ledger and actual phone send operation are not yet connected.
 - Vercel exact-head Preview/browser E2E is still not available/verified. Sandbox OAuth, real seller configuration, real payments, physical Terminal/printer testing and customer messaging remain gated.
 - PR #95 remains Draft/unmerged; no Production schema migration, secret change, OAuth, real charge, customer message, merge or Production deploy was performed.
-- Next technical step: when Preview is available, execute the prepared browser test plan on the exact Preview SHA. Separately, implement and test refund detail reconciliation (GetPayment `refunded_money` and/or individual Refunds API records/webhooks) before describing exact refund amounts as audited.
+- Next technical step: when Preview is available, execute the prepared browser test plan on the exact Preview SHA. Separately, implement and test refund detail reconciliation (GetPayment `refunded_money` and/or individual Refunds API records/webhooks) before describing exact refund amounts as audited.## CRM 5 — verified Square invoice / dispatch audit and CI continuation (2026-12-01 04:13 UTC)
+
+### Exact code checkpoint
+- Code HEAD before this documentation addendum: `42177f6e37fe8e03622e1985f3f8ce6e348ba5b6`.
+- The preceding code checkpoint `306ba869970204202c54525ea0f9d020b38d02ea` passed GitHub Actions run `46573864402` **3/3**. Subsequent partial-refund UI commits `69be611e3a877f7066a573a605f5de2ef89aae13` and `42177f6e37fe8e03622e1985f3f8ce6e348ba5b6` each triggered new runs; latest-head run `46574096136` was still in progress at the time of this note. Do not claim the latest HEAD green until it completes.
+
+### Square invoice audit
+- The Square Invoice creation path is owner/AAL2 authenticated, uses owner-scoped reservation reads, requires the invoice/order/customer/payment scopes and an active US location, persists stable per-stage idempotency keys, creates customer → order → invoice → publish, and uses `SHARE_MANUALLY` so Square does not send customer communications. The exact payment URL is presented in Copiloto for owner review/copy or an explicitly approved CRM outbox message.
+- Published invoice payment reconciliation verifies invoice ID, completed order, single tender, Payment ID, order association, amount, USD currency, configured location, and either CARD or captured CASH_APP wallet before calling the service-only settlement RPC. The RPC atomically marks the reservation paid and appends a provider-verified payment event. Cash App Pay here is Square-hosted Invoice API only; it is not claimed as a Square Terminal API tender.
+- Square Invoice API officially defines `PARTIALLY_REFUNDED` and `REFUNDED` invoice states. The payment-history UI now displays the exact invoice refund state; for partial refunds it explicitly says the exact refund amount is not yet verified. No refund amount is inferred from the original invoice total. The server does not yet fetch `Payment.refunded_money` or persist individual Refund API rows; this remains open work. The refund webhook endpoint verifies signature but intentionally has no persistence side effects.
+- Square reference checked: `InvoiceStatus`, Invoices API Cash App Pay, and Pay or Refund Invoices documentation (see linked official references in the handoff/report).
+
+### Venmo commercial route decision
+- Braintree's Venmo integration explicitly excludes selling services in person and collecting payment in the Venmo app after service; do not implement that Braintree path for transportation jobs.
+- Venmo's own Business Profile product separately advertises direct business payments, in-app QR codes, price-specific QR codes, and Tap to Pay for in-person sellers. This is a valid merchant-operated route to investigate, distinct from Braintree. The reviewed public documentation does not provide a Copiloto merchant API/webhook/reconciliation contract. Therefore the app continues to label Venmo as a manual business-profile tender; it must not claim provider verification or automatic reconciliation. A later integration requires an officially supported Venmo/POS partner API or explicit provider confirmation and merchant enrollment.
+
+### Phone dispatch bridge audit
+- `/api/crm/send/dispatch` is implemented as a disabled-by-default, CRM-only HMAC endpoint. It pins one configured owner and device, validates a five-minute timestamp window and exact raw-body HMAC, and delegates atomic owner-scoped claims/results to service-role-only RPCs.
+- Claims include only owner-approved SMS rows with a saved recipient and approved text. Stable request IDs return the same claimed batch on retry; one-time claim tokens and device IDs protect result callbacks; identical result callbacks are idempotent; conflicting/stale callbacks fail. There is no `delivered` outcome. `sent` means Android/Muse accepted the local send operation, not carrier delivery.
+- The Android/Muse continuous watcher and durable local send ledger/retry callback are still NOT BUILT/CONNECTED. A lost result callback must not cause a second SMS; the phone-side ledger is a required counterpart before enabling the route. Production config remains disabled and no messages were sent.
+
+### Browser test gate
+- Browser test plan: `docs/copiloto-v7-master/crm5-square-invoice-dispatch-browser-test-plan-2026-12-01.md`.
+- The plan is prepared but NOT EXECUTED. GitHub reports both Vercel checks on `306ba869970204202c54525ea0f9d020b38d02ea` as `failure: Deployment rate limited — retry in 24 hours` (`claris` and `copiloto-v7-review`). This is an external build-capacity gate; do not treat an older Preview as evidence for this branch/head.
+- When capacity returns: deploy a Preview for the exact PR HEAD only, use synthetic records and approved Sandbox credentials, then execute invoice creation/retry/reconciliation/refund states and disabled/synthetic phone-dispatch tests on desktop, iPhone Safari and Samsung Chromium. No live charge or customer message.
+
+### Safety gates unchanged
+- PR #95 remains OPEN / DRAFT / UNMERGED, base `main`.
+- No production DDL, secrets, Square OAuth, merchant onboarding, real payment/refund, real SMS, merge or Production deployment occurred.
+- Miguel's `crm_payment_events` approval from 2026-11-30 22:01 EST remains valid and is not pending.
