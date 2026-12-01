@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { randomUUID } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
-import { normalizeProviderPhone } from "@/lib/crm/message-providers"
+import { isMessageRecipientAllowedInMode, isMessageSendEnabled, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic"
 type OutboxMessage = {
   id: string
   user_id: string
+  client_id: string | null
   channel: string
   lane: string | null
   direction: string | null
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
   }
 
   const { data: message, error: readError } = await auth.session.supabase.from("crm_messages")
-    .select("id,user_id,channel,lane,direction,status,send_state,approved_reply,body,to_phone,from_phone,provider_message_id,provider_reference_id,provider_idempotency_key")
+    .select("id,user_id,client_id,channel,lane,direction,status,send_state,approved_reply,body,to_phone,from_phone,provider_message_id,provider_reference_id,provider_idempotency_key")
     .eq("id", messageId).eq("user_id", auth.session.userId).maybeSingle()
   if (readError) return jsonError("message_read_failed", 502)
   if (!message) return jsonError("message_not_found", 404)
@@ -81,6 +82,16 @@ export async function POST(req: Request) {
   if (!toDigits) return jsonError("invalid_message_recipient", 400)
   const text = String(row.approved_reply || row.body || "").trim()
   if (!text || text.length > 4096) return jsonError("message_text_invalid", 400)
+  if (!isMessageSendEnabled()) return jsonError("live_message_send_disabled", 503)
+  if (!isMessageRecipientAllowedInMode(toDigits)) return jsonError("test_recipient_not_allowlisted", 403)
+  let protectedRecipient = false
+  try {
+    protectedRecipient = await isProtectedCrmRecipient(admin, auth.session.userId, row.client_id, toDigits)
+  } catch {
+    return jsonError("recipient_policy_lookup_failed", 503)
+  }
+  if (protectedRecipient) return jsonError("protected_recipient_requires_specific_approval", 403)
+
   const preferences = await admin.from("crm_message_contact_preferences")
     .select("sms_consent_status,whatsapp_consent_status").eq("user_id", auth.session.userId).eq("phone", toDigits).maybeSingle()
   if (preferences.error) return jsonError("message_consent_read_failed", 503)
