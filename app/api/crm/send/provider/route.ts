@@ -172,6 +172,8 @@ export async function POST(req: Request) {
       send_state: "sent",
       status: "sent",
       send_via: provider,
+      ext_source: "zapclaw",
+      ext_id: msg.wamid || "msg_" + msg.id,
       provider_message_id: msg.wamid || null,
       provider_reference_id: "msg_" + msg.id,
       provider_status: providerStatus,
