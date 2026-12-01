@@ -832,7 +832,38 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             })
             const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
             if (!res.ok || !data.ok) throw new Error("queue failed")
-            saveMessage({ ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() })
+            const queued: CRMMessage = { ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() }
+            saveMessage(queued)
+            try {
+              const providerRes = await fetch("/api/crm/send/provider", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ messageId: m.id }),
+              })
+              const providerData = await providerRes.json().catch(() => ({})) as {
+                ok?: boolean; provider?: string; status?: string; sendState?: string
+                providerMessageId?: string | null; providerReferenceId?: string | null
+                providerErrorCode?: string; sendError?: string; error?: string
+              }
+              if (providerRes.ok && providerData.ok) {
+                saveMessage({
+                  ...queued, status: "sent", sendState: providerData.sendState || "sent",
+                  sendVia: providerData.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
+                  providerStatus: providerData.status || "sent",
+                  providerMessageId: providerData.providerMessageId || "",
+                  providerReferenceId: providerData.providerReferenceId || "",
+                  providerErrorCode: providerData.providerErrorCode || "",
+                  sendError: providerData.sendError || "",
+                  sentAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+                })
+              } else if (providerRes.status === 202) {
+                saveMessage({ ...queued, sendState: "indeterminate", providerStatus: "indeterminate", sendError: providerData.error || "Delivery is indeterminate. Check provider status.", updatedAt: new Date().toISOString() })
+              } else {
+                saveMessage({ ...queued, sendState: "queued", sendError: providerData.error || tx("Provider sending is not configured or consent is missing."), updatedAt: new Date().toISOString() })
+              }
+            } catch {
+              saveMessage({ ...queued, sendState: "queued", sendError: tx("Provider send could not be confirmed. Message remains in the outbox."), updatedAt: new Date().toISOString() })
+            }
           } catch {
             saveMessage({ ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() })
           }
