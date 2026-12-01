@@ -668,6 +668,7 @@ declare
   v_existing uuid;
   v_paid_at timestamptz := coalesce(p_paid_at,now());
   v_idempotency_key text;
+  v_expected_cents bigint;
 begin
   if coalesce(auth.role(),'') <> 'service_role' then
     raise exception 'paypal_venmo_service_role_required' using errcode='42501';
@@ -718,6 +719,19 @@ begin
       return true;
     end if;
     raise exception 'paypal_venmo_reservation_already_paid';
+  end if;
+
+  if coalesce(r.status,'') in ('Canceled','Cancelled') then
+    raise exception 'paypal_venmo_reservation_not_payable';
+  end if;
+  v_expected_cents := round((
+    case when coalesce(r.fare_all_in,false) then coalesce(r.fare,0)
+      else coalesce(r.fare,0)+coalesce(r.tolls,0)
+        +greatest(0,coalesce(r.wait_minutes,0)-case when r.pickup_kind='airport' then 30 else 15 end)
+    end + coalesce(r.tip_amount,0)
+  )*100)::bigint;
+  if p_amount_cents is distinct from v_expected_cents then
+    raise exception 'paypal_venmo_reservation_amount_changed';
   end if;
 
   update public.crm_reservations
