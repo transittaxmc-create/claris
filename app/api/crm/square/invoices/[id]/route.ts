@@ -46,6 +46,7 @@ async function persistSquareRefundEvents(args: {
   admin: ReturnType<typeof crmSupabaseAdmin> extends infer T ? NonNullable<T> : never
   userId: string
   invoiceRecordId: string
+  reservationId: string
   invoiceId: string
   invoiceStatus: string
   paymentId: string
@@ -79,7 +80,7 @@ async function persistSquareRefundEvents(args: {
     }
     const { error: insertError } = await args.admin.from("crm_payment_events").insert({
       user_id: args.userId,
-      reservation_id: args.invoiceRecordId ? undefined : undefined,
+      reservation_id: args.reservationId,
       payment_method: args.paymentMethod,
       provider: "square_invoice",
       amount_cents: amountCents,
@@ -262,6 +263,7 @@ export async function GET(_req: Request, context: Context) {
         admin,
         userId: s.userId,
         invoiceRecordId: row.id,
+        reservationId: row.reservation_id,
         invoiceId: row.invoice_id,
         invoiceStatus: invoice.status || "PARTIALLY_REFUNDED",
         paymentId: payment.id,
