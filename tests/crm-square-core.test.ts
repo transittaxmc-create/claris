@@ -15,6 +15,7 @@ const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx"
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
 const squareInvoiceRoute=readFileSync(new URL("../app/api/crm/square/invoices/route.ts",import.meta.url),"utf8")
 const squareInvoiceStatusRoute=readFileSync(new URL("../app/api/crm/square/invoices/[id]/route.ts",import.meta.url),"utf8")
+const squareTerminalReceiptRoute=readFileSync(new URL("../app/api/crm/square/receipt/route.ts",import.meta.url),"utf8")
 const paymentHelpers=readFileSync(new URL("../components/copiloto/crm/helpers.ts",import.meta.url),"utf8")
 const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.tsx",import.meta.url),"utf8")
 const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
@@ -468,4 +469,13 @@ test("Square Terminal uses a durable idempotent itemized order and persists its 
  assert.match(squareServer,/show_itemized_cart:true/)
  assert.match(squareTerminalOrderMigration,/add column if not exists square_order_id text/i)
  assert.match(squareTerminalOrderMigration,/create unique index if not exists crm_square_checkouts_square_order_id_uidx/i)
+})
+
+test("Square Terminal receipt reprint is owner-verified and uses the paired Production device",()=>{
+ assert.match(paymentAuditPanel,/REPRINT SQUARE RECEIPT ON CAR TERMINAL/)
+ assert.match(paymentAuditPanel,/api\/crm\/square\/receipt/)
+ assert.match(paymentAuditPanel,/Square confirmed the receipt print on the paired Terminal/)
+ assert.match(squareTerminalReceiptRoute,/paired_production_terminal_required/)
+ assert.match(squareTerminalReceiptRoute,/type:"RECEIPT"|reconcileSquareReceiptAction/)
+ assert.match(squareServer,/print_only:true/)
 })
