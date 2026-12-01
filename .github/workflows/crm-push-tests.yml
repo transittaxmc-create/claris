@@ -21,6 +21,7 @@ on:
       - "app/api/crm/send/provider/**"
       - "app/api/crm/messages/consent/**"
       - "supabase/migrations/20261202020000_crm_message_contact_preferences.sql"
+      - "supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql"
       - "lib/crm/message-providers.ts"
       - "supabase/migrations/20261202010000_crm_message_provider_delivery.sql"
       - "tests/crm-message-providers.test.ts"
@@ -101,6 +102,7 @@ on:
       - "lib/crm/message-providers.ts"
       - "supabase/migrations/20261202010000_crm_message_provider_delivery.sql"
       - "supabase/migrations/20261202020000_crm_message_contact_preferences.sql"
+      - "supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql"
       - "tests/crm-message-providers.test.ts"
       - "app/api/crm/send/dispatch/route.ts"
       - "lib/crm/phone-dispatch.ts"
@@ -230,6 +232,7 @@ jobs:
             supabase/migrations/20261201230000_crm_square_external_settlement.sql
             supabase/migrations/20261202010000_crm_message_provider_delivery.sql
             supabase/migrations/20261202020000_crm_message_contact_preferences.sql
+            supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql
           )
           for pass in 1 2; do
             for migration in "${migrations[@]}"; do
