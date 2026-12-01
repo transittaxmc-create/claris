@@ -220,3 +220,11 @@ test("private media download endpoint enforces owner-scoped CRM message access",
   assert.ok(mediaHelper.includes("storage_path: path"))
   assert.ok(messageUi.includes("/api/crm/messages/media?messageId="))
 })
+
+test("WhatsApp location, contact, interactive and reaction messages are preserved without false media downloads", () => {
+  assert.ok(zapRoute.includes('if (type === "location")'))
+  assert.ok(zapRoute.includes('if (type === "contacts")'))
+  assert.ok(zapRoute.includes('if (type === "interactive")'))
+  assert.ok(zapRoute.includes('if (type === "button" || type === "reaction")'))
+  assert.ok(zapRoute.includes('const mediaTypes = new Set(["image", "video", "audio", "document", "sticker"])'))
+})
