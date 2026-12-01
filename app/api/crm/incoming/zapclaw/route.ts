@@ -241,11 +241,12 @@ export async function POST(req: Request) {
     }
 
     const contactPhone = inbound ? fromPhone : toPhone
+    const inboundKeyword = inbound ? String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase() : ""
+    const waHelp = inbound && ["HELP", "INFO"].includes(inboundKeyword)
     if (inbound && contactPhone) {
-      const keyword = String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase()
+      const keyword = inboundKeyword
       const waOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
       const waOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
-      const waHelp = ["HELP", "INFO"].includes(keyword)
       if (waOptOut || waOptIn) {
         const now = new Date().toISOString()
         const { error: preferenceError } = await admin.from("crm_message_contact_preferences").upsert({
