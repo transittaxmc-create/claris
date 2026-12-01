@@ -547,7 +547,7 @@ begin
     v_old := jsonb_build_object('status',old.status,'invoice_id',old.invoice_id,'payment_id',old.payment_id);
   end if;
   if v_role='service_role' then
-    v_actor := nullif(current_setting('app.crm_payment_actor_id',true),'')::uuid;
+    v_actor := coalesce(nullif(current_setting('app.crm_payment_actor_id',true),'')::uuid,new.user_id);
   elsif v_role='authenticated' then
     v_actor := auth.uid();
   else
@@ -611,7 +611,7 @@ begin
   end if;
   v_source := case when v_role='service_role' then 'square_api' else 'crm_sync' end;
   if v_role='service_role' then
-    v_actor := nullif(current_setting('app.crm_payment_actor_id',true),'')::uuid;
+    v_actor := coalesce(nullif(current_setting('app.crm_payment_actor_id',true),'')::uuid,new.user_id);
   elsif v_role='authenticated' then
     v_actor := auth.uid();
   else
