@@ -5,6 +5,7 @@ on:
     paths:
       - "app/api/crm/incoming/route.ts"
       - "lib/crm/incoming-insert.ts"
+      - "lib/crm/incoming-handler.ts"
       - "lib/crm/incoming-validation.ts"
       - "tests/crm-incoming-validation.test.ts"
       - "docs/copiloto-v7-master/INCOMING-WEBHOOK-SECURITY-2026-11-29.md"
