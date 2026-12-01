@@ -779,7 +779,8 @@ begin
         'environment','sandbox','payment_source','venmo',
         'amount_cents',p_amount_cents,
         'reservation_snapshot',v_reservation_snapshot,
-        'reservation_snapshot_matches',v_snapshot_matches
+        'reservation_snapshot_matches',v_snapshot_matches,
+        'reservation_payment_conflict',false
       );
       insert into public.crm_payment_events(
         user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
@@ -790,13 +791,44 @@ begin
         'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
         v_idempotency_key,v_old_snapshot,v_new_snapshot,
         case when v_snapshot_matches
-          then 'PayPal Venmo capture verified; existing paid reservation audit backfilled'
+          then 'PayPal Venmo capture verified; existing reservation settlement audit backfilled'
           else 'PayPal Venmo capture verified; reservation changed after checkout snapshot and requires review'
         end
       ) on conflict(user_id,idempotency_key) do nothing;
       return true;
     end if;
-    raise exception 'paypal_venmo_reservation_already_paid';
+
+    -- A provider capture can race with a different payment method completing
+    -- the same trip. Do not overwrite the existing tender or discard evidence
+    -- of captured funds: append the provider-verified capture as a conflict
+    -- requiring operator review/refund, while preserving the reservation.
+    v_new_snapshot := jsonb_build_object(
+      'reservation_paid',true,
+      'reservation_paid_at',r.paid_at,
+      'reservation_payment_method',r.payment_method,
+      'reservation_pay_via',r.pay_via,
+      'reservation_pay_ref',r.pay_ref,
+      'reservation_snapshot',v_reservation_snapshot,
+      'reservation_snapshot_matches',v_snapshot_matches,
+      'paypal_order_id',p_order_id,
+      'paypal_capture_id',p_capture_id,
+      'environment','sandbox',
+      'payment_source','venmo',
+      'amount_cents',p_amount_cents,
+      'reservation_payment_conflict',true,
+      'requires_operator_review',true
+    );
+    insert into public.crm_payment_events(
+      user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+      verification_status,verification_source,provider_reference,verified_by,verified_at,
+      idempotency_key,old_snapshot,new_snapshot,reason
+    ) values (
+      p_user_id,p_reservation_id,'Venmo','venmo_paypal',p_amount_cents,'USD',
+      'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
+      v_idempotency_key,v_old_snapshot,v_new_snapshot,
+      'PayPal Venmo capture completed after the trip was paid by another tender; reservation was preserved and operator review/refund is required'
+    ) on conflict(user_id,idempotency_key) do nothing;
+    return true;
   end if;
 
   update public.crm_reservations
