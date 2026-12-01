@@ -18,6 +18,7 @@ import { TollAuditScreen } from "./toll-audit-screen"
 import { CreditScreen } from "./credit-screen"
 import { CRMScreen } from "./crm-screen"
 import { Tax2026Screen } from "./tax-2026-screen"
+import { LibroApp } from "../libro/libro-app"
 import { syncEzpassWeekly } from "./ezpass-weekly"
 import { detectNewTolls, rateFor } from "./toll-detect"
 import { addShiftTolls, loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
@@ -1073,6 +1074,7 @@ export function CopilotoApp() {
           {tab === "CREDIT" && <CreditScreen />}
           {tab === "CRM" && <CRMScreen openMessagesNonce={crmMessagesNonce} />}
           {tab === "TAX2026" && <Tax2026Screen trips={trips} expenses={expenses} onBack={() => setMas(true)} />}
+          {tab === "LIBRO" && <LibroApp onExit={() => setTab("ENTRY")} />}
           {tab === "HELP" && <HowItWorksScreen />}
           {tab !== "ENTRY" &&
             tab !== "REGISTER" &&
@@ -1228,7 +1230,7 @@ export function CopilotoApp() {
             <div className="mt-4 space-y-4 px-4">
               {(
                 [
-                  { title: "Operations", keys: ["EXPENSES", "CREDIT", "V1DASH", "TOLLAUDIT", "TAX2026"] as const },
+                  { title: "Operations", keys: ["EXPENSES", "CREDIT", "V1DASH", "TOLLAUDIT", "TAX2026", "LIBRO"] as const },
                   { title: "Intelligence & data", keys: ["AI", "DATA"] as const },
                   { title: "Help", keys: ["HELP"] as const },
                 ] as const
@@ -1376,12 +1378,12 @@ export function CopilotoApp() {
         </div>
       )}
 
-      {fabOn && tab !== "CRM" && <DispatchFab onDispatch={handleDispatchFill} onClose={() => setFabOn(false)} />}
+      {fabOn && tab !== "CRM" && tab !== "LIBRO" && <DispatchFab onDispatch={handleDispatchFill} onClose={() => setFabOn(false)} />}
 
       {/* P3-01 (lote CRM 2026-11-28): con el CRM abierto se oculta la
           barra inferior del shell — la del CRM es fixed y se montaba
           ENCIMA de esta, cortándola a la mitad. */}
-      {tab !== "CRM" && <BottomNav active={tab} onChange={setTab} onOpenMore={() => setMas(true)} />}
+      {tab !== "CRM" && tab !== "LIBRO" && <BottomNav active={tab} onChange={setTab} onOpenMore={() => setMas(true)} />}
     </div>
   )
 }

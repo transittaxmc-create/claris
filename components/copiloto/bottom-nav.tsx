@@ -19,6 +19,7 @@ export type Tab =
   | "HELP"
   | "TAX2026"
   | "CRM"
+  | "LIBRO"
 
 const ITEMS: { key: Tab; label: string; icon: typeof Home }[] = [
   { key: "ENTRY", label: "TODAY", icon: Home },
@@ -43,6 +44,7 @@ export const TABS_EN_MAS: { key: Tab; label: string; hint: string; icon: typeof 
   { key: "TOLLAUDIT", label: "TOLL AUDIT", hint: "E-ZPass statement vs GPS log — catch duplicates", icon: Route },
   { key: "HELP", label: "HOW IT WORKS", hint: "Guide, dual register, reconciliation, Bill/Receipt", icon: BookOpen },
   { key: "TAX2026", label: "TAX 2026", hint: "Checklist, 1099s and Schedule C prep for year-end", icon: Calculator },
+  { key: "LIBRO", label: "LIBRO", hint: "The book — accounts, journal, reconciliation and statements", icon: BookOpen },
 ]
 
 // El Cajón (Miguel, Lista Única sección A2, 2026-11-29): páginas

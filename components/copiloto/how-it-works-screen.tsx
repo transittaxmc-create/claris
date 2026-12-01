@@ -44,6 +44,7 @@ export function HowItWorksScreen() {
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
           <li>§29 CRM TRIP DETAIL &amp; RECEIPT — identical to Miguel&apos;s photos (2026-12-01)</li>
           <li>§30 MORE SHEET — CENTERED (2026-12-01)</li>
+          <li>§31 EL LIBRO — THE LEDGER INSIDE COPILOTO, LIVE FOR REVIEW (2026-12-01)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
@@ -2132,6 +2133,10 @@ export function HowItWorksScreen() {
 
       <Section title="30. MORE SHEET — CENTERED (2026-12-01)">
         <P><B>What changed (Miguel&apos;s order, 2026-12-01, from his photo):</B> the MORE sheet no longer sits low on the screen. The overlay is now a centered flex frame with an even margin on every side, and the sheet fills at most that frame with rounded corners — no large black gap at the top and no black band at the bottom. The header stays FIXED outside the scroll, so the ✕ is always visible and reachable, and only the content scrolls: the last item and the final Close are reachable inside the sheet, nothing is cut off.</P>
+      </Section>
+
+      <Section title="31. EL LIBRO — THE LEDGER INSIDE COPILOTO, LIVE FOR REVIEW (2026-12-01)">
+        <P><B>What changed (Miguel&apos;s order, 2026-12-01 — publish everything, correct from the review):</B> the Libro is now inside the app: MORE → Operations → <B>LIBRO</B> opens the book (components/libro + lib/libro: home, register, accounts, entry, inbox/tray, reconciliation, statements and the fiscal/payroll/close/audit screens), Phase 5 as signed by Dixie (suite 119/119 in its local copy). The bottom bar and the floating camera hide while the Libro is open, exactly as in its verified copy, and its exit returns to TODAY. The navigation structure of the rest of the app is untouched (menu of 6 + Cajón as approved). <B>Open data step, Miguel&apos;s own:</B> the three ledger migrations (supabase/migrations 20261129210000–210200: schema, functions, seed) travel in the repository with this deployment but are NOT applied until he pastes them in the Supabase SQL Editor (integration block C); until then the Libro runs on its on-device store and seed, and its screens are live for the review exactly as ordered.</P>
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
