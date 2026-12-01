@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       if (reservation.payment_method === paymentMethod && reservation.pay_via === "Square External" && reservation.pay_ref) {
         const { data: event } = await admin.from("crm_payment_events").select("id,amount_cents,provider_reference")
           .eq("user_id", s.userId).eq("reservation_id", reservationId).eq("provider", "square_external")
-          .eq("provider_reference", reservation.pay_ref).eq("verification_status", "provider_verified").maybeSingle()
+          .eq("provider_reference", reservation.pay_ref).eq("verification_status", "manual_verified").maybeSingle()
         if (event) return NextResponse.json({ ok: true, reused: true, eventId: event.id, paymentId: reservation.pay_ref, sourceType: "EXTERNAL", amountCents: event.amount_cents })
       }
       return NextResponse.json({ error: "reservation_not_payable" }, { status: 409 })
