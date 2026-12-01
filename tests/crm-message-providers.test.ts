@@ -9,6 +9,9 @@ import {
   providerEventKey,
   verifyZapClawSignature,
   uniqueClientIdForPhone,
+  isProtectedRecipientName,
+  isMessageSendEnabled,
+  isMessageRecipientAllowedInMode,
 } from "../lib/crm/message-providers.ts"
 
 const zapRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts", import.meta.url), "utf8")
@@ -22,6 +25,21 @@ const mediaHelper = readFileSync(new URL("../lib/crm/message-media.ts", import.m
 const messageUi = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
 const crmCloud = readFileSync(new URL("../lib/crm/crm-cloud.ts", import.meta.url), "utf8")
 const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
+
+test("protected-recipient and Miguel-only test-mode send gates are fail-closed", () => {
+  assert.equal(isProtectedRecipientName("Mr. Shah"), true)
+  assert.equal(isProtectedRecipientName("A. Shaw"), false)
+  assert.equal(isMessageSendEnabled({}), false)
+  assert.equal(isMessageSendEnabled({ CRM_MESSAGE_TEST_MODE: "true" }), true)
+  assert.equal(isMessageSendEnabled({ CRM_LIVE_MESSAGE_SEND_ENABLED: "true" }), true)
+  assert.equal(isMessageRecipientAllowedInMode("+1 (631) 555-0100", {
+    CRM_MESSAGE_TEST_MODE: "true", CRM_MESSAGE_TEST_PHONE_ALLOWLIST: "6315550100",
+  }), true)
+  assert.equal(isMessageRecipientAllowedInMode("16315550101", {
+    CRM_MESSAGE_TEST_MODE: "true", CRM_MESSAGE_TEST_PHONE_ALLOWLIST: "6315550100",
+  }), false)
+  assert.equal(isMessageRecipientAllowedInMode("16315550101", {}), true)
+})
 
 test("inbound messages link only to one client with a normalized matching phone", () => {
   assert.equal(uniqueClientIdForPhone([{ id: "client-1", phone: "+1 (631) 555-0100" }], "16315550100"), "client-1")
