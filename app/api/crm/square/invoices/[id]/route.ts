@@ -40,8 +40,9 @@ export async function GET(_req: Request, context: Context) {
     return NextResponse.json({ error: "square_invoice_read_failed" }, { status: 502 })
   }
   if (!row) return NextResponse.json({ error: "square_invoice_not_found" }, { status: 404 })
-  if (row.status === "PAID") return NextResponse.json({ ok: true, status: "PAID", paymentId: row.payment_id, paidAt: row.paid_at, publicUrl: row.public_url })
-  if (row.status !== "PUBLISHED" || !row.invoice_id || !row.order_id) {
+  // A locally PAID invoice is still reconciled with Square so refunds or
+  // cancellations are not hidden forever behind a cached terminal state.
+  if (!(["PUBLISHED", "PAID"] as string[]).includes(row.status) || !row.invoice_id || !row.order_id) {
     return NextResponse.json({ ok: true, status: row.status, publicUrl: row.public_url, pending: true })
   }
 
@@ -61,12 +62,22 @@ export async function GET(_req: Request, context: Context) {
     const invoice = invoiceResponse.invoice
     if (!invoice?.id || invoice.id !== row.invoice_id) return NextResponse.json({ error: "square_invoice_not_verified" }, { status: 502 })
     if (invoice.status !== "PAID") {
+      const terminalStatuses = ["CANCELED", "FAILED", "REFUNDED", "PARTIALLY_REFUNDED"]
+      if (row.status === "PAID" && !terminalStatuses.includes(invoice.status || "")) {
+        return NextResponse.json({ error: "square_invoice_paid_state_mismatch" }, { status: 409 })
+      }
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
       if (invoice.public_url) patch.public_url = invoice.public_url
-      if (["CANCELED", "REFUNDED", "PARTIALLY_REFUNDED"].includes(invoice.status || "")) patch.status = invoice.status
+      if (terminalStatuses.includes(invoice.status || "")) patch.status = invoice.status
       const { error: updateError } = await admin.from("crm_square_invoices").update(patch).eq("id", row.id).eq("user_id", s.userId)
       if (updateError) return NextResponse.json({ error: "square_invoice_state_persist_failed" }, { status: 502 })
-      return NextResponse.json({ ok: true, status: invoice.status || row.status, publicUrl: invoice.public_url || row.public_url, pending: true })
+      return NextResponse.json({
+        ok: true,
+        status: invoice.status || row.status,
+        publicUrl: invoice.public_url || row.public_url,
+        pending: !terminalStatuses.includes(invoice.status || ""),
+        refunded: ["REFUNDED", "PARTIALLY_REFUNDED"].includes(invoice.status || ""),
+      })
     }
 
     const orderResponse = await squareRequest<SquareOrder>(
