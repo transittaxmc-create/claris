@@ -270,8 +270,8 @@ No Production migration, real payment, merchant secret change, physical printer 
 ### Square API contract verified
 
 - External funds are bookkeeping records, not funds deposited into the seller's Square balance. The Payments API uses `source_id: "EXTERNAL"` and `external_details`.
-- Square-supported `ExternalPaymentDetails.type` values include `BANK_TRANSFER`, `OTHER_GIFT_CARD`, `EXTERNAL` and `OTHER`. The invalid `SOCIAL` value has been removed from active implementation.
-- Method mapping: Zelle → `BANK_TRANSFER` / source `Zelle`; Venmo P2P → `OTHER` / source `Venmo`; Bank Transfer → `BANK_TRANSFER` / source `Bank Transfer`; Cash App P2P → `OTHER` / source `Cash App`.
+- Current Square `ExternalPaymentDetails.type` documentation explicitly includes `SOCIAL` for peer-to-peer payment applications. The earlier audit note claiming `SOCIAL` was invalid was incorrect and is superseded by the current API reference.
+- Method mapping: Zelle → `BANK_TRANSFER` / source `Zelle`; Venmo P2P → `SOCIAL` / source `Venmo`; Bank Transfer → `BANK_TRANSFER` / source `Bank Transfer`; Cash App P2P → `SOCIAL` / source `Cash App`.
 - When an EXTERNAL payment is attached to an Order, Square requires delayed capture (`autocomplete: false`) and the Orders API `PayOrder` call before the order/payment can be verified as completed. The route now checks the final Payment and Order objects before settling the reservation.
 - Terminal paper receipts use a Terminal API `RECEIPT` action with `receipt_options.payment_id`, `print_only: true` and a unique idempotency key. The app reuses active/completed receipt actions to prevent duplicate automatic prints; explicit reprints create a duplicate receipt action.
 - The payment UI requests a Terminal receipt after Square Terminal card, Square invoice card, Square Cash App Pay, Square CASH and Square EXTERNAL payments. The terminal checkout suppresses its separate receipt screen so the print action is the single receipt path.
