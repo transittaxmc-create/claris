@@ -137,9 +137,9 @@ end $$;
 -- the server service role can write/settle after verifying Square objects.
 do $invoice$
 declare
-  owner_id uuid := '00000000-0000-4000-8000-000000000121';
-  reservation_id uuid := '00000000-0000-4000-8000-000000000122';
-  invoice_id uuid := '00000000-0000-4000-8000-000000000123';
+  v_owner_id uuid := '00000000-0000-4000-8000-000000000121';
+  v_reservation_id uuid := '00000000-0000-4000-8000-000000000122';
+  v_invoice_id uuid := '00000000-0000-4000-8000-000000000123';
   settled boolean;
   reservation_row public.crm_reservations%rowtype;
   invoice_row public.crm_square_invoices%rowtype;
@@ -164,22 +164,22 @@ begin
     raise exception 'Square invoice settlement RPC grants are unsafe';
   end if;
 
-  insert into auth.users(id) values(owner_id);
+  insert into auth.users(id) values(v_owner_id);
   insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,fare_all_in,tolls,tip_amount)
-  values(reservation_id,owner_id,false,null,'','', '',100,false,0,5);
+  values(v_reservation_id,v_owner_id,false,null,'','', '',100,false,0,5);
   insert into public.crm_square_invoices(
-    id,user_id,reservation_id,environment,customer_idempotency_key,order_idempotency_key,
+    id,user_id,v_reservation_id,environment,customer_idempotency_key,order_idempotency_key,
     invoice_idempotency_key,publish_idempotency_key,base_amount_cents,tip_cents,currency,status
   ) values (
-    invoice_id,owner_id,reservation_id,'sandbox',gen_random_uuid()::text,gen_random_uuid()::text,
+    v_invoice_id,v_owner_id,v_reservation_id,'sandbox',gen_random_uuid()::text,gen_random_uuid()::text,
     gen_random_uuid()::text,gen_random_uuid()::text,10000,500,'USD','PUBLISHED'
   );
 
   perform set_config('request.jwt.claim.role','service_role',true);
-  settled := public.crm_square_invoice_settle(owner_id,invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
+  settled := public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
   if not settled then raise exception 'Square invoice settlement did not return true'; end if;
-  select * into invoice_row from public.crm_square_invoices where id=invoice_id and user_id=owner_id;
-  select * into reservation_row from public.crm_reservations where id=reservation_id and user_id=owner_id;
+  select * into invoice_row from public.crm_square_invoices where id=v_invoice_id and user_id=v_owner_id;
+  select * into reservation_row from public.crm_reservations where id=v_reservation_id and user_id=v_owner_id;
   if invoice_row.status<>'PAID' or invoice_row.payment_id<>'synthetic-square-payment' then
     raise exception 'Square invoice payment state was not persisted';
   end if;
@@ -187,19 +187,19 @@ begin
      or reservation_row.pay_via<>'Square Cash App Pay' or reservation_row.pay_ref<>'synthetic-square-payment' then
     raise exception 'reservation was not settled from verified invoice payment';
   end if;
-  settled := public.crm_square_invoice_settle(owner_id,invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
+  settled := public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'synthetic-square-payment','2026-12-01T12:00:00Z','Cash App','Square Cash App Pay',10500);
   if not settled then raise exception 'Square invoice settlement retry was not idempotent'; end if;
 
   perform set_config('request.jwt.claim.role','authenticated',true);
   begin
-    perform public.crm_square_invoice_settle(owner_id,invoice_id,'forged-payment','2026-12-01T12:00:00Z','Square','Square Invoice Card',10500);
+    perform public.crm_square_invoice_settle(v_owner_id,v_invoice_id,'forged-payment','2026-12-01T12:00:00Z','Square','Square Invoice Card',10500);
     raise exception 'authenticated user invoked server-only Square invoice settlement';
   exception when others then
     if sqlerrm not like '%square_invoice_service_role_required%' then raise; end if;
   end;
 
-  delete from public.crm_square_invoices where id=invoice_id and user_id=owner_id;
-  delete from public.crm_reservations where id=reservation_id and user_id=owner_id;
-  delete from auth.users where id=owner_id;
+  delete from public.crm_square_invoices where id=v_invoice_id and user_id=v_owner_id;
+  delete from public.crm_reservations where id=v_reservation_id and user_id=v_owner_id;
+  delete from auth.users where id=v_owner_id;
 end
 $invoice$;
