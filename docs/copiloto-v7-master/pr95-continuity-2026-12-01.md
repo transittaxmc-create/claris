@@ -642,3 +642,12 @@ The Venmo PayPal settlement RPC already preserved a provider-confirmed capture t
 - No CRM Production migration, secrets, Square/PayPal OAuth, merchant account changes, live payment/refund, customer SMS, merge or Production deployment occurred.
 - Next: obtain a GitHub Actions run on the exact current PR HEAD, inspect all three jobs and disposable PostgreSQL output, fix failures until green, then record the exact SHA/run in Issue #87. Only after that can this block be called CI-verified. Browser E2E remains gated on a fresh exact-head Vercel Preview.
 - The manual CRM backup/restore evidence approval, Square Sandbox OAuth, and Amani/Muse continuous watcher remain separate outstanding gates; none blocks further Draft code review.
+
+
+### Payment conflict history UI and latest exact branch state (2026-12-01)
+- Extended the PaymentAuditPanel event snapshot types for conflict flags, original tender, refund IDs/status and reservation-snapshot verification fields so the UI contract matches the immutable event payload.
+- Conflict warning now names the actual provider (PayPal Venmo, Square Terminal or Square Invoice) rather than incorrectly labeling every conflict as PayPal Venmo. Updated the source-contract test accordingly.
+- Terminal race PostgreSQL fixture uses a competing Square Invoice settlement after the Terminal checkout is created; it does not disable the reservation financial guard. The invoice-race fixture uses the audited manual-payment RPC.
+- Current PR #95 HEAD: `c5f377a83f0d440946edbfd5a23e6f87a790f4ab`; OPEN / DRAFT / UNMERGED; base `main`.
+- No GitHub Actions workflow run was returned for exact current HEAD. The last previously known run `46576794015` now shows 3/3 successful jobs for the earlier `e8f73fd53ff732edacc53c1f7ffc6b5153160dd3` checkpoint; that does NOT certify current code.
+- Vercel statuses for current HEAD remain rate-limited (HTTP 402) on both projects. Exact-head Preview/browser E2E remains NOT AVAILABLE.
