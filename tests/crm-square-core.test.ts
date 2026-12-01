@@ -60,6 +60,7 @@ test("outbox shows queued only after authenticated cloud sync and queue acknowle
  assert.match(action,/upsertMessages: \[m\]/)
  assert.doesNotMatch(action,/messageToRow\(m\)/)
  assert.match(action,/messagesPending/)
+ assert.match(action,/written\?\.messages\?\.includes\(m\.id\)/)
  assert.match(action,/fetch\("\/api\/crm\/send"/)
  assert.ok(action.indexOf('sendState: "queued"') > action.indexOf('fetch("/api/crm/send"'))
  assert.match(action,/sendState: "failed"/)
