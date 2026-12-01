@@ -190,6 +190,7 @@ export async function POST(req: Request) {
       // /api/crm/send approval endpoint is the only client-facing queue writer.
       const withoutDispatchState = (row: Record<string, unknown>) => {
         const {
+          status: _status,
           approved_at: _approvedAt,
           approved_reply: _approvedReply,
           sent_at: _sentAt,
