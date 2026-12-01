@@ -644,3 +644,100 @@ drop trigger if exists crm_square_checkouts_payment_lifecycle on public.crm_squa
 create trigger crm_square_checkouts_payment_lifecycle
   after insert or update of status on public.crm_square_checkouts
   for each row execute function public.crm_square_checkout_lifecycle_event();
+
+
+-- PayPal/Venmo Sandbox settlement. The client may create an order, but only
+-- this server-only RPC can mark a reservation paid after the capture API
+-- response has been independently validated by the server route.
+create or replace function public.crm_paypal_venmo_settle(
+  p_user_id uuid,
+  p_reservation_id uuid,
+  p_order_id text,
+  p_capture_id text,
+  p_amount_cents bigint,
+  p_paid_at timestamptz
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=public,auth,pg_temp
+as $$
+declare
+  r public.crm_reservations%rowtype;
+  order_event public.crm_payment_events%rowtype;
+  v_existing uuid;
+  v_paid_at timestamptz := coalesce(p_paid_at,now());
+  v_idempotency_key text;
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'paypal_venmo_service_role_required' using errcode='42501';
+  end if;
+  if p_user_id is null or p_reservation_id is null
+     or nullif(trim(coalesce(p_order_id,'')),'') is null
+     or nullif(trim(coalesce(p_capture_id,'')),'') is null
+     or p_amount_cents is null or p_amount_cents <= 0 then
+    raise exception 'paypal_venmo_settlement_arguments_invalid' using errcode='22023';
+  end if;
+
+  v_idempotency_key := 'paypal-venmo-capture:'||p_capture_id||':'||p_reservation_id::text;
+  select id into v_existing from public.crm_payment_events
+   where user_id=p_user_id and reservation_id=p_reservation_id
+     and provider='venmo_paypal' and event_type='payment_verified'
+     and idempotency_key=v_idempotency_key;
+  if v_existing is not null then return true; end if;
+
+  select * into order_event from public.crm_payment_events
+   where user_id=p_user_id and reservation_id=p_reservation_id
+     and provider='venmo_paypal' and event_type='payment_initiated'
+     and verification_status='initiated' and provider_reference=p_order_id
+   order by created_at desc limit 1;
+  if not found or order_event.amount_cents is distinct from p_amount_cents then
+    raise exception 'paypal_venmo_order_not_found_or_amount_mismatch';
+  end if;
+
+  select * into r from public.crm_reservations
+   where id=p_reservation_id and user_id=p_user_id for update;
+  if not found then raise exception 'paypal_venmo_reservation_not_found'; end if;
+  if coalesce(r.paid,false) then
+    if r.pay_ref=p_capture_id and r.pay_via='PayPal Venmo' then
+      insert into public.crm_payment_events(
+        user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+        verification_status,verification_source,provider_reference,verified_by,verified_at,
+        idempotency_key,old_snapshot,new_snapshot,reason
+      ) values (
+        p_user_id,p_reservation_id,'Venmo','venmo_paypal',p_amount_cents,'USD',
+        'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
+        v_idempotency_key,
+        jsonb_build_object('paid',true,'paid_at',r.paid_at,'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref),
+        jsonb_build_object('paid',true,'paid_at',r.paid_at,'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,'paypal_order_id',p_order_id),
+        'PayPal Venmo capture verified; existing paid reservation audit backfilled'
+      ) on conflict(user_id,idempotency_key) do nothing;
+      return true;
+    end if;
+    raise exception 'paypal_venmo_reservation_already_paid';
+  end if;
+
+  update public.crm_reservations
+     set paid=true,paid_at=v_paid_at,payment_method='Venmo',
+         pay_via='PayPal Venmo',pay_ref=p_capture_id,
+         status='Completed',updated_at=now()
+   where id=p_reservation_id and user_id=p_user_id and coalesce(paid,false)=false;
+  if not found then raise exception 'paypal_venmo_reservation_payment_conflict'; end if;
+
+  insert into public.crm_payment_events(
+    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+    verification_status,verification_source,provider_reference,verified_by,verified_at,
+    idempotency_key,old_snapshot,new_snapshot,reason
+  ) values (
+    p_user_id,p_reservation_id,'Venmo','venmo_paypal',p_amount_cents,'USD',
+    'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
+    v_idempotency_key,
+    jsonb_build_object('paid',coalesce(r.paid,false),'paid_at',r.paid_at,'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref),
+    jsonb_build_object('paid',true,'paid_at',v_paid_at,'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,'paypal_order_id',p_order_id),
+    'PayPal Venmo capture verified by the server'
+  ) on conflict(user_id,idempotency_key) do nothing;
+  return true;
+end;
+$$;
+revoke all on function public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz) from public,anon,authenticated;
+grant execute on function public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz) to service_role;
