@@ -193,7 +193,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
           {loading ? "LOADING…" : "VIEW PAYMENT HISTORY"}
         </button>
       </div>
-      {reservation.paid && ["Square", "Efectivo"].includes(reservation.paymentMethod) && reservation.payRef && (
+      {reservation.paid && reservation.payRef && (["Square", "Efectivo"].includes(reservation.paymentMethod) || (["Zelle", "Venmo", "Cash App"].includes(reservation.paymentMethod) && reservation.payVia === "Square External")) && (
         <div style={{ marginTop: 8 }}>
           <button type="button" className="btn" style={{ width: "100%", minHeight: 42 }} disabled={receiptBusy} onClick={() => void reprintSquareTerminalReceipt()}>
             {receiptBusy ? "REQUESTING TERMINAL PRINT…" : "REPRINT SQUARE RECEIPT ON CAR TERMINAL"}
@@ -237,7 +237,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
               )}
               {event.new_snapshot?.reservation_payment_conflict === true && (
                 <div role="alert" style={{ marginTop: 5, padding: 7, borderRadius: 6, background: "#fff1f2", color: "#9f1239", fontWeight: 700 }}>
-                  PAYMENT CONFLICT: {event.provider === "venmo_paypal" ? "PayPal Venmo" : event.provider === "square_terminal" ? "Square Terminal" : "Square Invoice"} was captured after this trip was already paid by another method. The original trip payment was preserved; review and refund the extra provider capture.
+                  PAYMENT CONFLICT: {event.provider === "venmo_paypal" ? "PayPal Venmo" : event.provider === "square_terminal" ? "Square Terminal" : event.provider === "square_external" ? "Square External" : "Square Invoice"} was captured after this trip was already paid by another method. The original trip payment was preserved; review and refund the extra provider capture.
                 </div>
               )}
               {event.new_snapshot?.reservation_snapshot_matches === false && (
