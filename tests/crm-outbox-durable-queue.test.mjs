@@ -6,9 +6,11 @@ const stateRoute = readFileSync(new URL("../app/api/crm/state/route.ts", import.
 const sendRoute = readFileSync(new URL("../app/api/crm/send/route.ts", import.meta.url), "utf8")
 const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
 const messageMigration = readFileSync(new URL("../supabase/migrations/20261201090000_crm_message_outbox_recipient.sql", import.meta.url), "utf8")
+const statusRoute = readFileSync(new URL("../app/api/crm/messages/status/route.ts", import.meta.url), "utf8")
+const messagesScreen = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
 
 test("ordinary CRM state sync excludes dispatcher-owned message lifecycle fields", () => {
-  for (const field of ["approved_at", "approved_reply", "sent_at", "send_state", "send_error", "send_via", "dispatched_at"]) {
+  for (const field of ["status", "approved_at", "approved_reply", "sent_at", "send_state", "send_error", "send_via", "dispatched_at"]) {
     assert.match(stateRoute, new RegExp(field + ": _"))
   }
   assert.match(stateRoute, /safeRows = regularRows\.map\(\(row\) => withoutDispatchState\(row\)\)/)
@@ -55,4 +57,15 @@ test("outgoing messages are synced before the durable queue endpoint is called",
   assert.match(branch, /fetch\("\/api\/crm\/state"/)
   assert.match(branch, /fetch\("\/api\/crm\/send"/)
   assert.ok(branch.indexOf('fetch("/api/crm/state"') < branch.indexOf('fetch("/api/crm/send"'))
+})
+
+
+test("message Ignore is a guarded owner-authenticated status action, not a stale whole-row sync", () => {
+  assert.match(statusRoute, /auth\.getClaims\(\)/)
+  assert.match(statusRoute, /\.eq\("user_id", userId\)/)
+  assert.match(statusRoute, /\.eq\("status", "pending"\)/)
+  assert.match(statusRoute, /status: "discarded"/)
+  assert.match(statusRoute, /alreadyIgnored: true/)
+  assert.match(messagesScreen, /fetch\("\/api\/crm\/messages\/status"/)
+  assert.match(stateRoute, /status: _status/)
 })
