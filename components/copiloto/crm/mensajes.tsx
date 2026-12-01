@@ -49,7 +49,7 @@ function MessageMediaPreview({ messageId, media }: { messageId: string; media?: 
             {stored && mime.startsWith("video/") && <video controls preload="metadata" src={url} style={{ display: "block", width: "100%", maxHeight: 240 }} />}
             {stored && mime.startsWith("audio/") && <audio controls preload="metadata" src={url} style={{ width: "100%" }} />}
             {stored && !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && <a href={url} target="_blank" rel="noreferrer">{filename}</a>}
-            {!stored && <span style={{ color: "var(--muted)", fontSize: 12 }}>{filename} · {tx("Attachment not available in private storage yet.")}</span>}
+            {!stored && <span style={{ color: "var(--muted)", fontSize: 12 }}>{filename} · Attachment not available in private storage yet.</span>}
           </div>
         )
       })}
