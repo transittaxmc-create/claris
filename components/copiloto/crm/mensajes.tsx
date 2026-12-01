@@ -49,7 +49,6 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
     return { text: m.channel === "SMS" ? "DELIVERED — CARRIER CONFIRMED" : "DELIVERED — WHATSAPP CONFIRMED", cls: "st-sent" }
   }
   if (m.status === "sent" || m.sendState === "sent") {
-    if (m.sendVia === "twilio_sms") return { text: "ACCEPTED BY TWILIO — DELIVERY NOT CONFIRMED", cls: "st-approved" }
     if (m.sendVia === "zapclaw_whatsapp") return { text: "SENT VIA WHATSAPP — WAITING FOR DELIVERY", cls: "st-approved" }
     if (m.lane === "wa_business_transport") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
     if (m.lane === "wa_personal") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED", cls: "st-sent" }
@@ -57,7 +56,6 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
   }
   if (m.status === "approved") {
     if (m.sendState === "sending") {
-      if (m.sendVia === "twilio_sms") return { text: "SENDING VIA TWILIO…", cls: "st-approved" }
       if (m.sendVia === "zapclaw_whatsapp") return { text: "SENDING VIA WHATSAPP…", cls: "st-approved" }
       return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
     }
@@ -377,7 +375,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       if (response.ok && result.ok) {
         ctx.saveMessage({
           ...m, status: "sent", sendState: result.sendState || "sent",
-          sendVia: result.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
+          sendVia: result.provider === "zapclaw" ? "zapclaw_whatsapp" : "",
           providerStatus: result.status || "sent",
           providerMessageId: result.providerMessageId || "",
           providerReferenceId: result.providerReferenceId || "",
