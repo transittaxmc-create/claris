@@ -713,6 +713,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="zbig">{appId || "—"}</p>
             {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
+            <div className="notebox">{tx("Manual external transfer. Copiloto cannot verify that funds reached your account. Check your bank or provider account before selecting MARK AS PAID.")}</div>
             {method === "Zelle" && (
               <div className="notebox">{tx("Zelle does not allow pre-filling the amount — the client enters it in their bank app.")}</div>
             )}
