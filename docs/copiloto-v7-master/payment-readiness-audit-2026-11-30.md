@@ -147,3 +147,33 @@ No full card numbers, CVV, bank credentials, or raw sensitive provider payloads 
 
 
 The workflow in this branch now includes Square paths in its `pull_request` filter and a feature-branch `push` trigger. The base `main` workflow did not yet include Square-specific paths, which is why the later Square-only commits did not automatically trigger the custom PR workflow. Run 811 was triggered through the feature-branch push rule. After this workflow update is merged, Square-only pull-request changes will be covered by the updated path filter.
+
+
+## Continuation verification — 2026-11-30 21:02 EST
+
+### CI and Preview reconciliation
+- PR #95 current HEAD: `e8fa8f6c698ce7f4ec69ece03d4839d9feb8291f`, Draft/open.
+- Last tested code HEAD: `a2335ef77c47bf1260d357a191489ee2c1ab6bbb`; run #811 (CRM synthetic push validation) completed **3/3 SUCCESS**: synthetic endpoint tests, Square security/migration PostgreSQL integration, and Next.js source build.
+- Comparing tested code HEAD to current PR HEAD shows only documentation files changed afterward: `components/copiloto/how-it-works-screen.tsx` and this audit document. Thus the current PR code is the code tested in run #811.
+- A Vercel Preview deployment is now READY at `https://claris-b5bn3w76d-island-city.vercel.app`, but it is built from older commit `78c2b052817136f6bcbf2b4a57a3d6b20a7cda85`, not the tested/current code HEAD. It is not suitable as proof of the current PR.
+- The official `claris` Preview environment still lacks the current Terminal OAuth variables. The only Square variables found are legacy `SQUARE_SANDBOX_*` values and a Preview-only `SQUARE_TOKEN_ENCRYPTION_KEY`; there are no current `SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET`, `SQUARE_OAUTH_REDIRECT_URI`, or `SQUARE_OAUTH_STATE_SECRET` values. No Square, PayPal/Venmo, Cash App, or Zelle credentials were added or changed.
+
+### Live CRM schema and security
+- Supabase project `mimgwleghecseoymgdug` is `ACTIVE_HEALTHY`.
+- Live Square row counts remain 0 connections / 0 checkouts / 0 receipt actions.
+- Live `crm_square_connections` does **not yet** have `token_refreshed_at`, `refresh_token_expires_at`, `refresh_lock_id`, or `refresh_lock_until`. These are supplied by migration `20261201120000_crm_square_token_refresh_lock.sql`, which is still pending and was not applied.
+- The live Square RLS policies are owner-scoped; SELECT is owner-only and INSERT/UPDATE/DELETE require AAL2. The settlement function is SECURITY INVOKER and is executable by authenticated (not anon). The proposed init-plan policy migration has not been applied, so the existing policy-performance warning remains.
+- Supabase Security Advisor currently reports leaked-password protection disabled (WARN) and eight internal Agent Gateway tables with RLS enabled but no policies (INFO). No change was made to Auth settings or Agent Gateway access controls.
+
+### Official Square contract check
+- Square's current OAuth docs confirm that for this confidential authorization-code flow, the token request uses client ID, client secret, and authorization code; `redirect_uri` is required in the token request only if it was included in the authorization URL for dynamic-port PKCE. This implementation does not use dynamic ports and intentionally omits it. No code change is needed for this point.
+- Square Terminal OAuth scopes in code match Square's published minimum scope list: `DEVICE_CREDENTIAL_MANAGEMENT`, `MERCHANT_PROFILE_READ`, `PAYMENTS_READ`, and `PAYMENTS_WRITE`.
+- Sandbox Terminal testing uses Square's predefined test device IDs and does not connect to physical hardware. The physical Terminal can only be paired in Production through the Devices API, after a separate approval.
+
+### Remaining readiness gates
+1. Apply the refresh-token lease migration only after Miguel confirms a recent restorable CRM backup and approves the exact production migration window.
+2. Configure current Square Terminal Sandbox credentials and callback URL in Preview through the approved secure channel; then connect a Sandbox seller and execute success, decline, timeout, cancellation, and reconciliation scenarios.
+3. Build a fresh Preview from the tested/current PR code only when safe; current Preview environment shares the live CRM Supabase project, so do not run write-path E2E against potentially real CRM records. Use isolated synthetic test data/database for browser E2E.
+4. Complete the provider-specific integrations for Venmo/Cash App and the approved manual-payment ledger only after Miguel explicitly approves the payment-event schema contract and the respective merchant accounts/credentials are available.
+5. Enable leaked-password protection before onboarding real users.
+6. Keep PR #95 Draft; no live charges, production secrets, migration, merge, or Production deploy without the separate approvals.
