@@ -26,10 +26,8 @@ create table if not exists public.crm_payment_events (
   new_snapshot jsonb not null default '{}'::jsonb,
   reason text not null,
   created_at timestamptz not null default now(),
-  constraint crm_payment_events_reservation_owner_fk
-    foreign key (reservation_id,user_id)
-    references public.crm_reservations(id,user_id)
-    on delete restrict,
+  -- Deliberately no reservation FK: the immutable audit trail must survive
+  -- reservation archival/deletion. reservation_id remains a historical identifier.
   constraint crm_payment_events_owner_idempotency_key_key
     unique (user_id,idempotency_key)
 );
