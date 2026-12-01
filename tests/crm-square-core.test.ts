@@ -13,10 +13,44 @@ const crmStateRoute=readFileSync(new URL("../app/api/crm/state/route.ts",import.
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
+const squareInvoiceRoute=readFileSync(new URL("../app/api/crm/square/invoices/route.ts",import.meta.url),"utf8")
+const squareInvoiceStatusRoute=readFileSync(new URL("../app/api/crm/square/invoices/[id]/route.ts",import.meta.url),"utf8")
+const paymentHelpers=readFileSync(new URL("../components/copiloto/crm/helpers.ts",import.meta.url),"utf8")
+const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.tsx",import.meta.url),"utf8")
+const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 
 
 
 
+
+test("Square Cash App Pay invoices are manually shared and settled only after provider verification",()=>{
+ assert.ok(squareInvoiceRoute.includes("getCrmMfaSession"))
+ assert.ok(squareInvoiceRoute.includes("INVOICES_WRITE"))
+ assert.ok(squareInvoiceRoute.includes("ORDERS_WRITE"))
+ assert.ok(squareInvoiceRoute.includes("CUSTOMERS_WRITE"))
+ assert.ok(squareInvoiceRoute.includes('delivery_method: "SHARE_MANUALLY"'))
+ assert.ok(squareInvoiceRoute.includes("cash_app_pay: true"))
+ assert.ok(squareInvoiceRoute.includes("customer_idempotency_key"))
+ assert.ok(squareInvoiceRoute.includes("order_idempotency_key"))
+ assert.ok(squareInvoiceRoute.includes("invoice_idempotency_key"))
+ assert.ok(squareInvoiceRoute.includes("SQUARE_CASH_APP_INVOICES_ENABLED"))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.status !== "COMPLETED"'))
+ assert.ok(squareInvoiceStatusRoute.includes("expectedCents"))
+ assert.ok(squareInvoiceStatusRoute.includes('payment.amount_money?.currency !== "USD"'))
+ assert.ok(squareInvoiceStatusRoute.includes("crm_square_invoice_settle"))
+ assert.ok(paymentSheets.includes("/api/crm/square/invoices"))
+ assert.ok(paymentSheets.includes("PREVIEW PAYMENT LINK TEXT"))
+ assert.ok(paymentSheets.includes("QUEUE THIS PAYMENT LINK"))
+ assert.ok(paymentSheets.includes("CHECK SQUARE PAYMENT STATUS"))
+})
+
+test("Venmo Business Profile QR uses the exact saved official URL and remains manually verified",()=>{
+ assert.ok(paymentSettings.includes("Venmo Business Profile QR URL"))
+ assert.ok(paymentSettings.includes("manually verified in your Business Profile"))
+ assert.ok(paymentHelpers.includes("venmoBusinessProfileUrl"))
+ assert.ok(paymentHelpers.includes("Do not append amount/query parameters"))
+ assert.ok(paymentSheets.includes("Manual external transfer"))
+})
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
   {fare:100,fare_all_in:true,tolls:20,tip_amount:5},
