@@ -56,10 +56,10 @@ The Vercel project inspection showed only Preview-scoped legacy variables such a
 - A second worker waits for the first worker's refreshed access token instead of racing the refresh request.
 - Expired leases can be reclaimed.
 - Transient refresh failures release the lease without incorrectly marking the merchant connection expired.
-- The OAuth callback now sends the registered redirect URI during the authorization-code exchange.
+- The OAuth flow now validates that the callback request matches the exact HTTPS URL configured in `SQUARE_OAUTH_REDIRECT_URI`. Square's confidential code flow uses the redirect URL registered in the Developer Console; it does not send `redirect_uri` in the authorization URL or token-exchange body. OAuth scopes are encoded as a space-separated list.
 - The integration uses Square's confidential server-side code flow. Its refresh token is not assigned an artificial 90-day expiry; the optional expiry column remains null for this flow.
 
-The new lease migration and RLS/index optimization migration are additive and idempotent. Disposable PostgreSQL tests apply both twice, verify lease acquisition/concurrency/expired-lease reclaim, assert the optimized AAL2 policy expressions, and confirm the receipt-owner foreign-key index. They must not be applied to production until Miguel confirms a recent restorable backup and approves the exact migration window.
+The OAuth contract helpers are covered by unit tests for space-separated scopes, Sandbox/Production session behavior, and omission of PKCE-only `redirect_uri` fields. The new lease migration and RLS/index optimization migration are additive and idempotent. Disposable PostgreSQL tests apply both twice, verify lease acquisition/concurrency/expired-lease reclaim, assert the optimized AAL2 policy expressions, and confirm the receipt-owner foreign-key index. They must not be applied to production until Miguel confirms a recent restorable backup and approves the exact migration window.
 
 ## Payment-method readiness matrix
 
