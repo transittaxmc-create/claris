@@ -144,6 +144,7 @@ test("CRM UI exposes outbound messages, manual send/retry, delivery checks and c
   assert.ok(messageUi.includes("CHECK DELIVERY"))
   assert.ok(messageUi.includes("CARRIER REPORTS NOT DELIVERED"))
   assert.ok(messageUi.includes("RETRY SMS SEND"))
+  assert.ok(messageUi.includes("QUEUE SMS"))
   assert.ok(messageUi.includes("RETRY AFTER CARRIER FAILURE"))
   assert.ok(messageUi.includes("MANAGE CHANNEL CONSENT"))
   assert.ok(messageUi.includes("RECORD OPT-IN"))
