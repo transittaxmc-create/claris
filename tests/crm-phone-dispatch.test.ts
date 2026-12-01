@@ -87,6 +87,8 @@ test("signed phone bridge ingests inbound SMS idempotently and applies STOP/STAR
   assert.match(route, /smsOptOut/)
   assert.match(route, /smsOptIn/)
   assert.match(route, /mms_media_not_yet_supported/)
+  assert.match(route, /uniqueClientIdForPhone/)
+  assert.match(route, /client_id: clientId/)
   assert.match(route, /invalid_dispatch_signature/)
 })
 
