@@ -20,6 +20,7 @@ const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.t
 const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
 const paidFinancialLockMigration=readFileSync(new URL("../supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql",import.meta.url),"utf8")
 const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
+const squareCallbackRoute=readFileSync(new URL("../app/api/crm/square/callback/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 
 
