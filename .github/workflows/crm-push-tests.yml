@@ -186,40 +186,31 @@ jobs:
           CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, cash_tendered numeric, cash_change numeric, fare numeric, fare_all_in boolean, tolls numeric, toll_hits jsonb, wait_minutes numeric, tip_amount numeric, status text, updated_at timestamptz, UNIQUE(id,user_id));
           CREATE TABLE public.crm_messages (id uuid PRIMARY KEY, user_id uuid NOT NULL, from_phone text NOT NULL DEFAULT '', approved_reply text, created_at timestamptz NOT NULL DEFAULT now(), send_state text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending', channel text NOT NULL DEFAULT 'SMS', send_error text NOT NULL DEFAULT '', send_via text NOT NULL DEFAULT '', dispatched_at timestamptz);
           SQL
-      - name: Apply Square migration twice
+      - name: Apply CRM/Square migrations twice in dependency order
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130194500_crm_square_payment_lock.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130200000_crm_square_concurrency_guards.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130203000_crm_square_stateless_webhook.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130210000_crm_square_aal2_rls.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130194500_crm_square_payment_lock.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130200000_crm_square_concurrency_guards.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130203000_crm_square_stateless_webhook.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130210000_crm_square_aal2_rls.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
+          migrations=(
+            supabase/migrations/20261130190000_crm_square_terminal_integration.sql
+            supabase/migrations/20261130193000_crm_square_owner_guards.sql
+            supabase/migrations/20261130194500_crm_square_payment_lock.sql
+            supabase/migrations/20261130200000_crm_square_concurrency_guards.sql
+            supabase/migrations/20261130203000_crm_square_stateless_webhook.sql
+            supabase/migrations/20261130210000_crm_square_aal2_rls.sql
+            supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
+            supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql
+            supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
+            supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
+            supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
+            supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql
+            supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
+            supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
+            supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
+            supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql
+          )
+          for pass in 1 2; do
+            for migration in "${migrations[@]}"; do
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+            done
+          done
       - name: Verify owner RLS and stateless webhook design
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-square-postgres.integration.sql
 
