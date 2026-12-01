@@ -479,6 +479,7 @@ if not public.crm_paypal_venmo_settle(
 
 perform set_config('request.jwt.claim.role','authenticated',true);
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  perform set_config('request.jwt.claims',json_build_object('sub',v_owner::text,'role','authenticated','aal','aal2')::text,true);
   begin
     perform public.crm_record_manual_payment(
       v_owner,array[v_invoice_res]::uuid[],array[8000]::bigint[],
