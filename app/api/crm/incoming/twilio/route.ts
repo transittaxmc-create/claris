@@ -65,6 +65,23 @@ export async function POST(req: Request) {
   if (clientError) return NextResponse.json({ ok: false, error: "twilio_contact_lookup_failed" }, { status: 503 })
   const parsed = parseMessageForReservation(body)
   const timestamp = parseProviderTimestamp(params.get("DateCreated")) || new Date().toISOString()
+  const keyword = body.trim().toUpperCase()
+  const now = new Date().toISOString()
+  const smsOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
+  const smsOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
+  if (smsOptOut || smsOptIn) {
+    const { error: preferenceError } = await admin.from("crm_message_contact_preferences").upsert({
+      user_id: ownerId,
+      phone: from,
+      sms_consent_status: smsOptOut ? "opted_out" : "opted_in",
+      sms_consent_at: smsOptIn ? now : null,
+      sms_opted_out_at: smsOptOut ? now : null,
+      sms_consent_source: "twilio_keyword",
+      sms_consent_evidence: body.slice(0, 500),
+      updated_at: now,
+    }, { onConflict: "user_id,phone" })
+    if (preferenceError) return NextResponse.json({ ok: false, error: "twilio_consent_update_failed" }, { status: 503 })
+  }
   const { error: insertError } = await admin.from("crm_messages").insert({
     user_id: ownerId, client_id: client?.id || null, reservation_id: null,
     channel: "SMS", from_name: params.get("FromCity") || from, from_phone: from, to_phone: to,
