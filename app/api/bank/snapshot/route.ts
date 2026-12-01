@@ -11,6 +11,7 @@
 // frontend: { date, bank_account, detail, category, amount (con signo),
 // daily_balance }. Los montos legacy ya vienen con signo (gasto negativo).
 import { NextResponse } from "next/server"
+import { createHash } from "crypto"
 import { get } from "@vercel/blob"
 import { listPlaidItems, plaidConfigured } from "@/lib/plaid"
 
@@ -49,6 +50,43 @@ function unchangedResponse(version: string, asOf: string | null, source: string)
     },
     { headers: { "Cache-Control": "no-store" } },
   )
+}
+
+// FIX 2026-12-01 (hallazgo de Vera en su inspección post-deploy): el
+// ahorro "solo lo nuevo" NO corría de punta a punta, porque el camino
+// que HOY sirve es el passthrough legacy y ese upstream ignora `since`
+// y no manda snapshot_version. Causa raíz verificada con evidencia:
+// (1) el store de Blob (store_MQU0icGXu3gBynyM, "copiloto-scan-inbox")
+// está SUSPENDIDO por límites de uso de la cuenta — la API de Vercel
+// dice billingState "suspended" / status "limits-exceeded-suspended" —
+// así que put() revienta (la publicación de la VM recibe HTTP 502
+// desde el 2026-11-18) y get() cae en el catch → null; (2) el Supabase
+// viejo sigue bloqueado por egress (402) hasta el 2026-12-06; (3)
+// /api/plaid/sync responde 500. Para que el ahorro quede ACTIVO en el
+// camino que sirve, este camino calcula la versión como hash del
+// contenido real (accounts + transactions + total_balance, SIN los
+// campos volátiles as_of/generated_at, que cambian en cada petición):
+// la respuesta completa la lleva como snapshot_version "v2:…" y, si el
+// teléfono repite ESA misma marca en `?since=`, la respuesta es la
+// mínima { changed: false }, igual que en los caminos Blob/Supabase.
+// Cuando Blob/Supabase vuelvan, sus versiones "v1:…" mandan de nuevo
+// sin conflicto: son espacios de versión distintos y cualquier marca
+// que no calza simplemente baja el paquete completo de siempre.
+function stableStringify(v: unknown): string {
+  if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null"
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(",")}]`
+  const rec = v as Record<string, unknown>
+  const keys = Object.keys(rec).sort()
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(rec[k])}`).join(",")}}`
+}
+
+function legacyVersionOf(j: { accounts: unknown; transactions: unknown; total_balance?: unknown }): string {
+  const core = stableStringify({
+    accounts: j.accounts,
+    transactions: j.transactions,
+    total_balance: j.total_balance ?? null,
+  })
+  return `v2:${createHash("sha256").update(core).digest("hex")}`
 }
 
 // Fase 2 (2026-11-13): el snapshot fresco vive en el Blob privado — lo
@@ -352,6 +390,25 @@ export async function GET(req: Request) {
       })
       if (!r.ok) return feedDownResponse()
       const body = await r.text()
+      // "Solo lo nuevo" también en ESTE camino (fix 2026-12-01, arriba):
+      // si el cuerpo trae la forma del snapshot, se le calcula la
+      // versión por contenido; con la misma marca del teléfono, la
+      // respuesta es la mínima. Cualquier otra forma se reenvía
+      // verbatim, exactamente como antes.
+      let parsed: any = null
+      try {
+        parsed = JSON.parse(body)
+      } catch {}
+      if (parsed && Array.isArray(parsed.transactions) && Array.isArray(parsed.accounts)) {
+        const version = legacyVersionOf(parsed)
+        if (since && since === version) {
+          return unchangedResponse(version, typeof parsed.as_of === "string" ? parsed.as_of : null, "legacy")
+        }
+        return NextResponse.json(
+          { ...parsed, snapshot_version: version },
+          { headers: { "Cache-Control": "no-store" } },
+        )
+      }
       return new NextResponse(body, {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },

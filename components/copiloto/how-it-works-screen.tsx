@@ -461,6 +461,21 @@ export function HowItWorksScreen() {
             registers is now this same cheap check.
           </li>
           <li>
+            <B>Bank snapshot — the “no change” reply now also runs on the legacy feed
+            (fix, 2026-12-01):</B> Vera&apos;s post-deploy inspection found the saving was
+            not active end to end. The Blob store that serves the fresh snapshot
+            (copiloto-scan-inbox) is suspended by Vercel for account usage limits —
+            writes fail (the VM publish has received HTTP 502 since 2026-11-18) and
+            reads fall through — and the old Supabase is egress-blocked until
+            2026-12-06, so every request landed on the legacy feed, which ignored
+            the version check completely. The legacy path now computes the snapshot
+            version from the content itself (accounts + transactions + total
+            balance): the full reply carries that version, and when the phone
+            repeats the same version the route answers the same tiny “no change”
+            reply instead of the full body. When the Blob store is restored, its
+            timestamp versions take over again automatically.
+          </li>
+          <li>
             <B>Google Drive tokens:</B> Vercel Blob —{" "}
             <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">gdrive-tokens.json</code>
             . Only the server reads them; the phone only sees whether it is connected or not.
