@@ -18,6 +18,7 @@ declare
   second_ids uuid[];
   claimed record;
   retried record;
+  replayed record;
   result jsonb;
   second_count integer;
   state_text text;
@@ -141,6 +142,13 @@ begin
   from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5,retry_request_id);
   if claimed.id <> failed_id or claimed.dispatch_attempts <> 2 or claimed.dispatch_claim_token = retried.dispatch_claim_token then
     raise exception 'explicit retry did not receive a new claim token and attempt';
+  end if;
+
+  select * into replayed
+    from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5,second_request_id);
+  if replayed.id <> failed_id or replayed.dispatch_claim_token <> retried.dispatch_claim_token
+     or replayed.dispatch_claim_token = claimed.dispatch_claim_token then
+    raise exception 'replaying an old claim request returned mutable retry data instead of its original snapshot';
   end if;
 
   begin
