@@ -13,6 +13,7 @@ on:
       - "lib/crm/phone-dispatch.ts"
       - "lib/crm/supabase-admin.ts"
       - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
+      - "supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql"
       - "tests/crm-phone-dispatch.test.ts"
       - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/send/route.ts"
@@ -192,6 +193,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
@@ -215,6 +217,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql
       - name: Verify owner RLS and stateless webhook design
