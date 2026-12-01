@@ -110,18 +110,49 @@ export async function POST(req: Request) {
         external_details: { type: method.externalType, source: method.source },
         location_id: connection.location_id,
         order_id: order.id,
+        autocomplete: false,
         reference_id: reservationId.slice(0, 40),
         note: "Copiloto V7 — external funds received and verified by operator: " + method.source,
       }),
     })
-    const payment = paymentResponse.payment
+    const approved = paymentResponse.payment
+    if (!approved?.id || !["APPROVED", "COMPLETED"].includes(String(approved.status || "")) ||
+        approved.source_type !== "EXTERNAL" || approved.location_id !== connection.location_id ||
+        approved.order_id !== order.id || approved.amount_money?.amount !== breakdown.amountCents ||
+        approved.amount_money?.currency !== "USD" || (Number(approved.tip_money?.amount) || 0) !== breakdown.tipCents ||
+        approved.total_money?.amount !== breakdown.totalCents || approved.total_money?.currency !== "USD" ||
+        approved.external_details?.type !== method.externalType || approved.external_details?.source !== method.source) {
+      return NextResponse.json({ error: "square_external_payment_not_approved" }, { status: 409 })
+    }
+
+    if (approved.status === "APPROVED") {
+      await squareRequest<{ order?: { id?: string; state?: string } }>(
+        connection.environment, token, "/v2/orders/" + encodeURIComponent(order.id) + "/pay", {
+          method: "POST",
+          body: JSON.stringify({
+            idempotency_key: stableKey("copiloto-square-external-pay-order:", reservationId),
+            payment_ids: [approved.id],
+          }),
+        },
+      )
+    }
+
+    const [completedPaymentResponse, completedOrderResponse] = await Promise.all([
+      squareRequest<PaymentResponse>(connection.environment, token, "/v2/payments/" + encodeURIComponent(approved.id)),
+      squareRequest<OrderResponse>(connection.environment, token, "/v2/orders/" + encodeURIComponent(order.id)),
+    ])
+    const payment = completedPaymentResponse.payment
+    const completedOrder = completedOrderResponse.order
     if (!payment?.id || payment.status !== "COMPLETED" || payment.source_type !== "EXTERNAL" ||
         payment.location_id !== connection.location_id || payment.order_id !== order.id ||
         payment.amount_money?.amount !== breakdown.amountCents || payment.amount_money?.currency !== "USD" ||
         (Number(payment.tip_money?.amount) || 0) !== breakdown.tipCents ||
         payment.total_money?.amount !== breakdown.totalCents || payment.total_money?.currency !== "USD" ||
-        payment.external_details?.type !== method.externalType || payment.external_details?.source !== method.source) {
-      return NextResponse.json({ error: "square_external_payment_not_verified" }, { status: 409 })
+        payment.external_details?.type !== method.externalType || payment.external_details?.source !== method.source ||
+        completedOrder?.id !== order.id || completedOrder.state !== "COMPLETED" ||
+        completedOrder.location_id !== connection.location_id || completedOrder.total_money?.amount !== breakdown.amountCents ||
+        completedOrder.total_money?.currency !== "USD") {
+      return NextResponse.json({ error: "square_external_payment_not_completed" }, { status: 409 })
     }
 
     const paidAt = payment.created_at && Number.isFinite(Date.parse(payment.created_at))
