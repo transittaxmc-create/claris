@@ -757,7 +757,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           if (providerRes.ok && providerData.ok) {
             saveMessage({
               ...queued, status: "sent", sendState: providerData.sendState || "sent",
-              sendVia: providerData.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
+              sendVia: "zapclaw_whatsapp",
               providerStatus: providerData.status || "sent",
               providerMessageId: providerData.providerMessageId || "",
               providerReferenceId: providerData.providerReferenceId || "",
@@ -872,7 +872,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
               if (providerRes.ok && providerData.ok) {
                 saveMessage({
                   ...queued, status: "sent", sendState: providerData.sendState || "sent",
-                  sendVia: providerData.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
+                  sendVia: "zapclaw_whatsapp",
                   providerStatus: providerData.status || "sent",
                   providerMessageId: providerData.providerMessageId || "",
                   providerReferenceId: providerData.providerReferenceId || "",
