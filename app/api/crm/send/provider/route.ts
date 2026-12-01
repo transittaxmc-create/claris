@@ -35,7 +35,7 @@ function safeError(value: unknown, fallback: string): string {
 
 async function saveState(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin>>, userId: string, messageId: string, patch: Record<string, unknown>) {
   const { data, error } = await admin.from("crm_messages").update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("id", messageId).eq("user_id", userId).select("id,send_state,provider_status,provider_message_id,provider_reference_id").maybeSingle()
+    .eq("id", messageId).eq("user_id", userId).select("id,send_state,provider_status,provider_message_id,provider_reference_id,provider_error_code,send_error").maybeSingle()
   if (error || !data) throw new Error("provider_send_state_persist_failed")
   return data
 }
@@ -159,7 +159,7 @@ export async function POST(req: Request) {
         sent_at: new Date().toISOString(),
         provider_status_at: new Date().toISOString(),
       })
-      return NextResponse.json({ ok: true, provider: "twilio", providerAccepted: true, deliveryConfirmed: false, status: saved.provider_status, providerMessageId: payload.sid })
+      return NextResponse.json({ ok: true, provider: "twilio", providerAccepted: true, deliveryConfirmed: false, status: saved.provider_status, sendState: saved.send_state, providerMessageId: payload.sid, providerReferenceId: "", providerErrorCode: saved.provider_error_code || "", sendError: saved.send_error || "" })
     } catch {
       await saveState(admin, auth.session.userId, messageId, {
         send_state: "indeterminate", provider_status: "indeterminate",
@@ -232,8 +232,8 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true, provider: "zapclaw", providerAccepted: true,
       deliveryConfirmed: ["delivered", "read"].includes(providerStatus),
-      status: saved.provider_status, providerMessageId: msg.wamid || null,
-      providerReferenceId: "msg_" + msg.id,
+      status: saved.provider_status, sendState: saved.send_state, providerMessageId: msg.wamid || null,
+      providerReferenceId: "msg_" + msg.id, providerErrorCode: saved.provider_error_code || "", sendError: saved.send_error || "",
     })
   } catch {
     // Keep the same idempotency key so a controlled retry can never create a
