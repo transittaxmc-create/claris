@@ -336,6 +336,86 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const sheetCase = m.reservationId ? "Reservation linked" : client ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
   const actionBtnStyle = { width: "auto", flex: "1 1 auto", padding: "8px 10px", fontSize: 13, borderRadius: 10 } as const
 
+  async function sendNow() {
+    if (!m || m.status !== "approved" || m.sendState !== "queued") return
+    try {
+      const response = await fetch("/api/crm/send/provider", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: m.id }),
+      })
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean; provider?: string; status?: string; sendState?: string
+        providerMessageId?: string | null; providerReferenceId?: string | null
+        providerErrorCode?: string; sendError?: string; error?: string
+      }
+      if (response.ok && result.ok) {
+        ctx.saveMessage({
+          ...m, status: "sent", sendState: result.sendState || "sent",
+          sendVia: result.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
+          providerStatus: result.status || "sent",
+          providerMessageId: result.providerMessageId || "",
+          providerReferenceId: result.providerReferenceId || "",
+          providerErrorCode: result.providerErrorCode || "",
+          sendError: result.sendError || "",
+          sentAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+        })
+        ctx.toast(result.status === "delivered" || result.status === "read"
+          ? tx("Provider confirmed delivery.")
+          : tx("Provider accepted the message. Delivery is not confirmed yet."))
+        return
+      }
+      if (response.status === 202) {
+        ctx.saveMessage({ ...m, sendState: "indeterminate", providerStatus: "indeterminate", sendError: result.error || "Delivery is indeterminate. Check provider status.", updatedAt: new Date().toISOString() })
+        ctx.toast(tx("Delivery is unknown. Do not create a second message; check provider status."))
+        return
+      }
+      if (response.status === 403 && result.error === "mfa_required") {
+        ctx.toast(tx("Complete MFA before sending. The message remains safely in the outbox."))
+        return
+      }
+      const reason = result.error || "Provider send was not accepted."
+      ctx.saveMessage({ ...m, sendState: response.status === 503 ? "queued" : "failed", sendError: reason, updatedAt: new Date().toISOString() })
+      ctx.toast(reason)
+    } catch {
+      ctx.toast(tx("Could not reach the send service. The message remains in the outbox; check its status before retrying."))
+    }
+  }
+
+  async function checkDelivery() {
+    if (!m) return
+    try {
+      const response = await fetch("/api/crm/send/provider/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: m.id }),
+      })
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean; status?: string; sendState?: string; providerMessageId?: string
+        providerReferenceId?: string; providerErrorCode?: string; sendError?: string
+        deliveredAt?: string; readAt?: string; error?: string
+      }
+      if (!response.ok || !result.ok) {
+        ctx.toast(result.error || tx("Provider status is not available yet."))
+        return
+      }
+      ctx.saveMessage({
+        ...m, providerStatus: result.status || m.providerStatus,
+        sendState: result.sendState || m.sendState,
+        providerMessageId: result.providerMessageId || m.providerMessageId,
+        providerReferenceId: result.providerReferenceId || m.providerReferenceId,
+        providerErrorCode: result.providerErrorCode || "",
+        sendError: result.sendError || "",
+        deliveredAt: result.deliveredAt || m.deliveredAt,
+        readAt: result.readAt || m.readAt,
+        updatedAt: new Date().toISOString(),
+      })
+      ctx.toast(tx("Provider status refreshed:") + " " + String(result.status || "unknown").toUpperCase())
+    } catch {
+      ctx.toast(tx("Could not check provider status. Try again when the connection is available."))
+    }
+  }
+
   function createReservation() {
     // P26 (decisión de Miguel, 2026-11-28): de un mensaje, cada dato
     // va a SU campo — vuelo al campo de vuelo, hora de recogida a su
@@ -504,6 +584,17 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         )}
 
         <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {m.status === "approved" && m.sendState === "queued" && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+              {tx("SEND NOW")}
+            </button>
+          )}
+          {["sms_transport", "wa_business_transport"].includes(m.lane) &&
+            (m.providerMessageId || m.providerReferenceId || m.sendState === "indeterminate" || m.status === "sent") && (
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => void checkDelivery()}>
+                {tx("CHECK DELIVERY")}
+              </button>
+            )}
           {!client && m.direction !== "outbound" && (
             <button
               type="button"
