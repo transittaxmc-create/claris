@@ -926,3 +926,34 @@ The system must never equate "queued", "provider accepted", "sent", "delivered" 
 **Next internal work:** continue any remaining code/test audit without crossing production or real-send gates; review the exact Preview build once Vercel resource creation is restored.
 
 **External gates:** (1) team owner resolves Vercel HTTP 402 `resource_creation_blocked`; (2) Amani completes and verifies the Samsung S26 Ultra/Muse background watcher, durable local idempotency, inbound SMS retry, SMS_SENT/SMS_DELIVERED callbacks and MMS handling; (3) Amani enables and verifies ZapClaw native coexistence webhook configuration including WhatsApp Business app echo; (4) Miguel authorizes and runs tests only to his own test numbers; (5) Miguel/Amani verify the physical Square Terminal receipt. No secrets, Production migrations, real payments, customer communications, merge or Production deployment were performed.
+
+
+## CRM 7 final code-hardening update — 2026-12-01 10:52 UTC
+
+### Exact HEAD verification
+
+- PR #95 HEAD: `9ae77b3530bcb8e7d7031f2bc5e0510373b5bd83`; still OPEN / DRAFT / UNMERGED.
+- GitHub Actions run `46630699923` is **SUCCESS** on this exact HEAD. All 3/3 jobs passed: synthetic endpoint tests, PostgreSQL security/migration/payment/messaging integration, and Next.js source build without Production credentials.
+- The SQL integration now tests a phone send that becomes `indeterminate` after a lost `SMS_SENT` callback. A later signed delivery receipt can resolve it to `sent + delivered`; a late `SMS_SENT` callback is idempotent. An indeterminate message cannot be retried or requeued automatically.
+- The CRM reads the server-owned `dispatch_claimed_at` timestamp. After five minutes in `sending`, the inbox displays a device-ledger warning: do not retry until the Samsung/Muse ledger is reconciled. No automatic stale-claim reclaim is implemented.
+- SMS and WhatsApp `HELP/INFO` messages are stored and flagged for an owner-approved draft; no automatic response is sent.
+- The ZapClaw webhook audit uses duplicate-safe bulk redelivery, restricted to stored failed native message events. Repeated clicks cannot queue the same delivery twice because ZapClaw skips deliveries that already have a resend.
+- Square P2P mappings are now aligned end-to-end: Zelle/Bank Transfer = `BANK_TRANSFER`; Venmo/Cash App P2P = `SOCIAL`. PostgreSQL tests cover all four methods, operator-attestation audit, idempotency and rejection of the obsolete `OTHER` mapping for P2P.
+
+### External Preview and device gates
+
+- Vercel has no Preview deployment for exact HEAD `9ae77b35...` on either `claris` or `copiloto-v7-review`.
+- An explicit Preview creation attempt returned HTTP 402 `resource_creation_blocked`: the Vercel team exceeded fair-use resource limits. No Vercel CLI is installed in the working environment, so no CLI fallback was available. No team billing, plan, security or deployment settings were changed.
+- No physical Square Terminal test, live Square merchant payment, Samsung/Muse device test, or ZapClaw live webhook delivery test was performed.
+- No real customer message was sent or received. Test/live send gates remain unset; automated tests use synthetic fixtures only.
+- SMS MMS remains unsupported by the current phone ingress (422). The phone watcher must not claim MMS as processed until private media ingestion exists.
+
+### ÚLTIMO PASO — CRM 7
+
+**HEAD:** `9ae77b3530bcb8e7d7031f2bc5e0510373b5bd83` — PR #95 OPEN / DRAFT / UNMERGED.
+
+**Completed in code and verified by exact-head CI:** Square CASH and EXTERNAL tender audit/settlement; Zelle/Venmo/Bank Transfer/Cash App mapping and Terminal receipt action; payment idempotency and corrections; signed SMS inbound/claim/result/delivery paths; explicit indeterminate send state and late evidence reconciliation; stale phone-claim warning without auto-retry; STOP/START/HELP handling; protected-recipient and Miguel-only test gates; ZapClaw WhatsApp coexistence ingress/echo/status handling, same-key 10-minute indeterminate recovery and duplicate-safe failed-webhook redelivery panel; no Twilio code; explicit no-anonymous-INSERT regression test. GitHub Actions 3/3 green on this exact SHA.
+
+**Next internal work:** no further code change is required to declare the current implementation/test block green. Preserve PR #95 in Draft until Miguel's explicit review/approval; do not merge or apply Production migrations.
+
+**External blockers/acceptance:** (1) team owner resolves Vercel HTTP 402 `resource_creation_blocked` so an exact-HEAD Preview can be built; (2) Amani completes and tests Samsung S26 Ultra/Muse background polling, durable local claim ledger, inbound SMS retry, SMS_SENT/SMS_DELIVERED callbacks and MMS support; (3) Amani enables and verifies ZapClaw native coexistence webhook configuration including WhatsApp Business app echo; (4) Miguel supplies/uses only his own test numbers and explicitly authorizes the device tests; (5) Miguel/Amani verify the physical Square Terminal receipt and the actual printed method details. No secrets, Production migrations, real payments, customer communications, merge or Production deployment were performed.
