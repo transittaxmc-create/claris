@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
+import { calculateSquareCheckoutBreakdown } from "@/lib/crm/square-core"
 import { getPayPalSandboxAccessToken, paypalSandboxRequest } from "@/lib/crm/paypal-venmo"
 
 export const runtime = "nodejs"
@@ -76,6 +77,27 @@ export async function POST(req: Request) {
     })
   }
 
+  const { data: reservation, error: reservationError } = await auth.session.supabase
+    .from("crm_reservations")
+    .select("id,user_id,paid,status,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind")
+    .eq("id", reservationId)
+    .eq("user_id", auth.session.userId)
+    .maybeSingle()
+  if (reservationError) return NextResponse.json({ error: "reservation_read_failed" }, { status: 502 })
+  if (!reservation) return NextResponse.json({ error: "reservation_not_found" }, { status: 404 })
+  if (reservation.paid || ["Canceled", "Cancelled"].includes(String(reservation.status || ""))) {
+    return NextResponse.json({ error: "reservation_not_payable" }, { status: 409 })
+  }
+  let currentAmountCents: number
+  try {
+    currentAmountCents = calculateSquareCheckoutBreakdown([reservation]).totalCents
+  } catch {
+    return NextResponse.json({ error: "venmo_checkout_amount_invalid" }, { status: 400 })
+  }
+  if (currentAmountCents !== Number(initiated.amount_cents)) {
+    return NextResponse.json({ error: "venmo_reservation_amount_changed", amountCents: currentAmountCents }, { status: 409 })
+  }
+
   try {
     const accessToken = await getPayPalSandboxAccessToken()
     const order = await paypalSandboxRequest<PayPalOrder>(accessToken, "/v2/checkout/orders/" + encodeURIComponent(orderId) + "/capture", {
@@ -83,19 +105,24 @@ export async function POST(req: Request) {
       headers: { "PayPal-Request-Id": orderId, Prefer: "return=representation" },
       body: "{}",
     })
-    const capture = order.purchase_units?.[0]?.payments?.captures?.[0]
-    const capturedCents = capture?.amount?.value ? Math.round(Number(capture.amount.value) * 100) : NaN
-    const ownerReservationMatches = order.purchase_units?.some((unit) =>
-      unit.reference_id === reservationId && unit.custom_id === reservationId
-    )
+    const purchaseUnits = order.purchase_units || []
+    const captures = purchaseUnits.flatMap(unit => unit.payments?.captures || [])
+    const capture = captures[0]
+    const amountText = capture?.amount?.value || ""
+    const capturedCents = /^\\d+\\.\\d{2}$/.test(amountText) ? Math.round(Number(amountText) * 100) : NaN
+    const ownerReservationMatches = purchaseUnits.length === 1 &&
+      purchaseUnits[0].reference_id === reservationId &&
+      purchaseUnits[0].custom_id === reservationId
     if (
       order.id !== orderId ||
       order.status !== "COMPLETED" ||
       !order.payment_source?.venmo ||
       !ownerReservationMatches ||
+      captures.length !== 1 ||
       !capture?.id ||
       capture.status !== "COMPLETED" ||
       capture.amount?.currency_code !== "USD" ||
+      !Number.isSafeInteger(capturedCents) ||
       capturedCents !== Number(initiated.amount_cents)
     ) {
       return NextResponse.json({ error: "venmo_capture_not_provider_verified" }, { status: 409 })
