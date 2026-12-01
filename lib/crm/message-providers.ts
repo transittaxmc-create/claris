@@ -32,7 +32,7 @@ export function isMessageRecipientAllowedInMode(phone: unknown, env: Record<stri
 }
 
 export async function isProtectedCrmRecipient(
-  supabase: SupabaseClient<any>,
+  supabase: SupabaseClient,
   userId: string,
   clientId: string | null | undefined,
   phone: unknown,
