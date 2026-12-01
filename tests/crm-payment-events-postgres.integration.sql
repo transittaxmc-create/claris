@@ -12,6 +12,8 @@ declare
   v_venmo_res uuid := '00000000-0000-4000-8000-000000000208';
   v_venmo_stale_res uuid := '00000000-0000-4000-8000-000000000209';
   v_venmo_conflict_res uuid := '00000000-0000-4000-8000-000000000210';
+  v_refund_first_res uuid := '00000000-0000-4000-8000-000000000211';
+  v_refund_first_invoice uuid := '00000000-0000-4000-8000-000000000212';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -53,7 +55,8 @@ begin
           (v_terminal_res,v_owner,false,60,false,0,0,'Completed'),
           (v_venmo_res,v_owner,false,55,false,0,0,'Completed'),
           (v_venmo_stale_res,v_owner,false,55,false,0,0,'Completed'),
-          (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed');
+          (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed'),
+          (v_refund_first_res,v_owner,false,70,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -179,6 +182,34 @@ begin
      and event_type='payment_refunded' and verification_status='refunded'
      and amount_cents is null and provider='square_invoice';
   if v_count<>2 then raise exception 'full refund event must not overstate refund amount'; end if;
+
+  -- If Square reports a refund before Copiloto's first payment reconciliation,
+  -- settlement must still record the original payment and preserve refund state.
+  insert into public.crm_square_invoices(
+    id,user_id,reservation_id,environment,customer_idempotency_key,order_idempotency_key,
+    invoice_idempotency_key,publish_idempotency_key,base_amount_cents,tip_cents,currency,status,
+    invoice_id,invoice_version,order_id
+  ) values (
+    v_refund_first_invoice,v_owner,v_refund_first_res,'sandbox',
+    'refund-first-customer-key','refund-first-order-key','refund-first-invoice-key','refund-first-publish-key',
+    7000,0,'USD','PUBLISHED','synthetic-square-refund-first-invoice',1,'synthetic-square-refund-first-order'
+  );
+  update public.crm_square_invoices set status='PARTIALLY_REFUNDED'
+   where id=v_refund_first_invoice and user_id=v_owner;
+  if not public.crm_square_invoice_settle(
+    v_owner,v_refund_first_invoice,'synthetic-square-refund-first-payment','2026-12-01T14:30:00Z',
+    'Square','Square Invoice Card',7000
+  ) then raise exception 'Square first reconciliation after partial refund returned false'; end if;
+  select * into v_row from public.crm_reservations where id=v_refund_first_res and user_id=v_owner;
+  if not v_row.paid or v_row.pay_ref<>'synthetic-square-refund-first-payment' then
+    raise exception 'Square partial-refunded invoice did not preserve the original paid trip';
+  end if;
+  if not exists(
+    select 1 from public.crm_square_invoices
+     where id=v_refund_first_invoice and user_id=v_owner
+       and status='PARTIALLY_REFUNDED'
+       and payment_id='synthetic-square-refund-first-payment'
+  ) then raise exception 'Square first settlement overwrote the provider partial-refund state'; end if;
 
   -- Terminal lifecycle records initiation and failure, but only the server
   -- settlement RPC may create the provider-verified payment event.
