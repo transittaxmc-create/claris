@@ -173,3 +173,11 @@ Next: obtain exact-head CI for the latest branch state and fix any failures; ins
 - The run immediately before this one exposed one stale static assertion after extracting the HMAC verifier into `lib/crm/phone-dispatch-security.ts`; the test was updated to assert against the extracted helper and the new run passed. No code failure remains in the current exact-head automated suite.
 - Vercel Preview remains HTTP 402 build-rate limited. No browser/iPhone Preview E2E or physical printer test is claimed.
 - PR #92 remains OPEN / DRAFT / UNMERGED, based on `feat/copiloto-v7-reservation-scanner-audit`. No secrets, production schema/data, external device settings, real SMS, merge or deployment changed.
+
+
+### Final exact-head CI after documentation-triggered rerun — 2026-12-01
+
+- Exact PR HEAD: `a5abff2c38cc6145236977ec0f1f48523d466af3`.
+- CRM synthetic workflow `46550735573`: **6/6 jobs SUCCESS** — synthetic endpoint and HMAC tests; Next.js TypeScript scope check + production build; Trip Detail PostgreSQL; receipt ownership/immutability PostgreSQL; payment-correction audit PostgreSQL; phone-dispatch schema/replay/RLS PostgreSQL.
+- Square payment/OAuth security workflow `46550735587`: **SUCCESS**.
+- Both workflows completed on the exact current PR HEAD. Vercel Preview contexts still fail HTTP 402 due the project build-rate limit; this is a separate external Preview gate, not a CI code failure.
