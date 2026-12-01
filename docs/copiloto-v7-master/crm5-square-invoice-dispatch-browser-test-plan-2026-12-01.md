@@ -42,11 +42,11 @@
 
 ## C. Refund reconciliation boundary
 
-- Square `GET /v2/refunds` does not offer a `payment_id` filter. It is time-window/pagination based and eventually consistent. Any future refund reconciler must page the result set and match `refund.payment_id`, or consume verified `refund.created` / `refund.updated` webhooks and correlate the refund to its payment/invoice.
-- Square's invoice refund guide also says the associated Payment exposes aggregate `refunded_money` on GetPayment; this is a useful cross-check, while the Refunds API provides individual refund amount/status records. Current Copiloto reconciliation does not yet retrieve `refunded_money` or persist individual refund records.
-- Test full and partial refunds separately. A refund event may not claim the original invoice total as the refund amount. Until individual refund amount/currency/status is verified, keep `amount_cents` null for the refund event.
-- Verify that webhook signature validation rejects an invalid signature and that a valid webhook currently remains stateless/side-effect free. Do not describe webhook refund ingestion as implemented; it is not.
-- Confirm a refund status change never rewrites the immutable original payment event or saved receipt snapshot.
+- Current Copiloto reconciliation reads the Square Payment's `refund_ids` and aggregate `refunded_money`, then retrieves each individual refund by ID from `GET /v2/refunds/{refund_id}`. It verifies each refund ID, payment ID, configured location, completed status, USD currency and positive integer cents.
+- The sum of completed individual refunds must equal Payment.refunded_money. It must also be within the original invoice total; a fully refunded invoice must equal the original total, while a partially refunded invoice must be strictly between zero and the original total. If provider data is incomplete or totals do not reconcile, the API returns a pending state and does not invent a refund amount.
+- Each verified refund is appended as its own idempotent `payment_refunded` / `square_api` event with its exact cents, refund ID, original payment ID and aggregate total. Repeated status checks must not duplicate the same refund event.
+- Test full and partial refunds separately, including missing refund IDs, duplicate IDs, non-completed refunds, mismatched payment/location, non-USD currency, aggregate-vs-detail mismatch and retries. Confirm the original payment event and saved receipt snapshot are not rewritten.
+- Verify that webhook signature validation rejects an invalid signature and that a valid webhook currently remains stateless/side-effect free. Refund reconciliation is performed by authenticated owner polling, not webhook ingestion.
 
 ## D. Outbox approval and phone-dispatch bridge
 
@@ -84,7 +84,7 @@ The browser block is complete only when all cases pass against the exact Preview
 
 ## Addendum — latest implementation review (2026-12-01)
 
-- The payment-history UI now renders `Square invoice status: PARTIALLY_REFUNDED` distinctly and labels the exact refund amount as not yet verified. The original payment event and saved receipt are not rewritten.
+- The payment-history UI renders `Square invoice status: PARTIALLY_REFUNDED` distinctly and displays exact refund amounts only after individual Square refund records reconcile with Payment.refunded_money. Original payment events and saved receipts are not rewritten.
 - Square's InvoiceStatus reference confirms `PARTIALLY_REFUNDED` and `REFUNDED` are valid invoice states. Square's refund guide says the exact refunded amount is available from the associated Payment's `refunded_money`; Copiloto does not yet retrieve/store that amount or individual refund records. Browser acceptance must verify that the UI does not invent a refund amount.
 - Venmo: do not use Braintree Venmo for completed in-person transportation services; Braintree's published eligibility excludes this use. Keep the Venmo Business Profile QR as a separate manual tender. A distinct PayPal Pay with Venmo Checkout path is now implemented in Sandbox with the PayPal JavaScript SDK v6, AAL2 owner-scoped order creation, server-side capture, provider-source verification and an immutable reservation/amount snapshot. PayPal's official documentation limits this product to select partners and eligible US merchants/buyers; it is not production-enabled until PayPal partner/seller eligibility, merchant onboarding, Sandbox credentials and end-to-end tests are completed. This is not Braintree and not a Business Profile API.
 - Current CI at the time of this addendum: code checkpoint `306ba869970204202c54525ea0f9d020b38d02ea` passed 3/3. The newer partial-refund UI HEAD `42177f6e37fe8e03622e1985f3f8ce6e348ba5b6` has a CI run in progress; re-check exact HEAD before declaring this addendum verified.
