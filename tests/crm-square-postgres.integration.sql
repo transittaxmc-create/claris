@@ -243,8 +243,8 @@ begin
   insert into auth.users(id) values(owner_id),(other_owner);
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
-  insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,fare_all_in,tolls,tip_amount)
-  values(reservation_id,owner_id,true,now(),'Efectivo','Cash','cash-original',98,false,10,5);
+  insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,fare_all_in,tolls,toll_hits,wait_minutes,tip_amount,cash_tendered,cash_change)
+  values(reservation_id,owner_id,true,now(),'Efectivo','Cash','cash-original',98,false,10,'[{"amount":10}]'::jsonb,5,5,110,12);
   insert into public.crm_reservations(id,user_id,paid,payment_method,fare,fare_all_in,tolls,tip_amount)
   values(unpaid_reservation_id,owner_id,false,'',40,false,0,0);
 
@@ -276,7 +276,11 @@ begin
      or last_event.new_values->>'payment_method'<>'Zelle'
      or last_event.actor_id<>owner_id
      or last_event.verification_status<>'not_applicable'
-     or last_event.verified_by is not null then
+     or last_event.verified_by is not null
+     or last_event.old_values->>'cash_tendered'<>'110'
+     or last_event.new_values->>'cash_change'<>'12'
+     or jsonb_array_length(last_event.new_values->'toll_hits')<>1
+     or last_event.new_values->>'wait_minutes'<>'5' then
     raise exception 'payment correction audit metadata incomplete';
   end if;
 
