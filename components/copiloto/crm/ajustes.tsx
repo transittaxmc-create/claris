@@ -174,6 +174,17 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
           </div>
         ))}
+        <div className="fld">
+          <label>Venmo Business Profile QR URL</label>
+          <input
+            type="url"
+            inputMode="url"
+            placeholder="Paste the exact official Venmo Business Profile QR/share URL"
+            value={draft.venmoBusinessProfileUrl || ""}
+            onChange={(e) => set({ venmoBusinessProfileUrl: e.target.value } as Partial<Vehicle>)}
+          />
+        </div>
+        <div className="notebox">{tx("Use only the exact share URL copied from your Venmo Business Profile QR. Copiloto will display that QR without altering the link. Venmo payments remain manually verified in your Business Profile; no automatic payment confirmation is available here.")}</div>
 
         <SquareTerminalSettings />
 
