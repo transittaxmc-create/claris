@@ -71,14 +71,14 @@ begin
   insert into public.crm_square_checkouts(id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status)
     values(v_conflict_checkout_id,v_owner_id,array[v_conflict_reservation_id]::uuid[],10000,500,'USD',
       'terminal-conflict-test','sandbox','PENDING');
-  -- Inject the narrow race state in disposable CI only: the checkout exists,
-  -- then another tender wins before the provider capture is reconciled.
-  alter table public.crm_reservations disable trigger crm_square_reservations_payment_guard;
-  update public.crm_reservations
-     set paid=true,paid_at='2026-12-01T13:02:00Z',payment_method='Cash',pay_via='Cash',
-         pay_ref='synthetic-terminal-original-cash'
-   where id=v_conflict_reservation_id and user_id=v_owner_id;
-  alter table public.crm_reservations enable trigger crm_square_reservations_payment_guard;
+  -- The real server-only manual-payment RPC wins the race after checkout
+  -- creation; do not disable or bypass the financial guard in the test.
+  perform public.crm_record_manual_payment(
+    v_owner_id,array[v_conflict_reservation_id]::uuid[],array[10500]::bigint[],
+    'Cash','Cash',null,null,
+    'Synthetic manual cash tender completed before Terminal reconciliation.',
+    'square-terminal-race-manual-tender-0001'
+  );
   settled := public.crm_square_complete_checkout(v_owner_id,v_conflict_checkout_id,
     'synthetic-terminal-conflict-payment',null,'2026-12-01T13:03:00Z');
   if not settled then raise exception 'Square Terminal conflicting capture was not retained'; end if;
