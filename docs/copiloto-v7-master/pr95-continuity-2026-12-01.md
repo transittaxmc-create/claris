@@ -678,3 +678,14 @@ The Venmo PayPal settlement RPC already preserved a provider-confirmed capture t
 - The Square-invoice-vs-manual-tender race fixture now starts with an unpaid reservation; the manual-payment RPC establishes the first tender before the provider-confirmed Square invoice capture is reconciled. This matches the intended sequence and avoids attempting a second manual payment against an already-paid fixture.
 - The manual-payment RPC privilege assertion uses has_function_privilege for service_role versus authenticated/anon, rather than changing JWT claims inside a service-role database session.
 - Current test-fix HEAD: 12abb794d01e1e05a0040eb48a17950c189d8796. The preceding CI failure at 48e1439bdc875c625df45c225feb51addfc533b0 was this synthetic fixture's already-paid initial state; the new exact-head run still needs to be observed.
+
+
+## CRM 5 — final PostgreSQL fixture correction (2026-12-01 04:49 UTC)
+
+- Corrected the remaining terminal lifecycle fixture: the initial synthetic Terminal checkout is now created with the authenticated owner's role, then the test switches to service_role only for server-side settlement. This matches the database boundary: service_role may update an existing checkout through the settlement RPC but may not create one.
+- Latest test correction commit: a4c3836c5a9deff45c2d62932495e099e85d2a42.
+- Exact-HEAD CI for this correction must be checked; the immediately preceding run on c1e008c095fbb584e39fc89ca8960ab23a700a1d failed because that fixture still attempted the initial checkout insert under service_role.
+
+### ÚLTIMO PASO
+- Verify the next GitHub Actions run for the current PR head after a4c3836c5a9deff45c2d62932495e099e85d2a42. Fix any remaining integration error and rerun all three jobs until green on the exact HEAD.
+- Keep PR #95 Draft and all external/production authorization gates closed.
