@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
@@ -42,6 +43,9 @@ export async function POST(req: Request) {
       row.provider_status !== "failed" || !row.to_phone || !row.approved_reply) {
     return NextResponse.json({ ok: false, error: "sms_delivery_failure_not_retryable", sendState: row.send_state, providerStatus: row.provider_status }, { status: 409 })
   }
+
+  const admin = crmSupabaseAdmin()
+  if (!admin) return NextResponse.json({ ok: false, error: "crm_admin_not_configured" }, { status: 503 })
 
   const now = new Date().toISOString()
   const { data: updated, error: updateError } = await admin.from("crm_messages").update({
