@@ -14,6 +14,7 @@ const consentGuardMigration = readFileSync(new URL("../supabase/migrations/20261
 const serverOwnedMigration = readFileSync(new URL("../supabase/migrations/20261202050000_crm_message_server_owned_delivery_fields.sql", import.meta.url), "utf8")
 const deliveryMigration = readFileSync(new URL("../supabase/migrations/20261202040000_crm_phone_delivery_receipts.sql", import.meta.url), "utf8")
 const consentIntegration = readFileSync(new URL("./crm-phone-dispatch-postgres.integration.sql", import.meta.url), "utf8")
+const crmCloud = readFileSync(new URL("../lib/crm/crm-cloud.ts", import.meta.url), "utf8")
 
 test("phone dispatch HMAC accepts the exact signed body and current timestamp", () => {
   const secret = "synthetic-crm-phone-dispatch-secret-32-bytes-minimum"
@@ -80,6 +81,14 @@ test("a signed claim request ID returns the same batch on retries", () => {
   assert.match(idempotencyMigration, /for update skip locked/i)
   assert.ok(idempotencyMigration.includes("grant execute on function public.crm_claim_outbox_messages(uuid,text,integer,uuid) to service_role"))
   assert.doesNotMatch(idempotencyMigration, /grant execute on function public\.crm_claim_outbox_messages\(uuid, text, integer, uuid\) to authenticated/i)
+})
+
+test("server-owned SMS destination is read from cloud but excluded from device state writes", () => {
+  const start = crmCloud.indexOf("export function messageToRow")
+  const end = crmCloud.indexOf("export function rowToMessage", start)
+  const messageToRow = crmCloud.slice(start, end)
+  assert.match(crmCloud, /toPhone: r\.to_phone \|\| ""/)
+  assert.doesNotMatch(messageToRow, /to_phone/)
 })
 
 test("signed phone bridge ingests inbound SMS idempotently and applies STOP/START", () => {
