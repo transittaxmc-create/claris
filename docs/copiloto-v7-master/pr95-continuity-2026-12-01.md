@@ -793,3 +793,51 @@ This is a preliminary finding, not the completed messaging audit requested by Mi
 - External transfer audit semantics are intentionally `manual_verified / operator_attestation`: Miguel confirms that the funds arrived in the receiving account. Square's COMPLETED EXTERNAL Payment verifies only the Square bookkeeping record; it does not verify the underlying bank/P2P transfer.
 - Latest code HEAD before this continuity update: `9961b4772b5b8b8660243b06c6059723ffbf702e`. Exact-head Actions remains unverified; the connector's PR-run lookup returned no run for this SHA. Vercel Preview remains rate-limited.
 - Preserve the two existing WhatsApp identities as separate records: Island City Transit WhatsApp Business for Transport, and Brakha Group Tax Services personal WhatsApp for Tax. Do not rename, replace, migrate, merge, or alter either number/account/integration without Miguel's explicit approval. Keep Transport and Tax communications separated, and require human approval before any outbound customer message.
+
+
+## Night continuation — payment CI closure and provider-authenticated inbound messaging (2026-12-01)
+
+### Payment implementation verification
+
+- The payment implementation and disposable database test suite passed exact code HEAD `36b041b535b29cbb11114dd0995c782f8857b8b7` in GitHub Actions run `46587078907`: **3/3 jobs SUCCESS**.
+- The run covered the Square security/source-contract tests, synthetic PostgreSQL migrations applied twice, owner/RLS and settlement/idempotency/conflict integration checks, synthetic push endpoints and a Next.js source build without Production credentials.
+- The payment code chapter is complete to the external authorization boundary. Remaining gates: approved manual CRM database backup/export and Production migration window; Miguel's Square merchant/Terminal acceptance authorization; actual paired Terminal printer test; PayPal Venmo remains Sandbox-only. No live payments, Production DDL, merge or deploy occurred.
+- Official Square API contract was rechecked: EXTERNAL is bookkeeping for payments already processed outside Square (proceeds do not enter Square balance); Zelle uses BANK_TRANSFER, Venmo/Cash App P2P use SOCIAL; Square cash details report buyer-supplied amount and calculated change; Square Terminal RECEIPT uses a payment ID and supports print_only; Square Invoices supports Cash App Pay for eligible US sellers.
+
+### Messaging — inbound provider connectors added (not yet complete)
+
+New additive implementation on `v0/port-pr94-isolated`:
+
+- `POST /api/crm/incoming/zapclaw`: verifies the raw request body using ZapClaw's `X-ZapClaw-Signature` HMAC-SHA256; accepts `message.received`, `message.echo` and `message.status`; persists inbound customer messages, business-app echoes and sent/delivered/read/played/failed status updates. Provider event IDs are persisted idempotently.
+- `POST /api/crm/incoming/twilio`: validates Twilio's `X-Twilio-Signature` against the exact configured public URL and all form parameters; stores inbound SMS and media metadata idempotently.
+- `POST /api/crm/incoming/twilio/status`: validates Twilio status callback signatures and updates provider status, delivery time, error code and failure state.
+- Added `20261202010000_crm_message_provider_delivery.sql`: provider message IDs/status fields, media metadata, unique external identity, and a service-role-only durable provider event table with pending/error state. The migration is included in the disposable CI migration sequence.
+- Added synthetic tests for ZapClaw HMAC, Twilio signature binding, phone normalization, timestamp parsing, route contracts and service-role/RLS boundaries.
+
+### Messaging gaps still being worked
+
+- **Outbound Twilio SMS is not implemented yet.** Current approval still queues a durable message; the signed phone-dispatch contract is not proof of carrier delivery.
+- **Outbound WhatsApp through ZapClaw is not implemented yet.** Need an owner-approved send route using ZapClaw `POST /api/v1/send/text`, stable `Idempotency-Key`, exact number mapping, send result persistence and status reconciliation.
+- **Consent/STOP/START suppression is not complete.** No outbound provider dispatch should be enabled until opt-out state and channel-specific consent rules are enforced. A customer-initiated inbound reply can authorize a contextual reply, not unrestricted marketing.
+- **Media bytes are not yet downloaded into private CRM Storage.** The current inbound routes preserve media metadata only; they must not expose temporary provider media URLs as permanent attachments.
+- Pending webhook events need reconciliation/replay handling if a status callback arrives before the matching outbound row. ZapClaw retries failed webhooks three times (0, 30, 120 seconds), then may pause after 20 consecutive failed deliveries; its delivery log supports manual replay. This provider retry limit must be visible in the CRM monitoring design.
+- ZapClaw documents that WhatsApp messages sent from Windows desktop or WearOS do not generate echoes/webhooks. This provider limitation must be disclosed; it is not a Copiloto guarantee.
+- No credentials, customer phone number, real inbound message, live send, provider dashboard change or WhatsApp number migration was performed.
+
+### Current environment gates (names only; never put values in docs)
+
+Inbound ZapClaw requires `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `CRM_WEBHOOK_OWNER_ID` (or the existing `CRM_PHONE_DISPATCH_OWNER_ID`), `CRM_SUPABASE_SERVICE_ROLE_KEY`, and optionally `ZAPCLAW_PHONE_NUMBER_ID` for account-number pinning.
+
+Inbound Twilio requires `TWILIO_AUTH_TOKEN`, `TWILIO_SMS_INBOUND_URL`, `TWILIO_SMS_FROM_NUMBER`, and the CRM owner/service-role settings. Status callbacks additionally require `TWILIO_SMS_STATUS_URL`.
+
+Outbound API credentials/flags are not configured or used by the new inbound routes. Do not paste secrets into chat, logs or source control.
+
+### Delivery semantics
+
+The system must never equate "queued", "provider accepted", "sent", "delivered" and "read". Network/carrier/recipient behavior cannot be guaranteed 100% by application code. The required product behavior is durable intake, deduplication, safe retry, explicit failed/indeterminate states, provider delivery callbacks, and no false success indicator.
+
+### ÚLTIMO PASO
+
+- Payment code HEAD `36b041b535b29cbb11114dd0995c782f8857b8b7` has exact-HEAD CI green (run `46587078907`); keep PR #95 OPEN / DRAFT / UNMERGED.
+- Continue the messaging workstream with outbound ZapClaw and Twilio provider dispatch, consent/STOP state, media storage, status event reconciliation, UI status visibility and synthetic end-to-end tests. Run exact-HEAD CI after each coherent block.
+- Do not activate provider sends or real numbers until Miguel approves the provider credentials/configuration and test window. Do not apply Production migrations until the backup/export and migration approvals are satisfied.
