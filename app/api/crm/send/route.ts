@@ -11,9 +11,9 @@ export const dynamic = "force-dynamic"
  * and atomically records the owner's approval as a durable outbox transition.
  *
  * IMPORTANT: this endpoint does not contact a carrier and does not send SMS.
- * No Twilio sender or paired-phone/Amani bridge is implemented. A queued
- * message must remain visibly NOT SENT until the authenticated phone
- * dispatcher claims it and records the dispatch result.
+ * This route never contacts a carrier. A queued SMS remains NOT SENT until
+ * the authenticated Samsung/Muse phone dispatcher claims it and records
+ * the phone-side result; that result is not carrier-delivery confirmation.
  */
 
 async function requireSession() {
