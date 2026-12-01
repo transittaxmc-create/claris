@@ -22,7 +22,7 @@
  * receiptChoice. Nada se envía sin aprobación: SEND BY TEXT y el
  * recibo por texto crean mensajes en la cola aprobada (outbox).
  */
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { PaymentAuditPanel } from "./payment-audit-panel"
@@ -360,6 +360,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [textPreview, setTextPreview] = useState("")
   const [squareBusy, setSquareBusy] = useState(false)
   const [manualPaymentBusy, setManualPaymentBusy] = useState(false)
+  const manualPaymentKeys = useRef(new Map<string, string>())
   const [squareCheckoutId, setSquareCheckoutId] = useState<string | null>(null)
   const [squareMessage, setSquareMessage] = useState("")
   const [cashAppInvoiceBusy, setCashAppInvoiceBusy] = useState(false)
@@ -414,20 +415,25 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("Each trip must have a positive amount before recording payment."))
       return
     }
+    const reason = "Operator confirmed receipt of funds for " + payLabel(paymentMethod) + "."
+    const reservationIds = targets.map(t => t.id)
+    const fingerprint = JSON.stringify({ reservationIds, amountsCents, paymentMethod, payVia, cashTendered, cashChange, reason })
+    const idempotencyKey = manualPaymentKeys.current.get(fingerprint) || crypto.randomUUID()
+    manualPaymentKeys.current.set(fingerprint, idempotencyKey)
     setManualPaymentBusy(true)
     try {
       const response = await fetch("/api/crm/payment-events/manual", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          reservationIds: targets.map(t => t.id),
+          reservationIds,
           amountsCents,
           paymentMethod,
           payVia,
           cashTenderedCents: paymentMethod === "Efectivo" ? Math.round(cashTendered * 100) : null,
           cashChangeCents: paymentMethod === "Efectivo" ? Math.round(cashChange * 100) : null,
-          reason: "Operator confirmed receipt of funds for " + payLabel(paymentMethod) + ".",
-          idempotencyKey: crypto.randomUUID(),
+          reason,
+          idempotencyKey,
         }),
       })
       const result = await response.json()
@@ -447,6 +453,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
           updatedAt: paidAt,
         })
       })
+      manualPaymentKeys.current.delete(fingerprint)
       setPopup(null)
       setDone(true)
       ctx.toast(tx("Payment recorded with an audit entry. Funds were manually confirmed; no provider verification is implied."))
