@@ -81,6 +81,8 @@ test("Square Cash App Pay invoices are manually shared and settled only after pr
  assert.ok(squareInvoiceStatusRoute.includes('["PUBLISHED", "PAID"]'))
  assert.ok(squareInvoiceStatusRoute.includes("square_invoice_paid_state_mismatch"))
  assert.ok(squareInvoiceStatusRoute.includes('"REFUNDED", "PARTIALLY_REFUNDED"'))
+ assert.ok(paymentSheets.includes("Square reports a refund or partial refund"))
+ assert.ok(paymentSheets.includes("no automatic reversal was applied"))
  assert.doesNotMatch(squareInvoiceStatusRoute,/if \(row\.status === "PAID"\) return/)
  assert.ok(paymentSheets.includes("/api/crm/square/invoices"))
  assert.ok(paymentSheets.includes("PREVIEW PAYMENT LINK TEXT"))
