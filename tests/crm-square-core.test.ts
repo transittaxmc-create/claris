@@ -324,6 +324,7 @@ test("Square access tokens refresh on a seven-day cadence",()=>{
 })
 
 const paymentEventsMigration=readFileSync(new URL("../supabase/migrations/20261201180000_crm_payment_events.sql",import.meta.url),"utf8")
+const squareSettlementConflictMigration=readFileSync(new URL("../supabase/migrations/20261201200000_crm_square_settlement_conflict_audit.sql",import.meta.url),"utf8")
 const manualPaymentRoute=readFileSync(new URL("../app/api/crm/payment-events/manual/route.ts",import.meta.url),"utf8")
 const paymentCorrectionRoute=readFileSync(new URL("../app/api/crm/payment-events/correct-method/route.ts",import.meta.url),"utf8")
 const venmoCreateOrderRoute=readFileSync(new URL("../app/api/crm/venmo/create-order/route.ts",import.meta.url),"utf8")
@@ -443,4 +444,15 @@ test("Square Terminal and invoice settlement append provider-verified events ato
  assert.match(paymentEventsMigration,/crm_square_invoice_settle/)
  assert.match(paymentEventsMigration,/crm_square_complete_checkout/)
  assert.match(paymentEventsMigration,/case when cardinality\(c\.reservation_ids\)=1 then c\.amount_cents\+coalesce\(c\.tip_cents,0\) else null end/)
+})
+
+
+test("Square invoice and Terminal settlement preserve and audit competing provider captures",()=>{
+ assert.match(squareSettlementConflictMigration,/square-invoice-conflict:/)
+ assert.match(squareSettlementConflictMigration,/square-terminal-conflict:/)
+ assert.match(squareSettlementConflictMigration,/reservation_payment_conflict/)
+ assert.match(squareSettlementConflictMigration,/requires_operator_review/)
+ assert.match(squareSettlementConflictMigration,/preserve the original trip payment/)
+ assert.match(squareSettlementConflictMigration,/grant execute on function public\.crm_square_invoice_settle[\s\S]*to service_role/)
+ assert.match(squareSettlementConflictMigration,/grant execute on function public\.crm_square_complete_checkout[\s\S]*to service_role/)
 })
