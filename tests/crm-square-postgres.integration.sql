@@ -386,8 +386,8 @@ begin
   if not exists(select 1 from public.crm_payment_events
     where id=v_event_id and user_id=v_owner_id and reservation_id=v_reservation_id
       and provider='square_external' and provider_reference='synthetic-square-zelle-payment'
-      and amount_cents=6000 and verification_status='provider_verified'
-      and verification_source='square_api'
+      and amount_cents=6000 and verification_status='manual_verified'
+      and verification_source='operator_attestation'
       and new_snapshot->>'source_type'='EXTERNAL'
       and new_snapshot->>'external_type'='BANK_TRANSFER'
       and new_snapshot->>'external_source'='Zelle'
