@@ -48,6 +48,6 @@ test("database claim is atomic, owner-scoped and result callbacks are idempotent
   assert.match(migration, /alreadyProcessed/)
   assert.match(migration, /send_state = normalized_outcome/)
   assert.match(migration, /not carrier delivery/)
-  assert.match(migration, /REVOKE ALL ON FUNCTION public\.crm_claim_outbox_messages/)
-  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.crm_claim_outbox_messages.*TO service_role/s)
+  assert.match(migration, /revoke all on function public\.crm_claim_outbox_messages/i)
+  assert.match(migration, /grant execute on function public\.crm_claim_outbox_messages.*to service_role/is)
 })
