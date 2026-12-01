@@ -403,7 +403,7 @@ export type CrmMessageLike = {
   channel: string
   fromName: string
   fromPhone: string
-  toPhone: string
+  toPhone?: string
   body: string
   draftReply: string
   status: string
