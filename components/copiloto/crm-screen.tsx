@@ -751,7 +751,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         ...partial,
         direction: "outbound",
         status: "approved",
-        sendState: "queued",
+        // Do not present the message as queued until the authenticated
+        // server endpoint confirms the durable outbox transition.
+        sendState: "",
         approvedAt: nowIso,
         refCode: partial.refCode || genRef(),
         createdAt: nowIso,
@@ -783,10 +785,18 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             })
             const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
             if (!res.ok || !data.ok) throw new Error("queue failed")
+            saveMessage({ ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() })
           } catch {
             saveMessage({ ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() })
           }
         })()
+      } else {
+        saveMessage({
+          ...m,
+          sendState: "failed",
+          sendError: tx(!to ? "No valid recipient phone number." : "Message text is empty."),
+          updatedAt: new Date().toISOString(),
+        })
       }
       return m
     },
