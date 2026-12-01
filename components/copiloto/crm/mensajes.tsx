@@ -719,7 +719,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           )}
           {m.sendState === "failed" && m.lane === "wa_business_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
-              {tx(m.channel === "SMS" ? "REQUEUE FOR PHONE" : "RETRY SEND")}
+              {tx("RETRY SEND")}
             </button>
           )}
           {m.channel === "WhatsApp" && m.lane === "wa_business_transport" &&
