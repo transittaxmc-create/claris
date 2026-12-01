@@ -9,7 +9,7 @@ export function normalizeProviderPhone(value: unknown): string {
 }
 
 export function isProtectedRecipientName(name: unknown): boolean {
-  const words = String(name || "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
+  const words = String(name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
   return words.includes("shah")
 }
@@ -26,7 +26,7 @@ export function isMessageRecipientAllowedInMode(phone: unknown, env: Record<stri
   }
   const target = normalizeAllowedPhone(phone)
   if (!target) return false
-  const allowed = String(env.CRM_MESSAGE_TEST_PHONE_ALLOWLIST || "").split(/[;,\\n]+/)
+  const allowed = String(env.CRM_MESSAGE_TEST_PHONE_ALLOWLIST || "").split(/[;,\n]+/)
     .map(normalizeAllowedPhone).filter(Boolean)
   return allowed.includes(target)
 }
