@@ -59,6 +59,12 @@ function MessageMediaPreview({ messageId, media }: { messageId: string; media?: 
 
 export function deliveryChip(m: CRMMessage): { text: string; cls: string } | null {
   const providerStatus = String(m.providerStatus || "").toLowerCase()
+  if (m.sendState === "sending" && m.channel === "SMS" && m.lane === "sms_transport") {
+    const claimedAt = Date.parse(String(m.dispatchClaimedAt || ""))
+    if (Number.isFinite(claimedAt) && claimedAt > 0 && Date.now() - claimedAt > 5 * 60 * 1000) {
+      return { text: "PHONE RESULT MISSING — CHECK DEVICE LEDGER; DO NOT RETRY", cls: "st-pending" }
+    }
+  }
   if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
     if (m.channel === "SMS") return { text: "SEND OUTCOME UNKNOWN — DO NOT RETRY UNTIL DEVICE RECONCILES", cls: "st-pending" }
     return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
