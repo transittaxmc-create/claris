@@ -104,11 +104,13 @@ export function waitFeeOf(r: CRMReservation): number {
  *  es SOLO el fare — los tolls se registran en la reserva y en sus
  *  notas (registro de Miguel) pero NO se suman encima, y la espera
  *  tampoco. Sin el marcador, el camino estándar: fare + tolls +
- *  espera. TODAS las superficies de cobro pasan por aquí. */
+ *  espera + propina (tip, línea aparte que SÍ suma — corrección
+ *  2026-12-01: el recibo debe cuadrar en $98, no $83).
+ *  TODAS las superficies de cobro pasan por aquí. */
 export const chargeTotal = (r: CRMReservation): number =>
   r.fareAllIn
     ? roundMoney(Number(r.fare) || 0)
-    : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r))
+    : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r) + (Number(r.tip) || 0))
 
 /** Campo de dinero del CRM (P3-15, regla de Miguel): los decimales se
  *  ven MIENTRAS se escribe — el texto tecleado se conserva tal cual
@@ -174,6 +176,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   // al desglose del cobro (quedan en el registro de la reserva).
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
+  const tipSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tip) || 0), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
   const firstName = (r.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
@@ -324,6 +327,12 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               <span>{tx("Waiting")}</span>
               <b>{money(waitSum)}</b>
             </p>
+            {tipSum > 0 && (
+              <p className="kv">
+                <span>{tx("Tip")}</span>
+                <b>{money(tipSum)}</b>
+              </p>
+            )}
             {anyAllIn && (
               <p className="notebox" style={{ margin: "6px 0 0" }}>
                 {tx("Preferential rate — all-inclusive: the total is the flat fare; tolls are not added on top.")}

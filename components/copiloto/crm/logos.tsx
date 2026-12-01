@@ -95,3 +95,32 @@ export function NavLogos({ address, gps }: { address: string; gps: LatLng | null
     </span>
   )
 }
+
+/** Baldosas de navegación del Trip Detail fiel a las fotos (Bruno,
+ *  2026-12-01): junto al botón "Navigate to …" van las dos marcas en
+ *  baldosa — Google Maps (pin real sobre blanco) y Waze (cara blanca
+ *  sobre su azul) — un toque abre esa app hacia la dirección. */
+export function NavTiles({ address, gps }: { address: string; gps: LatLng | null }) {
+  const a = (address || "").trim()
+  if (!a) return null
+  return (
+    <>
+      <a className="td-navtile" style={{ background: "#fff" }} href={navGoogleLink(a, gps)} target="_blank" rel="noreferrer" title="Google Maps" aria-label={`Google Maps: ${a}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 27, width: "auto", display: "block" }}>
+          <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.4 7.5 12.5 7.5 12.5s7.5-7.1 7.5-12.5A7.5 7.5 0 0 0 12 2z" fill="#EA4335" />
+          <circle cx="12" cy="9.5" r="3.1" fill="#fff" />
+          <circle cx="12" cy="9.5" r="2" fill="#4285F4" />
+        </svg>
+      </a>
+      <a className="td-navtile" style={{ background: "#33CCFF" }} href={navWazeLink(a, gps)} target="_blank" rel="noreferrer" title="Waze" aria-label={`Waze: ${a}`}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 27, width: "auto", display: "block" }}>
+          <circle cx="9.2" cy="9.6" r="1.5" fill="#fff" />
+          <circle cx="15.8" cy="9.6" r="1.5" fill="#fff" />
+          <path d="M8.8 13.4c1 1.2 2.3 1.8 3.7 1.8 1.3 0 2.5-.5 3.4-1.4" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="8.4" cy="19.6" r="2" fill="#fff" />
+          <circle cx="16.8" cy="19.6" r="2" fill="#fff" />
+        </svg>
+      </a>
+    </>
+  )
+}

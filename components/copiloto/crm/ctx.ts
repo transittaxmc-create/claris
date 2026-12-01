@@ -27,6 +27,7 @@ export interface UiState {
   clientFilter: string
   clientQuery: string
   resSel: string | null
+  receiptSel: string | null // id de la reserva en la pantalla Receipt
   resForm: string | null // 'new' | id de reserva
   resFormClientId: string
   resPrefill: Partial<CRMReservation> | null
@@ -54,6 +55,7 @@ export const initialUi = (): UiState => ({
   clientFilter: "All",
   clientQuery: "",
   resSel: null,
+  receiptSel: null,
   resForm: null,
   resFormClientId: "",
   resPrefill: null,

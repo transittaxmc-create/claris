@@ -42,6 +42,8 @@ export function HowItWorksScreen() {
           <li>§26 CRM REPAIR BATCH P0–P4 — sync integrity, data that travels, function and finish (2026-11-28)</li>
           <li>§27 WHOLE-APP INVENTORY FIXES — one home for every number (2026-11-28)</li>
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
+          <li>§29 CRM TRIP DETAIL &amp; RECEIPT — identical to Miguel&apos;s photos (2026-12-01)</li>
+          <li>§30 MORE SHEET — CENTERED (2026-12-01)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
@@ -2122,6 +2124,14 @@ export function HowItWorksScreen() {
         <P><B>Voice Mode:</B> the gold microphone opens the full-screen voice view — Agente Loco large with its gold wave, live mini-cards (spent today, goal, net today). It listens with the browser&apos;s own speech recognition and sends what Miguel said as a normal message; when a question was asked by voice, the short answer is also spoken back. Where the browser has no speech recognition, the view says so honestly and typing works exactly the same. The dictation mic inside the text field fills the field without sending.</P>
         <P><B>Governance kept:</B> the redesign changes the skin and the intake, not the rules — schedules the AI proposes still wait for Miguel&apos;s &quot;sí&quot; before applying, bank matches and expense corrections still report what they actually changed, and if the AI claims something was saved when nothing was, the screen still flags it. The conversation history stays on the device as before (receipt photos themselves are not stored in the chat history — the archived receipt is).</P>
         <P><B>Name and faces (Miguel, 2026-11-28):</B> this chat is now called <B>AMANI COPILOT</B> — that is the name in the header (the ONLINE indicator and the &quot;Accounting &amp; Tax Assistant&quot; subtitle stay). And Miguel&apos;s own messages carry HIS avatar — his illustration — next to his bubbles, in his words: &quot;si soy yo el que estoy mandando el mensaje, soy yo&quot;. The assistant&apos;s bubbles keep the Agente Loco, unchanged.</P>
+      </Section>
+
+      <Section title="29. CRM TRIP DETAIL &amp; RECEIPT — IDENTICAL TO MIGUEL'S PHOTOS (2026-12-01)">
+        <P><B>What changed (Miguel&apos;s order, 2026-12-01, published at once so the app review in progress sees it):</B> the CRM reservation detail and its receipt are now the screens Bruno rebuilt pixel-faithful to Miguel&apos;s own photos and Vera approved after five verification rounds — <B>Trip Detail</B> (components/copiloto/crm/trip-detail.tsx) and <B>Receipt</B> (components/copiloto/crm/trip-receipt.tsx). Opening a reservation shows the photo layout exactly: FULL ROUTE at the top, passenger card with the assigned car and the plate <B>T147936C</B> in large type, Check Flight (the flight refreshes automatically while the trip is in progress and at once with the Check Flight button), Pickup and Destination cards with their own stage buttons that change state when pressed (the two Gemini-spec deviations — one single stage button and the vertical fare list — stay REVERSED, per Miguel&apos;s final decision), the 5-step progress bar, and the fare in the photo&apos;s 4-column row (Fare / Cash / Tolls / Tip) with the tip INSIDE the total ($75 + $8 + $15 = $98, never $83). The Receipt button opens the dark Receipt screen from the photo: green check, PAID pill with its raised border, route pins, fare lines and the same $98 total, with Print Receipt / Email Receipt and the white 80&nbsp;mm thermal sheet kept only as the print output. Two points remain exactly as Vera approved them, awaiting Miguel&apos;s word: the live flight data lines under Check Flight and the CHARGE $98.00 button under the fare row — neither is in the photo and neither was removed or altered in this deployment.</P>
+      </Section>
+
+      <Section title="30. MORE SHEET — CENTERED (2026-12-01)">
+        <P><B>What changed (Miguel&apos;s order, 2026-12-01, from his photo):</B> the MORE sheet no longer sits low on the screen. The overlay is now a centered flex frame with an even margin on every side, and the sheet fills at most that frame with rounded corners — no large black gap at the top and no black band at the bottom. The header stays FIXED outside the scroll, so the ✕ is always visible and reachable, and only the content scrolls: the last item and the final Close are reachable inside the sheet, nothing is cut off.</P>
       </Section>
 
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">

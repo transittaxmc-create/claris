@@ -78,6 +78,12 @@ export type CRMReservation = {
   tolls: number
   tollHits: string[]
   fare: number
+  // Trip Detail / Receipt fieles a las fotos (Bruno, 2026-12-01): la
+  // propina es línea APARTE del fare y SÍ entra al total a cobrar
+  // (veredicto de Gemini: no sumarla era el error del $83 vs $98);
+  // luggage alimenta el "2 Passengers • 1 Luggage" del recibo.
+  tip: number
+  luggage: number
   // P26 (inventario 2026-11-28): la reserva usa la tarifa preferencial
   // del cliente = PRECIO CERRADO TODO INCLUIDO. chargeTotal cobra SOLO
   // el fare; los tolls quedan registrados (tolls/tollHits y su línea en
@@ -96,7 +102,7 @@ export type CRMReservation = {
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
-  "stage", "tolls", "tollHits", "fare", "fareAllIn", "waitMinutes", "paymentMethod",
+  "stage", "tolls", "tollHits", "fare", "tip", "luggage", "fareAllIn", "waitMinutes", "paymentMethod",
   "paid", "paidAt", "payRef", "payVia", "receiptChoice", "cashTendered", "cashChange",
 ] as const
 
@@ -311,7 +317,7 @@ export const emptyReservation = (): CRMReservation => ({
   pickupAddress: "", stopAddress: "", dropoffAddress: "", airport: "", airline: "",
   flightNumber: "", flightDate: "", scheduledArrival: "", terminal: "", gate: "",
   notes: "", photos: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-  stage: "", tolls: 0, tollHits: [], fare: 0, fareAllIn: false, waitMinutes: "", paymentMethod: "", paid: false,
+  stage: "", tolls: 0, tollHits: [], fare: 0, tip: 0, luggage: 0, fareAllIn: false, waitMinutes: "", paymentMethod: "", paid: false,
   paidAt: "", payRef: "", payVia: "", receiptChoice: "", cashTendered: 0, cashChange: 0,
 })
 
@@ -322,6 +328,8 @@ export function normalizeReservation(raw: Partial<CRMReservation> & { id: string
     photos: Array.isArray(raw.photos) ? raw.photos : [],
     tollHits: Array.isArray(raw.tollHits) ? raw.tollHits : [],
     fareAllIn: !!raw.fareAllIn,
+    tip: Math.max(0, Number(raw.tip) || 0),
+    luggage: Math.max(0, Math.floor(Number(raw.luggage) || 0)),
     passengers: Math.max(1, Number(raw.passengers) || 1),
   }
 }

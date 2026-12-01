@@ -1129,26 +1129,27 @@ export function CopilotoApp() {
       )}
 
       {mas && (
-        <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm" onClick={() => setMas(false)}>
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" onClick={() => setMas(false)}>
           <div
-            className="flex h-full flex-col overflow-hidden bg-[var(--s1)]"
+            className="flex max-h-full w-full flex-col overflow-hidden rounded-[28px] border border-white/10 bg-[var(--s1)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Cabecera FIJA de la hoja (Miguel, 2026-11-30 ~17:55 EST):
-                la hoja More abre como PÁGINA COMPLETA, pegada arriba.
-                Antes era bottom sheet (justify-end + max-h-[78vh]): el
-                22% superior del viewport quedaba como banda muerta del
-                fondo y el contenido, más alto que la hoja, se cortaba
-                abajo. Y la ✕ vivía DENTRO del scroll: al desplazar el
-                contenido, la cabecera se iba con él y cerrar exigía
-                volver arriba o bajar hasta el Close del final. Ahora
-                la cabecera queda fija fuera del scroll — la ✕ siempre
-                visible y alcanzable — y solo se desplaza el contenido.
-                El único espacio superior es el safe-area real del
-                sistema (isla/notch), como en el resto de la app.
+            {/* Hoja More CENTRADA (Miguel, 2026-12-01 ~02:19 EST, en
+                llamada, con foto): la hoja se veía PARA ABAJO — primero
+                como bottom sheet (justify-end + max-h-[78vh]: banda
+                muerta arriba y contenido cortado abajo) y en producción
+                seguía baja. Orden de Miguel: CENTRALIZARLA. Ahora el
+                overlay es flex centrado (items-center justify-center)
+                con un margen parejo p-3 y la hoja ocupa como máximo
+                ese marco (max-h-full, w-full, esquinas redondeadas):
+                queda centrada verticalmente, sin hueco negro grande
+                arriba ni banda negra abajo. La cabecera sigue FIJA
+                fuera del scroll — la ✕ siempre visible — y solo se
+                desplaza el contenido, que ya no se corta: el último
+                ítem y el Close del final se alcanzan dentro de la hoja.
                 Nada del contenido de More cambia: ni orden, ni textos,
                 ni colores, ni el comportamiento de los ítems. */}
-            <div className="flex-none pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+            <div className="flex-none pt-2">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-neutral-700" />
             {/* Cierre desde ARRIBA (Miguel, 2026-11-28 ~20:04 EST):
                 para cerrar esta hoja había que bajar hasta el final;

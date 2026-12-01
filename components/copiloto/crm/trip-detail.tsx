@@ -1,0 +1,529 @@
+"use client"
+
+/**
+ * TRIP DETAIL — pantalla fiel a las fotos objetivo de Miguel
+ * (Bruno, 2026-12-01, copia de prueba local; dueño único).
+ *
+ * Maqueta EXACTA de la foto: header con FULL ROUTE amarillo arriba a
+ * la derecha; tarjeta de pasajero con avatar, píldora "In Progress",
+ * carro y placa ARRIBA junto al vuelo; Check Flight azul con píldora
+ * de estado; tarjetas Pickup/Destination con ETA y sus botones de
+ * la foto; barra de progreso de 5 pasos (Pickup → Arrived/Wait →
+ * Passenger On Board → Destination → Drop Off); FARE en la fila de
+ * 4 columnas con la propina DENTRO del total ($75 + $8 + $15 = $98
+ * — el error del $83 queda corregido en chargeTotal); rejilla I've
+ * arrived / Photos / Notes / Receipt; Edit y Delete al pie.
+ *
+ * DECISIÓN FINAL DE MIGUEL (2026-12-01, llamada): la foto manda
+ * sobre la spec de Gemini — las dos desviaciones quedan REVERTIDAS:
+ * los botones de etapa van POR TARJETA como en la foto (Navigate +
+ * I'm On My Way en Pickup; Navigate + Arrived at Pickup en
+ * Destination) y CAMBIAN DE ESTADO al presionarlos según la etapa
+ * marcada; la tarifa va en la FILA DE 4 COLUMNAS de la foto
+ * (Fare / Cash / Tolls / Tip). El vuelo se actualiza de las DOS
+ * maneras: automático cada 5 minutos mientras el viaje está en
+ * curso y al instante con el botón Check Flight. El botón Photos
+ * es la evidencia en caso de accidente.
+ *
+ * Nada se envía solo: "I've arrived" ENCOLA el texto en el outbox
+ * aprobado del CRM, como el recibo por texto de la hoja de cobro.
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { calcPrice, type FareForm } from "@/lib/crm/fare"
+import type { CrmCtx } from "./ctx"
+import { fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
+import { tx } from "./i18n"
+import { NavTiles } from "./logos"
+import { CrmPhotosBlock } from "./photos-block"
+import { chargeTotal, waitFeeOf } from "./sheets"
+import { payLabel, vehiclePhotoSrc, type CRMReservation } from "./types"
+
+type FlightData = {
+  ok?: boolean
+  found?: boolean
+  status?: string
+  progressPercent?: number | null
+  departure?: { airport?: string; scheduled?: string; estimated?: string; actual?: string; terminal?: string; gate?: string }
+  arrival?: { airport?: string; scheduled?: string; estimated?: string; actual?: string; terminal?: string; gate?: string }
+  source?: string
+}
+
+const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
+
+/* ── Iconos (SVG en línea, trazo/fill currentColor) ─────────────── */
+const I = {
+  back: (<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M14.5 4.5 8 12l6.5 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>),
+  pin: (<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.4 7.5 12.5 7.5 12.5s7.5-7.1 7.5-12.5A7.5 7.5 0 0 0 12 2z" fill="currentColor" /><circle cx="12" cy="9.5" r="3" fill="#0B1A30" /></svg>),
+  person: (<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="#fff" /><path d="M3.5 20.5c1.2-3.9 4.6-5.7 8.5-5.7s7.3 1.8 8.5 5.7" fill="#fff" /></svg>),
+  people: (<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4" fill="currentColor" /><path d="M2.5 19.5c.9-3.2 3.5-4.8 6.5-4.8 1.2 0 2.3.3 3.3.8-1 .8-1.8 2-2.2 3.5-2.9.3-5.5.5-7.6.5z" fill="currentColor" /><circle cx="17" cy="9.5" r="2.8" fill="currentColor" /><path d="M15.5 14.6c2.9.1 5.1 1.6 6 4.4-1.9.1-4.1.1-6.3-.1.3-1.7.1-3.1.3-4.3z" fill="currentColor" /></svg>),
+  suitcase: (<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M9 7V6a3 3 0 0 1 6 0v1h3.5A1.5 1.5 0 0 1 20 8.5v10A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7H9zm2 0h2V6a1 1 0 0 0-2 0v1z" fill="currentColor" /></svg>),
+  plane: (<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M21.5 15.5v-2l-8.5-5V3.2a1.2 1.2 0 0 0-2.4 0v5.3l-8.5 5v2l8.5-2.6v5l-2.3 1.7v1.5l3.5-1 3.5 1v-1.5L13 17.9v-5l8.5 2.6z" fill="currentColor" /></svg>),
+  pinBlue: (<svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.4 7.5 12.5 7.5 12.5s7.5-7.1 7.5-12.5A7.5 7.5 0 0 0 12 2z" fill="#5EA9FF" /><circle cx="12" cy="9.5" r="3" fill="#0F1D33" /></svg>),
+  flag: (<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 21.5v-19" stroke="#5EA9FF" strokeWidth="2.2" strokeLinecap="round" /><path d="M5.8 3.4h11.5l-2.6 3.4 2.6 3.4H5.8z" fill="#5EA9FF" /><path d="M5.8 3.4h5.7v3.4H5.8zM11.5 6.8h5.8l-1.3 1.7h-4.5z" fill="#0F1D33" opacity=".45" /></svg>),
+  nav: (<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M21 3 10.2 13.8M21 3l-6.8 18-3.4-7.2L3.6 10.4 21 3z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /></svg>),
+  check: (<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m4.5 12.5 5 5L19.5 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>),
+  clock: (<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" strokeWidth="2.2" /><path d="M12 7.5V12l3.2 2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>),
+  chat: (<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M12 3.5c5 0 9 3.4 9 7.7 0 4.2-4 7.6-9 7.6-1 0-2-.1-2.9-.4L4.6 20a.6.6 0 0 1-.9-.7l.6-2.5C3.2 15.3 3 14.3 3 11.2 3 6.9 7 3.5 12 3.5z" fill="#EAF1FB" /><circle cx="8.2" cy="11.2" r="1.3" fill="#10264A" /><circle cx="12" cy="11.2" r="1.3" fill="#10264A" /><circle cx="15.8" cy="11.2" r="1.3" fill="#10264A" /></svg>),
+  photo: (<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.9" /><circle cx="9" cy="10" r="1.7" fill="currentColor" /><path d="m5 17.5 4.5-4.5 3 3L16 12.5l3 3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /></svg>),
+  note: (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3.5h9L19.5 8v12a1 1 0 0 1-1 1h-12a1 1 0 0 1-1-1v-15.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /><path d="M9 12h6.5M9 15.5h6.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /></svg>),
+  receipt: (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12v18l-2-1.4L14 21l-2-1.4L10 21l-2-1.4L6 21z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /><path d="M9 8h6M9 12h6" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /></svg>),
+  pencil: (<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 20h4.5L20 8.5a2.1 2.1 0 0 0-3-3L5.5 17 4 20z" fill="currentColor" /><path d="m13.8 6.7 3 3" stroke="#0F1D33" strokeWidth="1.8" /></svg>),
+  trash: (<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 6.5h16M9.5 6V4.5A1.5 1.5 0 0 1 11 3h2a1.5 1.5 0 0 1 1.5 1.5V6M6.5 6.5l1 13A1.5 1.5 0 0 0 9 20.9h6a1.5 1.5 0 0 0 1.5-1.4l1-13" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>),
+  car: (<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M4 15.5 5.6 9.8A2 2 0 0 1 7.5 8.4h9a2 2 0 0 1 1.9 1.4L20 15.5M4 15.5h16M4 15.5v3m16-3v3" fill="none" stroke="#9DB0CB" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="7.6" cy="15.7" r="1.5" fill="#9DB0CB" /><circle cx="16.4" cy="15.7" r="1.5" fill="#9DB0CB" /></svg>),
+  carFill: (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z" fill="currentColor" fillRule="evenodd" /></svg>),
+  phone: (<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 3.5h4l1.5 5L8 10.5a12.5 12.5 0 0 0 5.5 5.5l2-2.5 5 1.5v4a1.8 1.8 0 0 1-2 1.9C10.5 20 4 13.5 3.1 5.5a1.8 1.8 0 0 1 1.9-2z" fill="currentColor" /></svg>),
+  dollar: (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.9" /><text x="12" y="16.8" textAnchor="middle" fontSize="13.5" fontWeight="800" fill="currentColor">$</text></svg>),
+  cash: (<svg viewBox="0 0 24 24" width="25" height="24" aria-hidden="true"><rect x="2.2" y="6" width="19.6" height="12" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.9" /><circle cx="12" cy="12" r="3.1" fill="currentColor" /><circle cx="6" cy="12" r="1.15" fill="currentColor" /><circle cx="18" cy="12" r="1.15" fill="currentColor" /></svg>),
+  road: (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6.8 20.5 10.2 3.5M17.2 20.5 13.8 3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /><path d="M12 5.5v2.6M12 10.7v2.6M12 15.9v2.6" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /></svg>),
+  star: (<svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M12 3.4l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z" fill="currentColor" /></svg>),
+}
+
+/* Refresco automático del vuelo mientras el viaje está en curso
+   (decisión de Miguel 2026-12-01: automático Y con el botón). */
+const FLIGHT_AUTO_REFRESH_MS = 5 * 60 * 1000
+
+/* ── Tiempos ───────────────────────────────────────────────────── */
+function fmt12(t: string): string {
+  const p = parseTimeParts(t || "")
+  if (!p) return t || "—"
+  const ap = p.h >= 12 ? "PM" : "AM"
+  const h12 = p.h % 12 === 0 ? 12 : p.h % 12
+  return `${h12}:${String(p.m).padStart(2, "0")} ${ap}`
+}
+function addMinutes(t: string, mins: number): string {
+  const p = parseTimeParts(t || "")
+  if (!p) return "—"
+  const total = (p.h * 60 + p.m + mins) % (24 * 60)
+  const h = Math.floor(total / 60)
+  const ap = h >= 12 ? "PM" : "AM"
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return `${h12}:${String(total % 60).padStart(2, "0")} ${ap}`
+}
+function minutesUntil(dateKey: string, t: string): number | null {
+  if (!dateKey || dateKey !== todayKey()) return null
+  const p = parseTimeParts(t || "")
+  if (!p) return null
+  const now = new Date()
+  const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate(), p.h, p.m).getTime() - now.getTime()) / 60000)
+  return diff >= 0 ? diff : null
+}
+
+const STEP_LABELS = ["Pickup", "Arrived / Wait", "Passenger On Board", "Destination", "Drop Off"]
+function stepStates(r: CRMReservation): Array<"done" | "now" | "todo"> {
+  if (r.status === "Completed") return ["done", "done", "done", "done", "done"]
+  const active = r.stage === "onboard" ? 3 : r.stage === "arrived" ? 2 : r.stage === "enroute" ? 1 : 0
+  return STEP_LABELS.map((_, i) => (i < active ? "done" : i === active ? "now" : "todo"))
+}
+
+export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
+  const r = ctx.reservations.find((x) => x.id === id)
+  const [flightBusy, setFlightBusy] = useState(false)
+  const [flight, setFlight] = useState<FlightData | null>(null)
+  const [flightError, setFlightError] = useState("")
+  const [photosOpen, setPhotosOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
+  const trackRef = useRef<() => void>(() => {})
+  /* El vuelo se actualiza SOLO: al abrir el detalle y cada 5 min
+     mientras el viaje siga en curso; el botón Check Flight lo
+     refresca al momento (decisión de Miguel, 2026-12-01). */
+  useEffect(() => {
+    if (!r) return
+    if (r.status === "Completed" || r.status === "Cancelled") return
+    if (!(r.flightNumber || "").trim()) return
+    trackRef.current()
+    const t = setInterval(() => trackRef.current(), FLIGHT_AUTO_REFRESH_MS)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r?.id])
+  if (!r) {
+    return (
+      <div className="tdscreen">
+        <div className="tdwrap">
+          <div className="td-head">
+            <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
+            <div className="td-title">{tx("Trip Detail")}</div>
+            <span style={{ minWidth: 86 }} />
+          </div>
+          <div style={{ padding: "6px 2px", fontSize: 13.5, color: "var(--muted)" }}>{tx("This reservation no longer exists.")}</div>
+        </div>
+      </div>
+    )
+  }
+  const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
+  const total = chargeTotal(r)
+  const closed = r.status === "Completed" || r.status === "Cancelled"
+  const vehicle = ctx.vehicle
+  const vehicleName = [vehicle.make, vehicle.model].filter(Boolean).join(" ") || "Vehicle"
+  const vehPhoto = vehiclePhotoSrc(vehicle)
+  const flightLabel = (() => {
+    const raw = (r.flightNumber || "").replace(/\s+/g, "")
+    if (/[A-Za-z]/.test(raw)) return raw.toUpperCase()
+    return [r.airline, r.flightNumber].filter(Boolean).join(" ")
+  })()
+  const hasFlight = !!(r.flightNumber || r.airport)
+  const fareForm: FareForm = {
+    pickupKind: r.pickupKind, airport: r.airport, pickupAddress: r.pickupAddress,
+    dropoffAddress: r.dropoffAddress, stopAddress: r.stopAddress,
+    serviceDate: r.serviceDate, pickupTime: r.pickupTime, waitMinutes: r.waitMinutes,
+  }
+  let routeMins = 0
+  if (r.pickupAddress.trim() && r.dropoffAddress.trim()) {
+    try { routeMins = calcPrice(fareForm).mins || 0 } catch { routeMins = 0 }
+  }
+  const pickupIn = minutesUntil(r.serviceDate, r.pickupTime)
+  const steps = stepStates(r)
+  const flightPill = (() => {
+    if (flightError) return { cls: "td-fpill grey", text: tx("No live data") }
+    if (flight?.found) {
+      const s = (flight.status || "").toLowerCase()
+      if (s.includes("cancel")) return { cls: "td-fpill red", text: tx("Cancelled") }
+      if (s.includes("delay")) return { cls: "td-fpill yellow", text: tx("Delayed") }
+      if (s.includes("land")) return { cls: "td-fpill", text: "✓ " + tx("Landed") }
+      return { cls: "td-fpill", text: "✓ " + tx("On Time") }
+    }
+    return { cls: "td-fpill", text: "✓ " + tx("On Time") }
+  })()
+
+  async function trackFlight() {
+    if (!r!.flightNumber.trim()) return
+    setFlightBusy(true)
+    setFlightError("")
+    try {
+      const res = await fetch("/api/crm/flights/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          airline: r!.airline,
+          flightNumber: r!.flightNumber,
+          flightDate: r!.flightDate || r!.serviceDate,
+          scheduledArrival: r!.scheduledArrival,
+          terminal: r!.terminal,
+        }),
+      })
+      const data = (await res.json().catch(() => ({}))) as FlightData & { error?: string }
+      if (!res.ok) throw new Error(data.error || "track failed")
+      setFlight(data)
+      if (!data.found) {
+        setFlightError(
+          tx("No live data for this flight yet") +
+            (r!.scheduledArrival ? ` — ${tx("scheduled arrival")} ${r!.scheduledArrival}` : "") +
+            (r!.terminal ? ` · ${tx("Terminal")} ${r!.terminal}` : "") + ".",
+        )
+      }
+    } catch {
+      setFlightError(tx("Live tracking is not available right now."))
+    } finally {
+      setFlightBusy(false)
+    }
+  }
+
+  trackRef.current = () => { void trackFlight() }
+
+  /* Botones de etapa POR TARJETA, como en la foto de Miguel, y
+     cambian de estado al presionarlos (decisión 2026-12-01). */
+  function markOnMyWay() {
+    if ((r!.stage || "") !== "") return
+    ctx.updateReservation(r!.id, { stage: "enroute", tollHits: [], updatedAt: new Date().toISOString() })
+    ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+  }
+
+  function advanceCardStage() {
+    const st = r!.stage || ""
+    if (st === "onboard") {
+      ctx.patchUi({ paySel: r!.id })
+      return
+    }
+    if (st === "arrived") {
+      ctx.updateReservation(r!.id, { stage: "onboard", updatedAt: new Date().toISOString() })
+      return
+    }
+    ctx.updateReservation(r!.id, { stage: "arrived", updatedAt: new Date().toISOString() })
+    sendArrived()
+  }
+
+  function sendArrived() {
+    const firstName = (resTitle(ctx, r!) || "there").split(" ")[0]
+    ctx.queueOutgoing({
+      clientId: r!.clientId,
+      reservationId: r!.id,
+      channel: "SMS",
+      lane: "sms_transport",
+      fn: "transport",
+      fromName: "Island City Transit",
+      fromPhone: "",
+      body: `Hi ${firstName}, I've arrived and I'm waiting outside. — Miguel`,
+      draftReply: "",
+    })
+    ctx.toast(tx("Arrival message queued in Messages — it sends only through the approved outbox."))
+  }
+
+  const addrCard = (
+    kind: "pickup" | "stop" | "destination",
+    label: string,
+    addr: string,
+    eta: string,
+    etaSub: string | null,
+    navLabel: string,
+    stageBtn?: ReactNode,
+  ) => (
+    <div className="tdcard" key={kind}>
+      <div className="td-addr-lab">
+        <span className="ic">{kind === "destination" ? I.flag : I.pinBlue}</span>
+        <span className="lb">{tx(label)}</span>
+        {!!eta && (
+          <span className="td-eta">
+            <b>ETA: {eta}</b>
+            {etaSub && <span>({etaSub})</span>}
+          </span>
+        )}
+      </div>
+      <div className="td-addr">{addr || "—"}</div>
+      <div className="td-navrow">
+        <a className="td-nav" href={navGoogleLink(addr || "", gps)} target="_blank" rel="noreferrer">
+          {I.nav} {tx(navLabel)}
+        </a>
+        {stageBtn ?? <NavTiles address={addr || ""} gps={gps} />}
+      </div>
+    </div>
+  )
+
+  const stageNow = r.stage || ""
+  const pickupStageBtn = closed ? undefined : stageNow === "" ? (
+    <button type="button" className="td-stagebtn" onClick={markOnMyWay}>{I.carFill} {tx("I'm On My Way")}</button>
+  ) : (
+    <button type="button" className="td-stagebtn done" disabled>{I.check} {tx("On My Way")}</button>
+  )
+  const destStageBtn = closed ? undefined : (
+    <button type="button" className="td-stagebtn" onClick={advanceCardStage}>
+      {I.check} {stageNow === "arrived" ? tx("Passenger On Board") : stageNow === "onboard" ? tx("Complete Trip") : tx("Arrived at Pickup")}
+    </button>
+  )
+
+  return (
+    <div className="tdscreen">
+      <div className="tdwrap">
+        {/* Header — FULL ROUTE siempre visible arriba a la derecha */}
+        <div className="td-head">
+          <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
+          <div className="td-title">{tx("Trip Detail")}</div>
+          <a className="td-fullroute" href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
+            {tx("FULL ROUTE")} {I.pin}
+          </a>
+        </div>
+
+        {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
+        <div className="tdcard">
+          <div className="td-toprow">
+            <span className="td-avatar">{I.person}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="td-name">{resTitle(ctx, r)}</div>
+            </div>
+            {r.status === "Completed" ? (
+              <span className="td-pill">{I.check} {tx("Completed")}</span>
+            ) : r.status === "Cancelled" ? (
+              <span className="td-pill grey">{tx("Cancelled")}</span>
+            ) : (
+              <span className="td-pill">{I.check} {tx("In Progress")}</span>
+            )}
+          </div>
+          <div className="td-meta">
+            <span>{I.people} {r.passengers}</span>
+            {(Number(r.luggage) || 0) > 0 && <span>{I.suitcase} {r.luggage}</span>}
+          </div>
+          <div className="td-hr" />
+          <div className="td-vehrow">
+            <div className="td-veh">
+              {vehPhoto ? (
+                <img src={vehPhoto} alt="" />
+              ) : (
+                <span style={{ width: 102, display: "grid", placeItems: "center", flex: "none" }}>{I.car}</span>
+              )}
+              <div style={{ minWidth: 0 }}>
+                <div className="vn">{vehicleName}</div>
+                <div className="vp">{vehicle.plate || "—"}</div>
+              </div>
+            </div>
+            {hasFlight && (
+              <div className="td-flight">
+                <span style={{ color: "#E6EDF7", display: "grid", placeItems: "center" }}>{I.plane}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="fn">{flightLabel || r.airport || "—"}</div>
+                  {!!r.scheduledArrival && <div className="fa">{tx("Arr:")} {r.scheduledArrival}</div>}
+                </div>
+              </div>
+            )}
+          </div>
+          {hasFlight && (
+            <>
+              <div className="td-checkrow">
+                <button type="button" className="td-btn-blue" disabled={flightBusy || !r.flightNumber} onClick={() => void trackFlight()}>
+                  {I.plane} {flightBusy ? tx("Checking…") : tx("Check Flight")}
+                </button>
+                <span className={flightPill.cls} style={{ alignSelf: "center" }}>{flightPill.text}</span>
+              </div>
+              {flightError && <div style={{ color: "var(--due)", fontSize: 13, fontWeight: 600, marginTop: 8 }}>{flightError}</div>}
+              {flight?.found && (
+                <div style={{ marginTop: 8, fontSize: 13 }}>
+                  <div>
+                    <b>{flight.status || "—"}</b>
+                    {flight.progressPercent != null ? ` · ${flight.progressPercent}%` : ""}
+                    {" · "}{flight.departure?.airport || ""} {fmtDateTime(flight.departure?.estimated || flight.departure?.scheduled || "", "en-US")}
+                    {" → "}{flight.arrival?.airport || ""} {fmtDateTime(flight.arrival?.estimated || flight.arrival?.scheduled || "", "en-US")}
+                  </div>
+                  <div style={{ color: "var(--muted)", fontWeight: 600 }}>
+                    {tx("Terminal / Gate (live)")}: {[flight.arrival?.terminal, flight.arrival?.gate].filter(Boolean).join(" / ") || "—"}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
+        {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
+        {!!r.stopAddress && addrCard("stop", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
+        {addrCard("destination", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
+
+        {/* Progreso de etapas (la foto: la barra sola, sin botón único) */}
+        <div className="tdcard">
+          <div className="tdsteps">
+            {STEP_LABELS.map((label, i) => (
+              <div key={label} className={`tdstep ${steps[i]}${i > 0 && steps[i - 1] === "done" ? " segdone" : ""}`}>
+                <span className="dot">{steps[i] === "done" ? I.check : steps[i] === "now" && i === 1 ? I.clock : i + 1}</span>
+                <small>{tx(label)}</small>
+              </div>
+            ))}
+          </div>
+          {closed && r.paid && (
+            <div style={{ marginTop: 12, textAlign: "center" }}>
+              <span className="td-pill">{I.check} {tx("PAID")} · {payLabel(r.paymentMethod)}</span>
+            </div>
+          )}
+        </div>
+
+        {/* FARE — fila de 4 columnas como en la foto de Miguel
+            (Fare / método / Tolls / Tip, con su icono y color) */}
+        <div className="tdcard">
+          <div className="td-fare4">
+            <div className="td-fcol">
+              <span className="fi" style={{ color: "#5EA9FF" }}>{I.dollar}</span>
+              <span className="fl" style={{ color: "#5EA9FF" }}>{tx("Fare")}</span>
+              {(Number(r.fare) || 0) > 0 ? (
+                <b>{money(Number(r.fare) || 0)}</b>
+              ) : (
+                <button type="button" className="stchip" style={{ cursor: "pointer" }} onClick={() => ctx.openReservationForm({ id: r.id })}>
+                  ✎ {tx("Set fare")}
+                </button>
+              )}
+            </div>
+            {!!r.paymentMethod && (
+              <div className="td-fcol">
+                <span className="fi" style={{ color: "#35D465" }}>{I.cash}</span>
+                <span className="fl" style={{ color: "#35D465" }}>{payLabel(r.paymentMethod)}</span>
+                <b style={{ color: "#35D465" }}>{money(Number(r.fare) || 0)}</b>
+              </div>
+            )}
+            <div className="td-fcol">
+              <span className="fi" style={{ color: "#8FB4E8" }}>{I.road}</span>
+              <span className="fl" style={{ color: "#8FB4E8" }}>{tx("Tolls")}</span>
+              <b>{money(Number(r.tolls) || 0)}</b>
+            </div>
+            <div className="td-fcol">
+              <span className="fi" style={{ color: "#FFC11A" }}>{I.star}</span>
+              <span className="fl" style={{ color: "#FFC11A" }}>{tx("Tip")}</span>
+              <b>{money(Number(r.tip) || 0)}</b>
+            </div>
+            {!r.paymentMethod && (
+              <div className="td-fcol">
+                <span className="fi" style={{ color: "#5EA9FF" }}>{I.receipt}</span>
+                <span className="fl" style={{ color: "#5EA9FF" }}>{tx("Total")}</span>
+                <b>{money(total)}</b>
+              </div>
+            )}
+          </div>
+          {waitFeeOf(r) > 0 && (
+            <div className="td-frow" style={{ marginTop: 8 }}><span>{tx("Waiting")}</span><b>{money(waitFeeOf(r))}</b></div>
+          )}
+          {r.fareAllIn && (
+            <div className="notebox" style={{ margin: "4px 0" }}>
+              🎖️ {tx("Preferential rate — all-inclusive: the total is the flat fare. Tolls stay recorded in the trip notes and are not added on top.")}
+            </div>
+          )}
+          {r.paid && (
+            <div style={{ fontSize: 13, color: "var(--muted)", fontWeight: 600, marginTop: 2 }}>
+              {tx("Paid on")} {r.paidAt || "—"}{r.payRef ? ` · ${r.payRef}` : ""}
+              {r.paymentMethod === "Efectivo" && (Number(r.cashTendered) || 0) > 0 ? ` · ${tx("Cash / change")} ${money(r.cashTendered)} / ${money(r.cashChange)}` : ""}
+            </div>
+          )}
+          {!r.paid && (
+            <button type="button" className="btn primary" style={{ marginTop: 10, padding: "12px" }} onClick={() => ctx.patchUi({ paySel: r.id })}>
+              {tx("CHARGE")} {money(total)}
+            </button>
+          )}
+        </div>
+
+        {/* Rejilla de acciones */}
+        <div className="td-grid">
+          <button type="button" className="td-act" disabled={closed} style={closed ? { opacity: 0.5 } : undefined} onClick={sendArrived}>
+            {I.chat}
+            <span><span className="t1">{tx("I've arrived")}</span></span>
+          </button>
+          <button type="button" className="td-act" onClick={() => setPhotosOpen((o) => !o)} aria-expanded={photosOpen}>
+            {I.photo}
+            <span>
+              <span className="t1">{tx("Photos")} ({r.photos.length})</span>
+              <span className="t2" style={{ display: "block" }}>{tx("Accident evidence")}</span>
+            </span>
+          </button>
+          <button type="button" className="td-act" onClick={() => setNotesOpen((o) => !o)} aria-expanded={notesOpen}>
+            {I.note}
+            <span>
+              <span className="t1">{tx("Notes")}</span>
+              <span className="t2" style={{ display: "block" }}>{r.notes ? tx("View note") : tx("Add Note")}</span>
+            </span>
+          </button>
+          <button type="button" className="td-act" onClick={() => ctx.patchUi({ receiptSel: r.id })}>
+            {I.receipt}
+            <span>
+              <span className="t1">{tx("Receipt")}</span>
+              <span className="t2" style={{ display: "block" }}>{tx("Print / Share")}</span>
+            </span>
+          </button>
+        </div>
+        {photosOpen && (
+          <div className="tdcard">
+            <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />
+          </div>
+        )}
+        {notesOpen && (
+          <div className="tdcard">
+            {r.notes ? (
+              <div style={{ fontSize: 14, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{r.notes}</div>
+            ) : (
+              <div style={{ fontSize: 13.5, color: "var(--muted)" }}>{tx("No notes yet — add them from Edit.")}</div>
+            )}
+          </div>
+        )}
+
+        {/* Edit / Delete */}
+        <div className="td-edrow">
+          <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
+            {I.pencil} {tx("Edit")}
+          </button>
+          <button
+            type="button"
+            className="td-del"
+            onClick={() => {
+              if (window.confirm(tx("Delete this reservation?"))) {
+                ctx.removeReservation(r.id)
+                ctx.patchUi({ resSel: null })
+              }
+            }}
+          >
+            {I.trash} {tx("Delete")}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
