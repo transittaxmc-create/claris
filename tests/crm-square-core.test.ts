@@ -1,4 +1,4 @@
-import assert from"node:assert/strict";import{readFileSync}from"node:fs";import{createHmac}from"node:crypto";import{test}from"node:test";import{buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}from"../lib/crm/square-core.ts";process.env.SQUARE_TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,7).toString("base64");process.env.SQUARE_OAUTH_STATE_SECRET="test-only-square-state-secret-32-bytes-minimum";process.env.SQUARE_WEBHOOK_SIGNATURE_KEY="test-square-webhook-signature-key";
+import assert from"node:assert/strict";import{readFileSync}from"node:fs";import{createHmac}from"node:crypto";import{test}from"node:test";import{buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutBreakdown,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}from"../lib/crm/square-core.ts";process.env.SQUARE_TOKEN_ENCRYPTION_KEY=Buffer.alloc(32,7).toString("base64");process.env.SQUARE_OAUTH_STATE_SECRET="test-only-square-state-secret-32-bytes-minimum";process.env.SQUARE_WEBHOOK_SIGNATURE_KEY="test-square-webhook-signature-key";
 test("AES-GCM tokens",()=>{const x=encryptSquareToken("test-token");assert.notEqual(x,"test-token");assert.equal(decryptSquareToken(x),"test-token");assert.throws(()=>decryptSquareToken(x.slice(0,-2)+"xx"))});
 test("owner-bound OAuth state",()=>{const x=createOAuthState("11111111-1111-4111-8111-111111111111");assert.equal(verifyOAuthState(x),"11111111-1111-4111-8111-111111111111");assert.equal(verifyOAuthState(x+"x"),null)});
 test("raw-body webhook signature",()=>{const b='{"event_id":"evt1"}',u="https://example.test/api/crm/square/webhook",s=createHmac("sha256",process.env.SQUARE_WEBHOOK_SIGNATURE_KEY!).update(u+b).digest("base64");assert.equal(verifySquareWebhookSignature(b,s,u),true);assert.equal(verifySquareWebhookSignature(b+" ",s,u),false)});
@@ -7,13 +7,20 @@ test("all-in and airport wait grace",()=>{const a=new Date(Date.now()-60*60000).
 const squareCheckoutRoute=readFileSync(new URL("../app/api/crm/square/checkout/route.ts",import.meta.url),"utf8")
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
+const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
- const cents=calculateSquareCheckoutCents([
+ const rows=[
   {fare:100,fare_all_in:true,tolls:20,tip_amount:5},
   {fare:50,fare_all_in:false,tolls:10,wait_minutes:"0",tip_amount:3},
- ])
- assert.equal(cents,16800)
+ ]
+ const breakdown=calculateSquareCheckoutBreakdown(rows)
+ assert.deepEqual(breakdown,{amountCents:16000,tipCents:800,totalCents:16800})
+ assert.equal(calculateSquareCheckoutCents(rows),16800)
  assert.throws(()=>calculateSquareCheckoutCents([{fare:100,tip_amount:-1}]),/square_invalid_tip_amount/)
+ assert.match(squareServer,/tip_money/)
+ assert.match(squareServer,/tip_settings:\{allow_tipping:false\}/)
+ assert.match(squareServer,/expectedTip/)
+ assert.match(squareServer,/total_money\?\.amount!==expectedTotal/)
  assert.match(squareCheckoutRoute,/fare_all_in,tolls,tip_amount,wait_minutes/)
  assert.match(squareCheckoutRoute,/Number\(pending\.amount_cents\)===amount/)
  assert.match(crmCloud,/tip_amount: typeof r\.tipAmount/)
