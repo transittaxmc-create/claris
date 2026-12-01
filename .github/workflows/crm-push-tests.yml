@@ -32,9 +32,17 @@ on:
   push:
     branches:
       - main
+      - v0/port-pr94-isolated
     paths:
       - "lib/crm/push-validation.ts"
       - "tests/crm-push-validation.test.ts"
+      - "lib/crm/square.ts"
+      - "lib/crm/square-core.ts"
+      - "app/api/crm/square/**"
+      - "supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql"
+      - "supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql"
+      - "tests/crm-square-core.test.ts"
+      - "tests/crm-square-postgres.integration.sql"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
