@@ -163,3 +163,13 @@ Review of the recipient-idempotency change found that `from_phone` is the immuta
 The outbox now has server-owned message status, a guarded Ignore action, separate immutable inbound sender/outbound recipient fields, and a signed HMAC claim/result API with leases and replay protection. The schema changes and a dedicated disposable PostgreSQL job are prepared but not applied to production. The most recent confirmed green CI is still the earlier HEAD `4e8d30394ccc4c8fd136c22bf89d0c418190a33a`; latest signed-dispatch code has not yet been verified by CI.
 
 Next: obtain exact-head CI for the latest branch state and fix any failures; inspect the six-job disposable PostgreSQL run; then build/attach the Muse/Amani watcher using the published contract when that runtime is accessible. No waiting on Miguel/Amani for source work. External gates remain explicitly: secret provisioning and phone runtime connection; restorable-backup confirmation plus migration-window approval; Vercel Preview quota. No merge, migration, or Production deploy.
+
+
+### Exact-head verification completed — 2026-12-01
+
+- Current verified PR HEAD: `0f5fe12cf4f5c01afc28b8dbe07fc6a05f080c48`.
+- CRM synthetic validation run `46550542120`: **6/6 jobs SUCCESS** — synthetic source/endpoint tests (including real HMAC signature tests), Next.js type-check + production build, Trip Detail migration integration, receipt ownership/immutability PostgreSQL integration, payment-correction audit PostgreSQL integration, and phone-dispatch schema/replay-ledger PostgreSQL integration.
+- Square payment/OAuth security run `46550542827`: **SUCCESS**.
+- The run immediately before this one exposed one stale static assertion after extracting the HMAC verifier into `lib/crm/phone-dispatch-security.ts`; the test was updated to assert against the extracted helper and the new run passed. No code failure remains in the current exact-head automated suite.
+- Vercel Preview remains HTTP 402 build-rate limited. No browser/iPhone Preview E2E or physical printer test is claimed.
+- PR #92 remains OPEN / DRAFT / UNMERGED, based on `feat/copiloto-v7-reservation-scanner-audit`. No secrets, production schema/data, external device settings, real SMS, merge or deployment changed.
