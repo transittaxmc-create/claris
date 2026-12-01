@@ -94,7 +94,7 @@ begin
     raise exception 'crm_manual_payment_service_role_required' using errcode='42501';
   end if;
   if p_user_id is null then raise exception 'crm_manual_payment_owner_required'; end if;
-  if v_method not in ('Efectivo','Cash','Zelle','Venmo','Cash App') then
+  if v_method not in ('Efectivo','Cash','Zelle','Venmo','Bank Transfer','Cash App') then
     raise exception 'crm_manual_payment_method_invalid';
   end if;
   if p_reservation_ids is null or cardinality(p_reservation_ids) < 1 or cardinality(p_reservation_ids) > 20
@@ -277,7 +277,7 @@ begin
     raise exception 'crm_payment_correction_service_role_required' using errcode='42501';
   end if;
   if p_user_id is null or p_reservation_id is null then raise exception 'crm_payment_correction_owner_required'; end if;
-  if lower(v_method) not in ('efectivo','cash','zelle','venmo','cash app') then
+  if lower(v_method) not in ('efectivo','cash','zelle','venmo','bank transfer','cash app') then
     raise exception 'crm_payment_correction_method_invalid';
   end if;
   if length(trim(coalesce(p_reason,''))) < 10 or length(p_reason) > 500 then
