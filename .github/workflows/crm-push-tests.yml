@@ -11,6 +11,7 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "app/api/crm/send/route.ts"
       - "tests/crm-outbox-durable-queue.test.mjs"
+      - "supabase/migrations/20261201090000_crm_message_outbox_recipient.sql"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
