@@ -9,15 +9,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function POST(req: Request) {
   const authToken = process.env.TWILIO_AUTH_TOKEN || ""
   const configuredUrl = process.env.TWILIO_SMS_STATUS_URL || ""
+  const callbackMessageId = new URL(req.url).searchParams.get("messageId") || ""
   const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || ""
   const admin = crmSupabaseAdmin()
-  if (!authToken || !configuredUrl || !UUID.test(ownerId) || !admin) {
+  if (!authToken || !configuredUrl || !UUID.test(ownerId) || !admin ||
+      (callbackMessageId && !UUID.test(callbackMessageId))) {
     return NextResponse.json({ ok: false, error: "twilio_status_not_configured" }, { status: 503 })
   }
   const rawBody = await req.text()
   if (Buffer.byteLength(rawBody, "utf8") > 128_000) return NextResponse.json({ ok: false, error: "request_too_large" }, { status: 413 })
   const signature = req.headers.get("x-twilio-signature") || ""
-  if (!verifyTwilioFormSignature({ authToken, signature, configuredUrl, rawBody })) {
+  const signedUrl = callbackMessageId ? configuredUrl + "?messageId=" + encodeURIComponent(callbackMessageId) : configuredUrl
+  if (!verifyTwilioFormSignature({ authToken, signature, configuredUrl: signedUrl, rawBody })) {
     return NextResponse.json({ ok: false, error: "invalid_twilio_signature" }, { status: 401 })
   }
   const params = new URLSearchParams(rawBody)
@@ -61,9 +64,12 @@ export async function POST(req: Request) {
   } else if (status === "sent" || status === "delivered" || status === "read") {
     update.send_state = "sent"
   }
-  const { data: rows, error: updateError } = await admin.from("crm_messages").update(update)
-    .eq("user_id", ownerId).eq("ext_source", "twilio").eq("provider_message_id", sid)
-    .select("id").limit(1)
+  let updateQuery = admin.from("crm_messages").update({ ...update, provider_message_id: sid })
+    .eq("user_id", ownerId).eq("ext_source", "twilio")
+  updateQuery = callbackMessageId
+    ? updateQuery.eq("id", callbackMessageId)
+    : updateQuery.eq("provider_message_id", sid)
+  const { data: rows, error: updateError } = await updateQuery.select("id").limit(1)
   if (updateError) return NextResponse.json({ ok: false, error: "twilio_status_update_failed" }, { status: 503 })
   if (!rows?.length) {
     await admin.from("crm_message_provider_events").update({ processing_error: "message_row_not_yet_present" }).eq("id", eventId).eq("user_id", ownerId)
