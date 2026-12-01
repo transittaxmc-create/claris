@@ -66,6 +66,7 @@ export function VenmoPayButton({ reservationId, onPaid }: VenmoButtonProps) {
           async onApprove(data) {
             const orderId = data.orderId || ""
             if (!orderId) {
+              busyRef.current = false
               setBusy(false)
               setStatus("Venmo approval did not include an order reference. No payment was recorded.")
               return
