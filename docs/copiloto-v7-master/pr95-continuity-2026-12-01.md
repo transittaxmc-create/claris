@@ -804,34 +804,43 @@ This is a preliminary finding, not the completed messaging audit requested by Mi
 - The payment code chapter is complete to the external authorization boundary. Remaining gates: approved manual CRM database backup/export and Production migration window; Miguel's Square merchant/Terminal acceptance authorization; actual paired Terminal printer test; PayPal Venmo remains Sandbox-only. No live payments, Production DDL, merge or deploy occurred.
 - Official Square API contract was rechecked: EXTERNAL is bookkeeping for payments already processed outside Square (proceeds do not enter Square balance); Zelle uses BANK_TRANSFER, Venmo/Cash App P2P use SOCIAL; Square cash details report buyer-supplied amount and calculated change; Square Terminal RECEIPT uses a payment ID and supports print_only; Square Invoices supports Cash App Pay for eligible US sellers.
 
-### Messaging — inbound provider connectors added (not yet complete)
+### Messaging — separate SMS phone bridge and WhatsApp Business provider (implementation in progress)
 
-New additive implementation on `v0/port-pr94-isolated`:
+#### SMS / Samsung S26 Ultra + Muse/Amani
 
-- `POST /api/crm/incoming/zapclaw`: verifies the raw request body using ZapClaw's `X-ZapClaw-Signature` HMAC-SHA256; accepts `message.received`, `message.echo` and `message.status`; persists inbound customer messages, business-app echoes and sent/delivered/read/played/failed status updates. Provider event IDs are persisted idempotently.
-- `POST /api/crm/incoming/twilio`: validates Twilio's `X-Twilio-Signature` against the exact configured public URL and all form parameters; stores inbound SMS and media metadata idempotently.
-- `POST /api/crm/incoming/twilio/status`: validates Twilio status callback signatures and updates provider status, delivery time, error code and failure state.
-- Added `20261202010000_crm_message_provider_delivery.sql`: provider message IDs/status fields, media metadata, unique external identity, and a service-role-only durable provider event table with pending/error state. The migration is included in the disposable CI migration sequence.
-- Added synthetic tests for ZapClaw HMAC, Twilio signature binding, phone normalization, timestamp parsing, route contracts and service-role/RLS boundaries.
+- The existing outbound SMS architecture is retained: the CRM writes approved messages to its durable outbox; the signed phone dispatcher claims only approved SMS rows using an atomic service-role RPC, one-time claim token, stable claim request ID and result callback. The phone's `sent` outcome means the phone accepted the local send operation, **not** carrier delivery.
+- Added signed inbound action `action="inbound"` to `POST /api/crm/send/dispatch`. It uses the same timestamp + exact-raw-body HMAC-SHA256 signature and fixed owner/device binding; requires `CRM_PHONE_DISPATCH_PHONE_NUMBER` pinning; normalizes and verifies sender/recipient; persists inbound SMS with `ext_source=muse_phone`; and deduplicates using a stable Android message ID and the durable provider event table.
+- SMS STOP/STOPALL/UNSUBSCRIBE/CANCEL/END/QUIT records an opt-out; START/UNSTOP/YES records an opt-in. New outbound SMS requires explicit channel opt-in. A contextual reply to a customer-initiated inbound SMS is permitted unless the recipient has opted out.
+- Added `20261202030000_crm_phone_dispatch_consent_guard.sql`, replacing the atomic claim RPC so unknown-consent outbound messages and all opted-out recipients are excluded at claim time. The PostgreSQL integration test covers opted-in outbound, unknown outbound blocked, opted-out inbound blocked, and an inbound contextual reply allowed.
+- The phone bridge itself (continuous Android SMS receiver, durable local ledger, SIM/number permissions, outbound send operation and signed callback retries) is still an external device-side dependency. No physical phone test or real SMS was performed.
+- MMS/media bytes are not supported by the phone ingress yet; the route rejects media-bearing inbound SMS instead of silently dropping attachments.
 
-### Messaging gaps still being worked
+#### WhatsApp Business / ZapClaw
 
-- **Outbound Twilio SMS is not implemented yet.** Current approval still queues a durable message; the signed phone-dispatch contract is not proof of carrier delivery.
-- **Outbound WhatsApp through ZapClaw is not implemented yet.** Need an owner-approved send route using ZapClaw `POST /api/v1/send/text`, stable `Idempotency-Key`, exact number mapping, send result persistence and status reconciliation.
-- **Consent/STOP/START suppression is not complete.** No outbound provider dispatch should be enabled until opt-out state and channel-specific consent rules are enforced. A customer-initiated inbound reply can authorize a contextual reply, not unrestricted marketing.
-- **Media bytes are not yet downloaded into private CRM Storage.** The current inbound routes preserve media metadata only; they must not expose temporary provider media URLs as permanent attachments.
-- Pending webhook events need reconciliation/replay handling if a status callback arrives before the matching outbound row. ZapClaw retries failed webhooks three times (0, 30, 120 seconds), then may pause after 20 consecutive failed deliveries; its delivery log supports manual replay. This provider retry limit must be visible in the CRM monitoring design.
+- `POST /api/crm/incoming/zapclaw` verifies the raw body using `X-ZapClaw-Signature` HMAC-SHA256; it handles `message.received`, `message.echo` and `message.status`, and persists inbound messages, business-app echoes and sent/delivered/read/played/failed status events idempotently.
+- Approved WhatsApp Business Transport messages use `POST /api/crm/send/provider` and ZapClaw `POST /api/v1/send/text`, with a stable `Idempotency-Key`, fixed sender number, AAL2 session, channel-specific consent and a separate provider feature gate.
+- `POST /api/crm/send/provider/status` queries ZapClaw's status endpoint for messages with a persisted provider reference. Webhook delivery/read events update the message row. The UI shows provider accepted, delivered, read, failed and indeterminate separately.
+- WhatsApp STOP/START keywords update only WhatsApp consent. New outbound WhatsApp messages require explicit opt-in; contextual replies to an inbound customer message are allowed unless opted out.
+- Personal WhatsApp for Brakha Group Tax Services remains separate and manual. No automatic dispatch, account migration, number change, merge or cross-lane message is permitted.
 - ZapClaw documents that WhatsApp messages sent from Windows desktop or WearOS do not generate echoes/webhooks. This provider limitation must be disclosed; it is not a Copiloto guarantee.
-- No credentials, customer phone number, real inbound message, live send, provider dashboard change or WhatsApp number migration was performed.
+- WhatsApp media bytes are not yet downloaded to private CRM Storage; do not treat temporary provider media URLs as permanent attachments.
 
-### Current environment gates (names only; never put values in docs)
+#### Shared consent, event and UI safeguards
 
-Inbound ZapClaw requires `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `CRM_WEBHOOK_OWNER_ID` (or the existing `CRM_PHONE_DISPATCH_OWNER_ID`), `CRM_SUPABASE_SERVICE_ROLE_KEY`, and optionally `ZAPCLAW_PHONE_NUMBER_ID` for account-number pinning.
+- Added `20261202010000_crm_message_provider_delivery.sql` for provider IDs/status fields, media metadata and the service-role-only durable `crm_message_provider_events` event table.
+- Added `20261202020000_crm_message_contact_preferences.sql` for channel-specific `unknown / opted_in / opted_out` state, evidence and opt-out timestamps. Authenticated users can read only their own preference rows; writes go through the AAL2 consent API.
+- Added `POST/GET /api/crm/messages/consent` for owner-authenticated consent review and AAL2 evidence-backed opt-in/opt-out recording. Consent defaults to unknown.
+- Added the outbox monitor and channel-consent controls to Message Detail. Server-owned provider IDs, delivery timestamps and status cannot be overwritten by device state sync.
+- Tests cover ZapClaw HMAC, inbound event deduplication, phone signature/inbound SMS, STOP/START, AAL2 consent, provider idempotency, provider delivery state and consent-gated PostgreSQL phone claims. The migrations are included in the disposable CI sequence.
 
-Inbound Twilio requires `TWILIO_AUTH_TOKEN`, `TWILIO_SMS_INBOUND_URL`, `TWILIO_SMS_FROM_NUMBER`, and the CRM owner/service-role settings. Status callbacks additionally require `TWILIO_SMS_STATUS_URL`.
+#### Messaging environment gates (names only)
 
-Outbound API credentials/flags are not configured or used by the new inbound routes. Do not paste secrets into chat, logs or source control.
+SMS phone bridge requires `CRM_PHONE_DISPATCH_ENABLED`, `CRM_PHONE_DISPATCH_SECRET`, `CRM_PHONE_DISPATCH_OWNER_ID`, `CRM_PHONE_DISPATCH_DEVICE_ID`, `CRM_PHONE_DISPATCH_PHONE_NUMBER` and the CRM service-role configuration.
 
+WhatsApp Business requires `CRM_PROVIDER_SEND_ENABLED`, `CRM_WHATSAPP_PROVIDER_SEND_ENABLED`, `ZAPCLAW_API_KEY`, `ZAPCLAW_FROM_PHONE`, `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `ZAPCLAW_PHONE_NUMBER_ID`, `CRM_WEBHOOK_OWNER_ID` and the CRM service-role configuration. Never paste values into chat, logs or source control.
+
+No credentials were read or changed. No real customer message, phone-number migration, WhatsApp account change or provider dashboard configuration was performed.
+ 
 ### Delivery semantics
 
 The system must never equate "queued", "provider accepted", "sent", "delivered" and "read". Network/carrier/recipient behavior cannot be guaranteed 100% by application code. The required product behavior is durable intake, deduplication, safe retry, explicit failed/indeterminate states, provider delivery callbacks, and no false success indicator.
