@@ -14,10 +14,11 @@ type Payment = {
   wallet_details?: { brand?: string }
 }
 
-const EXTERNAL_METHODS: Record<string, { type: string; source: string }> = {
+const EXTERNAL_METHODS: Record<string, { type: "BANK_TRANSFER" | "OTHER"; source: string }> = {
   Zelle: { type: "BANK_TRANSFER", source: "Zelle" },
-  Venmo: { type: "SOCIAL", source: "Venmo" },
-  "Cash App": { type: "SOCIAL", source: "Cash App" },
+  Venmo: { type: "OTHER", source: "Venmo" },
+  "Bank Transfer": { type: "BANK_TRANSFER", source: "Bank Transfer" },
+  "Cash App": { type: "OTHER", source: "Cash App" },
 }
 
 export async function POST(req: Request) {
@@ -65,12 +66,15 @@ export async function POST(req: Request) {
             payment.external_details?.source === external?.source)
     if (!paymentMatches) return NextResponse.json({ error: "square_payment_not_verified" }, { status: 409 })
 
-    const { data: active, error: activeError } = await s.supabase
+    const { data: latest, error: activeError } = await s.supabase
       .from("crm_square_receipt_actions").select("id,status,is_duplicate")
       .eq("user_id", s.userId).eq("reservation_id", reservation.id).eq("payment_id", payment!.id)
-      .in("status", ["CREATING", "PENDING", "IN_PROGRESS"]).order("created_at", { ascending: false }).limit(1).maybeSingle()
+      .order("created_at", { ascending: false }).limit(1).maybeSingle()
     if (activeError) return NextResponse.json({ error: "square_receipt_state_unavailable" }, { status: 502 })
-    if (active) return NextResponse.json({ ok: true, receiptActionId: active.id, status: active.status, duplicate: active.is_duplicate, reused: true })
+    if (latest && (["CREATING", "PENDING", "IN_PROGRESS"].includes(latest.status) ||
+        (latest.status === "COMPLETED" && body.duplicate !== true))) {
+      return NextResponse.json({ ok: true, receiptActionId: latest.id, status: latest.status, duplicate: latest.is_duplicate, reused: true })
+    }
 
     const id = randomUUID()
     const duplicate = body.duplicate === true || reservation.receipt_choice === "print" || reservation.receipt_choice === "reprint"
