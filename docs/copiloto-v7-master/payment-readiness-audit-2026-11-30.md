@@ -27,7 +27,7 @@ Current row counts at audit time:
 | `crm_square_checkouts` | 0 |
 | `crm_square_receipt_actions` | 0 |
 
-The Terminal schema is present, but no merchant is connected and no payment/receipt action has been recorded. The new refresh-lease migration in this branch is a proposal for the next deployment; it has not been applied to the live CRM database.
+The Terminal schema is present, but no merchant is connected and no payment/receipt action has been recorded. The refresh-lease migration and the AAL2 RLS/index optimization migration in this branch are proposals for the next deployment; neither has been applied to the live CRM database.
 
 ## Square Terminal — current implementation and gates
 
@@ -59,7 +59,7 @@ The Vercel project inspection showed only Preview-scoped legacy variables such a
 - The OAuth callback now sends the registered redirect URI during the authorization-code exchange.
 - The integration uses Square's confidential server-side code flow. Its refresh token is not assigned an artificial 90-day expiry; the optional expiry column remains null for this flow.
 
-The new lease migration is additive and idempotent. It is covered by disposable PostgreSQL tests and must not be applied to production until Miguel confirms a recent restorable backup and approves the exact migration window.
+The new lease migration and RLS/index optimization migration are additive and idempotent. Disposable PostgreSQL tests apply both twice, verify lease acquisition/concurrency/expired-lease reclaim, assert the optimized AAL2 policy expressions, and confirm the receipt-owner foreign-key index. They must not be applied to production until Miguel confirms a recent restorable backup and approves the exact migration window.
 
 ## Payment-method readiness matrix
 
@@ -97,8 +97,8 @@ The Terminal schema already present in the CRM database defines the same table n
 ## Security and operational findings
 
 - Supabase Security Advisor reports leaked-password protection is disabled. Enable it before real client onboarding.
-- The advisor also reports RLS init-plan performance warnings on Square policies, two duplicate indexes elsewhere in the CRM, and additional informational findings. These are not evidence of cross-user data exposure, but should be reviewed and remediated before production sign-off.
-- The CRM's Square connection/checkout/receipt tables are currently empty.
+- The advisor also reports 11 RLS init-plan warnings (7 on Square AAL2 policies and 4 on finance_sync_doc), 7 unindexed foreign keys (including the Square receipt-owner FK), two duplicate indexes on crm_clients/crm_reservations, 8 RLS-enabled tables with no policies, and additional unused-index findings. The new RLS/index migration addresses the 7 Square policy warnings and the Square receipt FK index when approved and applied; unrelated findings remain. RLS-enabled/no-policy tables deny access through RLS and must be checked against their intended service-only use, not opened by adding broad policies.
+- The CRM's Square connection/checkout/receipt tables are currently empty. The UI now explicitly warns that Zelle, Venmo and Cash App are manual transfer instructions rather than provider-connected payments, and requires the operator to verify funds before selecting MARK AS PAID. The Square disconnect route now clears local credentials only after Square returns an explicit successful revocation response.
 - The Terminal webhook route validates the signature, while owner-session polling retrieves the authoritative checkout/payment state. No Terminal-specific webhook subscription was confirmed in Square Developer Console.
 - Official Square Terminal receipt actions are a separate Terminal action from Copiloto's own printable trip receipt; physical receipt output still requires a real device test.
 - SMS/email receipt actions that open the phone's native app are drafts/handoffs, not proof of delivery.
