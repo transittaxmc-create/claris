@@ -823,7 +823,7 @@ This is a preliminary finding, not the completed messaging audit requested by Mi
 - WhatsApp STOP/START keywords update only WhatsApp consent. New outbound WhatsApp messages require explicit opt-in; contextual replies to an inbound customer message are allowed unless opted out.
 - Personal WhatsApp for Brakha Group Tax Services remains separate and manual. No automatic dispatch, account migration, number change, merge or cross-lane message is permitted.
 - ZapClaw documents that WhatsApp messages sent from Windows desktop or WearOS do not generate echoes/webhooks. This provider limitation must be disclosed; it is not a Copiloto guarantee.
-- WhatsApp media bytes are not yet downloaded to private CRM Storage; do not treat temporary provider media URLs as permanent attachments.
+- WhatsApp media is downloaded through ZapClaw media API, MIME/size checked and SHA-256 verified, then stored under the owner folder in the private `crm-client-photos` bucket. The authenticated `GET /api/crm/messages/media` route checks message ownership and serves private files; the UI renders image/video/audio/document attachments from this route. Limits: images 5 MB, audio/video 16 MB, documents 25 MB. Temporary provider URLs are not stored as durable attachments. SMS MMS remains rejected by the phone ingress until a private MMS upload path is implemented.
 
 #### Shared consent, event and UI safeguards
 
