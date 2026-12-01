@@ -689,7 +689,10 @@ begin
   select * into order_event from public.crm_payment_events
    where user_id=p_user_id and reservation_id=p_reservation_id
      and provider='venmo_paypal' and event_type='payment_initiated'
-     and verification_status='initiated' and provider_reference=p_order_id
+     and verification_status='initiated' and verification_source='paypal_api'
+     and provider_reference=p_order_id
+     and new_snapshot->>'paypal_order_id'=p_order_id
+     and new_snapshot->>'environment'='sandbox'
    order by created_at desc limit 1;
   if not found or order_event.amount_cents is distinct from p_amount_cents then
     raise exception 'paypal_venmo_order_not_found_or_amount_mismatch';
