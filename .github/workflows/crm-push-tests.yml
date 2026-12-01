@@ -12,6 +12,20 @@ on:
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "tests/crm-push-validation.test.ts"
+      - "lib/crm/square.ts"
+      - "lib/crm/square-core.ts"
+      - "app/api/crm/square/**"
+      - "components/copiloto/crm/square-terminal-settings.tsx"
+      - "supabase/migrations/20261130190000_crm_square_terminal_integration.sql"
+      - "supabase/migrations/20261130200000_crm_square_concurrency_guards.sql"
+      - "supabase/migrations/20261130203000_crm_square_stateless_webhook.sql"
+      - "supabase/migrations/20261130210000_crm_square_aal2_rls.sql"
+      - "supabase/migrations/20261130194500_crm_square_payment_lock.sql"
+      - "supabase/migrations/20261130193000_crm_square_owner_guards.sql"
+      - "supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql"
+      - "supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql"
+      - "tests/crm-square-core.test.ts"
+      - "tests/crm-square-postgres.integration.sql"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -56,3 +70,63 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build with synthetic/no production credentials
         run: pnpm run build
+
+  square-terminal-core:
+    name: Square security primitives and additive migration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: copiloto_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/copiloto_test
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Square crypto, OAuth state, webhook signature and amount tests
+        run: node --experimental-strip-types --test tests/crm-square-core.test.ts
+      - name: Prepare isolated auth schema
+        run: |
+          sudo apt-get update && sudo apt-get install --yes postgresql-client
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+          CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{"aal":"aal2"}'::jsonb $$;
+          CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, status text, updated_at timestamptz);
+          SQL
+      - name: Apply Square migration twice
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130194500_crm_square_payment_lock.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130200000_crm_square_concurrency_guards.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130203000_crm_square_stateless_webhook.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130210000_crm_square_aal2_rls.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130194500_crm_square_payment_lock.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130200000_crm_square_concurrency_guards.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130203000_crm_square_stateless_webhook.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130210000_crm_square_aal2_rls.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
+      - name: Verify owner RLS and stateless webhook design
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-square-postgres.integration.sql

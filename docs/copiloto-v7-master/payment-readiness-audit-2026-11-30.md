@@ -1,0 +1,116 @@
+# Copiloto V7 — Payment readiness audit
+
+**Snapshot:** 2026-11-30  
+**Review branch:** `v0/port-pr94-isolated`  
+**Review PR:** #95 (Draft; do not merge or deploy from this audit)  
+**CRM Supabase project:** `mimgwleghecseoymgdug`
+
+## Executive result
+
+Payment code is not yet production-ready as a connected merchant system. The Square Terminal implementation has a protected server-side flow and automated tests, but the CRM has no connected Square merchant row, no checkout history, and no receipt-action history. The Sandbox/Production merchant authorization and physical Terminal pairing have not been completed.
+
+This document distinguishes code readiness from account connection, provider verification, and real-world acceptance. No live payment, customer message, production deployment, or new production migration was performed for this audit.
+
+## Verified database state
+
+The CRM database contains the Square Terminal tables:
+
+- `crm_square_connections`
+- `crm_square_checkouts`
+- `crm_square_receipt_actions`
+
+Current row counts at audit time:
+
+| Table | Rows |
+| --- | ---: |
+| `crm_square_connections` | 0 |
+| `crm_square_checkouts` | 0 |
+| `crm_square_receipt_actions` | 0 |
+
+The Terminal schema is present, but no merchant is connected and no payment/receipt action has been recorded. The new refresh-lease migration in this branch is a proposal for the next deployment; it has not been applied to the live CRM database.
+
+## Square Terminal — current implementation and gates
+
+The Terminal API path is `/api/crm/square/*`. It uses owner authentication and AAL2 for connection, checkout, cancellation, pairing, disconnection, and receipt actions. A reservation is marked paid only after the server retrieves the Square Payment and validates its completed status, amount, currency, and configured location before calling the atomic settlement RPC.
+
+The code uses Square's server-side authorization-code OAuth flow. The following server-side settings must be present in the target Vercel environment before OAuth can start:
+
+- `SQUARE_APPLICATION_ID`
+- `SQUARE_APPLICATION_SECRET`
+- `SQUARE_OAUTH_REDIRECT_URI` — must exactly match the URL registered in the Square Developer Console
+- `SQUARE_OAUTH_STATE_SECRET`
+- `SQUARE_TOKEN_ENCRYPTION_KEY`
+
+Additional settings:
+
+- `SQUARE_SANDBOX_DEVICE_ID` for Sandbox Terminal checkout tests
+- `SQUARE_WEBHOOK_SIGNATURE_KEY` and `SQUARE_WEBHOOK_NOTIFICATION_URL` if Square webhooks are enabled
+- `SQUARE_LIVE_PAYMENTS_ENABLED=true` only after a separate live-payment approval and Production readiness review
+- `SQUARE_ENVIRONMENT=sandbox` for Sandbox, or `production` only after the separate Production gate
+
+The Vercel project inspection showed only Preview-scoped legacy variables such as `SQUARE_SANDBOX_APPLICATION_ID`, `SQUARE_SANDBOX_REDIRECT_URI`, `SQUARE_SANDBOX_LOCATION_ID`, `SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY`, and `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL`. The configured legacy redirect URL is `https://claris-git-feat-claris-square-customer-payments-island-city.vercel.app/api/square/callback`, and its webhook URL ends in `/api/square/webhooks`. The Terminal routes instead use `/api/crm/square/callback` and `/api/crm/square/webhook`, and their current generic environment-variable contract is separate. Do not copy or alias the legacy values blindly. The Terminal-specific OAuth ID/secret, redirect, state secret, Sandbox device ID, and Terminal webhook variables were not present in the inspected variable-name list. No Square variables were found targeted to Production. Secret values were not decrypted or exposed.
+
+### Token lifecycle hardening added in this branch
+
+- A database lease serializes refresh operations across serverless instances.
+- A second worker waits for the first worker's refreshed access token instead of racing the refresh request.
+- Expired leases can be reclaimed.
+- Transient refresh failures release the lease without incorrectly marking the merchant connection expired.
+- The OAuth callback now sends the registered redirect URI during the authorization-code exchange.
+- The integration uses Square's confidential server-side code flow. Its refresh token is not assigned an artificial 90-day expiry; the optional expiry column remains null for this flow.
+
+The new lease migration is additive and idempotent. It is covered by disposable PostgreSQL tests and must not be applied to production until Miguel confirms a recent restorable backup and approves the exact migration window.
+
+## Payment-method readiness matrix
+
+| Method shown in Copiloto | Current behavior | Automated provider confirmation |
+| --- | --- | --- |
+| Square Terminal | Terminal API checkout code; not connected | **Not verified** — no merchant OAuth connection, Sandbox checkout, or physical pairing |
+| Cash | Cash amount/change can be manually confirmed in CRM | **Manual only** — Square Terminal API does not accept cash |
+| Zelle | Displays saved Zelle email/phone and can queue payment instructions | **Manual only** — ordinary Zelle receiving is enrolled through a participating bank; enterprise disbursement APIs are not a general self-serve merchant checkout |
+| Venmo | Displays saved Venmo handle/phone and can queue payment instructions | **Manual only** — PayPal's Venmo checkout integration is available to eligible US business merchants using PayPal's SDK and credentials; none are configured here |
+| Cash App | Displays saved Cash App details and can queue payment instructions | **Manual only** — Cash App Pay can be integrated through Square Web Payments SDK or an approved Cash App partner, but it is not supported by Square Terminal API checkouts |
+| On Account | Internal receivable; remains owed | **Not a payment processor** — must never be counted as paid until a later payment is confirmed |
+
+### Provider capability boundaries
+
+- Square Terminal API supports card payments and NFC wallets such as Apple Pay and Google Pay. It does not support cash or Cash App Pay through Terminal API checkouts.
+- Square's own Square POS experience can accept Cash App Pay on Square Terminal, but that is a different control path from Copiloto's custom Terminal API integration. For Copiloto-controlled Cash App Pay, use a separate Square Web Payments SDK flow or a provider-approved partner integration.
+- Venmo can be offered online through PayPal's JavaScript SDK v6 for eligible US merchants and buyers in USD. This requires a PayPal Business account and server-side PayPal credentials.
+- Standard Zelle receiving uses an enrolled email address or US mobile number through a participating bank. Automated reconciliation would require a supported bank-data integration or an eligible financial-institution partner arrangement; the current CRM has neither configured for Zelle verification.
+
+Official provider references:
+- Square Terminal API and supported payment types: https://developer.squareup.com/docs/terminal-api/overview
+- Square Cash App Pay through Web Payments SDK: https://developer.squareup.com/docs/web-payments/add-cash-app-pay
+- Square Cash App Pay acceptance on Square Terminal/POS: https://squareup.com/help/us/en/article/7635-accept-payments-with-cash-app-pay
+- PayPal/Venmo JavaScript SDK v6: https://developer.paypal.com/venmo/
+- Zelle receiving/disbursement information: https://www.zellepay.com/faq/disbursements-zelle
+
+## Legacy Square Web Payments integration conflict
+
+The separate PR #92 branch contains an older Square Web Payments / invoice integration. Its migration `20261129030000_claris_square_oauth_connections.sql` defines `crm_square_connections` using columns such as `connection_status`, `encrypted_tokens`, `encryption_iv`, and `access_token_expires_at`.
+
+The Terminal schema already present in the CRM database defines the same table name using `status`, `access_token_ciphertext`, `refresh_token_ciphertext`, and `token_expires_at`. These are incompatible schemas. The legacy migrations for `crm_square_payments`, invoice drafts, webhook inbox, and billing claims are not part of the applied Terminal schema.
+
+**Do not merge both Square stacks or apply the legacy migration unchanged.** Before consolidation, choose one canonical encrypted OAuth vault and payment ledger, then adapt the Web Payments and Terminal flows to that shared schema or retire the unused path. The current Terminal schema is the live CRM schema.
+
+## Security and operational findings
+
+- Supabase Security Advisor reports leaked-password protection is disabled. Enable it before real client onboarding.
+- The advisor also reports RLS init-plan performance warnings on Square policies, two duplicate indexes elsewhere in the CRM, and additional informational findings. These are not evidence of cross-user data exposure, but should be reviewed and remediated before production sign-off.
+- The CRM's Square connection/checkout/receipt tables are currently empty.
+- The Terminal webhook route validates the signature, while owner-session polling retrieves the authoritative checkout/payment state. No Terminal-specific webhook subscription was confirmed in Square Developer Console.
+- Official Square Terminal receipt actions are a separate Terminal action from Copiloto's own printable trip receipt; physical receipt output still requires a real device test.
+- SMS/email receipt actions that open the phone's native app are drafts/handoffs, not proof of delivery.
+
+## Release and test gates
+
+1. Finish code review and CI on the exact final commit.
+2. Reconcile PR #92's latest CRM/receipt/SMS changes with PR #95's Terminal payment stack without merging incompatible Square schemas.
+3. Configure the Terminal-specific Sandbox OAuth variables and register the exact callback URL in Square Developer Console.
+4. Connect Miguel's Square Sandbox merchant, run a successful and a declined Sandbox checkout, verify cancellation, retry/idempotency, amount mismatch rejection, and payment reconciliation.
+5. Pair the physical Square Terminal only in the separately approved Production setup window; verify actual payment and receipt output with Miguel present.
+6. Build provider-specific flows for Venmo and Cash App only after the respective merchant account/eligibility and credentials are available. Keep Zelle and manual transfer methods explicitly manual unless a supported bank verification path is approved.
+7. Obtain Miguel's separate approval for Production secrets, live charges, production migrations, merge, and Production deployment.
+
+**Current status:** code hardening in progress; live provider connections and end-to-end payment verification are NOT VERIFIED.

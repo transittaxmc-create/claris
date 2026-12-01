@@ -1,0 +1,122 @@
+import "server-only"
+import {randomUUID} from "node:crypto"
+import type {SupabaseClient} from "@supabase/supabase-js"
+import {crmSupabaseServer} from "@/lib/crm/supabase-server"
+import {calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
+export {calculateSquareCheckoutCents,createOAuthState,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
+export type SquareEnvironment="sandbox"|"production"
+export type SquareConnection={user_id:string;environment:SquareEnvironment;merchant_id:string;location_id:string|null;device_id:string|null;device_code_id?:string|null;access_token_ciphertext:string;refresh_token_ciphertext:string;token_expires_at:string|null;refresh_token_expires_at?:string|null;refresh_lock_id?:string|null;refresh_lock_until?:string|null;status:string;scopes:string[]}
+const ACCESS_TOKEN_REFRESH_SKEW_MS=7*24*60*60*1000
+const REFRESH_LEASE_MS=60_000
+const REFRESH_WAIT_MS=12_000
+const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms))
+export function squareEnvironment():SquareEnvironment{return process.env.SQUARE_ENVIRONMENT==="production"?"production":"sandbox"}
+export function squareBaseUrl(e:SquareEnvironment):string{return e==="production"?"https://connect.squareup.com":"https://connect.squareupsandbox.com"}
+export async function getCrmSession(){const supabase=await crmSupabaseServer();if(!supabase)return null;const{data,error}=await supabase.auth.getClaims(),claims=data?.claims as{sub?:string;aal?:string}|undefined,userId=claims?.sub;if(error||!userId)return null;return{supabase,userId,aal:claims?.aal||"aal1"}}
+export async function getCrmMfaSession(){const session=await getCrmSession();if(!session)return{session:null,error:"unauthorized"}as const;if(session.aal!=="aal2")return{session:null,error:"mfa_required"}as const;return{session,error:null}as const}
+export async function getSquareConnection(s:SupabaseClient,id:string){const{data,error}=await s.from("crm_square_connections").select("*").eq("user_id",id).maybeSingle();if(error)throw new Error("square_connection_read_failed");return data as SquareConnection|null}
+export async function squareRequest<T>(e:SquareEnvironment,t:string,path:string,init:RequestInit={}):Promise<T>{const r=await fetch(squareBaseUrl(e)+path,{...init,headers:{Authorization:"Bearer "+t,"Square-Version":process.env.SQUARE_API_VERSION||"2026-11-18","Content-Type":"application/json",...(init.headers||{})},cache:"no-store"}),d=await r.json().catch(()=>({}));if(!r.ok){const x=new Error("square_api_error")as Error&{status?:number;details?:unknown};x.status=r.status;x.details=d;throw x}return d as T}
+function hasFreshAccessToken(c:SquareConnection,now=Date.now()){const expiry=c.token_expires_at?Date.parse(c.token_expires_at):0;return Number.isFinite(expiry)&&expiry>now+ACCESS_TOKEN_REFRESH_SKEW_MS}
+async function acquireRefreshLease(s:SupabaseClient,userId:string,lockId:string){const now=new Date(),nowIso=now.toISOString(),until=new Date(now.getTime()+REFRESH_LEASE_MS).toISOString();const{data,error}=await s.from("crm_square_connections").update({refresh_lock_id:lockId,refresh_lock_until:until,updated_at:nowIso}).eq("user_id",userId).eq("status","connected").or(`refresh_lock_id.is.null,refresh_lock_until.is.null,refresh_lock_until.lt.${nowIso}`).select("*").maybeSingle();if(error)throw new Error("square_refresh_lease_acquire_failed");return data as SquareConnection|null}
+async function releaseRefreshLease(s:SupabaseClient,userId:string,lockId:string,expired=false){const update:Record<string,unknown>={refresh_lock_id:null,refresh_lock_until:null,updated_at:new Date().toISOString()};if(expired)update.status="expired";await s.from("crm_square_connections").update(update).eq("user_id",userId).eq("refresh_lock_id",lockId)}
+export async function getSquareAccessToken(s:SupabaseClient,c:SquareConnection):Promise<string>{
+ let current=c
+ for(let attempt=0;attempt<3;attempt++){
+  if(!current||current.status!=="connected")throw new Error("square_connection_not_active")
+  if(hasFreshAccessToken(current))return decryptSquareToken(current.access_token_ciphertext)
+  const refreshExpiry=current.refresh_token_expires_at?Date.parse(current.refresh_token_expires_at):0
+  if(refreshExpiry&&Number.isFinite(refreshExpiry)&&refreshExpiry<=Date.now()){
+   await s.from("crm_square_connections").update({status:"expired",updated_at:new Date().toISOString()}).eq("user_id",current.user_id).eq("status","connected")
+   throw new Error("square_refresh_token_expired")
+  }
+  const lockId=randomUUID(),locked=await acquireRefreshLease(s,current.user_id,lockId)
+  if(!locked){
+   const waitUntil=Date.now()+REFRESH_WAIT_MS
+   while(Date.now()<waitUntil){
+    await sleep(300)
+    const latest=await getSquareConnection(s,current.user_id)
+    if(!latest||latest.status!=="connected")throw new Error("square_connection_not_active")
+    if(hasFreshAccessToken(latest))return decryptSquareToken(latest.access_token_ciphertext)
+    current=latest
+   }
+   continue
+  }
+  let markExpired=false
+  try{
+   const id=process.env.SQUARE_APPLICATION_ID||"",secret=process.env.SQUARE_APPLICATION_SECRET||""
+   if(!id||!secret)throw new Error("square_application_credentials_not_configured")
+   const refreshToken=decryptSquareToken(locked.refresh_token_ciphertext)
+   const response=await fetch(squareBaseUrl(locked.environment)+"/oauth2/token",{method:"POST",headers:{"Content-Type":"application/json","Square-Version":process.env.SQUARE_API_VERSION||"2026-11-18"},body:JSON.stringify({client_id:id,client_secret:secret,grant_type:"refresh_token",refresh_token:refreshToken}),cache:"no-store",signal:AbortSignal.timeout(20_000)})
+   const payload=await response.json().catch(()=>({})) as {access_token?:string;refresh_token?:string;expires_at?:string;errors?:Array<{code?:string}>}
+   const errorCodes=(payload.errors||[]).map(x=>x.code||"")
+   if(!response.ok){
+    markExpired=response.status===401||errorCodes.some(x=>["INVALID_GRANT","REFRESH_TOKEN_REVOKED","UNAUTHORIZED"].includes(x))
+    throw new Error("square_token_refresh_failed")
+   }
+   const expiry=payload.expires_at?Date.parse(payload.expires_at):NaN
+   if(!payload.access_token||!payload.refresh_token||!Number.isFinite(expiry)||expiry<=Date.now())throw new Error("square_token_refresh_response_invalid")
+   const now=new Date().toISOString(),refreshExpiresAt=locked.refresh_token_expires_at||null
+   const{data:saved,error:saveError}=await s.from("crm_square_connections").update({access_token_ciphertext:encryptSquareToken(payload.access_token),refresh_token_ciphertext:encryptSquareToken(payload.refresh_token),token_expires_at:new Date(expiry).toISOString(),refresh_token_expires_at:refreshExpiresAt,refresh_lock_id:null,refresh_lock_until:null,status:"connected",updated_at:now}).eq("user_id",locked.user_id).eq("refresh_lock_id",lockId).select("user_id").maybeSingle()
+   if(saveError)throw new Error("square_token_persist_failed")
+   if(!saved)throw new Error("square_refresh_lease_lost")
+   return payload.access_token
+  }catch(error){await releaseRefreshLease(s,locked.user_id,lockId,markExpired);throw error}
+ }
+ throw new Error("square_token_refresh_in_progress")
+}
+async function createTerminalCheckout(s:SupabaseClient,c:SquareConnection,local:Record<string,any>,token:string){
+ const device=c.environment==="sandbox"?(process.env.SQUARE_SANDBOX_DEVICE_ID||""):(c.device_id||"")
+ if(!device)throw new Error(c.environment==="sandbox"?"square_sandbox_device_id_missing":"square_terminal_not_paired")
+ const result=await squareRequest<{checkout?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/checkouts",{method:"POST",body:JSON.stringify({idempotency_key:local.idempotency_key,checkout:{amount_money:{amount:Number(local.amount_cents),currency:local.currency||"USD"},reference_id:local.id,note:"Copiloto V7 "+local.id,device_options:{device_id:device,skip_receipt_screen:true}}})})
+ if(!result.checkout?.id)throw new Error("square_checkout_id_missing")
+ const now=new Date().toISOString()
+ await s.from("crm_square_checkouts").update({square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}).eq("id",local.id).eq("user_id",local.user_id)
+ return{...local,square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}
+}
+export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,any>){
+ if(["COMPLETED","CANCELED","CANCELLED","FAILED"].includes(l.status))return l
+ const c=await getSquareConnection(s,l.user_id);if(!c||c.status!=="connected")return l
+ const token=await getSquareAccessToken(s,c)
+ let current=l
+ if(!current.square_checkout_id){
+  try{current=await createTerminalCheckout(s,c,current,token)}
+  catch(e){const status=(e as{status?:number}).status;if(status&&status>=400&&status<500)await s.from("crm_square_checkouts").update({status:"FAILED",error_code:"square_create_rejected",updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id);throw e}
+ }
+ const result=await squareRequest<{checkout?:{status:string;payment_ids?:string[]}}>(c.environment,token,"/v2/terminals/checkouts/"+encodeURIComponent(current.square_checkout_id)),checkout=result.checkout
+ if(!checkout)return current
+ if(["CANCELED","CANCELLED"].includes(checkout.status)){await s.from("crm_square_checkouts").update({status:"CANCELED",updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id);return{...current,status:"CANCELED"}}
+ if(checkout.status!=="COMPLETED"||!Array.isArray(checkout.payment_ids)||checkout.payment_ids.length!==1){
+  if(["PENDING","IN_PROGRESS"].includes(checkout.status)&&checkout.status!==current.status){await s.from("crm_square_checkouts").update({status:checkout.status,updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id);return{...current,status:checkout.status}}
+  return current
+ }
+ const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
+ if(!p||p.status!=="COMPLETED"||p.amount_money?.amount!==Number(l.amount_cents)||p.amount_money?.currency!==l.currency||(c.location_id&&p.location_id!==c.location_id))return current
+ const now=new Date().toISOString(),{error}=await s.rpc("crm_square_complete_checkout",{p_checkout_id:l.id,p_payment_id:p.id,p_receipt_url:p.receipt_url||null,p_paid_at:p.created_at||now})
+ if(error)throw new Error("square_reservation_payment_settlement_failed")
+ return{...current,status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}
+}
+async function createTerminalReceiptAction(s:SupabaseClient,c:SquareConnection,l:Record<string,any>,token:string){
+ const result=await squareRequest<{action?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/actions",{method:"POST",body:JSON.stringify({idempotency_key:l.idempotency_key,action:{device_id:c.device_id,type:"RECEIPT",receipt_options:{payment_id:l.payment_id,is_duplicate:!!l.is_duplicate,print_only:true}}})})
+ if(!result.action?.id)throw new Error("square_receipt_action_id_missing")
+ const now=new Date().toISOString()
+ await s.from("crm_square_receipt_actions").update({square_action_id:result.action.id,status:result.action.status||"PENDING",updated_at:now}).eq("id",l.id).eq("user_id",l.user_id)
+ return{...l,square_action_id:result.action.id,status:result.action.status||"PENDING",updated_at:now}
+}
+export async function reconcileSquareReceiptAction(s:SupabaseClient,l:Record<string,any>){
+ if(l.status==="COMPLETED")return l
+ const c=await getSquareConnection(s,l.user_id);if(!c||c.status!=="connected"||c.environment!=="production"||!c.device_id)return l
+ const token=await getSquareAccessToken(s,c)
+ const{data:r}=await s.from("crm_reservations").select("id,paid,payment_method,pay_ref").eq("id",l.reservation_id).eq("user_id",l.user_id).maybeSingle()
+ if(!r||!r.paid||r.payment_method!=="Square"||r.pay_ref!==l.payment_id)throw new Error("square_receipt_payment_mismatch")
+ let current=l
+ if(!current.square_action_id){
+  try{current=await createTerminalReceiptAction(s,c,current,token)}
+  catch(e){const status=(e as{status?:number}).status;if(status&&status>=400&&status<500)await s.from("crm_square_receipt_actions").update({status:"FAILED",error_code:"square_receipt_rejected",updated_at:new Date().toISOString()}).eq("id",l.id).eq("user_id",l.user_id);throw e}
+ }
+ const result=await squareRequest<{action?:{id:string;status:string;type:string;receipt_options?:{payment_id?:string}}}>(c.environment,token,"/v2/terminals/actions/"+encodeURIComponent(current.square_action_id)),a=result.action
+ if(!a||a.type!=="RECEIPT"||a.receipt_options?.payment_id!==l.payment_id)return current
+ const now=new Date().toISOString()
+ if(a.status==="COMPLETED")await s.from("crm_reservations").update({receipt_choice:l.is_duplicate?"reprint":"print",updated_at:now}).eq("id",l.reservation_id).eq("user_id",l.user_id)
+ if(["COMPLETED","CANCELED","CANCELLED","FAILED"].includes(a.status)||current.status!==a.status)await s.from("crm_square_receipt_actions").update({status:a.status,updated_at:now}).eq("id",l.id).eq("user_id",l.user_id)
+ return{...current,status:a.status,updated_at:now}
+}
