@@ -33,10 +33,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "invalid_message_id" }, { status: 400 })
   }
   const { data: row, error: readError } = await auth.session.supabase.from("crm_messages")
-    .select("id,user_id,channel,provider_message_id,provider_reference_id,provider_status,send_state")
+    .select("id,user_id,channel,lane,send_via,provider_message_id,provider_reference_id,provider_status,send_state")
     .eq("id", messageId).eq("user_id", auth.session.userId).maybeSingle()
   if (readError) return NextResponse.json({ ok: false, error: "message_read_failed" }, { status: 502 })
   if (!row) return NextResponse.json({ ok: false, error: "message_not_found" }, { status: 404 })
+
+  if (row.channel === "SMS" && row.send_via !== "twilio_sms") {
+    return NextResponse.json({ ok: false, error: "sms_phone_dispatch_status_is_not_carrier_delivery", sendState: row.send_state }, { status: 409 })
+  }
 
   try {
     if (row.channel === "WhatsApp") {
