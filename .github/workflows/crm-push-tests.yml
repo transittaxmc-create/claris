@@ -215,7 +215,19 @@ jobs:
           CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $role$ SELECT coalesce(nullif(current_setting('request.jwt.claim.role',true),''),'') $role$;
           CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $jwt$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{"aal":"aal2"}')::jsonb $jwt$;
           CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, cash_tendered numeric, cash_change numeric, fare numeric, fare_all_in boolean, tolls numeric, toll_hits jsonb, wait_minutes text, tip_amount numeric, status text, pickup_kind text NOT NULL DEFAULT 'standard', arrived_at timestamptz, flight_status text, flight_landed_at timestamptz, updated_at timestamptz, UNIQUE(id,user_id));
-          CREATE TABLE public.crm_messages (id uuid PRIMARY KEY, user_id uuid NOT NULL, from_phone text NOT NULL DEFAULT '', approved_reply text, created_at timestamptz NOT NULL DEFAULT now(), send_state text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending', channel text NOT NULL DEFAULT 'SMS', send_error text NOT NULL DEFAULT '', send_via text NOT NULL DEFAULT '', dispatched_at timestamptz);
+          CREATE TABLE public.crm_clients (id uuid PRIMARY KEY, user_id uuid NOT NULL, name text NOT NULL DEFAULT '', phone text NOT NULL DEFAULT '', UNIQUE(id,user_id));
+          CREATE TABLE public.crm_messages (
+            id uuid PRIMARY KEY, user_id uuid NOT NULL, client_id uuid, reservation_id uuid,
+            channel text NOT NULL DEFAULT 'SMS', from_name text NOT NULL DEFAULT '', from_phone text NOT NULL DEFAULT '',
+            body text NOT NULL DEFAULT '', draft_reply text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending',
+            approved_at timestamptz, sent_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
+            updated_at timestamptz NOT NULL DEFAULT now(), needs_follow_up boolean NOT NULL DEFAULT false,
+            lane text NOT NULL DEFAULT '', fn text NOT NULL DEFAULT '', direction text NOT NULL DEFAULT '',
+            ext_source text NOT NULL DEFAULT '', ext_id text NOT NULL DEFAULT '', chat_id text NOT NULL DEFAULT '',
+            chat_name text NOT NULL DEFAULT '', ref_code text NOT NULL DEFAULT '', campaign_ref text NOT NULL DEFAULT '',
+            approved_reply text, send_state text NOT NULL DEFAULT '', send_error text NOT NULL DEFAULT '',
+            send_via text NOT NULL DEFAULT '', dispatched_at timestamptz
+          );
           SQL
       - name: Apply CRM/Square migrations twice in dependency order
         run: |
