@@ -99,7 +99,7 @@ begin
   exception when check_violation then
     null;
   end;
-  delete from public.crm_reservations where id=reservation_id;
+  delete from public.crm_reservations where id in(reservation_id,unpaid_reservation_id);
 end $$;
 -- Square stores the trip amount separately from the owner-entered tip.
 do $$
@@ -139,6 +139,7 @@ declare
   owner_id uuid := '00000000-0000-4000-8000-000000000098';
   other_owner uuid := '00000000-0000-4000-8000-000000000099';
   reservation_id uuid := '00000000-0000-4000-8000-000000000100';
+  unpaid_reservation_id uuid := '00000000-0000-4000-8000-000000000101';
   first_event public.crm_payment_events%rowtype;
   last_event public.crm_payment_events%rowtype;
   event_count bigint;
@@ -171,6 +172,8 @@ begin
   perform set_config('request.jwt.claims',json_build_object('sub',owner_id::text,'aal','aal2')::text,true);
   insert into public.crm_reservations(id,user_id,paid,paid_at,payment_method,pay_via,pay_ref,fare,fare_all_in,tolls,tip_amount)
   values(reservation_id,owner_id,true,now(),'Efectivo','Cash','cash-original',98,false,10,5);
+  insert into public.crm_reservations(id,user_id,paid,payment_method,fare,fare_all_in,tolls,tip_amount)
+  values(unpaid_reservation_id,owner_id,false,'',40,false,0,0);
 
   select * into first_event from public.crm_payment_events e
    where e.user_id=owner_id and e.reservation_id=reservation_id and e.event_type='payment_recorded'
@@ -208,6 +211,13 @@ begin
     raise exception 'payment correction accepted without AAL2';
   exception when others then
     if sqlerrm not like '%crm_payment_mfa_required%' then raise; end if;
+  end;
+
+  begin
+    perform public.crm_correct_payment_method(unpaid_reservation_id,'Venmo','Venmo','Unpaid trip must not be corrected');
+    raise exception 'unpaid reservation accepted payment correction';
+  exception when others then
+    if sqlerrm not like '%crm_reservation_not_paid%' then raise; end if;
   end;
 
   perform set_config('request.jwt.claim.sub',other_owner::text,true);
