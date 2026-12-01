@@ -118,7 +118,7 @@ test("Venmo Sandbox checkout is owner-scoped, eligible-only and reconciles an ex
  assert.ok(venmoPayButton.includes('findEligibleMethods({ currencyCode: "USD" })'))
  assert.ok(venmoPayButton.includes('methods.isEligible("venmo")'))
  assert.ok(paypalVenmoCore.includes("https://api-m.sandbox.paypal.com"))
- assert.doesNotMatch(paypalVenmoCore,/api-m\\.paypal\\.com/)
+ assert.equal(paypalVenmoCore.includes("https://api-m.paypal.com"), false)
 })
 
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
