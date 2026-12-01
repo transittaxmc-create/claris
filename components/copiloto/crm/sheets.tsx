@@ -367,6 +367,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   // P26: en una reserva todo-incluido los peajes y la espera NO entran
   // al desglose del cobro (quedan en el registro de la reserva).
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
+  const tollsIncludedSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? Number(x.tolls) || 0 : 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
   const tipSum = roundMoney(targets.reduce((s, x) => s + Math.max(0, Number(x.tipAmount) || 0), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
@@ -514,6 +515,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       "To: " + (r!.dropoffAddress || "—"),
       "Fare: " + money(fareSum),
       ...(tollsSum > 0 ? ["Tolls: " + money(tollsSum)] : []),
+      ...(tollsIncludedSum > 0 ? ["Tolls recorded (included in flat fare): " + money(tollsIncludedSum)] : []),
       ...(waitSum > 0 ? ["Waiting: " + money(waitSum)] : []),
       ...(tipSum > 0 ? ["Tip: " + money(tipSum)] : []),
       "TOTAL: " + money(total),
