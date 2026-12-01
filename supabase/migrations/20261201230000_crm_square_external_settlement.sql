@@ -1,4 +1,4 @@
--- Record Zelle, Venmo P2P and Cash App P2P as Square EXTERNAL bookkeeping payments.
+-- Record Zelle, Venmo P2P, bank transfers and Cash App P2P as Square EXTERNAL bookkeeping payments.
 -- Draft-only: disposable PostgreSQL CI exercises this RPC; do not apply to Production here.
 create or replace function public.crm_square_external_settle(
   p_user_id uuid,
@@ -34,8 +34,9 @@ begin
     raise exception 'square_external_provider_reference_required';
   end if;
   if p_payment_method='Zelle' then v_expected_type:='BANK_TRANSFER'; v_expected_source:='Zelle';
-  elsif p_payment_method='Venmo' then v_expected_type:='SOCIAL'; v_expected_source:='Venmo';
-  elsif p_payment_method='Cash App' then v_expected_type:='SOCIAL'; v_expected_source:='Cash App';
+  elsif p_payment_method='Venmo' then v_expected_type:='OTHER'; v_expected_source:='Venmo';
+  elsif p_payment_method='Bank Transfer' then v_expected_type:='BANK_TRANSFER'; v_expected_source:='Bank Transfer';
+  elsif p_payment_method='Cash App' then v_expected_type:='OTHER'; v_expected_source:='Cash App';
   else raise exception 'square_external_method_invalid';
   end if;
   if p_external_type is distinct from v_expected_type or p_external_source is distinct from v_expected_source then
