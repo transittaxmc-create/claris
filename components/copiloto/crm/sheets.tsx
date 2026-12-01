@@ -230,7 +230,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     "To: " + (reservation.dropoffAddress || "—"),
     "Fare: " + money(reservation.fare),
     ...((!reservation.fareAllIn && waitFeeOf(reservation) > 0) ? ["Waiting: " + money(waitFeeOf(reservation))] : []),
-    ...((Number(reservation.tolls) || 0) > 0 ? ["Tolls: " + money(reservation.tolls)] : []),
+    ...((Number(reservation.tolls) || 0) > 0 ? [reservation.fareAllIn ? "Tolls recorded (included in flat fare): " + money(reservation.tolls) : "Tolls: " + money(reservation.tolls)] : []),
     ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
     "Total: " + money(total),
     "Cash: " + cash,
@@ -317,7 +317,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             <div className="kv"><span>{tx("To")}</span><b style={{ textAlign: "right", maxWidth: "68%" }}>{reservation.dropoffAddress || "—"}</b></div>
             <div className="kv"><span>{tx("Fare")}</span><b>{money(reservation.fare)}</b></div>
             {!reservation.fareAllIn && waitFeeOf(reservation) > 0 && <div className="kv"><span>{tx("Waiting")}</span><b>{money(waitFeeOf(reservation))}</b></div>}
-            {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx("Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
+            {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx(reservation.fareAllIn ? "Tolls included" : "Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
             {(Number(reservation.tipAmount) || 0) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(reservation.tipAmount)}</b></div>}
             <div className="kv"><span>{tx("Total")}</span><b>{money(total)}</b></div>
             <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>
