@@ -524,3 +524,35 @@ This section supersedes the earlier statements in this file and the first browse
 - Verify the GitHub Actions run for exact PR HEAD 68eb7038765661aada38f3b5e2ff77a37d18d927; if it fails, inspect logs, fix and rerun until green.
 - Add the exact-HEAD CI result and this audit to Issue #87. Keep PR #95 Draft/unmerged and all production/OAuth/real payment/customer messaging/deployment gates closed.
 - Browser tests remain PREPARED / NOT EXECUTED until a fresh Vercel Preview exists for the exact PR SHA. Amani/Muse watcher and durable Android send ledger remain external unbuilt work.
+
+
+## CRM 5 — latest exact-HEAD closeout (2026-12-01 04:34 UTC)
+
+This is the current continuation point and supersedes the earlier ÚLTIMO PASO sections above.
+
+### Additional fixes completed
+- Venmo order idempotency now reuses an existing PayPal order only when both amount and immutable reservation snapshot still match. If the same idempotency key is retried after reservation details changed, the API returns 409; the UI clears the stale key and explains that the trip/payment sheet must be refreshed before a new order is started.
+- Venmo capture recovery: when the provider order is APPROVED, the server performs the capture with a stable PayPal-Request-Id and then re-reads the order; after an ambiguous capture response it re-reads provider state before deciding whether capture failed.
+- Square invoice lifecycle trigger no longer creates a payment_refunded event merely because a local invoice status changes to PARTIALLY_REFUNDED or REFUNDED. Only the authenticated provider reconciliation path may append individual verified refund events.
+- Added disposable PostgreSQL coverage proving local status changes alone create no refund events, exact provider refund events reconcile to the original payment, and Venmo snapshot/duplicate-payment races are recorded safely.
+- The UI distinguishes provider-confirmed refund status from refund details still reconciling; it tells the operator to check again rather than implying the exact refunds have already been saved.
+- Browser test plan now reflects the exact refund ID/aggregate verification and the Venmo Sandbox prerequisite boundary.
+
+### Exact CI evidence
+- Current PR #95 HEAD: ba0fadce44068301167271ea18a109da45882ee4.
+- GitHub Actions run 46576665089 passed all 3/3 jobs on that exact HEAD:
+  1. Next.js source build (no production credentials) — PASS
+  2. Square security primitives and additive migration / disposable PostgreSQL integration — PASS
+  3. Synthetic push endpoint tests — PASS
+- PR #95 is still OPEN / DRAFT / UNMERGED, base main, head v0/port-pr94-isolated.
+
+### Remaining boundaries
+- No live CRM migration, production secrets, Square OAuth, merchant setup, real payment/refund, customer SMS, merge or production deployment occurred.
+- Vercel Preview/browser E2E remains PREPARED / NOT EXECUTED until Vercel provides a fresh Preview matching the exact PR HEAD. Do not use an older Preview as evidence.
+- The Square webhook still verifies signatures and intentionally remains stateless; refunds are reconciled by owner-authenticated polling.
+- The phone dispatch API remains disabled by default. Amani/Muse continuous watcher, durable Android send ledger and callback retry are NOT BUILT/CONNECTED. Do not claim automatic dispatch is complete.
+
+### ÚLTIMO PASO
+- Current code + disposable CI closeout is green on exact HEAD ba0fadce44068301167271ea18a109da45882ee4 (run 46576665089, 3/3).
+- Next technical step is to obtain a fresh Vercel Preview for that exact SHA and execute the prepared Square invoice/refund + disabled/synthetic phone-dispatch browser plan. If Vercel remains rate-limited, keep the browser block explicitly blocked and continue only non-production review.
+- Keep PR #95 Draft/unmerged; no production schema, secrets, OAuth, live transactions, customer messages or deployment without Miguel's separate step-specific authorization.
