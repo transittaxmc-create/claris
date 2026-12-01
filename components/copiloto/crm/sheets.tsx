@@ -461,6 +461,12 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       setTextPreview(text)
       return
     }
+    const recipient = (client?.phone || r!.passengerPhone || "").trim()
+    const digits = recipient.replace(/\D/g, "")
+    if (digits.length < 10 || digits.length > 15) {
+      ctx.toast(tx("This client has no valid phone number on file — the message was not queued."))
+      return
+    }
     ctx.queueOutgoing({
       clientId: r!.clientId,
       reservationId: r!.id,
@@ -468,7 +474,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       lane: "sms_transport",
       fn: "transport",
       fromName: "Island City Transit",
-      fromPhone: "",
+      fromPhone: recipient,
       body: text,
       draftReply: "",
     })
@@ -496,11 +502,27 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       const opened = openThermalReceiptLines(receiptBody, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
       if (!opened) return
     }
-    for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "text") {
-      const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\\d]/g, "")
-      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(receiptBody.join("\n"))
+      const recipient = (client?.phone || r!.passengerPhone || "").trim()
+      const digits = recipient.replace(/\D/g, "")
+      if (digits.length < 10 || digits.length > 15) {
+        ctx.toast(tx("This client has no valid phone number on file — the receipt was not queued."))
+        return
+      }
+      ctx.queueOutgoing({
+        clientId: r!.clientId,
+        reservationId: r!.id,
+        channel: "SMS",
+        lane: "sms_transport",
+        fn: "transport",
+        fromName: "Island City Transit",
+        fromPhone: recipient,
+        body: receiptBody.join("\n"),
+        draftReply: "",
+      })
+      ctx.toast(tx("Receipt queued in Messages — it has not been sent yet."))
     }
+    for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "email" && client?.email) {
       window.location.href =
         "mailto:" + client.email + "?subject=" + encodeURIComponent("Island City Transit — payment receipt") +
