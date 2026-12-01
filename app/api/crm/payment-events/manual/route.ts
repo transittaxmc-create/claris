@@ -7,7 +7,7 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-const METHODS = new Set(["Efectivo", "Cash", "Zelle", "Venmo", "Cash App"])
+const METHODS = new Set(["Zelle", "Venmo", "Cash App"])
 
 export async function POST(req: Request) {
   const auth = await getCrmMfaSession()

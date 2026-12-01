@@ -18,6 +18,7 @@ declare
   v_square_conflict_invoice uuid := '00000000-0000-4000-8000-000000000214';
   v_terminal_conflict_res uuid := '00000000-0000-4000-8000-000000000215';
   v_terminal_conflict_checkout uuid := '00000000-0000-4000-8000-000000000216';
+  v_cash_res uuid := '00000000-0000-4000-8000-000000000217';
   v_event_ids uuid[];
   v_event_id uuid;
   v_count integer;
@@ -62,7 +63,8 @@ begin
           (v_venmo_conflict_res,v_owner,false,55,false,0,0,'Completed'),
           (v_refund_first_res,v_owner,false,70,false,0,0,'Completed'),
           (v_square_conflict_res,v_owner,false,90,false,0,0,'Completed'),
-          (v_terminal_conflict_res,v_owner,false,90,false,0,0,'Completed');
+          (v_terminal_conflict_res,v_owner,false,90,false,0,0,'Completed'),
+          (v_cash_res,v_owner,false,55,false,0,0,'Completed');
 
   perform set_config('request.jwt.claim.role','service_role',true);
   v_event_ids := public.crm_record_manual_payment(
@@ -479,6 +481,17 @@ if not public.crm_paypal_venmo_settle(
      and new_snapshot->>'requires_operator_review'='true';
   if v_count<>1 then raise exception 'Venmo concurrent manual-payment capture was not audited for review'; end if;
 
+
+  if not has_function_privilege('service_role','public.crm_square_cash_settle(uuid,uuid,text,text,bigint,bigint,bigint,bigint,timestamptz)','execute')
+     or has_function_privilege('authenticated','public.crm_square_cash_settle(uuid,uuid,text,text,bigint,bigint,bigint,bigint,timestamptz)','execute')
+     or has_function_privilege('anon','public.crm_square_cash_settle(uuid,uuid,text,text,bigint,bigint,bigint,bigint,timestamptz)','execute') then raise exception 'Square cash settlement RPC grants are unsafe';end if;
+  v_event_id:=public.crm_square_cash_settle(v_owner,v_cash_res,'synthetic-square-cash-payment','synthetic-square-cash-order',5500,0,6000,500,'2026-12-01T15:30:00Z');
+  select * into v_row from public.crm_reservations where id=v_cash_res and user_id=v_owner;
+  if not v_row.paid or v_row.payment_method<>'Efectivo' or v_row.pay_via<>'Square Cash' or v_row.pay_ref<>'synthetic-square-cash-payment' or v_row.cash_tendered<>60 or v_row.cash_change<>5 then raise exception 'Square cash settlement did not persist exact Cash method, amount, and tender';end if;
+  if not exists(select 1 from public.crm_payment_events where id=v_event_id and provider='square_cash' and payment_method='Efectivo' and amount_cents=5500 and verification_status='provider_verified' and verification_source='square_api' and provider_reference='synthetic-square-cash-payment' and new_snapshot->>'source_type'='CASH' and new_snapshot->>'square_order_id'='synthetic-square-cash-order' and new_snapshot->>'cash_tendered_cents'='6000' and new_snapshot->>'cash_change_cents'='500') then raise exception 'Square cash provider event did not preserve tender details';end if;
+  if public.crm_square_cash_settle(v_owner,v_cash_res,'synthetic-square-cash-payment','synthetic-square-cash-order',5500,0,6000,500,'2026-12-01T15:30:00Z')<>v_event_id then raise exception 'Square cash settlement retry was not idempotent';end if;
+  select count(*) into v_count from public.crm_payment_events where user_id=v_owner and reservation_id=v_cash_res and provider='square_cash' and provider_reference='synthetic-square-cash-payment';
+  if v_count<>1 then raise exception 'Square cash retry duplicated the audit event';end if;
   if not has_function_privilege('service_role',
        'public.crm_record_manual_payment(uuid,uuid[],bigint[],text,text,bigint,bigint,text,text)','execute') then
     raise exception 'service role manual payment execute privilege missing';

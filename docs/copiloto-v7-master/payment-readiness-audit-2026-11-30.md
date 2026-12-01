@@ -201,3 +201,24 @@ Provider rejections also attempt to persist `FAILED`; a database persistence fai
 - Next.js source build
 
 GitHub Advanced Security AI scan runs were still in progress at the time of this snapshot. Vercel status contexts remain failing and the only READY Preview is still the older `78c2b052...` build, not this code HEAD. No browser E2E was run against the shared live CRM database.
+
+
+
+## CRM 6 — payment settlement matrix (2026-12-01)
+
+### Shared close contract
+Every successful tender ends with provider or owner confirmation, exact-cent USD amount, owner-scoped `paid=true` / `Completed`, immutable `crm_payment_events`, and the shared Copiloto passenger receipt (black-and-white thermal print or approved SMS outbox draft). Instructions, queued texts, pending checkouts and unverified bank-app screenshots never mark a trip PAID.
+
+### Closure by method
+- **Cash received by Miguel:** Square Payments API `source_id=CASH`, linked to an itemized Square Order. Require a COMPLETED Payment with `source_type=CASH`, exact base/tip/total, location, buyer-supplied cash and change. Service-only `crm_square_cash_settle` saves `payment_method=Efectivo` (English UI label **Cash**), `pay_via=Square Cash`, Square Payment ID, actual cash received/change and provider-verified `square_cash` event. The Square record is CASH, never card. Square Terminal API itself does not accept cash; this uses Square Payments API. Copiloto's shared receipt remains printable; paired Terminal reprint requires hardware verification.
+- **Square Terminal card:** itemized Order → Terminal checkout → retrieve the single Payment → verify COMPLETED/card source, location, order and exact base + tip → `crm_square_complete_checkout` → `square_terminal` audit event. Square provider receipt is printed by paired Terminal; Copiloto trip receipt is separate.
+- **Square card link:** Square-hosted Invoice, manually shared through reviewed/queued outbox text; reconcile Invoice, completed Order tender and Payment, then settle verified CARD as `Square`.
+- **Zelle:** Miguel checks receiving bank and confirms funds; AAL2 manual confirmation settles as `Zelle` with `manual_verified / operator_attestation`. A sent instruction is not proof.
+- **Venmo:** PayPal Venmo provider capture settles as `provider_verified / paypal_api`; external Venmo transfers require Miguel's AAL2 manual attestation and are not represented as PayPal captures.
+- **Cash App Pay:** Square Invoice; link shared only after exact-text review and outbox queue acceptance. Invoice/Order/Payment wallet brand and capture state must reconcile before `Cash App` is PAID. Cash App P2P remains operator-attested, not Cash App Pay.
+
+### Shared receipt and safety
+All tenders use the same passenger receipt body. Print uses Copiloto's receipt-only thermal layout; text uses the approved CRM outbox and does not claim delivery. Square's provider receipt is separate. Provider captures racing with another tender preserve the original trip payment and append a conflict audit event; they never silently overwrite it.
+
+### Real-world acceptance still pending
+Sandbox API and disposable PostgreSQL tests do not prove merchant OAuth, Production cash recording, physical Terminal receipt printing or actual customer transfer receipt. No CRM Production migration, Square OAuth/secret change, live payment, real message, merge or Production deploy is authorized by this implementation.

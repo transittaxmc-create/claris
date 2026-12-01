@@ -193,7 +193,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
           {loading ? "LOADING…" : "VIEW PAYMENT HISTORY"}
         </button>
       </div>
-      {reservation.paid && reservation.paymentMethod === "Square" && reservation.payRef && (
+      {reservation.paid && ["Square", "Efectivo"].includes(reservation.paymentMethod) && reservation.payRef && (
         <div style={{ marginTop: 8 }}>
           <button type="button" className="btn" style={{ width: "100%", minHeight: 42 }} disabled={receiptBusy} onClick={() => void reprintSquareTerminalReceipt()}>
             {receiptBusy ? "REQUESTING TERMINAL PRINT…" : "REPRINT SQUARE RECEIPT ON CAR TERMINAL"}

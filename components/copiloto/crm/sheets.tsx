@@ -220,9 +220,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
   const client = ctx.clients.find((c) => c.id === reservation.clientId)
   const name = reservation.passengerName || client?.name || "—"
   const total = chargeTotal(reservation)
-  const cash = reservation.paymentMethod === "Efectivo" && reservation.paid && (Number(reservation.cashTendered) || 0) > 0
-    ? money(reservation.cashTendered)
-    : "—"
+  const cash = reservation.paymentMethod === "Efectivo" && reservation.paid ? money(Number(reservation.cashTendered) || total) : "—"
   const body = [
     "Island City Transit — Trip Receipt",
     "Name: " + name,
@@ -234,7 +232,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     ...((Number(reservation.tolls) || 0) > 0 ? [reservation.fareAllIn ? "Tolls recorded (included in flat fare): " + money(reservation.tolls) : "Tolls: " + money(reservation.tolls)] : []),
     ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
     "Total: " + money(total),
-    "Cash: " + cash,
+    ...(reservation.paymentMethod === "Efectivo" && reservation.paid ? ["Cash received: " + cash, "Change: " + money(reservation.cashChange)] : []),
     reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: PENDING",
   ].join("\n")
   const exists = hasTripReceipt(reservation.receiptChoice)
@@ -360,6 +358,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [textPreview, setTextPreview] = useState("")
   const [squareBusy, setSquareBusy] = useState(false)
   const [manualPaymentBusy, setManualPaymentBusy] = useState(false)
+  const [squareCashBusy, setSquareCashBusy] = useState(false)
   const manualPaymentKeys = useRef(new Map<string, string>())
   const [squareCheckoutId, setSquareCheckoutId] = useState<string | null>(null)
   const [squareMessage, setSquareMessage] = useState("")
@@ -464,6 +463,26 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     }
   }
 
+
+  async function recordSquareCashPayment() {
+    if (group || targets.length !== 1) { ctx.toast(tx("Record cash one trip at a time so Square and the trip receipt reconcile exactly.")); return }
+    const cashTendered = tenderedN > 0 ? tenderedN : total
+    const cashTenderedCents = Math.round(cashTendered * 100)
+    setSquareCashBusy(true)
+    try {
+      const synced = await fetch("/api/crm/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upsertReservations: targets }) })
+      const syncData = await synced.json().catch(() => ({})) as { ok?: boolean; written?: { reservations?: string[] } }
+      if (!synced.ok || !syncData.ok || !targets.every(t => syncData.written?.reservations?.includes(t.id))) throw new Error(tx("Trip and tip details could not be saved. The Square cash record was not created."))
+      const response = await fetch("/api/crm/square/cash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: r!.id, cashTenderedCents }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "square_cash_payment_failed")
+      if (!result.paymentId || result.sourceType !== "CASH" || !result.eventId) throw new Error("square_cash_provider_and_audit_confirmation_missing")
+      const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
+      ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Square Cash", payRef: result.paymentId, cashTendered: cashTenderedCents / 100, cashChange: Number(result.cashChangeCents || 0) / 100, paid: true, paidAt, status: "Completed", updatedAt: paidAt })
+      setPopup(null); setDone(true); ctx.toast(tx("Cash recorded in Square as CASH and verified in the payment audit."))
+    } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square cash payment could not be recorded.")) }
+    finally { setSquareCashBusy(false) }
+  }
 
   function charge() {
     if (!method) {
@@ -676,8 +695,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first."))
       return
     }
-    const cashTendered = method === "Efectivo" ? Math.max(0, tenderedN) : 0
-    const cashChangeAmount = cashTendered > 0 ? roundMoney(cashTendered - total) : 0
+    const cashTendered = r!.paymentMethod === "Efectivo" ? (tenderedN > 0 ? tenderedN : (Number(r!.cashTendered) || total)) : 0
+    const cashChangeAmount = r!.paymentMethod === "Efectivo" ? (Number(r!.cashChange) || Math.max(0, cashTendered - total)) : 0
     const receiptBody = [
       "ISLAND CITY TRANSIT",
       "PAYMENT RECEIPT",
@@ -692,7 +711,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ...(tipSum > 0 ? ["Tip: " + money(tipSum)] : []),
       "TOTAL: " + money(total),
       "Payment method: " + payLabel(r!.paymentMethod || method),
-      ...(cashTendered > 0 ? ["Cash received: " + money(cashTendered), "Change: " + money(Math.max(0, cashChangeAmount))] : []),
+      ...(r!.paymentMethod === "Efectivo" ? ["Cash received: " + money(cashTendered), "Change: " + money(Math.max(0, cashChangeAmount))] : []),
       "Thank you for choosing Island City Transit.",
     ]
     if (choice === "print") {
@@ -922,6 +941,16 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} disabled={squareBusy && !squareCheckoutId} onClick={() => void cancelSquareCheckout()}>
               {squareCheckoutId ? tx("CANCEL TERMINAL REQUEST") : tx("Back")}
             </button>
+            <div className="notebox" style={{ marginTop: 12 }}>
+              <b>{tx("SQUARE PAYMENT LINK — CARD OR CASH APP PAY")}</b>
+              <p>{tx("Creates a Square-hosted invoice. The customer pays online; Copiloto verifies the completed Square Payment before marking the trip paid. The link is not sent automatically.")}</p>
+              <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 44 }} disabled={cashAppInvoiceBusy} onClick={() => void createCashAppInvoice()}>{cashAppInvoiceBusy ? tx("PLEASE WAIT…") : tx("CREATE SQUARE PAYMENT LINK")}</button>
+              {cashAppInvoiceUrl && <><p style={{ overflowWrap: "anywhere", marginTop: 8 }}>{cashAppInvoiceUrl}</p>
+                <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => { void navigator.clipboard?.writeText(cashAppInvoiceUrl).catch(() => {}); ctx.toast(tx("Square payment link copied.")) }}>{tx("COPY SQUARE PAYMENT LINK")}</button>
+                {cashAppInvoiceTextPreview ? <><p className="lab" style={{ marginTop: 8 }}>{tx("Review this exact message before queueing:")}</p><div className="notebox">{cashAppInvoiceTextPreview}</div><button type="button" className="btn primary" style={{ width: "100%", marginTop: 6 }} onClick={queueCashAppInvoiceLink}>{tx("QUEUE THIS PAYMENT LINK")}</button><button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => setCashAppInvoiceTextPreview("")}>{tx("Cancel")}</button></> : <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={queueCashAppInvoiceLink}>{tx("PREVIEW PAYMENT LINK TEXT")}</button>}
+                <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} disabled={cashAppInvoiceBusy} onClick={() => void checkCashAppInvoice()}>{cashAppInvoiceBusy ? tx("CHECKING…") : tx("CHECK SQUARE PAYMENT STATUS")}</button></>}
+              {cashAppInvoiceMessage && <p className="row-s" role="status">{cashAppInvoiceMessage}</p>}
+            </div>
           </div>
         </div>
       )}
@@ -949,10 +978,10 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               type="button"
               className="btn primary"
               style={{ height: 48, borderRadius: 8, width: "100%" }}
-              disabled={manualPaymentBusy || (cashT > 0 && cashChange < 0)}
-              onClick={() => void markManualPaid({ paymentMethod: "Efectivo", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}
+              disabled={squareCashBusy || (cashT > 0 && cashChange < 0)}
+              onClick={() => void recordSquareCashPayment()}
             >
-              {tx("CONFIRM CASH")}
+              {squareCashBusy ? tx("RECORDING CASH IN SQUARE…") : tx("CONFIRM CASH")}
             </button>
             <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
               {tx("Cancel")}

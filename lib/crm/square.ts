@@ -133,7 +133,7 @@ export async function reconcileSquareReceiptAction(s:SupabaseClient,l:Record<str
  const c=await getSquareConnection(s,l.user_id);if(!c||c.status!=="connected"||c.environment!=="production"||!c.device_id)return l
  const token=await getSquareAccessToken(s,c)
  const{data:r}=await s.from("crm_reservations").select("id,paid,payment_method,pay_ref").eq("id",l.reservation_id).eq("user_id",l.user_id).maybeSingle()
- if(!r||!r.paid||r.payment_method!=="Square"||r.pay_ref!==l.payment_id)throw new Error("square_receipt_payment_mismatch")
+ if(!r||!r.paid||!["Square","Efectivo","Cash"].includes(String(r.payment_method||""))||r.pay_ref!==l.payment_id)throw new Error("square_receipt_payment_mismatch")
  let current=l
  if(!current.square_action_id){
   try{current=await createTerminalReceiptAction(s,c,current,token)}

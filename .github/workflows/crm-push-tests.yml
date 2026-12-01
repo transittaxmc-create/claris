@@ -33,6 +33,7 @@ on:
       - "supabase/migrations/20261201180000_crm_payment_events.sql"
       - "supabase/migrations/20261201200000_crm_square_settlement_conflict_audit.sql"
       - "supabase/migrations/20261201210000_crm_square_terminal_order_receipts.sql"
+      - "supabase/migrations/20261201220000_crm_square_cash_settlement.sql"
       - "tests/crm-payment-events-postgres.integration.sql"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/payment-audit-panel.tsx"
@@ -76,6 +77,7 @@ on:
       - "supabase/migrations/20261201180000_crm_payment_events.sql"
       - "supabase/migrations/20261201200000_crm_square_settlement_conflict_audit.sql"
       - "supabase/migrations/20261201210000_crm_square_terminal_order_receipts.sql"
+      - "supabase/migrations/20261201220000_crm_square_cash_settlement.sql"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/payment-audit-panel.tsx"
       - "components/copiloto/crm/helpers.ts"
@@ -207,6 +209,7 @@ jobs:
             supabase/migrations/20261201180000_crm_payment_events.sql
             supabase/migrations/20261201200000_crm_square_settlement_conflict_audit.sql
             supabase/migrations/20261201210000_crm_square_terminal_order_receipts.sql
+            supabase/migrations/20261201220000_crm_square_cash_settlement.sql
           )
           for pass in 1 2; do
             for migration in "${migrations[@]}"; do
