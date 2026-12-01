@@ -46,7 +46,7 @@ begin
      or coalesce(current_row.provider_message_id, '') <> normalized_provider_id then
     raise exception 'phone_delivery_identity_mismatch' using errcode = '42501';
   end if;
-  if current_row.send_state <> 'sent' then
+  if coalesce(current_row.send_state, '') <> 'sent' then
     raise exception 'phone_delivery_send_not_accepted' using errcode = '40001';
   end if;
 
