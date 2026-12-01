@@ -195,7 +195,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   useEffect(() => {
     if (typeof window === "undefined") return
     if (new URLSearchParams(window.location.search).get("demo") !== "trip-detail") return
-    if (crmCloudConfigured() || ownerId || !hydrated.current.reservations) return
+    if (ownerId || !hydrated.current.reservations) return
     if (reservations.length > 0) return
     const nowIso = new Date().toISOString()
     const demo = normalizeReservation({
