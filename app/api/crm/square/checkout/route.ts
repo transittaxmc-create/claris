@@ -10,7 +10,7 @@ export async function POST(req:Request){
  try{
   const c=await getSquareConnection(s.supabase,s.userId)
   if(!c||c.status!=="connected")return NextResponse.json({error:"square_not_connected"},{status:409})
-  if(c.environment==="production"&&process.env.SQUARE_LIVE_PAYMENTS_ENABLED!=="true")return NextResponse.json({error:"live_payments_disabled",message:"Los cobros reales permanecen desactivados."},{status:403})
+  if(c.environment==="production"&&process.env.SQUARE_LIVE_PAYMENTS_ENABLED!=="true")return NextResponse.json({error:"live_payments_disabled",message:"Live payments are disabled."},{status:403})
   if(c.environment==="sandbox"&&!process.env.SQUARE_SANDBOX_DEVICE_ID)return NextResponse.json({error:"square_sandbox_device_id_missing"},{status:409})
   if(c.environment==="production"&&!c.device_id)return NextResponse.json({error:"square_terminal_not_paired"},{status:409})
   const{data:rows,error}=await s.supabase.from("crm_reservations").select("id,status,paid,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at").in("id",ids).eq("user_id",s.userId)
