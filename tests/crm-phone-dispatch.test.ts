@@ -5,6 +5,9 @@ import { createPhoneDispatchSignature, verifyPhoneDispatchSignature } from "../l
 
 const route = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
 const retryRoute = readFileSync(new URL("../app/api/crm/messages/retry/route.ts", import.meta.url), "utf8")
+const smsQueueRoute = readFileSync(new URL("../app/api/crm/send/route.ts", import.meta.url), "utf8")
+const approvalRoute = readFileSync(new URL("../app/api/crm/messages/approve/route.ts", import.meta.url), "utf8")
+const whatsappSendRoute = readFileSync(new URL("../app/api/crm/send/provider/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
 const idempotencyMigration = readFileSync(new URL("../supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql", import.meta.url), "utf8")
 const consentGuardMigration = readFileSync(new URL("../supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql", import.meta.url), "utf8")
@@ -91,6 +94,20 @@ test("signed phone bridge ingests inbound SMS idempotently and applies STOP/STAR
   assert.match(route, /uniqueClientIdForPhone/)
   assert.match(route, /client_id: clientId/)
   assert.match(route, /invalid_dispatch_signature/)
+})
+
+test("outbound message gates block Shah and restrict test sends to Miguel's allowlist", () => {
+  for (const source of [smsQueueRoute, approvalRoute, retryRoute, whatsappSendRoute, route]) {
+    assert.match(source, /protected_recipient_requires_specific_approval/)
+    assert.match(source, /isProtectedCrmRecipient/)
+  }
+  assert.match(smsQueueRoute, /test_recipient_not_allowlisted/)
+  assert.match(approvalRoute, /test_recipient_not_allowlisted/)
+  assert.match(retryRoute, /test_recipient_not_allowlisted/)
+  assert.match(whatsappSendRoute, /live_message_send_disabled/)
+  assert.match(whatsappSendRoute, /test_recipient_not_allowlisted/)
+  assert.match(route, /live_message_send_disabled/)
+  assert.match(route, /current\.dispatch_claim_token === snapshot\.dispatch_claim_token/)
 })
 
 test("carrier-failure SMS retries require MFA and an explicit state-checked owner action", () => {
