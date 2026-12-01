@@ -776,8 +776,14 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ upsertMessages: [m] }),
             })
-            const syncData = (await syncRes.json().catch(() => ({}))) as { ok?: boolean; messagesPending?: boolean }
-            if (!syncRes.ok || !syncData.ok || syncData.messagesPending) throw new Error("message sync failed")
+            const syncData = (await syncRes.json().catch(() => ({}))) as {
+              ok?: boolean
+              messagesPending?: boolean
+              written?: { messages?: string[] }
+            }
+            if (!syncRes.ok || !syncData.ok || syncData.messagesPending || !syncData.written?.messages?.includes(m.id)) {
+              throw new Error("message sync failed")
+            }
             const res = await fetch("/api/crm/send", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
