@@ -436,7 +436,7 @@ begin
   );
   v_event_id := public.crm_square_external_settle(
     v_owner_id,v_conflict_reservation_id,'synthetic-square-venmo-after-zelle','synthetic-square-venmo-order',
-    'Venmo','OTHER','Venmo',8000,0,'2026-12-01T14:05:00Z'
+    'Venmo','SOCIAL','Venmo',8000,0,'2026-12-01T14:05:00Z'
   );
   select * into r from public.crm_reservations where id=v_conflict_reservation_id and user_id=v_owner_id;
   if not r.paid or r.payment_method<>'Zelle' or r.pay_via<>'Zelle (manual confirmation)' then
