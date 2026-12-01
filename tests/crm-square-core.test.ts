@@ -382,13 +382,14 @@ test("manual external payment records Square EXTERNAL before local paid state",(
  assert.doesNotMatch(receiptSheets,/onClick=\\{\\(\\) => markPaid\\(\\{ paymentMethod: method/)
 })
 
-test("manual payment and method correction require AAL2 owner session and server-only RPCs",()=>{
- for(const source of [manualPaymentRoute,paymentCorrectionRoute]){
-  assert.match(source,/getCrmMfaSession/)
-  assert.match(source,/crmSupabaseAdmin/)
-  assert.match(source,/admin\.rpc/)
-  assert.doesNotMatch(source,/service_role_key|SUPABASE_SERVICE_ROLE_KEY/)
- }
+test("manual transfer bypass is retired; method correction remains AAL2 and server-only",()=>{
+ assert.match(manualPaymentRoute,/getCrmMfaSession/)
+ assert.match(manualPaymentRoute,/square_external_record_required/)
+ assert.doesNotMatch(manualPaymentRoute,/crmSupabaseAdmin|admin\.rpc|SUPABASE_SERVICE_ROLE_KEY/)
+ assert.match(paymentCorrectionRoute,/getCrmMfaSession/)
+ assert.match(paymentCorrectionRoute,/crmSupabaseAdmin/)
+ assert.match(paymentCorrectionRoute,/admin\.rpc/)
+ assert.doesNotMatch(paymentCorrectionRoute,/service_role_key|SUPABASE_SERVICE_ROLE_KEY/)
  // History reads use the caller's session-scoped Supabase client and owner
  // filters; they must not use the service-role client.
  assert.match(paymentAuditHistoryRoute,/getCrmMfaSession/)
