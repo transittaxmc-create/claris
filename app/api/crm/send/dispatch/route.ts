@@ -20,6 +20,35 @@ function config() {
   return { secret, ownerId, deviceId, phoneNumber, supabase }
 }
 
+type DispatchClaimSnapshot = {
+  id: string
+  dispatch_claim_token: string
+  dispatch_attempts: number
+}
+
+async function releaseDispatchClaims(
+  supabase: NonNullable<ReturnType<typeof crmSupabaseAdmin>>,
+  ownerId: string,
+  snapshots: DispatchClaimSnapshot[],
+): Promise<boolean> {
+  let failed = false
+  for (const snapshot of snapshots) {
+    const { error } = await supabase.from("crm_messages").update({
+      send_state: "queued",
+      send_via: "",
+      dispatch_claim_token: null,
+      dispatch_claimed_at: null,
+      dispatch_device_id: null,
+      dispatch_result_at: null,
+      dispatch_attempts: Math.max(0, Number(snapshot.dispatch_attempts || 0) - 1),
+      updated_at: new Date().toISOString(),
+    }).eq("id", snapshot.id).eq("user_id", ownerId)
+      .eq("send_state", "sending").eq("dispatch_claim_token", snapshot.dispatch_claim_token)
+    if (error) failed = true
+  }
+  return !failed
+}
+
 function rpcStatus(message: string): number {
   if (message.includes("dispatch_message_not_found") || message.includes("phone_delivery_message_not_found")) return 404
   if (
@@ -196,7 +225,10 @@ export async function POST(req: Request) {
     const { data: currentRows, error: currentError } = await cfg.supabase.from("crm_messages")
       .select("id,client_id,to_phone,send_state,dispatch_claim_token,dispatch_attempts,dispatch_result_at")
       .eq("user_id", cfg.ownerId).in("id", ids)
-    if (currentError) return NextResponse.json({ ok: false, error: "dispatch_claim_state_unavailable" }, { status: 503 })
+    if (currentError) {
+      const released = await releaseDispatchClaims(cfg.supabase, cfg.ownerId, snapshots)
+      return NextResponse.json({ ok: false, error: released ? "dispatch_claim_state_unavailable" : "dispatch_claim_release_failed" }, { status: 503 })
+    }
     const currentById = new Map((currentRows || []).map(row => [row.id, row] as const))
     const validSnapshots = snapshots.filter(snapshot => {
       const current = currentById.get(snapshot.id)
@@ -211,19 +243,14 @@ export async function POST(req: Request) {
       try {
         protectedRecipient = await isProtectedCrmRecipient(cfg.supabase, cfg.ownerId, current.client_id, current.to_phone || snapshot.to_phone)
       } catch {
-        return NextResponse.json({ ok: false, error: "recipient_policy_lookup_failed" }, { status: 503 })
+        const released = await releaseDispatchClaims(cfg.supabase, cfg.ownerId, validSnapshots)
+        return NextResponse.json({ ok: false, error: released ? "recipient_policy_lookup_failed" : "dispatch_claim_release_failed" }, { status: 503 })
       }
       const testRecipientAllowed = isMessageRecipientAllowedInMode(current.to_phone || snapshot.to_phone)
       if (protectedRecipient || !testRecipientAllowed) {
         blockedByRecipientPolicy++
-        const { error: releaseError } = await cfg.supabase.from("crm_messages").update({
-          send_state: "queued", send_via: "", dispatch_claim_token: null,
-          dispatch_claimed_at: null, dispatch_device_id: null, dispatch_result_at: null,
-          dispatch_attempts: Math.max(0, Number(current.dispatch_attempts || 0) - 1),
-          updated_at: new Date().toISOString(),
-        }).eq("id", snapshot.id).eq("user_id", cfg.ownerId)
-          .eq("dispatch_claim_token", snapshot.dispatch_claim_token)
-        if (releaseError) return NextResponse.json({ ok: false, error: "dispatch_policy_release_failed" }, { status: 503 })
+        const released = await releaseDispatchClaims(cfg.supabase, cfg.ownerId, [snapshot])
+        if (!released) return NextResponse.json({ ok: false, error: "dispatch_policy_release_failed" }, { status: 503 })
         continue
       }
       messages.push({
