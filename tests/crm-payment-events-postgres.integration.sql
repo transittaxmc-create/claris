@@ -75,7 +75,7 @@ begin
   -- A stale client must not overwrite a correction made since it loaded the trip.
   begin
     perform public.crm_correct_payment_method(
-      v_owner,v_manual_res,'Cash','Square',
+      v_owner,v_manual_res,'Cash','Zelle',
       'Stale correction must be rejected by expected-old-value guard.',
       'payment-events-stale-correction-test-0001'
     );
