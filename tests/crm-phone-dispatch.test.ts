@@ -63,6 +63,6 @@ test("a signed claim request ID returns the same batch on retries", () => {
   assert.match(idempotencyMigration, /existing_request\.claimed_message_ids/)
   assert.match(idempotencyMigration, /dispatch_request_id_conflict/)
   assert.match(idempotencyMigration, /for update skip locked/i)
-  assert.match(idempotencyMigration, /grant execute on function public\.crm_claim_outbox_messages[\\s\\S]*?to service_role/i)
+  assert.ok(idempotencyMigration.includes("grant execute on function public.crm_claim_outbox_messages(uuid,text,integer,uuid) to service_role"))
   assert.doesNotMatch(idempotencyMigration, /grant execute on function public\.crm_claim_outbox_messages\(uuid, text, integer, uuid\) to authenticated/i)
 })
