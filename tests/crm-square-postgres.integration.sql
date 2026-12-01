@@ -362,6 +362,7 @@ declare
   v_owner_id uuid := '00000000-0000-4000-8000-000000000231';
   v_reservation_id uuid := '00000000-0000-4000-8000-000000000232';
   v_conflict_reservation_id uuid := '00000000-0000-4000-8000-000000000233';
+  v_transfer_reservation_id uuid := '00000000-0000-4000-8000-000000000234';
   v_event_id uuid;
   v_retry_id uuid;
   r public.crm_reservations%rowtype;
@@ -403,6 +404,17 @@ begin
     raise exception 'Square EXTERNAL retry was not idempotent';
   end if;
 
+  insert into public.crm_reservations(id,user_id,paid,fare,fare_all_in,tolls,tip_amount,status)
+    values(v_transfer_reservation_id,v_owner_id,false,42,false,0,0,'Completed');
+  v_event_id := public.crm_square_external_settle(
+    v_owner_id,v_transfer_reservation_id,'synthetic-square-bank-transfer-payment','synthetic-square-bank-transfer-order',
+    'Bank Transfer','BANK_TRANSFER','Bank Transfer',4200,0,'2026-12-01T14:02:00Z'
+  );
+  select * into r from public.crm_reservations where id=v_transfer_reservation_id and user_id=v_owner_id;
+  if not r.paid or r.payment_method<>'Bank Transfer' or r.pay_via<>'Square External' then
+    raise exception 'Square EXTERNAL bank transfer did not settle with its actual method';
+  end if;
+
   begin
     perform public.crm_square_external_settle(
       v_owner_id,v_reservation_id,'synthetic-square-zelle-payment','synthetic-square-zelle-order',
@@ -424,7 +436,7 @@ begin
   );
   v_event_id := public.crm_square_external_settle(
     v_owner_id,v_conflict_reservation_id,'synthetic-square-venmo-after-zelle','synthetic-square-venmo-order',
-    'Venmo','SOCIAL','Venmo',8000,0,'2026-12-01T14:05:00Z'
+    'Venmo','OTHER','Venmo',8000,0,'2026-12-01T14:05:00Z'
   );
   select * into r from public.crm_reservations where id=v_conflict_reservation_id and user_id=v_owner_id;
   if not r.paid or r.payment_method<>'Zelle' or r.pay_via<>'Zelle (manual confirmation)' then
