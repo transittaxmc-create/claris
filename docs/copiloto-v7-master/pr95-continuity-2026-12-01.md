@@ -378,3 +378,40 @@ Latest verification state:
 - PR #97's alternate branch remains divergent from this branch (49 ahead / 120 behind at this comparison snapshot, common ancestor `c798bf20388e8fad6083d0e60a76ecb96fab5177`) and contains a duplicate incompatible payment-events migration. Do not merge it as-is or apply its migration.
 
 No live migration, Production DDL, secret, OAuth, merchant connection, real payment, customer message, merge or Production deployment occurred.
+
+
+## CRM 5 — invoice lifecycle and dispatch audit (2026-12-01)
+
+### Payment audit ledger additions
+- Miguel's approval of `crm_payment_events` remains resolved and is being implemented in Draft only.
+- The proposed migration now appends Square invoice receivable-created and published/initiated events, plus canceled/failed/refunded lifecycle events. Square Terminal checkout creation/failure is also audited; provider-verified successful settlement remains exclusively in the server-side settlement RPC.
+- Repeated idempotency keys are accepted only when the event payload matches; conflicting reuse is rejected.
+- The immutable ledger no longer has a foreign key to `crm_reservations`: audit evidence must survive trip archival/deletion. The owner FK remains.
+- Full and partial refund events deliberately leave `amount_cents` null. The invoice's original total is not the refund amount; exact refund amounts must be reconciled from individual Square refund records.
+- Manual payment correction choices remain manual tenders only (Cash, Zelle, Venmo, Cash App). Square provider tender is not offered as a manual correction choice.
+
+### Square invoice flow audit
+- Reviewed `POST /api/crm/square/invoices`: owner MFA, connected Square account, required scopes, active US location, paid/cancelled trip protection, stable idempotency keys for customer/order/invoice/publish, separate tip line, manual share delivery, and server persistence.
+- Reviewed `GET /api/crm/square/invoices/[id]`: owner-scoped invoice lookup, environment/scope checks, Square invoice → order → payment verification, exact base+tip cents, USD, location, tender and Cash App wallet verification, then service-role settlement RPC.
+- Important limit: `GET /v2/refunds` has no payment_id query filter. It is paginated/time-windowed and eventually consistent. A future exact refund reconciler must page and match `refund.payment_id`, or use signed refund.created/refund.updated webhook events and correlate them to the invoice/payment. Official API docs: https://developer.squareup.com/reference/square/payments-api/list-payment-refunds and https://developer.squareup.com/reference/square/refunds-api/webhooks/refund.updated
+- Official Square documentation confirms `accepted_payment_methods.cash_app_pay` is a supported Invoice field and is available only for US seller locations: https://developer.squareup.com/reference/square/objects/InvoiceAcceptedPaymentMethods
+- Current Square webhook route validates the signature but is deliberately stateless; no webhook persistence or refund event ingestion is implemented.
+
+### Phone dispatch bridge audit
+- Reviewed the owner-approved SMS queue endpoint and signed phone dispatcher endpoint. Dispatch is disabled by default; when enabled it requires CRM-only server configuration, HMAC timestamp/body signature, fixed owner/device binding, atomic service-role claim RPC, one-time claim token, and result callback.
+- Claims are restricted to approved SMS rows with recipient and approved text; only `sent` or `failed` outcomes are accepted. No carrier-delivered state exists.
+- Repeated claim request IDs return the same batch. The phone must keep its own durable idempotency ledger keyed by CRM message ID and persist the local result before callback retries. Server intentionally does not auto-reclaim stale `sending` rows.
+- Amani/Muse's continuous watcher, Android durable ledger, and phone send operation are still external/unbuilt. No real SMS was sent; do not describe the complete automation as finished.
+
+### Browser test plan
+- Added `docs/copiloto-v7-master/crm5-square-invoice-dispatch-browser-test-plan-2026-12-01.md`.
+- It covers invoice idempotency, tips, payment reconciliation, Cash App Pay, full/partial refund boundaries, signed phone claims/results, sync protection, mobile/desktop UI, screenshots and exit criteria.
+- Plan is prepared but NOT executed. A fresh Vercel Preview at the exact PR head and Miguel's Sandbox OAuth are required. No browser E2E is claimed.
+
+### CI correction loop and latest state
+- CI run 1047 failed because an earlier static test incorrectly required the session-scoped history endpoint to use service-role RPC access; the test was corrected to assert session-scoped owner filtering.
+- CI run 1047 also exposed that a reservation FK blocked deletion during Square settlement integration cleanup. Removed that FK from the append-only ledger so the audit survives trip deletion without blocking fixture cleanup.
+- Later CI run 1055 exposed an assertion that treated Square as a manual correction option. Corrected UI and SQL to keep Square provider tenders out of manual correction choices.
+- Added explicit full and partial refund tests asserting that the refund amount remains unknown rather than falsely equaling the invoice total.
+- Latest observed PR #95 HEAD at this update: `a26686fffced12a872664646aff18f615dedcf38`. PR remains OPEN / DRAFT, base `main`. CI for this exact head was not yet visible as completed at last check; do not claim green until all jobs for this exact SHA pass.
+- No production migration, secrets, OAuth, live payment, customer message, merge or deployment was performed.
