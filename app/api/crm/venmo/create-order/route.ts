@@ -58,7 +58,7 @@ export async function POST(req: Request) {
     .maybeSingle()
   if (auditReadError) return NextResponse.json({ error: "payment_audit_migration_required" }, { status: 503 })
   if (existing?.provider_reference) {
-    if (existing.amount_cents !== amountCents) return NextResponse.json({ error: "venmo_idempotency_amount_conflict" }, { status: 409 })
+    if (Number(existing.amount_cents) !== amountCents) return NextResponse.json({ error: "venmo_idempotency_amount_conflict" }, { status: 409 })
     return NextResponse.json({ ok: true, orderId: existing.provider_reference, amountCents, currency: "USD", reused: true })
   }
 
