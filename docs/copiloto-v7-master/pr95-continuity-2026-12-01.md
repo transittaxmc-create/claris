@@ -746,3 +746,42 @@ All tenders use the same passenger receipt body. Print uses Copiloto's receipt-o
 
 ### Real-world acceptance still pending
 Sandbox API and disposable PostgreSQL tests do not prove merchant OAuth, Production cash recording, physical Terminal receipt printing or actual customer transfer receipt. No CRM Production migration, Square OAuth/secret change, live payment, real message, merge or Production deploy is authorized by this implementation.
+
+
+## CRM 6 — Square EXTERNAL tenders and unified Terminal receipt continuation (2026-12-01)
+
+### Draft implementation added after the prior checkpoint
+
+- Added `POST /api/crm/square/external`, protected by the owner's AAL2 session, connected Square account, required Payments/Orders scopes, and the existing live-payment feature gate.
+- The operator enters the exact amount actually received. The endpoint refuses underpayment, overpayment or a value that differs from the stored trip total; it does not mark a partial or overpayment PAID.
+- Zelle is recorded in Square Payments API with `source_id=EXTERNAL` and `external_details.type=BANK_TRANSFER`, source `Zelle`.
+- Manual Venmo P2P and Cash App P2P are recorded with `source_id=EXTERNAL`, `external_details.type=SOCIAL`, and the real provider name in `external_details.source`.
+- External records are Square bookkeeping entries only; they do not deposit or move the external funds into the Square balance.
+- Added `20261201230000_crm_square_external_settlement.sql` and service-role-only `crm_square_external_settle`. It records the actual method, Square Payment/Order IDs, exact base/tip/total, provider verification, idempotency and immutable audit evidence. If another tender already paid the reservation, the original tender is preserved and the later provider capture is appended as a conflict requiring operator review.
+- Updated Pay Sheet: external tenders require the exact amount received and a cloud-confirmed trip write before creating the Square EXTERNAL Payment. The trip is not marked paid until Square returns a matching COMPLETED Payment and the settlement/audit RPC succeeds.
+- Updated Terminal receipt reprint verification to accept Square Terminal card, Square Invoice card, Square Invoice Cash App Pay, Square CASH and Square EXTERNAL Payment IDs. Every reprint re-fetches the Square Payment and verifies its actual source/tender before requesting the paired terminal action.
+- Updated Payment Audit reprint visibility and Copilot → How This Works. The native Square receipt is not guaranteed to display the external provider name; the Copiloto passenger receipt remains the authoritative method-labelled receipt.
+- CI workflow migration order includes the new migration, applied twice in the disposable PostgreSQL sequence. Added source-contract coverage and SQL integration coverage for Zelle external settlement, idempotent retry, invalid type/source mapping, service-role privileges, and a competing-tender conflict.
+
+### Exact verification boundary
+
+- Latest PR #95 branch HEAD at this note: `917a4e2587ed448376ee34efcc9b0d7bf78bf969`.
+- Exact-HEAD GitHub Actions workflow run: **NOT YET VERIFIED**. The commit-specific workflow lookup returned no run for the current HEAD. Earlier green runs do not certify this new route, migration, tests or UI.
+- Vercel checks remain rate-limited (HTTP 402 `api-deployments-free-per-day`); no exact-HEAD Preview/browser E2E is claimed.
+- No CRM Production DDL, Square OAuth reauthorization, secret change, live payment, real customer message, physical printer test, merge or Production deployment was performed.
+- PayPal Venmo Checkout remains a separate Sandbox-only path. It is not yet mirrored to a Square EXTERNAL receipt-payment ID and must not be represented as if the Terminal can print that PayPal capture. The manual Venmo P2P route uses Square EXTERNAL.
+
+### Messaging workstream — initial source inspection only
+
+This is a preliminary finding, not the completed messaging audit requested by Miguel:
+
+- The current outbound flow has owner-approved, durable CRM outbox records and a signed phone-dispatch claim/result API. The outbox queue acknowledgement does not send a message.
+- The phone-dispatch `sent` outcome means the paired phone accepted the send operation; the API deliberately does not call it carrier-delivered. There is no confirmed carrier delivery callback/state in the inspected contract.
+- No automatic inbound SMS webhook or official WhatsApp Business inbound/outbound provider integration was found in the inspected source. The manual “Log message” path is not automatic ingestion.
+- Next workstream after payment closeout: inventory every inbound/outbound UI and API path; implement provider-authenticated SMS and WhatsApp Business webhooks, idempotent inbound persistence, media handling, opt-out/consent, approved outbound dispatch, provider delivery/read callbacks, retry/dead-letter behavior, and end-to-end synthetic tests. Real number registration, provider credentials, phone pairing and live carrier/WhatsApp acceptance remain external gates.
+
+### ÚLTIMO PASO
+
+- First obtain a green exact-HEAD GitHub Actions run for `917a4e2587ed448376ee34efcc9b0d7bf78bf969`. Fix every failure and rerun until all three jobs pass on the resulting exact HEAD.
+- Then run the authorized Square Sandbox integration path and, with Miguel, test the paired Production Terminal/thermal printer only after the separate authorization and backup/migration gates are satisfied.
+- Do not close the payment chapter while the exact-head CI, provider-specific Venmo receipt boundary, Square OAuth and physical receipt acceptance remain unresolved. Keep PR #95 OPEN / DRAFT / UNMERGED.
