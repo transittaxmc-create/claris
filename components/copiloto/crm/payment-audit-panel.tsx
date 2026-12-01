@@ -165,8 +165,10 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
           <div className="lab">PAYMENT AUDIT HISTORY</div>
           {events.map(event => (
             <div key={event.id} style={{ padding: 9, border: "1px solid var(--line)", borderRadius: 8, fontSize: 12 }}>
-              <b>{String(event.event_type || "").replaceAll("_", " ").toUpperCase()}</b>
-              <div>{event.old_snapshot?.payment_method || "—"} → {event.new_snapshot?.payment_method || event.payment_method || "—"}</div>
+              <b>{event.new_snapshot?.reservation_payment_conflict === true ? "PAYMENT CAPTURE CONFLICT" : String(event.event_type || "").replaceAll("_", " ").toUpperCase()}</b>
+              <div>{event.new_snapshot?.reservation_payment_conflict === true
+                ? `Trip tender preserved: ${event.new_snapshot?.reservation_payment_method || event.old_snapshot?.payment_method || "—"}`
+                : `${event.old_snapshot?.payment_method || "—"} → ${event.new_snapshot?.payment_method || event.payment_method || "—"}`}</div>
               <div>{String(event.verification_status || "").replaceAll("_", " ")} · Event: {event.created_at ? new Date(event.created_at).toLocaleString() : "—"}</div>
               {event.event_type === "payment_refunded" && (
                 <div>
