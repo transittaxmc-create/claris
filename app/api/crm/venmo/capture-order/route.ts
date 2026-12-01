@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
-import { calculateSquareCheckoutBreakdown } from "@/lib/crm/square-core"
-import { getPayPalSandboxAccessToken, paypalSandboxRequest } from "@/lib/crm/paypal-venmo"
+import { getPayPalSandboxAccessToken, paypalSandboxRequest, samePayPalVenmoReservationSnapshot } from "@/lib/crm/paypal-venmo"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -59,22 +58,27 @@ export async function POST(req: Request) {
 
   const { data: existingVerified, error: existingError } = await admin
     .from("crm_payment_events")
-    .select("provider_reference,new_snapshot,amount_cents")
+    .select("provider_reference,new_snapshot,amount_cents,verified_at")
     .eq("user_id", auth.session.userId)
     .eq("reservation_id", reservationId)
     .eq("provider", "venmo_paypal")
     .eq("event_type", "payment_verified")
+    .eq("verification_status", "provider_verified")
+    .eq("verification_source", "paypal_api")
     .order("created_at", { ascending: false })
     .limit(20)
   if (existingError) return NextResponse.json({ error: "payment_audit_read_failed" }, { status: 502 })
   const existing = (existingVerified || []).find((event) => event.new_snapshot?.paypal_order_id === orderId)
   if (existing?.provider_reference) {
+    if (Number(existing.amount_cents) !== Number(initiated.amount_cents) || existing.new_snapshot?.environment !== "sandbox") {
+      return NextResponse.json({ error: "venmo_existing_capture_audit_mismatch" }, { status: 409 })
+    }
     return NextResponse.json({
       ok: true,
       alreadyCaptured: true,
       captureId: existing.provider_reference,
       amountCents: existing.amount_cents,
-      paidAt: existing.new_snapshot?.paid_at || null,
+      paidAt: existing.new_snapshot?.paid_at || existing.verified_at || null,
     })
   }
 
@@ -89,28 +93,35 @@ export async function POST(req: Request) {
   if (reservation.paid || ["Canceled", "Cancelled"].includes(String(reservation.status || ""))) {
     return NextResponse.json({ error: "reservation_not_payable" }, { status: 409 })
   }
-  let currentAmountCents: number
-  try {
-    currentAmountCents = calculateSquareCheckoutBreakdown([reservation]).totalCents
-  } catch {
-    return NextResponse.json({ error: "venmo_checkout_amount_invalid" }, { status: 400 })
-  }
-  if (currentAmountCents !== Number(initiated.amount_cents)) {
-    return NextResponse.json({ error: "venmo_reservation_amount_changed", amountCents: currentAmountCents }, { status: 409 })
+  if (!samePayPalVenmoReservationSnapshot(reservation, initiated.new_snapshot?.reservation_snapshot)) {
+    return NextResponse.json({ error: "venmo_reservation_snapshot_changed" }, { status: 409 })
   }
 
   try {
     const accessToken = await getPayPalSandboxAccessToken()
-    const order = await paypalSandboxRequest<PayPalOrder>(accessToken, "/v2/checkout/orders/" + encodeURIComponent(orderId) + "/capture", {
-      method: "POST",
-      headers: { "PayPal-Request-Id": orderId, Prefer: "return=representation" },
-      body: "{}",
-    })
+    const orderPath = "/v2/checkout/orders/" + encodeURIComponent(orderId)
+    let order = await paypalSandboxRequest<PayPalOrder>(accessToken, orderPath)
+    if (order.status === "APPROVED") {
+      try {
+        await paypalSandboxRequest<PayPalOrder>(accessToken, orderPath + "/capture", {
+          method: "POST",
+          headers: { "PayPal-Request-Id": "venmo-capture:" + orderId, Prefer: "return=representation" },
+          body: "{}",
+        })
+      } catch (captureError) {
+        const recovered = await paypalSandboxRequest<PayPalOrder>(accessToken, orderPath)
+        if (recovered.status !== "COMPLETED") throw captureError
+      }
+      order = await paypalSandboxRequest<PayPalOrder>(accessToken, orderPath)
+    } else if (order.status !== "COMPLETED") {
+      return NextResponse.json({ error: "venmo_order_not_approved_or_completed" }, { status: 409 })
+    }
+
     const purchaseUnits = order.purchase_units || []
     const captures = purchaseUnits.flatMap(unit => unit.payments?.captures || [])
     const capture = captures[0]
     const amountText = capture?.amount?.value || ""
-    const capturedCents = /^\d+\.\d{2}$/.test(amountText) ? Math.round(Number(amountText) * 100) : NaN
+    const capturedCents = /^\\d+\\.\\d{2}$/.test(amountText) ? Math.round(Number(amountText) * 100) : NaN
     const ownerReservationMatches = purchaseUnits.length === 1 &&
       purchaseUnits[0].reference_id === reservationId &&
       purchaseUnits[0].custom_id === reservationId
