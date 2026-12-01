@@ -119,7 +119,7 @@ Failure:
 }
 ```
 
-Only `sent` and `failed` are accepted. There is deliberately no `delivered` outcome. `sent` means the phone/Muse layer reported that it accepted the SMS send operation; it does not prove carrier delivery, handset delivery, or that the passenger read it.
+`sent`, `failed` and `indeterminate` are accepted. There is deliberately no `delivered` result outcome; delivery is a separate signed `delivery` callback. `sent` means the phone/Muse layer reported that Android accepted the SMS send operation; it does not prove carrier delivery, handset delivery, or that the passenger read it. `indeterminate` means the phone cannot prove whether the OS accepted the send. It is held for reconciliation and is never automatically retried.
 
 The database checks the owner, message ID, claim token and device ID. Repeating the same result callback is idempotent. A stale claim token or conflicting callback is rejected.
 
@@ -139,7 +139,8 @@ The server intentionally does **not** automatically reclaim stale `sending` rows
 - `queued`: IN OUTBOX — NOT SENT YET
 - `sending`: SENDING FROM YOUR PHONE…
 - `sent`: SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED
-- `failed`: SEND FAILED
+- `failed`: SEND FAILED — REVIEW REQUIRED
+- `indeterminate`: SEND OUTCOME UNKNOWN — DO NOT RETRY UNTIL DEVICE RECONCILES
 
 The CRM refreshes messages every 15 seconds while visible, every 60 seconds while hidden, and immediately on focus/visibility return. This is polling; no Supabase Realtime subscription is claimed.
 
@@ -176,7 +177,7 @@ The only approved SMS transport is the Samsung S26 Ultra → Muse/Amani phone br
 - `POST /api/crm/send/dispatch` accepts three signed actions from the configured Samsung/Muse device: `claim`, `result`, and `inbound`; the carrier-delivery callback is `delivery`.
 - `inbound` accepts a unique external message ID, normalized sender, configured business destination, body and timestamp. It authenticates the exact raw request body with the device HMAC, deduplicates through `crm_message_provider_events`, stores the inbound SMS in `crm_messages`, links a client only when exactly one normalized phone match exists, and applies SMS STOP/START preferences. MMS media is explicitly rejected (422) and is not represented as processed.
 - `claim` atomically returns only approved/queued SMS that pass the explicit-consent guard, the protected-recipient rule and the configured test/live send gate. Claim request IDs persist an immutable JSON snapshot of the returned batch, including original claim tokens; the API compares each snapshot with current row state and filters stale tokens before returning it, so replay after a retry cannot deliver an old claim to the phone.
-- `result` accepts only `sent` or `failed`. A successful result must include the phone-side provider message ID. `sent` records Android/local send acceptance only and never sets `delivered_at`.
+- `result` accepts `sent`, `failed` or `indeterminate`. A `sent` result must include the phone-side provider message ID; `failed` and `indeterminate` require a bounded reason. `indeterminate` is a no-retry/manual-reconciliation state. A later signed `SMS_SENT` result or `delivery` receipt may resolve it to `sent`; a delivery receipt itself proves the message was accepted by the phone/carrier. No indeterminate state is automatically requeued.
 - `delivery` accepts a signed Android carrier-delivery receipt tied to the same message, device and provider message ID. Only an explicit `SMS_DELIVERED`/carrier receipt can set `provider_status=delivered` and `delivered_at`. A carrier failure remains distinct from local send acceptance.
 - Local send failures can be explicitly requeued through the normal approved outbox. A carrier-reported failure can be retried only through the AAL2-protected `POST /api/crm/messages/retry` action. It clears the old provider ID and claim token, preserves the approved text and recipient, and queues a new dispatch attempt. No automatic resend is made after ambiguous delivery.
 - Inbound WhatsApp and outbound WhatsApp delivery remain on ZapClaw coexistence. Outbound send rows persist the ZapClaw external identity and a fresh per-attempt Idempotency-Key, so webhook echoes/status receipts reconcile to the original row and explicit retries cannot reuse a cached failed key.
@@ -187,8 +188,8 @@ Muse/Amani must still implement and verify the Android-side receiver/watcher on 
 
 1. Poll `claim` with a new UUID requestId per polling cycle; persist the complete returned batch and each message's claim token locally before sending.
 2. Use the message ID as the durable local idempotency key. Never send the same claimed message twice after app restart or a retried HTTP request; report the stored result instead.
-3. Send through Android SMS APIs and return `result: sent` only after the OS send-result callback succeeds, with a stable providerMessageId. Return `failed` with a bounded error when the OS send-result callback fails.
-4. Register the Android delivery PendingIntent and call `delivery` only after the OS/carrier delivery broadcast reports success or failure. If the carrier does not provide a delivery report, leave the state at SENT / DELIVERY NOT CONFIRMED.
+3. Send through Android SMS APIs and return `result: sent` only after the OS send-result callback succeeds, with a stable providerMessageId. Return `failed` only when the OS definitively reports that the send was not accepted. If the app crashes, times out, or cannot determine the OS outcome, return `indeterminate` with a reason and never resend until the local ledger or a later signed callback resolves it.
+4. Register the Android delivery PendingIntent and call `delivery` only after the OS/carrier delivery broadcast reports success or failure. A signed delivery callback may resolve a previously indeterminate send to SENT plus DELIVERED/FAILED. If the carrier does not provide a delivery report, leave the state at SENT / DELIVERY NOT CONFIRMED.
 5. Forward received SMS through `inbound`, including STOP/START messages. Do not forward MMS until private media upload and storage are implemented.
 
 All outbound routes hard-block the protected contact until specific approval is separately granted. `CRM_MESSAGE_TEST_MODE=true` requires `CRM_MESSAGE_TEST_PHONE_ALLOWLIST` to contain only Miguel's test numbers; otherwise `CRM_LIVE_MESSAGE_SEND_ENABLED=true` is required in addition to the existing channel feature flags. Both gates are currently unconfigured; no send is enabled. No actual device test has been performed in this code review. The phone-side watcher, Android permissions, background execution, SIM selection, carrier delivery-report support, and real inbound/outbound tests with Miguel's own numbers remain the external test gate. Do not contact Mr. Shah or any other customer during these tests.
