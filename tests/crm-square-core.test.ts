@@ -18,6 +18,7 @@ const squareInvoiceStatusRoute=readFileSync(new URL("../app/api/crm/square/invoi
 const paymentHelpers=readFileSync(new URL("../components/copiloto/crm/helpers.ts",import.meta.url),"utf8")
 const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.tsx",import.meta.url),"utf8")
 const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
+const paidFinancialLockMigration=readFileSync(new URL("../supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql",import.meta.url),"utf8")
 const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 
@@ -107,6 +108,15 @@ test("SMS approval is persisted in the owner-scoped cloud outbox with a separate
  assert.match(sendRoute,/message_already_dispatched/)
 })
 
+
+test("paid trip financial fields are locked at the database boundary",()=>{
+ assert.ok(paidFinancialLockMigration.includes("coalesce(old.paid, false)"))
+ assert.ok(paidFinancialLockMigration.includes("app.crm_allow_paid_financial_update"))
+ assert.ok(paidFinancialLockMigration.includes("crm_paid_reservation_financials_locked"))
+ assert.ok(paidFinancialLockMigration.includes("before update of paid, paid_at, payment_method"))
+ assert.ok(paidFinancialLockMigration.includes("tip_amount"))
+ assert.ok(paidFinancialLockMigration.includes("revoke all on function"))
+})
 
 test("ordinary device sync cannot overwrite financial fields on an already-paid trip",()=>{
  const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertReservations)")
