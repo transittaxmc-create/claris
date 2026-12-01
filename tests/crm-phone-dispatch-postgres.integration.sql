@@ -9,6 +9,7 @@ declare
   result jsonb;
   second_count integer;
   state_text text;
+  status_text text;
   result_time timestamptz;
   provider_id text;
   attempts integer;
@@ -57,10 +58,10 @@ begin
     raise exception 'duplicate success callback was not idempotent';
   end if;
 
-  select send_state,dispatched_at,provider_message_id,dispatch_attempts
-    into state_text,result_time,provider_id,attempts
+  select status,send_state,dispatched_at,provider_message_id,dispatch_attempts
+    into status_text,state_text,result_time,provider_id,attempts
   from public.crm_messages where id = sent_id and user_id = owner_id;
-  if state_text <> 'sent' or result_time is null or provider_id <> 'muse-device-message-001' or attempts <> 1 then
+  if status_text <> 'sent' or state_text <> 'sent' or result_time is null or provider_id <> 'muse-device-message-001' or attempts <> 1 then
     raise exception 'sent state was not persisted correctly';
   end if;
 
@@ -71,9 +72,9 @@ begin
     raise exception 'failed result was not recorded';
   end if;
 
-  select send_state,send_error into state_text,provider_id
+  select status,send_state,send_error into status_text,state_text,provider_id
   from public.crm_messages where id = failed_id and user_id = owner_id;
-  if state_text <> 'failed' or provider_id <> 'Synthetic phone send failure' then
+  if status_text <> 'approved' or state_text <> 'failed' or provider_id <> 'Synthetic phone send failure' then
     raise exception 'failed state and error were not persisted';
   end if;
 
