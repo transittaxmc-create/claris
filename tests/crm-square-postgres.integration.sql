@@ -116,6 +116,7 @@ begin
     raise exception 'Square checkout tip nonnegative constraint missing';
   end if;
   insert into auth.users(id) values(owner_id);
+  perform set_config('request.jwt.claim.sub',owner_id::text,true);
   insert into public.crm_square_checkouts(id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status)
   values(checkout_id,owner_id,'{}'::uuid[],10000,500,'USD','tip-breakdown-integration-test','sandbox','CREATING');
   select amount_cents,tip_cents into saved_base,saved_tip from public.crm_square_checkouts where id=checkout_id;
