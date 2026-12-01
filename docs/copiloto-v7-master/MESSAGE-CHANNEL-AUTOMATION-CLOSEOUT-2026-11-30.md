@@ -16,6 +16,10 @@ The channel must operate automatically without Amani manually reading or dispatc
 
 SMS/Amani and WhatsApp/ZapClaw remain separate provider lanes. Do not introduce Twilio. Do not restore the old ordinary-session dispatch callback. No customer communication, no production changes and no real test send without the required owner-approved test recipient/message.
 
+## D-2 owner decision (2026-11-30)
+
+Miguel explicitly confirmed: **use the existing Samsung S26 Ultra → Muse/Amani phone route for automatic SMS outbound; do not substitute Twilio.** This selects the route only. It does not authorize a real send, secret changes, production configuration, schema changes, merge or deployment. The repository audit identifies the phone as paired with SMS permission and background execution, with Amani dispatching from that device, but the callable interface/worker contract lives outside this repository and is not available through the connected tools in this session. The code must integrate with that existing mechanism rather than inventing a parallel one.
+
 ## Exact evidence checkpoint
 
 ### PR #90 — incoming SMS endpoint
@@ -54,7 +58,7 @@ No message row content was queried or changed.
 | Channel | Current state | Evidence / exact blocker |
 |---|---|---|
 | SMS/RCS inbound | **NOT VERIFIED / BLOCKED** | PR #90 validation CI passes, but no live phone relay or RCS adapter is connected. The webhook is only an HTTP endpoint; it does not read the Samsung phone. `agent_channel_states.sms` is `not_connected/unknown`. Preview lacks `CRM_WEBHOOK_SECRET`; Vercel Preview deployment is quota-blocked. No real test message has been received into CRM. RCS is not accepted by PR #90 and is not a distinct DB channel. |
-| SMS outbound | **FAILED AS AN AUTOMATIC FLOW / BLOCKED** | `POST /api/crm/send` only validates and queues. `POST /api/crm/send/dispatch` deliberately returns 501 `phone_dispatch_not_connected`. CRM approval therefore does not send a carrier message; Amani's manual dispatch is still an external procedure, not C-1 automation. `agent_channel_states.sms` is `not_connected/unknown`. D-2 owner route decision is pending; do not choose a sender route on Miguel's behalf. |
+| SMS outbound | **FAILED AS AN AUTOMATIC FLOW / BLOCKED — D-2 APPROVED** | Miguel approved D-2 on 2026-11-30: Samsung S26 Ultra → existing Muse/Amani phone route; no Twilio. `POST /api/crm/send` only validates and queues. `POST /api/crm/send/dispatch` deliberately returns 501 `phone_dispatch_not_connected`. The repository contains no bridge client/worker or documented callable interface to the paired-phone runtime, so approval still does not trigger a real send. `agent_channel_states.sms` is `not_connected/unknown`. The selected route is decided; implementation and phone-to-CRM E2E remain blocked on access to the existing Muse/Amani runtime contract. |
 | WhatsApp inbound | **NOT VERIFIED / BLOCKED** | No ZapClaw webhook route, webhook configuration, or provider credential is present in the repository/Vercel project metadata. `agent_channel_states.whatsapp` is `not_connected/unknown`. No test inbound message appears in CRM. |
 | WhatsApp outbound | **NOT VERIFIED / BLOCKED** | No ZapClaw send adapter or delivery-status reconciliation exists in the repository; no API key/number configuration is present in Vercel metadata. No test send or authoritative status callback has been observed. |
 | C-2 — full thread + one-tap attachments | **OPEN / NOT VERIFIED** | Retained as a required work item. This checkpoint does not claim a full-body/attachment interaction test. |
@@ -87,8 +91,8 @@ Therefore ZapClaw has a documented, supported technical path; it is not necessar
 5. Use an isolated synthetic test path for HTTP/DB ownership tests. Then run an owner-controlled real inbound test from Miguel's own test phone to the business number; capture provider/phone event ID, endpoint request ID, inserted CRM message ID and inbox appearance. Never use Mr. Shah.
 
 ### B. SMS outbound — C-1
-1. Wait for Miguel's D-2 choice of authoritative sender route; no Twilio.
-2. Implement the selected sender as a server-side adapter, not a manual phone action. Approval in CRM must atomically claim one message, dispatch once, and persist truthful `queued/sending/sent/failed` states plus provider reference and error. Only show `delivered` when a provider/device delivery receipt confirms it.
+1. D-2 is approved (2026-11-30): use the existing Samsung S26 Ultra → Muse/Amani route; no Twilio. Recover the real paired-phone listener/dispatch contract from the Muse/Amani runtime before writing an adapter; do not invent a second phone integration.
+2. Implement the selected sender as an automatic, authenticated server-side adapter/worker that hands approved jobs to the existing paired-phone runtime, not a manual phone action. Approval in CRM must atomically claim one message, dispatch once, and persist truthful `queued/sending/sent/failed` states plus provider reference and error. Only show `delivered` when a provider/device delivery receipt confirms it.
 3. Add stable idempotency, retry/timeout/ambiguous-result handling, authenticated provider callback, replay protection and a reconciliation/recovery process.
 4. Add tests for approve→dispatch, duplicate approval, duplicate worker pickup, retry, provider timeout, negative acknowledgement, delivery receipt, cross-owner access and no-send before approval.
 5. Perform the first real SMS only to Miguel's own test number after presenting exact destination and exact message for his explicit approval.
@@ -106,7 +110,7 @@ Therefore ZapClaw has a documented, supported technical path; it is not necessar
 - Record the exact UI action, resulting preview/open, API/storage result and error/empty states.
 
 ## Owner decisions and external gates
-- **Miguel — D-2:** choose the authoritative automatic SMS sender route. No sender route will be selected or activated until this decision is given.
+- **D-2 — APPROVED by Miguel (2026-11-30):** existing Samsung S26 Ultra → Muse/Amani route, without Twilio. No further route decision is pending. Engineering still needs the actual runtime/connector contract to implement and verify the adapter.
 - **Miguel — test approval:** approve the exact test destination (his own test phone) and exact text before any real SMS or WhatsApp test is sent.
 - **Miguel — Vercel secret/config approval:** approve controlled Preview-only creation of `CRM_WEBHOOK_SECRET` and remediation of the Production readable-secret warning; never disclose values in chat.
 - **Miguel — ZapClaw dashboard access/config:** configure/authorize the existing number's webhook URL, signing secret and event subscriptions, and provide the ZapClaw API key through Secure Vault/server-only Vercel settings, not chat.
