@@ -107,6 +107,8 @@ test("outbound message gates block Shah and restrict test sends to Miguel's allo
   assert.match(whatsappSendRoute, /live_message_send_disabled/)
   assert.match(whatsappSendRoute, /test_recipient_not_allowlisted/)
   assert.match(route, /live_message_send_disabled/)
+  assert.match(route, /isProtectedCrmRecipient/)
+  assert.match(route, /blockedByRecipientPolicy/)
   assert.match(route, /current\.dispatch_claim_token === snapshot\.dispatch_claim_token/)
 })
 
