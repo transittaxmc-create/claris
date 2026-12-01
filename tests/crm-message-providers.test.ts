@@ -82,7 +82,7 @@ test("outbound provider dispatch requires AAL2, explicit approval, opt-out check
   assert.ok(providerSend.includes("CRM_WHATSAPP_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes("Idempotency-Key"))
   assert.ok(providerSend.includes("provider_idempotency_key"))
-  assert.ok(providerSend.includes("deliveryConfirmed: false"))
+  assert.ok(providerSend.includes('deliveryConfirmed: ["delivered", "read"].includes(providerStatus)'))
   assert.ok(providerSend.includes("delivery_indeterminate"))
   assert.ok(!providerSend.includes("StatusCallback"))
 })
