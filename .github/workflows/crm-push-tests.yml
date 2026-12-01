@@ -245,6 +245,7 @@ jobs:
             supabase/migrations/20261202020000_crm_message_contact_preferences.sql
             supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql
             supabase/migrations/20261202040000_crm_phone_delivery_receipts.sql
+            supabase/migrations/20261202050000_crm_message_server_owned_delivery_fields.sql
           )
           for pass in 1 2; do
             for migration in "${migrations[@]}"; do
