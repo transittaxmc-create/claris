@@ -293,6 +293,15 @@ test("payment audit is append-only, owner-scoped, and service-role write-only",(
  assert.match(paymentEventsMigration,/bank_reconciliation/i)
 })
 
+test("manual payment confirmation calls the audited server RPC before local paid state",()=>{
+ assert.match(receiptSheets,/async function markManualPaid/)
+ assert.match(receiptSheets,/api\/crm\/payment-events\/manual/)
+ assert.match(receiptSheets,/idempotencyKey: crypto\.randomUUID\(\)/)
+ assert.match(receiptSheets,/manualPaymentBusy/)
+ assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => markPaid\(\{ paymentMethod: "Efectivo"/)
+ assert.doesNotMatch(receiptSheets,/onClick=\{\(\) => markPaid\(\{ paymentMethod: method/)
+})
+
 test("manual payment and method correction require AAL2 owner session and server-only RPCs",()=>{
  for(const source of [manualPaymentRoute,paymentCorrectionRoute,paymentAuditHistoryRoute]){
   assert.match(source,/getCrmMfaSession/)
