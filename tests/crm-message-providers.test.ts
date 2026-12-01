@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { downloadZapClawMediaToPrivateStorage } from "../lib/crm/message-media.ts"
 import {
   normalizeProviderPhone,
   parseProviderTimestamp,
@@ -16,6 +17,8 @@ const preferencesMigration = readFileSync(new URL("../supabase/migrations/202612
 const providerSend = readFileSync(new URL("../app/api/crm/send/provider/route.ts", import.meta.url), "utf8")
 const providerStatus = readFileSync(new URL("../app/api/crm/send/provider/status/route.ts", import.meta.url), "utf8")
 const consentRoute = readFileSync(new URL("../app/api/crm/messages/consent/route.ts", import.meta.url), "utf8")
+const mediaRoute = readFileSync(new URL("../app/api/crm/messages/media/route.ts", import.meta.url), "utf8")
+const mediaHelper = readFileSync(new URL("../lib/crm/message-media.ts", import.meta.url), "utf8")
 const messageUi = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
 const crmCloud = readFileSync(new URL("../lib/crm/crm-cloud.ts", import.meta.url), "utf8")
 const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
@@ -150,4 +153,63 @@ test("device state sync cannot overwrite provider-owned delivery IDs or timestam
   assert.doesNotMatch(writer, /provider_message_id|provider_reference_id|provider_status|delivered_at|read_at/)
   assert.ok(crmCloud.includes("providerStatus: r.provider_status ||"))
   assert.ok(crmCloud.includes("providerMessageId: r.provider_message_id ||"))
+})
+
+test("ZapClaw media is downloaded, hash-verified and stored under the owner's private CRM folder", async () => {
+  const originalFetch = globalThis.fetch
+  const originalKey = process.env.ZAPCLAW_API_KEY
+  const payload = Buffer.from("synthetic-private-image")
+  const digest = createHmac("sha256", "").update(payload).digest("hex")
+  const uploads: Array<{ bucket: string; path: string; body: Buffer; options: Record<string, unknown> }> = []
+  let requestedUrl = ""
+  let requestKey = ""
+  process.env.ZAPCLAW_API_KEY = "synthetic-test-key"
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    requestedUrl = String(input)
+    requestKey = new Headers(init?.headers).get("X-API-Key") || ""
+    return new Response(payload, { status: 200, headers: { "content-type": "image/jpeg", "content-length": String(payload.length) } })
+  }) as typeof fetch
+  const admin = {
+    storage: {
+      from: (bucket: string) => ({
+        upload: async (path: string, body: Buffer, options: Record<string, unknown>) => {
+          uploads.push({ bucket, path, body, options })
+          return { error: null }
+        },
+      }),
+    },
+  } as unknown as Parameters<typeof downloadZapClawMediaToPrivateStorage>[0]
+  try {
+    const userId = "00000000-0000-4000-8000-000000000001"
+    const saved = await downloadZapClawMediaToPrivateStorage(admin, userId, "eventhash123", {
+      id: "media-123", type: "image", mime_type: "image/jpeg", sha256: digest, filename: "receipt.jpg",
+    })
+    assert.equal(requestedUrl, "https://api.zapclaw.app/api/v1/media/media-123")
+    assert.equal(requestKey, "synthetic-test-key")
+    assert.equal(uploads.length, 1)
+    assert.equal(uploads[0].bucket, "crm-client-photos")
+    assert.ok(uploads[0].path.startsWith(userId + "/messages/eventhash123/"))
+    assert.equal(uploads[0].options.upsert, true)
+    assert.equal(saved.storage_status, "stored")
+    assert.equal(saved.storage_path, uploads[0].path)
+    assert.equal(saved.sha256, digest)
+    assert.equal("media_url" in saved, false)
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalKey === undefined) delete process.env.ZAPCLAW_API_KEY
+    else process.env.ZAPCLAW_API_KEY = originalKey
+  }
+})
+
+test("private media download endpoint enforces owner-scoped CRM message access", () => {
+  assert.ok(mediaRoute.includes("getCrmSession"))
+  assert.ok(mediaRoute.includes('.eq("user_id", session.userId)'))
+  assert.ok(mediaRoute.includes('path.startsWith(session.userId + "/messages/")'))
+  assert.ok(mediaRoute.includes(".download(path)"))
+  assert.ok(mediaRoute.includes("private, no-store"))
+  assert.ok(mediaRoute.includes("X-Content-Type-Options"))
+  assert.ok(mediaHelper.includes('CRM_MESSAGE_MEDIA_BUCKET = "crm-client-photos"'))
+  assert.ok(mediaHelper.includes("zapclaw_media_hash_mismatch"))
+  assert.ok(mediaHelper.includes("storage_path: path"))
+  assert.ok(messageUi.includes("/api/crm/messages/media?messageId="))
 })
