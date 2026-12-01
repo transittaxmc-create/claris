@@ -35,28 +35,33 @@ import { tx } from "./i18n"
 import { emptyMessage, type CRMMessage } from "./types"
 
 export function deliveryChip(m: CRMMessage): { text: string; cls: string } | null {
-  // Etiquetas y clases del prototipo (stchip): SMS solo pinta
-  // DELIVERED con el reporte real de la operadora (deliveredAt);
-  // WhatsApp Business pinta READ/DELIVERED solo con acuses reales de
-  // la API; el WhatsApp personal nunca pinta delivered en el CRM.
-  if (m.sendState === "failed") return { text: "SEND FAILED", cls: "st-discarded" }
-  if (m.status === "sent") {
-    if (m.lane === "wa_business_transport") {
-      if (m.readAt) return { text: "READ", cls: "st-sent" }
-      if (m.deliveredAt) return { text: "DELIVERED", cls: "st-sent" }
-      return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
-    }
+  const providerStatus = String(m.providerStatus || "").toLowerCase()
+  if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
+    return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
+  }
+  if (m.sendState === "failed" || providerStatus === "failed" || providerStatus === "undelivered") {
+    return { text: "SEND FAILED — REVIEW REQUIRED", cls: "st-discarded" }
+  }
+  if (m.readAt || providerStatus === "read" || providerStatus === "played") {
+    return { text: "READ — PROVIDER CONFIRMED", cls: "st-sent" }
+  }
+  if (m.deliveredAt || providerStatus === "delivered") {
+    return { text: m.channel === "SMS" ? "DELIVERED — CARRIER CONFIRMED" : "DELIVERED — WHATSAPP CONFIRMED", cls: "st-sent" }
+  }
+  if (m.status === "sent" || m.sendState === "sent") {
+    if (m.sendVia === "twilio_sms") return { text: "ACCEPTED BY TWILIO — DELIVERY NOT CONFIRMED", cls: "st-approved" }
+    if (m.sendVia === "zapclaw_whatsapp") return { text: "SENT VIA WHATSAPP — WAITING FOR DELIVERY", cls: "st-approved" }
+    if (m.lane === "wa_business_transport") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
     if (m.lane === "wa_personal") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED", cls: "st-sent" }
-    if (m.lane === "sms_transport" && m.deliveredAt) return { text: "DELIVERED — CARRIER REPORT", cls: "st-sent" }
     return { text: "SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED", cls: "st-sent" }
   }
   if (m.status === "approved") {
-    if (m.sendState === "sending") return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
+    if (m.sendState === "sending") {
+      if (m.sendVia === "twilio_sms") return { text: "SENDING VIA TWILIO…", cls: "st-approved" }
+      if (m.sendVia === "zapclaw_whatsapp") return { text: "SENDING VIA WHATSAPP…", cls: "st-approved" }
+      return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
+    }
     if (m.sendState === "queued") return { text: "IN OUTBOX — NOT SENT YET", cls: "st-approved" }
-    // Aprobado pero la cola NO confirmó (sendState vacío: el
-    // encolado falló y el motivo quedó en sendError, que la hoja
-    // pinta debajo). Pintar "IN OUTBOX" aquí sería mentir — fue
-    // justo lo que pasó el 2026-11-28 con el mensaje de Laura.
     return { text: "APPROVED — NOT IN OUTBOX YET", cls: "st-pending" }
   }
   return null
