@@ -5,6 +5,8 @@ test("raw-body webhook signature",()=>{const b='{"event_id":"evt1"}',u="https://
 test("all-in and airport wait grace",()=>{const a=new Date(Date.now()-60*60000).toISOString(),c=calculateSquareCheckoutCents([{fare:100,fare_all_in:true,tolls:20,wait_minutes:"60",pickup_kind:"standard",arrived_at:a},{fare:50,fare_all_in:false,tolls:10,wait_minutes:"60",pickup_kind:"airport",arrived_at:a}]);assert.equal(c,19000)});
 
 const squareCheckoutRoute=readFileSync(new URL("../app/api/crm/square/checkout/route.ts",import.meta.url),"utf8")
+const crmScreen=readFileSync(new URL("../components/copiloto/crm-screen.tsx",import.meta.url),"utf8")
+const crmStateRoute=readFileSync(new URL("../app/api/crm/state/route.ts",import.meta.url),"utf8")
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 const crmScreen=readFileSync(new URL("../components/copiloto/crm-screen.tsx",import.meta.url),"utf8")
@@ -38,6 +40,19 @@ test("outbox shows queued only after authenticated cloud sync and queue acknowle
  assert.match(action,/fetch\("\/api\/crm\/send"/)
  assert.ok(action.indexOf('sendState: "queued"') > action.indexOf('fetch("/api/crm/send"'))
  assert.match(action,/sendState: "failed"/)
+})
+
+test("approved and dispatched SMS records are protected from device-side deletion",()=>{
+ const start=crmScreen.indexOf("const removeMessage = useCallback")
+ const end=crmScreen.indexOf("const findOrCreateClient",start)
+ const remove=crmScreen.slice(start,end)
+ assert.match(remove,/sendState/)
+ assert.match(remove,/messageStatus === "approved"/)
+ assert.match(remove,/messageStatus === "sent"/)
+ assert.match(remove,/Approved or dispatched SMS records cannot be deleted/)
+ assert.match(crmStateRoute,/outbox_messages_cannot_be_deleted/)
+ assert.match(crmStateRoute,/\.or\("send_state\.is\.null,send_state\.eq\."\)/)
+ assert.match(crmStateRoute,/\.not\("status", "in", "\(approved,sent\)"\)/)
 })
 
 test("local receipt print uses a separate black-and-white 80mm document",()=>{
