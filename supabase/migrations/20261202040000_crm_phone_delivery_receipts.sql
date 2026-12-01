@@ -43,10 +43,10 @@ begin
   if lower(coalesce(current_row.channel, '')) <> 'sms'
      or coalesce(current_row.send_via, '') <> 'muse_phone'
      or coalesce(current_row.dispatch_device_id, '') <> p_device_id
-     or coalesce(current_row.provider_message_id, '') <> normalized_provider_id then
+     or (current_row.provider_message_id is not null and current_row.provider_message_id <> normalized_provider_id) then
     raise exception 'phone_delivery_identity_mismatch' using errcode = '42501';
   end if;
-  if coalesce(current_row.send_state, '') <> 'sent' then
+  if coalesce(current_row.send_state, '') not in ('sent', 'indeterminate') then
     raise exception 'phone_delivery_send_not_accepted' using errcode = '40001';
   end if;
 
@@ -63,11 +63,16 @@ begin
   end if;
 
   update public.crm_messages
-     set provider_status = normalized_outcome,
+     set send_state = 'sent',
+         status = 'sent',
+         provider_message_id = normalized_provider_id,
+         provider_status = normalized_outcome,
          provider_status_at = now(),
          delivered_at = case when normalized_outcome = 'delivered' then coalesce(p_delivered_at, now()) else delivered_at end,
          provider_error_code = case when normalized_outcome = 'failed' then 'SMS_DELIVERY_FAILED' else '' end,
          send_error = case when normalized_outcome = 'failed' then normalized_error else '' end,
+         dispatched_at = coalesce(dispatched_at, now()),
+         dispatch_result_at = coalesce(dispatch_result_at, now()),
          updated_at = now()
    where user_id = p_user_id and id = p_message_id;
 
