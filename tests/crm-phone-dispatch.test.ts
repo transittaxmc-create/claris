@@ -147,7 +147,7 @@ test("carrier-failure SMS retries require MFA and an explicit state-checked owne
 
 test("carrier delivery receipts are separate from local send acceptance and idempotent", () => {
   assert.match(deliveryMigration, /crm_record_phone_delivery_receipt/)
-  assert.match(deliveryMigration, /coalesce\(current_row\.send_state, ''\) <> 'sent'/)
+  assert.match(deliveryMigration, /coalesce\(current_row\.send_state, ''\) not in \('sent', 'indeterminate'\)/)
   assert.match(deliveryMigration, /send_state = 'sent'/)
   assert.match(deliveryMigration, /indeterminate/)
   assert.match(deliveryMigration, /provider_status = normalized_outcome/)
