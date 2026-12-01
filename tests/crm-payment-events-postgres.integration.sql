@@ -236,7 +236,7 @@ begin
      and event_type='payment_verified' and provider_reference='synthetic-paypal-capture';
   if v_count<>1 then raise exception 'PayPal Venmo settlement retry duplicated payment event'; end if;
 
-  -- A price edited after order creation must never be settled as the old amount.
+  -- A wait fee accrued after order creation must never be settled at the old amount.
   insert into public.crm_payment_events(
     user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
     verification_status,verification_source,provider_reference,verified_by,verified_at,
@@ -248,7 +248,7 @@ begin
     jsonb_build_object('environment','sandbox','paypal_order_id','synthetic-paypal-order-stale','payment_source','venmo'),
     'Synthetic stale Venmo order'
   );
-  update public.crm_reservations set fare=60 where id=v_venmo_stale_res and user_id=v_owner;
+  update public.crm_reservations set arrived_at=now()-interval '20 minutes' where id=v_venmo_stale_res and user_id=v_owner;
   begin
     perform public.crm_paypal_venmo_settle(
       v_owner,v_venmo_stale_res,'synthetic-paypal-order-stale','synthetic-paypal-capture-stale',
