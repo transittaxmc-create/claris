@@ -498,26 +498,26 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       return
     }
     for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
+    const receiptBody = [
+      "Island City Transit — payment receipt",
+      "Trip date: " + r!.serviceDate,
+      "Fare: " + money(fareSum),
+      "Tolls: " + money(tollsSum),
+      "Waiting: " + money(waitSum),
+      "Tip: " + money(tipSum),
+      "Total: " + money(total),
+      "Received by: " + payLabel(r!.paymentMethod || method),
+      "Thank you! — Miguel",
+    ].join("\\n")
     if (choice === "print") window.print()
     if (choice === "text") {
-      const body = [
-        "Island City Transit — payment receipt",
-        "Trip date: " + r!.serviceDate,
-        "Fare: " + money(fareSum),
-        "Tolls: " + money(tollsSum),
-        "Waiting: " + money(waitSum),
-        "Tip: " + money(tipSum),
-        "Total: " + money(total),
-        "Received by: " + payLabel(r!.paymentMethod || method),
-        "Thank you! — Miguel",
-      ].join("\n")
       const phone = (client?.phone || r!.passengerPhone || "").replace(/[^+\\d]/g, "")
-      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(body)
+      window.location.href = "sms:" + phone + "?&body=" + encodeURIComponent(receiptBody)
     }
     if (choice === "email" && client?.email) {
       window.location.href =
         "mailto:" + client.email + "?subject=" + encodeURIComponent("Island City Transit — payment receipt") +
-        "&body=" + encodeURIComponent(body)
+        "&body=" + encodeURIComponent(receiptBody)
     }
   }
 
