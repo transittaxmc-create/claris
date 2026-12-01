@@ -7,6 +7,12 @@ declare
   first_request_id uuid := '00000000-0000-4000-8000-000000000141';
   second_request_id uuid := '00000000-0000-4000-8000-000000000142';
   retry_request_id uuid := '00000000-0000-4000-8000-000000000143';
+  consent_request_id uuid := '00000000-0000-4000-8000-000000000144';
+  consent_optin_id uuid := '00000000-0000-4000-8000-000000000094';
+  consent_unknown_id uuid := '00000000-0000-4000-8000-000000000095';
+  consent_optout_id uuid := '00000000-0000-4000-8000-000000000096';
+  consent_reply_id uuid := '00000000-0000-4000-8000-000000000097';
+  consent_ids uuid[];
   first_ids uuid[];
   retry_ids uuid[];
   second_ids uuid[];
@@ -122,6 +128,36 @@ begin
     null;
   end;
 
-  delete from public.crm_messages where user_id=owner_id and id in (sent_id,failed_id);
+  insert into public.crm_message_contact_preferences(user_id,phone,sms_consent_status)
+    values
+      (owner_id,'19342008110','opted_in'),
+      (owner_id,'19342008111','opted_out');
+
+  insert into public.crm_messages(
+    id,user_id,from_phone,approved_reply,created_at,send_state,status,channel,
+    send_error,send_via,dispatched_at,to_phone,direction
+  ) values
+    (consent_optin_id,owner_id,'','Opted-in outbound receipt.',now()+interval '1 second','queued','approved','SMS','','',null,'19342008110','outbound'),
+    (consent_unknown_id,owner_id,'','No consent outbound receipt.',now()+interval '2 seconds','queued','approved','SMS','','',null,'19342008112','outbound'),
+    (consent_optout_id,owner_id,'','Reply after STOP.',now()+interval '3 seconds','queued','approved','SMS','','',null,'19342008111','inbound'),
+    (consent_reply_id,owner_id,'','Contextual reply to customer.',now()+interval '4 seconds','queued','approved','SMS','','',null,'19342008113','inbound');
+
+  select array_agg(id order by id) into consent_ids
+    from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5,consent_request_id);
+  if consent_ids is null or cardinality(consent_ids)<>2
+     or not (consent_optin_id=any(consent_ids))
+     or not (consent_reply_id=any(consent_ids))
+     or consent_unknown_id=any(consent_ids)
+     or consent_optout_id=any(consent_ids) then
+    raise exception 'SMS phone dispatch did not enforce explicit opt-in and STOP suppression correctly';
+  end if;
+  if (select send_state from public.crm_messages where id=consent_unknown_id)<>'queued'
+     or (select send_state from public.crm_messages where id=consent_optout_id)<>'queued' then
+    raise exception 'blocked SMS messages were modified by the dispatcher';
+  end if;
+
+  delete from public.crm_messages where user_id=owner_id and id in (
+    sent_id,failed_id,consent_optin_id,consent_unknown_id,consent_optout_id,consent_reply_id
+  );
   delete from auth.users where id=owner_id;
 end $$;
