@@ -65,6 +65,7 @@ on:
     branches:
       - main
       - v0/port-pr94-isolated
+      - feat/crm-payment-audit-2026-12-01
     paths:
       - "lib/crm/push-validation.ts"
       - "tests/crm-push-validation.test.ts"
