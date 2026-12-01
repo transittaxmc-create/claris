@@ -152,7 +152,7 @@ Venmo separately documents Business Profiles as a way to accept payments for goo
 - https://help.venmo.com/cs/articles/business-profiles-basic-functions-vhel280
 - https://help.venmo.com/cs/articles/im-interested-in-accepting-venmo-how-do-i-get-this-set-up-vhel241
 
-**No Braintree Venmo code, Square Cash App invoice code, merchant onboarding, QR replacement, secret configuration, invoice, payment or customer message was performed.** The existing manual Venmo/Cash App payment instructions remain unchanged.
+At that earlier research checkpoint, no merchant onboarding, QR replacement, secret configuration, invoice, payment or customer message had been performed. The current Draft implementation status is recorded in the latest continuation section below.
 
 
 ## Latest closeout — 2026-12-01
@@ -173,34 +173,40 @@ The standard Braintree Venmo SDK explicitly excludes in-person services and coll
 - https://help.venmo.com/cs/articles/business-profiles-faq-vhel143
 
 
-## Miguel approval and commercial-payment implementation continuation — 2026-12-01
+## Current implementation continuation — 2026-12-01 (CRM 4)
 
-### Explicit approval
-Miguel approved at 2026-11-30 22:01 EST:
-- Implement the `crm_payment_events` payment audit model.
-- Continue Square consolidation.
-- Continue commercial Venmo and Cash App Pay integration work.
+### Important correction — payment audit approval remains pending
+A prior note in this document claiming that Miguel approved `crm_payment_events` at 22:01 EST was incorrect and is superseded. Miguel's latest instruction in CRM 4 explicitly says the `crm_payment_events` decision remains pending. No payment-event ledger, payment-correction RPC/API, or payment-audit migration is retained in the current PR tree. Do not recreate or apply that work unless Miguel explicitly approves it.
 
-This resolves the earlier pending approval. It does not authorize Production DDL, secret changes, merchant OAuth connection, live invoice publication/payment, real customer communications, merge, or Production deployment. Each remains a separate gate.
+### Square Cash App Pay invoices — Draft code implemented
+- Square's Invoices API route creates a Square customer, order and invoice with separate idempotency keys. It sets `accepted_payment_methods.cash_app_pay=true`, keeps card available as a fallback, and uses `delivery_method=SHARE_MANUALLY`; Square does not email or text the passenger.
+- The invoice URL is shown to the operator for preview. The operator must explicitly approve queueing the exact text through the CRM outbox. Queue acceptance is not a carrier-delivery claim.
+- Invoice status reconciliation fetches the Square invoice, its completed order, the tender's Payment ID (using `payment_id` or the tender `id` fallback), and the Square Payment object. It checks payment status, order ID, amount, currency, location and wallet brand `CASH_APP` before recording Cash App as the payment method. Card payments are separately identified as Square card payments; unknown wallet brands are rejected.
+- The invoice metadata table is owner-readable under RLS. Authenticated clients cannot insert or update invoice state. Server-only service-role code creates and updates invoice records; the settlement RPC is executable only by `service_role`.
+- OAuth now requests `INVOICES_READ`, `INVOICES_WRITE`, `ORDERS_READ`, `ORDERS_WRITE`, `CUSTOMERS_WRITE` and `MERCHANT_PROFILE_READ`; existing connections must reauthorize in Sandbox before this flow can be used.
+- Migrations `20261201170000_crm_square_cash_app_invoices.sql` and related code remain Draft/unapplied. No Square invoice has been created or published and no payment has been taken.
 
-### Provider findings used for implementation
-- **Cash App Pay:** the selected Square-native route is Square Invoices API with `accepted_payment_methods.cash_app_pay=true` and `delivery_method=SHARE_MANUALLY`. Copiloto must not let Square email or text the customer; the published payment URL can be copied or sent through the already-approved CRM outbox. Settlement must be based on the Square invoice, completed order tender and verified Square Payment object, not a customer screenshot or a QR scan.
-- **Square Terminal API:** its supported payment types are card and NFC wallets; Cash App Pay is not a Terminal API checkout method. The Square POS/Terminal product can accept Cash App Pay natively, but that is a Square app flow, not the Copiloto Terminal API route.
-- **Venmo:** standard Braintree Venmo merchant eligibility excludes in-person services and receiving payment through the Venmo app after service. The separate limited-release Braintree PayPal/Venmo QR route requires additional approval and Verifone hardware, not Miguel's Square Terminal. The immediately relevant Venmo Business Profile QR is therefore an operator-verified manual payment, not an API-integrated processor. Do not label it provider-verified without a supported API source.
+### Venmo — Business Profile QR, manual verification only
+- Payment Info accepts the exact official HTTPS share URL copied from the Venmo Business Profile QR. Copiloto displays/uses the saved URL unchanged and does not append amount or query parameters.
+- This is not a Venmo API integration. The operator must verify the payment inside the Venmo Business Profile before marking a trip paid.
+- Standard Braintree Venmo eligibility excludes the post-service in-person transportation use case. The separate limited-release in-person QR route requires extra PayPal approval and Verifone hardware, so it is not selected for Miguel's Square Terminal.
+- Miguel still needs to provide/confirm the official Business Profile URL and complete a manual test. No QR or merchant account was changed.
 
-Official references:
-- Square Cash App Pay invoices: https://developer.squareup.com/docs/invoices-api/overview
-- Square Terminal API supported payment types: https://developer.squareup.com/docs/terminal-api/overview
-- Cash App Pay partner onboarding: https://developers.cash.app/cash-app-pay-partner-api/guides/partnerships/partner-with-cash-app-pay
-- Braintree Venmo eligibility: https://developer.paypal.com/braintree/articles/guides/payment-methods/venmo
-- Limited-release Braintree in-person QR: https://developer.paypal.com/braintree/in-person/legacy/guides/paypal-and-venmo-qrc/
-- Venmo Business Profile QR: https://help.venmo.com/cs/articles/qr-codes-for-business-profiles-vhel305
+### Samsung S26 Ultra → Muse/Amani phone dispatch — Draft code implemented
+- The dispatch endpoint is now HMAC-authenticated using a CRM-only server secret, timestamp and exact raw request body. It is disabled unless explicit CRM-only server configuration is present.
+- The server claims only owner-scoped, approved SMS rows from the durable outbox using an atomic `FOR UPDATE SKIP LOCKED` claim. The device reports `sent` or `failed` against the same row and claim token; replayed result callbacks are idempotent.
+- A `sent` state means Muse/Android accepted the send operation. It does not mean carrier delivery. There is no `delivered` outcome.
+- Device state sync strips server-owned dispatch claim/result fields, so stale phone snapshots cannot erase claim tokens, device identity, attempts, provider message ID or dispatch timestamps.
+- The phone watcher, secure device secret provisioning and external Muse/Amani runtime are not configured or connected. Migration `20261201171000_crm_message_phone_dispatch_claims.sql` is Draft/unapplied. No customer message was sent in this work block.
 
-### Draft code now in progress
-- Square OAuth requests are being expanded to include `INVOICES_READ`, `INVOICES_WRITE`, `ORDERS_WRITE`, and `CUSTOMERS_WRITE` for the Square invoice flow. Existing seller connections with the older scope set must reauthorize before using it.
-- Cash App Pay invoice creation uses a Square customer, order and invoice with independent idempotency keys; invoice delivery is `SHARE_MANUALLY`, and only US active Square locations are accepted.
-- Invoice status reconciliation fetches the Square invoice, its completed order tender, and the referenced Payment object, then checks amount, currency, status and location before calling the owner/MFA-scoped settlement RPC.
-- Manual payment-method corrections use an owner-scoped MFA-protected RPC; the audit trigger records old/new values and reason. The event ledger is append-only and clients cannot insert/update/delete events directly.
-- The Square Terminal settlement RPC is being updated to mark its audit events as `provider_verified` from `square_api`, rather than classifying the Terminal charge as a manual attestation.
+### Paid-trip financial protection — Draft code implemented
+- Ordinary device sync now omits paid/payment/financial columns for trips already marked paid.
+- A database trigger also rejects direct rewrites to paid-trip financial fields unless a trusted service-role correction RPC sets the specific server-side authorization flag.
+- This deliberately blocks payment-method corrections until Miguel decides on the audit model. The trigger migration `20261201172000_crm_paid_reservation_financial_lock.sql` is Draft/unapplied.
+- No `crm_payment_events` ledger or correction API is included in the current branch.
 
-All of the above is Draft code/proposed SQL. No migration is applied, no OAuth reauthorization has occurred, no Square invoice has been created or published, no payment has been processed, and no Venmo QR/merchant profile has been changed.
+### Current verification and remaining gates
+- The latest exact-head CI run must be read from the PR's current HEAD before claiming a pass; earlier failures were traced to stale OAuth callback test fixtures, an obsolete invoice-settlement signature test, and earlier SQL migration ordering. Do not cite those older runs as current-head evidence.
+- Vercel Preview is still subject to the previously reported build-capacity/HTTP 402 restriction. No exact-HEAD browser E2E is claimed.
+- Remaining gates: Miguel's restorable-backup confirmation and approved migration window; Square Sandbox OAuth reauthorization; CRM-only dispatch secret/device configuration through the approved secure channel; physical Square Terminal/printer testing; Miguel's Venmo Business Profile URL and manual confirmation; exact-HEAD Preview and authenticated synthetic-data tests; separate Miguel approval before merge or Production deployment.
+- No production DDL, secret change, live payment, customer communication, merge or Production deployment was performed.
