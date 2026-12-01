@@ -57,6 +57,7 @@ test("Square Cash App Pay invoices are manually shared and settled only after pr
  assert.ok(squareInvoiceRoute.includes("PAYMENTS_READ"))
  assert.ok(squareInvoiceRoute.includes("crmSupabaseAdmin"))
  assert.ok(squareInvoiceRoute.includes("SHARE_MANUALLY"))
+ assert.ok(squareInvoiceRoute.includes('["canceled", "cancelled"].includes(String(reservation.status || "").trim().toLowerCase())'))
  assert.ok(squareInvoiceRoute.includes("square_invoice_migration_required"))
  assert.ok(squareConnectRoute.includes("ORDERS_READ"))
  assert.ok(squareInvoiceStatusRoute.includes("crmSupabaseAdmin"))
