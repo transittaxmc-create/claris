@@ -101,3 +101,33 @@ begin
   end;
   delete from public.crm_reservations where id=reservation_id;
 end $$;
+-- Square stores the trip amount separately from the owner-entered tip.
+do $$
+declare
+  owner_id uuid := '00000000-0000-4000-8000-000000000096';
+  checkout_id uuid := '00000000-0000-4000-8000-000000000097';
+  saved_base bigint;
+  saved_tip bigint;
+begin
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='crm_square_checkouts' and column_name='tip_cents') then
+    raise exception 'Square checkout tip_cents column missing';
+  end if;
+  if not exists(select 1 from pg_constraint where conname='crm_square_checkouts_tip_cents_nonnegative') then
+    raise exception 'Square checkout tip nonnegative constraint missing';
+  end if;
+  insert into auth.users(id) values(owner_id);
+  insert into public.crm_square_checkouts(id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status)
+  values(checkout_id,owner_id,'{}'::uuid[],10000,500,'USD','tip-breakdown-integration-test','sandbox','CREATING');
+  select amount_cents,tip_cents into saved_base,saved_tip from public.crm_square_checkouts where id=checkout_id;
+  if saved_base<>10000 or saved_tip<>500 or saved_base+saved_tip<>10500 then
+    raise exception 'Square base/tip breakdown did not persist';
+  end if;
+  begin
+    update public.crm_square_checkouts set tip_cents=-1 where id=checkout_id;
+    raise exception 'negative Square tip was accepted';
+  exception when check_violation then
+    null;
+  end;
+  delete from public.crm_square_checkouts where id=checkout_id;
+  delete from auth.users where id=owner_id;
+end $$;
