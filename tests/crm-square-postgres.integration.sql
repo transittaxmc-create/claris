@@ -18,6 +18,11 @@ if position('aal2' in (select prosrc from pg_proc where proname='crm_square_comp
 if not has_function_privilege('authenticated','public.crm_square_complete_checkout(uuid,text,text,timestamp with time zone)','execute')then raise exception 'authenticated settlement execute missing';end if;
 if has_function_privilege('anon','public.crm_square_complete_checkout(uuid,text,text,timestamp with time zone)','execute')then raise exception 'anon can execute settlement';end if;
 if not exists(select 1 from pg_constraint where conname='crm_square_receipt_actions_reservation_owner_fk')then raise exception 'receipt owner foreign key missing';end if;
+if exists(select 1 from pg_policies where schemaname='public' and tablename in ('crm_square_connections','crm_square_checkouts','crm_square_receipt_actions')
+ and ((coalesce(qual,'') ~ 'auth\\.jwt\\(\\)' and coalesce(qual,'') !~ '\\(\\s*SELECT\\s+auth\\.jwt\\(\\)')
+   or (coalesce(with_check,'') ~ 'auth\\.jwt\\(\\)' and coalesce(with_check,'') !~ '\\(\\s*SELECT\\s+auth\\.jwt\\(\\)')))
+then raise exception 'Square AAL2 policies still evaluate auth.jwt per row';end if;
+if not exists(select 1 from pg_indexes where schemaname='public' and indexname='crm_square_receipt_actions_reservation_owner_idx')then raise exception 'receipt owner foreign key index missing';end if;
 end $$;
 
 -- Refresh-token lease columns and single-writer behavior.
