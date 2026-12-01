@@ -186,10 +186,12 @@ begin
     'square-conflict-invoice-key','square-conflict-publish-key',
     9000,0,'USD','PUBLISHED','synthetic-square-conflict-invoice',1,'synthetic-square-conflict-order'
   );
-  update public.crm_reservations
-     set paid=true,paid_at='2026-12-01T14:05:00Z',payment_method='Cash',
-         pay_via='Cash',pay_ref='synthetic-original-cash',status='Completed'
-   where id=v_square_conflict_res and user_id=v_owner;
+  perform public.crm_record_manual_payment(
+    v_owner,array[v_square_conflict_res]::uuid[],array[9000]::bigint[],
+    'Cash','Cash',null,null,
+    'Synthetic manual cash tender completed before Square invoice reconciliation.',
+    'square-invoice-race-manual-tender-0001'
+  );
   if not public.crm_square_invoice_settle(
     v_owner,v_square_conflict_invoice,'synthetic-square-conflict-payment','2026-12-01T14:06:00Z',
     'Square','Square Invoice Card',9000
