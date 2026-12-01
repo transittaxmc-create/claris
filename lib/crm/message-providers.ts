@@ -22,7 +22,7 @@ export function isMessageRecipientAllowedInMode(phone: unknown, env: Record<stri
   if (env.CRM_MESSAGE_TEST_MODE !== "true") return true
   const target = normalizeProviderPhone(phone)
   if (!target) return false
-  const allowed = String(env.CRM_MESSAGE_TEST_PHONE_ALLOWLIST || "").split(/[;,\\s]+/)
+  const allowed = String(env.CRM_MESSAGE_TEST_PHONE_ALLOWLIST || "").split(/[;,\\n]+/)
     .map(value => normalizeProviderPhone(value)).filter(Boolean)
   return allowed.includes(target)
 }
