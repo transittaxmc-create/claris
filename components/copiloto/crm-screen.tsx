@@ -699,6 +699,26 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         toast(why)
         return false
       }
+      // Approval/reply is a server-owned field. Persist it explicitly even
+      // when no dialable phone exists, then attempt the separate queue action.
+      let approvalSaved = false
+      try {
+        const approvalRes = await fetch("/api/crm/messages/approve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId: m.id, reply }),
+        })
+        const approvalData = (await approvalRes.json().catch(() => ({}))) as { ok?: boolean; approved?: boolean }
+        approvalSaved = !!approvalRes.ok && !!approvalData.ok && !!approvalData.approved
+      } catch {
+        approvalSaved = false
+      }
+      if (!approvalSaved) {
+        const why = tx("The reply could not be saved as an approval. No SMS was queued; try again.")
+        saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+        toast(why)
+        return false
+      }
       const { outcome, phone } = await queueApproval({
         message: m,
         clients,
