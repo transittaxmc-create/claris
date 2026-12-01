@@ -49,6 +49,66 @@ $;
 revoke all on function public.crm_square_checkouts_owner_guard() from public,anon;
 grant execute on function public.crm_square_checkouts_owner_guard() to authenticated;
 
+-- Service-role settlement may update an existing checkout after another
+-- provider wins the race, but it may not create or retarget checkout rows.
+-- Authenticated owners still cannot create a checkout for a paid reservation.
+create or replace function public.crm_square_checkouts_owner_guard()
+returns trigger language plpgsql set search_path=public,auth,pg_temp as $
+declare
+  matched bigint;
+  v_service_role boolean := coalesce(auth.role(),'')='service_role';
+begin
+  if v_service_role then
+    if tg_op='INSERT' then raise exception 'square_checkout_service_role_insert_not_allowed'; end if;
+    if new.user_id is distinct from old.user_id or new.reservation_ids is distinct from old.reservation_ids then
+      raise exception 'square_checkout_service_role_retarget_not_allowed';
+    end if;
+  else
+    if new.user_id is distinct from auth.uid() then raise exception 'square_checkout_owner_mismatch'; end if;
+  end if;
+
+  if tg_op='INSERT' or new.user_id is distinct from old.user_id or new.reservation_ids is distinct from old.reservation_ids then
+    perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,0));
+    select count(distinct r.id) into matched from public.crm_reservations r
+      where r.id=any(new.reservation_ids) and r.user_id=new.user_id and (r.paid is null or r.paid=false);
+    if matched <> cardinality(new.reservation_ids) then
+      raise exception 'square_checkout_reservation_paid_or_not_owned';
+    end if;
+  end if;
+
+  if new.status in ('CREATING','PENDING','IN_PROGRESS') and exists(
+    select 1 from public.crm_square_checkouts c
+     where c.user_id=new.user_id and c.id<>new.id
+       and c.status in ('CREATING','PENDING','IN_PROGRESS') and c.reservation_ids && new.reservation_ids
+  ) then raise exception 'square_checkout_in_progress'; end if;
+  return new;
+end;
+$;
+
+-- Provider-verified service-role settlements may win an in-flight race and
+-- must be recorded. Manual owner-confirmed payments remain blocked while a
+-- Square checkout is active; the checkout settlement then audits the conflict.
+create or replace function public.crm_square_reservations_payment_guard()
+returns trigger language plpgsql set search_path=public,auth,pg_temp as $
+declare
+  v_provider_source text := coalesce(current_setting('app.crm_payment_source',true),'');
+begin
+  if new.paid is true and coalesce(old.paid,false)=false then
+    perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,0));
+    if exists(
+      select 1 from public.crm_square_checkouts c
+       where c.user_id=new.user_id and c.status in ('CREATING','PENDING','IN_PROGRESS')
+         and c.reservation_ids @> array[new.id]::uuid[]
+    ) and not (
+      coalesce(auth.role(),'')='service_role' and v_provider_source in ('square_api','paypal_api')
+    ) then
+      raise exception 'square_checkout_in_progress';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
 create or replace function public.crm_square_invoice_settle(
   p_user_id uuid,p_invoice_id uuid,p_payment_id text,p_paid_at timestamptz,
   p_payment_method text,p_pay_via text,p_total_cents bigint
