@@ -215,6 +215,24 @@ export async function POST(req: Request) {
         await finishEvent(admin, eventId)
         return NextResponse.json({ ok: true, duplicate: true, linkedExisting: true })
       }
+      if (toPhone && messageText) {
+        const cutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString()
+        const { data: pendingOutbound, error: pendingError } = await admin.from("crm_messages")
+          .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
+          .eq("to_phone", toPhone).eq("approved_reply", messageText).eq("send_via", "zapclaw_whatsapp")
+          .in("send_state", ["sending", "indeterminate", "sent"]).is("provider_message_id", null)
+          .gte("created_at", cutoff).limit(2)
+        if (pendingError) throw new Error("zapclaw_echo_pending_match_failed")
+        if (pendingOutbound?.length === 1) {
+          const { error: linkError } = await admin.from("crm_messages").update({
+            ext_source: "zapclaw", ext_id: messageId, provider_message_id: messageId,
+            updated_at: new Date().toISOString(),
+          }).eq("id", pendingOutbound[0].id).eq("user_id", ownerId).is("provider_message_id", null)
+          if (linkError) throw new Error("zapclaw_echo_link_failed")
+          await finishEvent(admin, eventId)
+          return NextResponse.json({ ok: true, linkedExisting: true, matchedPendingSend: true })
+        }
+      }
     }
 
     const contactPhone = inbound ? fromPhone : toPhone
