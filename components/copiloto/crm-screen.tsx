@@ -818,6 +818,15 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         updatedAt: nowIso,
       })
       saveMessage(m)
+      if (!["sms_transport", "wa_business_transport"].includes(m.lane)) {
+        const draftOnly = {
+          ...m,
+          sendError: tx("Personal WhatsApp is not connected to the business provider. This message is saved as a draft; send it manually from the personal WhatsApp app."),
+          updatedAt: new Date().toISOString(),
+        }
+        saveMessage(draftOnly)
+        return draftOnly
+      }
       const text = (partial.approvedReply || partial.draftReply || partial.body || "").trim()
       const to = partial.fromPhone || ""
       if (to && text) {
@@ -848,6 +857,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             if (!res.ok || !data.ok) throw new Error("queue failed")
             const queued: CRMMessage = { ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() }
             saveMessage(queued)
+            if (m.lane === "sms_transport") return
             try {
               const providerRes = await fetch("/api/crm/send/provider", {
                 method: "POST",
