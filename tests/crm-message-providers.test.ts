@@ -108,6 +108,8 @@ test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events a
 
 test("ZapClaw webhook delivery audit is owner/AAL2 scoped and only redelivers failed stored native events", () => {
   assert.ok(zapDeliveryRoute.includes("getCrmMfaSession"))
+  assert.ok(zapDeliveryRoute.includes("CRM_WEBHOOK_OWNER_ID"))
+  assert.equal(zapDeliveryRoute.split("authorizeZapClawOwner(auth.session.userId)").length - 1, 2)
   assert.ok(zapDeliveryRoute.includes("integrationMode=native"))
   assert.ok(zapDeliveryRoute.includes('const states = ["failed", "pending", "retrying"]'))
   assert.ok(zapDeliveryRoute.includes('detail.data.integrationMode !== "native"'))
