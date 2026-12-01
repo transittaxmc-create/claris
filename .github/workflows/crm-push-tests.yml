@@ -29,6 +29,7 @@ on:
       - "lib/crm/outbox.ts"
       - "scripts/_test-crm-outbox.mjs"
       - "components/copiloto/crm-screen.tsx"
+      - "components/copiloto/crm/mensajes.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "docs/copiloto-v7-master/**"
       - "tests/crm-push-validation.test.ts"
