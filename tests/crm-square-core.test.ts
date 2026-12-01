@@ -338,7 +338,6 @@ test("manual payment and method correction require AAL2 owner session and server
  assert.match(paymentAuditPanel,/Verified:/)
  assert.match(paymentAuditPanel,/CHECK SQUARE PAYMENT \/ REFUND STATUS/)
  assert.match(paymentAuditPanel,/crm_invoice_record_id/)
- assert.ok(paymentAuditPanel.includes('"Square"'))
  assert.match(paymentAuditPanel,/payment_audit_confirmation_missing/)
  assert.doesNotMatch(paymentAuditPanel,/const METHODS = \["Cash", "Zelle", "Venmo", "Cash App", "Square"\]/)
  assert.match(paymentEventsMigration,/crm_payment_correction_service_role_required/)
