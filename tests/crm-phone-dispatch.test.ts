@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { createPhoneDispatchSignature, verifyPhoneDispatchSignature } from "../lib/crm/phone-dispatch.ts"
 
 const route = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
-const migration = readFileSync(new URL("../supabase/migrations/20261201170000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
+const migration = readFileSync(new URL("../supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql", import.meta.url), "utf8")
 
 test("phone dispatch HMAC accepts the exact signed body and current timestamp", () => {
   const secret = "synthetic-crm-phone-dispatch-secret-32-bytes-minimum"
