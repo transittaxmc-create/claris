@@ -62,3 +62,8 @@ None has been applied to production. Applying any migration requires Miguel's ex
 - CRM synthetic workflow `46550542120`: all six jobs SUCCESS, including the HMAC helper unit tests, Next.js production build/type-check, and disposable PostgreSQL application of the recipient, lease and replay-ledger migrations twice.
 - Square payment/OAuth security workflow `46550542827`: SUCCESS.
 - This proves the repository code and schema proposals in isolated test infrastructure. It does not configure the server secret, install the Muse/Amani watcher, send a live SMS, or prove physical-device behavior.
+
+
+### Final exact-head rerun — 2026-12-01
+
+The documentation-triggered rerun completed on exact PR HEAD `a5abff2c38cc6145236977ec0f1f48523d466af3`: CRM workflow `46550735573` passed all six jobs; Square security workflow `46550735587` passed. This includes the HMAC helper tests and disposable PostgreSQL migration/RLS/replay-ledger checks. Vercel Preview remains separately blocked by HTTP 402.
