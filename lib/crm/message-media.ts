@@ -71,9 +71,12 @@ export async function downloadZapClawMediaToPrivateStorage(
   if (advertisedLength > maxBytes) throw new Error("zapclaw_media_file_too_large")
   const bytes = Buffer.from(await response.arrayBuffer())
   if (!bytes.length || bytes.length > maxBytes) throw new Error("zapclaw_media_file_too_large")
-  const sha256 = createHash("sha256").update(bytes).digest("hex")
-  const expectedSha = String(media.sha256 || "").toLowerCase()
-  if (expectedSha && expectedSha !== sha256) throw new Error("zapclaw_media_hash_mismatch")
+  const digest = createHash("sha256").update(bytes).digest()
+  const sha256 = digest.toString("hex")
+  const expectedSha = String(media.sha256 || "").trim()
+  if (expectedSha && expectedSha.toLowerCase() !== sha256 && expectedSha !== digest.toString("base64")) {
+    throw new Error("zapclaw_media_hash_mismatch")
+  }
 
   const extension = EXTENSIONS[mime]
   const filename = safeFilename(media.filename || media.file_name, mediaId + "." + extension)
