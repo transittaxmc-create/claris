@@ -218,9 +218,9 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
                   bal === null
                     ? "text-neutral-600"
                     : bal < 0
-                      ? "text-[#ff5d6c]"
+                      ? "text-[var(--n1-neg)]"
                       : isActive
-                        ? "text-[#2fbf71]"
+                        ? "text-[var(--n1-pos-2)]"
                         : "text-neutral-500",
                 )}
               >
@@ -241,7 +241,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
                 <Star
                   className={cn(
                     "size-[18px]",
-                    isPrimary ? "fill-[#FFC11A] text-[#FFC11A]" : "text-neutral-600",
+                    isPrimary ? "fill-[var(--yellow)] text-[var(--yellow)]" : "text-neutral-600",
                   )}
                 />
               </button>
@@ -256,7 +256,7 @@ export function AccountsPanel(props: { onOpenAccount?: (id: string) => void }) {
                 onClick={() => setAccountActive(r.id, !isActive, registers)}
                 className={cn(
                   "flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors",
-                  isActive ? "bg-[#F1F5FB]" : "bg-[#2a2b3a]",
+                  isActive ? "bg-[var(--ink)]" : "bg-[var(--n1-v-2a2b3a)]",
                   isPrimary && "opacity-50",
                 )}
               >

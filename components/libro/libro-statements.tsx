@@ -74,7 +74,7 @@ export function LibroStatements({ scope, setScope }: {
   return (
     <div>
       {/* Nivel 2 header — the only other gradient surface in the Book */}
-      <div className="rounded-3xl p-4" style={{ background: "linear-gradient(160deg,#17305A 0%,#0F1E36 55%,#0B172B 100%)", boxShadow: "0 0 44px rgba(76,141,255,0.18)" }}>
+      <div className="rounded-3xl p-4" style={{ background: "linear-gradient(160deg,var(--n1-v-17305a) 0%,var(--bg-app) 55%,var(--s0) 100%)", boxShadow: "0 0 44px color-mix(in srgb, var(--cobalto) 18%, transparent)" }}>
         <ScopeChips scope={scope} onChange={setScope} />
         <p className="mt-2 text-[14px]" style={{ color: T.sub }}>{period.label} · {SCOPE_LABEL[scope]} · every line leads to the filtered Register</p>
       </div>

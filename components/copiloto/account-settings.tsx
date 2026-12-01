@@ -12,9 +12,9 @@ import { money } from "./types"
 import { accountDisplayName, type RegisterAccount } from "./registers-store"
 
 const inputCls =
-  "rounded-lg border bg-[var(--s1)] px-2.5 py-1.5 font-barlow text-[13px] text-[#f2f3f7] outline-none focus:border-[#5b8cff]"
+  "rounded-lg border bg-[var(--s1)] px-2.5 py-1.5 font-barlow text-[13px] text-[var(--n1-ink-2)] outline-none focus:border-[var(--n1-blue-soft)]"
 const saveCls =
-  "h-10 rounded-lg bg-[#F1F5FB] px-3 py-1.5 text-[11px] font-extrabold text-[var(--s0)] active:scale-95 disabled:opacity-40"
+  "h-10 rounded-lg bg-[var(--ink)] px-3 py-1.5 text-[11px] font-extrabold text-[var(--s0)] active:scale-95 disabled:opacity-40"
 
 /** Día de pago válido: vacío (quitar) o entero 1–31. */
 export function parseDueDay(raw: string): { ok: boolean; value: number | null } {
@@ -69,8 +69,8 @@ export function AccountSettings(props: {
         aria-expanded={open}
         className="flex w-full items-center justify-between px-3 py-2.5 text-left"
       >
-        <span className="text-[11px] font-extrabold uppercase tracking-[.08em] text-[#9a9cb0]">Account settings</span>
-        <ChevronDown className={cn("size-4 text-[#9a9cb0] transition-transform", open && "rotate-180")} />
+        <span className="text-[11px] font-extrabold uppercase tracking-[.08em] text-[var(--n1-muted)]">Account settings</span>
+        <ChevronDown className={cn("size-4 text-[var(--n1-muted)] transition-transform", open && "rotate-180")} />
       </button>
 
       {open && (
@@ -83,10 +83,10 @@ export function AccountSettings(props: {
 
           {/* ★ Principal */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] text-[#f2f3f7]">Primary account</span>
+            <span className="text-[12px] text-[var(--n1-ink-2)]">Primary account</span>
             {r.isMain ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#FFC11A]">
-                <Star className="size-3 fill-[#FFC11A]" /> It's the primary
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[var(--yellow)]">
+                <Star className="size-3 fill-[var(--yellow)]" /> It's the primary
               </span>
             ) : (
               <button
@@ -95,7 +95,7 @@ export function AccountSettings(props: {
                   props.onSetMain(r.id)
                   flash("Now the primary account ★")
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#FFC11A]/50 bg-[#FFC11A]/10 px-2.5 py-1 text-[11px] font-bold text-[#FFC11A] active:scale-95"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--yellow)]/50 bg-[var(--yellow)]/10 px-2.5 py-1 text-[11px] font-bold text-[var(--yellow)] active:scale-95"
               >
                 <Star className="size-3" /> Make primary
               </button>
@@ -104,7 +104,7 @@ export function AccountSettings(props: {
 
           {/* Día de pago */}
           <div>
-            <label htmlFor={`due-${r.id}`} className="text-[12px] text-[#f2f3f7]">
+            <label htmlFor={`due-${r.id}`} className="text-[12px] text-[var(--n1-ink-2)]">
               Due day {r.kind === "card" ? "(goes into the projection)" : "(optional)"}
             </label>
             <div className="mt-1 flex gap-2">
@@ -138,7 +138,7 @@ export function AccountSettings(props: {
               Edita la BASE: el balance total se calcula desde ella. */}
           {r.source === "manual" && (
             <div>
-              <label htmlFor={`bal-${r.id}`} className="text-[12px] text-[#f2f3f7]">
+              <label htmlFor={`bal-${r.id}`} className="text-[12px] text-[var(--n1-ink-2)]">
                 {r.kind === "card" ? "Current debt" : "Current balance"} (manual)
               </label>
               <div className="mt-1 flex gap-2">
@@ -165,7 +165,7 @@ export function AccountSettings(props: {
                 </button>
               </div>
               {r.id === "manual:lyft" && (
-                <p className="mt-1 text-[10px] leading-snug text-[#9a9cb0]">
+                <p className="mt-1 text-[10px] leading-snug text-[var(--n1-muted)]">
                   Manual base — the total balance is calculated by adding your scanned Lyft movements.
                 </p>
               )}

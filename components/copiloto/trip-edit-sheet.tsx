@@ -418,7 +418,7 @@ export function TripEditSheet({
           <button
             type="button"
             onClick={() => onSave(draft)}
-            className="flex-1 rounded-xl bg-[#FFC11A] py-3 text-sm font-extrabold text-black active:scale-[0.99]"
+            className="flex-1 rounded-xl bg-[var(--yellow)] py-3 text-sm font-extrabold text-black active:scale-[0.99]"
           >
             SAVE CHANGES
           </button>

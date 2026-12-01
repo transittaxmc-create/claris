@@ -50,7 +50,7 @@ export function FinanceScreen(props: {
     <div className="flex h-full flex-col bg-[var(--bg-app)]">
       <div className="flex-1 overflow-y-auto px-2 py-2">
         <CashFlowRegister startingActualBalance={0} onOpenScanner={props.onOpenScanner} />
-        {build ? <p className="mt-3 text-center text-[9px] leading-tight text-[#F1F5FB]/40">{build}</p> : null}
+        {build ? <p className="mt-3 text-center text-[9px] leading-tight text-[var(--ink)]/40">{build}</p> : null}
       </div>
     </div>
   )

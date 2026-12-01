@@ -20,6 +20,7 @@ import { loadCycleBills, loadExternalBills } from "./liabilities"
 import { billRemaining } from "./bill-payments"
 import { FINANCE_SYNCED_EVENT } from "./finance-sync"
 import { filterReconciledShots, loadShotTxs, SHOTS_CHANGED_EVENT, type ShotTx } from "./screenshot-txs"
+import { T } from "@/lib/theme-tokens"
 
 /** Provisionales de screenshot como evidencia de pago para el forecast
  *  (Miguel, 2026-10-29): un cargo que solo existe en screenshot ya afectó
@@ -305,10 +306,10 @@ export function healthOf(fc: Forecast): { pct: number; label: string; color: str
     pct = net >= 0 ? 100 : -50
   }
   pct = Math.max(-999, Math.min(999, pct))
-  if (fc.end < 0) return { pct, label: "WEAK", color: "#ff5d6c" }
-  if (pct >= 20 || net >= 200) return { pct, label: "STRONG", color: "#34d17b" }
-  if (pct >= 0) return { pct, label: "FAIR", color: "#f5b84c" }
-  return { pct, label: "WEAK", color: "#ff5d6c" }
+  if (fc.end < 0) return { pct, label: "WEAK", color: T.neg }
+  if (pct >= 20 || net >= 200) return { pct, label: "STRONG", color: T.pos }
+  if (pct >= 0) return { pct, label: "FAIR", color: T.warn }
+  return { pct, label: "WEAK", color: T.neg }
 }
 
 /** Gauge semicircular rojo → amarillo → verde, como las fotos. */
@@ -328,7 +329,7 @@ export function Gauge({ health, size = 118 }: { health: ReturnType<typeof health
   const seps = Array.from({ length: 11 }, (_, i) => {
     const deg = 180 - (i / 11) * 180
     const p1 = pt(deg, R - 14), p2 = pt(deg, R + 14)
-    return <line key={i} x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke="#14161d" strokeWidth="2.6" opacity="0.55" />
+    return <line key={i} x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={T.n4} strokeWidth="2.6" opacity="0.55" />
   })
   const tip = pt((ang * 180) / Math.PI, R - 18)
   const perp = ang + Math.PI / 2
@@ -343,30 +344,30 @@ export function Gauge({ health, size = 118 }: { health: ReturnType<typeof health
           <stop offset="0.27" stopColor="#f06423" />
           <stop offset="0.5" stopColor="#f5a623" />
           <stop offset="0.74" stopColor="#a8c53a" />
-          <stop offset="1" stopColor="#2fbf71" />
+          <stop offset="1" stopColor={T.pos2} />
         </linearGradient>
         <linearGradient id="gaugeSheen" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="116">
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0.20" />
-          <stop offset="0.55" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="0" stopColor={T.white} stopOpacity="0.20" />
+          <stop offset="0.55" stopColor={T.white} stopOpacity="0" />
         </linearGradient>
         <radialGradient id="gaugeHub" cx="0.38" cy="0.34" r="0.85">
-          <stop offset="0" stopColor="#fdfdff" />
-          <stop offset="0.7" stopColor="#d6d8e0" />
-          <stop offset="1" stopColor="#a9acb8" />
+          <stop offset="0" stopColor={T.ink7} />
+          <stop offset="0.7" stopColor={T.vD6d8e0} />
+          <stop offset="1" stopColor={T.muted7} />
         </radialGradient>
         <filter id="gaugeShadow" x="-40%" y="-40%" width="180%" height="180%">
-          <feDropShadow dx="0" dy="2.4" stdDeviation="2.4" floodColor="#000000" floodOpacity="0.5" />
+          <feDropShadow dx="0" dy="2.4" stdDeviation="2.4" floodColor={T.black} floodOpacity="0.5" />
         </filter>
       </defs>
-      <path d={arc(R)} fill="none" stroke="#172A47" strokeWidth="27" strokeLinecap="round" />
+      <path d={arc(R)} fill="none" stroke={T.s1} strokeWidth="27" strokeLinecap="round" />
       <path d={arc(R)} fill="none" stroke="url(#gaugeGrad)" strokeWidth="25" strokeLinecap="round" />
       <path d={arc(R)} fill="none" stroke="url(#gaugeSheen)" strokeWidth="25" strokeLinecap="round" />
       {seps}
       <g filter="url(#gaugeShadow)">
-        <polygon points={`${tip.x.toFixed(1)},${tip.y.toFixed(1)} ${b1.x.toFixed(1)},${b1.y.toFixed(1)} ${tail.x.toFixed(1)},${tail.y.toFixed(1)} ${b2.x.toFixed(1)},${b2.y.toFixed(1)}`} fill="#f7f8fb" />
+        <polygon points={`${tip.x.toFixed(1)},${tip.y.toFixed(1)} ${b1.x.toFixed(1)},${b1.y.toFixed(1)} ${tail.x.toFixed(1)},${tail.y.toFixed(1)} ${b2.x.toFixed(1)},${b2.y.toFixed(1)}`} fill={T.ink8} />
       </g>
-      <circle cx={cx} cy={cy} r="12" fill="url(#gaugeHub)" stroke="rgba(0,0,0,.4)" strokeWidth="1" />
-      <circle cx={cx} cy={cy} r="4.4" fill="#172A47" />
+      <circle cx={cx} cy={cy} r="12" fill="url(#gaugeHub)" stroke="color-mix(in srgb, var(--n1-black) 40%, transparent)" strokeWidth="1" />
+      <circle cx={cx} cy={cy} r="4.4" fill={T.s1} />
     </svg>
   )
 }

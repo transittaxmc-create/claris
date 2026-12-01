@@ -10,14 +10,15 @@
 
 import { useState, type CSSProperties } from "react"
 import { CUSTOM_CATEGORIES_KEY, EXPENSE_CATEGORIES, round2, splitsSum, type TxSplit } from "./types"
+import { T } from "@/lib/theme-tokens"
 
-const INK = "#F1F5FB"
-const SUB = "#9a9cb0"
-const GREEN = "#34d17b"
-const RED = "#ff5d6c"
-const BORDER = "#262833"
+const INK = T.ink
+const SUB = T.muted
+const GREEN = T.pos
+const RED = T.neg
+const BORDER = T.border2
 const FIELD = "var(--s1)"
-const BLUE = "#5b8cff"
+const BLUE = T.blueSoft
 
 type Row = { category: string; amount: string; invoiceNo: string }
 
@@ -114,9 +115,9 @@ export function SplitEditor(props: {
           width: "100%",
           marginTop: 12,
           background: "none",
-          border: `1.5px dashed #1C2B45`,
+          border: `1.5px dashed var(--n1-surf-hi-2)`,
           borderRadius: 12,
-          color: "#F1F5FB",
+          color: T.ink,
           fontSize: 14,
           fontWeight: 800,
           padding: "12px 0",
@@ -132,7 +133,7 @@ export function SplitEditor(props: {
   }
 
   return (
-    <div style={{ marginTop: 14, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "12px 12px 13px", background: "#101219" }}>
+    <div style={{ marginTop: 14, border: `1px solid ${BORDER}`, borderRadius: 12, padding: "12px 12px 13px", background: T.v101219 }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
         <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: 1, color: SUB }}>SPLIT BY CATEGORY</span>
         <button

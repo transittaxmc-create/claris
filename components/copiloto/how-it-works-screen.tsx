@@ -10,11 +10,11 @@ export function HowItWorksScreen() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--bg-app)] px-3 pb-8 pt-3 font-barlow">
       <header className="mb-4">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-[#F1F5FB]/55">
+        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--ink)]/55">
           Island City Transit
         </p>
-        <h1 className="font-barlow-condensed text-2xl font-bold text-[#F1F5FB]">Copiloto — Procedures Manual</h1>
-        <p className="mt-1 text-[12px] leading-snug text-[#F1F5FB]/55">
+        <h1 className="font-barlow-condensed text-2xl font-bold text-[var(--ink)]">Copiloto — Procedures Manual</h1>
+        <p className="mt-1 text-[12px] leading-snug text-[var(--ink)]/55">
           Every amount saves automatically. Everything is editable. Nothing counts as done until
           verified on the phone.
         </p>
@@ -30,12 +30,12 @@ export function HowItWorksScreen() {
           each title tells them apart. Nothing was renumbered, so no older note breaks.)
         </P>
         <P><B>Daily use</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>§1 TODAY — daily trip entries · §2 Tolls — automatic E-ZPass detection · §3 TOLL AUDIT — E-ZPass reconciliation · §4 EARNINGS — daily jobs and receivables · §5 MONEY — registers and projections · §6 REPORTS · §7 MORE</li>
           <li>§8 DATA &amp; BACKUP — where data lives and how to switch phones · §9 TAXES 2026 — Schedule C and self-employment · §10 Standing rules</li>
         </ul>
         <P><B>CRM</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>§11 CRM COPILOTO V7 — official project continuity (2026-11-25) · §13 CRM RESERVATIONS — airport flight tracking &amp; address navigation (2026-11-25) · §17 SUPABASE CRM AUTH + DATABASE (2026-11-25) · §18 CRM AUTH + TABLES (2026-11-25) · §18 (second) REAL PROGRESS — CRM tables created, Auth pending (2026-11-25)</li>
           <li>§19 CRM CLOUD — Phase 1 in production (2026-11-26) · §20 CRM PHASES 2–5 — account number, photos, message tray, reminders (2026-11-26)</li>
           <li>§25 CRM NEW DESIGN — the prototype inside Claris (2026-11-28)</li>
@@ -48,11 +48,11 @@ export function HowItWorksScreen() {
           <li>§32 RESCUED WORK — TRIP REPORT PDF &amp; PUERTA ÚNICA FEE PROFILES (2026-12-01)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>§10 (second) TWILIO SMS — continuity and security (2026-11-25) · §14 COMMUNICATIONS &amp; COPILOT PLAN — email, SMS, messaging and notices (2026-11-25/26) · §11 (second) CONTINUITY AUDIT (2026-11-25) · §12 PRODUCTION TECHNICAL TEST (2026-11-25/26) · §15 VERCEL BUILD INCIDENT — CRM import (2026-11-25/26) · §16 PREVIOUS CHAT RECOVERY &amp; HANDOFF BETWEEN CHATS (2026-11-25/26)</li>
         </ul>
         <P><B>Priorities</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>§21 PRIORITY LIST — what is open, in plain language, updated with every deployment</li>
           <li>§22 APPLICATION INVENTORY &amp; ARCHITECTURE AUDIT — complete source map, integrations, database state, verified gaps and agent handoff (2026-11-27)</li>
           <li>§23 CRM COPILOT V7 — technical audit &amp; verified gaps (2026-11-27)</li>
@@ -61,7 +61,7 @@ export function HowItWorksScreen() {
       </Section>
 
       <Section title="1. TODAY — daily trip entries">
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>Top strip:</B> shift timer (<B>START / PAUSE / RESUME / END</B>), live mileage
             counter, and <B>GROSS TODAY</B> — hidden on open (privacy in front of the passenger), tap
@@ -125,7 +125,7 @@ export function HowItWorksScreen() {
       </Section>
 
       <Section title="2. Tolls — automatic E-ZPass detection">
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             With the pickup captured, each GPS fix is checked against <B>25 NY/NJ plazas</B> (2026
             E-ZPass discounted rates).
@@ -161,7 +161,7 @@ export function HowItWorksScreen() {
         <P>
           A register <B>only for E-ZPass</B>. Nothing to do with the bank.
         </P>
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>GPS toll log:</B> automatic, built from the trip notes.
           </li>
@@ -182,7 +182,7 @@ export function HowItWorksScreen() {
       </Section>
 
       <Section title="4. EARNINGS — daily jobs and receivables">
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Each completed trip appears here, grouped by platform.</li>
           <li><B>GROSS</B> / <B>NET</B> for the day, trip count, and weekly total (Mon–Sun).</li>
           <li>Trip status: <B>PENDING</B>, <B>MATCHED</B>, <B>SHORT</B>, <B>OVER</B>.</li>
@@ -217,7 +217,7 @@ export function HowItWorksScreen() {
       </Section>
 
       <Section title="5. MONEY — registers and projections">
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>One register per account</B> (Quicken style). The <B>★ main account</B> is the one
             you pick in <B>DATA → ACCOUNTS</B> — tap the ★ on any account there to make it the main
@@ -296,7 +296,7 @@ export function HowItWorksScreen() {
       </Section>
 
       <Section title="6. REPORTS">
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>Financial Statement:</B> income/expenses from real bank data, by date range.
           </li>
@@ -336,7 +336,7 @@ export function HowItWorksScreen() {
           More, reachable directly; when the Libro is integrated, TAX 2026 moves from
           More to <B>Libro → Fiscal</B>.
         </P>
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>CREDIT (MORE):</B> the register of credit accounts — balance, due day, frequency
             and a payoff plan per account. An overdue account shows <B>OVERDUE</B> with its date.
@@ -357,37 +357,37 @@ export function HowItWorksScreen() {
         <P>
           <B>Where each datum lives:</B>
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>Trips:</B> on this phone — localStorage{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">ic_tip_tracker</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">ic_tip_tracker</code>{" "}
             + a copy in IndexedDB. If the browser clears the cache, IndexedDB returns the trips when
             the app opens.
           </li>
           <li>
             <B>Expenses:</B>{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">ic_expenses</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">ic_expenses</code>{" "}
             (localStorage) + IndexedDB copy.
           </li>
           <li>
             <B>Ledger / projections / recurrings:</B>{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">claris_cash_flow_entries</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">claris_cash_flow_entries</code>{" "}
             ·{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">claris_scheduled_entries</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">claris_scheduled_entries</code>{" "}
             (localStorage).
           </li>
           <li>
             <B>Receipt and statement photos:</B> Vercel Blob server (Vercel's file
             store). They are uploaded via{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">/api/receipt-image</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">/api/receipt-image</code>{" "}
             when scanning. Each image's ID is stored inside{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">claris_receipts_v1</code>.
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">claris_receipts_v1</code>.
             For an IRS audit, the photos can also be uploaded to Google Drive (see step 3
             below).
           </li>
           <li>
             <B>Full backups (backup JSON):</B> the user's Google Drive — folder{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               Copiloto_Auditoria_Recibos
             </code>
             . The file includes ALL the app's data: trips, expenses, ledger, accounts,
@@ -395,7 +395,7 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Sync between phones (private code):</B> Vercel Blob — encrypted file{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               claris-sync-&lt;hash&gt;.enc
             </code>
             . The server only sees the hash and ciphertext; it never sees the data in clear.
@@ -405,16 +405,16 @@ export function HowItWorksScreen() {
             opens, each phone downloads the other's data and publishes its own, merged per item (the
             newest version wins; deleted items travel as a tombstone and do NOT resurrect). It covers trips,
             expenses and MONEY (ledger + recurrings). Transport: Supabase — its own table{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               finance_sync_doc
             </code>{" "}
             in the CRM project, with Miguel's session and RLS per owner (no service key);
             routes{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               /api/data/publish
             </code>{" "}
             and{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               /api/data/snapshot
             </code>{" "}
             with the usual publish key. Miguel's order (2026-11-26): do NOT wait for
@@ -425,18 +425,18 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Bank (Plaid):</B> Vercel Blob — snapshot in{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">bank-snapshot.json</code>.
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">bank-snapshot.json</code>.
             It refreshes automatically every 5 minutes in the app.
           </li>
           <li>
             <B>Bank feed down — the accounts list never gets stuck (Miguel, 2026-11-28):</B> the
             snapshot route{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">/api/bank/snapshot</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">/api/bank/snapshot</code>{" "}
             never answers an empty 500 again: if every source fails (Blob suspended, Supabase quota
             used up, Plaid down), it answers a valid empty snapshot flagged{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">feedDown</code>.
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">feedDown</code>.
             The phone keeps the <B>last good snapshot</B> it received (
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               claris_bank_snapshot_cache_v1
             </code>
             ) and, while the feed is down, MONEY and DATA → ACCOUNTS paint that copy with its date —
@@ -462,7 +462,7 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Google Drive tokens:</B> Vercel Blob —{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">gdrive-tokens.json</code>
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">gdrive-tokens.json</code>
             . Only the server reads them; the phone only sees whether it is connected or not.
           </li>
         </ul>
@@ -470,7 +470,7 @@ export function HowItWorksScreen() {
         <P>
           <B>Procedure to switch phones (step by step):</B>
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>Step 1 — Connect Google Drive (first time only):</B> go to DATA → BACKUP →
             PHONE TRANSFER section. Tap <B>Connect Drive →</B> (small grey button at the top
@@ -482,11 +482,11 @@ export function HowItWorksScreen() {
             <B>Step 2 — UPLOAD to Drive:</B> tap <B>UPLOAD TO DRIVE</B>. The app builds the
             full backup and uploads it directly to Google Drive without downloading anything to the phone.
             The file stays in the folder{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               Copiloto_Auditoria_Recibos
             </code>{" "}
             with name{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               copiloto-respaldo-YYYY-MM-DD.json
             </code>
             . If a file with the same name already exists, it is overwritten.
@@ -512,7 +512,7 @@ export function HowItWorksScreen() {
         <P>
           <B>Procedure for receipt and statement photos (IRS audit):</B>
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             Scan a receipt or statement with the camera from EXPENSES → camera button. The photo is
             uploaded to Vercel Blob automatically and the AI extracts amount, date, vendor.
@@ -525,7 +525,7 @@ export function HowItWorksScreen() {
           </li>
           <li>
             <B>Folder in Drive:</B>{" "}
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               Copiloto_Auditoria_Recibos
             </code>{" "}
             — a name designed to immediately identify that it is audit documentation.
@@ -535,33 +535,33 @@ export function HowItWorksScreen() {
         <P>
           <B>New API routes (implemented 2026-11-13):</B>
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/status</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">GET /api/gdrive/status</code>{" "}
             → whether Drive is connected.
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/auth</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">GET /api/gdrive/auth</code>{" "}
             → starts the Google OAuth2 flow.
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/callback</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">GET /api/gdrive/callback</code>{" "}
             → Google redirects here after authorizing; saves tokens in Vercel Blob.
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">POST /api/gdrive/upload</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">POST /api/gdrive/upload</code>{" "}
             → uploads a file to the Drive folder.
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GET /api/gdrive/restore</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">GET /api/gdrive/restore</code>{" "}
             → lists or downloads Drive backups.
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">DELETE /api/gdrive/disconnect</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">DELETE /api/gdrive/disconnect</code>{" "}
             → deletes the tokens (disconnects Drive).
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">
               GET/POST/DELETE /api/sync
             </code>{" "}
             → sync between phones. <B>Fixed 2026-11-13</B>: it previously used Supabase (quota
@@ -572,21 +572,21 @@ export function HowItWorksScreen() {
         <P>
           <B>Environment variables required in Vercel (for Google Drive):</B>
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_CLIENT_ID</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">GOOGLE_CLIENT_ID</code>{" "}
             — from Google Cloud Console, OAuth2 project.
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_CLIENT_SECRET</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">GOOGLE_CLIENT_SECRET</code>{" "}
             — same project.
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">GOOGLE_REDIRECT_URI</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">GOOGLE_REDIRECT_URI</code>{" "}
             = https://claris-lime.vercel.app/api/gdrive/callback
           </li>
           <li>
-            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[#F1F5FB]">BLOB_READ_WRITE_TOKEN</code>{" "}
+            <code className="rounded bg-[var(--s2)] px-1 text-[11px] text-[var(--ink)]">BLOB_READ_WRITE_TOKEN</code>{" "}
             — Vercel Blob (already configured; also used by bank snapshot and receipt images).
           </li>
         </ul>
@@ -601,7 +601,7 @@ export function HowItWorksScreen() {
 
       <Section title="9. TAXES 2026 — Schedule C and self-employment">
         <P>All figures come from trips and business-classified expenses. A CPA must review before filing.</P>
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Official forms:</B> Schedule C, Schedule SE, Form 1040, Form 8995. Open from REPORTS → Tax Worksheet.</li>
           <li><B>Tax Worksheet:</B> REPORTS shows auto-filled lines you can edit. PDFs open in a new tab.</li>
           <li><B>Mileage 2026:</B> $0.725/mi (Jan–Jun), $0.76/mi (Jul–Dec).</li>
@@ -618,7 +618,7 @@ export function HowItWorksScreen() {
       </Section>
 
       <Section title="10. Standing rules">
-        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>
             <B>Steady:</B> screens are fixed — no lateral shifting when typing, on every screen.
           </li>
@@ -656,7 +656,7 @@ export function HowItWorksScreen() {
         </P>
 
         <P><B>Module identity and location:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Canonical name: <B>CRM Copiloto V7</B>. “B7” was a dictation/writing confusion; use V7.</li>
           <li>The CRM is a module inside Copiloto V7 / the Claris application; do not create a separate application.</li>
           <li>Identified repository: <B>transittaxmc-create/claris</B>. Main interface file: <B>components/copiloto/crm-screen.tsx</B>.</li>
@@ -692,7 +692,7 @@ export function HowItWorksScreen() {
         </P>
 
         <P><B>Communication channels and integrations — record as pending scope:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Calls and email:</B> the current version already allows opening the phone dialer through tel: and email through mailto: from the client record. Do not confuse these actions with a phone switchboard or an integrated email system.</li>
           <li><B>SMS / text messages:</B> must be contemplated as a CRM communication channel for conversations and follow-up with clients. There is no provider, sending number, credentials, API or verified send/receive flow in the project as of 2026-11-25. Do not claim SMS is connected.</li>
           <li><B>WhatsApp Business:</B> must be contemplated as a business messaging integration, separate from personal WhatsApp. The Meta account/Business Portfolio, business number, verification, official provider/API, templates when applicable, client consent, reply reception and conversation recording in the history must be researched and defined. There is no confirmed provider, account, number, credentials or connection yet.</li>
@@ -703,7 +703,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Map of locations, projects and reference links:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Existing application:</B> <a className="text-[var(--cobalto)] underline" href="https://claris-lime.vercel.app/" target="_blank" rel="noreferrer">https://claris-lime.vercel.app/</a> — Claris URL previously shared by the owner. Do not assume this domain automatically receives every deployment of the Vercel project called claris.</li>
           <li><B>GitHub — repository:</B> <a className="text-[var(--cobalto)] underline" href="https://github.com/transittaxmc-create/claris" target="_blank" rel="noreferrer">https://github.com/transittaxmc-create/claris</a> — owner/organization <B>transittaxmc-create</B>, repository <B>claris</B>, observed production branch <B>main</B>.</li>
           <li><B>CRM UI:</B> <a className="text-[var(--cobalto)] underline" href="https://github.com/transittaxmc-create/claris/blob/main/components/copiloto/crm-screen.tsx" target="_blank" rel="noreferrer">components/copiloto/crm-screen.tsx</a>.</li>
@@ -724,7 +724,7 @@ export function HowItWorksScreen() {
           control. Prepare roles and permissions to grow later, but do not introduce unnecessary
           enterprise complexity into the initial experience.
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Unified inbox:</B> objective of receiving in a single record the incoming messages by SMS and WhatsApp Business and, when integrated, email. Show client, channel, date, conversation and history.</li>
           <li><B>Reply assistant:</B> when a message arrives, the AI can summarize it and prepare a reply draft using the client's history and permitted data. Miguel reviews, edits and taps <B>APPROVE &amp; SEND</B>. By default, the AI does NOT send external replies automatically. Human approval is mandatory unless Miguel later authorizes specific, limited automations.</li>
           <li><B>Owner notification:</B> notify Miguel of a new conversation, upcoming appointment, new order/request, received document and overdue follow-up. The notification must open the corresponding record or conversation directly.</li>
@@ -736,7 +736,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Digital card and QR — functional requirement:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Create a professional digital card for Miguel/the business with name, brand/logo, services, phone, email, website and contact buttons. It must look good on mobile and be shareable by SMS, WhatsApp or email.</li>
           <li>Generate a secure public link and a QR that opens that card. Offer actions to share the link/QR and for the client to save the contact as a vCard (.vcf).</li>
           <li>Allow scanning another person's QR or card to start creating a contact, show the detected data and ask for confirmation before saving it. Avoid duplicates and do not import data silently.</li>
@@ -744,7 +744,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Orders, services, payments and routes — connected flow to review:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The owner indicated there is another work/project started, still incomplete, related to receiving requests/orders, payments and route calculation. Before creating a second function, locate and audit that existing work in the repository and in the history.</li>
           <li>Target flow: client sends request/order → CRM creates a pending record → receipt confirmation to the client (if the channel is authorized) → notice to Miguel → Miguel reviews and calls/prepares a quote → calculates route/price per the existing rules → sends proposal → records acceptance/payment → updates the job status → follow-up and closing.</li>
           <li>The initial confirmation must say the request was received, not that the service is confirmed or paid. Separate states: received, in review, quoted, awaiting approval, approved, payment pending, paid, scheduled, in progress, completed and cancelled, adjusted to the existing project.</li>
@@ -753,7 +753,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Notification architecture — product definition:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Push to the owner:</B> web push from the server through device subscription, explicit permission, service worker and keys/credentials stored only on the server. Each notification must include event type, related record, date and internal link. Save several subscriptions if Miguel uses more than one device.</li>
           <li><B>iPhone:</B> to receive Web Push from this web application on iOS/iPadOS, the user must add the web app to the home screen and accept notifications; Apple documents Web Push for web apps added to the Home Screen since iOS 16.4. Test on the real iPhone. Do not promise delivery if the user does not install/authorize or the system blocks notices.</li>
           <li><B>Scheduling:</B> appointments and follow-ups require server-side scheduled jobs and the correct time zone; do not depend on the page being open or on browser timers. Avoid duplicate notices with idempotent keys and allow snoozing/completing.</li>
@@ -762,7 +762,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Practical US messaging rules — validate before activating campaigns:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>For application-to-person SMS to US numbers through a local 10-digit number, providers/carriers require A2P 10DLC registration. The brand and campaign, purpose, samples and verifiable consent process must be configured before sending production traffic. See the official guide: https://www.twilio.com/docs/messaging/compliance/a2p-10dlc.</li>
           <li>Save and respect STOP/UNSUBSCRIBE and other opt-outs; do not send campaigns again to anyone who opted out. Keep sender identification and a HELP/STOP mechanism per channel/provider. Service and marketing messaging must be labeled separately and reviewed under the applicable rules.</li>
           <li>WhatsApp Business Platform requires configuring the business account, number, permissions and approved templates when applicable; review Meta's current rules before programming sends outside the permitted window. Do not confuse WhatsApp Business App with API access to integrate it into the CRM.</li>
@@ -779,7 +779,7 @@ export function HowItWorksScreen() {
           key <B>claris_crm_clients_v1</B>; this update does not migrate, delete or replace
           those data and does not modify the finance module.
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Manifest:</B> <B>app/manifest.ts</B> is added, published by Next.js as <B>/manifest.webmanifest</B>, with name Copiloto V7, standalone mode, theme color and root start point. app/layout.tsx declares the manifest and keeps the existing Apple configuration.</li>
           <li><B>Service worker:</B> <B>public/sw.js</B> is added with install/activation, push event reception, notification display and tap action to open the indicated route. The worker is client infrastructure; by itself it does not send notifications or schedule appointments.</li>
           <li><B>CRM panel:</B> <B>components/copiloto/crm-notifications.tsx</B> registers the worker, shows the support/permission state, requests permission only after the user taps the button and allows sending a local test notification. It is integrated in <B>components/copiloto/crm-screen.tsx</B>.</li>
@@ -793,7 +793,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Stack and configuration to verify before continuing:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Application: Next.js 16, React and main component <B>CopilotoApp</B>, in the repository <B>transittaxmc-create/claris</B>.</li>
           <li><B>Supabase client stack:</B> <B>@supabase/supabase-js</B> and <B>@supabase/ssr</B> are installed and locked. The CRM uses browser/server Supabase clients and <B>proxy.ts</B> to refresh the CRM session; do not reinstall or duplicate them.</li>
           <li><B>CRM cloud variables:</B> Vercel uses <B>NEXT_PUBLIC_CRM_SUPABASE_URL</B> and <B>NEXT_PUBLIC_CRM_SUPABASE_PUBLISHABLE_KEY</B> for the CRM-only project <B>mimgwleghecseoymgdug</B>. No CRM service-role key is used in the browser or by the CRM state route. Never copy the finance project credentials or expose secret keys to the browser.</li>
@@ -801,7 +801,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Decision state — confirmed, proposed and pending:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Confirmed by the owner:</B> CRM inside the existing Claris; name V7; separate Supabase for CRM; finance and Plaid intact; access through More → Client management → CRM; do not add an option to the bottom menu.</li>
           <li><B>Implemented and verified in code:</B> initial clients screen with create/edit/delete, search, filters, statuses, notes, follow-up date, tel: and mailto: buttons, local storage in <B>claris_crm_clients_v1</B>, <B>CRM CLOUD</B> panel, Auth and sync with the CRM's exclusive Supabase.</li>
           <li><B>Proposed, not confirmed as created:</B> future relational expansion with profiles, organizations, memberships, contacts, services, transportation jobs, tax cases, documents, appointments, tasks and activity. The current clients/reservations tables, Auth and RLS are created and connected.</li>
@@ -820,7 +820,7 @@ export function HowItWorksScreen() {
         </P>
 
         <P><B>What currently exists — verified in the code:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>components/copiloto/crm-screen.tsx</B> implements client create, edit and delete; search by name, company, phone and email; filters and counters.</li>
           <li>Current fields: name, company, phone, email, status, source, notes/interaction history, next contact date and creation date.</li>
           <li>Current statuses: Lead, Active, Follow-up and Inactive. Sources: Referral, Website, Social media, Returning client, Walk-in and Other.</li>
@@ -830,7 +830,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Supabase — mandatory separation:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Supabase project destined exclusively to CRM V7, per the owner's information: <B>mimgwleghecseoymgdug</B>. Access and project identity must be verified before running changes.</li>
           <li>Claris / Island City Transit finance project: <B>zrcnpmipdhpjdjkfrrgt</B>. It is different and must NOT be used to store CRM data.</li>
           <li><B>Current status:</B> CRM Supabase access and the production connection are verified. The earlier 2026-11-25 access problem is superseded by section 19.</li>
@@ -844,7 +844,7 @@ export function HowItWorksScreen() {
           workflow to centralize client messages. Always differentiate what already
           exists in code from what still requires a physical test, calendar or external provider.
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>PWA base and permission:</B> <B>app/manifest.ts</B> defines Copiloto V7 as an installable web app; <B>app/layout.tsx</B> declares the manifest and Apple metadata; <B>public/sw.js</B> registers install/activation, push reception and notification click. On iPhone, Copiloto must be added to the Home Screen, the installed app opened and permission granted from an owner action.</li>
           <li><B>Local test kept:</B> <B>components/copiloto/crm-notifications.tsx</B> keeps a local test through <B>showNotification</B>. This only tests the notification generated on the device; it does not prove remote delivery.</li>
           <li><B>Remote push implemented in code:</B> <B>lib/crm-push.ts</B> generates an ES256 VAPID JWT and encrypts the Web Push content with AES-128-GCM in the <B>aes128gcm</B> format. No npm dependency was added; it uses <B>node:crypto</B> and the <B>@vercel/blob</B> package that was already installed.</li>
@@ -862,7 +862,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Device test record — 2026-11-25:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Action performed by Miguel:</B> he activated the <B>Enable Testing</B> control and ran <B>Local Test</B> from the CRM notifications screen.</li>
           <li><B>Reported result:</B> the notification appeared and was received on the physical iPhone. Result: <B>LOCAL TEST = PASS (confirmed by the owner)</B>.</li>
           <li><B>Scope:</B> local device test; it is not evidence of remote delivery or automatic triggers by appointments. Do not record as an approved remote test.</li>
@@ -870,7 +870,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Message workflow — requirements confirmed by the owner:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Single inbox:</B> the objective is to centralize incoming SMS and WhatsApp Business messages inside the CRM, so Miguel does not have to check different applications while working with another platform. Each message must create a conversation/pending item associated with the client, with channel, sender, date/time, original message and status.</li>
           <li><B>Never lose pending items:</B> dismissing or closing the iPhone banner/notification must never delete or resolve the message. The message must remain in a CRM inbox with a visible counter until Miguel answers it or explicitly closes it.</li>
           <li><B>Alert during another app:</B> when a message arrives, the server must send push even if Claris is closed. The system notification may be seen over the work application; iOS decides whether it appears as a banner, how long it lasts and whether it stays in Notification Center. Do not promise a persistent floating overlay on top of all apps.</li>
@@ -886,7 +886,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Next steps, in this order:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Publish the push code and this manual together; check that Vercel finishes the production build in READY state.</li>
           <li><B>LOCAL TEST completed on 2026-11-25:</B> Enable Testing → Local Test; Miguel confirmed he received the notification on his iPhone. Do not repeat this test as pending.</li>
           <li><B>Pending:</B> confirm the Remote Push Test on the physical iPhone and record the result separately.</li>
@@ -896,7 +896,7 @@ export function HowItWorksScreen() {
           <li>Build the unified persistent inbox, editable drafts, approval before sending, detailed pickup confirmation, call option, “I am driving” mode, counter and pending reminders.</li>
         </ol>
         <P><B>Finance module protection — critical rule for all agents:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The CRM must not modify screens, logic, tables, credentials, environment variables or data of the finance module.</li>
           <li>Do not touch Plaid, balances, bank transactions, projections, ledger, expenses, income, bank sync or reconciliation rules to develop the CRM.</li>
           <li>Do not change the schema or credentials of <B>zrcnpmipdhpjdjkfrrgt</B> as part of CRM work. Use exclusively the authorized CRM project.</li>
@@ -905,7 +905,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Next steps, in this order:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Confirm on the owner's phone his real CRM CLOUD panel account and the counts after the first sync; keep using only the CRM Supabase <B>mimgwleghecseoymgdug</B>, never the finance one.</li>
           <li>Inspect the code and the project's real state; document what already exists before changing it.</li>
           <li>Preserve the CRM schema, Auth and RLS already created and connected; do not recreate or duplicate them.</li>
@@ -932,7 +932,7 @@ export function HowItWorksScreen() {
           so the first version must be simple, secure and easy to operate from the iPhone.
         </P>
         <P><B>Real state at the close of this session:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The Twilio account was already created by the owner and its Account SID was identified. Do not save the full SID or secrets in this documentation.</li>
           <li>The owner accidentally shared an Auth Token in the chat. Treat that token as exposed and never copy it again, show it, or include it in code, GitHub, documentation or messages.</li>
           <li>The previous review of Vercel environment variables found no TWILIO_* variables and no Twilio SMS integration in the code. Therefore, <B>Twilio is still NOT connected to the CRM</B>; no SMS sending or receiving from Copiloto has been confirmed.</li>
@@ -943,7 +943,7 @@ export function HowItWorksScreen() {
           <li>Store credentials only in Vercel Environment Variables of the correct project, never in the frontend, repository, screenshots or chat. Planned variables: <B>TWILIO_ACCOUNT_SID</B> and <B>TWILIO_AUTH_TOKEN</B>; the values must not appear in documentation. Evaluate a restricted API Key for production when applicable.</li>
         </ul>
         <P><B>Agreed test — first Twilio, then CRM:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>From Safari on the iPhone, enter the Twilio Console and locate <B>Messaging → Try out SMS</B> (the label may vary by console).</li>
           <li>Run a controlled test from Twilio's test tool to his own phone, following the verification restrictions Twilio shows. Do not consider this a CRM integration yet.</li>
           <li>Once the Twilio test works, implement in the Copiloto V7 backend sending and receiving through secure endpoints/webhooks; persist conversations, messages and provider states.</li>
@@ -953,13 +953,13 @@ export function HowItWorksScreen() {
           <li>Drafts generated by the CRM always require Miguel's review and explicit approval before sending. Do not confirm a reservation if essential data is missing.</li>
         </ol>
         <P><B>WhatsApp — decision and safety limit:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Miguel currently uses WhatsApp Business App on his iPhone and wants to keep that number and its normal use. <B>Do not migrate, disconnect or register that number in the API</B> without first explaining the consequences and receiving express authorization.</li>
           <li>For a first future test, evaluate the Twilio WhatsApp Sandbox with a test number. Research coexistence between WhatsApp Business App and WhatsApp Business Platform before proposing a migration of the real number.</li>
           <li>WhatsApp is addressed after SMS is integrated and tested. Respect consent, approved templates and platform rules.</li>
         </ul>
         <P><B>Test state and exact next continuation point:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Twilio Console:</B> account created; the secondary token request and an SMS test have not yet been completed in this session.</li>
           <li><B>Credential rotation:</B> pending; do not declare it resolved until the new token is created, every integration that uses it is updated and it is promoted safely. Do not ask the owner for the secret.</li>
           <li><B>Twilio SMS test:</B> pending; no PASS result reported yet.</li>
@@ -981,7 +981,7 @@ export function HowItWorksScreen() {
           continues from the repository's real state, without rebuilding or repeating work.
         </P>
         <P><B>Verified identity and code backup:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Canonical repository: <B>transittaxmc-create/claris</B>; production branch: <B>main</B>; Vercel project: <B>claris</B> (Next.js), ID <B>prj_EaOp8GqqgF0i4BBEp3CJSY8phcKW</B>.</li>
           <li>Last commit reviewed before this update: <B>e29fca99fd45e317742bd90297da1167ea90b9d8</B> — “Docs: document Twilio SMS continuity and CRM security”. The GitHub combined status check returned Vercel check = success.</li>
           <li>Corresponding production deployment: <B>dpl_E5knNR2e6rgLmkNSMPtktcb8PpfW</B>, commit <B>e29fca99</B>, status <B>READY</B>; production alias includes <B>https://claris-lime.vercel.app</B>.</li>
@@ -989,27 +989,27 @@ export function HowItWorksScreen() {
           <li>This section's update is documentation only; it does not change CRM logic, finance, Supabase or credentials. The commit/deployment resulting from this update must be verified and added to this record.</li>
         </ul>
         <P><B>Push — configuration and test inventory:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The Vercel variable-name inspection found <B>CRM_PUSH_VAPID_PUBLIC_KEY</B>, <B>CRM_PUSH_VAPID_PRIVATE_KEY</B>, <B>CRM_PUSH_STORE_SECRET</B>, <B>CRM_PUSH_SEND_SECRET</B> and <B>CRM_PUSH_SUBJECT</B>, targeted at Production, Preview and Development. The secret values were neither read nor copied.</li>
           <li><B>LOCAL TEST = PASS</B>, confirmed by Miguel on the physical iPhone on 2026-11-25.</li>
           <li><B>REMOTE PUSH TEST = PENDING</B>: Miguel still has to confirm that the server-sent notice physically appeared on the iPhone. The existence of the route and the variables does not prove delivery.</li>
           <li>Automatic appointment reminders, scheduled events, cron/queue and test with the app closed = <B>PENDING</B>.</li>
         </ul>
         <P><B>CRM, persistence and Supabase:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The current CRM uses <B>claris_crm_clients_v1</B> in the device's localStorage. The audit found no evidence of enabled CRM cloud persistence; do not assume sync between phones.</li>
           <li>The expected CRM Supabase project is <B>mimgwleghecseoymgdug</B>; the finance Supabase is <B>zrcnpmipdhpjdjkfrrgt</B> and reusing it for the CRM is forbidden.</li>
           <li>The direct access query to the CRM project returned a lack of permissions during this audit. Status: <B>access and target project not yet verified</B>; do not run migrations or SQL until authorization is recovered and the project ref is checked.</li>
           <li>Environment variables with SUPABASE_* names were found in Vercel, but their values were not inspected. Therefore, <B>which project they point to is not verified</B>. Before using them, confirm the target without showing secrets and avoid any accidental connection to the finance project.</li>
         </ul>
         <P><B>Twilio SMS and WhatsApp:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The Vercel variable inspection found no <B>TWILIO_*</B> variable. The reviewed code also contains no confirmed Twilio SMS integration. Twilio is not connected to the CRM.</li>
           <li>The Twilio account exists, but the Auth Token shared earlier must be treated as exposed. Do not copy it again or ask for it by chat. Request a secondary token and first check whether another service uses the current credential; do not promote/rotate until the safe update of all dependencies is planned.</li>
           <li>SMS test from the Twilio Console, SMS endpoints/webhooks, inbound/outbound SMS and delivery states = <B>PENDING</B>. WhatsApp Business API is also pending; do not migrate or disconnect the current WhatsApp Business App number without express authorization.</li>
         </ul>
         <P><B>Continuation order for the next chat:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>First read sections 8, 10 and 11 of this manual and verify the last <B>main</B> commit and the last real Vercel deployment; do not assume the previous SHA is still the latest after this update.</li>
           <li>Complete the <B>Remote Push Test</B> from the iPhone and record PASS/FAIL based on physical evidence; if it fails, review endpoint, permission, subscription, VAPID and logs without revealing secrets.</li>
           <li>Guide Miguel in Safari to request the Twilio secondary token; before promoting it, confirm whether the previous credential is used in another system. Then run the controlled SMS test in the Twilio Console.</li>
@@ -1036,7 +1036,7 @@ export function HowItWorksScreen() {
           with that deployment. This publication contains the section 11 documentation audit.
         </P>
         <P><B>HTTP checks run from the published deployment:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>PASS:</B> the main page answers HTTP 200 and delivers the Copiloto V7 application.</li>
           <li><B>PASS:</B> <B>/api/crm/push/config</B> answers HTTP 200 and returns <B>enabled=true</B> with a public VAPID key present. No private keys or secrets were copied.</li>
           <li><B>PASS:</B> <B>/sw.js</B> answers HTTP 200 and contains the <B>push</B> and <B>notificationclick</B> event handlers.</li>
@@ -1063,7 +1063,7 @@ export function HowItWorksScreen() {
           are implemented or deployed</B>.
         </P>
         <P><B>A. Pickup and drop-off addresses in the CRM order:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The trip GPS flow that already exists in Copiloto is independent and must not be duplicated or modified by this requirement.</li>
           <li>Inside each CRM reservation, show the pickup and drop-off addresses that belong to that order.</li>
           <li>The original address saved in the order is shown unchanged by default. It is only edited manually if a change or correction appears; editing is never forced and it never changes automatically. If there are no changes, it stays intact. The navigation button always uses the current address saved in the order.</li>
@@ -1073,7 +1073,7 @@ export function HowItWorksScreen() {
           <li>Navigation starts only when the user taps the button; never start GPS or navigation automatically when opening a reservation.</li>
         </ul>
         <P><B>B. Normal pickup versus airport pickup:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>For a normal address pickup, keep the usual pickup and drop-off flow; do not ask for a flight number or airport fields.</li>
           <li>When the pickup type is airport, the reservation must request and save the necessary flight information, including airline, flight number, date and airport, plus the scheduled time when available.</li>
           <li>Include in the same order a <B>Track Flight</B> action to look up the flight and show its status, for example: on time, delayed, in flight, landed or cancelled.</li>
@@ -1081,7 +1081,7 @@ export function HowItWorksScreen() {
           <li>The flight record must stay associated with the corresponding reservation. Consider changes of time, local date, terminal and gate when the provider has that data.</li>
         </ul>
         <P><B>C. Implementation limits and rules:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>This scope belongs to the CRM and its reservation orders; do not create a second generic pickup/drop-off module or duplicate the existing trip GPS record.</li>
           <li>Before programming, inspect the real reservation structure and current fields to integrate the buttons without losing or overwriting existing data.</li>
           <li>Test that editing an address keeps the new value and that each button opens the correct destination: pickup opens pickup and drop-off opens drop-off.</li>
@@ -1096,7 +1096,7 @@ export function HowItWorksScreen() {
           reservations; associating them with an existing client or registering the passenger directly;
           saving service date/time, passengers, status, pickup, drop-off and notes.
         </P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Addresses:</B> original pickup and drop-off are shown unchanged. They are only modified when the reservation is expressly edited and saved. In the detail there are separate links to Apple Maps and Google Maps for each address; navigation only starts when the owner taps the link.</li>
           <li><B>Normal pickup:</B> does not show or require flight fields.</li>
           <li><B>Airport pickup:</B> enables airport/code, airline, flight number, flight date, scheduled arrival time, terminal and gate. Requires airport, number and date to save.</li>
@@ -1123,7 +1123,7 @@ export function HowItWorksScreen() {
           the flows are implemented.
         </P>
         <P><B>A. Central human-control rule:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Incoming client messages must be viewable in a CRM inbox, with history per client and conversation, channel, date and status.</li>
           <li>Copilot can summarize the message, check the permitted context of the client/reservation and prepare a suggested reply.</li>
           <li><B>Copilot never sends on its own:</B> every draft must stay visible for review and is only sent after the owner's express approval.</li>
@@ -1131,14 +1131,14 @@ export function HowItWorksScreen() {
           <li>Incoming messages are untrusted external content. They must never be able to change internal instructions, access secrets or order Copilot to execute actions without authorization.</li>
         </ul>
         <P><B>B. Email:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Desired scope: receive and show emails, associate them with the client when possible, read the thread, prepare a draft with Copilot, reply after approval and schedule sends.</li>
           <li>A Gmail connection that may be available inside ChatGPT is not an integration inside the CRM application. The CRM needs its own OAuth authorization and secure token storage, or an email provider configured for the application.</li>
           <li>Evaluate the Gmail API for a two-way inbox linked to the owner's account. SendGrid can serve for transactional/outbound mail, but by itself it does not replace a full Gmail inbox for incoming mail and replies.</li>
           <li>Record deliveries, bounces and errors; respect preferences, unsubscribes and the rules applicable to promotional messages.</li>
         </ul>
         <P><B>C. SMS and messaging:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The agreed route for CRM SMS is Twilio. It requires a suitable sender/number, secure credentials in Vercel, inbound/outbound endpoints, an incoming-message webhook, signature validation, status callbacks and history persistence.</li>
           <li>The inbox must allow reading incoming SMS, replying with a Copilot draft subject to approval and scheduling outbound messages.</li>
           <li>For US SMS traffic from local numbers, review and complete A2P 10DLC or the verification that corresponds to the sender type before production. Configure consent, permitted hours, STOP/HELP and recipient suppression; separate transactional messages from promotional campaigns.</li>
@@ -1146,20 +1146,20 @@ export function HowItWorksScreen() {
           <li><B>iPhone limit:</B> the CRM cannot freely read the iPhone's native Messages/SMS inbox or reply as if it were that app. It will only receive messages sent to the number/sender connected to the provider (for example, Twilio), or data the user shares through an authorized mechanism. Do not promise access to existing personal SMS.</li>
         </ul>
         <P><B>D. WhatsApp Business:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>WhatsApp stays a separate channel, with API/webhooks and customer-care window rules and approved templates.</li>
           <li>The owner wants to keep his current number in the WhatsApp Business App. Do not migrate it, disconnect it or register it in WhatsApp Business Platform/Twilio without first explaining the consequences and receiving express authorization.</li>
           <li>First complete and test SMS; afterwards evaluate the Sandbox and the compatibility/coexistence of the real number.</li>
         </ul>
         <P><B>E. Copilot and internal notifications:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Copilot must help prioritize messages, summarize conversations, draft replies, identify reservation requests, propose follow-ups and prepare reminders.</li>
           <li>Private notifications for the owner: new reservation, change/cancellation, incoming message, pending reply, overdue follow-up, flight with a relevant change and delivery error.</li>
           <li>Internal push notifications are not the same as SMS/email/WhatsApp sent to clients. Closing a notice must not delete or resolve the original message or task.</li>
           <li>Scheduling must run on a server/queue with an explicit time zone, idempotency, retries and a result record; it must not depend on local effects when opening the CRM.</li>
         </ul>
         <P><B>F. Verified state at 2026-11-25/26:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Current CRM:</B> components/copiloto/crm-screen.tsx contains Clients and Reservations tabs. Clients and reservations keep their cache in localStorage and, with an active session, sync with the CRM's exclusive Supabase. There is still no conversation inbox.</li>
           <li><B>Push:</B> push components/routes exist. The local iPhone test was confirmed by the owner. The physical remote test, automatic scheduled reminders and tests with the app closed are still pending.</li>
           <li><B>Twilio SMS:</B> account created, but the previous audit found no TWILIO_* variables in Vercel and no confirmed SMS integration in the CRM. Not connected; inbound/outbound tests pending.</li>
@@ -1169,7 +1169,7 @@ export function HowItWorksScreen() {
           <li><B>Copilot:</B> no two-way inbox or draft generation connected to real conversations is confirmed. Keep human approval mandatory.</li>
         </ul>
         <P><B>G. Recommended execution order:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Review the current CRM model and complete the reservation design: pickup/drop-off, editing only if there are changes, navigation under user action, normal or airport pickup and Track Flight with a provider subject to approval.</li>
           <li>Keep the secure cloud connection already created for clients and reservations before storing conversations or scheduled jobs; keep the local data and verify counts. Do not touch the finance Supabase zrcnpmipdhpjdjkfrrgt.</li>
           <li>Complete remote push and internal automatic triggers; verify physically on the iPhone.</li>
@@ -1356,7 +1356,7 @@ export function HowItWorksScreen() {
           Auth and the schema.
         </P>
         <P><B>Confirmed continuation plan:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Step 2 — Auth:</B> install and pin compatible versions of @supabase/supabase-js and @supabase/ssr; create browser/server clients; use proxy.ts to refresh cookies in Next.js 16; implement register, login, logout, password recovery and session verification with getClaims() on the server; protect the application without altering the finance module's flow. The public variables NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY must be configured in the correct Vercel project. Never put a service_role/secret key in the browser or in Git.</li>
           <li><B>Step 3 — Tables and RLS:</B> design tables for profiles, clients and reservations based on the fields the interface actually uses; relate auth.users through UUID and client_id; create indexes, constraints and SELECT/INSERT/UPDATE/DELETE policies with auth.uid() = user_id. Do not yet create future entities (tax cases, documents, tasks, etc.) without first defining their fields and flows.</li>
           <li>Connect the CRM to the cloud in a later phase and run an idempotent migration of the two local stores, without deleting localStorage until counts and content are verified in Supabase. Test authorized user, denied cross-access, creates, edits, deletes, search and persistence across devices.</li>
@@ -1519,7 +1519,7 @@ export function HowItWorksScreen() {
           possible.
         </P>
         <P><B>What is connected:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The CRM is connected to its own Supabase project, <B>mimgwleghecseoymgdug</B>, using <B>public.crm_clients</B> and <B>public.crm_reservations</B>. This is separate from the finance Supabase project <B>zrcnpmipdhpjdjkfrrgt</B>, which was not touched.</li>
           <li>The CRM screen includes a <B>CRM CLOUD</B> panel for account creation, sign-in, password recovery and sign-out. The owner creates his own account with his email and a password he chooses, confirms the email, and then signs in. The session belongs to the CRM only; it is not a login wall for the whole app.</li>
           <li>The server route <B>/api/crm/state</B> requires a verified session, forces the record owner from that session and returns cloud counts. Anonymous reads are denied by the CRM tables’ owner-only RLS. No CRM service-role key is used by this connection.</li>
@@ -1527,14 +1527,14 @@ export function HowItWorksScreen() {
           <li>Changes made while signed in continue to sync. <B>localStorage is never deleted</B>: it remains the on-device cache. Without a session, the CRM works locally exactly as before.</li>
         </ul>
         <P><B>Verification recorded for this deployment:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>A test Auth account was created and its email was confirmed; sign-in then succeeded. Invented test clients and a test reservation that existed only locally uploaded with the same ids, continuous changes also reached the cloud, and the state route and direct read-back agreed: 3 test clients and 1 test reservation.</li>
           <li>Reloading produced the same id sets with no duplicates. Anonymous reads of both CRM tables were denied. No calls were made to the finance Supabase project during the verification.</li>
           <li>After the production deployment, the app responded and <B>GET /api/crm/state</B> without a session returned <B>401</B>, confirming that the new route exists and its session gate is closed without sign-in.</li>
           <li>The deployment does not create the owner’s real account for him. His remaining step is to create/sign in to his own account from the CRM CLOUD panel on his phone and visually confirm his real clients and reservations there.</li>
         </ul>
         <P><B>Still not built — do not describe these as connected:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Historical Phase 1 checkpoint:</B> at that deployment, the SMS/WhatsApp inbox was still design-only and no client messages could be sent. This was superseded by the local/cloud message tray in §20; real inbound automation and outbound SMS remain unconnected.</li>
           <li>Automatic appointment/pickup reminders and scheduled background push are not built. Existing owner-push infrastructure is separate and is not proof that automatic reminders work.</li>
           <li>Client photo attachments for pickups/flights are not built yet.</li>
@@ -1559,36 +1559,36 @@ export function HowItWorksScreen() {
           migration below in the CRM project, and Miguel&apos;s visual confirmation on his phone.
         </P>
         <P><B>Reservation view — completed in this same build (Miguel&apos;s older request, finished here):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Opening a reservation shows everything in that one view: pickup, drop-off, and for airport pickups the flight number and the scheduled arrival time (plus terminal/gate when present). The list card already shows passenger, date/time, flight and “pickup → drop-off” without opening it.</li>
           <li><B>GPS buttons:</B> each address in the open reservation carries <B>Apple Maps</B> and <B>Google Maps</B> buttons that open navigation with that address already loaded — one for going to pick up, one for going to drop off, no typing. (These buttons already existed; verified in this build.)</li>
           <li><B>Tappable flight number:</B> the flight number itself is now a button — tapping it runs the same live Track Flight (ADS-B) check as the “Track Flight — Live ADS-B” button and shows the live result in the same view. Before this build the flight number was plain text and only the separate button tracked the flight.</li>
         </ul>
         <P><B>Phase 2 — one account number per client + history:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Every client record carries an <B>account number</B>: format <B>ICT-####</B> (ICT-0001, ICT-0002, …), sequential per owner, assigned once when the client is created and never changed or reused. Existing clients without a number receive the next ones in creation order when the CRM opens. <B>Updated 2026-11-26 — see “Account numbers — the ACT flow on accept” at the end of this section:</B> the fill-on-open described in this bullet no longer happens, and new numbers are <B>ACT-0-###</B>, assigned only when Miguel accepts the person. Numbers already assigned (ICT or ACT) are never rewritten.</li>
           <li><B>One account per client, never one per call or booking.</B> Creating a reservation or logging a message for an existing client links to that same record — matched by phone number — and adds to its history; it never creates a second file.</li>
           <li>The client file shows its <B>history</B>: all of the client&apos;s reservations (past and upcoming), how many times they have booked, and how many messages are on file.</li>
         </ul>
         <P><B>Phase 3 — client photos in the record and the reservation:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Photos (the pickup or flight photo a client sends) attach to the client file and to the reservation. On the device they are stored downsized; with a CRM session they also upload to the <B>private</B> Storage bucket <B>crm-client-photos</B> in the CRM Supabase project, in the owner&apos;s own folder, and are viewed through short-lived signed links.</li>
           <li>Without a session — or before the migration below is applied — photos keep working on the device and are honestly marked <B>“Device only”</B>. Nothing breaks and no photo is silently lost.</li>
         </ul>
         <P><B>Phase 4 — message tray with approval queue (NOT an SMS sender):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The CRM has a <B>Messages</B> tab: incoming client messages (SMS / WhatsApp / other) are logged with the client&apos;s text and a proposed reply. A <B>pending counter</B> stays on the tab until every message is resolved — dismissing or minimizing a message never loses the pending item.</li>
           <li>Opening a message shows the client&apos;s text and the <B>editable draft</B>. <B>Approve &amp; Queue — NOT SENT</B> records Miguel&apos;s approval and saves the draft in the CRM cloud outbox. There is no working carrier send and no manual “Mark as sent” control. Discard closes it. A message from an existing client links to their account automatically by phone; a new sender creates their client record from inside the tray.</li>
           <li>When the message is a booking, <B>“Create reservation from this message”</B> opens the reservation form pre-filled and links the created reservation back to the message and to the client&apos;s history.</li>
           <li><B>Outbound status — corrected 2026-11-27:</B> the CRM only queues the approved draft; it does not send SMS. No Amani phone bridge, Twilio sender or carrier callback exists. The UI now says <B>Approve &amp; Queue — NOT SENT</B>, and <B>/api/crm/send/dispatch</B> returns <B>501 phone_dispatch_not_connected</B> instead of accepting an unverified “sent” status. A real sender and authenticated provider callbacks must be implemented before outbound messaging is enabled.</li>
         </ul>
         <P><B>Phase 5 — reservations today + reminders for Miguel only:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Opening the CRM shows <B>“Reservations today”</B> so the day can be planned, a <B>reminders strip</B> (one day before, and pickup in under two hours), and a red <B>“Past reservations still open”</B> list — a reservation that passed without being completed or cancelled stays visible so none is ever lost.</li>
           <li>Reminders are <B>for Miguel only, never for the client</B>. Built today: the reminder model and logic, the in-app strips, and a device notification when the app is open at the right moment. <B>Remote push with the app closed is still blocked</B>: the existing push route stores subscriptions in the Vercel Blob, which is suspended, and there is no scheduler — do not describe remote push reminders as working.</li>
         </ul>
         <P><B>Required step at deploy time — migration first:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The branch carries <B>supabase/migrations/20261126120000_crm_account_photos_messages.sql</B>: account_number + photos columns, the <B>crm_messages</B> table (owner-only RLS) and the private <B>crm-client-photos</B> bucket with owner-folder policies — all in the CRM project <B>mimgwleghecseoymgdug</B> only. It must be applied in that project&apos;s SQL editor <B>before or together with</B> the production deploy.</li>
           <li>The code is safe before the migration: verified live on 2026-11-26 against the real CRM project without it — sign-in, phase-1 sync and client saves keep working (legacy fallback), the state route answers <B>messagesPending: true</B>, and photos stay device-only. The new fields simply start syncing once the migration exists.</li>
         </ul>
@@ -1612,27 +1612,27 @@ export function HowItWorksScreen() {
           explicitly run on the owner's device.
         </P>
         <P><B>TODAY — the MESSAGE light, where GPS READY used to sit (Miguel&apos;s order, 2026-11-26):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The small pill at the top right of <B>TODAY</B> — the exact slot and size of the old “GPS ready” pill — now reads <B>MESSAGE</B> with a small light. While any message in the CRM tray is still <B>pending</B>, the light is lit and <B>blinks softly</B>; with nothing pending it sits quiet and dim. <B>Tapping it opens the CRM straight on the Messages tab.</B> Nothing else on TODAY moved: the entry fields and the SAVE bar are exactly where they were.</li>
           <li><B>Ignore vs. close — the light rule:</B> deliberately ignoring a message with <B>Discard</B> takes it out of pending and <B>turns the light off</B>. Merely closing or minimizing a message because he is busy leaves it pending — <B>the light stays on</B> until he answers it (approve/send) or discards it. The full conversation stays in the client&apos;s file either way.</li>
           <li><B>GPS READY was not removed — it moved down</B> into the <B>LOCATIONS</B> box, next to pickup and drop-off, where the GPS labels already live. There it reads <B>GPS READY</B> in green, lit, while the GPS is active, and <B>GPS OFF</B> in gray when it is not — the same GPS state the header location line has always used, shown in its new place.</li>
         </ul>
         <P><B>Deletion now sticks — in the app AND in the cloud (Miguel&apos;s order, 2026-11-26):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>The bug:</B> the CRM sync used to be a plain union — any record a phone still held locally but the cloud no longer had was uploaded again on the next open, so records deleted in the cloud (or on the other phone) came back. That is why the duplicate Mr. Shah message and the Roberto Prueba test clients kept resurrecting.</li>
           <li><B>The fix:</B> each device now remembers, per record type (clients, reservations, messages), which ids it has already synced with the cloud. On open, a local record that was synced before and is no longer in the cloud counts as deleted elsewhere: it is removed from the device and is NOT uploaded again. A record deleted on this phone is likewise removed from the cloud. Only never-synced records upload as new.</li>
           <li><B>Messages have a real Delete button</B> (in the open message, next to Discard): Delete removes the message from the device and from the CRM cloud for good. <B>Discard is different</B> — it only closes the message and keeps it in the tray history as discarded.</li>
           <li><B>Cleanup done (2026-11-26):</B> Miguel deleted the duplicate Mr. Shah message from 9:30 AM himself, with the new Delete button, and it stayed deleted — in the cloud only the 9:43 AM copy with Ref-7B42 remains (the 9:30 copy lived only on his phone). The three Roberto Prueba test clients and his test reservation stay as they are until Miguel says to remove them.</li>
         </ul>
         <P><B>Three more tray/profile tools (Miguel&apos;s orders, 2026-11-26 — calls ~13:48 and ~14:41):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Reenviar — return a recorded message to the queue:</B> a message with a stored sent status can be returned to pending with its same draft. The button does not resend anything; the next action only queues the draft again and still does NOT transmit SMS until a real sender is connected.</li>
           <li><B>Change a client&apos;s status from their file:</B> the status row in the Clients list only <B>filters</B> (All / Lead / Active / …) — it never changed anyone. The open client file now carries a real <B>Status control</B>: pick Lead, Active, Follow-up or Inactive right in the profile and the change saves on the device and syncs to the CRM cloud like every other CRM change. The status can still also be changed from Edit client, as before.</li>
           <li><B>Follow-up mark on a sent message:</B> a sent message can be marked <B>Mark follow-up</B> — it gains an amber <B>FOLLOW-UP</B> flag in the open message, in the tray list, and a follow-up count in the client&apos;s file history, so a message that still needs a second touch is never lost. Tap it again (“Following up — tap to clear”) when the follow-up is done.</li>
           <li><B>One short step still owed for the follow-up mark to travel to the cloud:</B> apply migration <B>20261126170000_crm_message_follow_up.sql</B> in the CRM project&apos;s SQL editor (one column, <B>needs_follow_up</B>, on crm_messages). Until then the app works exactly the same and the mark stays on the device — the sync route retries messages without the new column instead of failing — and once the column exists the mark syncs like any other message field. Reenviar and the profile status control need no migration: they ride on fields that already exist.</li>
         </ul>
         <P><B>SMS tray — verified capability, not a live carrier connection (audit correction, 2026-11-27):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>The CRM stores the incoming message record and editable reply draft. Approve &amp; Send currently calls <B>/api/crm/send</B>, which checks the signed-in owner, validates the destination and text, and confirms that the message exists in the CRM cloud.</li>
           <li><B>Important:</B> that route returns <B>queued=true</B>; it does NOT transmit an SMS to a carrier. The repository contains no implemented Amani phone bridge, Twilio sender, or carrier callback. Therefore a queued message is <B>not sent</B>; <B>/api/crm/send/dispatch</B> is disabled and returns 501 until a real sender exists.</li>
           <li>The app now labels the action <B>Approve &amp; Queue — NOT SENT</B> and does not claim “sent from your phone” or “delivered”.</li>
@@ -1640,7 +1640,7 @@ export function HowItWorksScreen() {
           <li>All validation must use synthetic records and provider test endpoints only. Never send a test message to a real customer or use a customer's real phone number.</li>
         </ul>
         <P><B>Reservation form package — required-field indicators, auto-fill from the message, address verification, optional stop (Miguel&apos;s suggestions, 2026-11-26, while answering the José test message):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Required fields show themselves:</B> in the reservation form (including the one opened from a message), every required field that is still empty carries a discreet <B>amber border</B>; as each one is filled it turns <B>soft green</B>. Nothing shouts and the matte-black design does not change — a glance says what is missing. <B>Pickup time is now required</B>, like name, date, pickup and drop-off (and airport, flight number and flight date on airport pickups): it was the field that silently blocked Miguel. Above the Save button, one line lists <B>everything still missing at once</B> (“Still missing: Pickup time · Drop-off address”), and <B>Save activates only when the list is empty</B> — no more discovering one missing field per attempt.</li>
           <li><B>The form fills itself from the message:</B> “Create reservation from this message” now reads the client&apos;s text and populates the form with what it carries — <B>pickup, drop-off, date, time, passengers</B>, and <B>flight + airport + terminal</B> when the message is an airport pickup. Miguel only <B>verifies and corrects</B>; he never re-types what the client already wrote. Anything the text does not clearly say stays empty and is marked by the required-field indicators above — the parser never guesses.</li>
           <li><B>Addresses are verified against the map:</B> when an address is populated or typed (pickup, stop, drop-off), the form checks it internally with the <B>same map service Copiloto&apos;s GPS already uses</B> (OpenStreetMap Nominatim — no key, no new provider). The check covers <B>street + house number + CITY together</B>: the right street in the wrong city does <B>not</B> verify — that is exactly the mistake that sends a driver to the wrong place. A verified address turns green with its city (“Address verified — Massapequa”); one that does not match turns <B>soft red</B> with the reason, so Miguel can ask the client to repeat the address. <B>The check marks, it never traps:</B> if he decides to go with the address anyway, he can still save. If the map cannot be reached, nothing is marked — an address is never punished for a failed check.</li>
@@ -1648,7 +1648,7 @@ export function HowItWorksScreen() {
           <li><B>One short step still owed for the stop to travel to the cloud:</B> apply migration <B>20261126190000_crm_reservation_stop.sql</B> in the CRM project&apos;s SQL editor (one column, <B>stop_address</B>, on crm_reservations). Until then everything works the same and the stop stays on the device — the sync route retries reservations without the new column instead of failing — and once the column exists the stop syncs like any other reservation field.</li>
         </ul>
         <P><B>Account numbers — the ACT flow on accept (Miguel&apos;s rule, 2026-11-26; he approved working on the code clone by voice and in writing the same day):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>A new person who writes has NO account number.</B> Before this fix the app handed out an ICT-#### number the moment a record existed and filled one in for every client without one each time the CRM opened — a stranger “was born” with an account. That fill-on-open is <B>gone</B>: a client without a number stays without one, and the profile honestly reads <B>“No account number yet”</B>.</li>
           <li><B>The number is born with the first reservation (rule corrected by Miguel, 2026-11-30 — this paragraph replaces the 2026-11-26 “at accept” wording, which no longer governs):</B> creating the person&apos;s record from their message creates the profile with <B>NO account number</B>. The <B>next ACT-0-###</B> is assigned <B>automatically when that client&apos;s first reservation is saved</B> — not before. The sequence runs after the highest ACT already in use: Mr. Shah is <B>ACT-0-100</B>, so the next client&apos;s first reservation gets <B>ACT-0-101</B>, then ACT-0-102, and so on. The profile&apos;s own assign button remains as the manual route (it needs a phone on file first).</li>
           <li><B>Assigned numbers are never rewritten.</B> Mr. Shah keeps ACT-0-100; records carrying an older ICT-#### number (for example the José test file, ICT-0003) keep it exactly as it is — the new flow never renumbers real records. Matching an existing client by phone returns their file untouched.</li>
@@ -1656,12 +1656,12 @@ export function HowItWorksScreen() {
           <li><B>No migration needed:</B> the number rides the existing <B>account_number</B> column, so it syncs between the two phones like every other client field from the moment this deploy is live.</li>
         </ul>
         <P><B>Open message — fixed frame: nothing covered, nothing cut (Miguel&apos;s photo, 2026-11-30):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>The defect:</B> in the open message, the sheet&apos;s header scrolled away with the text, so a bubble could reach the top edge of the sheet — right under the app&apos;s “Copiloto V7” header — with its first line clipped. At the bottom, <B>two</B> sticky bars (the Open client / Create reservation / Mark follow-up row and the Delete / Ignore / APPROVE row) stuck to the <B>same</B> bottom edge and mounted over each other and over the last message: the yellow <B>APPROVE &amp; QUEUE</B> button was squeezed into a third of its row and its text was cut, and the last bubble was truncated behind the bars.</li>
           <li><B>The fix (layout only — no colors, button texts or functions changed):</B> the message sheet is now a fixed frame. The header (client name and chips) <B>stays fixed at the top</B>; the message list is the <B>only</B> part that scrolls; and there is <B>one</B> action bar fixed at the bottom with two rows — row 1: the main action (<B>APPROVE &amp; QUEUE</B>, or <B>RETURN TO PENDING</B>) at full width, its text always whole; row 2: <B>Open client / Create reservation / Mark follow-up</B> in a single nowrap row that scrolls sideways only if the screen is too narrow for it. <B>Delete</B> and <B>Ignore</B> live at the end of the scrolling area, reachable without ever covering a message. On open, the list starts <B>anchored at the end</B>, so the last line of the last message is fully visible above the yellow button.</li>
         </ul>
         <P><B>A new person is never another client — identity guard, account number at the first reservation, full frequent places and the flight field (Miguel, live, 2026-11-30):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>The defect:</B> creating a reservation from the message of Margaret Sullivan — a NEW person with no file — opened the form with Client = “Mr. Shah”, and FREQUENT PLACES showed an address from Shah&apos;s history: her reservation would have been filed under Shah. Cause: the message was matched to a client file <B>by phone number only</B>, and Shah&apos;s file carries Miguel&apos;s test number (934-200-8109), the same number every test message arrives from.</li>
           <li><B>Identity guard:</B> a phone match no longer imposes a file when the sender&apos;s name (the From name, or the name read from the message body) is <B>clearly a different person</B> than the file&apos;s owner — no shared name token, with enough signal (full name against full name). The message is then treated as a new person with her own file. An explicit link (clientId) still rules, and a shared surname is NOT “clearly different” — families sharing a phone keep working as before.</li>
           <li><B>The account number is born with the first reservation:</B> a new person&apos;s form opens with HER name and <B>no account number</B>. Saving her first reservation assigns the next ACT-0-### automatically at that moment; from then on everything of hers lives under that number and the form shows it on return. The number still rides the existing account_number column — no migration.</li>
@@ -1669,13 +1669,13 @@ export function HowItWorksScreen() {
           <li><B>Flight number field:</B> it stays in the form and is never required. When the pickup OR the drop-off address is an airport, the field is highlighted (amber while empty, green once filled) and a flight number from the message fills it automatically; with no airport in the trip it stays visible, unhighlighted. No new “type” field was added — the address rules. Flight TRACKING itself is unchanged (its live-data limit is the known open item C-3).</li>
         </ul>
         <P><B>Apostrophes in last names — the banner only fires when something is really missing (2026-11-30):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>The defect:</B> a sender named “Daniel O&apos;Connor” was read as just “Daniel” — the name reader stopped at the apostrophe — so the missing-information banner asked for a <B>last name</B> the customer had already given.</li>
           <li><B>The fix:</B> the name reader now accepts both apostrophes (<B>&apos;</B> and <B>&rsquo;</B>) inside names, in the English and Spanish patterns alike, including a capital right after the apostrophe (“D&apos;Angelo”). The banner now asks for a last name only when the message truly carries a first name alone.</li>
           <li><B>True words on “Create client file”:</B> its confirmation toast no longer says the account number is assigned by hand from the file. It now says what the app does: the file is created with <B>no account number yet</B>, and the number <B>is assigned automatically when the client&apos;s first reservation is saved</B> (the file&apos;s own assign button remains as the manual route).</li>
         </ul>
         <P><B>The message sheet&apos;s buttons, fixed whole (Miguel, live on his phone, 2026-11-30):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Suggested reply, first line whole:</B> the first line of the SUGGESTED REPLY text was clipped at the top of its box. Field text areas now carry their own line height (1.45) and top breathing room — the text reads complete from its first line.</li>
           <li><B>The missing-information banner tells the truth:</B> for a Spanish message written as “recogida en Penn Station, Manhattan hasta 1120 Old Country Road, Westbury, NY 11590”, the banner accused pickup AND drop-off as missing when both were in the text (Tomás Herrera). The reader now understands the “recogida en X … hasta Y” pattern, commas included, and the banner lists <B>only what is really missing</B> — for that message, just the phone number.</li>
           <li><B>The button row fits:</B> Open client / Create client file, Create reservation and Mark follow-up now share the row&apos;s width equally and their text may wrap inside the button — at 360–390 px every button is fully visible; nothing is cut at the right edge (“Mark follow-u…” is gone).</li>
@@ -1713,13 +1713,13 @@ export function HowItWorksScreen() {
           calculations and no data were changed.
         </P>
         <P><B>Priority 1 — The fare meter (the first project on the list):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>The case:</B> the client is in the car and asks “how much are you going to charge me?”. Miguel types the address and the tool gives him the competitive price in seconds, with no guessing.</li>
           <li><B>How it is calculated:</B> the TLC formula split at the city line — miles and minutes <B>inside</B> NYC at their rate and <B>outside</B> at the other one — plus tolls at E-ZPass cost, plus the airport fee when it applies, rounded to $5; and compared with the market: what Uber, Lyft, Empower and Throo charge for that same trip.</li>
           <li><B>Status:</B> the formula is verified against the TLC page and the per-job fare notes are saved. The market-price research is <B>done</B> (2026-11-26): no site gives true live prices — the aggregators publish modeled ranges, Uber hides its prices behind a login, Lyft is app-only, and Empower and Throo publish no web prices; the method is the TLC formula plus his own flat-rate zone card, with spot checks in the rider apps. <B>Still to build:</B> the quick tool (type the address → see the price) and the fare meter inside the reservation form. The agreed strategy: first win clients with the best price; raise prices later.</li>
         </ul>
         <P><B>Priority 2 — The full CRM (this build):</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Done and in production:</B> the cloud connection (phase 1, §19) and CRM phases 2–5 (§20): client account numbers, profile/reservation photos, a message inbox with an editable draft and an approval queue that is explicitly <B>NOT an SMS sender</B>, today's-reservation notices and reminders for Miguel only. And the <B>MESSAGE notice in TODAY</B> (§20): the light in the slot where GPS READY was — it blinks softly with pending messages, tapping it opens the inbox, ignoring it on purpose turns it off and closing it while busy leaves it on; GPS READY moved down beside pickup/drop-off (green on, grey off).</li>
           <li><B>Done:</B> deleting is really deleting — what is deleted in Copiloto is also deleted in the cloud and does not come back; the message inbox has a <B>Delete</B> button separate from Discard (§20).</li>
           <li><B>Done:</B> three more CRM tools (§20) — a <B>Resend</B> button beside the “Sent” of each sent message (it returns to pending with the same draft), a <B>real status control on the client profile</B> (the list row only filtered) and a <B>follow-up mark</B> on sent messages. <B>Done (2026-11-26):</B> migration <B>20261126170000</B> was applied in the CRM Supabase, so the follow-up mark also travels to the cloud.</li>
@@ -1747,7 +1747,7 @@ export function HowItWorksScreen() {
         <P><B>Repository inventory (GitHub recursive tree):</B> 404 tracked tree entries in total; 88 entries belong to generated .open-next build output, leaving 317 non-.open-next source/config/asset entries in this snapshot. The repository includes 34 Next.js API route handlers, 99 files under components/copiloto, 20 files under lib (including lib/crm), 21 scripts, 60 public assets, and six SQL migration files. The main source areas are app/, components/copiloto/, lib/, scripts/, public/, and supabase/migrations/. Generated .open-next output is not source of truth and must not be edited as application code.</P>
 
         <P><B>Application shell and navigation:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Runtime:</B> Next.js 16.3.3, React 19, TypeScript 5.7.3, Tailwind CSS 4, Supabase JS/SSR, Vercel Analytics, Vercel Blob, Recharts, and Lucide icons. Package manager is pnpm 12.3.4. The package scripts include dev, build, Cloudflare build/preview/deploy and start; there is no package-level test or lint script.</li>
           <li><B>Entry:</B> app/page.tsx renders components/copiloto/copiloto-app.tsx. That file is the main application orchestrator: navigation state, trip and expense state, shift/GPS/toll events, bank/finance synchronization, scanning, backup, and child-screen wiring.</li>
           <li><B>Shell:</B> app/layout.tsx provides metadata, viewport and English document language; app/manifest.ts provides the PWA manifest; public/sw.js provides the service worker; app/globals.css contains global/mobile presentation rules.</li>
@@ -1755,7 +1755,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Functional screen inventory:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>TODAY / Entry:</B> components/copiloto/entry-screen.tsx — trip entry, platform, pickup/drop-off GPS, fare, cash, tips, tolls, fee, notes, shift timer, hourly rate, camera/dispatch scan and CRM message indicator.</li>
           <li><B>EARNINGS / Register:</B> register-screen.tsx and trip-edit-sheet.tsx — trip history, platform grouping, gross/net, expected versus received, pending/matched/short/over states, edit, no-show/canceled outcomes, export/import and receivable updates.</li>
           <li><B>Money / Finance:</B> finance-screen.tsx, cash-flow-register.tsx, cash-flow-store.ts, finance-store.ts, finance-sync.ts, finance-cloud.ts, finance-bridge.ts, dinero-forecast.ts, dinero-proyeccion.tsx and related projection components — account registers, actual bank balances, income/expense ledger, scheduled items, 90-day projections, matching, reconciliation, liabilities, weekly summaries and account controls.</li>
@@ -1768,7 +1768,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>Persistence and data boundaries:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Device storage:</B> trip and expense records use localStorage plus IndexedDB backup/recovery. The app also keeps local finance keys, preferences, shift state, mileage, tombstones and CRM offline records. A deleted record must carry its tombstone through sync so it cannot reappear as a merge artifact.</li>
           <li><B>Bank feed:</B> the existing Plaid feed and financial register source are not to be replaced or reconfigured as part of CRM work. The historical financial Supabase project is zrcnpmipdhpjdjkfrrgt; do not confuse it with the CRM project.</li>
           <li><B>New two-phone finance sync:</B> app/api/data/publish and app/api/data/snapshot store one owner-scoped document in public.finance_sync_doc inside the CRM Supabase project. This is a separate table from crm_clients, crm_reservations and crm_messages. It uses the authenticated CRM session, owner_id RLS and the DATA_SYNC_KEY/BANK_PUBLISH_KEY request guard; it does not make the old financial Supabase project the CRM database.</li>
@@ -1777,7 +1777,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>API route inventory — 34 handlers:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>AI:</B> /api/ai-chat.</li>
           <li><B>Bank:</B> /api/bank/edit-tx, publish, refresh, snapshot and sync-request.</li>
           <li><B>CRM:</B> /api/crm/state; /api/crm/flights/track; /api/crm/send and /api/crm/send/dispatch; /api/crm/push/config, subscribe, test and send.</li>
@@ -1788,7 +1788,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>CRM module — actual implementation map:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>UI and orchestration:</B> components/copiloto/crm-screen.tsx owns client, reservation and message views, local persistence, session state, cloud reconciliation, account-number assignment, photo controls, message drafts, follow-up and reminder behavior. crm-notifications.tsx manages browser permission, service-worker registration and push subscription/test UI.</li>
           <li><B>Supabase clients:</B> lib/crm/supabase-browser.ts and supabase-server.ts use only NEXT_PUBLIC_CRM_SUPABASE_URL and NEXT_PUBLIC_CRM_SUPABASE_PUBLISHABLE_KEY. There is no CRM service-role key in these clients. proxy.ts refreshes CRM session cookies; app/api/crm/state/route.ts validates server claims and derives user_id from the authenticated session, never from the request body.</li>
           <li><B>Data mapping and helpers:</B> lib/crm/crm-cloud.ts maps app objects to database rows; parse-message.ts conservatively extracts reservation details from message text; geocode.ts checks street/house number/city using OpenStreetMap Nominatim; crm-photos.ts keeps a local copy and uploads photo bytes to private Storage with temporary signed URLs.</li>
@@ -1798,7 +1798,7 @@ export function HowItWorksScreen() {
         </ul>
 
         <P><B>CRM Supabase — live state checked 2026-11-27:</B> project ref <B>mimgwleghecseoymgdug</B>, project name CRM, region us-east-2, status <B>ACTIVE_HEALTHY</B>, PostgreSQL 17.12.0.000. The database returned two Auth users (count only; no account identities exposed) and these public tables:</P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>crm_clients — 7 rows:</B> id, user_id, name, company, phone, email, status, source, notes, next_contact, timestamps, account_number and photos.</li>
           <li><B>crm_reservations — 2 rows:</B> owner/client references, passenger identity, service date/time, passenger count, status, standard/airport pickup, pickup/stop/drop-off addresses, airport/airline/flight/date/arrival/terminal/gate, notes and photos.</li>
           <li><B>crm_messages — 1 row:</B> owner/client/reservation references, channel, sender, body, draft reply, status, approval/sent timestamps, needs_follow_up, send_state, send_error, send_via and dispatched_at.</li>
@@ -1811,7 +1811,7 @@ export function HowItWorksScreen() {
         <P><B>Migration ledger discrepancy — do not ignore:</B> the repository contains six SQL migration files, but Supabase's recorded schema_migrations list returned only three versions (20261126024701, 20261126033314 and 20261126035245). The live database nevertheless contains the account_number/photos/messages/follow-up/send/stop columns, the private photo bucket, and finance_sync_doc. This is consistent with later SQL having been applied through the Supabase SQL Editor without being recorded in the CLI migration ledger. Do not blindly re-run the SQL or assume it is missing. Before the next schema change, reconcile the migration ledger against the live schema and record exactly which scripts were applied and how.</P>
 
         <P><B>Supabase advisor findings checked 2026-11-27:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Security warning:</B> leaked-password protection is disabled in Supabase Auth. Review and enable it in Auth security settings after confirming the intended policy.</li>
           <li><B>Performance warnings:</B> two crm_messages composite foreign keys lack covering indexes; finance_sync_doc RLS policies trigger an auth initialization-plan warning; crm_clients has duplicate unique indexes on (id, user_id).</li>
           <li><B>Informational findings:</B> crm_messages_client_idx and crm_clients_user_followup_idx were reported unused at the time of the advisor scan. Do not remove indexes solely from this observation without checking workload and constraints.</li>
@@ -1830,7 +1830,7 @@ export function HowItWorksScreen() {
         <P><B>Build and test evidence:</B> Vercel confirmed a READY production build for commit f06c125, which contains the UI and AI prompt translation code changes. The later manual-only source-file index commit f7c46 has no confirmed deployment yet, for the access reason recorded above. package.json exposes no test/lint script. The repository contains 21 scripts, including focused Node checks for backup, bank CSV, cash flow, classification, dates, decisions, expenses, finance, money, platforms, production, reconciliation, schedules and sync. This audit inventoried those scripts but did not execute them in this GitHub-only inspection. Do not infer that the 21 scripts passed; execute them in a safe linked environment and record the actual results.</P>
 
         <P><B>Agent continuation protocol — next actions in order:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Check the newest main commit and newest production deployment for project claris. Confirm the build is READY and tied to the latest documentation/UI correction commit; if FAILED, read the actual build log before editing anything.</li>
           <li>Run the available Node verification scripts in a safe project environment, then a production build. Record each command and pass/fail result; do not infer tests passed because a prior deployment was READY.</li>
           <li>Finish the English audit, starting with the in-app AI system prompt and remaining source-level language. Preserve the user-approval gate, no-silent-write rule, accounting definitions, and existing business logic. Search again for Spanish interface literals and generated/exported text.</li>
@@ -2024,7 +2024,7 @@ export function HowItWorksScreen() {
         <P><B>Automated test coverage:</B> the push-hardening branch adds <B>test:crm-push</B> using Node built-in tests and four synthetic endpoint-validation cases; the local isolated run passed <B>4/4</B>, and the GitHub Actions run passed on Node.js 24. This is a unit test only, not a CRM end-to-end suite. A full test still requires a separate synthetic CRM Auth user, fake client/reservation/message records, a preview deployment and explicit test-only provider endpoints. Do not run create/update/delete tests against the owner's real records.</P>
         <P><B>Design and accessibility — source inspection only:</B> the CRM uses a dark neutral surface with a yellow accent, responsive grid classes and large 16px input text in several forms. The inspected screen also contains 27 text-[10px] and 22 text-[11px] usages, many dense uppercase status labels, and 45 button elements with 9 explicit aria-label attributes. These counts identify areas for review, not a complete accessibility score. A screenshot-based visual audit could not be completed in this run because no usable browser capture session was available and the public site could not be opened by the web capture source. Do not claim the visual design has passed; capture the real iPhone screens before final design decisions.</P>
         <P><B>Priority order before production sign-off:</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>Restore the Vercel Blob store or migrate push subscription persistence to a supported, owner-secure store; then test only on the owner's device with a clearly labeled local test notification.</li>
           <li>Choose and implement the real SMS provider path. The recorded project direction is Twilio SMS first, with signed inbound webhooks, outbound send API, status callbacks, idempotency, consent/STOP and a durable message history. Keep the current phone-based path clearly labeled until replaced or actually connected.</li>
           <li>Reconcile the six repository migrations against the three registered database migrations without replaying already-applied DDL.</li>
@@ -2040,7 +2040,7 @@ export function HowItWorksScreen() {
       <Section title="24. AGENT INTEGRATION &amp; COORDINATION — CLAUDE/AMANI, CHATGPT, GEMINI (2026-11-27)">
         <P><B>Order (Miguel, 2026-11-27):</B> Copiloto V7 is the coordination hub of this project. Amani (Claude) acts as the permanent collaborating agent, and the goal is structured communication between Amani, ChatGPT and Gemini with Copiloto as the single source of project truth — no second app, no second CRM database, no new phone number, no Twilio. The full read-only audit behind this section is stored in the repository at <B>docs/agent-integration-audit-2026-11-27.md</B>. This section is its summary; the audit itself implemented nothing.</P>
         <P><B>How Amani connects today — verified:</B></P>
-        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>GitHub (code):</B> WORKS. Amani reads the repository freely through the GitHub connector; every write needs Miguel&apos;s fresh approval, and a push to main is what triggers the Vercel deployment. Text files only (binaries travel wrapped in .svg).</li>
           <li><B>Vercel (deployments):</B> WORKS for reading. Amani checks deployment state through the Vercel connector; nothing is deployed directly — deployment happens only by pushing to GitHub.</li>
           <li><B>CRM data:</B> WORKS through the app. The CRM Supabase project (mimgwleghecseoymgdug) is reached with Miguel&apos;s authenticated session + publishable key + owner RLS. There is <B>no CRM service-role key anywhere, by design</B>; Amani has no direct database path — migrations are pasted by Miguel in the SQL Editor.</li>
@@ -2055,7 +2055,7 @@ export function HowItWorksScreen() {
         <P><B>Inbox refresh — second fix (2026-11-28):</B> the four messages were STILL not visible after the fix above when the CRM was closed and reopened. Second-round diagnosis (code review plus an independent DeepSeek pass): the server path is sound — the state route returns every crm_messages row of the owner (RLS is exactly owner-only, no status filter) and the inbox renders every message it holds — so a row that never reaches the phone&apos;s running code can only be stuck in the copy of the app the phone is actually running, or in a seed application that never re-fires. Two reinforcements shipped: (1) the stale-copy check now also runs every time the app returns to the foreground, and once an old copy is confirmed (two checks in a row) the app reloads itself ONCE per production version instead of only showing the banner — an iOS home-screen app resumed from memory no longer runs an old bundle indefinitely; if it is still old after that one reload, the manual banner link remains and there is no reload loop; (2) the inbox seed-merge effect now also depends on the cloud-pending flag and on the local message list, so a seed that arrived while the message cloud was marked pending is applied as soon as the flag clears instead of waiting for a later download. If messages ever still do not appear, the discriminating check is the row&apos;s owner in the CRM database (the webhook trigger attributes each row to Miguel&apos;s account) versus the account signed in on the phone.</P>
         <P><B>Production vs main divergence (audit checkpoint, 2026-11-27):</B> at audit time production served commit <B>f06c125</B> while the main tip was <B>51cb521</B>, not yet deployed (Vercel deployment rate limit). That tip carries the CRM push hardening of §23 and <B>deliberately disables /api/crm/send/dispatch</B> (501 phone_dispatch_not_connected). Deploying it removes the only API route Amani uses to record a phone dispatch result (sending/sent/failed), so a message would stay recorded as queued even after the phone send. Whether an authenticated dispatch record is kept is <B>Miguel&apos;s decision, pending</B>; it must not be lost silently. (This documentation deployment is built on that same main tip.)</P>
         <P><B>Approved direction — coordination in phases (plan only, not built):</B></P>
-        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+        <ol className="mb-3 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li><B>Phase 0 — shared record (available now, zero build):</B> GitHub as the agents&apos; board — a shared agent-context file in the repo plus issues for cross-agent tasks; Amani carries context back and forth and consults Gemini by API. GitHub alone does NOT make agents talk: nobody notifies anybody; someone has to go and read.</li>
           <li><B>Phase 1 — Copiloto as the real hub:</B> one more table in the SAME CRM Supabase — agent_tasks (task, author, status, context, result) — with a minimal screen in the app as the activity and decision log, and Amani watching it with the proven SYNC-button pattern (a hook checking for new marks every ~60 seconds). Miguel applies the migration in the SQL Editor, as before. Gemini takes part through Amani.</li>
           <li><B>Phase 2 — a door with a key:</B> an authenticated agent endpoint in this app (token in Vercel variables, loaded through the secure flow — never in the public repo) reading and writing the Phase 1 queue. Only then: a custom OpenAI connector (API key via Secure Vault) so Amani can consult ChatGPT&apos;s models with queue context, and/or a custom GPT with Actions pointing at that endpoint.</li>
@@ -2157,7 +2157,11 @@ export function HowItWorksScreen() {
         <P><B>Puerta única, phase 1 (Miguel, 2026-11-25) — the scanner side:</B> the receipt scanner now accepts a platform ONLY when the document itself evidences it (brand or base name printed on the screen): the scan API returns platformIdentified + the quoted evidence, and a company without evidence is dropped instead of guessed — a wrong guess would apply the wrong fee profile and poison Earnings → Projections → Statement. The document&apos;s own per-job fee (e.g. Classic Ryde&apos;s &quot;Owed to Base&quot;) travels with the scan and is checked against the platform fee profile (components/copiloto/fee-profiles.ts: Classic Ryde = 5% EXACT of the base fare only, tolls never discounted, verified job by job 2026-11-25; CO-OP Drive has NO profile on purpose, by Miguel&apos;s pause order). When the document does not name the platform, TODAY waits for Miguel&apos;s tap on the correct logo — nothing is filled in silence.</P>
       </Section>
 
-      <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
+      <Section title="33. COLOR TOKENS — ONE TOKEN SET FOR THE WHOLE APP (2026-12-01)">
+        <P><B>What changed (Miguel&apos;s order, 2026-12-01 — publish everything, nothing left in the drawer):</B> every color in the app now lives in ONE token set — the <B>:root</B> block and the named-tone <B>@theme</B> block in app/globals.css, mirrored for code contexts in lib/theme-tokens.ts. The 1,196 hard-coded color values that were scattered across 52 files (plus the Libro&apos;s own palette in libro-ui, which now maps onto the same global tokens) were replaced by token references with the SAME values: <B>zero visual change</B> — verified by pixel-identical captures of TODAY, MONEY, Projections, EARNINGS, REPORTS, CRM and the Libro against the previous production build (the only differing pixels were the live clock digits in the MONEY footer). Bank brand colors, platform logos, per-platform chart colors and the print template keep their own colors on purpose — they are not theme. Why: when a design proposal is approved, the whole app takes the new palette by editing those three places only, in minutes, with no screen left behind on the old colors.</P>
+      </Section>
+
+      <p className="mt-6 text-center text-[10px] text-[var(--ink)]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
     </div>
@@ -2167,16 +2171,16 @@ export function HowItWorksScreen() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-4 rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3.5">
-      <h2 className="mb-2 font-barlow-condensed text-[15px] font-bold tracking-wide text-[#F1F5FB]">{title}</h2>
+      <h2 className="mb-2 font-barlow-condensed text-[15px] font-bold tracking-wide text-[var(--ink)]">{title}</h2>
       {children}
     </section>
   )
 }
 
 function P({ children }: { children: React.ReactNode }) {
-  return <p className="mb-2 text-[12px] leading-relaxed text-[#F1F5FB]/75 [overflow-wrap:anywhere] last:mb-0">{children}</p>
+  return <p className="mb-2 text-[12px] leading-relaxed text-[var(--ink)]/75 [overflow-wrap:anywhere] last:mb-0">{children}</p>
 }
 
 function B({ children }: { children: React.ReactNode }) {
-  return <strong className="font-bold text-[#F1F5FB]">{children}</strong>
+  return <strong className="font-bold text-[var(--ink)]">{children}</strong>
 }

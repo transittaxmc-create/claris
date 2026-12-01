@@ -735,7 +735,7 @@ export function CashFlowRegister({
 
   if (!isLoaded) {
     return (
-      <div className="flex items-center justify-center py-12 text-sm text-[#F1F5FB]/40">Loading ledger…</div>
+      <div className="flex items-center justify-center py-12 text-sm text-[var(--ink)]/40">Loading ledger…</div>
     )
   }
 
@@ -748,22 +748,22 @@ export function CashFlowRegister({
     >
       {/* Feed del banco (diseño MONEY): estado en vivo + sincronizar. */}
       <div className="sticky top-0 z-20 border-b border-[var(--s-neutral)] bg-[var(--bg-app)]/95 px-3 py-1.5 backdrop-blur-md">
-        <div className="flex items-center justify-center gap-2 px-1 text-[10px] font-bold text-[#F1F5FB]/60">
+        <div className="flex items-center justify-center gap-2 px-1 text-[10px] font-bold text-[var(--ink)]/60">
           <span className="inline-flex items-center gap-1.5">
             <span
               className={cn(
                 "inline-block size-2 rounded-full",
-                bankError ? "bg-[#ff5d6c]" : bankLoading ? "animate-pulse bg-[#f5b84c]" : "bg-[#2fbf71]",
+                bankError ? "bg-[var(--n1-neg)]" : bankLoading ? "animate-pulse bg-[var(--n1-warn)]" : "bg-[var(--n1-pos-2)]",
               )}
             />
-            <span className="tracking-wider text-[#0a7cff]">PLAID</span>
-            <span className="text-[#F1F5FB]">Bank feed</span>
+            <span className="tracking-wider text-[var(--n1-v-0a7cff)]">PLAID</span>
+            <span className="text-[var(--ink)]">Bank feed</span>
           </span>
           <span
             className={cn(
               "rounded border px-2 py-1 text-xs",
               bankError
-                ? "border-[#ff5d6c] bg-transparent text-[#ff5d6c]"
+                ? "border-[var(--n1-neg)] bg-transparent text-[var(--n1-neg)]"
                 : "border-emerald-800 bg-emerald-950 text-emerald-300",
             )}
           >
@@ -774,7 +774,7 @@ export function CashFlowRegister({
             onClick={syncNow}
             disabled={bankLoading}
             title={bankUpdatedAt ? `Bank synced ${bankUpdatedAt}` : "Sync bank"}
-            className="flex h-11 items-center rounded border border-[var(--s-neutral)] bg-[var(--s1)] px-2 text-xs font-bold text-[#F1F5FB] active:scale-95 disabled:opacity-50"
+            className="flex h-11 items-center rounded border border-[var(--s-neutral)] bg-[var(--s1)] px-2 text-xs font-bold text-[var(--ink)] active:scale-95 disabled:opacity-50"
           >
             <span className="inline-flex items-center gap-1">
               <RefreshCw className={cn("size-2.5", bankLoading && "animate-spin")} />
@@ -785,14 +785,14 @@ export function CashFlowRegister({
       </div>
 
       {bankStaleFrom && (
-        <p className="mx-2 mt-2 rounded-lg border border-[#ff5d6c] bg-transparent px-2.5 py-1.5 text-[10px] font-semibold leading-tight text-[#ff5d6c]">
+        <p className="mx-2 mt-2 rounded-lg border border-[var(--n1-neg)] bg-transparent px-2.5 py-1.5 text-[10px] font-semibold leading-tight text-[var(--n1-neg)]">
           Showing last bank data from {snapshotDateLabel(bankStaleFrom)} — bank feed is down.
         </p>
       )}
 
       {openMiss && (
-        <div className="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-[#ff5d6c] bg-transparent px-2.5 py-1.5">
-          <p className="flex-1 text-[10px] font-semibold leading-tight text-[#ff5d6c]">
+        <div className="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-[var(--n1-neg)] bg-transparent px-2.5 py-1.5">
+          <p className="flex-1 text-[10px] font-semibold leading-tight text-[var(--n1-neg)]">
             That account comes from the bank and the bank feed is down right now — it can&apos;t be
             opened until the feed returns.
           </p>
@@ -800,7 +800,7 @@ export function CashFlowRegister({
             type="button"
             onClick={() => setOpenMiss(false)}
             aria-label="Dismiss"
-            className="shrink-0 rounded p-0.5 text-[#ff5d6c] active:scale-90"
+            className="shrink-0 rounded p-0.5 text-[var(--n1-neg)] active:scale-90"
           >
             <X className="size-3.5" />
           </button>
@@ -1051,20 +1051,20 @@ export function EntryModal(props: {
         <h3 className="font-barlow-condensed text-sm font-extrabold text-white">
           {entries.some((e) => e.id === editingEntry.id) ? "Edit entry" : "New entry"}
         </h3>
-        <p className="mb-3 text-[10px] text-[#F1F5FB]/40">All fields editable · corrections always allowed</p>
+        <p className="mb-3 text-[10px] text-[var(--ink)]/40">All fields editable · corrections always allowed</p>
         <div className="space-y-3">
           <div>
-            <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Description</label>
+            <label className="text-[10px] font-bold uppercase text-[var(--ink)]/60">Description</label>
             <input
               type="text"
               value={editingEntry.description || ""}
               onChange={(e) => setEditingEntry({ ...editingEntry, description: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
+              className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[var(--yellow)]"
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Amount</label>
+              <label className="text-[10px] font-bold uppercase text-[var(--ink)]/60">Amount</label>
               <input
                 type="number"
                 inputMode="decimal"
@@ -1072,22 +1072,22 @@ export function EntryModal(props: {
                 onChange={(e) =>
                   setEditingEntry({ ...editingEntry, amount: parseFloat(e.target.value) || 0 })
                 }
-                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[var(--yellow)]"
               />
             </div>
             <div>
-              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Date</label>
+              <label className="text-[10px] font-bold uppercase text-[var(--ink)]/60">Date</label>
               <input
                 type="date"
                 value={(editingEntry.date || "").slice(0, 10)}
                 onChange={(e) => setEditingEntry({ ...editingEntry, date: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark] focus:border-[#FFC11A]"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none [color-scheme:dark] focus:border-[var(--yellow)]"
               />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Type</label>
+              <label className="text-[10px] font-bold uppercase text-[var(--ink)]/60">Type</label>
               <select
                 value={editingEntry.type}
                 onChange={(e) =>
@@ -1100,7 +1100,7 @@ export function EntryModal(props: {
               </select>
             </div>
             <div>
-              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Bill o Receipt</label>
+              <label className="text-[10px] font-bold uppercase text-[var(--ink)]/60">Bill o Receipt</label>
               <select
                 value={editingEntry.status}
                 onChange={(e) => {
@@ -1128,7 +1128,7 @@ export function EntryModal(props: {
           </div>
           {editingEntry.type === "income" && (
             <div>
-              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Income source</label>
+              <label className="text-[10px] font-bold uppercase text-[var(--ink)]/60">Income source</label>
               <select
                 value={origenDe(editingEntry)}
                 onChange={(e) => {
@@ -1151,13 +1151,13 @@ export function EntryModal(props: {
           )}
           {!editingEntry.splits && (
             <div>
-              <label className="text-[10px] font-bold uppercase text-[#F1F5FB]/60">Category</label>
+              <label className="text-[10px] font-bold uppercase text-[var(--ink)]/60">Category</label>
               <input
                 type="text"
                 value={editingEntry.category || ""}
                 onChange={(e) => setEditingEntry({ ...editingEntry, category: e.target.value })}
                 placeholder="e.g. Fuel, EZPass, Insurance"
-                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[#FFC11A]"
+                className="mt-1 w-full rounded-xl border border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2.5 text-sm text-white outline-none focus:border-[var(--yellow)]"
               />
             </div>
           )}
@@ -1171,7 +1171,7 @@ export function EntryModal(props: {
             splits={editingEntry.splits ?? null}
             onChange={(s) => setEditingEntry({ ...editingEntry, splits: s ?? undefined })}
           />
-          {splitError && <p className="text-[12px] font-semibold text-[#ff5d6c]">{splitError}</p>}
+          {splitError && <p className="text-[12px] font-semibold text-[var(--n1-neg)]">{splitError}</p>}
           <div className="flex gap-2 pt-2">
             <button
               type="button"
@@ -1223,7 +1223,7 @@ export function EntryModal(props: {
                 } catch {}
                 onSave(finalEntry)
               }}
-              className="flex-1 rounded-xl bg-[#FFC11A] py-2.5 text-xs font-black text-black"
+              className="flex-1 rounded-xl bg-[var(--yellow)] py-2.5 text-xs font-black text-black"
             >
               Save
             </button>

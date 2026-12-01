@@ -82,7 +82,7 @@ export function BottomNav({
             aria-current={isActive ? "page" : undefined}
             className={cn(
               "flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-colors",
-              isActive ? "text-[var(--cian)]" : "text-[#F1F5FB]/40",
+              isActive ? "text-[var(--cian)]" : "text-[var(--ink)]/40",
             )}
           >
             <Icon className="size-6" strokeWidth={isActive ? 2.5 : 2} />
@@ -98,7 +98,7 @@ export function BottomNav({
         aria-label="More sections"
         className={cn(
           "flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-colors",
-          enMas ? "text-[var(--cian)]" : "text-[#F1F5FB]/40",
+          enMas ? "text-[var(--cian)]" : "text-[var(--ink)]/40",
         )}
       >
         <LayoutGrid className="size-6" strokeWidth={enMas ? 2.5 : 2} />

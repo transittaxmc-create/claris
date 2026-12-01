@@ -292,7 +292,7 @@ function RecurrenteSheet(props: {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={props.onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[var(--bg-app)] p-4 pb-8"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[var(--n1-border-2)] bg-[var(--bg-app)] p-4 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
         {phase === "form" ? (
@@ -813,7 +813,7 @@ export function DineroProyeccion(props: {
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-[var(--n1-border)] pt-1.5">
             <span className="text-[11px] font-bold text-neutral-400">= Projected balance ({fc.days.length} days)</span>
-            <span className={cn("font-barlow-condensed text-sm font-bold tabular-nums", fc.end < 0 ? "text-rose-400" : "text-[#F1F5FB]")}>
+            <span className={cn("font-barlow-condensed text-sm font-bold tabular-nums", fc.end < 0 ? "text-rose-400" : "text-[var(--ink)]")}>
               {money(fc.end)}
             </span>
           </div>
@@ -1004,7 +1004,7 @@ function DepositsSheet({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={onClose}>
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[#262833] bg-[var(--bg-app)] p-4 pb-8"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[var(--n1-border-2)] bg-[var(--bg-app)] p-4 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -1194,7 +1194,7 @@ function ProjectionRegister(props: {
           <button
             type="button"
             onClick={() => props.onNewRecurrente()}
-            className="flex min-h-[44px] items-center rounded-md border border-[rgba(241,245,251,0.40)] bg-transparent px-2 font-barlow-condensed text-sm font-bold uppercase text-[#F1F5FB] active:bg-[rgba(241,245,251,0.08)]"
+            className="flex min-h-[44px] items-center rounded-md border border-[color-mix(in_srgb,_var(--ink)_40%,_transparent)] bg-transparent px-2 font-barlow-condensed text-sm font-bold uppercase text-[var(--ink)] active:bg-[color-mix(in_srgb,_var(--ink)_8%,_transparent)]"
           >
             + Recurrente
           </button>
@@ -1221,7 +1221,7 @@ function ProjectionRegister(props: {
         <span className="text-neutral-400">Date</span>
         <span className="text-neutral-400">Description</span>
         <span className="text-right text-neutral-400">Amount</span>
-        <span className="text-right text-[#F1F5FB]">Proj. balance</span>
+        <span className="text-right text-[var(--ink)]">Proj. balance</span>
       </div>
 
       <div className="max-h-[min(58vh,480px)] min-h-[220px] overflow-y-auto overscroll-contain">
@@ -1266,7 +1266,7 @@ function ProjectionRegister(props: {
                   <span
                     className={cn(
                       "text-right font-barlow-condensed text-[12px] font-bold tabular-nums",
-                      r.balProy < 0 ? "text-rose-400" : "text-[#F1F5FB]",
+                      r.balProy < 0 ? "text-rose-400" : "text-[var(--ink)]",
                     )}
                   >
                     {money(r.balProy)}
@@ -1285,7 +1285,7 @@ function ProjectionRegister(props: {
               <span
                 className={cn(
                   "font-barlow-condensed text-[11px] font-semibold",
-                  fecha === today ? "text-[#F1F5FB]" : "text-neutral-400",
+                  fecha === today ? "text-[var(--ink)]" : "text-neutral-400",
                 )}
               >
                 {fecha === today ? "Today" : primeroDelDia ? fechaDia(fecha, today) : ""}
@@ -1324,7 +1324,7 @@ function ProjectionRegister(props: {
               <span
                 className={cn(
                   "text-right font-barlow-condensed text-[12px] font-bold tabular-nums",
-                  rojo ? "bg-rose-500/10 text-rose-400" : "text-[#F1F5FB]",
+                  rojo ? "bg-rose-500/10 text-rose-400" : "text-[var(--ink)]",
                 )}
               >
                 {money(r.balProy)}

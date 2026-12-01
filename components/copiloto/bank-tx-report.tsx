@@ -120,7 +120,7 @@ function VendorCorrectSheet({
               className={cn(
                 "rounded-full border px-2.5 py-1 text-[11px] font-bold",
                 cat === c
-                  ? "border-[#FFC11A]/70 bg-[#FFC11A]/10 text-[#FFC11A]"
+                  ? "border-[var(--yellow)]/70 bg-[var(--yellow)]/10 text-[var(--yellow)]"
                   : "border-neutral-700 text-neutral-400",
               )}
             >
@@ -159,7 +159,7 @@ function VendorCorrectSheet({
             onSave(cat, cls)
             onClose()
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC11A] py-3 text-sm font-extrabold text-black"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--yellow)] py-3 text-sm font-extrabold text-black"
         >
           <Check className="size-4" /> Save
         </button>
@@ -325,7 +325,7 @@ export function BankTxReport() {
               className={cn(
                 "shrink-0 rounded-lg border px-3 py-1 text-[11px] font-bold",
                 m === activeMonth
-                  ? "border-[#FFC11A]/70 bg-[#FFC11A]/10 text-[#FFC11A]"
+                  ? "border-[var(--yellow)]/70 bg-[var(--yellow)]/10 text-[var(--yellow)]"
                   : "border-neutral-700 text-neutral-400",
               )}
             >
@@ -385,7 +385,7 @@ export function BankTxReport() {
                     <span
                       className={cn(
                         g.uncategorized
-                          ? "shrink-0 rounded-md border border-dashed border-[rgba(241,245,251,0.40)] px-2 py-0.5 font-barlow-condensed text-[11px] font-semibold uppercase tracking-[0.06em] text-[#F1F5FB]"
+                          ? "shrink-0 rounded-md border border-dashed border-[color-mix(in_srgb,_var(--ink)_40%,_transparent)] px-2 py-0.5 font-barlow-condensed text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink)]"
                           : "max-w-[38%] shrink-0 truncate rounded-full border border-transparent bg-neutral-800 px-1.5 py-0.5 font-barlow-condensed text-[11px] font-bold text-neutral-400",
                       )}
                     >

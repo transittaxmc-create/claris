@@ -3,13 +3,14 @@
 /** Shared Libro UI: design v2 tokens, formatting, per-screen manual (⋯). */
 import React, { createContext, useContext } from "react"
 import type { JournalEntry, Unit } from "@/lib/libro/ledger"
+import { T as GT } from "@/lib/theme-tokens"
 
 /* Design v2 tokens (Miguel's colors) */
 export const T = {
-  bg: "#0F1E36", s0: "#0B172B", s1: "#172A47", s2: "#1E3558",
-  border: "#2D4A75", text: "#F4F7FC", sub: "#A9B8D0",
-  cobalt: "#4C8DFF", cyan: "#3DDCF2", yellow: "#FFC11A",
-  green: "#4ADE9A", amber: "#FF9F43", red: "#FF7B7B",
+  bg: GT.bgApp, s0: GT.s0, s1: GT.s1, s2: GT.s2,
+  border: GT.n1Border, text: GT.ink3, sub: GT.vA9b8d0,
+  cobalt: GT.cobalto, cyan: GT.cian, yellow: GT.yellow,
+  green: GT.v4ade9a, amber: GT.vFf9f43, red: GT.vFf7b7b,
 }
 
 export function fmt(cents: number): string {
@@ -108,7 +109,7 @@ export function FinalButton({ children, onClick, disabled, className = "" }: { c
       className={`min-h-[44px] w-full rounded-xl px-4 text-[16px] font-extrabold ${className}`}
       style={disabled
         ? { background: T.s2, color: T.sub }
-        : { background: T.yellow, color: "#0B172B" }}>
+        : { background: T.yellow, color: T.s0 }}>
       {children}
     </button>
   )

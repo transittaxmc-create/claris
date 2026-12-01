@@ -87,7 +87,7 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
               <div
                 key={b.hour}
                 className={`h-5 w-1.5 rounded-sm ${
-                  active ? "bg-[#F1F5FB]" : b.total > 0 ? "bg-[#F1F5FB]/40" : "bg-neutral-800"
+                  active ? "bg-[var(--ink)]" : b.total > 0 ? "bg-[var(--ink)]/40" : "bg-neutral-800"
                 }`}
                 style={{ height: active ? 20 : Math.max(6, Math.round((pct / 100) * 16)) }}
               />

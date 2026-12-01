@@ -1,4 +1,5 @@
 "use client"
+import { T } from "@/lib/theme-tokens"
 
 // Foto 2 — CASH FLOW PROJECTION & TRENDS · Dirección A "Flujo Contable"
 // (escogida por Miguel 2026-10-25): héroe KPI + barra bullet (sin aguja),
@@ -54,14 +55,14 @@ import {
   CASH_FLOOR_DEFAULT,
 } from "./proyeccion-charts"
 
-const INK = "#F1F5FB"
-const SUB = "#9a9cb0"
-const GREEN = "#34d17b"
-const RED = "#ff5d6c"
+const INK = T.ink
+const SUB = T.muted
+const GREEN = T.pos
+const RED = T.neg
 const CARD = "var(--s1)"
-const BORDER = "#262833"
-const BAND_BG = "#1b1e27"
-const TRACK = "#22242f"
+const BORDER = T.border2
+const BAND_BG = T.v1b1e27
+const TRACK = T.v22242f
 
 const fmtK = (v: number) => {
   const a = Math.abs(v)
@@ -87,10 +88,10 @@ const signedK2 = (v: number) => {
 /* Legibilidad (pedido de Miguel 2026-10-25): ejes más grandes y claros, y
    halo oscuro tras las etiquetas de datos para que se lean sobre cualquier
    color de barra sin perder la belleza. */
-const AXIS_TICK = { fill: "#b9bdd1", fontSize: 11, fontWeight: 600 } as const
+const AXIS_TICK = { fill: T.vB9bdd1, fontSize: 11, fontWeight: 600 } as const
 const HALO = {
   paintOrder: "stroke",
-  stroke: "#14161d",
+  stroke: T.n4,
   strokeWidth: 3.5,
   strokeLinejoin: "round",
 } as const
@@ -103,13 +104,13 @@ function ChartTip({ active, payload, label }: any) {
   return (
     <div
       style={{
-        background: "#1d2029",
-        border: "1px solid #333646",
+        background: T.v1d2029,
+        border: "1px solid var(--n1-v-333646)",
         borderRadius: 10,
         padding: "8px 10px",
         fontSize: 12,
         color: INK,
-        boxShadow: "0 6px 18px rgba(0,0,0,.45)",
+        boxShadow: "0 6px 18px color-mix(in srgb, var(--n1-black) 45%, transparent)",
       }}
     >
       {label != null && label !== "" && (
@@ -189,7 +190,7 @@ function mergeTop(gs: FlowGroup[], n: number): FlowGroup[] {
   if (gs.length <= n) return gs
   const kept = gs.slice(0, n)
   const rest = gs.slice(n).reduce((a, g) => a + g.value, 0)
-  return rest > 0.5 ? [...kept, { name: "Other", value: r2(rest), color: "#7a7f92" }] : kept
+  return rest > 0.5 ? [...kept, { name: "Other", value: r2(rest), color: T.v7a7f92 }] : kept
 }
 
 export function ProyeccionFoto2(props: ProyProps) {
@@ -238,7 +239,7 @@ export function ProyeccionFoto2(props: ProyProps) {
     const links: { source: number; target: number; value: number; color: string }[] = []
     topSrc.forEach((s) => nodes.push({ name: s.name, color: s.color }))
     const hub = nodes.length
-    nodes.push({ name: "Income", color: "#3a3f52" })
+    nodes.push({ name: "Income", color: T.v3a3f52 })
     const useStart = nodes.length
     topUse.forEach((u) => nodes.push({ name: u.name, color: u.color }))
     topSrc.forEach((s, i) => links.push({ source: i, target: hub, value: s.value, color: s.color }))
@@ -274,7 +275,7 @@ export function ProyeccionFoto2(props: ProyProps) {
             <text x={x + width / 2} y={cy - 3} textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800" letterSpacing="1">
               INCOME
             </text>
-            <text x={x + width / 2} y={cy + 11} textAnchor="middle" fill="rgba(255,255,255,.92)" fontSize="12" fontWeight="800">
+            <text x={x + width / 2} y={cy + 11} textAnchor="middle" fill="color-mix(in srgb, var(--n1-white) 92%, transparent)" fontSize="12" fontWeight="800">
               {valTxt}
             </text>
           </>
@@ -287,14 +288,14 @@ export function ProyeccionFoto2(props: ProyProps) {
             fontSize={nameFs}
             fontWeight="700"
           >
-            {name} <tspan fill="#c6c9d6" fontWeight="800">· {valTxt}</tspan>
+            {name} <tspan fill={T.muted5} fontWeight="800">· {valTxt}</tspan>
           </text>
         ) : isLeft ? (
           <>
             <text x={x - 8} y={cy - 2} textAnchor="end" fill={INK} fontSize={nameFs} fontWeight="700">
               {name}
             </text>
-            <text x={x - 8} y={cy + 11} textAnchor="end" fill="#c6c9d6" fontSize="12" fontWeight="800">
+            <text x={x - 8} y={cy + 11} textAnchor="end" fill={T.muted5} fontSize="12" fontWeight="800">
               {valTxt}
             </text>
           </>
@@ -303,7 +304,7 @@ export function ProyeccionFoto2(props: ProyProps) {
             <text x={x + width + 8} y={cy - 2} textAnchor="start" fill={INK} fontSize={nameFs} fontWeight="700">
               {name}
             </text>
-            <text x={x + width + 8} y={cy + 11} textAnchor="start" fill="#c6c9d6" fontSize="12" fontWeight="800">
+            <text x={x + width + 8} y={cy + 11} textAnchor="start" fill={T.muted5} fontSize="12" fontWeight="800">
               {valTxt}
             </text>
           </>
@@ -483,11 +484,11 @@ export function ProyeccionFoto2(props: ProyProps) {
             <ComposedChart data={path} margin={{ top: 16, right: 10, bottom: 0, left: 2 }}>
               <defs>
                 <linearGradient id="f2area" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#3ddc84" stopOpacity={0.28} />
-                  <stop offset="1" stopColor="#3ddc84" stopOpacity={0.02} />
+                  <stop offset="0" stopColor={T.v3ddc84} stopOpacity={0.28} />
+                  <stop offset="1" stopColor={T.v3ddc84} stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+              <CartesianGrid stroke="color-mix(in srgb, var(--n1-white) 6%, transparent)" vertical={false} />
               <XAxis
                 dataKey="date"
                 tickFormatter={fmtFechaL}
@@ -512,7 +513,7 @@ export function ProyeccionFoto2(props: ProyProps) {
                 strokeDasharray="4 4"
                 label={{ value: `floor $${CASH_FLOOR}`, fill: SUB, fontSize: 10.5, fontWeight: 700, position: "insideTopRight" }}
               />
-              <Area type="stepAfter" dataKey="balance" name="Balance" stroke="#3ddc84" strokeWidth={2.4} fill="url(#f2area)" />
+              <Area type="stepAfter" dataKey="balance" name="Balance" stroke={T.v3ddc84} strokeWidth={2.4} fill="url(#f2area)" />
               {/* El punto bajo va SIN texto dentro del gráfico (el "Low $X · fecha"
                   ya vive en el encabezado de la tarjeta): menos etiquetas encimadas. */}
               {minDay && <ReferenceDot x={minDay.date} y={minDay.balance} r={4.5} fill={RED} stroke="#fff" strokeWidth={1.6} />}
@@ -568,23 +569,23 @@ export function ProyeccionFoto2(props: ProyProps) {
         <div style={{ width: "100%", height: 216 }}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={monthly} margin={{ top: 20, right: 6, bottom: 0, left: 2 }}>
-              <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+              <CartesianGrid stroke="color-mix(in srgb, var(--n1-white) 6%, transparent)" vertical={false} />
               <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: BORDER }} interval={0} />
               <YAxis tickFormatter={fmtK} tick={AXIS_TICK} tickLine={false} axisLine={false} width={46} />
               <Tooltip
                 content={<ChartTip />}
-                cursor={{ fill: "rgba(255,255,255,.04)" }}
+                cursor={{ fill: "color-mix(in srgb, var(--n1-white) 4%, transparent)" }}
                 labelFormatter={(_v: any, payload: any) => payload?.[0]?.payload?.full ?? ""}
               />
-              <ReferenceLine y={0} stroke="rgba(255,255,255,.3)" />
+              <ReferenceLine y={0} stroke="color-mix(in srgb, var(--n1-white) 30%, transparent)" />
               <Bar dataKey="inn" name="In" fill={GREEN} radius={[3, 3, 0, 0]} maxBarSize={13} />
               <Bar dataKey="outNeg" name="Out" fill={RED} radius={[0, 0, 3, 3]} maxBarSize={13} />
               <Line
                 dataKey="net"
                 name="Net"
-                stroke="#F1F5FB"
+                stroke={T.ink}
                 strokeWidth={0}
-                dot={{ r: 3.5, fill: "#F1F5FB", stroke: "#172A47", strokeWidth: 2 }}
+                dot={{ r: 3.5, fill: T.ink, stroke: T.s1, strokeWidth: 2 }}
                 isAnimationActive={false}
               >
                 {/* Neto ultracorto (+3.3k) con halo: se lee sobre cualquier barra
@@ -598,7 +599,7 @@ export function ProyeccionFoto2(props: ProyProps) {
                         x={p.x}
                         y={v >= 0 ? p.y - 8 : p.y + 16}
                         textAnchor="middle"
-                        fill="#F1F5FB"
+                        fill={T.ink}
                         fontSize={9.5}
                         fontWeight={700}
                         {...HALO}
@@ -612,7 +613,7 @@ export function ProyeccionFoto2(props: ProyProps) {
             </ComposedChart>
           </ResponsiveContainer>
         </div>
-        <div style={{ fontSize: 10.5, color: "#b9bdd1", marginTop: 4 }}>
+        <div style={{ fontSize: 10.5, color: T.vB9bdd1, marginTop: 4 }}>
           Green = in · Red = out · White dot = net for the month · projection month to month, next 12 months
         </div>
       </FadeCard>
@@ -633,7 +634,7 @@ export function ProyeccionFoto2(props: ProyProps) {
                 alignItems: "center",
                 gap: 8,
                 padding: "10px 12px",
-                borderBottom: i < events.length - 1 ? "1px solid #1a1c24" : "none",
+                borderBottom: i < events.length - 1 ? "1px solid var(--n1-n-6)" : "none",
                 fontSize: 12.5,
               }}
             >

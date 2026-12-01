@@ -112,10 +112,10 @@ export function ProjectedCashFlow(props: {
 
   const health =
     endBalance >= props.availableNow * 0.9
-      ? { label: "Stable", className: "text-[#F1F5FB]" }
+      ? { label: "Stable", className: "text-[var(--ink)]" }
       : endBalance >= 0
-        ? { label: "Watch", className: "text-[#F1F5FB]" }
-        : { label: "Tight", className: "text-[#F1F5FB]" }
+        ? { label: "Watch", className: "text-[var(--ink)]" }
+        : { label: "Tight", className: "text-[var(--ink)]" }
 
   return (
     <section
@@ -124,38 +124,38 @@ export function ProjectedCashFlow(props: {
     >
       <div className="flex items-end justify-between gap-2 border-b border-[var(--s-neutral)] px-3.5 py-3">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#F1F5FB]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ink)]">
             Projected register
           </p>
-          <p className="mt-0.5 text-[11px] text-[#F1F5FB]/60">
+          <p className="mt-0.5 text-[11px] text-[var(--ink)]/60">
             Bank start · recurring · income/expense · projected balance
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[9px] font-bold uppercase tracking-wide text-[#F1F5FB]/60">Bank start</p>
-          <p className="font-barlow-condensed text-lg font-bold tabular-nums text-[#F1F5FB]">{money(props.availableNow)}</p>
+          <p className="text-[9px] font-bold uppercase tracking-wide text-[var(--ink)]/60">Bank start</p>
+          <p className="font-barlow-condensed text-lg font-bold tabular-nums text-[var(--ink)]">{money(props.availableNow)}</p>
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 border-b border-[var(--n1-border)]/80 px-3.5 py-2">
-        <p className="text-[11px] text-[#F1F5FB]/60">
+        <p className="text-[11px] text-[var(--ink)]/60">
           Next {horizon} days · ending{" "}
-          <span className="font-barlow-condensed font-bold tabular-nums text-[#F1F5FB]">{money(endBalance)}</span>
+          <span className="font-barlow-condensed font-bold tabular-nums text-[var(--ink)]">{money(endBalance)}</span>
         </p>
         <span className={cn("text-[11px] font-bold", health.className)}>{health.label}</span>
       </div>
 
       <div className="max-h-[min(52vh,420px)] space-y-2 overflow-y-auto overscroll-contain px-2.5 py-2.5">
         {groups.length === 0 && (
-          <p className="px-2 py-6 text-center text-[12px] text-[#F1F5FB]/60">
+          <p className="px-2 py-6 text-center text-[12px] text-[var(--ink)]/60">
             No forecasts yet. Add a bill or schedule income.
           </p>
         )}
         {[...groups].reverse().map((g) => (
           <div key={g.date} className="rounded-xl border border-[var(--n1-border)]/90 bg-[var(--s1)]">
-            <p className="border-b border-[var(--n1-border)]/60 px-2.5 py-1.5 text-[11px] font-bold text-[#F1F5FB]">
+            <p className="border-b border-[var(--n1-border)]/60 px-2.5 py-1.5 text-[11px] font-bold text-[var(--ink)]">
               {weekdayLabel(g.date)}
-              <span className="font-normal text-[#F1F5FB]/60"> · {shortDate(g.date)}</span>
+              <span className="font-normal text-[var(--ink)]/60"> · {shortDate(g.date)}</span>
             </p>
             <ul className="divide-y divide-[var(--n1-border)]/50">
               {g.lines.map((line) => (
@@ -176,7 +176,7 @@ export function ProjectedCashFlow(props: {
                     <span
                       className={cn(
                         "shrink-0 font-barlow-condensed text-xs font-bold tabular-nums",
-                        line.amount >= 0 ? "text-[#F1F5FB]" : "text-[#F1F5FB]",
+                        line.amount >= 0 ? "text-[var(--ink)]" : "text-[var(--ink)]",
                       )}
                     >
                       {line.amount >= 0 ? "+" : "−"}
@@ -187,7 +187,7 @@ export function ProjectedCashFlow(props: {
               ))}
             </ul>
             <div className="flex items-center justify-between border-t border-[var(--n1-border)]/60 px-2.5 py-1.5">
-              <span className="text-[10px] font-semibold text-[#F1F5FB]">→ Projected balance</span>
+              <span className="text-[10px] font-semibold text-[var(--ink)]">→ Projected balance</span>
               <span className="font-barlow-condensed text-[12px] font-bold tabular-nums text-emerald-400">
                 {money(g.projectedBalance)}
               </span>

@@ -152,7 +152,7 @@ export function LibroClose() {
               className="relative mt-4 min-h-[52px] w-full overflow-hidden rounded-xl text-[16px] font-extrabold"
               style={{ background: T.s2, color: T.text, border: `1px solid ${T.border}` }}>
               <span className="absolute inset-y-0 left-0" style={{ width: `${holdPct * 100}%`, background: T.yellow }} />
-              <span className="relative" style={{ color: holdPct > 0.5 ? "#0B172B" : T.text }}>Hold to close the month · 600 ms</span>
+              <span className="relative" style={{ color: holdPct > 0.5 ? T.s0 : T.text }}>Hold to close the month · 600 ms</span>
             </button>
             <p className="mt-2 text-[13px]" style={{ color: T.sub }}>Press and hold the button — the fill that completes is the seal of the close. Letting go early cancels. (Accessibility: a double-tap also closes.)</p>
           </div>
@@ -183,7 +183,7 @@ export function LibroPayroll() {
 
   return (
     <div>
-      <div className="rounded-3xl p-4" style={{ background: "linear-gradient(160deg,#17305A 0%,#0F1E36 55%,#0B172B 100%)" }}>
+      <div className="rounded-3xl p-4" style={{ background: "linear-gradient(160deg,var(--n1-v-17305a) 0%,var(--bg-app) 55%,var(--s0) 100%)" }}>
         <p className="text-[14px]" style={{ color: T.sub }}>This month · {period.label}</p>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {[
@@ -298,7 +298,7 @@ export function LibroFiscal() {
         </div>
       </Card>
 
-      <div className="mt-3 rounded-2xl p-4" style={{ background: "#F4F7FC", color: "#0B172B" }}>
+      <div className="mt-3 rounded-2xl p-4" style={{ background: T.text, color: T.s0 }}>
         <h4 className="text-[16px] font-extrabold">Island City Transit — CPA package 2026 · Cover letter (preview)</h4>
         <p className="mt-1 text-[14px]">Dear CPA: this package is organized <b>by category</b>, per business and consolidated, and every figure can be traced to its receipt and its bank match. Summaries (November, example):</p>
         <div className="mt-2 space-y-1 text-[14px]">
@@ -312,8 +312,8 @@ export function LibroFiscal() {
         <p className="mt-2 text-[14px]">Then the detail: statements by unit and consolidated, General Ledger, the reconciliation match log with its evidence, the 1099 reconciliations and the receipt folder by category.</p>
       </div>
 
-      <div className="mt-3 rounded-2xl p-4" style={{ background: "#F4F7FC", color: "#0B172B" }}>
-        <span className="rounded-md px-2 py-0.5 text-[12px] font-bold" style={{ background: "#FFC11A", color: "#0B172B" }}>Practice view — not filed with the IRS</span>
+      <div className="mt-3 rounded-2xl p-4" style={{ background: T.text, color: T.s0 }}>
+        <span className="rounded-md px-2 py-0.5 text-[12px] font-bold" style={{ background: T.yellow, color: T.s0 }}>Practice view — not filed with the IRS</span>
         <h4 className="mt-2 text-[16px] font-extrabold">Schedule C · Profit or Loss From Business (auto-filled preview)</h4>
         <div className="mt-2 space-y-1 text-[14px]">
           <p className="flex justify-between"><span>Part I · Gross receipts or sales</span><b>{fmt(plAll.income)}</b></p>

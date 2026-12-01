@@ -37,12 +37,12 @@ export function ReconciliationSection(props: {
   return (
     <div className="pt-1">
       <div className="mb-1 flex items-center justify-between gap-2 px-1">
-        <p className="text-[13px] font-extrabold tracking-[.08em] text-[#2fbf71]">DAY CLOSE · {hoy}</p>
+        <p className="text-[13px] font-extrabold tracking-[.08em] text-[var(--n1-pos-2)]">DAY CLOSE · {hoy}</p>
         {report && report.ok && (
           <span
             className={cn(
               "rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold",
-              findings.length > 0 ? "bg-[#f5b84c] text-[#3a2a00]" : "bg-[#2fbf71] text-[#06281a]",
+              findings.length > 0 ? "bg-[var(--n1-warn)] text-[var(--n1-v-3a2a00)]" : "bg-[var(--n1-pos-2)] text-[var(--n1-v-06281a)]",
             )}
           >
             {findings.length > 0 ? `${findings.length} to review` : "ALL MATCHED"}
@@ -50,14 +50,14 @@ export function ReconciliationSection(props: {
         )}
       </div>
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
-        <p className="text-[11px] text-[#66687c]">
+        <p className="text-[11px] text-[var(--n1-v-66687c)]">
           {hora ? `Verified at ${hora}` : "Not verified today"} · You review at the end of the day
         </p>
         <button
           type="button"
           onClick={props.onRun}
           disabled={loading}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--s-neutral)] bg-[#16161f] px-2.5 py-1.5 text-[10px] font-bold text-[#f2f3f7] active:scale-95 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--s-neutral)] bg-[var(--n1-card-neutral)] px-2.5 py-1.5 text-[10px] font-bold text-[var(--n1-ink-2)] active:scale-95 disabled:opacity-50"
         >
           <RefreshCw className={cn("size-3", loading && "animate-spin")} />
           {loading ? "Verificando…" : "Verify now"}
@@ -65,7 +65,7 @@ export function ReconciliationSection(props: {
       </div>
 
       {!report && !loading && (
-        <p className="rounded-[14px] border border-[var(--s-neutral)] bg-[#16161f] p-3 text-[11px] text-[#9a9cb0]">
+        <p className="rounded-[14px] border border-[var(--s-neutral)] bg-[var(--n1-card-neutral)] p-3 text-[11px] text-[var(--n1-muted)]">
           Not verified today yet. Tap "Verify now".
         </p>
       )}
@@ -83,8 +83,8 @@ export function ReconciliationSection(props: {
 
       {report && report.ok && (
         <div>
-          <div className="mb-2 flex items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[#16161f] px-3 py-2">
-            <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#f2f3f7]">
+          <div className="mb-2 flex items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[var(--n1-card-neutral)] px-3 py-2">
+            <span className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--n1-ink-2)]">
               <ShieldCheck className="size-3.5 text-emerald-400" />
               {report.summary.cuadradas}/{report.summary.total} cuentas cuadradas
               {report.summary.diferenciaTotal > 0.009 && (
@@ -95,18 +95,18 @@ export function ReconciliationSection(props: {
               <button
                 type="button"
                 onClick={props.onApproveAll}
-                className="rounded-lg bg-[#2fbf71] px-2.5 py-1 text-[10px] font-black text-[#06281a] active:scale-95"
+                className="rounded-lg bg-[var(--n1-pos-2)] px-2.5 py-1 text-[10px] font-black text-[var(--n1-v-06281a)] active:scale-95"
               >
                 Aprobar todo
               </button>
             )}
           </div>
-          <p className="mb-2 px-1 text-[10px] text-[#66687c]">
+          <p className="mb-2 px-1 text-[10px] text-[var(--n1-v-66687c)]">
             Verified {report.date} · nothing is applied without your approval
           </p>
 
           {findings.length === 0 ? (
-            <p className="rounded-[14px] border border-[rgba(47,191,113,.5)] bg-[#16161f] p-3 text-[12px] font-bold text-[#2fbf71]">
+            <p className="rounded-[14px] border border-[color-mix(in_srgb,_var(--n1-pos-2)_50%,_transparent)] bg-[var(--n1-card-neutral)] p-3 text-[12px] font-bold text-[var(--n1-pos-2)]">
               ✅ Todo cuadra. No findings today.
             </p>
           ) : (
@@ -114,7 +114,7 @@ export function ReconciliationSection(props: {
               {report.accounts
                 .filter((a) => a.findings.length > 0)
                 .map((a) => (
-                  <div key={a.accountId} className="rounded-[14px] border border-[var(--s-neutral)] bg-[#111119] p-2.5">
+                  <div key={a.accountId} className="rounded-[14px] border border-[var(--s-neutral)] bg-[var(--n1-n-2)] p-2.5">
                     <p className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[11px] font-extrabold text-white">
                       <span
                         className={cn(
@@ -131,11 +131,11 @@ export function ReconciliationSection(props: {
                       {a.findings.map((f) => (
                         <div
                           key={f.key}
-                          className="rounded-xl border border-[var(--s-neutral)] bg-[#16161f] px-3 py-2.5"
+                          className="rounded-xl border border-[var(--s-neutral)] bg-[var(--n1-card-neutral)] px-3 py-2.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-[12px] font-bold text-[#f2f3f7]">
+                              <p className="text-[12px] font-bold text-[var(--n1-ink-2)]">
                                 <span
                                   className={cn(
                                     "mr-1.5 inline-block rounded px-1 py-0.5 text-[8px] font-black uppercase",
@@ -148,9 +148,9 @@ export function ReconciliationSection(props: {
                                 </span>
                                 {f.title}
                               </p>
-                              <p className="mt-0.5 text-[11px] text-[#9a9cb0]">{f.detail}</p>
-                              <p className="mt-0.5 text-[11px] text-[#9a9cb0]">
-                                Propuesta: <span className="font-bold text-[#f2f3f7]">{f.proposedAction.label}</span>
+                              <p className="mt-0.5 text-[11px] text-[var(--n1-muted)]">{f.detail}</p>
+                              <p className="mt-0.5 text-[11px] text-[var(--n1-muted)]">
+                                Propuesta: <span className="font-bold text-[var(--n1-ink-2)]">{f.proposedAction.label}</span>
                               </p>
                             </div>
                           </div>
@@ -158,7 +158,7 @@ export function ReconciliationSection(props: {
                             <button
                               type="button"
                               onClick={() => props.onApprove(f)}
-                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2fbf71] py-2.5 text-[13px] font-extrabold text-[#06281a] active:scale-95"
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[var(--n1-pos-2)] py-2.5 text-[13px] font-extrabold text-[var(--n1-v-06281a)] active:scale-95"
                             >
                               <Check className="size-3.5" /> OK
                             </button>
@@ -166,7 +166,7 @@ export function ReconciliationSection(props: {
                               <button
                                 type="button"
                                 onClick={() => props.onEdit(f)}
-                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[var(--s-neutral)] bg-[#16161f] py-2.5 text-[13px] font-semibold text-[#f2f3f7] active:scale-95"
+                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[var(--s-neutral)] bg-[var(--n1-card-neutral)] py-2.5 text-[13px] font-semibold text-[var(--n1-ink-2)] active:scale-95"
                               >
                                 <Pencil className="size-3.5" /> Fix
                               </button>
@@ -175,7 +175,7 @@ export function ReconciliationSection(props: {
                               type="button"
                               onClick={() => props.onReject(f)}
                               aria-label="Rechazar"
-                              className="inline-flex items-center justify-center rounded-xl border border-[var(--s-neutral)] bg-[#16161f] px-3 py-2.5 text-[#9a9cb0] active:scale-95"
+                              className="inline-flex items-center justify-center rounded-xl border border-[var(--s-neutral)] bg-[var(--n1-card-neutral)] px-3 py-2.5 text-[var(--n1-muted)] active:scale-95"
                               title="Reject (not suggested for 7 days)"
                             >
                               <X className="size-3.5" />

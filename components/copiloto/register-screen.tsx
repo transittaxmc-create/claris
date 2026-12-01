@@ -51,9 +51,9 @@ function signed(n: number): string {
 
 function GrossByPlatformCard({ total, groups }: { total: number; groups: PlatformGroup[] }) {
   return (
-    <div className="flex flex-[1.7] flex-col gap-1.5 rounded-2xl border border-[#1C2B45] bg-[var(--s1)] px-2.5 py-3">
+    <div className="flex flex-[1.7] flex-col gap-1.5 rounded-2xl border border-[var(--n1-surf-hi-2)] bg-[var(--s1)] px-2.5 py-3">
       <span className="text-[10px] font-bold tracking-wide text-neutral-500">TOTAL GROSS</span>
-      <span className="font-barlow-condensed text-lg font-extrabold text-[#F1F5FB]">{money(total)}</span>
+      <span className="font-barlow-condensed text-lg font-extrabold text-[var(--ink)]">{money(total)}</span>
       {groups.length === 0 ? (
         <span className="text-[10px] text-neutral-600">No trips</span>
       ) : (
@@ -65,7 +65,7 @@ function GrossByPlatformCard({ total, groups }: { total: number; groups: Platfor
                 <span className="truncate font-semibold text-neutral-300">{g.platform}</span>
                 <span className="shrink-0 text-neutral-600">×{g.count}</span>
               </span>
-              <span className="shrink-0 font-barlow-condensed font-bold text-[#F1F5FB]">{money(g.gross)}</span>
+              <span className="shrink-0 font-barlow-condensed font-bold text-[var(--ink)]">{money(g.gross)}</span>
             </div>
           ))}
         </div>
@@ -78,7 +78,7 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
   const tone = Math.abs(summary.diff) < 0.005 ? RECON_TONE.ok : summary.diff < 0 ? RECON_TONE.short : RECON_TONE.over
   const withDiff = groups.filter((g) => Math.abs(g.diff) >= 0.005)
   return (
-    <section className="rounded-2xl border border-[#1C2B45] bg-[var(--s1)] p-3">
+    <section className="rounded-2xl border border-[var(--n1-surf-hi-2)] bg-[var(--s1)] p-3">
       <div className="mb-2 flex items-center justify-between">
         <p className="flex items-center gap-2 text-[11px] font-bold tracking-wide text-neutral-300">
           <Scale className="size-3.5 text-neutral-400" /> RECONCILIATION
@@ -164,7 +164,7 @@ function TripCard({
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-2xl border border-[#1C2B45] bg-[var(--s1)] p-3.5 text-left transition-colors hover:border-neutral-600 active:scale-[0.99]"
+      className="w-full rounded-2xl border border-[var(--n1-surf-hi-2)] bg-[var(--s1)] p-3.5 text-left transition-colors hover:border-neutral-600 active:scale-[0.99]"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -261,7 +261,7 @@ function PlatformGroupBlock({
   const hasDiff = Math.abs(group.diff) >= 0.005
   const diffTone = group.diff < 0 ? RECON_TONE.short : RECON_TONE.over
   return (
-    <section className="rounded-2xl border border-[#1C2B45] bg-[var(--s1)] p-2">
+    <section className="rounded-2xl border border-[var(--n1-surf-hi-2)] bg-[var(--s1)] p-2">
       <header className="mb-2 flex items-start justify-between gap-2 px-1.5 pt-1">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-1.5">
@@ -273,7 +273,7 @@ function PlatformGroupBlock({
             </span>
           </div>
           <p className="text-[10px] text-neutral-500">
-            Bruto <span className="font-barlow-condensed font-bold text-[#F1F5FB]">{money(group.gross)}</span> · neto{" "}
+            Bruto <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(group.gross)}</span> · neto{" "}
             <span className="font-bold text-green-400">{money(group.net)}</span>
           </p>
         </div>
@@ -476,7 +476,7 @@ export function RegisterScreen({
             <span
               className={cn(
                 "shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold",
-                dayClosed ? "border-neutral-700 text-neutral-500" : "border-neutral-700 font-semibold text-[#F1F5FB]",
+                dayClosed ? "border-neutral-700 text-neutral-500" : "border-neutral-700 font-semibold text-[var(--ink)]",
               )}
             >
               {dayClosed ? "DAY CLOSED" : "DAY OPEN"}
@@ -507,7 +507,7 @@ export function RegisterScreen({
             />
           </label>
           <span className="shrink-0 text-[10px] font-bold tracking-wide text-neutral-500">
-            GROSS <strong className="font-barlow-condensed text-base text-[#F1F5FB]">{money(totals.gross)}</strong>
+            GROSS <strong className="font-barlow-condensed text-base text-[var(--ink)]">{money(totals.gross)}</strong>
             <span className="ml-1 text-[11px] font-semibold text-neutral-400">· {visible.length}</span>
           </span>
           <span className="shrink-0 text-[10px] font-bold tracking-wide text-neutral-500">
@@ -539,7 +539,7 @@ export function RegisterScreen({
               onClick={() => setFilter(chip.key)}
               className={cn(
                 "shrink-0 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition-colors",
-                filter === chip.key ? "bg-[#F1F5FB] text-black" : "bg-neutral-900 text-neutral-400 hover:text-neutral-200",
+                filter === chip.key ? "bg-[var(--ink)] text-black" : "bg-neutral-900 text-neutral-400 hover:text-neutral-200",
               )}
             >
               {chip.label} {chip.count}
@@ -668,7 +668,7 @@ export function RegisterScreen({
         <button
           type="button"
           onClick={onAdd}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#FFC11A] py-4 text-base font-extrabold text-black active:scale-[0.99]"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--yellow)] py-4 text-base font-extrabold text-black active:scale-[0.99]"
         >
           <Plus className="size-5" /> ADD TRIP
         </button>

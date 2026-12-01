@@ -68,7 +68,7 @@ export function LibroHome({ scope, setScope, go }: {
   return (
     <div>
       {/* Nivel 2: gradient + cobalt glow — ONLY here and on the Statements header */}
-      <div className="rounded-3xl p-4" style={{ background: "linear-gradient(160deg,#17305A 0%,#0F1E36 55%,#0B172B 100%)", boxShadow: `0 0 44px rgba(76,141,255,0.18)` }}>
+      <div className="rounded-3xl p-4" style={{ background: "linear-gradient(160deg,var(--n1-v-17305a) 0%,var(--bg-app) 55%,var(--s0) 100%)", boxShadow: `0 0 44px color-mix(in srgb, var(--cobalto) 18%, transparent)` }}>
         <ScopeChips scope={scope} onChange={setScope} />
         <p className="mt-3 text-[14px]" style={{ color: T.sub }}>Profit this month · {SCOPE_LABEL[scope]}</p>
         <p className="text-[44px] font-extrabold leading-none" style={{ color: T.text }}>{fmt(pl.profit)}</p>
@@ -91,10 +91,10 @@ export function LibroHome({ scope, setScope, go }: {
           <>
             <svg viewBox="0 0 320 56" preserveAspectRatio="none" className="mt-3 h-12 w-full" aria-hidden="true">
               <polyline points={spark.income} fill="none" stroke={T.cyan} strokeWidth="2.5" strokeLinecap="round" />
-              <polyline points={spark.expenses} fill="none" stroke="rgba(244,247,252,.35)" strokeWidth="2" />
+              <polyline points={spark.expenses} fill="none" stroke="color-mix(in srgb, var(--n1-ink-3) 35%, transparent)" strokeWidth="2" />
             </svg>
             <p className="text-[12px]" style={{ color: T.sub }}>
-              <span style={{ color: T.cyan }}>—</span> Income · last {spark.days} active days&nbsp;&nbsp;<span style={{ color: "rgba(244,247,252,.5)" }}>—</span> Expenses · last {spark.days} active days
+              <span style={{ color: T.cyan }}>—</span> Income · last {spark.days} active days&nbsp;&nbsp;<span style={{ color: "color-mix(in srgb, var(--n1-ink-3) 50%, transparent)" }}>—</span> Expenses · last {spark.days} active days
             </p>
           </>
         )}
@@ -104,7 +104,7 @@ export function LibroHome({ scope, setScope, go }: {
         <p className="font-barlow-condensed mb-2 text-[13px] font-bold uppercase tracking-wider" style={{ color: T.sub }}>The month by business · share of gross income</p>
         <div className="flex h-2.5 overflow-hidden rounded-full" style={{ background: T.s0 }}>
           {units.map((x, i) => (
-            <div key={x.u} style={{ width: `${(x.pl.income / totalIncome) * 100}%`, background: ["#F4F7FC", "rgba(244,247,252,.55)", "rgba(244,247,252,.3)"][i] }} />
+            <div key={x.u} style={{ width: `${(x.pl.income / totalIncome) * 100}%`, background: [T.text, "color-mix(in_srgb,_var(--n1-ink-3)_55%,_transparent)", "color-mix(in_srgb,_var(--n1-ink-3)_30%,_transparent)"][i] }} />
           ))}
         </div>
         <div className="mt-2 flex flex-wrap justify-between gap-1 text-[13px]" style={{ color: T.text }}>

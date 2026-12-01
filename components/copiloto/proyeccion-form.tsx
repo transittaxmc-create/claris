@@ -12,13 +12,14 @@ import { FINANCE_LEDGER_KEY, FINANCE_SCHEDULES_KEY, FINANCE_SYNCED_EVENT } from 
 import { etiquetaCombinada, marcarCobroBorrado } from "./cash-flow-store"
 import { SCHEDULE_OVERRIDES_KEY, todayKey, type ForecastLine, type ScheduleOverride } from "./dinero-forecast"
 import { fmtFecha, fmtWeekday } from "./proyeccion-shared"
+import { T } from "@/lib/theme-tokens"
 
-const INK = "#f2f3f7"
-const SUB = "#9a9cb0"
-const GREEN = "#34d17b"
-const RED = "#ff5d6c"
+const INK = T.ink2
+const SUB = T.muted
+const GREEN = T.pos
+const RED = T.neg
 const CARD = "var(--s1)"
-const BORDER = "#262833"
+const BORDER = T.border2
 const FIELD = "var(--bg-app)"
 const BARLOW_FONT = "'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"
 
@@ -119,7 +120,7 @@ function CategorySelect(props: {
           style={{
             background: "none",
             border: "none",
-            color: "#F1F5FB",
+            color: T.ink,
             fontSize: 12,
             fontWeight: 700,
             cursor: "pointer",
@@ -144,7 +145,7 @@ function CategorySelect(props: {
             style={{
               border: "none",
               borderRadius: 12,
-              background: "#F1F5FB",
+              background: T.ink,
               color: "var(--s0)",
               fontSize: 13,
               fontWeight: 800,
@@ -401,7 +402,7 @@ export function ProyeccionForm(props: {
                 fontWeight: 800,
                 cursor: "pointer",
                 background: kind === k ? (k === "income" ? GREEN : RED) : "transparent",
-                color: kind === k ? "#0b0d12" : SUB,
+                color: kind === k ? T.v0b0d12 : SUB,
               }}
             >
               {k === "income" ? "Income" : "Expense"}
@@ -489,7 +490,7 @@ export function ProyeccionForm(props: {
             fontWeight: 800,
             letterSpacing: 0.6,
             cursor: "pointer",
-            background: "#FFC11A",
+            background: T.yellow,
             color: "var(--s0)",
           }}
         >
@@ -711,7 +712,7 @@ export function ProyeccionEdit(props: {
     fontWeight: 800,
     letterSpacing: 0.6,
     cursor: "pointer",
-    background: "#FFC11A",
+    background: T.yellow,
     color: "var(--s0)",
   }
   const ghostBtn: CSSProperties = {
@@ -720,7 +721,7 @@ export function ProyeccionEdit(props: {
     background: "none",
     border: `1.5px solid ${BORDER}`,
     borderRadius: 12,
-    color: "#c9cbd8",
+    color: T.muted4,
     fontSize: 14,
     fontWeight: 700,
     padding: "13px 0",
@@ -806,7 +807,7 @@ export function ProyeccionEdit(props: {
             <button
               type="button"
               onClick={deleteEntry}
-              style={{ ...ghostBtn, borderColor: confirmDelete ? RED : BORDER, color: confirmDelete ? RED : "#c9cbd8" }}
+              style={{ ...ghostBtn, borderColor: confirmDelete ? RED : BORDER, color: confirmDelete ? RED : T.muted4 }}
             >
               {confirmDelete ? "Are you sure? Tap again to delete" : "Delete"}
             </button>
@@ -827,7 +828,7 @@ export function ProyeccionEdit(props: {
             <button
               type="button"
               onClick={deleteSchedule}
-              style={{ ...ghostBtn, borderColor: confirmDelete ? RED : BORDER, color: confirmDelete ? RED : "#c9cbd8" }}
+              style={{ ...ghostBtn, borderColor: confirmDelete ? RED : BORDER, color: confirmDelete ? RED : T.muted4 }}
             >
               {confirmDelete ? "Are you sure? Tap again to delete" : "Delete recurring"}
             </button>

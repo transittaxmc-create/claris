@@ -40,6 +40,7 @@ import {
   type ReceiptMeta,
 } from "./receipts"
 import { FINANCE_SYNCED_EVENT } from "./finance-sync"
+import { T } from "@/lib/theme-tokens"
 
 export interface BankTx {
   date: string
@@ -62,7 +63,7 @@ export interface BankTx {
 function PendingBadge({ pending }: { pending?: boolean }) {
   if (!pending) return null
   return (
-    <span className="ml-1 inline-block rounded border border-[#F1F5FB]/30 bg-transparent px-1 py-px text-[9px] font-bold uppercase tracking-wide text-[#F1F5FB]">
+    <span className="ml-1 inline-block rounded border border-[var(--ink)]/30 bg-transparent px-1 py-px text-[9px] font-bold uppercase tracking-wide text-[var(--ink)]">
       Pending
     </span>
   )
@@ -71,7 +72,7 @@ function PendingBadge({ pending }: { pending?: boolean }) {
 /** Etiqueta de movimiento provisional de screenshot (Plan B). */
 function ShotBadge() {
   return (
-    <span className="ml-1 inline-block rounded border border-[#F1F5FB]/30 bg-transparent px-1 py-px text-[9px] font-bold uppercase tracking-wide text-[#F1F5FB]">
+    <span className="ml-1 inline-block rounded border border-[var(--ink)]/30 bg-transparent px-1 py-px text-[9px] font-bold uppercase tracking-wide text-[var(--ink)]">
       Screenshot
     </span>
   )
@@ -300,26 +301,26 @@ export function RegistersHome(props: {
       {vista === 0 && (
         <>
           <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--s-neutral)] bg-[var(--s1)] px-2 py-1.5 text-center">
-            <p className="text-[10px] text-[#9a9cb0]">
+            <p className="text-[10px] text-[var(--n1-muted)]">
               Disponible{" "}
               <span
                 className={cn(
                   "font-barlow-condensed font-bold tabular-nums",
-                  available < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
+                  available < 0 ? "text-[var(--n1-neg)]" : "text-[var(--n1-pos-2)]",
                 )}
               >
                 {money(available)}
               </span>
             </p>
-            <p className="border-x border-[var(--s-neutral)] text-[10px] text-[#9a9cb0]">
-              I owe <span className="font-barlow-condensed font-bold tabular-nums text-[#ff5d6c]">{money(owe)}</span>
+            <p className="border-x border-[var(--s-neutral)] text-[10px] text-[var(--n1-muted)]">
+              I owe <span className="font-barlow-condensed font-bold tabular-nums text-[var(--n1-neg)]">{money(owe)}</span>
             </p>
-            <p className="text-[10px] text-[#9a9cb0]">
+            <p className="text-[10px] text-[var(--n1-muted)]">
               Net{" "}
               <span
                 className={cn(
                   "font-barlow-condensed font-bold tabular-nums",
-                  net < 0 ? "text-[#ff5d6c]" : "text-[#F1F5FB]",
+                  net < 0 ? "text-[var(--n1-neg)]" : "text-[var(--ink)]",
                 )}
               >
                 {money(net)}
@@ -361,7 +362,7 @@ export function RegistersHome(props: {
               <button
                 type="button"
                 onClick={props.onAddAccount}
-                className="flex w-full items-center justify-center gap-1 rounded-[14px] border border-dashed border-[var(--s-neutral)] p-3 text-[#9a9cb0]"
+                className="flex w-full items-center justify-center gap-1 rounded-[14px] border border-dashed border-[var(--s-neutral)] p-3 text-[var(--n1-muted)]"
               >
                 <Plus className="size-4" />
                 <span className="text-[13px] font-semibold">Add account (manual)</span>
@@ -375,10 +376,10 @@ export function RegistersHome(props: {
               onClick={props.onOpenTransfers}
               className="flex items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[var(--s1)] px-3.5 py-3 text-left active:scale-[.99]"
             >
-              <span className="flex items-center gap-2 text-[13px] font-bold text-[#F1F5FB]">
-                <ArrowLeftRight className="size-4 text-[#F1F5FB]/60" /> Transfers
+              <span className="flex items-center gap-2 text-[13px] font-bold text-[var(--ink)]">
+                <ArrowLeftRight className="size-4 text-[var(--ink)]/60" /> Transfers
               </span>
-              <span className="font-barlow-condensed text-[10px] font-bold text-[#9a9cb0]">
+              <span className="font-barlow-condensed text-[10px] font-bold text-[var(--n1-muted)]">
                 {pairCount} matched · {looseCount} open
               </span>
             </button>
@@ -421,9 +422,9 @@ export function RegistersHome(props: {
 }
 
 function saldoColorBank(after: number, ref: number): string {
-  if (after < 0) return "#ff5d6c"
-  if (after >= ref) return "#2fbf71"
-  return "#F1F5FB"
+  if (after < 0) return T.neg
+  if (after >= ref) return T.pos2
+  return T.ink
 }
 
 function topCats(
@@ -950,7 +951,7 @@ export function RegisterDetail(props: {
   .sub { color: #666; font-size: 12px; margin-bottom: 16px; }
   h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #666; margin: 20px 0 8px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  td { padding: 5px 4px; border-bottom: 1px solid #f0f0f0; }
+  td { padding: 5px 4px; border-bottom: 1px solid var(--n1-v-f0f0f0); }
   td.r { text-align: right; font-variant-numeric: tabular-nums; }
   .rcpt { page-break-inside: avoid; margin: 14px 0; }
   .rcpt img { max-width: 100%; max-height: 70vh; border: 1px solid #ddd; border-radius: 6px; }
@@ -989,7 +990,7 @@ export function RegisterDetail(props: {
 
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#F1F5FB]">
+      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[var(--ink)]">
         ← Accounts
       </button>
 
@@ -997,7 +998,7 @@ export function RegisterDetail(props: {
       <div className="rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)] p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-extrabold uppercase tracking-wide text-[#F1F5FB]">{disp.title}</p>
+            <p className="truncate text-[13px] font-extrabold uppercase tracking-wide text-[var(--ink)]">{disp.title}</p>
             {disp.subtitle && <p className="truncate text-[10px] text-neutral-500">{disp.subtitle}</p>}
             <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-neutral-500">
               Statement · {monthLabel} {monthPrefix.slice(0, 4)}
@@ -1008,7 +1009,7 @@ export function RegisterDetail(props: {
             <p
               className={cn(
                 "font-barlow-condensed text-[22px] font-bold tabular-nums",
-                (balance ?? 0) < 0 ? "text-[#ff5d6c]" : "text-[#F1F5FB]",
+                (balance ?? 0) < 0 ? "text-[var(--n1-neg)]" : "text-[var(--ink)]",
               )}
             >
               {balance == null ? "—" : money(balance)}
@@ -1026,11 +1027,11 @@ export function RegisterDetail(props: {
         <div className="mt-2 grid grid-cols-3 gap-2 border-t border-[var(--s-neutral)] pt-2">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-widest text-neutral-500">In</p>
-            <p className="font-barlow-condensed text-[14px] font-semibold tabular-nums text-[#2fbf71]">+{money(inMonth).replace("-", "")}</p>
+            <p className="font-barlow-condensed text-[14px] font-semibold tabular-nums text-[var(--n1-pos-2)]">+{money(inMonth).replace("-", "")}</p>
           </div>
           <div>
             <p className="text-[9px] font-bold uppercase tracking-widest text-neutral-500">Out</p>
-            <p className="font-barlow-condensed text-[14px] font-semibold tabular-nums text-[#ff5d6c]">-{money(outMonth).replace("-", "")}</p>
+            <p className="font-barlow-condensed text-[14px] font-semibold tabular-nums text-[var(--n1-neg)]">-{money(outMonth).replace("-", "")}</p>
           </div>
           <div>
             <p className="text-[9px] font-bold uppercase leading-tight tracking-widest text-neutral-500">
@@ -1041,9 +1042,9 @@ export function RegisterDetail(props: {
               style={{
                 color: myAudit
                   ? Math.abs(myAudit.diff) <= 0.005
-                    ? "#2fbf71"
-                    : "#f5b73f"
-                  : "#f2f3f7",
+                    ? T.pos2
+                    : T.vF5b73f
+                  : T.ink2,
               }}
             >
               {myAudit ? money(myAudit.shotBalance) : balance == null ? "—" : money(balance)}
@@ -1061,7 +1062,7 @@ export function RegisterDetail(props: {
           <button
             type="button"
             onClick={() => setPrintMenu((v) => !v)}
-            className="rounded-xl bg-[#23232f] px-3 py-2 text-[12px] font-extrabold text-[#F1F5FB] active:scale-95"
+            className="rounded-xl bg-[var(--n1-v-23232f)] px-3 py-2 text-[12px] font-extrabold text-[var(--ink)] active:scale-95"
           >
             🖨 Print statement
           </button>
@@ -1070,14 +1071,14 @@ export function RegisterDetail(props: {
               <button
                 type="button"
                 onClick={() => printStatement(false)}
-                className="rounded-xl bg-[#23232f] px-3 py-2 text-[12px] font-bold text-neutral-200 active:scale-95"
+                className="rounded-xl bg-[var(--n1-v-23232f)] px-3 py-2 text-[12px] font-bold text-neutral-200 active:scale-95"
               >
                 Without receipts
               </button>
               <button
                 type="button"
                 onClick={() => printStatement(true)}
-                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-bold text-[var(--s0)] active:scale-95"
+                className="rounded-xl bg-[var(--ink)] px-3 py-2 text-[12px] font-bold text-[var(--s0)] active:scale-95"
               >
                 With receipts 🧾
               </button>
@@ -1103,7 +1104,7 @@ export function RegisterDetail(props: {
         <div className="rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)] p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[12px] font-bold text-[#F1F5FB]">{useBank ? "Is Plaid behind?" : isLyft ? "Your Lyft money, up to date" : "Keep this account up to date"}</p>
+              <p className="text-[12px] font-bold text-[var(--ink)]">{useBank ? "Is Plaid behind?" : isLyft ? "Your Lyft money, up to date" : "Keep this account up to date"}</p>
               <p className="text-[10.5px] leading-snug text-neutral-400">
                 {useBank
                   ? "Upload one or more photos from your bank (the movements and the balance): they come in as provisionals, the balance is calculated right away and Projections shows the correct one. When Plaid pulls them in, they replace themselves automatically, with no duplicates."
@@ -1117,7 +1118,7 @@ export function RegisterDetail(props: {
                 type="button"
                 disabled={scanBusy}
                 onClick={() => cameraFileRef.current?.click()}
-                className="rounded-xl bg-[#F1F5FB] px-3 py-2 text-[12px] font-extrabold text-[var(--s0)] active:scale-95 disabled:opacity-50"
+                className="rounded-xl bg-[var(--ink)] px-3 py-2 text-[12px] font-extrabold text-[var(--s0)] active:scale-95 disabled:opacity-50"
               >
                 {scanBusy ? "Reading…" : "📷 Take photo"}
               </button>
@@ -1125,7 +1126,7 @@ export function RegisterDetail(props: {
                 type="button"
                 disabled={scanBusy}
                 onClick={() => fileRef.current?.click()}
-                className="rounded-xl bg-[#23232f] px-3 py-2 text-[12px] font-extrabold text-[#F1F5FB] active:scale-95 disabled:opacity-50"
+                className="rounded-xl bg-[var(--n1-v-23232f)] px-3 py-2 text-[12px] font-extrabold text-[var(--ink)] active:scale-95 disabled:opacity-50"
               >
                 ⬆ Upload
               </button>
@@ -1160,8 +1161,8 @@ export function RegisterDetail(props: {
             <div
               className="mt-2 rounded-xl border p-2.5"
               style={{
-                borderColor: Math.abs(myAudit.diff) <= 0.005 ? "#14532d" : "#7c2d12",
-                background: Math.abs(myAudit.diff) <= 0.005 ? "rgba(47,191,113,.07)" : "rgba(245,183,63,.07)",
+                borderColor: Math.abs(myAudit.diff) <= 0.005 ? T.v14532d : T.v7c2d12,
+                background: Math.abs(myAudit.diff) <= 0.005 ? "color-mix(in srgb, var(--n1-pos-2) 7%, transparent)" : "color-mix(in srgb, var(--n1-v-f5b73f) 7%, transparent)",
               }}
             >
               <div className="flex items-start justify-between gap-2">
@@ -1178,16 +1179,16 @@ export function RegisterDetail(props: {
                 </button>
               </div>
               <p className="mt-1 text-[11.5px] leading-snug text-neutral-300">
-                {useBank ? "Bank" : isLyft ? "Lyft" : "Account"} (photo): <span className="font-barlow-condensed font-semibold text-[#F1F5FB]">{money(myAudit.shotBalance)}</span>
+                {useBank ? "Bank" : isLyft ? "Lyft" : "Account"} (photo): <span className="font-barlow-condensed font-semibold text-[var(--ink)]">{money(myAudit.shotBalance)}</span>
                 {" · "}App ({useBank ? "Plaid" : "Base"} {money(myAudit.plaidBalance)} + {useBank ? "provisionals" : "scanned"} {money(myAudit.shotsTotal)}):{" "}
-                <span className="font-barlow-condensed font-semibold text-[#F1F5FB]">
+                <span className="font-barlow-condensed font-semibold text-[var(--ink)]">
                   {money(Math.round((myAudit.plaidBalance + myAudit.shotsTotal) * 100) / 100)}
                 </span>
               </p>
               {Math.abs(myAudit.diff) <= 0.005 ? (
-                <p className="mt-0.5 text-[11.5px] font-bold text-[#2fbf71]">Difference: $0.00 — matches to the cent ✓</p>
+                <p className="mt-0.5 text-[11.5px] font-bold text-[var(--n1-pos-2)]">Difference: $0.00 — matches to the cent ✓</p>
               ) : (
-                <p className="mt-0.5 text-[11.5px] font-bold text-[#f5b73f]">
+                <p className="mt-0.5 text-[11.5px] font-bold text-[var(--n1-v-f5b73f)]">
                   Unexplained difference: {myAudit.diff < 0 ? "-$" : "$"}
                   {Math.abs(myAudit.diff).toFixed(2)} — that's what's still missing between the bank and Plaid.
                 </p>
@@ -1222,9 +1223,9 @@ export function RegisterDetail(props: {
                               100,
                           ) / 100
                         return Math.abs(d) <= 0.005 ? (
-                          <span className="font-bold text-[#2fbf71]"> · Difference: $0.00 ✓</span>
+                          <span className="font-bold text-[var(--n1-pos-2)]"> · Difference: $0.00 ✓</span>
                         ) : (
-                          <span className="font-bold text-[#f5b73f]">
+                          <span className="font-bold text-[var(--n1-v-f5b73f)]">
                             {" "}· Difference: {d < 0 ? "-$" : "$"}
                             {Math.abs(d).toFixed(2)} unexplained
                           </span>
@@ -1252,7 +1253,7 @@ export function RegisterDetail(props: {
                 </p>
               )}
               {preview.items.map((it, idx) => (
-                <label key={idx} className="flex cursor-pointer items-center justify-between gap-2 border-t border-[#1a1c24] py-1.5 text-[12px] text-neutral-200">
+                <label key={idx} className="flex cursor-pointer items-center justify-between gap-2 border-t border-[var(--n1-n-6)] py-1.5 text-[12px] text-neutral-200">
                   <span className="flex min-w-0 items-center gap-2">
                     <input
                       type="checkbox"
@@ -1276,7 +1277,7 @@ export function RegisterDetail(props: {
                       )}
                     </span>
                   </span>
-                  <span className={cn("shrink-0 font-barlow-condensed tabular-nums", it.amount < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]")}>
+                  <span className={cn("shrink-0 font-barlow-condensed tabular-nums", it.amount < 0 ? "text-[var(--n1-neg)]" : "text-[var(--n1-pos-2)]")}>
                     {it.amount < 0 ? "-" : "+"}${Math.abs(it.amount).toFixed(2)}
                   </span>
                 </label>
@@ -1285,7 +1286,7 @@ export function RegisterDetail(props: {
                 <button
                   type="button"
                   onClick={savePreview}
-                  className="flex-1 rounded-lg bg-[#FFC11A] py-2 text-[12px] font-extrabold text-black active:scale-[.99]"
+                  className="flex-1 rounded-lg bg-[var(--yellow)] py-2 text-[12px] font-extrabold text-black active:scale-[.99]"
                 >
                   Save provisionals
                 </button>
@@ -1345,10 +1346,10 @@ export function RegisterDetail(props: {
                     : undefined
                 }
                 style={wide && editable ? { cursor: "pointer" } : undefined}
-                className="flex w-full items-start border-b border-[#1d1d28] px-0.5 py-3 text-left"
+                className="flex w-full items-start border-b border-[var(--n1-v-1d1d28)] px-0.5 py-3 text-left"
               >
                 <span style={{ width: wide ? "14%" : "15%" }} className="pr-1">
-                  <span className="block whitespace-nowrap text-[12px] font-bold uppercase leading-tight text-[#F1F5FB]">{fmtFecha(r.date)}</span>
+                  <span className="block whitespace-nowrap text-[12px] font-bold uppercase leading-tight text-[var(--ink)]">{fmtFecha(r.date)}</span>
                   <span className="block text-[9px] leading-tight text-neutral-500">{fmtWeekday(r.date)}</span>
                 </span>
                 <span
@@ -1357,7 +1358,7 @@ export function RegisterDetail(props: {
                   onClick={wide && !r.shotId ? undefined : (e) => togglePeek(e, r, bankVal)}
                 >
                   <span
-                    className="block break-words text-[12px] font-medium leading-tight text-[#F1F5FB]"
+                    className="block break-words text-[12px] font-medium leading-tight text-[var(--ink)]"
                     style={
                       wide
                         ? undefined
@@ -1407,7 +1408,7 @@ export function RegisterDetail(props: {
                   style={{ width: wide ? "17%" : "22%" }}
                   className={cn(
                     "whitespace-nowrap pr-1 pt-px font-barlow-condensed text-[13.5px] font-medium tabular-nums",
-                    r.amount < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
+                    r.amount < 0 ? "text-[var(--n1-neg)]" : "text-[var(--n1-pos-2)]",
                   )}
                 >
                   {r.amount < 0 ? "-" : "+"}${Math.abs(r.amount).toFixed(2)}
@@ -1436,7 +1437,7 @@ export function RegisterDetail(props: {
           <>
             <div className="fixed inset-0 z-40" onClick={() => setPeek(null)} />
             <div
-              className="fixed z-50 w-[272px] max-w-[calc(100vw-16px)] rounded-xl border border-[#3a3a52] bg-[#1d1d2b] p-3 shadow-2xl"
+              className="fixed z-50 w-[272px] max-w-[calc(100vw-16px)] rounded-xl border border-[var(--n1-v-3a3a52)] bg-[var(--n1-v-1d1d2b)] p-3 shadow-2xl"
               style={{
                 left: Math.max(8, Math.min(peek.x - 24, (typeof window !== "undefined" ? window.innerWidth : 360) - 288)),
                 top:
@@ -1459,7 +1460,7 @@ export function RegisterDetail(props: {
                 </button>
               </div>
               <p className="mt-0.5 break-words text-[12.5px] font-semibold leading-snug text-neutral-50">{peek.text}</p>
-              <div className="mt-2 space-y-1 border-t border-[#2c2c40] pt-2 text-[11.5px]">
+              <div className="mt-2 space-y-1 border-t border-[var(--n1-v-2c2c40)] pt-2 text-[11.5px]">
                 <p className="flex items-center justify-between">
                   <span className="text-neutral-500">Category</span>
                   <span className="flex items-center gap-1 font-medium text-neutral-200">
@@ -1482,7 +1483,7 @@ export function RegisterDetail(props: {
                   <span
                     className={cn(
                       "font-barlow-condensed font-semibold tabular-nums",
-                      peek.amount < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
+                      peek.amount < 0 ? "text-[var(--n1-neg)]" : "text-[var(--n1-pos-2)]",
                     )}
                   >
                     {peek.amount < 0 ? "-" : "+"}${Math.abs(peek.amount).toFixed(2)}
@@ -1496,7 +1497,7 @@ export function RegisterDetail(props: {
                     setPeek(null)
                     setViewReceiptId(peekReceipt.id)
                   }}
-                  className="mt-2.5 w-full rounded-lg bg-[#F1F5FB]/90 py-1.5 text-[12px] font-bold text-[var(--s0)]"
+                  className="mt-2.5 w-full rounded-lg bg-[var(--ink)]/90 py-1.5 text-[12px] font-bold text-[var(--s0)]"
                 >
                   🧾 View attached receipt
                 </button>
@@ -1510,13 +1511,13 @@ export function RegisterDetail(props: {
                     if (p.tx) props.onEditBankTx?.(p.tx as BankTx)
                     else if (p.entry) props.onEditEntry?.(p.entry as CashFlowEntry)
                   }}
-                  className="mt-2.5 w-full rounded-lg bg-[#26263a] py-1.5 text-[12px] font-bold text-[#F1F5FB]"
+                  className="mt-2.5 w-full rounded-lg bg-[var(--n1-v-26263a)] py-1.5 text-[12px] font-bold text-[var(--ink)]"
                 >
                   Edit
                 </button>
               )}
               {peek.shotId && peekShot?.source === "payment" && (
-                <p className="mt-2 border-t border-[#2c2c40] pt-2 text-[11px] leading-snug text-sky-300">
+                <p className="mt-2 border-t border-[var(--n1-v-2c2c40)] pt-2 text-[11px] leading-snug text-sky-300">
                   {useBank
                     ? "Bill payment — recorded in Payables, so it shows here right away. When Plaid posts the real charge it replaces itself, with no duplicate. To undo it, remove the payment in Payables."
                     : "Bill payment — recorded in Payables. This account has no bank feed, so this entry is its record. To undo it, remove the payment in Payables."}
@@ -1524,7 +1525,7 @@ export function RegisterDetail(props: {
               )}
               {peek.shotId && peekShot?.source !== "payment" && (
                 <>
-                  <p className="mt-2 border-t border-[#2c2c40] pt-2 text-[11px] leading-snug text-sky-300">
+                  <p className="mt-2 border-t border-[var(--n1-v-2c2c40)] pt-2 text-[11px] leading-snug text-sky-300">
                     {useBank
                       ? "Screenshot provisional — it replaces itself when Plaid pulls in the real movement."
                       : isLyft
@@ -1534,7 +1535,7 @@ export function RegisterDetail(props: {
                   <button
                     type="button"
                     onClick={() => removeShot(peek.shotId as string)}
-                    className="mt-2 w-full rounded-lg bg-[#3a1d24] py-1.5 text-[12px] font-bold text-[#ff5d6c]"
+                    className="mt-2 w-full rounded-lg bg-[var(--n1-v-3a1d24)] py-1.5 text-[12px] font-bold text-[var(--n1-neg)]"
                   >
                     {useBank ? "Remove provisional" : "Remove record"}
                   </button>
@@ -1549,13 +1550,13 @@ export function RegisterDetail(props: {
             onClick={() => setViewReceiptId(null)}
           >
             <div className="flex items-center justify-between gap-2 pb-3">
-              <p className="min-w-0 truncate text-[13px] font-bold text-[#F1F5FB]">
+              <p className="min-w-0 truncate text-[13px] font-bold text-[var(--ink)]">
                 🧾 {viewReceipt.vendor} · {fmtFecha(viewReceipt.date)} · ${viewReceipt.amount.toFixed(2)}
               </p>
               <button
                 type="button"
                 onClick={() => setViewReceiptId(null)}
-                className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[12px] font-bold text-[#F1F5FB]"
+                className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-[12px] font-bold text-[var(--ink)]"
               >
                 Close
               </button>
@@ -1581,11 +1582,11 @@ export function RegisterDetail(props: {
             </p>
           </div>
         )}
-        <div className="mt-1 flex items-center justify-between bg-[#1b1b26] px-2 py-1.5">
+        <div className="mt-1 flex items-center justify-between bg-[var(--n1-v-1b1b26)] px-2 py-1.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
             Today, {fmtFecha(today)} - Current balance
           </span>
-          <span className="font-barlow-condensed text-[11px] font-bold tabular-nums text-[#F1F5FB]">
+          <span className="font-barlow-condensed text-[11px] font-bold tabular-nums text-[var(--ink)]">
             {balance == null ? "—" : money(balance)}
           </span>
         </div>
@@ -1610,7 +1611,7 @@ export function RegisterDetail(props: {
                       <span className="inline-block w-[19px] shrink-0 text-center">{catIcon(c, "")}</span>
                       <span className="truncate">{c}</span>
                     </span>
-                    <span className="font-barlow-condensed text-[11px] font-semibold tabular-nums text-[#2fbf71]">+${v.toFixed(2)}</span>
+                    <span className="font-barlow-condensed text-[11px] font-semibold tabular-nums text-[var(--n1-pos-2)]">+${v.toFixed(2)}</span>
                   </div>
                 ))}
                 {topCats(monthLines, 1).length === 0 && <p className="text-[11px] text-neutral-600">—</p>}
@@ -1623,7 +1624,7 @@ export function RegisterDetail(props: {
                       <span className="inline-block w-[19px] shrink-0 text-center">{catIcon(c, "")}</span>
                       <span className="truncate">{c}</span>
                     </span>
-                    <span className="font-barlow-condensed text-[11px] font-semibold tabular-nums text-[#ff5d6c]">-${v.toFixed(2)}</span>
+                    <span className="font-barlow-condensed text-[11px] font-semibold tabular-nums text-[var(--n1-neg)]">-${v.toFixed(2)}</span>
                   </div>
                 ))}
                 {topCats(monthLines, -1).length === 0 && <p className="text-[11px] text-neutral-600">—</p>}
@@ -1634,7 +1635,7 @@ export function RegisterDetail(props: {
               <span
                 className={cn(
                   "font-barlow-condensed text-[14px] font-bold tabular-nums",
-                  inMonth - outMonth < 0 ? "text-[#ff5d6c]" : "text-[#2fbf71]",
+                  inMonth - outMonth < 0 ? "text-[var(--n1-neg)]" : "text-[var(--n1-pos-2)]",
                 )}
               >
                 {inMonth - outMonth < 0 ? "-$" : "+$"}{Math.abs(inMonth - outMonth).toFixed(2)}
@@ -1669,7 +1670,7 @@ export function BankTxEdit(props: {
   const [err, setErr] = useState("")
 
   const inputCls =
-    "w-full rounded-xl border border-[#2c2c3e] bg-[var(--s1)] px-3 py-2.5 font-barlow text-[13px] text-[#F1F5FB] outline-none focus:border-[#F1F5FB]/60"
+    "w-full rounded-xl border border-[var(--n1-border-3)] bg-[var(--s1)] px-3 py-2.5 font-barlow text-[13px] text-[var(--ink)] outline-none focus:border-[var(--ink)]/60"
   const labelCls = "mb-1 block text-[10px] font-bold uppercase tracking-widest text-neutral-500"
 
   async function guardar() {
@@ -1722,12 +1723,12 @@ export function BankTxEdit(props: {
 
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#F1F5FB]">
+      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[var(--ink)]">
         ← Register
       </button>
-      <p className="text-[15px] font-extrabold uppercase tracking-wide text-[#F1F5FB]">Edit transaction</p>
+      <p className="text-[15px] font-extrabold uppercase tracking-wide text-[var(--ink)]">Edit transaction</p>
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#2c2c3e] bg-[var(--s1)] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--n1-border-3)] bg-[var(--s1)] p-1">
         {(["gasto", "ingreso"] as const).map((t) => (
           <button
             key={t}
@@ -1737,8 +1738,8 @@ export function BankTxEdit(props: {
               "rounded-lg py-2 text-[13px] font-bold",
               tipo === t
                 ? t === "gasto"
-                  ? "bg-[#ff5d6c] text-[#F1F5FB]"
-                  : "bg-[#2fbf71] text-[#F1F5FB]"
+                  ? "bg-[var(--n1-neg)] text-[var(--ink)]"
+                  : "bg-[var(--n1-pos-2)] text-[var(--ink)]"
                 : "text-neutral-400",
             )}
           >
@@ -1764,8 +1765,8 @@ export function BankTxEdit(props: {
                 className={cn(
                   "rounded-full border px-2.5 py-1.5 text-[11px] font-semibold",
                   cat === c
-                    ? "border-[#F1F5FB]/60 bg-[#F1F5FB]/10 text-neutral-50"
-                    : "border-[#2c2c3e] bg-[var(--s1)] text-neutral-400",
+                    ? "border-[var(--ink)]/60 bg-[var(--ink)]/10 text-neutral-50"
+                    : "border-[var(--n1-border-3)] bg-[var(--s1)] text-neutral-400",
                 )}
               >
                 {catIcon(c, "")} {c}
@@ -1824,13 +1825,13 @@ export function BankTxEdit(props: {
         {fecha && <p className="mt-1 text-[11px] text-neutral-500">{fmtWeekday(fecha)}</p>}
       </div>
 
-      {err && <p className="text-[12px] font-semibold text-[#ff5d6c]">{err}</p>}
+      {err && <p className="text-[12px] font-semibold text-[var(--n1-neg)]">{err}</p>}
 
       <button
         type="button"
         disabled={saving}
         onClick={guardar}
-        className="mt-1 rounded-xl bg-[#FFC11A] py-3 text-[14px] font-extrabold uppercase tracking-wide text-black disabled:opacity-50"
+        className="mt-1 rounded-xl bg-[var(--yellow)] py-3 text-[14px] font-extrabold uppercase tracking-wide text-black disabled:opacity-50"
       >
         {saving ? "Saving…" : "Save"}
       </button>
@@ -1840,7 +1841,7 @@ export function BankTxEdit(props: {
         onClick={eliminar}
         className={cn(
           "rounded-xl border py-2.5 text-[12px] font-bold uppercase tracking-wide disabled:opacity-50",
-          confirmDel ? "border-[#ff5d6c] bg-[#ff5d6c] text-[#F1F5FB]" : "border-[#2c2c3e] text-[#ff5d6c]",
+          confirmDel ? "border-[var(--n1-neg)] bg-[var(--n1-neg)] text-[var(--ink)]" : "border-[var(--n1-border-3)] text-[var(--n1-neg)]",
         )}
       >
         {confirmDel ? "Are you sure? Tap again to delete" : "Delete"}
@@ -1864,12 +1865,12 @@ export function AddAccountModal(props: {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3">
       <div className="w-full max-w-md rounded-2xl border border-[var(--s-neutral)] bg-[var(--s1)] p-4">
-        <p className="mb-3 text-[14px] font-bold text-[#F1F5FB]">Add account</p>
+        <p className="mb-3 text-[14px] font-bold text-[var(--ink)]">Add account</p>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Name"
-          className="mb-2 w-full rounded-xl border border-[var(--s-neutral)] bg-[var(--s1)] px-3 py-2 text-[13px] text-[#F1F5FB]"
+          className="mb-2 w-full rounded-xl border border-[var(--s-neutral)] bg-[var(--s1)] px-3 py-2 text-[13px] text-[var(--ink)]"
         />
         <div className="mb-3 flex gap-2">
           <button
@@ -1877,7 +1878,7 @@ export function AddAccountModal(props: {
             onClick={() => setKind("bank")}
             className={cn(
               "rounded-lg px-3 py-1.5 text-[12px] font-bold",
-              kind === "bank" ? "bg-[#F1F5FB] text-[var(--s0)]" : "bg-[var(--s-neutral)] text-neutral-400",
+              kind === "bank" ? "bg-[var(--ink)] text-[var(--s0)]" : "bg-[var(--s-neutral)] text-neutral-400",
             )}
           >
             Bank
@@ -1887,7 +1888,7 @@ export function AddAccountModal(props: {
             onClick={() => setKind("card")}
             className={cn(
               "rounded-lg px-3 py-1.5 text-[12px] font-bold",
-              kind === "card" ? "bg-[#F1F5FB] text-[var(--s0)]" : "bg-[var(--s-neutral)] text-neutral-400",
+              kind === "card" ? "bg-[var(--ink)] text-[var(--s0)]" : "bg-[var(--s-neutral)] text-neutral-400",
             )}
           >
             Card
@@ -1908,7 +1909,7 @@ export function AddAccountModal(props: {
               props.onSave({ name: name.trim(), kind })
               setName("")
             }}
-            className="flex-1 rounded-xl bg-[#F1F5FB] py-2 text-[13px] font-bold text-[var(--s0)]"
+            className="flex-1 rounded-xl bg-[var(--ink)] py-2 text-[13px] font-bold text-[var(--s0)]"
           >
             Save
           </button>
@@ -1926,10 +1927,10 @@ export function TransfersReport(props: {
   const open = (props.report?.unmatchedOut?.length || 0) + (props.report?.unmatchedIn?.length || 0)
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[#F1F5FB]">
+      <button type="button" onClick={props.onBack} className="self-start text-[12px] font-bold text-[var(--ink)]">
         ← Back
       </button>
-      <p className="text-[14px] font-bold text-[#F1F5FB]">Transfers</p>
+      <p className="text-[14px] font-bold text-[var(--ink)]">Transfers</p>
       <p className="text-[12px] text-neutral-400">
         {pairs.length} matched · {open} open
       </p>

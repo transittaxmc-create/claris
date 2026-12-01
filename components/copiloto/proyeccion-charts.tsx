@@ -2,12 +2,13 @@
 
 import type { ForecastLine } from "./dinero-forecast"
 import { fmtFecha, isTransferLine } from "./proyeccion-shared"
+import { T } from "@/lib/theme-tokens"
 
-const INK = "#f2f3f7"
-const SUB = "#9a9cb0"
+const INK = T.ink2
+const SUB = T.muted
 export const CASH_FLOOR_DEFAULT = 200
-const GREEN = "#34d17b"
-const RED = "#ff5d6c"
+const GREEN = T.pos
+const RED = T.neg
 
 export type Scenario = "base" | "high" | "save"
 
@@ -15,7 +16,7 @@ export const SCENARIO_META: Record<
   Scenario,
   { label: string; icon: string; on: string; incomeMul: number; expenseMul: number }
 > = {
-  base: { label: "Base Case", icon: "\u25cf", on: "#F1F5FB", incomeMul: 1, expenseMul: 1 },
+  base: { label: "Base Case", icon: "\u25cf", on: T.ink, incomeMul: 1, expenseMul: 1 },
   high: { label: "High Expenses", icon: "\u25b2", on: RED, incomeMul: 1, expenseMul: 1.25 },
   save: { label: "Max Savings", icon: "\u25c6", on: GREEN, incomeMul: 1.05, expenseMul: 0.85 },
 }
@@ -168,8 +169,8 @@ export function flowBucket(
   return lab.slice(0, 14) || "Other Expense"
 }
 
-const SRC_COLORS = ["#2fbf71", "#3ecf6e", "#35b558", "#28a95c"]
-const USE_COLORS = ["#e5484d", "#d9483b", "#e0653a", "#dd8433", "#c9a13b", "#4a7dd8", "#8b5cf6"]
+const SRC_COLORS = [T.pos2, "#3ecf6e", "#35b558", "#28a95c"]
+const USE_COLORS = [T.neg2, "#d9483b", "#e0653a", "#dd8433", "#c9a13b", "#4a7dd8", "#8b5cf6"]
 
 export function Sankey({ sources, uses }: { sources: [string, number][]; uses: [string, number][] }) {
   const W = 352,
@@ -251,7 +252,7 @@ export function Sankey({ sources, uses }: { sources: [string, number][]; uses: [
           <text fontFamily="'Barlow Condensed', sans-serif" x={x + colW / 2} y={b.y + b.h / 2 - 2} textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800">
             {b.name.toUpperCase().slice(0, 13)}
           </text>
-          <text fontFamily="'Barlow Condensed', sans-serif" x={x + colW / 2} y={b.y + b.h / 2 + 13} textAnchor="middle" fill="rgba(255,255,255,.92)" fontSize="12" fontWeight="700">
+          <text fontFamily="'Barlow Condensed', sans-serif" x={x + colW / 2} y={b.y + b.h / 2 + 13} textAnchor="middle" fill="color-mix(in srgb, var(--n1-white) 92%, transparent)" fontSize="12" fontWeight="700">
             {sign}${Math.round(b.v).toLocaleString()}
           </text>
         </>
@@ -335,13 +336,13 @@ export function Waterfall({
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} aria-hidden>
-      <line x1={PL} y1={Y(0)} x2={W - PR} y2={Y(0)} stroke="rgba(255,255,255,.15)" strokeWidth="1" strokeDasharray="4 4" />
+      <line x1={PL} y1={Y(0)} x2={W - PR} y2={Y(0)} stroke="color-mix(in srgb, var(--n1-white) 15%, transparent)" strokeWidth="1" strokeDasharray="4 4" />
       {bars.map((b, i) => {
         const x = PL + i * slot + (slot - barW) / 2
         const y1 = Y(Math.max(b.base, b.base + b.h))
         const y2 = Y(Math.min(b.base, b.base + b.h))
         const h = Math.max(2, y2 - y1)
-        const color = b.kind === "plus" ? GREEN : b.kind === "minus" ? RED : b.kind === "end" ? "#F1F5FB" : "#6b7280"
+        const color = b.kind === "plus" ? GREEN : b.kind === "minus" ? RED : b.kind === "end" ? T.ink : T.v6b7280
         return (
           <g key={i}>
             <rect x={x} y={y1} width={barW} height={h} rx="4" fill={color} opacity={0.9} />
@@ -425,7 +426,7 @@ export function ScenarioToggle({
               padding: "8px 0",
               background: "transparent",
               border: "none",
-              borderBottom: "1px solid #1e202a",
+              borderBottom: "1px solid var(--n1-v-1e202a)",
               color: INK,
               cursor: "pointer",
               fontSize: 12,
@@ -440,7 +441,7 @@ export function ScenarioToggle({
                 width: 40,
                 height: 22,
                 borderRadius: 11,
-                background: on ? m.on : "#262833",
+                background: on ? m.on : T.border2,
                 position: "relative",
                 flexShrink: 0,
               }}

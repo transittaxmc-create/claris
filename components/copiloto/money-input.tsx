@@ -52,7 +52,7 @@ export function MoneyInput({
           // flex-1: la caja estira a lo alto de su fila (en Edit trip el
           // cuadro PLATFORM FEE quedaba corto junto al HOUR con su fecha).
           "flex flex-1 items-center gap-1 rounded-xl border bg-[var(--s1)] focus-within:border-neutral-500",
-          negative ? "border-[#ff5d6c]/70" : "border-[var(--n1-border)]",
+          negative ? "border-[var(--n1-neg)]/70" : "border-[var(--n1-border)]",
           lg ? "min-h-[4.5rem] px-4 py-3.5" : "min-h-[3.5rem] px-2.5 py-2",
         )}
       >
@@ -79,7 +79,7 @@ export function MoneyInput({
           placeholder={placeholder}
           className={cn(
             "w-full min-w-0 bg-transparent font-barlow-condensed font-semibold outline-none placeholder:text-neutral-600",
-            negative ? "text-[#ff5d6c]" : "text-white",
+            negative ? "text-[var(--n1-neg)]" : "text-white",
             lg ? "text-xl" : "text-sm",
           )}
         />

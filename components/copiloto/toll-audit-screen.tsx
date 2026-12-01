@@ -60,10 +60,10 @@ function loadCharges(): TollCharge[] {
 }
 
 const STATUS_META: Record<AuditStatus, { label: string; icon: typeof Info; cls: string }> = {
-  matched: { label: "MATCHED", icon: CircleCheck, cls: "text-[#34D17B] border-[rgba(52,209,123,0.35)] bg-[rgba(52,209,123,0.08)]" },
-  duplicate: { label: "DUPLICATE?", icon: CircleAlert, cls: "text-[#FF5D6C] border-[rgba(255,93,108,0.35)] bg-[rgba(255,93,108,0.08)]" },
-  unmatched_statement: { label: "NO GPS MATCH", icon: AlertTriangle, cls: "text-[#F1F5FB] border-[rgba(241,245,251,0.18)] bg-[rgba(241,245,251,0.04)]" },
-  unmatched_gps: { label: "NOT ON STATEMENT", icon: Info, cls: "text-[#F1F5FB]/70 border-[rgba(241,245,251,0.12)] bg-[rgba(241,245,251,0.03)]" },
+  matched: { label: "MATCHED", icon: CircleCheck, cls: "text-[var(--n1-pos)] border-[color-mix(in_srgb,_var(--n1-pos)_35%,_transparent)] bg-[color-mix(in_srgb,_var(--n1-pos)_8%,_transparent)]" },
+  duplicate: { label: "DUPLICATE?", icon: CircleAlert, cls: "text-[var(--n1-neg)] border-[color-mix(in_srgb,_var(--n1-neg)_35%,_transparent)] bg-[color-mix(in_srgb,_var(--n1-neg)_8%,_transparent)]" },
+  unmatched_statement: { label: "NO GPS MATCH", icon: AlertTriangle, cls: "text-[var(--ink)] border-[color-mix(in_srgb,_var(--ink)_18%,_transparent)] bg-[color-mix(in_srgb,_var(--ink)_4%,_transparent)]" },
+  unmatched_gps: { label: "NOT ON STATEMENT", icon: Info, cls: "text-[var(--ink)]/70 border-[color-mix(in_srgb,_var(--ink)_12%,_transparent)] bg-[color-mix(in_srgb,_var(--ink)_3%,_transparent)]" },
 }
 
 export function TollAuditScreen({ trips }: { trips: Trip[] }) {
@@ -155,8 +155,8 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="shrink-0 border-b border-[var(--n1-border)] bg-[var(--bg-app)] px-4 py-3 sm:px-8">
-        <h1 className="font-barlow-condensed text-xl font-bold tracking-wide text-[#F1F5FB]">TOLL AUDIT</h1>
-        <p className="text-[11px] text-[#F1F5FB]/50">E-ZPass statement vs your GPS toll log — catch duplicates.</p>
+        <h1 className="font-barlow-condensed text-xl font-bold tracking-wide text-[var(--ink)]">TOLL AUDIT</h1>
+        <p className="text-[11px] text-[var(--ink)]/50">E-ZPass statement vs your GPS toll log — catch duplicates.</p>
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-8">
@@ -164,22 +164,22 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
         {weeklyBill && weeklyBill.total > 0 && (
           <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]">E-ZPASS · DUE FRIDAY {weeklyBill.friday.slice(5)}</span>
+              <span className="text-[11px] font-bold tracking-wide text-[var(--ink)]">E-ZPASS · DUE FRIDAY {weeklyBill.friday.slice(5)}</span>
               <span className={cn(
                 "rounded-full px-2 py-0.5 text-[10px] font-black uppercase",
-                weeklyBill.status === "paid" ? "bg-[rgba(52,209,123,0.15)] text-[#34D17B]" : weeklyBill.status === "partial" ? "bg-[rgba(241,245,251,0.1)] text-[#F1F5FB]/80" : "bg-[rgba(241,245,251,0.07)] text-[#F1F5FB]/60"
+                weeklyBill.status === "paid" ? "bg-[color-mix(in_srgb,_var(--n1-pos)_15%,_transparent)] text-[var(--n1-pos)]" : weeklyBill.status === "partial" ? "bg-[color-mix(in_srgb,_var(--ink)_10%,_transparent)] text-[var(--ink)]/80" : "bg-[color-mix(in_srgb,_var(--ink)_7%,_transparent)] text-[var(--ink)]/60"
               )}>
                 {weeklyBill.status}
               </span>
             </div>
             <div className="flex items-end justify-between">
               <div>
-                <p className="text-[10px] text-[#F1F5FB]/50">Week total</p>
-                <p className="font-barlow-condensed text-xl font-bold text-[#F1F5FB]">${weeklyBill.total.toFixed(2)}</p>
+                <p className="text-[10px] text-[var(--ink)]/50">Week total</p>
+                <p className="font-barlow-condensed text-xl font-bold text-[var(--ink)]">${weeklyBill.total.toFixed(2)}</p>
               </div>
               <div className="text-right">
-                <p className="text-[10px] text-[#F1F5FB]/50">Remaining</p>
-                <p className="font-barlow-condensed text-xl font-bold text-[#F1F5FB]">${weeklyBill.remaining.toFixed(2)}</p>
+                <p className="text-[10px] text-[var(--ink)]/50">Remaining</p>
+                <p className="font-barlow-condensed text-xl font-bold text-[var(--ink)]">${weeklyBill.remaining.toFixed(2)}</p>
               </div>
             </div>
             {weeklyBill.remaining > 0 && (
@@ -189,20 +189,20 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
                   onChange={(e) => setPayAmt(e.target.value.replace(/[^0-9.]/g, ""))}
                   placeholder="Partial $"
                   inputMode="decimal"
-                  className="min-h-[44px] w-24 rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-2 py-1.5 text-sm text-[#F1F5FB] placeholder:text-[#F1F5FB]/35"
+                  className="min-h-[44px] w-24 rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-2 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink)]/35"
                 />
                 <button
                   type="button"
                   onClick={() => payBill(false)}
                   disabled={!Number(payAmt) || Number(payAmt) <= 0}
-                  className="min-h-[44px] rounded-lg border border-[var(--n1-border)] bg-transparent px-3 py-1.5 text-[11px] font-bold text-[#F1F5FB] disabled:opacity-40"
+                  className="min-h-[44px] rounded-lg border border-[var(--n1-border)] bg-transparent px-3 py-1.5 text-[11px] font-bold text-[var(--ink)] disabled:opacity-40"
                 >
                   Pay partial
                 </button>
                 <button
                   type="button"
                   onClick={() => payBill(true)}
-                  className="min-h-[44px] flex-1 rounded-lg bg-[#FFC11A] px-3 py-1.5 text-[11px] font-black text-[var(--s0)]"
+                  className="min-h-[44px] flex-1 rounded-lg bg-[var(--yellow)] px-3 py-1.5 text-[11px] font-black text-[var(--s0)]"
                 >
                   Pay ${weeklyBill.remaining.toFixed(2)}
                 </button>
@@ -214,24 +214,24 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
         {/* GPS log (automatic) */}
         <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]/60">GPS TOLL LOG · AUTOMATIC</span>
-            <span className="font-barlow-condensed text-base font-bold text-[#F1F5FB]">
+            <span className="text-[11px] font-bold tracking-wide text-[var(--ink)]/60">GPS TOLL LOG · AUTOMATIC</span>
+            <span className="font-barlow-condensed text-base font-bold text-[var(--ink)]">
               {gpsTolls.length} × ${gpsTotal.toFixed(2)}
             </span>
           </div>
           {gpsTolls.length === 0 ? (
-            <p className="text-[11px] text-[#F1F5FB]/45">No tolls detected yet. They appear automatically when you drive through one with the shift on.</p>
+            <p className="text-[11px] text-[var(--ink)]/45">No tolls detected yet. They appear automatically when you drive through one with the shift on.</p>
           ) : (
             <div className="space-y-1">
               {gpsTolls.map((g) => (
                 <div key={g.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="min-w-0 flex-1 truncate text-[#F1F5FB]/80">
-                    <span className="text-[#F1F5FB]/45">{g.date.slice(5)} {g.time}</span> · {g.plaza}
+                  <span className="min-w-0 flex-1 truncate text-[var(--ink)]/80">
+                    <span className="text-[var(--ink)]/45">{g.date.slice(5)} {g.time}</span> · {g.plaza}
                     {g.platform === "SHIFT" && (
-                      <span className="ml-1.5 rounded border border-[rgba(241,245,251,0.15)] bg-[rgba(241,245,251,0.06)] px-1 py-px align-middle text-[8.5px] font-bold tracking-wide text-[#F1F5FB]/60">SHIFT</span>
+                      <span className="ml-1.5 rounded border border-[color-mix(in_srgb,_var(--ink)_15%,_transparent)] bg-[color-mix(in_srgb,_var(--ink)_6%,_transparent)] px-1 py-px align-middle text-[8.5px] font-bold tracking-wide text-[var(--ink)]/60">SHIFT</span>
                     )}
                   </span>
-                  <span className="shrink-0 font-barlow-condensed text-[13px] font-bold text-[#F1F5FB]">
+                  <span className="shrink-0 font-barlow-condensed text-[13px] font-bold text-[var(--ink)]">
                     {g.amount != null ? `$${g.amount.toFixed(2)}` : "—"}
                   </span>
                 </div>
@@ -243,9 +243,9 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
         {/* Scan statement */}
         <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]/60">E-ZPASS STATEMENT · SCAN</span>
+            <span className="text-[11px] font-bold tracking-wide text-[var(--ink)]/60">E-ZPASS STATEMENT · SCAN</span>
             {charges.length > 0 && (
-              <button type="button" onClick={clearStatement} className="flex min-h-[44px] items-center gap-1 text-[11px] font-semibold text-[#FF5D6C]">
+              <button type="button" onClick={clearStatement} className="flex min-h-[44px] items-center gap-1 text-[11px] font-semibold text-[var(--n1-neg)]">
                 <Trash2 className="size-3.5" /> Clear
               </button>
             )}
@@ -276,7 +276,7 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
             type="button"
             disabled={scanning}
             onClick={() => fileRef.current?.click()}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--s2)] px-4 py-3 text-sm font-black text-[#F1F5FB] disabled:opacity-50"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--s2)] px-4 py-3 text-sm font-black text-[var(--ink)] disabled:opacity-50"
           >
             {scanning ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
             {scanning ? "Reading statement…" : "Take photo of E-ZPass statement"}
@@ -285,21 +285,21 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
             type="button"
             disabled={scanning}
             onClick={() => uploadRef.current?.click()}
-            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--n1-border)] bg-transparent px-4 py-3 text-sm font-black text-[#F1F5FB] disabled:opacity-50"
+            className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--n1-border)] bg-transparent px-4 py-3 text-sm font-black text-[var(--ink)] disabled:opacity-50"
           >
             <Upload className="size-4" />
             Upload statement photo
           </button>
-          {error && <p className="mt-2 text-[11px] font-semibold text-[#FF5D6C]">{error}</p>}
-          {okMsg && <p className="mt-2 text-[11px] font-semibold text-[#34D17B]">{okMsg}</p>}
+          {error && <p className="mt-2 text-[11px] font-semibold text-[var(--n1-neg)]">{error}</p>}
+          {okMsg && <p className="mt-2 text-[11px] font-semibold text-[var(--n1-pos)]">{okMsg}</p>}
           {charges.length > 0 && (
             <div className="mt-2 space-y-1">
               {charges.map((c, i) => (
                 <div key={i} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="min-w-0 flex-1 truncate text-[#F1F5FB]/80">
-                    <span className="text-[#F1F5FB]/45">{c.date.slice(5)} {c.time}</span> · {c.plaza}
+                  <span className="min-w-0 flex-1 truncate text-[var(--ink)]/80">
+                    <span className="text-[var(--ink)]/45">{c.date.slice(5)} {c.time}</span> · {c.plaza}
                   </span>
-                  <span className="shrink-0 font-barlow-condensed text-[13px] font-bold text-[#F1F5FB]">${c.amount.toFixed(2)}</span>
+                  <span className="shrink-0 font-barlow-condensed text-[13px] font-bold text-[var(--ink)]">${c.amount.toFixed(2)}</span>
                 </div>
               ))}
             </div>
@@ -310,42 +310,42 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
         {charges.length > 0 && (
           <section className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
             <div className="mb-2 flex items-center gap-2">
-              <ScanLine className="size-4 text-[#F1F5FB]/60" />
-              <span className="text-[11px] font-bold tracking-wide text-[#F1F5FB]/60">RECONCILIATION</span>
+              <ScanLine className="size-4 text-[var(--ink)]/60" />
+              <span className="text-[11px] font-bold tracking-wide text-[var(--ink)]/60">RECONCILIATION</span>
               <button
                 type="button"
                 onClick={copyReport}
-                className="ml-auto flex min-h-[44px] items-center gap-1 rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-2 py-1 text-[10px] font-bold text-[#F1F5FB]/70"
+                className="ml-auto flex min-h-[44px] items-center gap-1 rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-2 py-1 text-[10px] font-bold text-[var(--ink)]/70"
               >
-                {copied ? <Check className="size-3 text-[#34D17B]" /> : <Copy className="size-3" />}
+                {copied ? <Check className="size-3 text-[var(--n1-pos)]" /> : <Copy className="size-3" />}
                 {copied ? "Copied" : "Copy report"}
               </button>
             </div>
             {audit.merged > 0 && (
-              <p className="mb-2 text-[10px] text-[#F1F5FB]/50">{audit.merged} re-scanned charge{audit.merged === 1 ? "" : "s"} merged by reference number (not duplicates).</p>
+              <p className="mb-2 text-[10px] text-[var(--ink)]/50">{audit.merged} re-scanned charge{audit.merged === 1 ? "" : "s"} merged by reference number (not duplicates).</p>
             )}
             <div className="mb-3 grid grid-cols-4 gap-1.5 text-center">
               {(
                 [
-                  ["Matched", audit.matched, "text-[#34D17B]"],
-                  ["Duplicate?", audit.duplicates, "text-[#FF5D6C]"],
-                  ["No GPS", audit.unmatchedStatement, "text-[#F1F5FB]"],
-                  ["Not billed", audit.unmatchedGps, "text-[#F1F5FB]/60"],
+                  ["Matched", audit.matched, "text-[var(--n1-pos)]"],
+                  ["Duplicate?", audit.duplicates, "text-[var(--n1-neg)]"],
+                  ["No GPS", audit.unmatchedStatement, "text-[var(--ink)]"],
+                  ["Not billed", audit.unmatchedGps, "text-[var(--ink)]/60"],
                 ] as const
               ).map(([label, n, cls]) => (
                 <div key={label} className="rounded-xl border border-[var(--n1-border)] bg-[var(--bg-app)] px-1 py-2">
                   <p className={cn("font-barlow-condensed text-base font-bold", cls)}>{n}</p>
-                  <p className="text-[9px] font-bold uppercase tracking-wide text-[#F1F5FB]/50">{label}</p>
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-[var(--ink)]/50">{label}</p>
                 </div>
               ))}
             </div>
             <div className="mb-2 flex items-center justify-between rounded-xl border border-[var(--n1-border)] bg-[var(--bg-app)] px-3 py-2 text-[11px]">
-              <span className="text-[#F1F5FB]/55">Statement total</span>
-              <span className="font-barlow-condensed text-sm font-bold text-[#F1F5FB]">${audit.statementTotal.toFixed(2)}</span>
+              <span className="text-[var(--ink)]/55">Statement total</span>
+              <span className="font-barlow-condensed text-sm font-bold text-[var(--ink)]">${audit.statementTotal.toFixed(2)}</span>
             </div>
             <div className="mb-3 flex items-center justify-between rounded-xl border border-[var(--n1-border)] bg-[var(--bg-app)] px-3 py-2 text-[11px]">
-              <span className="text-[#F1F5FB]/55">GPS log total</span>
-              <span className="font-barlow-condensed text-sm font-bold text-[#F1F5FB]">${audit.gpsTotal.toFixed(2)}</span>
+              <span className="text-[var(--ink)]/55">GPS log total</span>
+              <span className="font-barlow-condensed text-sm font-bold text-[var(--ink)]">${audit.gpsTotal.toFixed(2)}</span>
             </div>
             <div className="space-y-1.5">
               {audit.rows.map((r) => {
@@ -360,11 +360,11 @@ export function TollAuditScreen({ trips }: { trips: Trip[] }) {
                           {r.date.slice(5)} {r.time} · {r.plaza}
                         </span>
                       </span>
-                      <span className="shrink-0 font-barlow-condensed text-[13px] font-bold text-[#F1F5FB]">
+                      <span className="shrink-0 font-barlow-condensed text-[13px] font-bold text-[var(--ink)]">
                         {r.amount != null ? `$${r.amount.toFixed(2)}` : "—"}
                       </span>
                     </div>
-                    <p className="mt-0.5 pl-5 text-[10px] text-[#F1F5FB]/55">
+                    <p className="mt-0.5 pl-5 text-[10px] text-[var(--ink)]/55">
                       <span className={cn("font-bold", meta.cls.split(" ")[0])}>{meta.label}</span>
                       {r.ref ? <span> · ref {r.ref}</span> : ""}
                       {r.matchInfo ? ` — ${r.matchInfo}` : ""}

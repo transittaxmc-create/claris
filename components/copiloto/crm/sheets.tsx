@@ -30,6 +30,7 @@ import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, rou
 import { tx } from "./i18n"
 import { PayLogo } from "./logos"
 import { PAYMENT_METHODS, payLabel, type CRMReservation } from "./types"
+import { T } from "@/lib/theme-tokens"
 
 export function QrSvg({ text, size = 180 }: { text: string; size?: number }) {
   const qr = useMemo(() => qrSvgPath(text), [text])
@@ -37,7 +38,7 @@ export function QrSvg({ text, size = 180 }: { text: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox={`0 0 ${qr.total} ${qr.total}`} role="img" aria-label="QR" style={{ background: "#fff", borderRadius: 8 }}>
       <rect width={qr.total} height={qr.total} fill="#fff" />
-      <path d={qr.d} fill="#0D1B2E" />
+      <path d={qr.d} fill={T.navy4} />
     </svg>
   )
 }
@@ -533,7 +534,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 <button
                   type="button"
                   className="btn"
-                  style={{ marginTop: 8, height: 48, borderRadius: 8, background: "var(--bg)", border: "1px solid rgba(13,27,46,.2)", color: "var(--ink)", font: "700 14px var(--display)", letterSpacing: ".06em", width: "100%" }}
+                  style={{ marginTop: 8, height: 48, borderRadius: 8, background: "var(--bg)", border: "1px solid color-mix(in srgb, var(--n1-navy-4) 20%, transparent)", color: "var(--ink)", font: "700 14px var(--display)", letterSpacing: ".06em", width: "100%" }}
                   onClick={() => {
                     void navigator.clipboard?.writeText(payInfoText(ctx.vehicle, method, total)).catch(() => {})
                     ctx.toast(tx("Payment info copied."))

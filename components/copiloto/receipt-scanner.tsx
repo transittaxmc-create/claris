@@ -11,21 +11,22 @@ import { accountBalance, accountDisplayName, buildRegisters } from "./registers-
 import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from "./receipts"
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
+import { T } from "@/lib/theme-tokens"
 
 // Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
 // un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
-// acción en la pantalla: el botón Save (#FFC11A).
+// acción en la pantalla: el botón Save (var(--yellow)).
 const NAVY = "var(--bg-app)"
 const BG = "var(--bg-app)"
 const CARD = "var(--s1)"
 const SURFACE = "var(--s2)"
-const LINE = "rgba(241,245,251,0.14)"
-const INK = "#F1F5FB"
-const SUB = "rgba(241,245,251,0.55)"
-const FAINT = "rgba(241,245,251,0.4)"
-const ACCENT = "#FFC11A"
-const OK = "#34D17B"
-const ERR = "#FF5D6C"
+const LINE = "color-mix(in srgb, var(--ink) 14%, transparent)"
+const INK = T.ink
+const SUB = "color-mix(in srgb, var(--ink) 55%, transparent)"
+const FAINT = "color-mix(in srgb, var(--ink) 40%, transparent)"
+const ACCENT = T.yellow
+const OK = T.pos
+const ERR = T.neg
 
 type Direccion = "gasto" | "ingreso"
 type Totales = { ingresos: number; gastos: number; presupuesto: number }
@@ -473,7 +474,7 @@ export function ReceiptScanner({
       />
       <header className="shrink-0 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]" style={{ background: NAVY }}>
         <div className="flex items-center gap-3">
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-[#F1F5FB]/70 hover:bg-[rgba(241,245,251,0.1)] hover:text-[#F1F5FB]">
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-[var(--ink)]/70 hover:bg-[color-mix(in_srgb,_var(--ink)_10%,_transparent)] hover:text-[var(--ink)]">
             <X className="size-5" />
           </button>
           <h1 className="flex-1 text-base font-bold text-white">Scan document</h1>
@@ -540,8 +541,8 @@ export function ReceiptScanner({
             <p
               className="mt-2.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold leading-snug"
               style={{
-                background: aviso.tipo === "ok" ? "rgba(52,209,123,0.12)" : aviso.tipo === "error" ? "rgba(255,93,108,0.12)" : "rgba(241,245,251,0.07)",
-                color: aviso.tipo === "ok" ? OK : aviso.tipo === "error" ? ERR : "rgba(241,245,251,0.8)",
+                background: aviso.tipo === "ok" ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : aviso.tipo === "error" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : "color-mix(in srgb, var(--ink) 7%, transparent)",
+                color: aviso.tipo === "ok" ? OK : aviso.tipo === "error" ? ERR : "color-mix(in srgb, var(--ink) 80%, transparent)",
               }}
             >
               {aviso.texto}
@@ -606,7 +607,7 @@ export function ReceiptScanner({
                       setVerCategorias(false)
                     }}
                     className="flex w-full items-center justify-between px-3 py-2.5 text-left text-[13px] font-medium"
-                    style={{ background: c === categoria ? "rgba(241,245,251,0.08)" : CARD, color: INK, borderTop: `1px solid ${LINE}` }}
+                    style={{ background: c === categoria ? "color-mix(in srgb, var(--ink) 8%, transparent)" : CARD, color: INK, borderTop: `1px solid ${LINE}` }}
                   >
                     {c}
                     {c === categoria && <Check className="size-3.5" style={{ color: INK }} />}
@@ -669,7 +670,7 @@ export function ReceiptScanner({
               className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
               style={{
                 background: BG,
-                border: `2px solid ${docTipo ? LINE : "rgba(241,245,251,0.45)"}`,
+                border: `2px solid ${docTipo ? LINE : "color-mix(in srgb, var(--ink) 45%, transparent)"}`,
                 color: INK,
               }}
             >
@@ -835,7 +836,7 @@ export function ReceiptScanner({
 
         <p className="mt-2 px-1 pb-4 text-center text-[10.5px] leading-snug" style={{ color: FAINT }}>
           Photo is sent to the server for AI reading. If it fails, fill fields manually —
-          <strong style={{ color: "rgba(241,245,251,0.65)" }}> amounts are never invented</strong>.
+          <strong style={{ color: "color-mix(in srgb, var(--ink) 65%, transparent)" }}> amounts are never invented</strong>.
         </p>
       </div>
     </div>

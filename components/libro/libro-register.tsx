@@ -272,7 +272,7 @@ export function EntryDetail({ entry, onClose }: { entry: JournalEntry; onClose: 
             </div>
             <div className="mt-3 flex gap-2">
               <SecButton className="flex-1" onClick={() => setMode("view")}>Back</SecButton>
-              <button type="button" onClick={doReissue} className="min-h-[44px] flex-1 rounded-xl text-[15px] font-extrabold" style={{ background: T.yellow, color: "#0B172B" }}>Reissue entry</button>
+              <button type="button" onClick={doReissue} className="min-h-[44px] flex-1 rounded-xl text-[15px] font-extrabold" style={{ background: T.yellow, color: T.s0 }}>Reissue entry</button>
             </div>
           </div>
         )}

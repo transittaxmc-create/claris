@@ -39,10 +39,11 @@ import { currentEzpassBill } from "../ezpass-weekly"
 import { auditTolls, gpsTollsFromShiftDiary, gpsTollsFromTrips } from "../toll-audit"
 import { loadOpenBills, type OpenBill } from "../open-bills-store"
 import type { TollCharge } from "@/app/api/scan-toll-statement/route"
+import { T } from "@/lib/theme-tokens"
 
 // Estilo dorado de v1 (const us del bundle), intacto.
 const GOLD_TEXT: CSSProperties = {
-  background: "#d9b64f",
+  background: T.accentDim,
   WebkitBackgroundClip: "text",
   WebkitTextFillColor: "transparent",
   backgroundClip: "text",
@@ -83,14 +84,14 @@ function Gauge({ perHourGross, goal }: { perHourGross: number; goal: number }) {
     return `M${t.x.toFixed(1)} ${t.y.toFixed(1)} A${e} ${e} 0 ${a - m >= 180 ? 1 : 0} 1 ${k.x.toFixed(1)} ${k.y.toFixed(1)}`
   }
   const h = [
-    { min: 0, max: 60, color: "#ef4444" },
-    { min: 60, max: 70, color: "#f97316" },
-    { min: 70, max: 80, color: "#fbbf24" },
-    { min: 80, max: 90, color: "#4ade80" },
-    { min: 90, max: 100, color: "#3b82f6" },
+    { min: 0, max: 60, color: T.neg3 },
+    { min: 60, max: 70, color: T.vF97316 },
+    { min: 70, max: 80, color: T.warn3 },
+    { min: 80, max: 90, color: T.pos3 },
+    { min: 90, max: 100, color: T.v3b82f6 },
   ]
   const g = h.find((e) => perHourGross >= e.min && (e.max >= 100 || perHourGross < e.max)) ?? h[0]
-  const y = perHourGross > 0 ? g.color : "#374151"
+  const y = perHourGross > 0 ? g.color : T.grayLine
   const b = c(Math.min(Math.max(perHourGross, 0), 100))
   const x = f(90, b)
   const o = f(9, b + 90)
@@ -100,7 +101,7 @@ function Gauge({ perHourGross, goal }: { perHourGross: number; goal: number }) {
   const n = f(104 + 18 / 2 - 3, s)
   return (
     <svg width="100%" height="136" viewBox="0 0 300 136" preserveAspectRatio="xMidYMid meet" style={{ overflow: "hidden" }}>
-      <path d={d(104, 180, 360)} fill="none" stroke="#1c1c1c" strokeWidth={18} />
+      <path d={d(104, 180, 360)} fill="none" stroke={T.v1c1c1c} strokeWidth={18} />
       {h.map((e) => (
         <path
           key={e.min}
@@ -112,7 +113,7 @@ function Gauge({ perHourGross, goal }: { perHourGross: number; goal: number }) {
           opacity={0.9}
         />
       ))}
-      <line x1={j.x} y1={j.y} x2={n.x} y2={n.y} stroke="#f6dd8c" strokeWidth="3" opacity="0.9" />
+      <line x1={j.x} y1={j.y} x2={n.x} y2={n.y} stroke={T.accentSoft} strokeWidth="3" opacity="0.9" />
       {[60, 70, 80, 90].map((e) => {
         const m2 = c(e)
         const a = f(104 - 18 / 2 + 1, m2)
@@ -135,7 +136,7 @@ function Gauge({ perHourGross, goal }: { perHourGross: number; goal: number }) {
             x={t2.x}
             y={t2.y + 4}
             textAnchor={e <= 20 ? "end" : "start"}
-            fill="#4b5563"
+            fill={T.v4b5563}
             fontSize="9"
             fontFamily="monospace"
           >
@@ -144,11 +145,11 @@ function Gauge({ perHourGross, goal }: { perHourGross: number; goal: number }) {
         )
       })}
       <polygon points={`${x.x},${x.y} ${o.x},${o.y} ${w.x},${w.y}`} fill={y} opacity="0.92" />
-      <circle cx={150} cy={128} r="9" fill="#0a0a0a" stroke={y} strokeWidth="2" />
+      <circle cx={150} cy={128} r="9" fill={T.v0a0a0a} stroke={y} strokeWidth="2" />
       <text x={150} y={102} textAnchor="middle" fill={y} fontSize="28" fontWeight="900" fontFamily="'JetBrains Mono',monospace">
         {perHourGross > 0 ? `$${perHourGross.toFixed(0)}` : "$0"}
       </text>
-      <text x={150} y={119} textAnchor="middle" fill="#6b7280" fontSize="9" fontFamily="monospace">
+      <text x={150} y={119} textAnchor="middle" fill={T.v6b7280} fontSize="9" fontFamily="monospace">
         /hr gross
       </text>
       {perHourGross > 0 && (
@@ -173,10 +174,10 @@ function Gauge({ perHourGross, goal }: { perHourGross: number; goal: number }) {
 function GoalRing({ grossToday, todayGoal, goalPct }: { grossToday: number; todayGoal: number; goalPct: number }) {
   const f = 2 * Math.PI * 36
   const d = f * Math.min(goalPct / 100, 1)
-  const h = goalPct >= 100 ? "#4ade80" : goalPct >= 70 ? "#f6dd8c" : "#d9b64f"
+  const h = goalPct >= 100 ? T.pos3 : goalPct >= 70 ? T.accentSoft : T.accentDim
   return (
     <svg width="88" height="88" viewBox="0 0 88 88" className="flex-shrink-0">
-      <circle cx={44} cy={44} r={36} fill="none" stroke="#1e1e1e" strokeWidth={9} />
+      <circle cx={44} cy={44} r={36} fill="none" stroke={T.n7} strokeWidth={9} />
       <circle
         cx={44}
         cy={44}
@@ -192,7 +193,7 @@ function GoalRing({ grossToday, todayGoal, goalPct }: { grossToday: number; toda
       <text x={44} y={45} textAnchor="middle" dominantBaseline="middle" fill={h} fontSize="13" fontWeight="900" fontFamily="'JetBrains Mono',monospace">
         {goalPct.toFixed(0)}%
       </text>
-      <text x={44} y={60} textAnchor="middle" fill="#4b5563" fontSize="8" fontFamily="monospace">
+      <text x={44} y={60} textAnchor="middle" fill={T.v4b5563} fontSize="8" fontFamily="monospace">
         ${grossToday.toFixed(0)}/${todayGoal}
       </text>
     </svg>
@@ -202,12 +203,12 @@ function GoalRing({ grossToday, todayGoal, goalPct }: { grossToday: number; toda
 // ---- p4: ZONES TODAY (v1 intacto) ----
 function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommendZones>; clock: Date; hasGps: boolean }) {
   return (
-    <div className="rounded-xl overflow-hidden" style={{ background: "#0d0d0d", border: "1px solid #2a2200", borderLeft: "3px solid #f6dd8c" }}>
-      <div className="flex items-center justify-between px-3.5 pt-3 pb-2.5" style={{ borderBottom: "1px solid #2a2200" }}>
+    <div className="rounded-xl overflow-hidden" style={{ background: T.n0, border: "1px solid var(--n1-v-2a2200)", borderLeft: "3px solid var(--n1-accent-soft)" }}>
+      <div className="flex items-center justify-between px-3.5 pt-3 pb-2.5" style={{ borderBottom: "1px solid var(--n1-v-2a2200)" }}>
         <div className="flex items-center gap-2">
           <span className="text-[15px]">🗺</span>
           <div>
-            <p className="text-[9px] tracking-[0.18em] font-bold" style={{ color: "#f6dd8c" }}>
+            <p className="text-[9px] tracking-[0.18em] font-bold" style={{ color: T.accentSoft }}>
               ZONES TODAY
             </p>
             <p className="text-[8px] text-neutral-500 mt-0.5">
@@ -235,7 +236,7 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
                   <span className="text-[14px] leading-none">{r.heat === "hot" ? "🔥" : r.heat === "warm" ? "🟡" : "⚪"}</span>
                   <span
                     className="text-[7px] font-mono-jet font-bold"
-                    style={{ color: r.heat === "hot" ? "#fb923c" : r.heat === "warm" ? "#fbbf24" : "#6b7280" }}
+                    style={{ color: r.heat === "hot" ? T.vFb923c : r.heat === "warm" ? T.warn3 : T.v6b7280 }}
                   >
                     {r.heat === "hot" ? "ALTA" : r.heat === "warm" ? "MEDIA" : "BAJA"}
                   </span>
@@ -245,7 +246,7 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
                     {r.name}
                   </p>
                   {l && (
-                    <p className="text-[8px] font-mono-jet mt-0.5" style={{ color: r.heat === "hot" ? "#fb923c" : "#fbbf24" }}>
+                    <p className="text-[8px] font-mono-jet mt-0.5" style={{ color: r.heat === "hot" ? T.vFb923c : T.warn3 }}>
                       ↑ Best zone now
                     </p>
                   )}
@@ -262,7 +263,7 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
           })
         )}
       </div>
-      <div className="px-3.5 pb-3 pt-1.5 flex items-center justify-between" style={{ borderTop: "1px solid #2a2200" }}>
+      <div className="px-3.5 pb-3 pt-1.5 flex items-center justify-between" style={{ borderTop: "1px solid var(--n1-v-2a2200)" }}>
         <div className="flex items-center gap-2">
           <span className="text-[10px]">🔥</span>
           <span className="text-[8px] text-neutral-600">Alta</span>
@@ -280,20 +281,20 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
 // ---- m4: tira Weekly TRIPS TODAY / AVG/TRIP / WEEK TOTAL (v1 intacto) ----
 function WeekStrip({ todayTripCount, grossToday, weeklyTotal }: { todayTripCount: number; grossToday: number; weeklyTotal: number }) {
   return (
-    <div className="grid grid-cols-3 gap-0 bg-[#0a0a0a] border border-[#1f1f1f] rounded-xl overflow-hidden">
-      <div className="p-3 border-r border-[#1f1f1f] text-center">
+    <div className="grid grid-cols-3 gap-0 bg-[var(--n1-v-0a0a0a)] border border-[var(--n1-v-1f1f1f)] rounded-xl overflow-hidden">
+      <div className="p-3 border-r border-[var(--n1-v-1f1f1f)] text-center">
         <p className="text-[9px] text-neutral-400 tracking-widest">TRIPS TODAY</p>
         <p className="font-mono-jet text-[13px] font-semibold mt-1 text-white">{todayTripCount}</p>
       </div>
-      <div className="p-3 border-r border-[#1f1f1f] text-center">
+      <div className="p-3 border-r border-[var(--n1-v-1f1f1f)] text-center">
         <p className="text-[9px] text-neutral-400 tracking-widest">AVG/TRIP</p>
-        <p className="font-mono-jet text-[13px] font-semibold mt-1 text-[#f6dd8c]">
+        <p className="font-mono-jet text-[13px] font-semibold mt-1 text-[var(--n1-accent-soft)]">
           ${todayTripCount ? (grossToday / todayTripCount).toFixed(2) : "0.00"}
         </p>
       </div>
       <div className="p-3 text-center">
         <p className="text-[9px] text-neutral-400 tracking-widest">WEEK TOTAL</p>
-        <p className="font-mono-jet text-[13px] font-semibold mt-1 text-[#f5c518]">${weeklyTotal.toFixed(2)}</p>
+        <p className="font-mono-jet text-[13px] font-semibold mt-1 text-[var(--n1-v-f5c518)]">${weeklyTotal.toFixed(2)}</p>
       </div>
     </div>
   )
@@ -428,13 +429,13 @@ function EzpassSummaryCard({
   }
 
   return (
-    <div className="rounded-xl bg-[#1a1625] border border-[#2a2340] border-l-[3px] border-l-[#8b5cf6] p-3.5">
+    <div className="rounded-xl bg-[var(--n1-v-1a1625)] border border-[var(--n1-violet-bg)] border-l-[3px] border-l-[#8b5cf6] p-3.5">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <div className="w-1.5 h-1.5 rounded-full bg-[#8b5cf6]" />
-          <p className="text-[10px] tracking-[0.18em] font-bold text-[#a78bfa]">E-ZPASS · RESUMEN</p>
+          <p className="text-[10px] tracking-[0.18em] font-bold text-[var(--n1-violet)]">E-ZPASS · RESUMEN</p>
         </div>
-        <span className="font-mono-jet text-[11px] font-bold text-[#c4b5fd]">
+        <span className="font-mono-jet text-[11px] font-bold text-[var(--n1-violet-soft)]">
           ${data.hoy.toFixed(2)} {data.shiftScoped ? "este turno" : "hoy"}
         </span>
       </div>
@@ -450,7 +451,7 @@ function EzpassSummaryCard({
             if (e.key === "Enter") commitCar()
           }}
           placeholder="e.g. Car tag · account 1234"
-          className="mb-2 w-full rounded-lg border border-[#2a2340] bg-black/40 px-2 py-1.5 text-[11px] text-[#e9e4ff] outline-none placeholder:text-[#6d5a9c]"
+          className="mb-2 w-full rounded-lg border border-[var(--n1-violet-bg)] bg-black/40 px-2 py-1.5 text-[11px] text-[var(--n1-v-e9e4ff)] outline-none placeholder:text-[var(--n1-violet-dim)]"
         />
       ) : (
         <button
@@ -459,7 +460,7 @@ function EzpassSummaryCard({
             setCarDraft(carLabel)
             setCarEditing(true)
           }}
-          className="mb-2 block w-full text-left text-[11px] text-[#c4b5fd]/80 active:opacity-60"
+          className="mb-2 block w-full text-left text-[11px] text-[var(--n1-violet-soft)]/80 active:opacity-60"
         >
           🚗 {carLabel || "Toca para anotar la cuenta del carro"}
         </button>
@@ -474,38 +475,38 @@ function EzpassSummaryCard({
           ] as Array<[string, number]>
         ).map(([c, f]) => (
           <div key={c} className="text-center">
-            <p className="text-[8px] text-[#6d5a9c] tracking-widest">{c}</p>
-            <p className="font-mono-jet text-[12px] font-semibold text-[#c4b5fd] mt-0.5">${f.toFixed(2)}</p>
+            <p className="text-[8px] text-[var(--n1-violet-dim)] tracking-widest">{c}</p>
+            <p className="font-mono-jet text-[12px] font-semibold text-[var(--n1-violet-soft)] mt-0.5">${f.toFixed(2)}</p>
           </div>
         ))}
       </div>
       {data.shiftScoped && (
-        <p className="mt-1 text-center text-[8px] text-[#6d5a9c]">HOY cuenta desde el inicio del turno</p>
+        <p className="mt-1 text-center text-[8px] text-[var(--n1-violet-dim)]">HOY cuenta desde el inicio del turno</p>
       )}
 
-      <div className="mt-2.5 flex items-center justify-between border-t border-[#2a2340] pt-2">
-        <span className="text-[10px] text-[#c4b5fd]/70">
+      <div className="mt-2.5 flex items-center justify-between border-t border-[var(--n1-violet-bg)] pt-2">
+        <span className="text-[10px] text-[var(--n1-violet-soft)]/70">
           Semana por pagar{data.bill ? ` · vence ${fridayLabel}` : ""}
         </span>
         {data.bill ? (
-          <span className="font-mono-jet text-[11px] font-bold text-[#c4b5fd]">
+          <span className="font-mono-jet text-[11px] font-bold text-[var(--n1-violet-soft)]">
             ${data.bill.remaining.toFixed(2)}{" "}
-            <span className="font-normal text-[#6d5a9c]">de ${data.bill.total.toFixed(2)}</span>
+            <span className="font-normal text-[var(--n1-violet-dim)]">de ${data.bill.total.toFixed(2)}</span>
           </span>
         ) : (
-          <span className="font-mono-jet text-[11px] text-[#6d5a9c]">Sin bill esta semana</span>
+          <span className="font-mono-jet text-[11px] text-[var(--n1-violet-dim)]">Sin bill esta semana</span>
         )}
       </div>
 
-      <div className="mt-2 border-t border-[#2a2340] pt-2">
-        <p className="text-[10px] font-bold tracking-[0.14em] text-[#a78bfa]">RECONCILIACIÓN</p>
+      <div className="mt-2 border-t border-[var(--n1-violet-bg)] pt-2">
+        <p className="text-[10px] font-bold tracking-[0.14em] text-[var(--n1-violet)]">RECONCILIACIÓN</p>
         {!data.hasStatement ? (
-          <p className="mt-1 text-[10px] text-[#c4b5fd]/70">Sin statement escaneado todavía</p>
+          <p className="mt-1 text-[10px] text-[var(--n1-violet-soft)]/70">Sin statement escaneado todavía</p>
         ) : (
-          <div className="mt-1 space-y-0.5 text-[10px] text-[#c4b5fd]/80">
+          <div className="mt-1 space-y-0.5 text-[10px] text-[var(--n1-violet-soft)]/80">
             <p>
               Consumido (statement):{" "}
-              <span className="font-mono-jet font-bold text-[#c4b5fd]">${data.audit!.statementTotal.toFixed(2)}</span>
+              <span className="font-mono-jet font-bold text-[var(--n1-violet-soft)]">${data.audit!.statementTotal.toFixed(2)}</span>
               {" · "}Macheados: {data.audit!.matched}
             </p>
             <p>
@@ -514,7 +515,7 @@ function EzpassSummaryCard({
             </p>
             <p>
               Pagado a E-ZPass:{" "}
-              <span className="font-mono-jet font-bold text-[#c4b5fd]">${data.paid.toFixed(2)}</span>
+              <span className="font-mono-jet font-bold text-[var(--n1-violet-soft)]">${data.paid.toFixed(2)}</span>
             </p>
           </div>
         )}
@@ -541,7 +542,7 @@ function MonthCard({
 }) {
   const c = earnMonth - expMonth
   return (
-    <div className="rounded-[20px] p-4" style={{ background: "#0d0d0d", border: "1px solid #1e1e1e" }}>
+    <div className="rounded-[20px] p-4" style={{ background: T.n0, border: "1px solid var(--n1-n-7)" }}>
       <div className="flex items-center justify-between mb-3">
         <div>
           <p className="text-[9px] tracking-[0.22em] text-neutral-300 font-bold uppercase">Financial Intelligence</p>
@@ -551,7 +552,7 @@ function MonthCard({
         </div>
         <span
           className={`px-2.5 py-1 rounded-full text-[9px] font-bold tracking-[0.12em] border ${
-            onTrack ? "bg-[#052e16] border-[#4ade8044] text-[#4ade80]" : "bg-[#1a0f00] border-[#f6dd8c44] text-[#f6dd8c]"
+            onTrack ? "bg-[var(--n1-v-052e16)] border-[#4ade8044] text-[var(--n1-pos-3)]" : "bg-[var(--n1-v-1a0f00)] border-[#f6dd8c44] text-[var(--n1-accent-soft)]"
           }`}
         >
           {onTrack ? "✓ On track" : "↗ Keep pushing"}
@@ -559,7 +560,7 @@ function MonthCard({
       </div>
       <div className="mb-3">
         <p className="text-[8px] text-neutral-400 uppercase tracking-widest">Net balance</p>
-        <p className={`font-mono-jet text-[30px] font-black leading-none tracking-tight mt-0.5 ${c >= 0 ? "text-[#f6dd8c]" : "text-red-400"}`}>
+        <p className={`font-mono-jet text-[30px] font-black leading-none tracking-tight mt-0.5 ${c >= 0 ? "text-[var(--n1-accent-soft)]" : "text-red-400"}`}>
           {c >= 0 ? "+" : ""}
           {c.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })}
         </p>
@@ -567,7 +568,7 @@ function MonthCard({
       <div className="flex gap-4 mb-3">
         <div>
           <p className="text-[8px] text-neutral-400 uppercase tracking-widest">INCOME</p>
-          <p className="font-mono-jet text-[16px] font-bold text-[#4ade80] mt-0.5">
+          <p className="font-mono-jet text-[16px] font-bold text-[var(--n1-pos-3)] mt-0.5">
             ${earnMonth.toLocaleString("en-US", { maximumFractionDigits: 0 })}
           </p>
         </div>
@@ -582,12 +583,12 @@ function MonthCard({
         <div>
           <div className="flex justify-between text-[9px] mb-1.5">
             <span className="font-mono-jet text-neutral-400">${earnMonth.toFixed(0)} earned</span>
-            <span className="font-mono-jet text-[#f6dd8c]">Goal ${monthGoal.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span>
+            <span className="font-mono-jet text-[var(--n1-accent-soft)]">Goal ${monthGoal.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span>
           </div>
-          <div className="h-1.5 bg-[#1a1a1a] rounded-full overflow-hidden">
+          <div className="h-1.5 bg-[var(--n1-n-5)] rounded-full overflow-hidden">
             <div
               className="h-full rounded-full transition-all duration-700"
-              style={{ width: `${monthPct}%`, background: "#d9b64f" }}
+              style={{ width: `${monthPct}%`, background: T.accentDim }}
             />
           </div>
         </div>
@@ -618,9 +619,9 @@ function ShiftBreakdown({
     <div>
       <p className="text-[10px] tracking-[0.22em] text-neutral-400 font-bold mb-2.5">SHIFT BREAKDOWN</p>
       <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2 rounded-xl p-3.5 flex items-start justify-between gap-3" style={{ background: "#0d0d0d", border: "1px solid #1e1400" }}>
+        <div className="col-span-2 rounded-xl p-3.5 flex items-start justify-between gap-3" style={{ background: T.n0, border: "1px solid var(--n1-v-1e1400)" }}>
           <div className="flex-1">
-            <p className="text-[9px] tracking-[0.18em] font-bold mb-2" style={{ color: "#d97706" }}>
+            <p className="text-[9px] tracking-[0.18em] font-bold mb-2" style={{ color: T.vD97706 }}>
               TODAY&apos;S BREAKDOWN
             </p>
             <div className="space-y-1">
@@ -640,24 +641,24 @@ function ShiftBreakdown({
           </div>
           <div className="text-right flex-shrink-0">
             <p className="text-[8px] text-neutral-400 tracking-widest uppercase mb-1">GROSS TODAY</p>
-            <p className="font-mono-jet text-[22px] font-black text-[#f6dd8c] leading-none">${grossToday.toFixed(2)}</p>
+            <p className="font-mono-jet text-[22px] font-black text-[var(--n1-accent-soft)] leading-none">${grossToday.toFixed(2)}</p>
             <p className="text-[9px] text-neutral-400 mt-0.5">
               {todayTrips.length} trip{todayTrips.length !== 1 ? "s" : ""}
             </p>
           </div>
         </div>
-        <div className="rounded-xl p-3.5" style={{ background: "#0d0d0d", border: "1px solid #1e0a0a" }}>
-          <p className="text-[9px] tracking-[0.18em] font-bold text-[#ef4444]">TODAY&apos;S EXPENSES</p>
-          <p className="font-mono-jet text-[22px] font-black text-[#ef4444] mt-2">
+        <div className="rounded-xl p-3.5" style={{ background: T.n0, border: "1px solid var(--n1-v-1e0a0a)" }}>
+          <p className="text-[9px] tracking-[0.18em] font-bold text-[var(--n1-neg-3)]">TODAY&apos;S EXPENSES</p>
+          <p className="font-mono-jet text-[22px] font-black text-[var(--n1-neg-3)] mt-2">
             {expensesToday > 0 ? `−$${expensesToday.toFixed(2)}` : "$0.00"}
           </p>
           <p className="text-[10px] text-neutral-400 mt-1 font-mono-jet">{expensesTodayCount} entries today</p>
         </div>
-        <div className="rounded-xl p-3.5" style={{ background: "#0d0d0d", border: `1px solid ${netToday >= 0 ? "#0a1e0a" : "#1e0a0a"}` }}>
-          <p className={`text-[9px] tracking-[0.18em] font-bold ${netToday >= 0 ? "text-[#4ade80]" : "text-[#ef4444]"}`}>
+        <div className="rounded-xl p-3.5" style={{ background: T.n0, border: `1px solid ${netToday >= 0 ? T.v0a1e0a : T.v1e0a0a}` }}>
+          <p className={`text-[9px] tracking-[0.18em] font-bold ${netToday >= 0 ? "text-[var(--n1-pos-3)]" : "text-[var(--n1-neg-3)]"}`}>
             NET EARNINGS TODAY
           </p>
-          <p className={`font-mono-jet text-[22px] font-black mt-2 ${netToday >= 0 ? "text-[#4ade80]" : "text-[#ef4444]"}`}>
+          <p className={`font-mono-jet text-[22px] font-black mt-2 ${netToday >= 0 ? "text-[var(--n1-pos-3)]" : "text-[var(--n1-neg-3)]"}`}>
             ${netToday.toFixed(2)}
           </p>
           <p className="text-[10px] text-neutral-400 mt-1 font-mono-jet">
@@ -716,7 +717,7 @@ function HourlyCard({ trips, clock }: { trips: Trip[]; clock: Date }) {
   const max = Math.max(1, ...buckets.map((b) => b.total))
   const current = buckets[buckets.length - 1]
   return (
-    <div className="rounded-[20px] p-4" style={{ background: "#0d0d0d", border: "1px solid #1e1e1e" }}>
+    <div className="rounded-[20px] p-4" style={{ background: T.n0, border: "1px solid var(--n1-n-7)" }}>
       <div className="flex items-center justify-between">
         <h3 className="text-[11px] tracking-[0.18em] font-bold" style={GOLD_TEXT}>
           HOURLY
@@ -737,7 +738,7 @@ function HourlyCard({ trips, clock }: { trips: Trip[]; clock: Date }) {
         </div>
         <div>
           <p className="text-[8px] text-neutral-400 uppercase tracking-widest">DAY TOTAL</p>
-          <p className="font-mono-jet text-[20px] font-black mt-0.5 text-[#4ade80]">{money(dayTotal)}</p>
+          <p className="font-mono-jet text-[20px] font-black mt-0.5 text-[var(--n1-pos-3)]">{money(dayTotal)}</p>
         </div>
         <div>
           <p className="text-[8px] text-neutral-400 uppercase tracking-widest">ELAPSED</p>
@@ -752,7 +753,7 @@ function HourlyCard({ trips, clock }: { trips: Trip[]; clock: Date }) {
           buckets.map((b) => {
             const active = b.hour === currentHour
             return (
-              <div key={b.hour} className={`flex items-center gap-3 px-2 py-1.5 rounded-lg ${active ? "bg-[#f6dd8c]/10" : ""}`}>
+              <div key={b.hour} className={`flex items-center gap-3 px-2 py-1.5 rounded-lg ${active ? "bg-[var(--n1-accent-soft)]/10" : ""}`}>
                 <span className="w-[86px] shrink-0 font-mono-jet text-[12px] font-semibold text-neutral-300">
                   {hourRangeLabel(b.hour)}
                 </span>
@@ -761,7 +762,7 @@ function HourlyCard({ trips, clock }: { trips: Trip[]; clock: Date }) {
                     className="h-full rounded-full"
                     style={{
                       width: `${Math.max(0, Math.round((b.total / max) * 100))}%`,
-                      background: active ? "#f6dd8c" : "#4ade80",
+                      background: active ? T.accentSoft : T.pos3,
                     }}
                   />
                 </div>
@@ -777,11 +778,11 @@ function HourlyCard({ trips, clock }: { trips: Trip[]; clock: Date }) {
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-[#1e1e1e] mt-3 pt-3">
+      <div className="flex items-center justify-between border-t border-[var(--n1-n-7)] mt-3 pt-3">
         <span className="text-[11px] font-bold tracking-wide text-neutral-400">
           TOTAL · {totalTrips} trip{totalTrips === 1 ? "" : "s"}
         </span>
-        <span className="font-mono-jet text-[16px] font-black text-[#4ade80]">{money(dayTotal)}</span>
+        <span className="font-mono-jet text-[16px] font-black text-[var(--n1-pos-3)]">{money(dayTotal)}</span>
       </div>
     </div>
   )
@@ -790,14 +791,14 @@ function HourlyCard({ trips, clock }: { trips: Trip[]; clock: Date }) {
 type CoachType = "gold" | "hot" | "warm" | "good" | "purple" | "cold" | "warn" | "neutral"
 
 const COACH_STYLE: Record<CoachType, string> = {
-  gold: "bg-[#1a1600] border border-[#2a2200] border-l-[#f6dd8c]",
-  hot: "bg-[#1a0800] border border-[#2a1000] border-l-[#fb923c]",
-  warm: "bg-[#1a1200] border border-[#2a1e00] border-l-[#fbbf24]",
-  good: "bg-[#052e16] border border-[#166534] border-l-[#4ade80]",
-  purple: "bg-[#1a1625] border border-[#2a2340] border-l-[#a78bfa]",
-  cold: "bg-[#0a0a14] border border-[#1a1a2a] border-l-[#60a5fa]",
-  warn: "bg-[#1a0f00] border border-[#2a1800] border-l-[#f59e0b]",
-  neutral: "bg-[#141414] border border-[#2e2e2e] border-l-[#374151]",
+  gold: "bg-[var(--n1-v-1a1600)] border border-[var(--n1-v-2a2200)] border-l-[var(--n1-accent-soft)]",
+  hot: "bg-[var(--n1-v-1a0800)] border border-[var(--n1-v-2a1000)] border-l-[var(--n1-v-fb923c)]",
+  warm: "bg-[var(--n1-v-1a1200)] border border-[var(--n1-v-2a1e00)] border-l-[var(--n1-warn-3)]",
+  good: "bg-[var(--n1-v-052e16)] border border-[var(--n1-v-166534)] border-l-[var(--n1-pos-3)]",
+  purple: "bg-[var(--n1-v-1a1625)] border border-[var(--n1-violet-bg)] border-l-[var(--n1-violet)]",
+  cold: "bg-[var(--n1-v-0a0a14)] border border-[var(--n1-v-1a1a2a)] border-l-[var(--n1-v-60a5fa)]",
+  warn: "bg-[var(--n1-v-1a0f00)] border border-[var(--n1-v-2a1800)] border-l-[var(--n1-v-f59e0b)]",
+  neutral: "bg-[var(--n1-v-141414)] border border-[var(--n1-v-2e2e2e)] border-l-[var(--n1-gray-line)]",
 }
 
 export function V1DashScreen({
@@ -1052,11 +1053,11 @@ export function V1DashScreen({
   const statusLabel = shiftActive ? (isOnBreak ? "ON BREAK" : "ON DUTY") : "OFF DUTY"
   const badgeStyle: CSSProperties =
     shiftActive && !isOnBreak
-      ? { background: "#052e16", borderColor: "#4ade8066", color: "#4ade80" }
+      ? { background: T.v052e16, borderColor: "#4ade8066", color: T.pos3 }
       : shiftActive && isOnBreak
-        ? { background: "#1c0d00", borderColor: "#f9731666", color: "#f97316" }
-        : { background: "#111", borderColor: "#2a2a2a", color: "#737373" }
-  const dotClass = shiftActive && !isOnBreak ? "bg-[#4ade80] animate-pulse" : shiftActive && isOnBreak ? "bg-[#f97316] animate-pulse" : "bg-neutral-600"
+        ? { background: T.v1c0d00, borderColor: "#f9731666", color: T.vF97316 }
+        : { background: "#111", borderColor: T.v2a2a2a, color: T.v737373 }
+  const dotClass = shiftActive && !isOnBreak ? "bg-[var(--n1-pos-3)] animate-pulse" : shiftActive && isOnBreak ? "bg-[var(--n1-v-f97316)] animate-pulse" : "bg-neutral-600"
 
   return (
     <div className="v1-dash h-full overflow-y-auto">
@@ -1079,9 +1080,9 @@ export function V1DashScreen({
           {/* Tarjeta de turno */}
           <div
             className="rounded-[20px] px-4 pt-3.5 pb-3 overflow-hidden relative"
-            style={{ background: "#0d0d0d", border: "1px solid #1e1e1e", boxShadow: "0 0 0 1px #1a1200 inset" }}
+            style={{ background: T.n0, border: "1px solid var(--n1-n-7)", boxShadow: "0 0 0 1px var(--n1-v-1a1200) inset" }}
           >
-            <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: "#d97706" }} />
+            <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, background: T.vD97706 }} />
             <div className="flex items-center justify-between">
               <p className="font-mono-jet text-[10px] text-neutral-400">
                 {clock.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
@@ -1105,10 +1106,10 @@ export function V1DashScreen({
             <p className="font-mono-jet text-[10px] text-neutral-400 mt-0.5">
               {shiftTrips.length} {shiftTrips.length === 1 ? "trip" : "trips"} · fare + tips + tolls
             </p>
-            <div className="mt-3 h-px" style={{ background: "#1e1e1e" }} />
+            <div className="mt-3 h-px" style={{ background: T.n7 }} />
             <div className="mt-2.5 flex items-center gap-1.5">
-              <span className={`w-1.5 h-1.5 rounded-full ${shiftActive && !isOnBreak ? "bg-[#4ade80]" : shiftActive && isOnBreak ? "bg-[#f97316]" : "bg-neutral-700"}`} />
-              <span className={`text-[10px] font-mono-jet ${shiftActive && !isOnBreak ? "text-[#4ade80]" : shiftActive && isOnBreak ? "text-[#f97316]" : "text-neutral-400"}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${shiftActive && !isOnBreak ? "bg-[var(--n1-pos-3)]" : shiftActive && isOnBreak ? "bg-[var(--n1-v-f97316)]" : "bg-neutral-700"}`} />
+              <span className={`text-[10px] font-mono-jet ${shiftActive && !isOnBreak ? "text-[var(--n1-pos-3)]" : shiftActive && isOnBreak ? "text-[var(--n1-v-f97316)]" : "text-neutral-400"}`}>
                 {shiftActive ? (isOnBreak ? "On break" : "On duty") : "Shift ended"}
               </span>
               <button
@@ -1116,7 +1117,7 @@ export function V1DashScreen({
                 className="ml-auto text-[9px] text-neutral-400 font-mono-jet flex items-center gap-1 active:opacity-60"
                 title="Tap to refresh GPS"
               >
-                <span className={`w-1 h-1 rounded-full ${gps ? "bg-[#4ade80]" : "bg-neutral-600"}`} />
+                <span className={`w-1 h-1 rounded-full ${gps ? "bg-[var(--n1-pos-3)]" : "bg-neutral-600"}`} />
                 GPS {gps ? "active" : "inactive"} ↻
               </button>
             </div>
@@ -1132,10 +1133,10 @@ export function V1DashScreen({
                     className="h-[38px] rounded-full border text-[11px] tracking-[0.12em] font-bold transition-all"
                     style={
                       disabled
-                        ? { background: "#0a0a0a", border: "1px solid #1a1a1a", color: "#444" }
+                        ? { background: T.v0a0a0a, border: "1px solid var(--n1-n-5)", color: "#444" }
                         : activeBtn
-                          ? { background: "#d9b64f", border: "1px solid #d9b64f", color: "#000" }
-                          : { background: "transparent", border: "1px solid #d9b64f99", color: "#f6dd8c" }
+                          ? { background: T.accentDim, border: "1px solid var(--n1-accent-dim)", color: "#000" }
+                          : { background: "transparent", border: "1px solid #d9b64f99", color: T.accentSoft }
                     }
                   >
                     {p === "BREAK" ? (isOnBreak ? "RESUME" : "BREAK") : p === "END" ? "END SHIFT" : "START"}
@@ -1148,24 +1149,24 @@ export function V1DashScreen({
           {/* Línea de dinero del día: lo que sale hoy (Proyecciones) vs lo que llevas */}
           <div
             className="flex items-center justify-between gap-2 rounded-[20px] px-4 py-3"
-            style={{ background: "#0d0d0d", border: "1px solid #1e1e1e" }}
+            style={{ background: T.n0, border: "1px solid var(--n1-n-7)" }}
           >
             {moneyLine.todayOut > 0 ? (
               <>
                 <p className="font-mono-jet text-[11px] font-bold text-neutral-300 whitespace-nowrap">
-                  Hoy sale <span className="text-[#f87171]">${moneyLine.todayOut.toFixed(2)}</span>
+                  Hoy sale <span className="text-[var(--n1-neg-4)]">${moneyLine.todayOut.toFixed(2)}</span>
                 </p>
                 <p className="font-mono-jet text-[11px] text-neutral-400 whitespace-nowrap">
                   Llevas <span className="text-neutral-200">${grossToday.toFixed(2)}</span>
                   {grossToday < moneyLine.todayOut ? (
                     <>
                       {" · Te faltan "}
-                      <span className="font-bold text-[#fbbf24]">${(moneyLine.todayOut - grossToday).toFixed(2)}</span>
+                      <span className="font-bold text-[var(--n1-warn-3)]">${(moneyLine.todayOut - grossToday).toFixed(2)}</span>
                     </>
                   ) : (
                     <>
                       {" · "}
-                      <span className="font-bold text-[#4ade80]">Ya lo cubriste ✓</span>
+                      <span className="font-bold text-[var(--n1-pos-3)]">Ya lo cubriste ✓</span>
                     </>
                   )}
                 </p>
@@ -1184,7 +1185,7 @@ export function V1DashScreen({
           </div>
 
           {/* $/HR NOW */}
-          <div className="rounded-[20px] p-4 space-y-4" style={{ background: "#0d0d0d", border: "1px solid #1e1e1e" }}>
+          <div className="rounded-[20px] p-4 space-y-4" style={{ background: T.n0, border: "1px solid var(--n1-n-7)" }}>
             <div className="flex items-center justify-between">
               <h3 className="text-[11px] tracking-[0.18em] font-bold" style={GOLD_TEXT}>
                 $/HR NOW
@@ -1197,13 +1198,13 @@ export function V1DashScreen({
 
             <Gauge perHourGross={perHour} goal={hourlyGoal} />
 
-            <div className="flex items-center gap-4 bg-[#080808] border border-[#1a1a1a] rounded-2xl p-3.5">
+            <div className="flex items-center gap-4 bg-[var(--n1-n-00)] border border-[var(--n1-n-5)] rounded-2xl p-3.5">
               <GoalRing grossToday={grossToday} todayGoal={dailyGoal} goalPct={goalPct} />
               <div className="flex-1 min-w-0">
                 <p className="text-[8px] text-neutral-400 uppercase tracking-widest">EARNED TODAY</p>
                 <p
                   className="font-mono-jet text-[24px] font-black leading-none mt-0.5"
-                  style={{ color: goalPct >= 100 ? "#4ade80" : goalPct >= 70 ? "#f6dd8c" : "#d9b64f" }}
+                  style={{ color: goalPct >= 100 ? T.pos3 : goalPct >= 70 ? T.accentSoft : T.accentDim }}
                 >
                   ${grossToday.toFixed(2)}
                 </p>
@@ -1214,25 +1215,25 @@ export function V1DashScreen({
                   </div>
                   <div>
                     <p className="text-[8px] text-neutral-400 uppercase">$/Hour</p>
-                    <p className={`font-mono-jet text-[14px] font-bold ${perHour >= 80 ? "text-[#4ade80]" : perHour >= 60 ? "text-[#f6dd8c]" : "text-neutral-400"}`}>
+                    <p className={`font-mono-jet text-[14px] font-bold ${perHour >= 80 ? "text-[var(--n1-pos-3)]" : perHour >= 60 ? "text-[var(--n1-accent-soft)]" : "text-neutral-400"}`}>
                       {perHour > 0 ? `$${perHour.toFixed(2)}` : "—"}
                     </p>
                   </div>
                 </div>
                 {eta && grossToday < dailyGoal && (
-                  <p className="text-[9px] text-[#4ade80] font-semibold mt-1.5">
+                  <p className="text-[9px] text-[var(--n1-pos-3)] font-semibold mt-1.5">
                     ✓ Goal ~ {eta.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                   </p>
                 )}
                 {grossToday >= dailyGoal && (
-                  <p className="text-[9px] text-[#4ade80] font-semibold mt-1.5">
+                  <p className="text-[9px] text-[var(--n1-pos-3)] font-semibold mt-1.5">
                     🏆 Daily goal ${dailyGoal} reached!
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="rounded-xl p-3.5" style={{ background: "#080808", border: "1px solid #1e1400" }}>
+            <div className="rounded-xl p-3.5" style={{ background: T.n00, border: "1px solid var(--n1-v-1e1400)" }}>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-neutral-400">Gross hourly rate target</span>
                 <span className="font-mono-jet text-[20px] font-black" style={GOLD_TEXT}>
@@ -1257,12 +1258,12 @@ export function V1DashScreen({
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  ["THIS SHIFT", grossToday > 0 ? `$${grossToday.toFixed(2)}` : "—", grossToday > 0 ? "#f6dd8c" : "#374151"],
-                  ["ACTIVE HRS", activeHoursDecimal > 0 ? `${activeHoursDecimal.toFixed(1)}h` : "—", activeHoursDecimal > 0 ? "#f6dd8c" : "#374151"],
-                  ["DAILY GOAL", `${goalPct.toFixed(0)}%`, goalPct >= 100 ? "#4ade80" : goalPct >= 70 ? "#f6dd8c" : "#9ca3af"],
+                  ["THIS SHIFT", grossToday > 0 ? `$${grossToday.toFixed(2)}` : "—", grossToday > 0 ? T.accentSoft : T.grayLine],
+                  ["ACTIVE HRS", activeHoursDecimal > 0 ? `${activeHoursDecimal.toFixed(1)}h` : "—", activeHoursDecimal > 0 ? T.accentSoft : T.grayLine],
+                  ["DAILY GOAL", `${goalPct.toFixed(0)}%`, goalPct >= 100 ? T.pos3 : goalPct >= 70 ? T.accentSoft : T.v9ca3af],
                 ] as Array<[string, string, string]>
               ).map(([p, q, c2]) => (
-                <div key={p} className="rounded-xl p-3" style={{ background: "#080808", border: `1px solid ${c2}22` }}>
+                <div key={p} className="rounded-xl p-3" style={{ background: T.n00, border: `1px solid ${c2}22` }}>
                   <p className="text-[9px] tracking-[0.14em] text-neutral-400">{p}</p>
                   <p className="font-mono-jet text-[15px] font-black mt-1" style={{ color: c2 }}>
                     {q}
@@ -1271,18 +1272,18 @@ export function V1DashScreen({
               ))}
             </div>
 
-            <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: "#080808", border: "1px solid #1a1e1a" }}>
+            <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: T.n00, border: "1px solid var(--n1-v-1a1e1a)" }}>
               <div>
                 <p className="text-[9px] tracking-[0.18em] text-neutral-300 font-bold uppercase">Odometer · This Shift</p>
                 <div className="flex items-baseline gap-1.5 mt-1">
-                  <span className="font-mono-jet text-[26px] font-black text-[#f6dd8c]">{shiftMiles.toFixed(1)}</span>
+                  <span className="font-mono-jet text-[26px] font-black text-[var(--n1-accent-soft)]">{shiftMiles.toFixed(1)}</span>
                   <span className="text-[11px] text-neutral-400 font-semibold">mi</span>
                 </div>
                 <p className="text-[9px] text-neutral-400 mt-0.5">{gps ? "● GPS tracking" : "○ GPS inactive"}</p>
               </div>
               <div className="text-right">
                 <p className="text-[9px] tracking-[0.18em] text-neutral-300 font-bold uppercase">IRS Deduction</p>
-                <p className="font-mono-jet text-[20px] font-black text-[#4ade80] mt-1">${(shiftMiles * IRS_RATE).toFixed(2)}</p>
+                <p className="font-mono-jet text-[20px] font-black text-[var(--n1-pos-3)] mt-1">${(shiftMiles * IRS_RATE).toFixed(2)}</p>
                 <p className="text-[9px] text-neutral-400 mt-0.5">${IRS_RATE.toFixed(2)}/mi · 2025 rate</p>
               </div>
             </div>
@@ -1327,7 +1328,7 @@ export function V1DashScreen({
 
           <button
             onClick={onGoData}
-            className="mt-5 h-12 w-full rounded-2xl border border-[#1a1a1a] bg-[#0e0e0e] text-[10px] font-black uppercase tracking-[0.18em] text-neutral-400"
+            className="mt-5 h-12 w-full rounded-2xl border border-[var(--n1-n-5)] bg-[var(--n1-v-0e0e0e)] text-[10px] font-black uppercase tracking-[0.18em] text-neutral-400"
           >
             📦 DATA · BACKUP / RESTORE →
           </button>

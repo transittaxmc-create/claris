@@ -88,7 +88,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
           </div>
           <div className="mt-1 h-0.5 overflow-hidden rounded-full bg-neutral-800">
             <div
-              className={cn("h-full transition-all", timer.running ? "bg-[#FFC11A]" : "bg-neutral-700")}
+              className={cn("h-full transition-all", timer.running ? "bg-[var(--yellow)]" : "bg-neutral-700")}
               style={{ width: `${elapsedPct}%` }}
             />
           </div>
@@ -97,7 +97,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
               type="button"
               onClick={shift.onStart}
               title="Start the shift: the stopwatch starts from zero"
-              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[var(--s1)] py-1 text-[8px] font-bold text-[#F1F5FB] transition-colors"
+              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-[var(--ink)]/30 bg-[var(--s1)] py-1 text-[8px] font-bold text-[var(--ink)] transition-colors"
             >
               <Play className="size-2.5" />
               ENCENDER
@@ -111,8 +111,8 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
                 className={cn(
                   "flex flex-1 items-center justify-center gap-1 rounded-lg border py-3 text-xs font-bold transition-colors",
                   shift.isOnBreak
-                    ? "border-[#F1F5FB]/30 bg-[var(--s1)] text-[#F1F5FB]"
-                    : "border-[#F1F5FB]/30 bg-[var(--s1)] text-[#F1F5FB]",
+                    ? "border-[var(--ink)]/30 bg-[var(--s1)] text-[var(--ink)]"
+                    : "border-[var(--ink)]/30 bg-[var(--s1)] text-[var(--ink)]",
                 )}
               >
                 <Pause className="size-2.5" />
@@ -122,7 +122,7 @@ export function HourlyProduction({ trips, shift }: { trips: Trip[]; shift: Shift
                 type="button"
                 onClick={shift.onEnd}
                 title="End the shift: the measurement resets to zero"
-                className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#F1F5FB]/30 bg-[var(--s1)] py-3 text-xs font-bold text-[#F1F5FB] transition-colors"
+                className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-[var(--ink)]/30 bg-[var(--s1)] py-3 text-xs font-bold text-[var(--ink)] transition-colors"
               >
                 <Square className="size-2.5" />
                 PARAR

@@ -110,7 +110,7 @@ export function CrmPhotosBlock({
               type="button"
               aria-label={tx("Remove photo")}
               onClick={() => void handleRemove(photo)}
-              style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 11, background: "var(--red, #E64B55)", color: "#fff", border: "none", fontSize: 13, lineHeight: 1, cursor: "pointer" }}
+              style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 11, background: "var(--red, var(--n1-v-e64b55))", color: "#fff", border: "none", fontSize: 13, lineHeight: 1, cursor: "pointer" }}
             >
               ×
             </button>

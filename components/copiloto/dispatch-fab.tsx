@@ -159,7 +159,7 @@ export function DispatchFab({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           disabled={busy}
-          className="flex items-center justify-center rounded-full border border-[#FFC11A] bg-[#FFC11A] text-black active:scale-[0.97] disabled:opacity-70"
+          className="flex items-center justify-center rounded-full border border-[var(--yellow)] bg-[var(--yellow)] text-black active:scale-[0.97] disabled:opacity-70"
           style={{ width: SIZE, height: SIZE, touchAction: "none" }}
         >
           {busy ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-5" />}

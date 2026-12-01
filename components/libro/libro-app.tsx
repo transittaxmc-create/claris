@@ -136,7 +136,7 @@ function LibroShell({ onExit }: { onExit: () => void }) {
               <span className="text-[19px] leading-none">{b.icon}</span>
               <span className="text-[12px] font-semibold">{b.label}</span>
               {b.badge ? (
-                <span className="absolute right-2 top-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold" style={{ background: T.yellow, color: "#0B172B" }}>{b.badge}</span>
+                <span className="absolute right-2 top-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold" style={{ background: T.yellow, color: T.s0 }}>{b.badge}</span>
               ) : null}
             </button>
           ))}

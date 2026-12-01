@@ -84,14 +84,14 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
             <StatCard
               label="GROSS TODAY"
               value={money(data.gross)}
-              valueClass="text-[#FFC11A]"
-              icon={<Wallet className="size-3.5 text-[#F1F5FB]" />}
+              valueClass="text-[var(--yellow)]"
+              icon={<Wallet className="size-3.5 text-[var(--ink)]" />}
             />
             <StatCard
               label="NET TODAY"
               value={money(data.net)}
-              valueClass="text-[#F1F5FB]"
-              icon={<PiggyBank className="size-3.5 text-[#F1F5FB]" />}
+              valueClass="text-[var(--ink)]"
+              icon={<PiggyBank className="size-3.5 text-[var(--ink)]" />}
             />
             <StatCard
               label="TRIPS"
@@ -102,23 +102,23 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
             <StatCard
               label="PENDING COLLECTION"
               value={data.pending.length === 0 ? "All settled" : `${data.pending.length} · ${money(data.pendingAmount)}`}
-              valueClass="text-[#F1F5FB]"
-              icon={<CircleAlert className="size-3.5 text-[#F1F5FB]" />}
+              valueClass="text-[var(--ink)]"
+              icon={<CircleAlert className="size-3.5 text-[var(--ink)]" />}
             />
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
               <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">TIPS</p>
-              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.tips)}</p>
+              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[var(--ink)]">{money(data.tips)}</p>
             </div>
             <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
               <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">TOLLS</p>
-              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.tolls)}</p>
+              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[var(--ink)]">{money(data.tolls)}</p>
             </div>
             <div className="rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] p-3">
               <p className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">EXPENSES TODAY</p>
-              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[#F1F5FB]">{money(data.expensesTotal)}</p>
+              <p className="mt-1 font-barlow-condensed text-base font-extrabold text-[var(--ink)]">{money(data.expensesTotal)}</p>
             </div>
           </div>
 
@@ -138,7 +138,7 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
                         {p.count} {p.count === 1 ? "trip" : "trips"}
                       </span>
                     </span>
-                    <span className="font-barlow-condensed text-xs font-extrabold text-[#F1F5FB]">{money(p.gross)}</span>
+                    <span className="font-barlow-condensed text-xs font-extrabold text-[var(--ink)]">{money(p.gross)}</span>
                   </div>
                 ))}
               </div>

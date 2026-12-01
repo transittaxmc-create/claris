@@ -335,17 +335,17 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
   .sub { color: #666; font-size: 12px; margin-bottom: 20px; }
   h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #666; margin: 18px 0 8px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  td { padding: 5px 0; border-bottom: 1px solid #f0f0f0; }
+  td { padding: 5px 0; border-bottom: 1px solid var(--n1-v-f0f0f0); }
   td.r { text-align: right; font-variant-numeric: tabular-nums; }
   tr.total td { font-weight: 800; border-top: 2px solid #111; border-bottom: none; padding-top: 8px; }
-  .result { margin-top: 16px; padding: 12px; background: #f5f5f5; border-radius: 8px; display: flex; justify-content: space-between; font-weight: 800; font-size: 15px; }
-  .pos { color: #0a7a3e; } .neg { color: #b3123b; }
+  .result { margin-top: 16px; padding: 12px; background: var(--n1-v-f5f5f5); border-radius: 8px; display: flex; justify-content: space-between; font-weight: 800; font-size: 15px; }
+  .pos { color: var(--n1-v-0a7a3e); } .neg { color: var(--n1-v-b3123b); }
   @media print { body { padding: 12px; } .no-print { display: none; } }
 </style>
 </head>
 <body>
   <div class="no-print" style="margin-bottom:16px">
-    <button onclick="window.print()" style="padding:10px 16px;font-weight:700;border-radius:8px;border:none;background:#FBBF24;cursor:pointer">
+    <button onclick="window.print()" style="padding:10px 16px;font-weight:700;border-radius:8px;border:none;background:var(--n1-warn-3);cursor:pointer">
       Print / Save as PDF
     </button>
   </div>

@@ -59,7 +59,7 @@ export function ExpenseRegisterForm() {
             className={cn(
               "rounded-xl border px-2 py-4 text-sm font-semibold transition-colors",
               category === c
-                ? "border-[#FFC11A] bg-transparent text-white"
+                ? "border-[var(--yellow)] bg-transparent text-white"
                 : "border-neutral-700 bg-[var(--s1)] text-neutral-300",
             )}
           >
@@ -87,7 +87,7 @@ export function ExpenseRegisterForm() {
       <button
         type="button"
         onClick={submit}
-        className="w-full rounded-xl bg-[#FFC11A] py-2.5 font-bold text-black"
+        className="w-full rounded-xl bg-[var(--yellow)] py-2.5 font-bold text-black"
       >
         Record expense
       </button>

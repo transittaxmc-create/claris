@@ -23,7 +23,7 @@ export function NumPad({
       <button
         type="button"
         onClick={onDone}
-        className="col-span-3 mt-1 h-10 rounded-xl bg-[#FFC11A] text-sm font-bold text-black"
+        className="col-span-3 mt-1 h-10 rounded-xl bg-[var(--yellow)] text-sm font-bold text-black"
       >
         Done
       </button>

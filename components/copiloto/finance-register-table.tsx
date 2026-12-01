@@ -74,7 +74,7 @@ export function FinanceRegisterTable({
                 value={amount || ""}
                 placeholder="0"
                 onChange={(event) => updatePlatformAmount(day.id, platform.platformName, isProjected ? "projectedAmount" : "actualAmount", Number(event.target.value) || 0)}
-                className="w-full rounded-md border border-transparent bg-transparent px-3 py-0.5 text-right font-barlow-condensed text-base font-bold text-white outline-none hover:border-neutral-700 focus:border-[#FFC11A]"
+                className="w-full rounded-md border border-transparent bg-transparent px-3 py-0.5 text-right font-barlow-condensed text-base font-bold text-white outline-none hover:border-neutral-700 focus:border-[var(--yellow)]"
               />
             </label>
           ),
@@ -108,7 +108,7 @@ export function FinanceRegisterTable({
           <h2 className="text-sm font-extrabold text-white">{mode === "bank" ? "Bank register" : "Projected register"}</h2>
           <p className="mt-0.5 text-[10px] text-neutral-400">{mode === "bank" ? "Real transactions for reconciliation" : "Bank balance + projected income and payments"}</p>
         </div>
-        <span className="rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#FFC11A]">Editable</span>
+        <span className="rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[var(--yellow)]">Editable</span>
       </div>
 
       <div className="space-y-2 px-3 py-3">

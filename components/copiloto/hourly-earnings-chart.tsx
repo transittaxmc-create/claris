@@ -85,22 +85,22 @@ export function HourlyEarningsChart({
             b.amount === 0
               ? "bg-neutral-800"
               : pct >= 75
-                ? "bg-[#F1F5FB]"
+                ? "bg-[var(--ink)]"
                 : pct >= 45
-                  ? "bg-[#F1F5FB]/70"
+                  ? "bg-[var(--ink)]/70"
                   : pct >= 20
-                    ? "bg-[#F1F5FB]/45"
-                    : "bg-[#F1F5FB]/25"
+                    ? "bg-[var(--ink)]/45"
+                    : "bg-[var(--ink)]/25"
           return (
             <div
               key={b.hour}
               data-hour={b.hour}
               className={cn(
                 "flex w-11 shrink-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-1",
-                active && "ring-2 ring-[#FFC11A]",
+                active && "ring-2 ring-[var(--yellow)]",
               )}
             >
-              <span className={cn("font-barlow-condensed text-[10px] font-bold leading-none", active ? "text-[#F1F5FB]" : "text-neutral-500")}>
+              <span className={cn("font-barlow-condensed text-[10px] font-bold leading-none", active ? "text-[var(--ink)]" : "text-neutral-500")}>
                 {shortLabel(b.hour)}
               </span>
               <div className="flex h-7 w-full items-end justify-center">

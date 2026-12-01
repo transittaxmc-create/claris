@@ -15,8 +15,8 @@
  * Panel del chat (corrección de Miguel, 2026-11-28 ~16:2x EST, con
  * especificación visual de Gemini, el ojo de diseño del equipo): SIN
  * conversación de ejemplo — al abrir sale un solo saludo real; la
- * burbuja de Miguel es dorada (#FFC11A) con texto navy y la del agente
- * azul #1A2C48 con texto claro (la versión anterior pintaba la burbuja
+ * burbuja de Miguel es dorada (var(--yellow)) con texto navy y la del agente
+ * azul var(--n1-s1-alt) con texto claro (la versión anterior pintaba la burbuja
  * de Miguel con --ink, que en el tema azul oscuro es casi blanco:
  * caja blanca con texto invisible); los 5 botones de agente van en
  * UNA sola línea, repartidos parejo, seleccionado en dorado. La

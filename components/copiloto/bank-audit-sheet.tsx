@@ -158,7 +158,7 @@ export function BankAuditSheet() {
               <button
                 type="button"
                 onClick={apply}
-                className="flex-1 rounded-xl bg-[#FFC11A] py-2 text-xs font-bold text-black"
+                className="flex-1 rounded-xl bg-[var(--yellow)] py-2 text-xs font-bold text-black"
               >
                 Aplicar
               </button>

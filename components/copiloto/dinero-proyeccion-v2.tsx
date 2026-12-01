@@ -21,13 +21,13 @@ export function DineroProyeccionV2(props: {
 
   return (
     <section className="overflow-hidden rounded-[18px] bg-[var(--bg-app)]" aria-label="Cash flow projections">
-      <div className="flex border-b border-[#292d31] bg-[var(--s1)] px-4 pt-2">
+      <div className="flex border-b border-[var(--n1-v-292d31)] bg-[var(--s1)] px-4 pt-2">
         <button
           type="button"
           role="tab"
           aria-selected={screen === "register"}
           onClick={() => setScreen("register")}
-          className={`flex-1 border-b-2 py-3 font-barlow text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "register" ? "border-[#FFC11A] text-white" : "border-transparent text-[#7e858b]"}`}
+          className={`flex-1 border-b-2 py-3 font-barlow text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "register" ? "border-[var(--yellow)] text-white" : "border-transparent text-[var(--n1-v-7e858b)]"}`}
         >
           Register & Forecast
         </button>
@@ -36,7 +36,7 @@ export function DineroProyeccionV2(props: {
           role="tab"
           aria-selected={screen === "trends"}
           onClick={() => setScreen("trends")}
-          className={`flex-1 border-b-2 py-3 font-barlow text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "trends" ? "border-[#FFC11A] text-white" : "border-transparent text-[#7e858b]"}`}
+          className={`flex-1 border-b-2 py-3 font-barlow text-[13px] font-bold tracking-[.02em] transition-colors ${screen === "trends" ? "border-[var(--yellow)] text-white" : "border-transparent text-[var(--n1-v-7e858b)]"}`}
         >
           Projection & Trends
         </button>

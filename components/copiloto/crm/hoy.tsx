@@ -19,6 +19,7 @@ import { NavLogos, PayLogo } from "./logos"
 import { chargeTotal } from "./sheets"
 import { vehiclePhotoSrc, type CRMReservation } from "./types"
 import { STAGE_FLOW, STAGE_NAMES, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
+import { T } from "@/lib/theme-tokens"
 
 // El flujo de etapas vive en lib/crm/stage.ts (lógica pura, UNA
 // sola para el hero, CAR MODE y el detalle); aquí se re-exporta
@@ -219,7 +220,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
           <h1 className="who">
             {current.passengerName || clientOf(current)?.name || "—"}
             {clientOf(current)?.vip && (
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="#FFC11A" aria-label="VIP">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill={T.yellow} aria-label="VIP">
                 <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />
               </svg>
             )}
@@ -399,7 +400,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
 
       <section className="queue">
         {/* Meta #1, puntos 1 y 8: el título va en su propia línea y
-            el botón amarillo (sistema #FFC11A vía .btn.primary) va
+            el botón amarillo (sistema var(--yellow) vía .btn.primary) va
             debajo, ancho completo, sin tapar el encabezado. */}
         <div className="sh">
           <h2>{tx("Upcoming")}</h2>
