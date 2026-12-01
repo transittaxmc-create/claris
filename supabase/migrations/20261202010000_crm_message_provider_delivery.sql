@@ -14,6 +14,7 @@ alter table public.crm_messages
   add column if not exists delivered_at timestamptz,
   add column if not exists read_at timestamptz,
   add column if not exists provider_message_id text,
+  add column if not exists provider_reference_id text,
   add column if not exists provider_status text not null default '',
   add column if not exists provider_status_at timestamptz,
   add column if not exists provider_error_code text,
