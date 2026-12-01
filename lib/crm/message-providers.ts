@@ -8,6 +8,14 @@ export function normalizeProviderPhone(value: unknown): string {
   return PHONE_DIGITS.test(digits) ? digits : ""
 }
 
+function phoneMatchKeys(value: unknown): string[] {
+  const digits = normalizeProviderPhone(value)
+  if (!digits) return []
+  if (digits.length === 10) return [digits, "1" + digits]
+  if (digits.length === 11 && digits.startsWith("1")) return [digits, digits.slice(1)]
+  return [digits]
+}
+
 export function isProtectedRecipientName(name: unknown): boolean {
   const words = String(name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
@@ -44,24 +52,18 @@ export async function isProtectedCrmRecipient(
     if (data && isProtectedRecipientName(data.name)) return true
     if (data) return false
   }
-  const target = normalizeProviderPhone(phone)
-  if (!target) return false
+  const targetKeys = new Set(phoneMatchKeys(phone))
+  if (!targetKeys.size) return false
   const { data, error } = await supabase.from("crm_clients").select("id,name,phone")
     .eq("user_id", userId).not("phone", "is", null).limit(5000)
   if (error) throw new Error("message_recipient_lookup_failed")
-  return (data || []).some(row => normalizeProviderPhone(row.phone) === target && isProtectedRecipientName(row.name))
+  return (data || []).some(row => phoneMatchKeys(row.phone).some(key => targetKeys.has(key)) && isProtectedRecipientName(row.name))
 }
 
 export function uniqueClientIdForPhone(rows: Array<{ id: string; phone?: string | null }>, phone: unknown): string | null {
-  const digits = normalizeProviderPhone(phone)
-  if (!digits) return null
-  const keys = new Set([digits, ...(digits.length === 10 ? ["1" + digits] : digits.length === 11 && digits.startsWith("1") ? [digits.slice(1)] : [])])
-  const matches = rows.filter(row => {
-    const candidate = normalizeProviderPhone(row.phone)
-    if (!candidate) return false
-    const candidateKeys = [candidate, ...(candidate.length === 10 ? ["1" + candidate] : candidate.length === 11 && candidate.startsWith("1") ? [candidate.slice(1)] : [])]
-    return candidateKeys.some(key => keys.has(key))
-  })
+  const keys = new Set(phoneMatchKeys(phone))
+  if (!keys.size) return null
+  const matches = rows.filter(row => phoneMatchKeys(row.phone).some(key => keys.has(key)))
   return matches.length === 1 ? matches[0].id : null
 }
 
