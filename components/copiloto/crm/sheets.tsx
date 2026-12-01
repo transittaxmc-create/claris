@@ -359,6 +359,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [tenderedN, setTenderedN] = useState(0)
   const [textPreview, setTextPreview] = useState("")
   const [squareBusy, setSquareBusy] = useState(false)
+  const [manualPaymentBusy, setManualPaymentBusy] = useState(false)
   const [squareCheckoutId, setSquareCheckoutId] = useState<string | null>(null)
   const [squareMessage, setSquareMessage] = useState("")
   const [cashAppInvoiceBusy, setCashAppInvoiceBusy] = useState(false)
@@ -402,6 +403,59 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     setPopup(null)
     setDone(true)
   }
+
+  async function markManualPaid(patch: Partial<CRMReservation>) {
+    const paymentMethod = String(patch.paymentMethod || method)
+    const payVia = String(patch.payVia || (payLabel(paymentMethod) + " (manual confirmation)"))
+    const cashTendered = paymentMethod === "Efectivo" ? Math.max(0, Number(patch.cashTendered) || 0) : 0
+    const cashChange = paymentMethod === "Efectivo" ? Math.max(0, Number(patch.cashChange) || 0) : 0
+    const amountsCents = targets.map(t => Math.round(chargeTotal(t) * 100))
+    if (!amountsCents.length || amountsCents.some(amount => !Number.isSafeInteger(amount) || amount <= 0)) {
+      ctx.toast(tx("Each trip must have a positive amount before recording payment."))
+      return
+    }
+    setManualPaymentBusy(true)
+    try {
+      const response = await fetch("/api/crm/payment-events/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reservationIds: targets.map(t => t.id),
+          amountsCents,
+          paymentMethod,
+          payVia,
+          cashTenderedCents: paymentMethod === "Efectivo" ? Math.round(cashTendered * 100) : null,
+          cashChangeCents: paymentMethod === "Efectivo" ? Math.round(cashChange * 100) : null,
+          reason: "Operator confirmed receipt of funds for " + payLabel(paymentMethod) + ".",
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.code || result.error || "manual_payment_record_failed")
+      const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
+      targets.forEach((t, index) => {
+        ctx.updateReservation(t.id, {
+          paymentMethod,
+          payVia,
+          paid: true,
+          paidAt,
+          payRef: "",
+          cashTendered: paymentMethod === "Efectivo" && index === 0 ? cashTendered : 0,
+          cashChange: paymentMethod === "Efectivo" && index === 0 ? cashChange : 0,
+          status: "Completed",
+          updatedAt: paidAt,
+        })
+      })
+      setPopup(null)
+      setDone(true)
+      ctx.toast(tx("Payment recorded with an audit entry. Funds were manually confirmed; no provider verification is implied."))
+    } catch (error) {
+      ctx.toast(error instanceof Error ? error.message : tx("Manual payment could not be recorded."))
+    } finally {
+      setManualPaymentBusy(false)
+    }
+  }
+
 
   function charge() {
     if (!method) {
@@ -875,8 +929,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               type="button"
               className="btn primary"
               style={{ height: 48, borderRadius: 8, width: "100%" }}
-              disabled={cashT > 0 && cashChange < 0}
-              onClick={() => markPaid({ paymentMethod: "Efectivo", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}
+              disabled={manualPaymentBusy || (cashT > 0 && cashChange < 0)}
+              onClick={() => void markManualPaid({ paymentMethod: "Efectivo", cashTendered: cashT || total, cashChange: cashT > 0 ? Math.max(0, cashChange) : 0 })}
             >
               {tx("CONFIRM CASH")}
             </button>
@@ -981,7 +1035,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   type="button"
                   className="btn"
                   style={{ marginTop: 8, width: "100%" }}
-                  onClick={() => markPaid({ paymentMethod: method, payVia: payLabel(method) + " (manual confirm)" })}
+                  disabled={manualPaymentBusy}
+                  onClick={() => void markManualPaid({ paymentMethod: method, payVia: payLabel(method) + " (manual confirmation)" })}
                 >
                   {tx("MARK AS PAID")}
                 </button>
