@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { verifyPhoneDispatchSignature } from "@/lib/crm/phone-dispatch"
+import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey } from "@/lib/crm/message-providers"
+import { parseMessageForReservation } from "@/lib/crm/parse-message"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -11,10 +13,11 @@ function config() {
   const secret = process.env.CRM_PHONE_DISPATCH_SECRET || ""
   const ownerId = process.env.CRM_PHONE_DISPATCH_OWNER_ID || ""
   const deviceId = process.env.CRM_PHONE_DISPATCH_DEVICE_ID || "samsung-s26-ultra"
+  const phoneNumber = normalizeProviderPhone(process.env.CRM_PHONE_DISPATCH_PHONE_NUMBER)
   const enabled = process.env.CRM_PHONE_DISPATCH_ENABLED === "true"
   const supabase = crmSupabaseAdmin()
   if (!enabled || secret.length < 32 || !UUID.test(ownerId) || !supabase) return null
-  return { secret, ownerId, deviceId, supabase }
+  return { secret, ownerId, deviceId, phoneNumber, supabase }
 }
 
 function rpcStatus(message: string): number {
@@ -70,6 +73,81 @@ export async function POST(req: Request) {
 
   const deviceId = String(body.deviceId || "")
   if (deviceId !== cfg.deviceId) return NextResponse.json({ ok: false, error: "dispatch_device_not_allowed" }, { status: 403 })
+
+  if (body.action === "inbound") {
+    if (!cfg.phoneNumber) return NextResponse.json({ ok: false, error: "phone_inbound_number_not_configured" }, { status: 503 })
+    const externalMessageId = String(body.externalMessageId || body.messageId || "")
+    const fromPhone = normalizeProviderPhone(body.fromPhone || body.from)
+    const toPhone = normalizeProviderPhone(body.toPhone || body.to)
+    const messageText = String(body.text || body.body || "").trim().slice(0, 4096)
+    const receivedAt = parseProviderTimestamp(body.receivedAt) || new Date().toISOString()
+    const fromName = String(body.fromName || "").trim().slice(0, 120)
+    if (!/^[A-Za-z0-9._:-]{1,200}$/.test(externalMessageId) || !fromPhone || toPhone !== cfg.phoneNumber || !messageText) {
+      return NextResponse.json({ ok: false, error: "invalid_phone_inbound_message" }, { status: 400 })
+    }
+    if (Array.isArray(body.media) && body.media.length) {
+      return NextResponse.json({ ok: false, error: "mms_media_not_yet_supported" }, { status: 422 })
+    }
+    const eventKey = providerEventKey(["muse_phone", "message.inbound", externalMessageId])
+    const { data: existingEvent, error: eventReadError } = await cfg.supabase.from("crm_message_provider_events")
+      .select("id,processed_at").eq("user_id", cfg.ownerId).eq("provider", "muse_phone").eq("event_key", eventKey).maybeSingle()
+    if (eventReadError) return NextResponse.json({ ok: false, error: "phone_inbound_event_read_failed" }, { status: 503 })
+    if (existingEvent?.processed_at) return NextResponse.json({ ok: true, duplicate: true })
+    let eventId = existingEvent?.id as string | undefined
+    if (!eventId) {
+      const { data, error } = await cfg.supabase.from("crm_message_provider_events").insert({
+        user_id: cfg.ownerId, provider: "muse_phone", event_key: eventKey,
+        event_type: "message.inbound", external_message_id: externalMessageId,
+        payload: { from_phone: fromPhone, to_phone: toPhone, body: messageText, received_at: receivedAt },
+      }).select("id").single()
+      if (error || !data) {
+        if (error?.code === "23505") return NextResponse.json({ ok: true, duplicate: true })
+        return NextResponse.json({ ok: false, error: "phone_inbound_event_persist_failed" }, { status: 503 })
+      }
+      eventId = data.id
+    }
+    const { data: duplicateMessage, error: duplicateReadError } = await cfg.supabase.from("crm_messages")
+      .select("id").eq("user_id", cfg.ownerId).eq("ext_source", "muse_phone").eq("ext_id", externalMessageId).maybeSingle()
+    if (duplicateReadError) return NextResponse.json({ ok: false, error: "phone_inbound_message_lookup_failed" }, { status: 503 })
+    if (!duplicateMessage) {
+      const keyword = messageText.toUpperCase()
+      const smsOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
+      const smsOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
+      if (smsOptOut || smsOptIn) {
+        const { error } = await cfg.supabase.from("crm_message_contact_preferences").upsert({
+          user_id: cfg.ownerId, phone: fromPhone,
+          sms_consent_status: smsOptOut ? "opted_out" : "opted_in",
+          sms_consent_at: smsOptIn ? new Date().toISOString() : null,
+          sms_opted_out_at: smsOptOut ? new Date().toISOString() : null,
+          sms_consent_source: "muse_phone_keyword",
+          sms_consent_evidence: messageText.slice(0, 500),
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id,phone" })
+        if (error) return NextResponse.json({ ok: false, error: "phone_inbound_consent_update_failed" }, { status: 503 })
+      }
+      const parsed = parseMessageForReservation(messageText)
+      const { error } = await cfg.supabase.from("crm_messages").insert({
+        user_id: cfg.ownerId, client_id: null, reservation_id: null,
+        channel: "SMS", from_name: fromName || fromPhone, from_phone: fromPhone, to_phone: toPhone,
+        body: messageText, draft_reply: "", approved_reply: "", status: "pending",
+        send_state: "", send_error: "", send_via: "",
+        needs_follow_up: !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate),
+        lane: "sms_transport", fn: "transport", direction: "inbound",
+        ext_source: "muse_phone", ext_id: externalMessageId,
+        provider_message_id: externalMessageId, provider_status: "received",
+        provider_status_at: receivedAt, media: [],
+        created_at: receivedAt, updated_at: new Date().toISOString(),
+      })
+      if (error && error.code !== "23505") {
+        await cfg.supabase.from("crm_message_provider_events").update({ processing_error: "message_insert_failed" }).eq("id", eventId).eq("user_id", cfg.ownerId)
+        return NextResponse.json({ ok: false, error: "phone_inbound_message_persist_failed" }, { status: 503 })
+      }
+    }
+    const { error: finishError } = await cfg.supabase.from("crm_message_provider_events")
+      .update({ processed_at: new Date().toISOString(), processing_error: "" }).eq("id", eventId).eq("user_id", cfg.ownerId)
+    if (finishError) return NextResponse.json({ ok: false, error: "phone_inbound_event_ack_failed" }, { status: 503 })
+    return NextResponse.json({ ok: true, duplicate: !!duplicateMessage, messageId: externalMessageId })
+  }
 
   if (body.action === "claim") {
     const limit = typeof body.limit === "number" && Number.isInteger(body.limit) ? body.limit : 5
