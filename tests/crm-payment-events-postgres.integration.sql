@@ -322,12 +322,14 @@ begin
 
   -- A verified Terminal capture racing with a different tender must retain
   -- provider evidence without replacing the original trip payment.
+  perform set_config('request.jwt.claim.role','authenticated',true);
   insert into public.crm_square_checkouts(
     id,user_id,reservation_ids,amount_cents,tip_cents,currency,idempotency_key,environment,status
   ) values(
     v_terminal_conflict_checkout,v_owner,array[v_terminal_conflict_res]::uuid[],9000,0,'USD',
     'payment-event-terminal-conflict-0001','sandbox','CREATING'
   );
+  perform set_config('request.jwt.claim.role','service_role',true);
   -- Inject this race state in disposable PostgreSQL only. Production guard
   -- normally prevents another tender while a Terminal checkout is active.
   alter table public.crm_reservations disable trigger crm_square_reservations_payment_guard;
