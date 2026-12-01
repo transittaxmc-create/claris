@@ -182,13 +182,15 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
   const total = chargeTotal(r)
   const closed = r.status === "Completed" || r.status === "Cancelled"
+  // Stable alias for async handlers; TypeScript cannot preserve the r null-check across closures.
+  const paymentReservation = r
 
   async function submitPaymentCorrection() {
-    if (!ctx.signedIn || r.status !== "Completed" || !r.paid) {
+    if (!ctx.signedIn || paymentReservation.status !== "Completed" || !paymentReservation.paid) {
       setPaymentCorrectionError("A signed-in owner can correct payment methods only on paid, completed trips.")
       return
     }
-    if (!PAYMENT_METHODS.includes(paymentCorrectionMethod) || paymentCorrectionMethod === r.paymentMethod) {
+    if (!PAYMENT_METHODS.includes(paymentCorrectionMethod) || paymentCorrectionMethod === paymentReservation.paymentMethod) {
       setPaymentCorrectionError("Choose a different valid payment method.")
       return
     }
@@ -199,11 +201,11 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
     setPaymentCorrectionBusy(true)
     setPaymentCorrectionError("")
     try {
-      const response = await fetch("/api/crm/reservations/" + encodeURIComponent(r.id) + "/payment-method", {
+      const response = await fetch("/api/crm/reservations/" + encodeURIComponent(paymentReservation.id) + "/payment-method", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          expectedOldMethod: r.paymentMethod || "",
+          expectedOldMethod: paymentReservation.paymentMethod || "",
           newMethod: paymentCorrectionMethod,
           reason: paymentCorrectionReason.trim(),
         }),
@@ -219,7 +221,7 @@ export function ReservationDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       const audit = data.audit as { id: string; previous_method: string; new_method: string; reason: string; actor_user_id: string; changed_at: string }
       // The API transaction updates the CRM row and appends the audit row atomically.
       // This local update only reflects the committed result; it does not touch Square.
-      ctx.updateReservation(r.id, { paymentMethod: audit.new_method, updatedAt: audit.changed_at })
+      ctx.updateReservation(paymentReservation.id, { paymentMethod: audit.new_method, updatedAt: audit.changed_at })
       setPaymentAudit((current) => [audit, ...current])
       setPaymentCorrectionOpen(false)
       setPaymentCorrectionMethod("")
