@@ -612,3 +612,33 @@ This is the current continuation point and supersedes the earlier ÚLTIMO PASO s
 - Proposed additive migration: `20261201200000_crm_square_settlement_conflict_audit.sql`. It preserves the original reservation tender and records the competing Square capture as `provider_verified / square_api`, with immutable provider reference, amount (where attributable), original tender snapshot, `reservation_payment_conflict=true`, and `requires_operator_review=true`. The Square invoice/checkout provider state is retained as paid/completed.
 - Added disposable PostgreSQL regressions for Square Invoice and Terminal competing-tender captures, plus source-contract assertions. Workflow now applies the new proposal after the payment-event migration in its disposable database and twice for idempotency.
 - This is Draft only. The migration is not applied to CRM Supabase. Exact-head CI must pass before this block is called verified. No live provider transaction, Production DDL, secrets, OAuth, merge or deploy occurred.
+
+
+## Square competing-settlement race — implementation checkpoint (2026-12-01)
+
+### Finding
+The Venmo PayPal settlement RPC already preserved a provider-confirmed capture that arrived after another tender had paid the trip. Square Invoice and Square Terminal did not have the equivalent behavior: a different tender already recorded on the reservation could cause the provider settlement RPC to raise and roll back, losing the second provider capture from the immutable CRM ledger.
+
+### Draft correction
+- Added additive migration `20261201200000_crm_square_settlement_conflict_audit.sql`.
+- Square Invoice settlement now preserves the original reservation payment, records the competing Square capture as `payment_verified / provider_verified / square_api` with immutable invoice/payment references and `reservation_payment_conflict=true`, `requires_operator_review=true`, and retains the provider invoice as PAID (or its already-refunded provider state).
+- Square Terminal settlement now completes and records the provider checkout even when one or more trips have already been paid by a different tender. It leaves those trip payment fields untouched and appends a separate provider-verified conflict event for each competing capture. For group checkouts, no unsupported per-trip allocation is invented.
+- The migration keeps both RPCs service-role-only and uses per-provider/per-reservation idempotency keys.
+
+### Regression coverage added
+- Payment-event PostgreSQL integration: a synthetic manual Cash payment wins after a Square invoice is published; the Square capture must be retained in the invoice and immutable conflict event without overwriting the original Cash tender. Retry must not duplicate evidence.
+- Square PostgreSQL integration: a Terminal checkout is created, a competing Square Invoice settlement wins the reservation, then Terminal reconciliation records the second capture as a conflict. The test does not disable or bypass the financial guard. Retry must not duplicate evidence.
+- Static source-contract test covers both conflict idempotency keys and flags.
+- GitHub Actions disposable PostgreSQL migration sequence includes the new additive migration after `20261201180000_crm_payment_events.sql` and applies the full sequence twice.
+- How It Works section 32 and the browser test plan describe the conflict behavior and operator-review requirement.
+
+### Exact-head verification boundary
+- Code checkpoint before the latest regression-fixture adjustment: `318cf8259bd8bf3d6f3da34aee3f266c5a14e286`; subsequent test-only adjustment: `b8a38cac97320e801eca4c7a7d09564e3a09f68f`.
+- GitHub Actions returned no workflow run for the latest exact code HEAD `b8a38cac97320e801eca4c7a7d09564e3a09f68f`. Therefore the new migration and regression tests are IMPLEMENTED but NOT CI-VERIFIED. Do not treat earlier green runs as certification of this code.
+- Vercel checks on that SHA are rate-limited (HTTP 402 `api-deployments-free-per-day`) for both `claris` and `copiloto-v7-review`; no exact-head Preview/browser E2E is available.
+
+### Safety and next step
+- PR #95 remains OPEN / DRAFT / UNMERGED, branch `v0/port-pr94-isolated`, base `main`.
+- No CRM Production migration, secrets, Square/PayPal OAuth, merchant account changes, live payment/refund, customer SMS, merge or Production deployment occurred.
+- Next: obtain a GitHub Actions run on the exact current PR HEAD, inspect all three jobs and disposable PostgreSQL output, fix failures until green, then record the exact SHA/run in Issue #87. Only after that can this block be called CI-verified. Browser E2E remains gated on a fresh exact-head Vercel Preview.
+- The manual CRM backup/restore evidence approval, Square Sandbox OAuth, and Amani/Muse continuous watcher remain separate outstanding gates; none blocks further Draft code review.
