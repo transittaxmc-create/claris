@@ -4,7 +4,7 @@ import { getCrmMfaSession } from "@/lib/crm/square"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const METHODS = new Set(["Zelle", "Venmo", "Cash App"])
+const METHODS = new Set(["Zelle", "Venmo", "Bank Transfer", "Cash App"])
 
 export async function POST(req: Request) {
   const auth = await getCrmMfaSession()
