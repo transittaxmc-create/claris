@@ -6,6 +6,7 @@ test("all-in and airport wait grace",()=>{const a=new Date(Date.now()-60*60000).
 
 const squareCheckoutRoute=readFileSync(new URL("../app/api/crm/square/checkout/route.ts",import.meta.url),"utf8")
 const crmScreen=readFileSync(new URL("../components/copiloto/crm-screen.tsx",import.meta.url),"utf8")
+const sendRoute=readFileSync(new URL("../app/api/crm/send/route.ts",import.meta.url),"utf8")
 const crmStateRoute=readFileSync(new URL("../app/api/crm/state/route.ts",import.meta.url),"utf8")
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
@@ -28,6 +29,15 @@ test("Square checkout includes each reservation tip exactly once after all-in fa
  assert.match(squareCheckoutRoute,/Number\(pending\.amount_cents\)===amount/)
  assert.match(crmCloud,/tip_amount: typeof r\.tipAmount/)
  assert.match(crmCloud,/tipAmount: typeof r\.tip_amount/)
+})
+
+test("SMS approval is persisted in the owner-scoped cloud outbox with a separate recipient",()=>{
+ assert.match(sendRoute,/select\("id, send_state, approved_reply, to_phone"\)/)
+ assert.match(sendRoute,/\.eq\("user_id", s\.userId\)/)
+ assert.match(sendRoute,/to_phone: to/)
+ assert.match(sendRoute,/send_state: "queued"/)
+ assert.match(sendRoute,/\.or\("send_state\.is\.null,send_state\.eq\.,send_state\.eq\.failed"\)/)
+ assert.match(sendRoute,/message_already_dispatched/)
 })
 
 test("outbox shows queued only after authenticated cloud sync and queue acknowledgement",()=>{
