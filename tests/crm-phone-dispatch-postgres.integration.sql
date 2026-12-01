@@ -77,6 +77,7 @@ begin
     raise exception 'failed state and error were not persisted';
   end if;
 
+  perform set_config('request.jwt.claim.role','authenticated',true);
   begin
     perform public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5);
     raise exception 'authenticated role unexpectedly claimed phone messages';
