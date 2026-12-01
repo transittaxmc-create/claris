@@ -19,3 +19,52 @@ if not has_function_privilege('authenticated','public.crm_square_complete_checko
 if has_function_privilege('anon','public.crm_square_complete_checkout(uuid,text,text,timestamp with time zone)','execute')then raise exception 'anon can execute settlement';end if;
 if not exists(select 1 from pg_constraint where conname='crm_square_receipt_actions_reservation_owner_fk')then raise exception 'receipt owner foreign key missing';end if;
 end $$;
+
+-- Refresh-token lease columns and single-writer behavior.
+do $$
+declare
+  test_user uuid := '00000000-0000-4000-8000-000000000091';
+  first_lock uuid := '00000000-0000-4000-8000-000000000092';
+  second_lock uuid := '00000000-0000-4000-8000-000000000093';
+  affected bigint;
+begin
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='crm_square_connections' and column_name='refresh_lock_id') then
+    raise exception 'refresh lock id column missing';
+  end if;
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='crm_square_connections' and column_name='refresh_lock_until') then
+    raise exception 'refresh lock expiry column missing';
+  end if;
+  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='crm_square_connections' and column_name='refresh_token_expires_at') then
+    raise exception 'refresh token expiry column missing';
+  end if;
+
+  insert into auth.users(id) values(test_user) on conflict(id) do nothing;
+  insert into public.crm_square_connections(user_id,environment,merchant_id,access_token_ciphertext,refresh_token_ciphertext,status)
+  values(test_user,'sandbox','square-refresh-lease-test','test-access-ciphertext','test-refresh-ciphertext','connected')
+  on conflict(user_id) do update set status='connected',refresh_lock_id=null,refresh_lock_until=null;
+
+  update public.crm_square_connections
+     set refresh_lock_id=first_lock,refresh_lock_until=now()+interval '60 seconds'
+   where user_id=test_user and status='connected'
+     and (refresh_lock_id is null or refresh_lock_until is null or refresh_lock_until<now());
+  get diagnostics affected=row_count;
+  if affected<>1 then raise exception 'first refresh worker did not acquire lease'; end if;
+
+  update public.crm_square_connections
+     set refresh_lock_id=second_lock,refresh_lock_until=now()+interval '60 seconds'
+   where user_id=test_user and status='connected'
+     and (refresh_lock_id is null or refresh_lock_until is null or refresh_lock_until<now());
+  get diagnostics affected=row_count;
+  if affected<>0 then raise exception 'concurrent refresh worker acquired an active lease'; end if;
+
+  update public.crm_square_connections set refresh_lock_until=now()-interval '1 second' where user_id=test_user and refresh_lock_id=first_lock;
+  update public.crm_square_connections
+     set refresh_lock_id=second_lock,refresh_lock_until=now()+interval '60 seconds'
+   where user_id=test_user and status='connected'
+     and (refresh_lock_id is null or refresh_lock_until is null or refresh_lock_until<now());
+  get diagnostics affected=row_count;
+  if affected<>1 then raise exception 'expired refresh lease could not be reclaimed'; end if;
+
+  delete from public.crm_square_connections where user_id=test_user;
+  delete from auth.users where id=test_user;
+end $$;
