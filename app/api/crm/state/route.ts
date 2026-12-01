@@ -155,36 +155,55 @@ export async function POST(req: Request) {
       written.clients = body.upsertClients.map((c) => c.id)
     }
     if (Array.isArray(body.upsertReservations) && body.upsertReservations.length) {
-      const rows = body.upsertReservations.map((r) => ({ ...reservationToRow(r), user_id: userId }))
-      const { error } = await supabase.from("crm_reservations").upsert(rows, { onConflict: "id" })
-      let resDone = !error
-      if (error) {
-        // Sin fare_all_in (pre-migración 20261128200000): SOLO el
-        // marcador todo-incluido queda en el dispositivo; la tarifa y
-        // el resto de columnas viajan igual que siempre.
-        const noAllInRows = rows.map(({ fare_all_in: _fai, ...rest }) => rest)
+      const reservationIds = body.upsertReservations.map((r) => r.id)
+      const { data: existingReservations, error: existingReservationsError } = await supabase
+        .from("crm_reservations").select("id,paid").eq("user_id", userId).in("id", reservationIds)
+      if (existingReservationsError) throw existingReservationsError
+      const alreadyPaidIds = new Set((existingReservations || []).filter((row) => row.paid === true).map((row) => row.id))
+      const rows = body.upsertReservations.map((r) => {
+        const row: Record<string, unknown> = { ...reservationToRow(r), user_id: userId }
+        // Once a trip is paid, ordinary device sync may not rewrite any
+        // financial/payment fields. Only the audited correction/settlement
+        // RPCs may change them. Split batches so omitted fields are truly
+        // omitted from the SQL upsert, not sent as null by another row.
+        if (alreadyPaidIds.has(r.id)) {
+          for (const field of [
+            "paid", "paid_at", "payment_method", "pay_via", "pay_ref",
+            "cash_tendered", "cash_change", "fare", "fare_all_in", "tolls",
+            "toll_hits", "wait_minutes", "tip_amount", "status",
+          ]) delete row[field]
+        }
+        return row
+      })
+      const paidRows = rows.filter((row) => alreadyPaidIds.has(String(row.id)))
+      const unpaidRows = rows.filter((row) => !alreadyPaidIds.has(String(row.id)))
+      const persistReservationBatch = async (batch: Record<string, unknown>[]) => {
+        if (!batch.length) return { saved: true, tipDroppedIds: [] as string[] }
+        const first = await supabase.from("crm_reservations").upsert(batch, { onConflict: "id" })
+        if (!first.error) return { saved: true, tipDroppedIds: [] as string[] }
+        // Older CRM schemas may not yet have fare_all_in.
+        const noAllInRows = batch.map(({ fare_all_in: _fai, ...rest }) => rest)
         const retry0 = await supabase.from("crm_reservations").upsert(noAllInRows, { onConflict: "id" })
-        resDone = !retry0.error
-      }
-      if (!resDone) {
-        // Sin photos y sin stop_address (pre-migración 20261126190000):
-        // la parada queda en el dispositivo hasta que la columna exista.
-        const legacyRows = rows.map(({ photos: _p, stop_address: _s, ...rest }) => rest)
-        const retry = await supabase.from("crm_reservations").upsert(legacyRows, { onConflict: "id" })
-        if (retry.error) {
-          // Sin las columnas de pago/tarifa de PC-1 ni toll_hits del
-          // lote: la reserva viaja con la forma base y los importes
-          // quedan en el dispositivo hasta pegar las migraciones.
-          const baseRows = legacyRows.map(({ fare: _f, fare_all_in: _fai, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, tip_amount: _tip, ...rest }) => rest)
-          const retry2 = await supabase.from("crm_reservations").upsert(baseRows, { onConflict: "id" })
-          if (retry2.error) throw retry2.error
-          // Never report a positive tip as cloud-saved when the additive
-          // tip_amount migration is not installed. Keep those local rows
-          // dirty so the UI warns and Square checkout cannot proceed.
-          tipPendingReservationIds = rows.filter((row) => Number(row.tip_amount) > 0).map((row) => row.id)
-          tipPending = tipPendingReservationIds.length > 0
+        if (!retry0.error) return { saved: true, tipDroppedIds: [] as string[] }
+        // Compatibility for the pre-photos / pre-stop-address schema.
+        const legacyRows = batch.map(({ photos: _p, stop_address: _s, ...rest }) => rest)
+        const retry1 = await supabase.from("crm_reservations").upsert(legacyRows, { onConflict: "id" })
+        if (!retry1.error) return { saved: true, tipDroppedIds: [] as string[] }
+        // Pre-PC-1 schema: keep the local financial fields dirty rather than
+        // claiming that paid state, fare, tolls or tip reached the cloud.
+        const baseRows = legacyRows.map(({ fare: _f, fare_all_in: _fai, tolls: _t, toll_hits: _th, paid: _pd, paid_at: _pa, payment_method: _pm, pay_ref: _pr, pay_via: _pv, receipt_choice: _rc, cash_tendered: _ct, cash_change: _cc, stage: _st, wait_minutes: _wm, tip_amount: _tip, ...rest }) => rest)
+        const retry2 = await supabase.from("crm_reservations").upsert(baseRows, { onConflict: "id" })
+        if (retry2.error) throw retry2.error
+        return {
+          saved: true,
+          tipDroppedIds: batch.filter((row) => Number(row.tip_amount) > 0 && !alreadyPaidIds.has(String(row.id))).map((row) => String(row.id)),
         }
       }
+      const paidSave = await persistReservationBatch(paidRows)
+      const unpaidSave = await persistReservationBatch(unpaidRows)
+      if (!paidSave.saved || !unpaidSave.saved) throw new Error("crm_reservation_write_failed")
+      tipPendingReservationIds = unpaidSave.tipDroppedIds
+      tipPending = tipPendingReservationIds.length > 0
       const pendingTipIds = new Set(tipPendingReservationIds)
       written.reservations = body.upsertReservations.filter((r) => !pendingTipIds.has(r.id)).map((r) => r.id)
     }
