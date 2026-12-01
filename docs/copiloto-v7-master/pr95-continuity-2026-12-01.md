@@ -415,3 +415,22 @@ No live migration, Production DDL, secret, OAuth, merchant connection, real paym
 - Added explicit full and partial refund tests asserting that the refund amount remains unknown rather than falsely equaling the invoice total.
 - Latest observed PR #95 HEAD at this update: `a26686fffced12a872664646aff18f615dedcf38`. PR remains OPEN / DRAFT, base `main`. CI for this exact head was not yet visible as completed at last check; do not claim green until all jobs for this exact SHA pass.
 - No production migration, secrets, OAuth, live payment, customer message, merge or deployment was performed.
+
+
+## CRM 5 addendum — refund recheck, correction scope and current branch snapshot
+
+Current branch HEAD at this checkpoint: `56dbb7a70c6f12ccc67c9931da6bee5d68a8dc5d` (`v0/port-pr94-isolated`, PR #95 remains Draft/open/unmerged).
+
+- The Square invoice status route can recheck `PUBLISHED`, `PAID`, `PARTIALLY_REFUNDED` and `REFUNDED` invoices. A partial refund may advance to a full refund; regressions from a full refund to partial/paid are rejected as a provider-state conflict.
+- The payment audit panel can recheck the invoice using the immutable local invoice-record ID stored on the provider-verified payment event. It distinguishes full from partial refunds and does not automatically reverse the trip's completion/paid state.
+- The panel displays event time, actor ID, verification time/status/source, provider, amount/currency, provider reference and reason. Manual method correction is restricted to Cash, Zelle, Venmo and Cash App. Square is deliberately excluded from operator-attested correction; Square tender states must be reconciled against Square.
+- Manual payment confirmation remains server-first: the local UI marks paid only after the manual-payment RPC returns the expected number of audit event IDs. Corrections remain expected-old-method guarded and idempotent.
+- Square's Refunds API has no `payment_id` filter and is eventually consistent; a complete individual-refund reconciler must paginate and match refund payment IDs or consume verified refund webhooks. Square's GetPayment aggregate `refunded_money` can be a cross-check but does not replace individual refund records. Copiloto does not yet retrieve/persist individual refund amounts; full and partial refund event amounts remain NULL until those individual records are verified. Webhook refund ingestion is not implemented.
+- The disposable PostgreSQL test fixture now supplies the owner JWT subject when testing the Terminal checkout owner guard.
+
+Latest verification:
+- Exact-head GitHub Actions: NOT VERIFIED for `56dbb7a70c6f12ccc67c9931da6bee5d68a8dc5d`; the current PR-triggered workflow lookup returned no run. Earlier green runs are not evidence for this HEAD.
+- Vercel checks for `claris` and `copiloto-v7-review` remain rate-limited. The latest READY Preview available is `https://copiloto-v7-review-ph6lj07oy-island-city.vercel.app`, built from older SHA `33fd9e966bd4a4070f6483e121b09ccf0ac62491`, not this HEAD. It is protected by Vercel authentication. No latest-head browser E2E is claimed.
+- PR #97 remains divergent (49 commits ahead / 158 behind at this comparison snapshot; common ancestor `c798bf20388e8fad6083d0e60a76ecb96fab5177`). Do not merge it as-is or apply its duplicate migration.
+
+No Production DDL, secret changes, merchant OAuth, live charges/refunds, customer messages, merge or Production deployment occurred.
