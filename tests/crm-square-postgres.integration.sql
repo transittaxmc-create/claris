@@ -334,3 +334,22 @@ begin
   -- The immutable payment event intentionally retains the synthetic trip owner/history.
 end
 $invoice$;
+
+-- Terminal order linkage migration must exist before itemized card checkout is enabled.
+do $terminal_order_receipt$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='crm_square_checkouts' and column_name='square_order_id'
+  ) then
+    raise exception 'Square Terminal square_order_id column missing';
+  end if;
+  if not exists (
+    select 1 from pg_indexes
+    where schemaname='public' and tablename='crm_square_checkouts'
+      and indexname='crm_square_checkouts_square_order_id_uidx'
+  ) then
+    raise exception 'Square Terminal order ID unique index missing';
+  end if;
+end
+$terminal_order_receipt$;
