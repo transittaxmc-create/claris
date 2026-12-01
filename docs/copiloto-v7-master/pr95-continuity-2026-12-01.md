@@ -594,3 +594,14 @@ This is the current continuation point and supersedes the earlier ÚLTIMO PASO s
 ### UI copy follow-up (2026-12-01 04:35 UTC)
 - The latest entry-screen-only change translates the toll-detection toast from Spanish to English, keeping the CRM UI English-only. It changes only three user-visible strings; no payment, reservation or dispatch logic changed.
 - The previous exact code checkpoint `e8f73fd53ff732edacc53c1f7ffc6b5153160dd3` passed CI 3/3. The current branch head after this copy adjustment needs a fresh CI run; this documentation update also ensures the CRM workflow reruns for the latest exact branch state.
+
+
+## CRM 5 — latest UI language correction (2026-12-01 04:35 UTC)
+
+- Latest code commit b7ec2fefa389cef78357742224ec0dc35f414dbc changes the toll-detection status text in EntryScreen from Spanish to English, matching the standing English-only CRM UI rule.
+- The preceding full Draft checkpoint af0b34d616a36ac48e6115328fab3d06e331ae95 passed GitHub Actions run 46576784280, 3/3.
+- The UI-only commit b7ec2fefa389cef78357742224ec0dc35f414dbc has not yet exposed its own Actions run/checks at the time of this note. Verify a run on the exact new HEAD before treating it as green.
+
+### ÚLTIMO PASO
+- Verify CI on the latest PR #95 HEAD after the English toll-status correction. If no run is created, make a harmless documentation-only update to trigger the same CI workflow, then verify the exact resulting PR SHA.
+- Keep the PR Draft/unmerged. Browser E2E remains blocked until a fresh exact-SHA Vercel Preview exists; no production, OAuth, live payment, customer SMS or deployment action.
