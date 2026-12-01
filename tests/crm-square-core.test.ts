@@ -19,6 +19,7 @@ const paymentHelpers=readFileSync(new URL("../components/copiloto/crm/helpers.ts
 const paymentSettings=readFileSync(new URL("../components/copiloto/crm/ajustes.tsx",import.meta.url),"utf8")
 const squareInvoiceMigration=readFileSync(new URL("../supabase/migrations/20261201170000_crm_square_cash_app_invoices.sql",import.meta.url),"utf8")
 const paidFinancialLockMigration=readFileSync(new URL("../supabase/migrations/20261201172000_crm_paid_reservation_financial_lock.sql",import.meta.url),"utf8")
+const squareTerminalSettlementMigration=readFileSync(new URL("../supabase/migrations/20261201173000_crm_square_terminal_server_settlement.sql",import.meta.url),"utf8")
 const squareConnectRoute=readFileSync(new URL("../app/api/crm/square/connect/route.ts",import.meta.url),"utf8")
 const squareCallbackRoute=readFileSync(new URL("../app/api/crm/square/callback/route.ts",import.meta.url),"utf8")
 const paymentSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
@@ -33,6 +34,16 @@ test("Square OAuth requests and stores every invoice/reconciliation permission",
   assert.ok(squareCallbackRoute.includes('"'+scope+'"'), "callback scope missing: "+scope)
  }
 })
+test("Square Terminal provider settlement is server-only and owner-scoped",()=>{
+ assert.ok(squareServer.includes('admin.rpc("crm_square_complete_checkout"'))
+ assert.ok(squareServer.includes("p_user_id:l.user_id"))
+ assert.ok(squareTerminalSettlementMigration.includes("square_checkout_service_role_required"))
+ assert.ok(squareTerminalSettlementMigration.includes("where id=p_checkout_id and user_id=p_user_id"))
+ assert.ok(squareTerminalSettlementMigration.includes("grant execute on function public.crm_square_complete_checkout"))
+ assert.ok(squareTerminalSettlementMigration.includes("to service_role"))
+ assert.ok(!squareTerminalSettlementMigration.includes("to authenticated"))
+})
+
 test("Square Cash App Pay invoices are manually shared and settled only after provider verification",()=>{
  assert.ok(squareInvoiceRoute.includes("getCrmMfaSession"))
  assert.ok(squareInvoiceRoute.includes("INVOICES_WRITE"))
