@@ -12,6 +12,7 @@ import {
   isProtectedRecipientName,
   isMessageSendEnabled,
   isMessageRecipientAllowedInMode,
+  isProtectedCrmRecipient,
 } from "../lib/crm/message-providers.ts"
 
 const zapRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts", import.meta.url), "utf8")
@@ -39,6 +40,24 @@ test("protected-recipient and Miguel-only test-mode send gates are fail-closed",
     CRM_MESSAGE_TEST_MODE: "true", CRM_MESSAGE_TEST_PHONE_ALLOWLIST: "6315550100",
   }), false)
   assert.equal(isMessageRecipientAllowedInMode("16315550101", {}), true)
+})
+
+test("protected-recipient phone match cannot be bypassed by a different selected client ID", async () => {
+  const responses = [
+    { data: { id: "client-1", name: "Regular Client" }, error: null },
+    { data: [{ id: "client-2", name: "Mr. Shah", phone: "6315550100" }], error: null },
+  ]
+  const supabase = {
+    from: () => ({
+      select: () => ({
+        eq: (column: string) => ({
+          eq: () => ({ maybeSingle: async () => responses.shift() }),
+        }),
+        not: () => ({ limit: async () => responses.shift() }),
+      }),
+    }),
+  }
+  assert.equal(await isProtectedCrmRecipient(supabase as never, "owner", "client-1", "+1 (631) 555-0100"), true)
 })
 
 test("inbound messages link only to one client with a normalized matching phone", () => {
