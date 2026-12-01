@@ -28,7 +28,14 @@ test("local receipt print uses a separate black-and-white 80mm document",()=>{
  const end=receiptSheets.indexOf("const appId = payIdOf",start)
  const receiptAction=receiptSheets.slice(start,end)
  assert.match(receiptAction,/openThermalReceiptLines/)
+ assert.match(receiptAction,/ctx\.queueOutgoing/)
  assert.doesNotMatch(receiptAction,/window\.print\(\)/)
+ assert.doesNotMatch(receiptAction,/sms:/i)
+ const paymentTextStart=receiptSheets.indexOf("function sendPayText()")
+ const paymentTextEnd=receiptSheets.indexOf("async function receipt(choice: string)",paymentTextStart)
+ const paymentTextAction=receiptSheets.slice(paymentTextStart,paymentTextEnd)
+ assert.match(paymentTextAction,/fromPhone: recipient/)
+ assert.doesNotMatch(paymentTextAction,/fromPhone: ""/)
 })
 
 test("checkout rounds each reservation before summing, matching the CRM charge total",()=>{
