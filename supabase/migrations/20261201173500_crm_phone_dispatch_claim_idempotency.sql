@@ -11,6 +11,9 @@ create table if not exists public.crm_phone_dispatch_requests (
   created_at timestamptz not null default now()
 );
 alter table public.crm_phone_dispatch_requests add column if not exists claimed_messages jsonb not null default '[]'::jsonb;
+-- Old request IDs cannot safely be replayed from a mutable message row; invalidate their batch snapshot.
+update public.crm_phone_dispatch_requests set claimed_message_ids='{}'::uuid[], claimed_messages='[]'::jsonb
+ where claimed_messages='[]'::jsonb and cardinality(claimed_message_ids)>0;
 alter table public.crm_phone_dispatch_requests enable row level security;
 revoke all on public.crm_phone_dispatch_requests from public, anon, authenticated;
 grant select,insert,update on public.crm_phone_dispatch_requests to service_role;
