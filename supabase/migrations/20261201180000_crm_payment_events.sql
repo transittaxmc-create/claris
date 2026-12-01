@@ -19,7 +19,7 @@ create table if not exists public.crm_payment_events (
     'operator_attestation','square_api','paypal_api','bank_reconciliation','crm_sync'
   )),
   provider_reference text,
-  verified_by uuid references auth.users(id) on delete set null,
+  verified_by uuid,
   verified_at timestamptz,
   idempotency_key text not null,
   old_snapshot jsonb not null default '{}'::jsonb,
@@ -50,11 +50,14 @@ create or replace function public.crm_payment_events_reject_mutation()
 returns trigger
 language plpgsql
 set search_path=public,pg_temp
-as $$
+as $
 begin
+  -- Account deletion may cascade through the owner FK; direct row deletion
+  -- and every UPDATE remain forbidden.
+  if tg_op='DELETE' and pg_trigger_depth()>1 then return old; end if;
   raise exception 'crm_payment_events_append_only' using errcode='42501';
 end;
-$$;
+$;
 revoke all on function public.crm_payment_events_reject_mutation() from public,anon,authenticated;
 drop trigger if exists crm_payment_events_append_only on public.crm_payment_events;
 create trigger crm_payment_events_append_only
@@ -116,6 +119,19 @@ begin
        select p_idempotency_key || ':' || x::text from unnest(p_reservation_ids) x
      );
   if v_existing_count = cardinality(p_reservation_ids) then
+    if exists (
+      select 1 from public.crm_payment_events e
+       where e.user_id=p_user_id
+         and e.idempotency_key = any (
+           select p_idempotency_key || ':' || x::text from unnest(p_reservation_ids) x
+         )
+         and (
+           e.payment_method is distinct from v_method
+           or e.amount_cents is distinct from p_amounts_cents[array_position(p_reservation_ids,e.reservation_id)]
+           or e.reason is distinct from trim(p_reason)
+           or e.new_snapshot->>'pay_via' is distinct from coalesce(nullif(trim(p_pay_via),''),v_method || ' (manual confirmation)')
+         )
+    ) then raise exception 'crm_payment_idempotency_conflict'; end if;
     select array_agg(e.id order by array_position(p_reservation_ids,e.reservation_id))
       into v_event_ids
       from public.crm_payment_events e
@@ -141,6 +157,19 @@ begin
        select p_idempotency_key || ':' || x::text from unnest(p_reservation_ids) x
      );
   if v_existing_count = cardinality(p_reservation_ids) then
+    if exists (
+      select 1 from public.crm_payment_events e
+       where e.user_id=p_user_id
+         and e.idempotency_key = any (
+           select p_idempotency_key || ':' || x::text from unnest(p_reservation_ids) x
+         )
+         and (
+           e.payment_method is distinct from v_method
+           or e.amount_cents is distinct from p_amounts_cents[array_position(p_reservation_ids,e.reservation_id)]
+           or e.reason is distinct from trim(p_reason)
+           or e.new_snapshot->>'pay_via' is distinct from coalesce(nullif(trim(p_pay_via),''),v_method || ' (manual confirmation)')
+         )
+    ) then raise exception 'crm_payment_idempotency_conflict'; end if;
     select array_agg(e.id order by array_position(p_reservation_ids,e.reservation_id))
       into v_event_ids
       from public.crm_payment_events e
@@ -250,7 +279,7 @@ begin
     raise exception 'crm_payment_correction_service_role_required' using errcode='42501';
   end if;
   if p_user_id is null or p_reservation_id is null then raise exception 'crm_payment_correction_owner_required'; end if;
-  if v_method not in ('Efectivo','Cash','Zelle','Venmo','Cash App') then
+  if v_method not in ('Efectivo','Cash','Zelle','Venmo','Cash App','Square') then
     raise exception 'crm_payment_correction_method_invalid';
   end if;
   if length(trim(coalesce(p_reason,''))) < 10 or length(p_reason) > 500 then
@@ -262,7 +291,14 @@ begin
 
   select id into v_event_id from public.crm_payment_events
    where user_id=p_user_id and idempotency_key=p_idempotency_key;
-  if v_event_id is not null then return v_event_id; end if;
+  if v_event_id is not null then
+    if exists(select 1 from public.crm_payment_events
+       where id=v_event_id and reservation_id=p_reservation_id
+         and payment_method=v_method and reason=trim(p_reason)) then
+      return v_event_id;
+    end if;
+    raise exception 'crm_payment_idempotency_conflict';
+  end if;
 
   select * into r from public.crm_reservations
    where id=p_reservation_id and user_id=p_user_id for update;
@@ -278,6 +314,7 @@ begin
     when v_method='Zelle' then 'zelle_manual'
     when v_method='Venmo' then 'venmo_manual'
     when v_method='Cash App' then 'cash_app_manual'
+    when v_method='Square' then 'square_manual'
     else 'manual'
   end;
   v_new_pay_via := v_method || ' (manual correction)';
@@ -293,7 +330,7 @@ begin
     idempotency_key,old_snapshot,new_snapshot,reason
   ) values (
     p_user_id,p_reservation_id,v_method,v_provider,null,'USD','method_corrected',
-    'manual_verified','operator_attestation',r.pay_ref,p_user_id,now(),
+    'not_applicable','operator_attestation',r.pay_ref,p_user_id,null,
     p_idempotency_key,
     jsonb_build_object('payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref,'paid',r.paid,'paid_at',r.paid_at),
     jsonb_build_object('payment_method',v_method,'pay_via',v_new_pay_via,'pay_ref',r.pay_ref,'paid',r.paid,'paid_at',r.paid_at),
@@ -460,3 +497,148 @@ end;
 $$;
 revoke all on function public.crm_square_complete_checkout(uuid,uuid,text,text,timestamptz) from public,anon,authenticated;
 grant execute on function public.crm_square_complete_checkout(uuid,uuid,text,text,timestamptz) to service_role;
+ 
+-- Record invoice creation/publication and non-success terminal states in the
+-- same append-only ledger. Successful payment verification remains owned by
+-- crm_square_invoice_settle / crm_square_complete_checkout to avoid duplicates.
+create or replace function public.crm_square_invoice_lifecycle_event()
+returns trigger
+language plpgsql
+security definer
+set search_path=public,auth,pg_temp
+as $$
+declare
+  v_role text := coalesce(auth.role(),'');
+  v_actor uuid;
+  v_event_type text;
+  v_status text;
+  v_source text;
+  v_reason text;
+  v_old jsonb := '{}'::jsonb;
+  v_new jsonb;
+begin
+  if tg_op='INSERT' then
+    v_event_type := 'receivable_created';
+    v_status := 'not_applicable';
+    v_source := 'crm_sync';
+    v_reason := 'Square invoice receivable created in Copiloto; no payment has been confirmed.';
+  else
+    if new.status is not distinct from old.status then return new; end if;
+    if new.status='PUBLISHED' then
+      v_event_type := 'payment_initiated';
+      v_status := 'initiated';
+    elsif new.status in ('CANCELED','FAILED') then
+      v_event_type := 'payment_failed';
+      v_status := 'failed';
+    elsif new.status in ('REFUNDED','PARTIALLY_REFUNDED') then
+      v_event_type := 'payment_refunded';
+      v_status := 'refunded';
+    else
+      -- PAID is recorded atomically by the settlement RPC; intermediate
+      -- CUSTOMER_CREATED / ORDER_CREATED / DRAFT states are not payment events.
+      return new;
+    end if;
+    v_source := case when v_role='service_role' then 'square_api' else 'crm_sync' end;
+    v_reason := case
+      when new.status='PUBLISHED' then 'Square confirmed the hosted invoice was published; payment remains unverified.'
+      when new.status in ('REFUNDED','PARTIALLY_REFUNDED') then 'Square invoice refund state recorded from the provider.'
+      else 'Square invoice is no longer payable; no payment is recorded as received.'
+    end;
+    v_old := jsonb_build_object('status',old.status,'invoice_id',old.invoice_id,'payment_id',old.payment_id);
+  end if;
+  if v_role='service_role' then
+    v_actor := nullif(current_setting('app.crm_payment_actor_id',true),'')::uuid;
+  elsif v_role='authenticated' then
+    v_actor := auth.uid();
+  else
+    v_actor := null;
+  end if;
+  v_new := jsonb_build_object(
+    'status',new.status,'invoice_id',new.invoice_id,'order_id',new.order_id,
+    'payment_id',new.payment_id,'invoice_version',new.invoice_version,
+    'environment',new.environment
+  );
+  insert into public.crm_payment_events(
+    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+    verification_status,verification_source,provider_reference,verified_by,verified_at,
+    idempotency_key,old_snapshot,new_snapshot,reason
+  ) values (
+    new.user_id,new.reservation_id,'Square Invoice','square_invoice',
+    new.base_amount_cents+coalesce(new.tip_cents,0),'USD',v_event_type,v_status,v_source,
+    coalesce(new.invoice_id,new.id::text),v_actor,null,
+    'square-invoice-lifecycle:'||new.id::text||':'||v_event_type||':'||new.status||':'||txid_current()::text,
+    v_old,v_new,left(v_reason,500)
+  ) on conflict(user_id,idempotency_key) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.crm_square_invoice_lifecycle_event() from public,anon,authenticated,service_role;
+drop trigger if exists crm_square_invoices_payment_lifecycle on public.crm_square_invoices;
+create trigger crm_square_invoices_payment_lifecycle
+  after insert or update of status on public.crm_square_invoices
+  for each row execute function public.crm_square_invoice_lifecycle_event();
+
+create or replace function public.crm_square_checkout_lifecycle_event()
+returns trigger
+language plpgsql
+security definer
+set search_path=public,auth,pg_temp
+as $$
+declare
+  v_role text := coalesce(auth.role(),'');
+  v_actor uuid;
+  v_event_type text;
+  v_status text;
+  v_source text;
+  v_reason text;
+  v_reservation_id uuid;
+  v_old jsonb := '{}'::jsonb;
+  v_new jsonb;
+  v_amount bigint;
+begin
+  if tg_op='UPDATE' and new.status is not distinct from old.status then return new; end if;
+  if new.status in ('COMPLETED') then
+    -- The verified settlement RPC writes the payment_verified event.
+    return new;
+  elsif new.status in ('FAILED','CANCELED','CANCELLED') then
+    v_event_type := 'payment_failed';
+    v_status := 'failed';
+    v_reason := 'Square Terminal checkout did not complete.';
+  else
+    v_event_type := 'payment_initiated';
+    v_status := 'initiated';
+    v_reason := 'Square Terminal checkout request created; payment is not yet verified.';
+  end if;
+  v_source := case when v_role='service_role' then 'square_api' else 'crm_sync' end;
+  if v_role='service_role' then
+    v_actor := nullif(current_setting('app.crm_payment_actor_id',true),'')::uuid;
+  elsif v_role='authenticated' then
+    v_actor := auth.uid();
+  else
+    v_actor := null;
+  end if;
+  v_old := case when tg_op='UPDATE' then jsonb_build_object('status',old.status,'square_checkout_id',old.square_checkout_id,'payment_id',old.payment_id) else '{}'::jsonb end;
+  v_new := jsonb_build_object('status',new.status,'square_checkout_id',new.square_checkout_id,
+    'payment_id',new.payment_id,'environment',new.environment);
+  v_amount := case when cardinality(new.reservation_ids)=1 then new.amount_cents+coalesce(new.tip_cents,0) else null end;
+  foreach v_reservation_id in array coalesce(new.reservation_ids,'{}'::uuid[]) loop
+    insert into public.crm_payment_events(
+      user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+      verification_status,verification_source,provider_reference,verified_by,verified_at,
+      idempotency_key,old_snapshot,new_snapshot,reason
+    ) values (
+      new.user_id,v_reservation_id,'Square Terminal','square_terminal',v_amount,'USD',
+      v_event_type,v_status,v_source,coalesce(new.square_checkout_id,new.id::text),v_actor,null,
+      'square-terminal-lifecycle:'||new.id::text||':'||v_reservation_id::text||':'||v_event_type||':'||
+        case when v_event_type='payment_initiated' then 'init' else new.status end,
+      v_old,v_new,left(v_reason,500)
+    ) on conflict(user_id,idempotency_key) do nothing;
+  end loop;
+  return new;
+end;
+$$;
+revoke all on function public.crm_square_checkout_lifecycle_event() from public,anon,authenticated,service_role;
+drop trigger if exists crm_square_checkouts_payment_lifecycle on public.crm_square_checkouts;
+create trigger crm_square_checkouts_payment_lifecycle
+  after insert or update of status on public.crm_square_checkouts
+  for each row execute function public.crm_square_checkout_lifecycle_event();
