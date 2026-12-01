@@ -116,6 +116,8 @@ begin
     v_type := 'payment_recorded';
   elsif tg_op='INSERT' then
     v_type := 'payment_method_set';
+  elsif not coalesce(old.paid,false) and coalesce(new.paid,false) then
+    v_type := 'payment_recorded';
   elsif old.payment_method is distinct from new.payment_method
      or old.pay_via is distinct from new.pay_via then
     if coalesce(old.paid,false) or coalesce(new.paid,false) then
@@ -127,7 +129,10 @@ begin
     v_type := 'payment_details_changed';
   end if;
 
-  if coalesce(new.paid,false) then
+  if v_type='payment_method_corrected' then
+    v_status := 'not_applicable';
+    v_verification_source := 'crm_sync';
+  elsif coalesce(new.paid,false) then
     if v_source in ('square_api','paypal_api','bank_reconciliation') then
       v_status := 'provider_verified';
       v_verification_source := v_source;
