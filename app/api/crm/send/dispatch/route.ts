@@ -79,7 +79,9 @@ export async function POST(req: Request) {
     const externalMessageId = String(body.externalMessageId || body.messageId || "")
     const fromPhone = normalizeProviderPhone(body.fromPhone || body.from)
     const toPhone = normalizeProviderPhone(body.toPhone || body.to)
-    const messageText = String(body.text || body.body || "").trim().slice(0, 4096)
+    const rawMessageText = String(body.text || body.body || "").trim()
+    if (rawMessageText.length > 4096) return NextResponse.json({ ok: false, error: "phone_inbound_message_too_long" }, { status: 413 })
+    const messageText = rawMessageText
     const receivedAt = parseProviderTimestamp(body.receivedAt) || new Date().toISOString()
     const fromName = String(body.fromName || "").trim().slice(0, 120)
     if (!/^[A-Za-z0-9._:-]{1,200}$/.test(externalMessageId) || !fromPhone || toPhone !== cfg.phoneNumber || !messageText) {
@@ -100,11 +102,17 @@ export async function POST(req: Request) {
         event_type: "message.inbound", external_message_id: externalMessageId,
         payload: { from_phone: fromPhone, to_phone: toPhone, body: messageText, received_at: receivedAt },
       }).select("id").single()
-      if (error || !data) {
-        if (error?.code === "23505") return NextResponse.json({ ok: true, duplicate: true })
+      if (error?.code === "23505") {
+        const { data: raced, error: racedError } = await cfg.supabase.from("crm_message_provider_events")
+          .select("id,processed_at").eq("user_id", cfg.ownerId).eq("provider", "muse_phone").eq("event_key", eventKey).maybeSingle()
+        if (racedError || !raced) return NextResponse.json({ ok: false, error: "phone_inbound_event_retry_required" }, { status: 503 })
+        if (raced.processed_at) return NextResponse.json({ ok: true, duplicate: true })
+        eventId = raced.id
+      } else if (error || !data) {
         return NextResponse.json({ ok: false, error: "phone_inbound_event_persist_failed" }, { status: 503 })
+      } else {
+        eventId = data.id
       }
-      eventId = data.id
     }
     const { data: duplicateMessage, error: duplicateReadError } = await cfg.supabase.from("crm_messages")
       .select("id").eq("user_id", cfg.ownerId).eq("ext_source", "muse_phone").eq("ext_id", externalMessageId).maybeSingle()
