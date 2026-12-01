@@ -50,7 +50,7 @@ create unique index if not exists crm_payment_events_external_identity_uidx
   where external_provider is not null and external_event_id is not null;
 
 alter table public.crm_payment_events enable row level security;
-revoke all on public.crm_payment_events from anon, authenticated;
+revoke all on public.crm_payment_events from public, anon, authenticated, service_role;
 grant select on public.crm_payment_events to authenticated;
 drop policy if exists crm_payment_events_select_own on public.crm_payment_events;
 create policy crm_payment_events_select_own
@@ -62,17 +62,22 @@ returns trigger language plpgsql security definer
 set search_path = public, auth, pg_temp
 as $fn$
 declare
-  v_actor uuid := coalesce(auth.uid(), nullif(current_setting('app.crm_payment_actor_id', true), '')::uuid);
+  v_actor uuid := coalesce(auth.uid(), case when coalesce(auth.role(),'')='service_role' then nullif(current_setting('app.crm_payment_actor_id', true), '')::uuid else null end);
   v_reason text := nullif(btrim(current_setting('app.crm_payment_reason', true)), '');
   v_source text := coalesce(nullif(btrim(current_setting('app.crm_payment_source', true)), ''), 'crm_reservation_write');
   v_type text;
   v_status text := 'pending';
   v_verification_source text := 'crm_sync';
   v_provider text;
-  v_amount_cents bigint := nullif(current_setting('app.crm_payment_amount_cents', true), '')::bigint;
+  v_amount_cents bigint := case when coalesce(auth.role(),'')='service_role' then nullif(current_setting('app.crm_payment_amount_cents', true), '')::bigint else null end;
   v_old jsonb := '{}'::jsonb;
   v_new jsonb;
 begin
+  -- Custom GUCs are caller-settable. Trust provider-source/amount stamps only
+  -- when the database request is actually running with the CRM service role.
+  if coalesce(auth.role(),'') <> 'service_role' and v_source in ('square_api','paypal_api','bank_reconciliation') then
+    v_source := 'crm_reservation_write';
+  end if;
   if tg_op = 'UPDATE' then
     if row(new.payment_method, new.pay_via, new.paid, new.paid_at, new.pay_ref,
            new.fare, new.fare_all_in, new.tolls, new.tip_amount)
@@ -133,7 +138,7 @@ begin
     v_status := 'not_applicable';
     v_verification_source := 'crm_sync';
   elsif coalesce(new.paid,false) then
-    if v_source in ('square_api','paypal_api','bank_reconciliation') then
+    if coalesce(auth.role(),'')='service_role' and v_source in ('square_api','paypal_api','bank_reconciliation') then
       v_status := 'provider_verified';
       v_verification_source := v_source;
     elsif v_actor is not null then
@@ -229,34 +234,42 @@ revoke all on function public.crm_correct_payment_method(uuid,uuid,text,text,tex
 grant execute on function public.crm_correct_payment_method(uuid,uuid,text,text,text) to service_role;
 
 -- Square Terminal settlement is provider-verified, not an operator attestation.
+drop function if exists public.crm_square_complete_checkout(uuid,text,text,timestamptz);
 create or replace function public.crm_square_complete_checkout(
-  p_checkout_id uuid,p_payment_id text,p_receipt_url text,p_paid_at timestamptz
+  p_user_id uuid,p_checkout_id uuid,p_payment_id text,p_receipt_url text,p_paid_at timestamptz
 )
-returns boolean language plpgsql security invoker set search_path=public
+returns boolean language plpgsql security definer
+set search_path=public,auth,pg_temp
 as $sq$
 declare
   c public.crm_square_checkouts%rowtype;
   affected bigint;
 begin
-  if coalesce((select auth.jwt())->>'aal','aal1') <> 'aal2' then raise exception 'square_mfa_required'; end if;
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'square_checkout_service_role_required' using errcode='42501';
+  end if;
+  if p_user_id is null then raise exception 'square_checkout_owner_required'; end if;
   select * into c from public.crm_square_checkouts
-   where id=p_checkout_id and user_id=auth.uid() for update;
+   where id=p_checkout_id and user_id=p_user_id for update;
   if not found then raise exception 'square_checkout_not_found'; end if;
   if c.status='COMPLETED' then return true; end if;
   if c.status not in ('CREATING','PENDING','IN_PROGRESS') then raise exception 'square_checkout_not_active'; end if;
   update public.crm_square_checkouts
      set status='COMPLETED',payment_id=p_payment_id,receipt_url=p_receipt_url,
          completed_at=coalesce(p_paid_at,now()),updated_at=now()
-   where id=c.id and user_id=auth.uid();
+   where id=c.id and user_id=p_user_id;
+  perform set_config('app.crm_payment_actor_id',p_user_id::text,true);
   perform set_config('app.crm_payment_source','square_api',true);
   perform set_config('app.crm_payment_reason','Square Terminal payment verified through Square Payments API',true);
   perform set_config('app.crm_payment_amount_cents',(c.amount_cents+coalesce(c.tip_cents,0))::text,true);
   update public.crm_reservations
      set paid=true,paid_at=coalesce(p_paid_at,now()),payment_method='Square',
          pay_via='Square Terminal',pay_ref=p_payment_id,status='Completed',updated_at=now()
-   where id=any(c.reservation_ids) and user_id=auth.uid() and (paid is null or paid=false);
+   where id=any(c.reservation_ids) and user_id=p_user_id and (paid is null or paid=false);
   get diagnostics affected=row_count;
   if affected<>cardinality(c.reservation_ids) then raise exception 'square_reservation_payment_conflict'; end if;
   return true;
 end;
 $sq$;
+revoke all on function public.crm_square_complete_checkout(uuid,uuid,text,text,timestamptz) from public,anon,authenticated;
+grant execute on function public.crm_square_complete_checkout(uuid,uuid,text,text,timestamptz) to service_role;
