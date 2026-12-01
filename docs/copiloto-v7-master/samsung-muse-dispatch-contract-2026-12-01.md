@@ -160,3 +160,8 @@ The migration is additive and idempotent. It has only been added to the Draft br
 **Copiloto implements:** signed API, owner/device binding, atomic database claim, one-time token, idempotent result callback, status persistence, and UI polling.
 
 No real customer message is authorized by this technical contract alone. Existing owner approval in the CRM is required for each message; Mr. Shah receives no message without Miguel's specific approval.
+
+
+## Provider exclusion correction — 2026-12-01
+
+The only approved SMS transport is the Samsung S26 Ultra → Muse/Amani phone bridge. Any earlier provider-gateway implementation is excluded. The generic provider-send route rejects SMS and directs it to the phone-dispatch lane; the provider-status route does not query an SMS gateway. The phone result `sent` remains local-send acceptance only, not carrier delivery. Incoming SMS through the phone is a separate signed-ingress work item and is not yet verified end to end.
