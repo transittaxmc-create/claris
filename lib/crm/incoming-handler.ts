@@ -35,6 +35,8 @@ async function readBoundedBody(request: Request): Promise<string | null> {
       }
       chunks.push(value)
     }
+  } catch {
+    return null
   } finally {
     reader.releaseLock()
   }
