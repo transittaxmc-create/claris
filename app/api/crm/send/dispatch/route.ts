@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual, randomUUID } from "node:crypto"
+import { createHash, createHmac, timingSafeEqual, randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 
@@ -9,10 +9,10 @@ type DispatchBody =
   | { action: "claim" }
   | { action: "result"; messageId: string; attemptId: string; outcome: "sent" | "failed"; error?: string }
 
-function verifySignature(raw: string, timestamp: string, signature: string, secret: string) {
+function verifySignature(raw: string, timestamp: string, requestId: string, signature: string, secret: string) {
   const seconds = Number(timestamp)
   if (!Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > 300) return false
-  const expected = createHmac("sha256", secret).update(timestamp + "." + raw).digest()
+  const expected = createHmac("sha256", secret).update(timestamp + "." + requestId + "." + raw).digest()
   const suppliedHex = signature.replace(/^sha256=/i, "")
   if (!/^[a-f0-9]{64}$/i.test(suppliedHex)) return false
   const supplied = Buffer.from(suppliedHex, "hex")
@@ -21,23 +21,46 @@ function verifySignature(raw: string, timestamp: string, signature: string, secr
 
 export async function POST(req: Request) {
   const secret = process.env.CRM_PHONE_DISPATCH_SECRET || ""
-  if (secret.length < 32) {
-    return NextResponse.json({ ok: false, error: "phone_dispatch_not_configured" }, { status: 503 })
-  }
+  if (secret.length < 32) return NextResponse.json({ ok: false, error: "phone_dispatch_not_configured" }, { status: 503 })
+
   const raw = await req.text()
   const timestamp = req.headers.get("x-crm-dispatch-timestamp") || ""
+  const requestId = req.headers.get("x-crm-dispatch-request-id") || ""
   const signature = req.headers.get("x-crm-dispatch-signature") || ""
-  if (!verifySignature(raw, timestamp, signature, secret)) {
+  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !verifySignature(raw, timestamp, requestId, signature, secret)) {
     return NextResponse.json({ ok: false, error: "invalid_dispatch_signature" }, { status: 401 })
   }
 
   let body: DispatchBody | null = null
   try { body = JSON.parse(raw) as DispatchBody } catch {}
-  if (!body || typeof body !== "object") {
-    return NextResponse.json({ ok: false, error: "invalid_body" }, { status: 400 })
-  }
+  if (!body || typeof body !== "object") return NextResponse.json({ ok: false, error: "invalid_body" }, { status: 400 })
+
   const db = crmSupabaseAdmin()
   if (!db) return NextResponse.json({ ok: false, error: "crm_dispatch_storage_not_configured" }, { status: 503 })
+  const requestHash = createHash("sha256").update(raw).digest("hex")
+  const { error: requestInsertError } = await db.from("crm_dispatch_requests").insert({
+    request_id: requestId,
+    request_hash: requestHash,
+    response: null,
+  })
+  if (requestInsertError) {
+    const { data: previous, error: previousError } = await db.from("crm_dispatch_requests")
+      .select("request_hash, response")
+      .eq("request_id", requestId)
+      .maybeSingle()
+    if (previousError) return NextResponse.json({ ok: false, error: "dispatch_idempotency_unavailable" }, { status: 502 })
+    if (!previous || previous.request_hash !== requestHash) {
+      return NextResponse.json({ ok: false, error: "dispatch_request_id_reused" }, { status: 409 })
+    }
+    if (previous.response) return NextResponse.json(previous.response)
+    return NextResponse.json({ ok: false, error: "dispatch_request_in_progress" }, { status: 409 })
+  }
+
+  const respond = async (payload: Record<string, unknown>, status = 200) => {
+    const { error } = await db.from("crm_dispatch_requests").update({ response: payload }).eq("request_id", requestId)
+    if (error) return NextResponse.json({ ok: false, error: "dispatch_response_persist_failed" }, { status: 502 })
+    return NextResponse.json(payload, { status })
+  }
 
   if (body.action === "claim") {
     const now = new Date()
@@ -45,7 +68,7 @@ export async function POST(req: Request) {
     const leaseExpiresAt = new Date(now.getTime() + 2 * 60 * 1000).toISOString()
     const { data: queued, error: queuedError } = await db
       .from("crm_messages")
-      .select("id, user_id, to_phone, approved_reply, send_state, dispatch_attempts")
+      .select("id, user_id, to_phone, approved_reply, dispatch_attempts")
       .eq("send_state", "queued")
       .eq("channel", "SMS")
       .not("to_phone", "is", null)
@@ -55,24 +78,24 @@ export async function POST(req: Request) {
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle()
-    if (queuedError) return NextResponse.json({ ok: false, error: "outbox_read_failed" }, { status: 502 })
+    if (queuedError) return respond({ ok: false, error: "outbox_read_failed" }, 502)
 
     let candidate = queued
     let expiredLease = false
     if (!candidate) {
       const { data: expired, error: expiredError } = await db
         .from("crm_messages")
-        .select("id, user_id, to_phone, approved_reply, send_state, dispatch_attempt_id, dispatch_attempts")
+        .select("id, user_id, to_phone, approved_reply, dispatch_attempt_id, dispatch_attempts")
         .eq("send_state", "sending")
         .lt("dispatch_lease_expires_at", nowIso)
         .order("dispatch_lease_expires_at", { ascending: true })
         .limit(1)
         .maybeSingle()
-      if (expiredError) return NextResponse.json({ ok: false, error: "outbox_read_failed" }, { status: 502 })
+      if (expiredError) return respond({ ok: false, error: "outbox_read_failed" }, 502)
       candidate = expired
       expiredLease = !!expired
     }
-    if (!candidate) return NextResponse.json({ ok: true, claimed: false, empty: true })
+    if (!candidate) return respond({ ok: true, claimed: false, empty: true })
 
     const attemptId = randomUUID()
     let update = db.from("crm_messages").update({
@@ -91,9 +114,9 @@ export async function POST(req: Request) {
     const { data: claimed, error: claimError } = await update
       .select("id, user_id, to_phone, approved_reply, dispatch_attempt_id, dispatch_lease_expires_at")
       .maybeSingle()
-    if (claimError) return NextResponse.json({ ok: false, error: "outbox_claim_failed" }, { status: 502 })
-    if (!claimed) return NextResponse.json({ ok: true, claimed: false, raceLost: true })
-    return NextResponse.json({
+    if (claimError) return respond({ ok: false, error: "outbox_claim_failed" }, 502)
+    if (!claimed) return respond({ ok: true, claimed: false, raceLost: true })
+    return respond({
       ok: true,
       claimed: true,
       message: {
@@ -109,7 +132,7 @@ export async function POST(req: Request) {
 
   if (body.action === "result") {
     if (!body.messageId || !body.attemptId || !["sent", "failed"].includes(body.outcome)) {
-      return NextResponse.json({ ok: false, error: "invalid_dispatch_result" }, { status: 400 })
+      return respond({ ok: false, error: "invalid_dispatch_result" }, 400)
     }
     const now = new Date().toISOString()
     const updateValues = body.outcome === "sent"
@@ -123,20 +146,20 @@ export async function POST(req: Request) {
       .eq("send_state", "sending")
       .select("id, send_state, status")
       .maybeSingle()
-    if (updateError) return NextResponse.json({ ok: false, error: "dispatch_result_write_failed" }, { status: 502 })
-    if (updated) return NextResponse.json({ ok: true, recorded: true, sendState: updated.send_state, status: updated.status })
+    if (updateError) return respond({ ok: false, error: "dispatch_result_write_failed" }, 502)
+    if (updated) return respond({ ok: true, recorded: true, sendState: updated.send_state, status: updated.status })
 
     const { data: current, error: readError } = await db
       .from("crm_messages")
       .select("send_state, dispatch_attempt_id")
       .eq("id", body.messageId)
       .maybeSingle()
-    if (readError) return NextResponse.json({ ok: false, error: "dispatch_result_read_failed" }, { status: 502 })
+    if (readError) return respond({ ok: false, error: "dispatch_result_read_failed" }, 502)
     if (current?.dispatch_attempt_id === body.attemptId && current.send_state === body.outcome) {
-      return NextResponse.json({ ok: true, recorded: true, alreadyRecorded: true, sendState: current.send_state })
+      return respond({ ok: true, recorded: true, alreadyRecorded: true, sendState: current.send_state })
     }
-    return NextResponse.json({ ok: false, error: "dispatch_attempt_stale" }, { status: 409 })
+    return respond({ ok: false, error: "dispatch_attempt_stale" }, 409)
   }
 
-  return NextResponse.json({ ok: false, error: "unsupported_action" }, { status: 400 })
+  return respond({ ok: false, error: "unsupported_action" }, 400)
 }
