@@ -106,3 +106,9 @@ The browser block is complete only when all cases pass against the exact Preview
 - Square invoice settlement now accepts a first reconciliation after Square has already moved the invoice to PARTIALLY_REFUNDED or REFUNDED, preserving the provider refund state while recording the original payment. The trip remains paid/completed; no automatic financial reversal is inferred.
 - Venmo one-time checkout uses PayPal JavaScript SDK v6 and PayPal Orders v2 Sandbox. Official prerequisites are a PayPal business account, US-based merchant and US-based consumer, and USD. The button is rendered only when SDK eligibility returns true. This is distinct from manual Venmo Business Profile QR and from Braintree Venmo.
 - Vercel currently reports Deployment rate limited — retry in 24 hours on both Preview projects; browser acceptance remains NOT EXECUTED until a Preview exists for the exact PR HEAD.
+
+
+## Competing-tender settlement race regression
+- Square Invoice: simulate a reservation already paid by Cash, then a provider-confirmed Square Invoice payment. The reservation must remain Cash; the invoice is recorded PAID with its provider payment ID; a separate immutable provider-verified conflict event flags operator review/refund.
+- Square Terminal: simulate a reservation already paid by Cash, then a provider-confirmed Terminal checkout. The reservation must remain Cash; the checkout is recorded COMPLETED with its provider payment ID; a separate immutable provider-verified conflict event flags operator review/refund.
+- Verify idempotent retry, no duplicate event, no mutation of the original trip payment, and no production resources.
