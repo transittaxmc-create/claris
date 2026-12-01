@@ -333,6 +333,7 @@ export function normalizeMessage(raw: Partial<CRMMessage> & { id: string }): CRM
     sendError: typeof raw.sendError === "string" ? raw.sendError : "",
     sendVia: typeof raw.sendVia === "string" ? raw.sendVia : "",
     dispatchedAt: typeof raw.dispatchedAt === "string" ? raw.dispatchedAt : "",
+    dispatchClaimedAt: typeof raw.dispatchClaimedAt === "string" ? raw.dispatchClaimedAt : "",
     providerStatus: typeof raw.providerStatus === "string" ? raw.providerStatus : "",
     providerErrorCode: typeof raw.providerErrorCode === "string" ? raw.providerErrorCode : "",
     providerMessageId: typeof raw.providerMessageId === "string" ? raw.providerMessageId : "",
