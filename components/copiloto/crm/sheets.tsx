@@ -25,6 +25,7 @@
 import { useMemo, useState } from "react"
 import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
+import { PaymentAuditPanel } from "./payment-audit-panel"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
@@ -330,6 +331,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
           </div>
         </>
       )}
+      {reservation.paid && <PaymentAuditPanel ctx={ctx} reservation={reservation} />}
     </section>
   )
 }
