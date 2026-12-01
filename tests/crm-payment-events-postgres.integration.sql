@@ -141,6 +141,13 @@ begin
      and provider='square_cash_app_pay' and verification_status='provider_verified'
      and verification_source='square_api' and provider_reference='synthetic-square-payment';
   if v_count<>1 then raise exception 'Square Cash App Pay provider event missing'; end if;
+  if not exists(
+    select 1 from public.crm_payment_events
+     where user_id=v_owner and reservation_id=v_invoice_res
+       and provider_reference='synthetic-square-payment'
+       and new_snapshot->>'crm_invoice_record_id'=v_invoice_id::text
+       and new_snapshot->>'square_invoice_id'='synthetic-square-invoice'
+  ) then raise exception 'Square invoice reconciliation reference missing from immutable event'; end if;
   if not public.crm_square_invoice_settle(
     v_owner,v_invoice_id,'synthetic-square-payment','2026-12-01T14:00:00Z',
     'Cash App','Square Cash App Pay',8000
