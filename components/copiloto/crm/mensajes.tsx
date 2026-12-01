@@ -138,12 +138,12 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ deliveryId }),
       })
-      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; status?: string }
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string; status?: string; queued?: number }
       if (response.status !== 202 || !data.ok) {
         ctx.toast(data.error || "Webhook redelivery could not be queued.")
         return
       }
-      ctx.toast("Webhook redelivery queued. Refresh to verify CRM intake; no customer message was sent.")
+      ctx.toast(data.queued ? "Webhook redelivery queued. Refresh to verify CRM intake; no customer message was sent." : "No new webhook redelivery queued. It may already have a resend, be paused, or no longer retain its payload.")
       await refreshZapDeliveries()
     } catch {
       ctx.toast("Could not request webhook redelivery.")
