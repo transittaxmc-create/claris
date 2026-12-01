@@ -6,6 +6,7 @@ test("all-in and airport wait grace",()=>{const a=new Date(Date.now()-60*60000).
 
 const squareCheckoutRoute=readFileSync(new URL("../app/api/crm/square/checkout/route.ts",import.meta.url),"utf8")
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
+const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const cents=calculateSquareCheckoutCents([
   {fare:100,fare_all_in:true,tolls:20,tip_amount:5},
@@ -14,8 +15,20 @@ test("Square checkout includes each reservation tip exactly once after all-in fa
  assert.equal(cents,16800)
  assert.throws(()=>calculateSquareCheckoutCents([{fare:100,tip_amount:-1}]),/square_invalid_tip_amount/)
  assert.match(squareCheckoutRoute,/fare_all_in,tolls,tip_amount,wait_minutes/)
+ assert.match(squareCheckoutRoute,/Number\(pending\.amount_cents\)===amount/)
  assert.match(crmCloud,/tip_amount: typeof r\.tipAmount/)
  assert.match(crmCloud,/tipAmount: typeof r\.tip_amount/)
+})
+
+test("local receipt print uses a separate black-and-white 80mm document",()=>{
+ assert.match(receiptSheets,/function openThermalReceiptLines/)
+ assert.match(receiptSheets,/@page \{ size: 80mm; margin: 0; \}/)
+ assert.match(receiptSheets,/width: 72mm/)
+ const start=receiptSheets.indexOf("async function receipt(choice: string)")
+ const end=receiptSheets.indexOf("const appId = payIdOf",start)
+ const receiptAction=receiptSheets.slice(start,end)
+ assert.match(receiptAction,/openThermalReceiptLines/)
+ assert.doesNotMatch(receiptAction,/window\.print\(\)/)
 })
 
 test("checkout rounds each reservation before summing, matching the CRM charge total",()=>{
