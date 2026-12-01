@@ -366,7 +366,6 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [squareBusy, setSquareBusy] = useState(false)
   const [manualPaymentBusy, setManualPaymentBusy] = useState(false)
   const [squareCashBusy, setSquareCashBusy] = useState(false)
-  const manualPaymentKeys = useRef(new Map<string, string>())
   const [squareCheckoutId, setSquareCheckoutId] = useState<string | null>(null)
   const [squareMessage, setSquareMessage] = useState("")
   const [cashAppInvoiceBusy, setCashAppInvoiceBusy] = useState(false)
