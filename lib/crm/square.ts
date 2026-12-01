@@ -1,5 +1,5 @@
 import "server-only"
-import {randomUUID} from "node:crypto"
+import {createHash,randomUUID} from "node:crypto"
 import type {SupabaseClient} from "@supabase/supabase-js"
 import {crmSupabaseServer} from "@/lib/crm/supabase-server"
 import {crmSupabaseAdmin} from "@/lib/crm/supabase-admin"
@@ -64,15 +64,36 @@ export async function getSquareAccessToken(s:SupabaseClient,c:SquareConnection):
  }
  throw new Error("square_token_refresh_in_progress")
 }
+async function ensureTerminalOrder(s:SupabaseClient,c:SquareConnection,local:Record<string,any>,token:string){
+ const expectedAmount=Number(local.amount_cents),currency=String(local.currency||"USD")
+ if(!Number.isSafeInteger(expectedAmount)||expectedAmount<=0||!c.location_id)throw new Error("square_terminal_order_amount_invalid")
+ let orderId=String(local.square_order_id||"")
+ if(!orderId){
+  const idempotencyKey=createHash("sha256").update("copiloto-square-terminal-order:"+String(local.idempotency_key)).digest("hex").slice(0,40)
+  const created=await squareRequest<{order?:{id?:string;state?:string;location_id?:string;total_money?:{amount?:number;currency?:string}}}>(c.environment,token,"/v2/orders",{method:"POST",body:JSON.stringify({idempotency_key:idempotencyKey,order:{location_id:c.location_id,reference_id:String(local.id).slice(0,40),line_items:[{name:"Transportation service",quantity:"1",base_price_money:{amount:expectedAmount,currency}}]}})})
+  const order=created.order
+  if(!order?.id||order.state!=="OPEN"||order.location_id!==c.location_id||order.total_money?.amount!==expectedAmount||order.total_money?.currency!==currency)throw new Error("square_terminal_order_create_unverified")
+  orderId=order.id
+  const now=new Date().toISOString()
+  const{data:saved,error}=await s.from("crm_square_checkouts").update({square_order_id:orderId,updated_at:now}).eq("id",local.id).eq("user_id",local.user_id).select("square_order_id").maybeSingle()
+  if(error||!saved||saved.square_order_id!==orderId)throw new Error("square_terminal_order_persist_failed")
+ }else{
+  const fetched=await squareRequest<{order?:{id?:string;state?:string;location_id?:string;total_money?:{amount?:number;currency?:string}}}>(c.environment,token,"/v2/orders/"+encodeURIComponent(orderId))
+  const order=fetched.order
+  if(!order||order.id!==orderId||order.state!=="OPEN"||order.location_id!==c.location_id||order.total_money?.amount!==expectedAmount||order.total_money?.currency!==currency)throw new Error("square_terminal_order_reconciliation_conflict")
+ }
+ return{...local,square_order_id:orderId}
+}
 async function createTerminalCheckout(s:SupabaseClient,c:SquareConnection,local:Record<string,any>,token:string){
  const device=c.environment==="sandbox"?(process.env.SQUARE_SANDBOX_DEVICE_ID||""):(c.device_id||"")
  if(!device)throw new Error(c.environment==="sandbox"?"square_sandbox_device_id_missing":"square_terminal_not_paired")
- const result=await squareRequest<{checkout?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/checkouts",{method:"POST",body:JSON.stringify({idempotency_key:local.idempotency_key,checkout:{amount_money:{amount:Number(local.amount_cents),currency:local.currency||"USD"},...(Number(local.tip_cents)>0?{tip_money:{amount:Number(local.tip_cents),currency:local.currency||"USD"}}:{}),reference_id:local.id,note:"Copiloto V7 "+local.id,device_options:{device_id:device,skip_receipt_screen:true,tip_settings:{allow_tipping:false}}}})})
+ const withOrder=await ensureTerminalOrder(s,c,local,token)
+ const result=await squareRequest<{checkout?:{id:string;status:string}}>(c.environment,token,"/v2/terminals/checkouts",{method:"POST",body:JSON.stringify({idempotency_key:withOrder.idempotency_key,checkout:{order_id:withOrder.square_order_id,amount_money:{amount:Number(withOrder.amount_cents),currency:withOrder.currency||"USD"},...(Number(withOrder.tip_cents)>0?{tip_money:{amount:Number(withOrder.tip_cents),currency:withOrder.currency||"USD"}}:{}),reference_id:withOrder.id,note:"Copiloto V7 "+withOrder.id,device_options:{device_id:device,show_itemized_cart:true,skip_receipt_screen:false,tip_settings:{allow_tipping:false}}}})})
  if(!result.checkout?.id)throw new Error("square_checkout_id_missing")
  const now=new Date().toISOString()
- const{data:saved,error}=await s.from("crm_square_checkouts").update({square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}).eq("id",local.id).eq("user_id",local.user_id).select("id").maybeSingle()
+ const{data:saved,error}=await s.from("crm_square_checkouts").update({square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}).eq("id",withOrder.id).eq("user_id",withOrder.user_id).select("id").maybeSingle()
  if(error||!saved)throw new Error("square_checkout_persist_failed")
- return{...local,square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}
+ return{...withOrder,square_checkout_id:result.checkout.id,status:result.checkout.status||"PENDING",updated_at:now}
 }
 export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,any>){
  if(["COMPLETED","CANCELED","CANCELLED","FAILED"].includes(l.status))return l
