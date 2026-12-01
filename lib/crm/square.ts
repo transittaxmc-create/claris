@@ -55,7 +55,7 @@ export async function getSquareAccessToken(s:SupabaseClient,c:SquareConnection):
    }
    const expiry=payload.expires_at?Date.parse(payload.expires_at):NaN
    if(!payload.access_token||!payload.refresh_token||!Number.isFinite(expiry)||expiry<=Date.now())throw new Error("square_token_refresh_response_invalid")
-   const now=new Date().toISOString(),refreshExpiresAt=new Date(Date.now()+90*24*60*60*1000).toISOString()
+   const now=new Date().toISOString(),refreshExpiresAt=locked.refresh_token_expires_at||null
    const{data:saved,error:saveError}=await s.from("crm_square_connections").update({access_token_ciphertext:encryptSquareToken(payload.access_token),refresh_token_ciphertext:encryptSquareToken(payload.refresh_token),token_expires_at:new Date(expiry).toISOString(),refresh_token_expires_at:refreshExpiresAt,refresh_lock_id:null,refresh_lock_until:null,status:"connected",updated_at:now}).eq("user_id",locked.user_id).eq("refresh_lock_id",lockId).select("user_id").maybeSingle()
    if(saveError)throw new Error("square_token_persist_failed")
    if(!saved)throw new Error("square_refresh_lease_lost")
