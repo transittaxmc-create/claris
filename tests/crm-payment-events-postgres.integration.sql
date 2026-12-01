@@ -162,6 +162,13 @@ begin
      and event_type='payment_refunded' and verification_status='refunded'
      and amount_cents is null;
   if v_count<>1 then raise exception 'partial refund event must not overstate refund amount'; end if;
+  update public.crm_square_invoices set status='REFUNDED'
+   where id=v_invoice_id and user_id=v_owner;
+  select count(*) into v_count from public.crm_payment_events
+   where user_id=v_owner and reservation_id=v_invoice_res
+     and event_type='payment_refunded' and verification_status='refunded'
+     and amount_cents is null and provider='square_invoice';
+  if v_count<>2 then raise exception 'full refund event must not overstate refund amount'; end if;
 
   -- Terminal lifecycle records initiation and failure, but only the server
   -- settlement RPC may create the provider-verified payment event.
