@@ -74,8 +74,8 @@ function rpcStatus(message: string): number {
  *
  * action=claim returns only approved SMS rows atomically claimed as sending.
  * A stable requestId makes a retried claim return the same batch, never a new one.
- * action=result records the phone's local send outcome. "sent" is NOT
- * carrier delivery and there is deliberately no "delivered" outcome.
+ * action=result records sent, failed or indeterminate local phone outcome.
+ * "sent" is NOT carrier delivery; only action=delivery can confirm delivery.
  */
 export async function POST(req: Request) {
   const cfg = config()
