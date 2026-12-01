@@ -30,7 +30,7 @@ test("outbox approval writes a durable owner-scoped conditional state transition
   assert.match(sendRoute, /approved_reply: text/)
   assert.match(sendRoute, /to_phone: to/)
   assert.match(sendRoute, /message_already_queued/)
-  assert.match(sendRoute, /sameQueuedRequest/)
+  assert.match(sendRoute, /sameQueuedRequest/)\n  assert.match(sendRoute, /repairedRecipient: true/)\n  assert.match(sendRoute, /to_phone\.is\.null,to_phone\.eq\./)
   assert.match(sendRoute, /\.or\("send_state\.is\.null,send_state\.eq\.,send_state\.eq\.failed"\)/)
   assert.match(sendRoute, /alreadyQueued: true/)
   assert.match(sendRoute, /message_already_dispatched/)
