@@ -92,7 +92,10 @@ export async function GET(_req: Request, context: Context) {
       return NextResponse.json({ error: "square_invoice_payment_not_verified" }, { status: 409 })
     }
 
-    const isCashApp = payment.source_type === "WALLET" && payment.wallet_details?.brand === "CASH_APP"
+    const isCashApp = payment.source_type === "WALLET" &&
+      payment.wallet_details?.brand === "CASH_APP" &&
+      payment.wallet_details?.status === "CAPTURED" &&
+      tender.type === "WALLET"
     const isCard = payment.source_type === "CARD" && tender.type === "CARD"
     if (!isCashApp && !isCard) return NextResponse.json({ error: "square_invoice_payment_method_unrecognized" }, { status: 409 })
     const paymentMethod = isCashApp ? "Cash App" : "Square"
