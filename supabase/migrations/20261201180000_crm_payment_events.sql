@@ -225,9 +225,11 @@ grant execute on function public.crm_record_manual_payment(uuid,uuid[],bigint[],
 
 -- Paid-trip payment-method corrections are append-only audit events. The receipt
 -- snapshot, provider transaction, payment reference and paid timestamp are untouched.
+drop function if exists public.crm_correct_payment_method(uuid,uuid,text,text,text,text);
 create or replace function public.crm_correct_payment_method(
   p_user_id uuid,
   p_reservation_id uuid,
+  p_expected_payment_method text,
   p_new_payment_method text,
   p_reason text,
   p_idempotency_key text
@@ -266,6 +268,9 @@ begin
    where id=p_reservation_id and user_id=p_user_id for update;
   if not found then raise exception 'crm_payment_correction_reservation_not_found'; end if;
   if not coalesce(r.paid,false) then raise exception 'crm_payment_correction_trip_not_paid'; end if;
+  if r.payment_method is distinct from p_expected_payment_method then
+    raise exception 'crm_payment_correction_stale_method' using errcode='40001';
+  end if;
   if coalesce(r.payment_method,'')=v_method then raise exception 'crm_payment_correction_no_change'; end if;
 
   v_provider := case
@@ -297,8 +302,8 @@ begin
   return v_event_id;
 end;
 $$;
-revoke all on function public.crm_correct_payment_method(uuid,uuid,text,text,text) from public,anon,authenticated;
-grant execute on function public.crm_correct_payment_method(uuid,uuid,text,text,text) to service_role;
+revoke all on function public.crm_correct_payment_method(uuid,uuid,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.crm_correct_payment_method(uuid,uuid,text,text,text,text) to service_role;
 
 -- Replace invoice settlement with an atomic provider-verified audit write.
 create or replace function public.crm_square_invoice_settle(
