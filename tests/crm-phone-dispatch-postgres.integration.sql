@@ -4,6 +4,12 @@ declare
   owner_id uuid := '00000000-0000-4000-8000-000000000091';
   sent_id uuid := '00000000-0000-4000-8000-000000000092';
   failed_id uuid := '00000000-0000-4000-8000-000000000093';
+  first_request_id uuid := '00000000-0000-4000-8000-000000000141';
+  second_request_id uuid := '00000000-0000-4000-8000-000000000142';
+  retry_request_id uuid := '00000000-0000-4000-8000-000000000143';
+  first_ids uuid[];
+  retry_ids uuid[];
+  second_ids uuid[];
   claimed record;
   retried record;
   result jsonb;
@@ -25,16 +31,26 @@ begin
 
   perform set_config('request.jwt.claim.role','service_role',true);
 
-  select * into claimed
-  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1);
-  if claimed.id is null or claimed.id <> sent_id or claimed.dispatch_claim_token is null or claimed.dispatch_attempts <> 1 then
+  select array_agg(id order by created_at,id) into first_ids
+  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1,first_request_id);
+  if first_ids is null or cardinality(first_ids)<>1 or first_ids[1]<>sent_id then
     raise exception 'first queued message was not atomically claimed';
   end if;
+  select * into claimed from public.crm_messages where id=sent_id and user_id=owner_id;
+  if claimed.dispatch_claim_token is null or claimed.dispatch_attempts<>1 then
+    raise exception 'first dispatch claim metadata was not persisted';
+  end if;
 
-  select count(*) into second_count
-  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1);
-  if second_count <> 1 then
-    raise exception 'second claim should claim only the remaining queued message';
+  select array_agg(id order by created_at,id) into retry_ids
+  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1,first_request_id);
+  if retry_ids is distinct from first_ids then
+    raise exception 'retrying the same claim request ID returned a different batch';
+  end if;
+
+  select array_agg(id order by created_at,id) into second_ids
+  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1,second_request_id);
+  if second_ids is null or cardinality(second_ids)<>1 or second_ids[1]<>failed_id then
+    raise exception 'a new claim request did not claim only the remaining queued message';
   end if;
 
   select * into retried
@@ -80,7 +96,7 @@ begin
 
   perform set_config('request.jwt.claim.role','authenticated',true);
   begin
-    perform public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5);
+    perform public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5,retry_request_id);
     raise exception 'authenticated role unexpectedly claimed phone messages';
   exception when insufficient_privilege then
     rejected := true;
@@ -92,7 +108,7 @@ begin
   perform set_config('request.jwt.claim.role','service_role',true);
   update public.crm_messages set send_state='queued' where id=failed_id and user_id=owner_id;
   select * into claimed
-  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5);
+  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5,retry_request_id);
   if claimed.id <> failed_id or claimed.dispatch_attempts <> 2 or claimed.dispatch_claim_token = retried.dispatch_claim_token then
     raise exception 'explicit retry did not receive a new claim token and attempt';
   end if;
