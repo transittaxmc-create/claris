@@ -7,6 +7,7 @@ test("all-in and airport wait grace",()=>{const a=new Date(Date.now()-60*60000).
 const squareCheckoutRoute=readFileSync(new URL("../app/api/crm/square/checkout/route.ts",import.meta.url),"utf8")
 const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"utf8")
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
+const crmScreen=readFileSync(new URL("../components/copiloto/crm-screen.tsx",import.meta.url),"utf8")
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
 test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
@@ -25,6 +26,18 @@ test("Square checkout includes each reservation tip exactly once after all-in fa
  assert.match(squareCheckoutRoute,/Number\(pending\.amount_cents\)===amount/)
  assert.match(crmCloud,/tip_amount: typeof r\.tipAmount/)
  assert.match(crmCloud,/tipAmount: typeof r\.tip_amount/)
+})
+
+test("outbox shows queued only after authenticated cloud sync and queue acknowledgement",()=>{
+ const start=crmScreen.indexOf("const queueOutgoing = useCallback(")
+ const end=crmScreen.indexOf("/* ── Enlace automático",start)
+ const action=crmScreen.slice(start,end)
+ assert.match(action,/sendState: ""/)
+ assert.match(action,/upsertMessages: \[messageToRow\(m\)\]/)
+ assert.match(action,/messagesPending/)
+ assert.match(action,/fetch\("\/api\/crm\/send"/)
+ assert.ok(action.indexOf('sendState: "queued"') > action.indexOf('fetch("/api/crm/send"'))
+ assert.match(action,/sendState: "failed"/)
 })
 
 test("local receipt print uses a separate black-and-white 80mm document",()=>{
