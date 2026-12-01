@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { createHmac } from "node:crypto"
+import { createHash, createHmac } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { downloadZapClawMediaToPrivateStorage } from "../lib/crm/message-media.ts"
 import {
@@ -159,7 +159,7 @@ test("ZapClaw media is downloaded, hash-verified and stored under the owner's pr
   const originalFetch = globalThis.fetch
   const originalKey = process.env.ZAPCLAW_API_KEY
   const payload = Buffer.from("synthetic-private-image")
-  const digest = createHmac("sha256", "").update(payload).digest("hex")
+  const digest = createHash("sha256").update(payload).digest("hex")
   const uploads: Array<{ bucket: string; path: string; body: Buffer; options: Record<string, unknown> }> = []
   let requestedUrl = ""
   let requestKey = ""
