@@ -440,6 +440,12 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         }
         ctx.saveMessage(sendable)
       }
+
+      if (m.channel === "SMS") {
+        ctx.toast(tx("SMS is queued for the paired Samsung/Muse phone. The phone reports send results; carrier delivery is not assumed."))
+        return
+      }
+
       const response = await fetch("/api/crm/send/provider", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -453,7 +459,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       if (response.ok && result.ok) {
         ctx.saveMessage({
           ...sendable, status: "sent", sendState: result.sendState || "sent",
-          sendVia: result.provider === "twilio" ? "twilio_sms" : "zapclaw_whatsapp",
+          sendVia: "zapclaw_whatsapp",
           providerStatus: result.status || "sent",
           providerMessageId: result.providerMessageId || "",
           providerReferenceId: result.providerReferenceId || "",
@@ -704,17 +710,17 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           </div>
         )}
         <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {m.status === "approved" && m.sendState === "queued" && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
+          {m.status === "approved" && m.sendState === "queued" && m.lane === "wa_business_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
               {tx("SEND NOW")}
             </button>
           )}
           {m.sendState === "failed" && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
-              {tx("RETRY SEND")}
+              {tx(m.channel === "SMS" ? "REQUEUE FOR PHONE" : "RETRY SEND")}
             </button>
           )}
-          {["sms_transport", "wa_business_transport"].includes(m.lane) &&
+          {m.channel === "WhatsApp" && m.lane === "wa_business_transport" &&
             (m.providerMessageId || m.providerReferenceId || m.sendState === "indeterminate" || m.status === "sent") && (
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => void checkDelivery()}>
                 {tx("CHECK DELIVERY")}
