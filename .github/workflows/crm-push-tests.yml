@@ -9,6 +9,8 @@ on:
       - "app/api/crm/push/subscribe/route.ts"
       - "app/api/crm/push/test/route.ts"
       - "app/api/crm/send/dispatch/route.ts"
+      - "app/api/crm/send/route.ts"
+      - "tests/crm-outbox-durable-queue.test.mjs"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "components/copiloto/crm/**"
@@ -95,7 +97,7 @@ jobs:
         with:
           node-version: "24"
       - name: Run synthetic validation tests
-        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs tests/crm-payment-method-correction.test.mjs
+        run: node --experimental-strip-types --test tests/crm-push-validation.test.ts tests/reservation-scan-validation.test.ts tests/zapclaw-webhook.test.ts tests/incoming-webhook-security.test.ts tests/incoming-webhook-handler.test.ts tests/whatsapp-lane-routing.test.ts tests/whatsapp-chat-routing.test.ts tests/trip-receipt-security.test.mjs tests/crm-trip-receipts-api-security.test.mjs tests/crm-payment-method-correction.test.mjs tests/crm-outbox-durable-queue.test.mjs
 
   trip-detail-postgres-integration:
     name: Trip Detail migration integration (disposable PostgreSQL)
