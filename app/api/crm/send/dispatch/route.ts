@@ -198,7 +198,7 @@ export async function POST(req: Request) {
       .select("id,client_id,to_phone,send_state,dispatch_claim_token,dispatch_attempts")
       .eq("user_id", cfg.ownerId).in("id", ids)
     if (currentError) return NextResponse.json({ ok: false, error: "dispatch_claim_state_unavailable" }, { status: 503 })
-    const currentById = new Map((currentRows || []).map(row => [row.id, row]))
+    const currentById = new Map((currentRows || []).map(row => [row.id, row] as const))
     const validSnapshots = snapshots.filter(snapshot => {
       const current = currentById.get(snapshot.id)
       return current && current.send_state === "sending" && current.dispatch_claim_token === snapshot.dispatch_claim_token
