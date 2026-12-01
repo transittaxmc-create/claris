@@ -150,6 +150,36 @@ export function MoneyField({
   )
 }
 
+function escapeReceiptHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character] || character)
+}
+
+/** Opens a receipt-only 80mm document. The page contains plain black text,
+ *  with a 72mm content column; it never prints the CRM screen or its controls. */
+function openThermalReceiptLines(lines: string[], onBlocked: () => void): boolean {
+  const popup = window.open("", "_blank")
+  if (!popup) { onBlocked(); return false }
+  popup.document.open()
+  popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Island City Transit — Trip Receipt</title><style>
+    @page { size: 80mm; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { width: 80mm; margin: 0; padding: 0; background: #fff; color: #000; }
+    body { font: 12px/1.35 Arial, sans-serif; }
+    .receipt { width: 72mm; margin: 0 auto; padding: 4mm 0; color: #000; background: #fff; }
+    .line { display: block; margin: 0 0 2mm; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .line:first-child { font-weight: 700; text-align: center; font-size: 13px; margin-bottom: 4mm; }
+    @media print { html, body { width: 80mm; margin: 0; padding: 0; } }
+  </style></head><body><main class="receipt">${lines.map((line) => `<div class="line">${escapeReceiptHtml(line)}</div>`).join("")}</main></body></html>`)
+  popup.document.close()
+  popup.focus()
+  const runPrint = () => { try { popup.focus(); popup.print() } catch { /* Keep the receipt open for manual printing. */ } }
+  if (popup.document.readyState === "complete") window.setTimeout(runPrint, 250)
+  else popup.addEventListener("load", () => window.setTimeout(runPrint, 250), { once: true })
+  return true
+}
+
 /** Abre una página de impresión independiente. En iOS, window.print()
  * sobre la vista embebida puede no hacer nada; una página limpia evita
  * que los estilos/overlays del CRM oculten el recibo. La ventana se abre
@@ -167,13 +197,13 @@ function openTripReceiptPrint(source: HTMLElement, onBlocked: () => void, reserv
   receipt.querySelectorAll("style").forEach((node) => node.remove())
   popup.document.open()
   popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trip Receipt</title><style>
-    @page { size: auto; margin: 14mm; }
+    @page { size: 80mm; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 18px; color: #111827; background: #fff; font: 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    .trip-receipt { width: 100%; max-width: 620px; margin: 0 auto; border: 0 !important; box-shadow: none !important; background: #fff !important; color: #111827 !important; }
-    .trip-receipt .kv { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px solid #e5e7eb; }
-    .trip-receipt .lab { font-size: 11px; letter-spacing: .12em; font-weight: 700; }
-    @media print { body { padding: 0; } }
+    html, body { width: 80mm; margin: 0; padding: 0; color: #000; background: #fff; font: 11px/1.35 Arial, sans-serif; }
+    .trip-receipt { width: 72mm; max-width: 72mm; margin: 0 auto; padding: 4mm 0; border: 0 !important; box-shadow: none !important; background: #fff !important; color: #000 !important; }
+    .trip-receipt .kv { display: flex; justify-content: space-between; gap: 3mm; padding: 2mm 0; border-bottom: 1px solid #000; color: #000 !important; }
+    .trip-receipt .lab { font-size: 10px; letter-spacing: .08em; font-weight: 700; color: #000 !important; }
+    @media print { html, body { width: 80mm; margin: 0; padding: 0; } }
   </style></head><body></body></html>`)
   popup.document.body.appendChild(receipt)
   popup.document.close()
@@ -210,47 +240,8 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     receiptChoice: "created",
     updatedAt: new Date().toISOString(),
   })
-  const print = async (source: HTMLElement | null) => {
+  const print = (source: HTMLElement | null) => {
     if (!source) { ctx.toast(tx("Receipt view is not ready. Reopen Trip Detail and try again.")); return }
-    const usesSquareTerminal = reservation.paid && reservation.paymentMethod === "Square" && Boolean(reservation.payRef)
-    // window.open must run directly inside the tap handler, before any await,
-    // otherwise Safari/iOS may block the local-print fallback on auth failure.
-    const reservedPrintWindow = usesSquareTerminal ? window.open("", "_blank") : undefined
-    if (usesSquareTerminal) {
-      try {
-        const started = await fetch("/api/crm/square/receipt", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: reservation.id, duplicate: reservation.receiptChoice === "print" || reservation.receiptChoice === "reprint" }) })
-        const created = await started.json()
-        if (!started.ok) {
-          // Printing the receipt already displayed in Trip Detail is a local
-          // browser action. It must remain available even when the optional
-          // Square Terminal session/MFA is unavailable. Terminal printing
-          // itself stays protected by the authenticated server endpoint.
-          if ([401, 403].includes(started.status) || created.error === "unauthorized" || created.error === "mfa_required") {
-            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")), reservedPrintWindow)
-            if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
-            return
-          }
-          throw new Error(created.message || created.error || "square_receipt_request_failed")
-        }
-        if (!created.receiptActionId) throw new Error("Square did not return a receipt action ID.")
-        for (let i = 0; i < 60; i++) {
-          await new Promise((resolve) => setTimeout(resolve, 2000))
-          const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { credentials: "same-origin", cache: "no-store" })
-          const state = await check.json()
-          if (check.status === 401 || check.status === 403 || state.error === "unauthorized" || state.error === "mfa_required") {
-            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")), reservedPrintWindow)
-            if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
-            return
-          }
-          if (!check.ok) throw new Error(state.message || state.error || "Square receipt status could not be checked.")
-          if (state.status === "COMPLETED") { reservedPrintWindow?.close(); ctx.updateReservation(reservation.id, { receiptChoice: created.duplicate ? "reprint" : "print", updatedAt: new Date().toISOString() }); ctx.toast(tx("Square Terminal receipt printed.")); return }
-          if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square Terminal could not complete the receipt.")
-        }
-        reservedPrintWindow?.close()
-        ctx.toast(tx("Square Terminal receipt is still pending. Check the terminal before retrying."))
-      } catch (error) { reservedPrintWindow?.close(); ctx.toast(error instanceof Error ? error.message : tx("Square Terminal receipt failed.")) }
-      return
-    }
     openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
   }
   const prepare = (channel: "whatsapp" | "sms" | "email") => {
