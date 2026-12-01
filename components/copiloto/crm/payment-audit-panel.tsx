@@ -175,6 +175,16 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
                     : `Square invoice status: ${event.new_snapshot?.status || "Refunded"} · Individual refund records are listed separately when available`}
                 </div>
               )}
+              {event.new_snapshot?.reservation_payment_conflict === true && (
+                <div role="alert" style={{ marginTop: 5, padding: 7, borderRadius: 6, background: "#fff1f2", color: "#9f1239", fontWeight: 700 }}>
+                  PAYMENT CONFLICT: PayPal Venmo was captured after this trip was already paid by another method. The original trip payment was preserved; review and refund the extra capture.
+                </div>
+              )}
+              {event.new_snapshot?.reservation_snapshot_matches === false && (
+                <div role="alert" style={{ marginTop: 5, padding: 7, borderRadius: 6, background: "#fff7ed", color: "#9a3412" }}>
+                  Trip details changed after the checkout snapshot. Review the saved amount and trip details before closing this payment event.
+                </div>
+              )}
               <div>Actor ID: {event.verified_by || "—"} · Verified: {event.verified_at ? new Date(event.verified_at).toLocaleString() : "Not applicable"}</div>
               <div>Provider: {event.provider || "manual"} · Source: {String(event.verification_source || "—").replaceAll("_", " ")}</div>
               {typeof event.amount_cents === "number" && <div>Amount: {event.currency || "USD"} {(event.amount_cents / 100).toFixed(2)}</div>}
