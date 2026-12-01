@@ -2,6 +2,7 @@
 -- Additive only; apply to production only after the documented backup/approval gate.
 alter table public.crm_square_connections
   add column if not exists refresh_token_expires_at timestamptz,
+  add column if not exists token_refreshed_at timestamptz,
   add column if not exists refresh_lock_id uuid,
   add column if not exists refresh_lock_until timestamptz;
 
@@ -26,7 +27,7 @@ create index if not exists crm_square_connections_refresh_lease_idx
   where refresh_lock_id is not null;
 
 comment on column public.crm_square_connections.refresh_token_expires_at is
-  'Square refresh-token expiry. Refresh-token rotation is serialized with a short database lease.';
+  'Square refresh-token expiry (null for confidential code-flow tokens); token_refreshed_at tracks the seven-day access-token refresh cadence.';
 comment on column public.crm_square_connections.refresh_lock_id is
   'Ephemeral owner-scoped lease ID used to serialize one-time Square refresh-token rotation.';
 comment on column public.crm_square_connections.refresh_lock_until is
