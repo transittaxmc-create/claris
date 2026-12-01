@@ -41,22 +41,17 @@ create index if not exists crm_square_invoices_owner_created_idx
   on public.crm_square_invoices(user_id,created_at desc);
 
 alter table public.crm_square_invoices enable row level security;
-revoke all on public.crm_square_invoices from anon;
-grant select,insert,update on public.crm_square_invoices to authenticated;
+revoke all on public.crm_square_invoices from public, anon, authenticated;
+grant select on public.crm_square_invoices to authenticated;
+grant select,insert,update on public.crm_square_invoices to service_role;
 drop policy if exists crm_square_invoices_select_own on public.crm_square_invoices;
 create policy crm_square_invoices_select_own on public.crm_square_invoices for select to authenticated
  using((select auth.uid())=user_id);
-drop policy if exists crm_square_invoices_insert_own on public.crm_square_invoices;
-create policy crm_square_invoices_insert_own on public.crm_square_invoices for insert to authenticated
- with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
-drop policy if exists crm_square_invoices_update_own on public.crm_square_invoices;
-create policy crm_square_invoices_update_own on public.crm_square_invoices for update to authenticated
- using((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2')
- with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 
 -- Called only after Square's published invoice, order tender and Payment object
 -- have all been fetched and independently verified by the authenticated server.
 create or replace function public.crm_square_invoice_settle(
+  p_user_id uuid,
   p_invoice_id uuid,
   p_payment_id text,
   p_paid_at timestamptz,
@@ -66,19 +61,22 @@ create or replace function public.crm_square_invoice_settle(
 )
 returns boolean
 language plpgsql
-security invoker
-set search_path=public
+security definer
+set search_path=public,auth,pg_temp
 as $sq$
 declare
   i public.crm_square_invoices%rowtype;
   r public.crm_reservations%rowtype;
 begin
-  if coalesce((select auth.jwt())->>'aal','aal1') <> 'aal2' then raise exception 'square_mfa_required'; end if;
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'square_invoice_service_role_required' using errcode='42501';
+  end if;
+  if p_user_id is null then raise exception 'square_invoice_owner_required'; end if;
   if p_payment_id is null or p_payment_id='' then raise exception 'square_payment_id_required'; end if;
   if p_payment_method not in ('Cash App','Square') then raise exception 'square_invoice_payment_method_invalid'; end if;
   if p_pay_via not in ('Square Cash App Pay','Square Invoice Card') then raise exception 'square_invoice_payment_source_invalid'; end if;
   select * into i from public.crm_square_invoices
-   where id=p_invoice_id and user_id=auth.uid() for update;
+   where id=p_invoice_id and user_id=p_user_id for update;
   if not found then raise exception 'square_invoice_not_found'; end if;
   if i.status='PAID' then
     if i.payment_id=p_payment_id then return true; end if;
@@ -97,9 +95,6 @@ begin
     end if;
     raise exception 'square_invoice_reservation_already_paid';
   end if;
-  perform set_config('app.crm_payment_source','square_api',true);
-  perform set_config('app.crm_payment_reason','Square invoice payment verified against the Square Payment object',true);
-  perform set_config('app.crm_payment_amount_cents',p_total_cents::text,true);
   update public.crm_reservations
      set paid=true,paid_at=coalesce(p_paid_at,now()),payment_method=p_payment_method,
          pay_via=p_pay_via,pay_ref=p_payment_id,updated_at=now()
@@ -111,5 +106,5 @@ begin
   return true;
 end;
 $sq$;
-revoke all on function public.crm_square_invoice_settle(uuid,text,timestamptz,text,text,bigint) from public,anon;
-grant execute on function public.crm_square_invoice_settle(uuid,text,timestamptz,text,text,bigint) to authenticated;
+revoke all on function public.crm_square_invoice_settle(uuid,uuid,text,timestamptz,text,text,bigint) from public,anon,authenticated;
+grant execute on function public.crm_square_invoice_settle(uuid,uuid,text,timestamptz,text,text,bigint) to service_role;
