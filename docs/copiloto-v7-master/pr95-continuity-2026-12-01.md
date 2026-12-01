@@ -241,7 +241,7 @@ This is the newest state and supersedes earlier verification snapshots in this f
 - Ordinary device sync omits paid/payment/financial fields for trips already marked paid.
 - Database trigger migration `20261201172000_crm_paid_reservation_financial_lock.sql` rejects changes to paid-trip financial fields.
 - Security correction: a custom PostgreSQL setting alone is not authorization because a caller may set custom GUCs. The trigger now permits the future exception only when BOTH `auth.role() = 'service_role'` and the transaction-local `app.crm_allow_paid_financial_update = 'yes'` are present. An authenticated-client test sets the custom GUC to `yes` and verifies the update is still rejected.
-- No paid-trip correction RPC/API has been built. That remains deliberately blocked pending Miguel's decision on `crm_payment_events`; no migration or implementation for that audit ledger exists in the branch.
+- At the CRM 4 checkpoint this was still pending. It is superseded by Miguel's explicit 2026-11-30 22:01 EST approval and the CRM 5 Draft implementation recorded below.
 
 ### SQL/CI defects corrected during CRM 4
 
@@ -261,7 +261,7 @@ This is the newest state and supersedes earlier verification snapshots in this f
 4. Physical Square Terminal pairing and 80 mm printer test.
 5. Amani's external Samsung/Muse watcher, device identity and CRM-only dispatch secret provisioning through the approved secure channel; no real SMS was sent.
 6. Miguel's official Venmo Business Profile URL and manual test.
-7. Miguel's explicit decision on `crm_payment_events`; do not implement or infer approval.
+7. RESOLVED — Miguel explicitly approved `crm_payment_events` on 2026-11-30 at 22:01 EST; Draft implementation is authorized and underway. Do not ask for this decision again.
 8. Miguel's explicit release approval before merge, Production migration/deploy, live payments or real customer messages.
 
 **Release remains NOT READY.** No production DDL, secret changes, Square OAuth, live payments, real customer SMS, merge or Production deployment were performed.
@@ -295,7 +295,30 @@ The prior Braintree-only Venmo assessment does not rule out PayPal's separate Ja
 Square's Invoice API currently exposes cash_app_pay for US seller locations. The current Draft Cash App Pay path uses Square-hosted invoices with SHARE_MANUALLY; no invoice was created or published during this code work:
 - https://developer.squareup.com/reference/square/objects/InvoiceAcceptedPaymentMethods
 
-## CRM 5 — exact-head verification to be added after CI completes
+## CRM 5 — exact-head verification state (2026-11-30 ~22:43 EST)
+
+Current PR #95 branch HEAD: `ab3eb7835eb7d77693b60677b2f958245a9b1871` (`v0/port-pr94-isolated`, base `main`, still Draft/unmerged).
+
+Latest completed block includes:
+- Manual Cash/Zelle/Venmo/Cash App confirmation wired through the audited server RPC before the client marks the trip paid.
+- Owner-scoped payment history API and Trip Receipt correction/history panel.
+- Expected-old-method concurrency guard; stale correction returns HTTP 409 and is covered in disposable PostgreSQL regression.
+- Source-contract test for manual-payment API wiring.
+- How This Works and this continuity document updated.
+
+Latest commits:
+- `7888ef13acb9387ecc1cfd8a68489bfc8a4b3904` — manual payment UI uses audited server RPC.
+- `045b20f174c597cbfe080c7bcf54969f96e44d5b` — manual payment UI regression assertion.
+- `168e4c7d439dcc8cd8b642cf509ec0632c318889` — How This Works approval/status correction.
+- `ab3eb7835eb7d77693b60677b2f958245a9b1871` — continuity documentation.
+
+Verification:
+- Exact-head GitHub Actions: NOT VERIFIED. The current PR-triggered workflow lookup returned no run for this HEAD; the previously green `e5ee03ba` run is stale and cannot certify the new code.
+- Exact-head Vercel Preview: NOT AVAILABLE. Both `claris` and `copiloto-v7-review` checks are rate-limited. The last READY review deployment is from older SHA `b32416d1d34299a81c77a02de70dd5999ba53f9c`, not this code.
+- That older Preview is protected by Vercel authentication and redirects unauthenticated browsers to Vercel login; no visual or authenticated browser E2E is claimed.
+- PR #97 remains a divergent duplicate payment-ledger implementation and must not be merged as-is.
+
+Safety: no Production DDL, secrets, OAuth, merchant account connection, real payment, real customer message, merge or Production deployment occurred.
 
 
 ## CRM 5 — payment audit UI, manual attestation and concurrency guard
