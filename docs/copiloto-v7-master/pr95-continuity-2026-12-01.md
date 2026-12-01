@@ -507,3 +507,20 @@ No Production DDL, secret changes, merchant OAuth, live charges/refunds, custome
 ### ÚLTIMO PASO
 - Keep PR #95 OPEN / DRAFT / UNMERGED on v0/port-pr94-isolated; retain its existing base decision. Wait for run 46575978850 and any run for the later exact PR HEAD. Fix every failure and rerun until green.
 - Then record the exact PR SHA and 3/3 CI evidence in Issue #87 and this file; prepare the browser checks for when Vercel Preview capacity returns. Do not cross any production, OAuth, live-payment, customer-message, merge or deployment gate.
+
+
+## CRM 5 — refund reconciliation correction and current CI state (2026-12-01 04:31 UTC)
+
+This section supersedes the earlier statements in this file and the first browser-plan draft that said exact Square refund reconciliation was not yet implemented.
+
+- The current invoice status route now reads Payment.refund_ids and Payment.refunded_money, retrieves each individual Square refund via GET /v2/refunds/{refund_id}, and verifies refund ID, payment ID, configured location, completed status, USD currency, positive integer cents and exact aggregate reconciliation.
+- It appends one idempotent payment_refunded / square_api audit event per completed refund with exact cents and provider identifiers. If provider details are missing or the sum differs from the aggregate, the route returns pending and does not invent an amount.
+- Updated source-contract tests to the current shared REFUND_STATUSES constant and exact refund retrieval behavior. Updated the browser test plan and How It Works documentation. The Square webhook remains stateless; refund reconciliation is owner-authenticated polling, not webhook ingestion.
+- The previous failure at run 46576024754 was an outdated static test expecting an inlined refund-status array after the implementation had been refactored to REFUND_STATUSES. The assertion has been corrected.
+- Code checkpoint bdb851ac192af7aea3ed4872bffb7f6e26cdaf43 passed GitHub Actions run 46576163337, 3/3 jobs: synthetic push endpoint tests, Square security primitives + disposable PostgreSQL integration, and Next.js source build.
+- Current PR HEAD at this documentation update: 68eb7038765661aada38f3b5e2ff77a37d18d927. Its exact-HEAD CI run must complete before declaring the current PR head green.
+
+### ÚLTIMO PASO
+- Verify the GitHub Actions run for exact PR HEAD 68eb7038765661aada38f3b5e2ff77a37d18d927; if it fails, inspect logs, fix and rerun until green.
+- Add the exact-HEAD CI result and this audit to Issue #87. Keep PR #95 Draft/unmerged and all production/OAuth/real payment/customer messaging/deployment gates closed.
+- Browser tests remain PREPARED / NOT EXECUTED until a fresh Vercel Preview exists for the exact PR SHA. Amani/Muse watcher and durable Android send ledger remain external unbuilt work.
