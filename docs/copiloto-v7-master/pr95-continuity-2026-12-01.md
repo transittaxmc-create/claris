@@ -673,3 +673,8 @@ The Venmo PayPal settlement RPC already preserved a provider-confirmed capture t
 ### ÚLTIMO PASO
 - Verify CI for the current PR HEAD (12abb794d01e1e05a0040eb48a17950c189d8796) and the latest continuity documentation commit. Inspect PostgreSQL integration logs first if the Square settlement race test fails; correct the fixture or guard and rerun until green.
 - Keep PR #95 OPEN / DRAFT / UNMERGED. No production DDL, secrets, OAuth, real charges/refunds, customer messages, merge or production deployment.
+
+### Disposable integration fixture correction (2026-12-01 04:47 UTC)
+- The Square-invoice-vs-manual-tender race fixture now starts with an unpaid reservation; the manual-payment RPC establishes the first tender before the provider-confirmed Square invoice capture is reconciled. This matches the intended sequence and avoids attempting a second manual payment against an already-paid fixture.
+- The manual-payment RPC privilege assertion uses has_function_privilege for service_role versus authenticated/anon, rather than changing JWT claims inside a service-role database session.
+- Current test-fix HEAD: 12abb794d01e1e05a0040eb48a17950c189d8796. The preceding CI failure at 48e1439bdc875c625df45c225feb51addfc533b0 was this synthetic fixture's already-paid initial state; the new exact-head run still needs to be observed.
