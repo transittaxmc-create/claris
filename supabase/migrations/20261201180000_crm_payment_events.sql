@@ -730,7 +730,43 @@ begin
   elsif r.arrived_at is not null then
     v_elapsed_minutes := greatest(0,floor(extract(epoch from (now()-r.arrived_at))/60)::bigint);
   else
-    v_elapsed_minutes := greatest(0,coalesce(r.wait_minutes,0)::bigint);
+    v_elapsed_minutes := greatest(0,case when coalesce(r.wait_minutes,'') ~ '^[0-9]+
+  end if;
+  v_expected_cents := round((
+    case when coalesce(r.fare_all_in,false) then coalesce(r.fare,0)
+      else coalesce(r.fare,0)+coalesce(r.tolls,0)
+        +greatest(0,v_elapsed_minutes-case when r.pickup_kind='airport' then 30 else 15 end)
+    end + coalesce(r.tip_amount,0)
+  )*100)::bigint;
+  if p_amount_cents is distinct from v_expected_cents then
+    raise exception 'paypal_venmo_reservation_amount_changed';
+  end if;
+
+  update public.crm_reservations
+     set paid=true,paid_at=v_paid_at,payment_method='Venmo',
+         pay_via='PayPal Venmo',pay_ref=p_capture_id,
+         status='Completed',updated_at=now()
+   where id=p_reservation_id and user_id=p_user_id and coalesce(paid,false)=false;
+  if not found then raise exception 'paypal_venmo_reservation_payment_conflict'; end if;
+
+  insert into public.crm_payment_events(
+    user_id,reservation_id,payment_method,provider,amount_cents,currency,event_type,
+    verification_status,verification_source,provider_reference,verified_by,verified_at,
+    idempotency_key,old_snapshot,new_snapshot,reason
+  ) values (
+    p_user_id,p_reservation_id,'Venmo','venmo_paypal',p_amount_cents,'USD',
+    'payment_verified','provider_verified','paypal_api',p_capture_id,p_user_id,v_paid_at,
+    v_idempotency_key,
+    jsonb_build_object('paid',coalesce(r.paid,false),'paid_at',r.paid_at,'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref),
+    jsonb_build_object('paid',true,'paid_at',v_paid_at,'payment_method','Venmo','pay_via','PayPal Venmo','pay_ref',p_capture_id,'paypal_order_id',p_order_id),
+    'PayPal Venmo capture verified by the server'
+  ) on conflict(user_id,idempotency_key) do nothing;
+  return true;
+end;
+$$;
+revoke all on function public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz) from public,anon,authenticated;
+grant execute on function public.crm_paypal_venmo_settle(uuid,uuid,text,text,bigint,timestamptz) to service_role;
+ then r.wait_minutes::bigint else 0 end);
   end if;
   v_expected_cents := round((
     case when coalesce(r.fare_all_in,false) then coalesce(r.fare,0)
