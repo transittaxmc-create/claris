@@ -4,7 +4,7 @@ import { getCrmMfaSession } from "@/lib/crm/square"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-const PAYMENT_METHODS = new Set(["Efectivo", "Zelle", "Venmo", "Cash App", "Square", "Cuenta"])
+const PAYMENT_METHODS = new Set(["Efectivo", "Zelle", "Venmo", "Cash App", "Square"])
 type RouteContext = { params: Promise<{ id: string }> }
 
 export async function GET(_req: Request, context: RouteContext) {
@@ -51,6 +51,7 @@ export async function POST(req: Request, context: RouteContext) {
     const message = String(error.message || "")
     if (message.includes("crm_payment_mfa_required")) return NextResponse.json({ error: "mfa_required" }, { status: 403 })
     if (message.includes("crm_reservation_not_found")) return NextResponse.json({ error: "reservation_not_found" }, { status: 404 })
+    if (message.includes("crm_reservation_not_paid")) return NextResponse.json({ error: "reservation_not_paid" }, { status: 409 })
     if (message.includes("crm_payment_method_unchanged")) return NextResponse.json({ error: "payment_method_unchanged" }, { status: 409 })
     if (message.includes("crm_payment_method_invalid")) return NextResponse.json({ error: "payment_method_invalid" }, { status: 400 })
     if (message.includes("crm_payment_reason_required")) return NextResponse.json({ error: "payment_reason_required" }, { status: 400 })
