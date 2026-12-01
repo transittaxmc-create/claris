@@ -25,7 +25,8 @@ test("payment correction route requires MFA, records an audit reason and reads i
  assert.ok(paymentAuditRoute.includes("payment_audit_migration_required"))
  assert.ok(paymentAuditRoute.includes(".limit(100)"))
 })
-\ntest("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
+
+test("Square checkout includes each reservation tip exactly once after all-in fare rules",()=>{
  const rows=[
   {fare:100,fare_all_in:true,tolls:20,tip_amount:5},
   {fare:50,fare_all_in:false,tolls:10,wait_minutes:"0",tip_amount:3},
