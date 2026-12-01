@@ -114,6 +114,7 @@ test("outbound message gates block Shah and restrict test sends to Miguel's allo
 
 test("carrier-failure SMS retries require MFA and an explicit state-checked owner action", () => {
   assert.match(retryRoute, /getCrmMfaSession/)
+  assert.match(retryRoute, /crmSupabaseAdmin/)
   assert.match(retryRoute, /row\.provider_status !== "failed"/)
   assert.match(retryRoute, /row\.send_state !== "sent"/)
   assert.match(retryRoute, /row\.send_via !== "muse_phone"/)
