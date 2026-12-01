@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "reservation_read_failed" }, { status: 502 })
     }
     if (!reservation) return NextResponse.json({ error: "reservation_not_found" }, { status: 404 })
-    if (reservation.paid || reservation.status === "Cancelled") return NextResponse.json({ error: "reservation_not_chargeable" }, { status: 409 })
+    if (reservation.paid || ["canceled", "cancelled"].includes(String(reservation.status || "").trim().toLowerCase())) return NextResponse.json({ error: "reservation_not_chargeable" }, { status: 409 })
 
     const breakdown = calculateSquareCheckoutBreakdown([reservation])
     // Existing invoice metadata is read through the caller's owner-scoped RLS session.
