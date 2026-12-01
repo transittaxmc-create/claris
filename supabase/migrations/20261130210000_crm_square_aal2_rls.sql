@@ -1,34 +1,34 @@
 -- Enforce MFA (AAL2) at the database boundary for Square mutations.
 drop policy if exists crm_square_connections_insert_own on public.crm_square_connections;
 create policy crm_square_connections_insert_own on public.crm_square_connections for insert to authenticated
- with check((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2');
+ with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 drop policy if exists crm_square_connections_update_own on public.crm_square_connections;
 create policy crm_square_connections_update_own on public.crm_square_connections for update to authenticated
- using((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2')
- with check((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2');
+ using((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2')
+ with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 drop policy if exists crm_square_connections_delete_own on public.crm_square_connections;
 create policy crm_square_connections_delete_own on public.crm_square_connections for delete to authenticated
- using((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2');
+ using((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 drop policy if exists crm_square_checkouts_insert_own on public.crm_square_checkouts;
 create policy crm_square_checkouts_insert_own on public.crm_square_checkouts for insert to authenticated
- with check((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2');
+ with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 drop policy if exists crm_square_checkouts_update_own on public.crm_square_checkouts;
 create policy crm_square_checkouts_update_own on public.crm_square_checkouts for update to authenticated
- using((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2')
- with check((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2');
+ using((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2')
+ with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 drop policy if exists crm_square_receipt_actions_insert_own on public.crm_square_receipt_actions;
 create policy crm_square_receipt_actions_insert_own on public.crm_square_receipt_actions for insert to authenticated
- with check((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2');
+ with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 drop policy if exists crm_square_receipt_actions_update_own on public.crm_square_receipt_actions;
 create policy crm_square_receipt_actions_update_own on public.crm_square_receipt_actions for update to authenticated
- using((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2')
- with check((select auth.uid())=user_id and auth.jwt()->>'aal'='aal2');
+ using((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2')
+ with check((select auth.uid())=user_id and (select auth.jwt())->>'aal'='aal2');
 create or replace function public.crm_square_checkouts_owner_guard()
 returns trigger language plpgsql set search_path=public as $$
 declare matched bigint;
 begin
  if new.user_id is distinct from auth.uid() then raise exception 'square_checkout_owner_mismatch'; end if;
- if coalesce(auth.jwt()->>'aal','aal1') <> 'aal2' then raise exception 'square_mfa_required'; end if;
+ if coalesce((select auth.jwt())->>'aal','aal1') <> 'aal2' then raise exception 'square_mfa_required'; end if;
  perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,0));
  select count(distinct r.id) into matched from public.crm_reservations r
   where r.id=any(new.reservation_ids) and r.user_id=new.user_id and (r.paid is null or r.paid=false);
@@ -45,7 +45,7 @@ create or replace function public.crm_square_complete_checkout(p_checkout_id uui
 returns boolean language plpgsql set search_path=public as $$
 declare c public.crm_square_checkouts%rowtype; affected bigint;
 begin
- if coalesce(auth.jwt()->>'aal','aal1') <> 'aal2' then raise exception 'square_mfa_required'; end if;
+ if coalesce((select auth.jwt())->>'aal','aal1') <> 'aal2' then raise exception 'square_mfa_required'; end if;
  select * into c from public.crm_square_checkouts where id=p_checkout_id and user_id=auth.uid() for update;
  if not found then raise exception 'square_checkout_not_found'; end if;
  if c.status='COMPLETED' then return true; end if;
