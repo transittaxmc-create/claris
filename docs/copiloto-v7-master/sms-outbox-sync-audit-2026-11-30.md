@@ -1,0 +1,84 @@
+# SMS outbox / phone-dispatch synchronization audit
+
+**Checkpoint:** 2026-11-30 (CRM 3 continuation)  
+**PR under review:** #92 — `feat/copiloto-v7-independent-trip-receipts`  
+**Reviewed branch:** `feat/copiloto-v7-independent-trip-receipts`  
+**PR description's current documentation head:** `2f2e55f5db1b83967a9d87489d8de7176887ef0b`  
+**Last code head with exact-head green workflow evidence:** `ba2077ba6ddac3e95feba04f06285275c4dfd13e`  
+**Scope:** source-only audit; no code, schema, secret, phone, Supabase, Vercel, Square, customer data, or production state changed.
+
+## Executive finding
+
+**The current outbox synchronization is not safe against stale client writes.** The normal CRM state-sync endpoint upserts the complete client-supplied `crm_messages` row, including `send_state`, `send_error`, `send_via`, `dispatched_at`, `status`, and `sent_at`. A stale browser/device snapshot can therefore overwrite a newer dispatch result written by Amani or another trusted dispatcher. This is the exact race Miguel asked us to audit first.
+
+There is also an important semantic mismatch: `POST /api/crm/send` currently verifies that a message row exists and validates the submitted destination/text, but **does not write or claim the queue state**. The UI then marks the local row `queued`; cloud persistence of that state occurs through the ordinary state-sync upsert. The dispatch endpoint `POST /api/crm/send/dispatch` is deliberately disabled and returns HTTP 501. Thus the repository currently has no working authenticated server-side dispatch callback or automatic queue-drain worker.
+
+## Evidence by source
+
+### 1. Client mapping includes dispatcher-owned fields
+File: `lib/crm/crm-cloud.ts`
+
+- `messageToRow()` serializes local `sendState`, `sendError`, `sendVia`, and `dispatchedAt` into `send_state`, `send_error`, `send_via`, and `dispatched_at`.
+- It also serializes client-controlled `status`, `sentAt`, `approvedReply`, and timestamps.
+- `rowToMessage()` trusts those returned cloud fields and maps them directly back into the UI model.
+
+### 2. State sync blindly upserts the message snapshot
+File: `app/api/crm/state/route.ts`
+
+- The authenticated POST derives `userId` from verified Supabase claims, which is correct.
+- For regular messages, it maps the browser's full object through `messageToRow()` and calls `crm_messages.upsert(regularRows, { onConflict: "id" })`.
+- That upsert includes the dispatch fields listed above. There is no compare-and-swap, server-side merge, monotonic transition guard, or preservation of a newer server dispatch state.
+- The fallback path strips the dispatch fields only after a schema error. It is not a concurrency safeguard when those columns exist.
+- The same endpoint accepts owner-scoped message deletes. That is separate from dispatch state and remains an explicit user delete operation.
+
+### 3. Queue API is a validation/read check, not a durable queue transition
+File: `app/api/crm/send/route.ts`
+
+- It verifies a CRM session, validates message ID, destination and text, and checks that the message row exists for the signed-in owner.
+- On success it returns `{ ok: true, queued: true }`, but performs no UPDATE/INSERT and stores neither the approved text nor a queue transition.
+- Therefore the durable queue is presently represented by the normal `crm_messages` state-sync write, not by this endpoint's successful response.
+
+### 4. Client approval/outgoing flows
+Files: `components/copiloto/crm-screen.tsx`, `lib/crm/outbox.ts`
+
+- `approveMessage()` saves an approved local object with empty dispatch fields, calls `queueApproval()`, then locally sets `sendState: "queued"` after the API says success (or after the not-yet-synced fallback).
+- `queueApproval()` handles `message_not_in_cloud` as `queued_on_sync`; it does not itself perform a post-sync server queue transition.
+- `queueOutgoing()` saves a local outbound row, pushes the messages collection, then calls `/api/crm/send`; after the request it does not consume a durable server-side queue acknowledgement beyond the route's existence check.
+- Both paths rely on the subsequent normal sync to persist the local send state.
+
+### 5. Dispatch endpoint is intentionally disabled
+File: `app/api/crm/send/dispatch/route.ts`
+
+- Every POST returns HTTP 501 `phone_dispatch_not_connected`.
+- No request authentication, claim/lease, idempotency key, server-side state transition, or Amani result callback exists in this branch's route.
+- This is safer than accepting an arbitrary browser assertion of `sent`, but it means the route D-2 adapter is not yet operational in the CRM.
+
+### 6. External runtime boundary
+File: `docs/agent-integration-audit-2026-11-27.md`
+
+- The paired Samsung S26 Ultra and Muse/Amani workflow exist outside this repository.
+- The audit states no automatic process currently drains the CRM outbox.
+- The actual callable Muse/Amani listener/worker contract is external and was not available to this repository session.
+- Miguel's D-2 decision selects Samsung S26 Ultra → Muse/Amani and rejects Twilio; it does not itself expose the external runtime contract or authorize secret/configuration changes.
+
+## Required safe design — next implementation block
+
+1. **Make dispatch fields server-owned.** Normal `/api/crm/state` sync must never overwrite `send_state`, `send_error`, `send_via`, `dispatched_at`, or `sent_at` from a stale client snapshot. Preserve them on existing rows; initialize them only for a new row. Keep ordinary message content editable under the existing owner RLS.
+2. **Make approval a durable server transition.** The authenticated owner action must validate the exact message row, owner, destination, approved text and current state, then atomically place it in the outbox. The client must display queued only after the cloud confirms this transition. A message that has not synced must be synced and then retried, not locally declared queued.
+3. **Define a dispatcher state machine.** Pending → queued → sending → sent/failed; claim with a lease and idempotency key; reject stale transitions; retain attempt identity and timestamps; never infer carrier delivery. A retry must not create a duplicate SMS.
+4. **Provide a narrowly authenticated Amani callback.** It must authenticate the existing Muse/Amani runtime, accept only an existing owner-scoped claimed message, and write the result to the same row. Do not reopen the legacy unauthenticated dispatch path. No Twilio.
+5. **Realtime UI.** Subscribe to owner-scoped `crm_messages` changes if the deployed Supabase Realtime publication and RLS support it; otherwise use bounded polling/focus refresh. Local sync must not overwrite newer dispatcher state.
+6. **Test races and failures with synthetic records.** Include stale-device upsert after sending, duplicate claim, duplicate callback, expired lease, retry, failed send, owner mismatch, malformed callback, approval before first sync, and queue acknowledgement lost after server commit.
+
+## Gates / not claimed
+
+- D-2 route selection is **APPROVED**: Samsung S26 Ultra → Muse/Amani, no Twilio.
+- The actual external Muse/Amani worker contract is **NOT AVAILABLE IN THIS repository session**; no external adapter can be honestly E2E-verified without it.
+- No new secret was created or configured. No server environment was changed.
+- No CRM production DDL or data was changed.
+- No real SMS was sent; no delivery was claimed.
+- PR #92 remains Draft/unmerged. No merge or Production deployment.
+
+## ÚLTIMO PASO
+
+The first-priority audit is complete and has identified a concrete stale-sync overwrite race: the browser's whole-row message upsert can overwrite dispatcher-owned state. The current `/api/crm/send` route only checks row existence; `/api/crm/send/dispatch` remains HTTP 501. Next: implement server-owned dispatch-field preservation and a durable owner-approved queue transition with synthetic regression tests, then build the authenticated Amani callback against the actual external runtime contract when Amani supplies it.
