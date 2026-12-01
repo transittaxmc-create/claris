@@ -331,7 +331,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
           </div>
         </>
       )}
-      {reservation.paid && <PaymentAuditPanel ctx={ctx} reservation={reservation} />}
+      {reservation.paid && <PaymentAuditPanel key={reservation.id} ctx={ctx} reservation={reservation} />}
     </section>
   )
 }
