@@ -79,18 +79,22 @@ begin
   select * into i from public.crm_square_invoices
    where id=p_invoice_id and user_id=p_user_id for update;
   if not found then raise exception 'square_invoice_not_found'; end if;
-  if i.status='PAID' then
-    if i.payment_id=p_payment_id then return true; end if;
+  if i.status in ('PAID','PARTIALLY_REFUNDED','REFUNDED')
+     and i.payment_id is not null and i.payment_id<>p_payment_id then
     raise exception 'square_invoice_already_settled';
   end if;
-  if i.status<>'PUBLISHED' then raise exception 'square_invoice_not_published'; end if;
+  if i.status not in ('PUBLISHED','PAID','PARTIALLY_REFUNDED','REFUNDED') then
+    raise exception 'square_invoice_not_published';
+  end if;
   if p_total_cents<>(i.base_amount_cents+i.tip_cents) then raise exception 'square_invoice_amount_mismatch'; end if;
   select * into r from public.crm_reservations
    where id=i.reservation_id and user_id=i.user_id for update;
   if not found then raise exception 'square_invoice_reservation_not_found'; end if;
   if coalesce(r.paid,false) then
     if r.pay_ref=p_payment_id then
-      update public.crm_square_invoices set status='PAID',payment_id=p_payment_id,paid_at=coalesce(p_paid_at,now()),updated_at=now()
+      update public.crm_square_invoices
+         set status=case when i.status in ('PARTIALLY_REFUNDED','REFUNDED') then i.status else 'PAID' end,
+             payment_id=p_payment_id,paid_at=coalesce(p_paid_at,now()),updated_at=now()
        where id=i.id and user_id=i.user_id;
       return true;
     end if;
@@ -106,7 +110,8 @@ begin
    where id=r.id and user_id=r.user_id and (paid is null or paid=false);
   if not found then raise exception 'square_invoice_reservation_payment_conflict'; end if;
   update public.crm_square_invoices
-     set status='PAID',payment_id=p_payment_id,paid_at=coalesce(p_paid_at,now()),error_code=null,updated_at=now()
+     set status=case when i.status in ('PARTIALLY_REFUNDED','REFUNDED') then i.status else 'PAID' end,
+         payment_id=p_payment_id,paid_at=coalesce(p_paid_at,now()),error_code=null,updated_at=now()
    where id=i.id and user_id=i.user_id;
   return true;
 end;
