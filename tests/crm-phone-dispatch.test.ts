@@ -45,6 +45,8 @@ test("database claim is atomic, owner-scoped and result callbacks are idempotent
   assert.match(migration, /dispatch_claim_token = gen_random_uuid\(\)/)
   assert.match(migration, /dispatch_attempts = coalesce\(m\.dispatch_attempts, 0\) \+ 1/)
   assert.match(migration, /dispatch_claim_mismatch/)
+  assert.match(migration, /dispatch_device_mismatch/)
+  assert.match(migration, /status = case when normalized_outcome = 'sent' then 'sent'/)
   assert.match(migration, /alreadyProcessed/)
   assert.match(migration, /send_state = normalized_outcome/)
   assert.match(migration, /not carrier delivery/)
