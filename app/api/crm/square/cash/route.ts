@@ -24,10 +24,18 @@ export async function POST(req:Request){
   if(!connection.location_id)return NextResponse.json({error:"square_location_required"},{status:409})
   const scopes=["PAYMENTS_WRITE","PAYMENTS_READ","ORDERS_WRITE","ORDERS_READ"]
   if(!scopes.every(scope=>connection.scopes?.includes(scope)))return NextResponse.json({error:"square_cash_scopes_required",requiredScopes:scopes},{status:409})
-  const{data:reservation,error:readError}=await s.supabase.from("crm_reservations").select("id,user_id,status,paid,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at").eq("id",reservationId).eq("user_id",s.userId).maybeSingle()
+  const{data:reservation,error:readError}=await s.supabase.from("crm_reservations").select("id,user_id,status,paid,payment_method,pay_via,pay_ref,cash_tendered,cash_change,paid_at,fare,fare_all_in,tolls,tip_amount,wait_minutes,pickup_kind,arrived_at,flight_status,flight_landed_at").eq("id",reservationId).eq("user_id",s.userId).maybeSingle()
   if(readError){if(String(readError.message||"").includes("tip_amount"))return NextResponse.json({error:"reservation_tip_migration_required"},{status:409});return NextResponse.json({error:"reservation_read_failed"},{status:502})}
   if(!reservation)return NextResponse.json({error:"reservation_not_found"},{status:404})
-  if(reservation.paid||["Canceled","Cancelled"].includes(String(reservation.status||"")))return NextResponse.json({error:"reservation_not_payable"},{status:409})
+  if(reservation.paid){
+   if(["Efectivo","Cash"].includes(String(reservation.payment_method||""))&&reservation.pay_via==="Square Cash"&&reservation.pay_ref){
+    const{data:existing,error:existingError}=await admin.from("crm_payment_events").select("id,amount_cents,provider_reference").eq("user_id",s.userId).eq("reservation_id",reservationId).eq("provider","square_cash").eq("provider_reference",reservation.pay_ref).eq("verification_status","provider_verified").maybeSingle()
+    if(existingError)return NextResponse.json({error:"square_cash_audit_read_failed"},{status:502})
+    if(existing)return NextResponse.json({ok:true,eventId:existing.id,paymentId:reservation.pay_ref,sourceType:"CASH",amountCents:Number(existing.amount_cents),cashTenderedCents:Math.round(Number(reservation.cash_tendered||0)*100),cashChangeCents:Math.round(Number(reservation.cash_change||0)*100),paidAt:reservation.paid_at||null,reused:true})
+   }
+   return NextResponse.json({error:"reservation_not_payable"},{status:409})
+  }
+  if(["Canceled","Cancelled"].includes(String(reservation.status||"")))return NextResponse.json({error:"reservation_not_payable"},{status:409})
   const breakdown=calculateSquareCheckoutBreakdown([reservation]),totalCents=breakdown.totalCents
   if(cashTenderedCents<totalCents)return NextResponse.json({error:"cash_tendered_below_amount_due",amountDueCents:totalCents},{status:400})
   const changeCents=cashTenderedCents-totalCents

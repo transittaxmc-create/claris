@@ -483,11 +483,11 @@ test("Square Terminal receipt reprint is owner-verified and uses the paired Prod
 })
 
 test("Cash is recorded by Square as a CASH Payment before the trip is settled",()=>{
- assert.match(squareCashRoute,/source_id: "CASH"/)
- assert.match(squareCashRoute,/cash_details: \{ buyer_supplied_money/)
- assert.match(squareCashRoute,/payment\.source_type !== "CASH"/)
+ assert.match(squareCashRoute,/source_id:"CASH"/)
+ assert.match(squareCashRoute,/cash_details:\{buyer_supplied_money/)
+ assert.match(squareCashRoute,/payment\.source_type!=="CASH"/)
  assert.match(squareCashRoute,/crm_square_cash_settle/)
- assert.match(squareCashRoute,/payment\.cash_details\?\.change_back_money/)
+ assert.match(squareCashRoute,/payment\?\.cash_details\?\.change_back_money/)
  assert.match(squareCashMigration,/payment_method='Efectivo',pay_via='Square Cash'/)
  assert.match(squareCashMigration,/'square_cash'/)
  assert.match(squareCashMigration,/verification_status/)
