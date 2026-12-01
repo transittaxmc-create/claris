@@ -14,11 +14,29 @@ const crmCloud=readFileSync(new URL("../lib/crm/crm-cloud.ts",import.meta.url),"
 const receiptSheets=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 const squareServer=readFileSync(new URL("../lib/crm/square.ts",import.meta.url),"utf8")
 const paymentAuditRoute=readFileSync(new URL("../app/api/crm/reservations/[id]/payment-method/route.ts",import.meta.url),"utf8")
+const paymentAuditMigration=readFileSync(new URL("../supabase/migrations/20261201160000_crm_payment_events.sql",import.meta.url),"utf8")
+const receiptUi=readFileSync(new URL("../components/copiloto/crm/sheets.tsx",import.meta.url),"utf8")
 
 
 
 
 
+
+test("payment audit ledger is append-only and Square settlements are provider-verified",()=>{
+ assert.ok(paymentAuditMigration.includes("create table if not exists public.crm_payment_events"))
+ assert.ok(paymentAuditMigration.includes("enable row level security"))
+ assert.ok(paymentAuditMigration.includes("crm_payment_events_append_only"))
+ assert.ok(paymentAuditMigration.includes("crm_payment_events_append_only"))
+ assert.ok(paymentAuditMigration.includes("crm_correct_payment_method"))
+ assert.ok(paymentAuditMigration.includes("app.crm_payment_source','square_api'"))
+ assert.ok(paymentAuditMigration.includes("app.crm_payment_amount_cents"))
+ assert.ok(paymentAuditRoute.includes('new Set(["Efectivo", "Zelle", "Venmo", "Cash App", "Square"])'))
+ assert.ok(paymentAuditRoute.includes("crm_reservation_not_paid"))
+ assert.ok(receiptUi.includes("CORRECT PAYMENT METHOD"))
+ assert.ok(receiptUi.includes("VIEW PAYMENT AUDIT"))
+ assert.ok(receiptUi.includes("SAVE CORRECTION"))
+ assert.ok(receiptUi.includes("The payment status and receipt snapshot were not changed."))
+})
 test("payment correction route requires MFA, records an audit reason and reads immutable history",()=>{
  assert.ok(paymentAuditRoute.includes("getCrmMfaSession"))
  assert.ok(paymentAuditRoute.includes("crm_correct_payment_method"))
