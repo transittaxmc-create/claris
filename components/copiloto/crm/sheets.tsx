@@ -125,16 +125,19 @@ export function MoneyField({
   value,
   onChange,
   placeholder = "0.00",
+  disabled = false,
 }: {
   value: number
   onChange: (n: number) => void
   placeholder?: string
+  disabled?: boolean
 }) {
   const [text, setText] = useState<string | null>(null)
   const display = text ?? (value ? value.toFixed(2) : "")
   return (
     <input
       inputMode="decimal"
+      disabled={disabled}
       value={display}
       placeholder={placeholder}
       onFocus={() => setText(value ? value.toFixed(2) : "")}
@@ -585,6 +588,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                     <label>{t.passengerName || ctx.clients.find((c) => c.id === t.clientId)?.name || tx("Trip")} · {t.serviceDate}</label>
                     <MoneyField
                       value={Number(t.tipAmount) || 0}
+                      disabled={squareBusy}
                       onChange={(n) => ctx.updateReservation(t.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
                     />
                   </div>
@@ -595,6 +599,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 <label>{tx("Tip ($)")}</label>
                 <MoneyField
                   value={Number(r.tipAmount) || 0}
+                  disabled={squareBusy}
                   onChange={(n) => ctx.updateReservation(r.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
                 />
               </div>
