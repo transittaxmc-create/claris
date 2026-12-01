@@ -605,3 +605,10 @@ This is the current continuation point and supersedes the earlier ÚLTIMO PASO s
 ### ÚLTIMO PASO
 - Verify CI on the latest PR #95 HEAD after the English toll-status correction. If no run is created, make a harmless documentation-only update to trigger the same CI workflow, then verify the exact resulting PR SHA.
 - Keep the PR Draft/unmerged. Browser E2E remains blocked until a fresh exact-SHA Vercel Preview exists; no production, OAuth, live payment, customer SMS or deployment action.
+
+
+## Square settlement race correction — Draft (2026-12-01)
+- Audit identified a gap after provider capture: Square Invoice and Square Terminal settlement could raise a conflict if another tender had already marked the reservation paid, rolling back or omitting the provider-confirmed second payment from the immutable ledger.
+- Proposed additive migration: `20261201200000_crm_square_settlement_conflict_audit.sql`. It preserves the original reservation tender and records the competing Square capture as `provider_verified / square_api`, with immutable provider reference, amount (where attributable), original tender snapshot, `reservation_payment_conflict=true`, and `requires_operator_review=true`. The Square invoice/checkout provider state is retained as paid/completed.
+- Added disposable PostgreSQL regressions for Square Invoice and Terminal competing-tender captures, plus source-contract assertions. Workflow now applies the new proposal after the payment-event migration in its disposable database and twice for idempotency.
+- This is Draft only. The migration is not applied to CRM Supabase. Exact-head CI must pass before this block is called verified. No live provider transaction, Production DDL, secrets, OAuth, merge or deploy occurred.
