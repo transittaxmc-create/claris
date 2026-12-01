@@ -22,6 +22,8 @@ on:
       - "lib/crm/square.ts"
       - "lib/crm/square-core.ts"
       - "app/api/crm/square/**"
+      - "app/api/crm/reservations/**"
+      - "supabase/migrations/20261201160000_crm_payment_events.sql"
       - "components/copiloto/crm/square-terminal-settings.tsx"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/types.ts"
@@ -52,6 +54,8 @@ on:
       - "lib/crm/square.ts"
       - "lib/crm/square-core.ts"
       - "app/api/crm/square/**"
+      - "app/api/crm/reservations/**"
+      - "supabase/migrations/20261201160000_crm_payment_events.sql"
       - "app/api/crm/send/route.ts"
       - "app/api/crm/messages/approve/route.ts"
       - "app/api/crm/state/route.ts"
@@ -146,8 +150,8 @@ jobs:
           CREATE SCHEMA auth;
           CREATE TABLE auth.users (id uuid PRIMARY KEY);
           CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $fn$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $fn$;
-          CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{"aal":"aal2"}'::jsonb $$;
-          CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, status text, updated_at timestamptz);
+          CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{"aal":"aal2"}')::jsonb $;
+          CREATE TABLE public.crm_reservations (id uuid PRIMARY KEY, user_id uuid NOT NULL, paid boolean, paid_at timestamptz, payment_method text, pay_via text, pay_ref text, fare numeric, fare_all_in boolean, tolls numeric, tip_amount numeric, status text, updated_at timestamptz, UNIQUE(id,user_id));
           CREATE TABLE public.crm_messages (id uuid PRIMARY KEY, user_id uuid NOT NULL, from_phone text NOT NULL DEFAULT '', approved_reply text, created_at timestamptz NOT NULL DEFAULT now(), send_state text NOT NULL DEFAULT '');
           SQL
       - name: Apply Square migration twice
@@ -163,6 +167,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130210000_crm_square_aal2_rls.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_crm_square_token_refresh_lock.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201160000_crm_payment_events.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130190000_crm_square_terminal_integration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201150000_crm_square_checkout_tip_breakdown.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130193000_crm_square_owner_guards.sql
@@ -174,6 +179,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201130000_crm_square_rls_initplan_fix.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_crm_reservation_tip_amount.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_crm_message_outbox_recipient.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201160000_crm_payment_events.sql
       - name: Verify owner RLS and stateless webhook design
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/crm-square-postgres.integration.sql
 
