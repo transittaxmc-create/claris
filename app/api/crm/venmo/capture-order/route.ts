@@ -120,7 +120,6 @@ export async function POST(req: Request) {
       !order.payment_source?.venmo ||
       !ownerReservationMatches ||
       captures.length !== 1 ||
-      captures.length !== 1 ||
       !capture?.id ||
       capture.status !== "COMPLETED" ||
       capture.final_capture === false ||
