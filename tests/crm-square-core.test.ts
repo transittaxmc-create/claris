@@ -405,7 +405,7 @@ test("manual transfer bypass is retired; method correction remains AAL2 and serv
  assert.match(paymentCorrectionRoute,/p_expected_payment_method/)
  assert.match(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Bank Transfer", "Cash App"\]\)/)
  assert.doesNotMatch(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Cash App", "Square"\]\)/)
- assert.match(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Cash App"\]\)/)
+ assert.match(paymentCorrectionRoute,/new Set\(\["Efectivo", "Cash", "Zelle", "Venmo", "Bank Transfer", "Cash App"\]\)/)
  assert.match(paymentAuditHistoryRoute,/eq\("user_id", s.userId\)/)
  assert.match(paymentAuditPanel,/PAYMENT AUDIT & CORRECTION/)
  assert.match(paymentAuditPanel,/VIEW PAYMENT HISTORY/)
@@ -543,7 +543,7 @@ test("Zelle, Venmo P2P, bank transfers and Cash App P2P are Square EXTERNAL and 
 })
 
 test("manual transfer attestation does not bypass Square cash recording",()=>{
- assert.match(manualPaymentRoute,/new Set\(\["Zelle", "Venmo", "Cash App"\]\)/)
+ assert.match(manualPaymentRoute,/new Set\(\["Zelle", "Venmo", "Bank Transfer", "Cash App"\]\)/)
  assert.match(manualPaymentRoute,/square_external_record_required/)
  assert.match(manualPaymentRoute,/api\/crm\/square\/external/)
  assert.doesNotMatch(manualPaymentRoute,/new Set\(\["Efectivo", "Cash", "Zelle"/)
