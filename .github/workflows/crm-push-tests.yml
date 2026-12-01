@@ -33,6 +33,8 @@ on:
       - "lib/crm/square.ts"
       - "lib/crm/square-core.ts"
       - "app/api/crm/square/**"
+      - "app/api/crm/reservations/**"
+      - "supabase/migrations/20261201160000_crm_payment_events.sql"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/helpers.ts"
       - "components/copiloto/crm/ajustes.tsx"
@@ -63,12 +65,15 @@ on:
     branches:
       - main
       - v0/port-pr94-isolated
+      - feat/crm-payment-audit-2026-12-01
     paths:
       - "lib/crm/push-validation.ts"
       - "tests/crm-push-validation.test.ts"
       - "lib/crm/square.ts"
       - "lib/crm/square-core.ts"
       - "app/api/crm/square/**"
+      - "app/api/crm/reservations/**"
+      - "supabase/migrations/20261201160000_crm_payment_events.sql"
       - "components/copiloto/crm/sheets.tsx"
       - "components/copiloto/crm/helpers.ts"
       - "components/copiloto/crm/ajustes.tsx"
