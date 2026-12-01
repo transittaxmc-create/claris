@@ -73,7 +73,7 @@ delete from public.crm_messages
  )
  and (send_state is null or send_state = '');
 
-do $
+do $$
 begin
   if exists(select 1 from public.crm_messages where id='00000000-0000-4000-8000-000000000011') then
     raise exception 'unsent empty-state message should be deletable';
@@ -86,6 +86,6 @@ begin
   )) <> 4 then
     raise exception 'queued/sending/sent/failed outbox records must be retained';
   end if;
-end $;
+end $$;
 
 select 'CRM phone dispatcher schema integration: PASS' as result;
