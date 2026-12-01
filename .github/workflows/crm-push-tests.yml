@@ -17,6 +17,10 @@ on:
       - "tests/crm-phone-dispatch.test.ts"
       - "tests/crm-phone-dispatch-postgres.integration.sql"
       - "app/api/crm/send/route.ts"
+      - "app/api/crm/incoming/**"
+      - "lib/crm/message-providers.ts"
+      - "supabase/migrations/20261202010000_crm_message_provider_delivery.sql"
+      - "tests/crm-message-providers.test.ts"
       - "app/api/crm/messages/approve/route.ts"
       - "app/api/crm/state/route.ts"
       - "lib/crm/outbox.ts"
@@ -173,7 +177,7 @@ jobs:
         with:
           node-version: "24"
       - name: Square crypto, OAuth, webhook, amount and phone dispatch tests
-        run: node --experimental-strip-types --test tests/crm-square-core.test.ts tests/crm-phone-dispatch.test.ts
+        run: node --experimental-strip-types --test tests/crm-square-core.test.ts tests/crm-phone-dispatch.test.ts tests/crm-message-providers.test.ts
       - name: Prepare isolated auth schema
         run: |
           sudo apt-get update && sudo apt-get install --yes postgresql-client
@@ -213,6 +217,7 @@ jobs:
             supabase/migrations/20261201210000_crm_square_terminal_order_receipts.sql
             supabase/migrations/20261201220000_crm_square_cash_settlement.sql
             supabase/migrations/20261201230000_crm_square_external_settlement.sql
+            supabase/migrations/20261202010000_crm_message_provider_delivery.sql
           )
           for pass in 1 2; do
             for migration in "${migrations[@]}"; do
