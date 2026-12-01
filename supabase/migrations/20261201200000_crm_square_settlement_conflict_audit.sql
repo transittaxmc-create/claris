@@ -1,6 +1,54 @@
 -- Preserve provider-confirmed Square captures when settlement races with another tender.
 -- Draft proposal only. Apply only after Miguel authorizes the CRM manual backup and migration window.
 
+-- Permit the server-only settlement RPC to complete a checkout after a
+-- competing tender wins, while preserving the unpaid-trip rule for all client
+-- checkout creation/updates. The transaction-local owner flag is meaningful
+-- only together with auth.role() = service_role.
+create or replace function public.crm_square_checkouts_owner_guard()
+returns trigger language plpgsql set search_path=public as $
+declare
+  matched bigint;
+  server_settlement boolean :=
+    coalesce(auth.role(),'')='service_role'
+    and coalesce(current_setting('app.crm_square_settlement_owner',true),'')=new.user_id::text
+    and new.status='COMPLETED';
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,0));
+  if server_settlement then
+    select count(distinct r.id) into matched
+      from public.crm_reservations r
+     where r.id=any(new.reservation_ids) and r.user_id=new.user_id;
+    if matched<>cardinality(new.reservation_ids) then
+      raise exception 'square_checkout_reservation_owner_mismatch';
+    end if;
+    return new;
+  end if;
+  if new.user_id is distinct from auth.uid() then
+    raise exception 'square_checkout_owner_mismatch';
+  end if;
+  select count(distinct r.id) into matched
+    from public.crm_reservations r
+   where r.id=any(new.reservation_ids)
+     and r.user_id=new.user_id
+     and (r.paid is null or r.paid=false);
+  if matched<>cardinality(new.reservation_ids) then
+    raise exception 'square_checkout_reservation_paid_or_not_owned';
+  end if;
+  if new.status in ('CREATING','PENDING','IN_PROGRESS') and exists(
+    select 1 from public.crm_square_checkouts c
+     where c.user_id=new.user_id and c.id<>new.id
+       and c.status in ('CREATING','PENDING','IN_PROGRESS')
+       and c.reservation_ids && new.reservation_ids
+  ) then
+    raise exception 'square_checkout_in_progress';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.crm_square_checkouts_owner_guard() from public,anon;
+grant execute on function public.crm_square_checkouts_owner_guard() to authenticated;
+
 create or replace function public.crm_square_invoice_settle(
   p_user_id uuid,p_invoice_id uuid,p_payment_id text,p_paid_at timestamptz,
   p_payment_method text,p_pay_via text,p_total_cents bigint
@@ -143,6 +191,7 @@ begin
     raise exception 'square_checkout_reservations_missing';
   end if;
 
+  perform set_config('app.crm_square_settlement_owner',p_user_id::text,true);
   update public.crm_square_checkouts
      set status='COMPLETED',payment_id=p_payment_id,receipt_url=p_receipt_url,
          completed_at=v_paid_at,updated_at=now()
