@@ -65,16 +65,6 @@ begin
     end if;
   else
     if new.user_id is distinct from auth.uid() then raise exception 'square_checkout_owner_mismatch'; end if;
-  end if;
-
-  if tg_op='INSERT' then
-    perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,0));
-    select count(distinct r.id) into matched from public.crm_reservations r
-      where r.id=any(new.reservation_ids) and r.user_id=new.user_id and (r.paid is null or r.paid=false);
-    if matched <> cardinality(new.reservation_ids) then
-      raise exception 'square_checkout_reservation_paid_or_not_owned';
-    end if;
-  elsif new.user_id is distinct from old.user_id or new.reservation_ids is distinct from old.reservation_ids then
     perform pg_advisory_xact_lock(hashtextextended(new.user_id::text,0));
     select count(distinct r.id) into matched from public.crm_reservations r
       where r.id=any(new.reservation_ids) and r.user_id=new.user_id and (r.paid is null or r.paid=false);
