@@ -67,6 +67,9 @@ test("database claim is atomic, owner-scoped and result callbacks are idempotent
 })
 test("a signed claim request ID returns the same batch on retries", () => {
   assert.match(idempotencyMigration, /crm_phone_dispatch_requests/)
+  assert.match(idempotencyMigration, /claimed_messages jsonb/)
+  assert.match(idempotencyMigration, /jsonb_array_elements\(coalesce\(existing_request\.claimed_messages/)
+  assert.match(idempotencyMigration, /claimed_snapshot jsonb/)
   assert.match(idempotencyMigration, /on conflict\(request_id\) do nothing/i)
   assert.match(idempotencyMigration, /existing_request\.claimed_message_ids/)
   assert.match(idempotencyMigration, /dispatch_request_id_conflict/)
