@@ -42,10 +42,12 @@ export function HowItWorksScreen() {
           <li>§26 CRM REPAIR BATCH P0–P4 — sync integrity, data that travels, function and finish (2026-11-28)</li>
           <li>§27 WHOLE-APP INVENTORY FIXES — one home for every number (2026-11-28)</li>
           <li>§28 COPILOTO AI (GEMINI) — the Agente Loco chat: the single door for receipts &amp; statements (2026-11-28)</li>
+          <li>§30 PAYMENT AND RECEIPT HARDENING — outbox, tip and thermal print (2026-12-01)</li>
         </ul>
         <P><B>Communications, continuity and incidents</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
           <li>§10 (second) TWILIO SMS — continuity and security (2026-11-25) · §14 COMMUNICATIONS &amp; COPILOT PLAN — email, SMS, messaging and notices (2026-11-25/26) · §11 (second) CONTINUITY AUDIT (2026-11-25) · §12 PRODUCTION TECHNICAL TEST (2026-11-25/26) · §15 VERCEL BUILD INCIDENT — CRM import (2026-11-25/26) · §16 PREVIOUS CHAT RECOVERY &amp; HANDOFF BETWEEN CHATS (2026-11-25/26)</li>
+          <li>§31 SMS PHONE DISPATCH — signed Samsung/Muse bridge and no-duplicate contract (2026-12-01)</li>
         </ul>
         <P><B>Priorities</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
@@ -2104,6 +2106,15 @@ export function HowItWorksScreen() {
         <P><B>Verification:</B> code/test HEAD <B>56c528ad42555e5e093a839992e05ac01a6ae1f8</B> passed CRM workflow run <B>#884</B> (ID <B>46566092962</B>), all 3 jobs: synthetic endpoint tests; Square security and disposable PostgreSQL migrations; Next.js source build, including the SMS outbox behavior test. The Square migration job also applied the additive migrations twice and verified recipient separation. Vercel deployment lookup for this exact SHA returned zero deployments, so no exact-head Preview or browser evidence exists. No production migration, live payment, customer message, merge or Production deployment was performed.</P>
       </Section>
 
+      <Section title="31. SMS PHONE DISPATCH — SIGNED SAMSUNG / MUSE BRIDGE (2026-12-01)">
+        <P><B>Scope:</B> Miguel approved D-2: Samsung S26 Ultra → Muse/Amani, automatic dispatch without Twilio. Copiloto now exposes a server-side claim/result contract; it does not send SMS itself. The route is disabled by default and cannot run until the CRM-only service key, HMAC secret, owner ID and explicit enable flag are configured through the approved secure channel.</P>
+        <P><B>Authentication:</B> the phone signs the exact raw JSON body with HMAC-SHA256 using <B>X-CRM-Dispatch-Timestamp</B> (Unix seconds) and <B>X-CRM-Dispatch-Signature</B> (hex). The server checks a five-minute clock window, uses timing-safe comparison, requires the configured Samsung device ID, and uses only <B>CRM_SUPABASE_SERVICE_ROLE_KEY</B> for the Copiloto CRM project. It never falls back to the old Finance database key.</P>
+        <P><B>Claim:</B> <B>POST /api/crm/send/dispatch</B> with action <B>claim</B> atomically claims only owner-scoped, approved SMS rows that have a saved recipient and approved text. PostgreSQL uses <B>FOR UPDATE SKIP LOCKED</B>; each row moves queued → sending and receives a unique claim token, device ID and incremented attempt count. The response contains the immutable message ID, idempotency key (same message ID), destination phone, exact approved text and claim token.</P>
+        <P><B>Result:</B> the same endpoint accepts action <B>result</B> with message ID, claim token, device ID and outcome <B>sent</B> or <B>failed</B>. The database checks the current claim and device, records the result idempotently, and rejects stale/conflicting callbacks. A successful phone result changes the message to SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED. There is deliberately no delivered outcome.</P>
+        <P><B>No-duplicate rule:</B> the phone worker must persist a local result keyed by CRM message ID before attempting the callback. If the SMS send succeeded but the callback failed, retry the callback with the same claim token — never send the SMS again. The server does not automatically reclaim a stale sending row; this intentionally avoids duplicate texts. A stuck sending row requires checking the phone's local send history before a human-authorized retry.</P>
+        <P><B>UI refresh:</B> Messages refresh from cloud every 15 seconds while visible, every 60 seconds while hidden, and immediately on focus/visibility return. This is polling, not a Supabase Realtime subscription.</P>
+        <P><B>Not yet activated:</B> migration <B>20261201170000_crm_message_phone_dispatch_claims.sql</B> is a proposal only; it has not been applied to the live CRM. No dispatch secrets have been created or changed, <B>CRM_PHONE_DISPATCH_ENABLED</B> remains unset/false, the Samsung/Muse watcher is Amani's external work, and no real SMS was sent. Miguel's restorable-backup confirmation and migration-window approval remain required.</P>
+      </Section>
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         Island City Transit · Copiloto procedures manual · update with every rule change
       </p>
