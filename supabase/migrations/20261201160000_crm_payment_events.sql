@@ -81,17 +81,20 @@ begin
   end if;
   if tg_op = 'UPDATE' then
     if row(new.payment_method, new.pay_via, new.paid, new.paid_at, new.pay_ref,
-           new.fare, new.fare_all_in, new.tolls, new.tip_amount)
+           new.fare, new.fare_all_in, new.tolls, new.toll_hits, new.wait_minutes,
+           new.tip_amount, new.cash_tendered, new.cash_change)
        is not distinct from
        row(old.payment_method, old.pay_via, old.paid, old.paid_at, old.pay_ref,
-           old.fare, old.fare_all_in, old.tolls, old.tip_amount) then
+           old.fare, old.fare_all_in, old.tolls, old.toll_hits, old.wait_minutes,
+           old.tip_amount, old.cash_tendered, old.cash_change) then
       return new;
     end if;
     v_old := jsonb_build_object(
       'payment_method', old.payment_method, 'pay_via', old.pay_via,
       'paid', old.paid, 'paid_at', old.paid_at, 'pay_ref', old.pay_ref,
       'fare', old.fare, 'fare_all_in', old.fare_all_in,
-      'tolls', old.tolls, 'tip_amount', old.tip_amount
+      'tolls', old.tolls, 'toll_hits', old.toll_hits, 'wait_minutes', old.wait_minutes,
+      'tip_amount', old.tip_amount, 'cash_tendered', old.cash_tendered, 'cash_change', old.cash_change
     );
   elsif tg_op = 'INSERT' then
     if not coalesce(new.paid, false)
@@ -106,7 +109,8 @@ begin
     'payment_method', new.payment_method, 'pay_via', new.pay_via,
     'paid', new.paid, 'paid_at', new.paid_at, 'pay_ref', new.pay_ref,
     'fare', new.fare, 'fare_all_in', new.fare_all_in,
-    'tolls', new.tolls, 'tip_amount', new.tip_amount
+    'tolls', new.tolls, 'toll_hits', new.toll_hits, 'wait_minutes', new.wait_minutes,
+    'tip_amount', new.tip_amount, 'cash_tendered', new.cash_tendered, 'cash_change', new.cash_change
   );
   v_provider := case
     when lower(coalesce(new.pay_via,'')) like '%square%' and lower(coalesce(new.pay_via,'')) like '%cash app%' then 'square_cash_app_pay'
@@ -173,7 +177,7 @@ $fn$;
 revoke all on function public.crm_payment_events_capture_reservation_change() from public, anon, authenticated;
 drop trigger if exists crm_payment_events_capture on public.crm_reservations;
 create trigger crm_payment_events_capture
-  after insert or update of payment_method,pay_via,paid,paid_at,pay_ref,fare,fare_all_in,tolls,tip_amount
+  after insert or update of payment_method,pay_via,paid,paid_at,pay_ref,fare,fare_all_in,tolls,toll_hits,wait_minutes,tip_amount,cash_tendered,cash_change
   on public.crm_reservations
   for each row execute function public.crm_payment_events_capture_reservation_change();
 
