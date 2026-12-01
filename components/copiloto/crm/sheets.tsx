@@ -465,7 +465,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       })
       setPopup(null)
       setDone(true)
-      ctx.toast(tx("External funds recorded in Square with the actual payment method and provider-verified audit entry."))
+      ctx.toast(tx("Your confirmation of received funds was saved. Square confirmed the EXTERNAL bookkeeping record; it does not verify the bank or P2P transfer itself."))
     } catch (error) {
       ctx.toast(error instanceof Error ? error.message : tx("Square external payment could not be recorded."))
     } finally {
