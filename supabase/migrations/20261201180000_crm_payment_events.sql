@@ -316,6 +316,7 @@ begin
     when lower(v_method) in ('efectivo','cash') then 'cash'
     when v_method='Zelle' then 'zelle_manual'
     when v_method='Venmo' then 'venmo_manual'
+    when v_method='Bank Transfer' then 'bank_transfer_manual'
     when v_method='Cash App' then 'cash_app_manual'
     else 'manual'
   end;
