@@ -392,6 +392,8 @@ test("manual payment and method correction require AAL2 owner session and server
  assert.match(paymentAuditPanel,/VIEW PAYMENT HISTORY/)
  assert.match(paymentAuditPanel,/Actor ID:/)
  assert.match(paymentAuditPanel,/PAYMENT CONFLICT: PayPal Venmo was captured after this trip was already paid by another method/)
+ assert.match(paymentAuditPanel,/PAYMENT CAPTURE CONFLICT/)
+ assert.match(paymentAuditPanel,/Trip tender preserved:/)
  assert.match(paymentAuditPanel,/Trip details changed after the checkout snapshot/)
  assert.match(paymentAuditPanel,/Verified:/)
  assert.match(paymentAuditPanel,/Square payment methods must be reconciled with Square/)
