@@ -17,7 +17,17 @@ type PaymentEvent = {
   verified_by?: string | null
   verified_at?: string | null
   old_snapshot?: { payment_method?: string }
-  new_snapshot?: { payment_method?: string; crm_invoice_record_id?: string; status?: string }
+  new_snapshot?: {
+    payment_method?: string
+    crm_invoice_record_id?: string
+    status?: string
+    reservation_payment_conflict?: boolean
+    reservation_payment_method?: string
+    requires_operator_review?: boolean
+    reservation_snapshot_matches?: boolean
+    refund_id?: string
+    refund_status?: string
+  }
   reason?: string
   created_at?: string
 }
@@ -179,7 +189,7 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
               )}
               {event.new_snapshot?.reservation_payment_conflict === true && (
                 <div role="alert" style={{ marginTop: 5, padding: 7, borderRadius: 6, background: "#fff1f2", color: "#9f1239", fontWeight: 700 }}>
-                  PAYMENT CONFLICT: PayPal Venmo was captured after this trip was already paid by another method. The original trip payment was preserved; review and refund the extra capture.
+                  PAYMENT CONFLICT: {event.provider === "venmo_paypal" ? "PayPal Venmo" : event.provider === "square_terminal" ? "Square Terminal" : "Square Invoice"} was captured after this trip was already paid by another method. The original trip payment was preserved; review and refund the extra provider capture.
                 </div>
               )}
               {event.new_snapshot?.reservation_snapshot_matches === false && (
