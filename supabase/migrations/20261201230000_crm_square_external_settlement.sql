@@ -73,7 +73,7 @@ begin
       idempotency_key,old_snapshot,new_snapshot,reason
     ) values (
       p_user_id,r.id,p_payment_method,'square_external',v_total_cents,'USD','payment_verified',
-      'provider_verified','square_api',p_payment_id,p_user_id,v_paid_at,v_key,
+      'manual_verified','operator_attestation',p_payment_id,p_user_id,v_paid_at,v_key,
       jsonb_build_object('paid',true,'paid_at',r.paid_at,'payment_method',r.payment_method,
         'pay_via',r.pay_via,'pay_ref',r.pay_ref,'status',r.status),
       jsonb_build_object('square_payment_id',p_payment_id,'square_order_id',p_order_id,
@@ -83,7 +83,7 @@ begin
         'reservation_paid',true,'reservation_payment_method',r.payment_method,
         'reservation_pay_via',r.pay_via,'reservation_pay_ref',r.pay_ref,
         'reservation_payment_conflict',true,'requires_operator_review',true),
-      'Square EXTERNAL payment was provider-verified after this trip had already been paid by another tender; preserve the original trip payment and review the additional external record'
+      'Square EXTERNAL record was confirmed by Square after this trip had already been paid; the external funds were operator-attested, so preserve the original trip payment and review the additional external record'
     ) returning id into v_event_id;
     return v_event_id;
   end if;
@@ -112,7 +112,7 @@ begin
     idempotency_key,old_snapshot,new_snapshot,reason
   ) values (
     p_user_id,r.id,p_payment_method,'square_external',v_total_cents,'USD','payment_verified',
-    'provider_verified','square_api',p_payment_id,p_user_id,v_paid_at,v_key,
+    'manual_verified','operator_attestation',p_payment_id,p_user_id,v_paid_at,v_key,
     jsonb_build_object('paid',coalesce(r.paid,false),'paid_at',r.paid_at,
       'payment_method',r.payment_method,'pay_via',r.pay_via,'pay_ref',r.pay_ref,'status',r.status),
     jsonb_build_object('paid',true,'paid_at',v_paid_at,'payment_method',p_payment_method,
@@ -120,7 +120,7 @@ begin
       'square_order_id',p_order_id,'source_type','EXTERNAL','external_type',p_external_type,
       'external_source',p_external_source,'base_amount_cents',p_base_amount_cents,
       'tip_amount_cents',p_tip_amount_cents,'amount_cents',v_total_cents),
-    'Operator confirmed receipt of external funds; Square Payments API recorded a completed EXTERNAL bookkeeping payment'
+    'Operator attested that external funds were received; Square API independently confirmed the completed EXTERNAL bookkeeping record, not the underlying bank or P2P transfer'
   ) returning id into v_event_id;
   return v_event_id;
 end;
