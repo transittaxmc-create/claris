@@ -534,6 +534,8 @@ test("Zelle, Venmo P2P, bank transfers and Cash App P2P are Square EXTERNAL and 
  assert.ok(squareExternalMigration.includes("square_external_settle_service_role_required"))
  assert.ok(squareExternalMigration.includes("'manual_verified','operator_attestation'"))
  assert.ok(squareExternalMigration.includes("'square_external'"))
+ assert.ok(squareExternalMigration.includes("v_expected_type:='SOCIAL'; v_expected_source:='Venmo'"))
+ assert.ok(squareExternalMigration.includes("v_expected_type:='SOCIAL'; v_expected_source:='Cash App'"))
  assert.ok(squareExternalMigration.includes("'EXTERNAL'"))
  assert.ok(squareExternalMigration.includes("reservation_payment_conflict"))
  assert.ok(squareExternalMigration.includes("requires_operator_review"))
