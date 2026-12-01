@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   const { data: updated, error: updateError } = await auth.session.supabase.from("crm_messages").update({
     status: "approved",
     send_state: "queued",
-    send_via: "",
+    send_via: "muse_phone",
     send_error: "",
     dispatched_at: null,
     sent_at: null,
