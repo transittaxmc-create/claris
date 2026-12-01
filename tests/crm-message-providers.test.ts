@@ -15,6 +15,9 @@ const preferencesMigration = readFileSync(new URL("../supabase/migrations/202612
 const providerSend = readFileSync(new URL("../app/api/crm/send/provider/route.ts", import.meta.url), "utf8")
 const providerStatus = readFileSync(new URL("../app/api/crm/send/provider/status/route.ts", import.meta.url), "utf8")
 const consentRoute = readFileSync(new URL("../app/api/crm/messages/consent/route.ts", import.meta.url), "utf8")
+const messageUi = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
+const crmCloud = readFileSync(new URL("../lib/crm/crm-cloud.ts", import.meta.url), "utf8")
+const crmScreen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
 
 test("ZapClaw HMAC verifies the exact raw body and rejects tampering", () => {
   const secret = "synthetic-zapclaw-webhook-secret"
@@ -115,4 +118,24 @@ test("consent schema defaults to unknown, preserves separate channels and is own
   assert.ok(preferencesMigration.includes("crm_message_contact_preferences_select_own"))
   assert.ok(preferencesMigration.includes("grant select, insert, update, delete on public.crm_message_contact_preferences to service_role"))
   assert.ok(migration.includes("provider_reference_id text"))
+})
+
+test("CRM UI exposes outbound messages, manual send/retry, delivery checks and channel consent", () => {
+  assert.ok(messageUi.includes("OUTGOING MESSAGES"))
+  assert.ok(messageUi.includes("SEND NOW"))
+  assert.ok(messageUi.includes("RETRY SEND"))
+  assert.ok(messageUi.includes("CHECK DELIVERY"))
+  assert.ok(messageUi.includes("MANAGE CHANNEL CONSENT"))
+  assert.ok(messageUi.includes("RECORD OPT-IN"))
+  assert.ok(messageUi.includes("RECORD OPT-OUT"))
+  assert.ok(crmScreen.includes("/api/crm/send/provider"))
+})
+
+test("device state sync cannot overwrite provider-owned delivery IDs or timestamps", () => {
+  const start = crmCloud.indexOf("function messageToRow")
+  const end = crmCloud.indexOf("export function rowToMessage", start)
+  const writer = crmCloud.slice(start, end)
+  assert.doesNotMatch(writer, /provider_message_id|provider_reference_id|provider_status|delivered_at|read_at/)
+  assert.ok(crmCloud.includes("providerStatus: r.provider_status ||"))
+  assert.ok(crmCloud.includes("providerMessageId: r.provider_message_id ||"))
 })
