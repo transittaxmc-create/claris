@@ -278,7 +278,7 @@ begin
   end if;
   if p_user_id is null or p_reservation_id is null then raise exception 'crm_payment_correction_owner_required'; end if;
   if lower(v_method) not in ('efectivo','cash','zelle','venmo','cash app') then
-    raise exception 'crm_payment_correction_method_invalid: [%] hex=%',v_method,encode(convert_to(v_method,'UTF8'),'hex');
+    raise exception 'crm_payment_correction_method_invalid';
   end if;
   if length(trim(coalesce(p_reason,''))) < 10 or length(p_reason) > 500 then
     raise exception 'crm_payment_correction_reason_required';
