@@ -87,6 +87,30 @@ begin
     raise exception 'sent state was not persisted correctly';
   end if;
 
+  if (select provider_status from public.crm_messages where id=sent_id and user_id=owner_id) <> 'sent'
+     or (select delivered_at from public.crm_messages where id=sent_id and user_id=owner_id) is not null then
+    raise exception 'local Android acceptance was incorrectly marked as carrier delivery';
+  end if;
+
+  result := public.crm_record_phone_delivery_receipt(
+    owner_id,sent_id,'samsung-s26-ultra','muse-device-message-001','delivered',now(),null
+  );
+  if result->>'providerStatus' <> 'delivered' or result->>'deliveryConfirmed' <> 'true'
+     or result->>'sendState' <> 'sent' then
+    raise exception 'signed carrier delivery receipt was not recorded separately';
+  end if;
+  result := public.crm_record_phone_delivery_receipt(
+    owner_id,sent_id,'samsung-s26-ultra','muse-device-message-001','delivered',now(),null
+  );
+  if result->>'alreadyProcessed' <> 'true' then
+    raise exception 'duplicate carrier delivery receipt was not idempotent';
+  end if;
+  if (select send_state from public.crm_messages where id=sent_id and user_id=owner_id) <> 'sent'
+     or (select provider_status from public.crm_messages where id=sent_id and user_id=owner_id) <> 'delivered'
+     or (select delivered_at from public.crm_messages where id=sent_id and user_id=owner_id) is null then
+    raise exception 'carrier delivery did not preserve separate send and delivery state';
+  end if;
+
   result := public.crm_record_outbox_dispatch_result(
     owner_id,failed_id,retried.dispatch_claim_token,'samsung-s26-ultra','failed',null,'Synthetic phone send failure'
   );
@@ -150,6 +174,23 @@ begin
      or consent_unknown_id=any(consent_ids)
      or consent_optout_id=any(consent_ids) then
     raise exception 'SMS phone dispatch did not enforce explicit opt-in and STOP suppression correctly';
+  end if;
+
+  select * into claimed from public.crm_messages where id=consent_optin_id and user_id=owner_id;
+  result := public.crm_record_outbox_dispatch_result(
+    owner_id,consent_optin_id,claimed.dispatch_claim_token,'samsung-s26-ultra','sent','muse-device-message-002',null
+  );
+  result := public.crm_record_phone_delivery_receipt(
+    owner_id,consent_optin_id,'samsung-s26-ultra','muse-device-message-002','failed',null,'Carrier reported undelivered'
+  );
+  if result->>'providerStatus' <> 'failed' or result->>'deliveryConfirmed' <> 'false'
+     or result->>'sendState' <> 'sent' then
+    raise exception 'carrier failure incorrectly changed the local send state';
+  end if;
+  if (select send_state from public.crm_messages where id=consent_optin_id and user_id=owner_id) <> 'sent'
+     or (select provider_status from public.crm_messages where id=consent_optin_id and user_id=owner_id) <> 'failed'
+     or (select delivered_at from public.crm_messages where id=consent_optin_id and user_id=owner_id) is not null then
+    raise exception 'carrier failure state was not persisted separately';
   end if;
   if (select send_state from public.crm_messages where id=consent_unknown_id)<>'queued'
      or (select send_state from public.crm_messages where id=consent_optout_id)<>'queued' then
