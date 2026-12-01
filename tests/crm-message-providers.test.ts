@@ -165,12 +165,14 @@ test("device state sync cannot overwrite provider-owned delivery IDs or timestam
 test("ZapClaw media is downloaded, hash-verified and stored under the owner's private CRM folder", async () => {
   const originalFetch = globalThis.fetch
   const originalKey = process.env.ZAPCLAW_API_KEY
+  const originalBase = process.env.ZAPCLAW_API_BASE_URL
   const payload = Buffer.from("synthetic-private-image")
   const digest = createHash("sha256").update(payload).digest("hex")
   const uploads: Array<{ bucket: string; path: string; body: Buffer; options: Record<string, unknown> }> = []
   let requestedUrl = ""
   let requestKey = ""
   process.env.ZAPCLAW_API_KEY = "synthetic-test-key"
+  process.env.ZAPCLAW_API_BASE_URL = "https://api.zapclaw.app"
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     requestedUrl = String(input)
     requestKey = new Headers(init?.headers).get("X-API-Key") || ""
@@ -205,6 +207,8 @@ test("ZapClaw media is downloaded, hash-verified and stored under the owner's pr
     globalThis.fetch = originalFetch
     if (originalKey === undefined) delete process.env.ZAPCLAW_API_KEY
     else process.env.ZAPCLAW_API_KEY = originalKey
+    if (originalBase === undefined) delete process.env.ZAPCLAW_API_BASE_URL
+    else process.env.ZAPCLAW_API_BASE_URL = originalBase
   }
 })
 
