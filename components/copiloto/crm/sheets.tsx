@@ -1073,9 +1073,13 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             {method === "Zelle" && (
               <div className="notebox">{tx("Zelle does not allow pre-filling the amount — the client enters it in their bank app.")}</div>
             )}
-            <div className="qrbox">
-              <QrSvg text={payQrPayload(ctx.vehicle, method, total, "Island City Transit")} />
-            </div>
+            {method === "Bank Transfer" ? (
+              <div className="notebox">{tx("Ask Island City Transit for verified business bank details. Do not send funds to an unverified account or use personal account details.")}</div>
+            ) : (
+              <div className="qrbox">
+                <QrSvg text={payQrPayload(ctx.vehicle, method, total, "Island City Transit")} />
+              </div>
+            )}
             {method === "Cash App" && !group && (
               <div className="notebox" style={{ marginTop: 10 }}>
                 <b>{tx("Cash App Pay through Square")}</b>
