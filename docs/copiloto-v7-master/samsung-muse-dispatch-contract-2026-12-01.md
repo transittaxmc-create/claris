@@ -50,6 +50,7 @@ Request:
 {
   "action": "claim",
   "deviceId": "samsung-s26-ultra",
+  "requestId": "fresh UUID generated once per logical claim batch",
   "limit": 5
 }
 ```
@@ -86,7 +87,7 @@ Successful response shape:
 }
 ```
 
-An empty `messages` array means there is currently no eligible SMS. Do not claim WhatsApp, email, tax-lane messages or unapproved drafts.
+An empty `messages` array means there is currently no eligible SMS. Do not claim WhatsApp, email, tax-lane messages or unapproved drafts. Reuse the exact same `requestId` when retrying the same network request; generate a new UUID only for a genuinely new poll/claim batch. The endpoint rejects a missing or malformed request ID.
 
 ## Report the phone result
 
