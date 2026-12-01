@@ -7,6 +7,16 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const ALLOWED_MIME = new Set([
+  "image/jpeg","image/png","image/webp","image/gif","image/heic",
+  "video/mp4","video/3gpp","video/quicktime",
+  "audio/ogg","audio/mpeg","audio/mp4","audio/aac","audio/amr","audio/3gpp","audio/wav",
+  "application/pdf","application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.ms-excel","application/vnd.ms-powerpoint","text/plain","application/zip",
+])
 
 function safeFilename(value: unknown): string {
   return (typeof value === "string" ? value : "attachment")
@@ -41,6 +51,7 @@ export async function GET(req: Request) {
   if (downloadError || !file) return NextResponse.json({ ok: false, error: "crm_message_media_download_failed" }, { status: 404 })
 
   const mime = String(item.mime_type || "application/octet-stream")
+  if (!ALLOWED_MIME.has(mime)) return NextResponse.json({ ok: false, error: "crm_message_media_type_not_allowed" }, { status: 404 })
   const filename = safeFilename(item.filename)
   const inline = mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/")
   const disposition = inline ? "inline" : "attachment"
