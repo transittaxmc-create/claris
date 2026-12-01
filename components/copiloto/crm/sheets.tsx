@@ -432,6 +432,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.code || result.error || "manual_payment_record_failed")
+      if (!Array.isArray(result.eventIds) || result.eventIds.length !== targets.length) throw new Error("payment_audit_confirmation_missing")
       const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
       targets.forEach((t, index) => {
         ctx.updateReservation(t.id, {
