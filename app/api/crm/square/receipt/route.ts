@@ -11,6 +11,7 @@ type Payment = {
   source_type?: string
   location_id?: string
   external_details?: { type?: string; source?: string }
+  wallet_details?: { brand?: string }
 }
 
 const EXTERNAL_METHODS: Record<string, { type: string; source: string }> = {
@@ -37,10 +38,11 @@ export async function POST(req: Request) {
 
     const method = String(reservation.payment_method || "")
     const isSquareCash = ["Efectivo", "Cash"].includes(method) && reservation.pay_via === "Square Cash"
-    const isSquareCard = method === "Square" && reservation.pay_via === "Square Terminal"
+    const isSquareCard = method === "Square" && ["Square Terminal", "Square Invoice Card"].includes(String(reservation.pay_via || ""))
+    const isSquareCashApp = method === "Cash App" && reservation.pay_via === "Square Cash App Pay"
     const external = EXTERNAL_METHODS[method]
     const isSquareExternal = !!external && reservation.pay_via === "Square External"
-    if (!reservation.paid || !reservation.pay_ref || !(isSquareCard || isSquareCash || isSquareExternal)) {
+    if (!reservation.paid || !reservation.pay_ref || !(isSquareCard || isSquareCash || isSquareExternal || isSquareCashApp)) {
       return NextResponse.json({ error: "confirmed_square_payment_required" }, { status: 409 })
     }
 
@@ -56,7 +58,8 @@ export async function POST(req: Request) {
     const paymentMatches = !!payment && payment.id === reservation.pay_ref && payment.status === "COMPLETED" &&
       (!connection.location_id || payment.location_id === connection.location_id) &&
       (isSquareCash ? payment.source_type === "CASH"
-        : isSquareCard ? ["CARD", "WALLET"].includes(String(payment.source_type || ""))
+        : isSquareCashApp ? payment.source_type === "WALLET" && payment.wallet_details?.brand === "CASH_APP"
+          : isSquareCard ? ["CARD", "WALLET"].includes(String(payment.source_type || ""))
           : payment.source_type === "EXTERNAL" &&
             payment.external_details?.type === external?.type &&
             payment.external_details?.source === external?.source)
