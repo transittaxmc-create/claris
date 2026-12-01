@@ -114,6 +114,14 @@ export async function POST(req: Request) {
       send_via: "",
       dispatched_at: null,
       sent_at: null,
+      provider_message_id: null,
+      provider_reference_id: null,
+      provider_idempotency_key: null,
+      provider_status: "",
+      provider_error_code: "",
+      provider_send_started_at: null,
+      delivered_at: null,
+      read_at: null,
     })
     .eq("user_id", s.userId)
     .eq("id", messageId)
