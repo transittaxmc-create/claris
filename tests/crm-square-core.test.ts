@@ -101,6 +101,20 @@ test("SMS approval is persisted in the owner-scoped cloud outbox with a separate
  assert.match(sendRoute,/message_already_dispatched/)
 })
 
+
+test("ordinary device sync cannot overwrite financial fields on an already-paid trip",()=>{
+ const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertReservations)")
+ const end=crmStateRoute.indexOf("if (Array.isArray(body.deleteClientIds)",start)
+ const sync=crmStateRoute.slice(start,end)
+ assert.ok(sync.includes('.select("id,paid")'))
+ assert.ok(sync.includes("alreadyPaidIds"))
+ for (const field of ["paid","paid_at","payment_method","pay_via","pay_ref","cash_tendered","cash_change","fare","fare_all_in","tolls","toll_hits","wait_minutes","tip_amount","status"]) {
+  assert.ok(sync.includes('"'+field+'"'), "paid-trip field not protected: "+field)
+ }
+ assert.ok(sync.includes("const paidRows"))
+ assert.ok(sync.includes("const unpaidRows"))
+ assert.ok(sync.includes("persistReservationBatch"))
+})
 test("device sync cannot overwrite server-owned outbox approval or dispatch fields",()=>{
  const start=crmStateRoute.indexOf("if (Array.isArray(body.upsertMessages)")
  const end=crmStateRoute.indexOf("if (Array.isArray(body.deleteMessageIds)",start)
