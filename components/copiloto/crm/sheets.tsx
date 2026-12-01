@@ -1019,7 +1019,18 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 {cashAppInvoiceMessage && <p className="row-s" role="status">{cashAppInvoiceMessage}</p>}
               </div>
             )}
-            {textPreview ? (
+            {method === "Venmo" && !group?.length && (
+          <VenmoPayButton
+            reservationId={r.id}
+            onPaid={(result) => markPaid({
+              paymentMethod: "Venmo",
+              payVia: "PayPal Venmo",
+              payRef: result.captureId,
+              paidAt: result.paidAt,
+            })}
+          />
+        )}
+        {textPreview ? (
               <>
                 <p className="lab">{tx("This exact text will be queued:")}</p>
                 <div className="notebox">{textPreview}</div>
