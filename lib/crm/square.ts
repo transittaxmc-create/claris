@@ -2,6 +2,7 @@ import "server-only"
 import {randomUUID} from "node:crypto"
 import type {SupabaseClient} from "@supabase/supabase-js"
 import {crmSupabaseServer} from "@/lib/crm/supabase-server"
+import {crmSupabaseAdmin} from "@/lib/crm/supabase-admin"
 import {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutBreakdown,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature} from "./square-core"
 export {buildSquareAuthorizationCodeTokenBody,buildSquareAuthorizationUrl,calculateSquareCheckoutBreakdown,calculateSquareCheckoutCents,createOAuthState,isSquareAccessTokenFresh,decryptSquareToken,encryptSquareToken,verifyOAuthState,verifySquareWebhookSignature}
 export type SquareEnvironment="sandbox"|"production"
@@ -92,7 +93,9 @@ export async function reconcileSquareCheckout(s:SupabaseClient,l:Record<string,a
  const pr=await squareRequest<{payment?:{id:string;status:string;amount_money?:{amount:number;currency:string};tip_money?:{amount:number;currency:string};total_money?:{amount:number;currency:string};location_id?:string;receipt_url?:string;created_at?:string}}>(c.environment,token,"/v2/payments/"+encodeURIComponent(checkout.payment_ids[0])),p=pr.payment
  const expectedAmount=Number(l.amount_cents),expectedTip=Number(l.tip_cents)||0,expectedTotal=expectedAmount+expectedTip
  if(!p||p.status!=="COMPLETED"||p.amount_money?.amount!==expectedAmount||p.amount_money?.currency!==l.currency||(Number(p.tip_money?.amount)||0)!==expectedTip||p.total_money?.amount!==expectedTotal||p.total_money?.currency!==l.currency||(c.location_id&&p.location_id!==c.location_id))return current
- const now=new Date().toISOString(),{error}=await s.rpc("crm_square_complete_checkout",{p_checkout_id:l.id,p_payment_id:p.id,p_receipt_url:p.receipt_url||null,p_paid_at:p.created_at||now})
+ const now=new Date().toISOString(),admin=crmSupabaseAdmin()
+ if(!admin)throw new Error("square_settlement_server_storage_not_configured")
+ const{error}=await admin.rpc("crm_square_complete_checkout",{p_user_id:l.user_id,p_checkout_id:l.id,p_payment_id:p.id,p_receipt_url:p.receipt_url||null,p_paid_at:p.created_at||now})
  if(error)throw new Error("square_reservation_payment_settlement_failed")
  return{...current,status:"COMPLETED",payment_id:p.id,receipt_url:p.receipt_url||null,completed_at:now,updated_at:now}
 }
