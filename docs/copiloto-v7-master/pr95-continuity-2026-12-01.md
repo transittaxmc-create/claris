@@ -153,3 +153,13 @@ Venmo separately documents Business Profiles as a way to accept payments for goo
 - https://help.venmo.com/cs/articles/im-interested-in-accepting-venmo-how-do-i-get-this-set-up-vhel241
 
 **No Braintree Venmo code, Square Cash App invoice code, merchant onboarding, QR replacement, secret configuration, invoice, payment or customer message was performed.** The existing manual Venmo/Cash App payment instructions remain unchanged.
+
+
+## Latest closeout — 2026-12-01
+
+- Current code/test checkpoint: `56c528ad42555e5e093a839992e05ac01a6ae1f8`.
+- CRM synthetic push validation **run #884**, ID `46566092962`: **SUCCESS, 3/3 jobs**. Verified synthetic endpoint tests; Square crypto/OAuth/webhook/amount tests; disposable PostgreSQL migration application twice; durable outbox recipient separation; SMS outbox approval behavior script; and Next.js source build.
+- The latest code/test checkpoint includes the Square base/tip split, the 80mm receipt-only print path, outbox sync/approval protections, the no-double-mapping state sync, and the Cash App Pay/Venmo provider research above.
+- Vercel deployment lookup for exact SHA `56c528ad42555e5e093a839992e05ac01a6ae1f8` returned zero deployments. Preview/browser E2E remains unavailable.
+- Documentation-only How It Works update follows this code/test checkpoint; no application code, SQL or tests are changed by that doc commit.
+- PR #95 remains OPEN / DRAFT / UNMERGED. No live migration, OAuth, payment, customer SMS, merge or Production deployment.
