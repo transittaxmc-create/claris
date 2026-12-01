@@ -362,6 +362,7 @@ export type CrmMessageRow = {
   channel: string
   from_name: string
   from_phone: string
+  to_phone?: string | null
   body: string
   draft_reply: string
   status: string
@@ -402,6 +403,7 @@ export type CrmMessageLike = {
   channel: string
   fromName: string
   fromPhone: string
+  toPhone: string
   body: string
   draftReply: string
   status: string
@@ -473,6 +475,7 @@ export function rowToMessage(r: CrmMessageRow): CrmMessageLike {
     channel: r.channel || "SMS",
     fromName: r.from_name || "",
     fromPhone: r.from_phone || "",
+    toPhone: r.to_phone || "",
     body: r.body || "",
     draftReply: r.draft_reply || "",
     status: r.status || "pending",
