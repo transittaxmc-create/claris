@@ -25,13 +25,13 @@ begin
   perform set_config('request.jwt.claim.role','service_role',true);
 
   select * into claimed
-  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5);
+  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1);
   if claimed.id is null or claimed.id <> sent_id or claimed.dispatch_claim_token is null or claimed.dispatch_attempts <> 1 then
     raise exception 'first queued message was not atomically claimed';
   end if;
 
   select count(*) into second_count
-  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',5);
+  from public.crm_claim_outbox_messages(owner_id,'samsung-s26-ultra',1);
   if second_count <> 1 then
     raise exception 'second claim should claim only the remaining queued message';
   end if;
@@ -44,14 +44,14 @@ begin
   end if;
 
   result := public.crm_record_outbox_dispatch_result(
-    owner_id,sent_id,claimed.dispatch_claim_token,'sent','muse-device-message-001',null
+    owner_id,sent_id,claimed.dispatch_claim_token,'samsung-s26-ultra','sent','muse-device-message-001',null
   );
   if result->>'ok' <> 'true' or result->>'sendState' <> 'sent' then
     raise exception 'sent result was not recorded';
   end if;
 
   result := public.crm_record_outbox_dispatch_result(
-    owner_id,sent_id,claimed.dispatch_claim_token,'sent','muse-device-message-001',null
+    owner_id,sent_id,claimed.dispatch_claim_token,'samsung-s26-ultra','sent','muse-device-message-001',null
   );
   if result->>'alreadyProcessed' <> 'true' then
     raise exception 'duplicate success callback was not idempotent';
@@ -65,7 +65,7 @@ begin
   end if;
 
   result := public.crm_record_outbox_dispatch_result(
-    owner_id,failed_id,retried.dispatch_claim_token,'failed',null,'Synthetic phone send failure'
+    owner_id,failed_id,retried.dispatch_claim_token,'samsung-s26-ultra','failed',null,'Synthetic phone send failure'
   );
   if result->>'sendState' <> 'failed' then
     raise exception 'failed result was not recorded';
@@ -97,7 +97,7 @@ begin
 
   begin
     perform public.crm_record_outbox_dispatch_result(
-      owner_id,failed_id,retried.dispatch_claim_token,'sent','late-old-token',null
+      owner_id,failed_id,retried.dispatch_claim_token,'samsung-s26-ultra','sent','late-old-token',null
     );
     raise exception 'stale claim token unexpectedly updated a retried message';
   exception when serialization_failure then
