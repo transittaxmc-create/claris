@@ -1,4 +1,5 @@
 name: CRM synthetic push validation
+# Includes Square Terminal OAuth, token lifecycle, RLS, and disposable PostgreSQL coverage.
 
 on:
   pull_request:
