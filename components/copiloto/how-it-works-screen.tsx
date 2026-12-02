@@ -3482,6 +3482,14 @@ export function HowItWorksScreen() {
       </>
       )}
 
+      <Section title="54. SMS BRIDGE — LIVE STATUS 2026-12-02">
+        <P><B>Read first:</B> docs/copiloto-v7-master/ACTIVE-HANDOFF.md. This replaces the “dispatch returns 501” lines above for the phone bridge only.</P>
+        <P><B>VERIFIED:</B> production https://claris-lime.vercel.app is commit <B>cf73ca9</B>. A signed ping to <B>POST /api/crm/send/dispatch</B> returns <B>503 crm_api_key_rejected</B>. An unsigned call returns <B>401</B>, so the Samsung secret is loaded. No SMS was sent. Numbers stay <B>9342081400</B> out and <B>9342008109</B> in. The finance database was not used.</P>
+        <P><B>BLOCKED / OWNER ACTION:</B> both stored service-role keys are rejected by Copiloto project <B>mimgwleghecseoymgdug</B>. The values cannot be read from here. The real Copiloto service role must be saved as <B>CRM_SUPABASE_SERVICE_ROLE_KEY</B>. Do not print it.</P>
+        <P><B>Eight Agent Gateway tables</B> (<B>agent_messages</B>, <B>agent_tasks</B>, and the six beside them) have RLS and no policies. Another agent cannot read a note left there until that key works. The handoff file is the shared record.</P>
+        <P><B>Next:</B> valid key, redeploy, signed ping. Only after that, Muse on the Samsung sends one test between those two numbers.</P>
+      </Section>
+
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         {L("Island City Transit · Copiloto procedures manual · update with every rule change", "Island City Transit · Manual de procedimientos de Copiloto · se actualiza con cada cambio de regla")}
       </p>

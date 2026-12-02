@@ -1,6 +1,60 @@
 # Copiloto V7 — ACTIVE HANDOFF / NEXT SESSION
 
-**Last checked:** 2026-11-30. Start future chats here; do not reconstruct from older chats.
+**Last checked:** 2026-12-02, about 11:25 AM EST. Read this block first. Do not repeat the SMS investigation below unless the live probe result changes.
+
+## Current job — SMS in and out
+
+Miguel wants messages to enter and leave Copiloto using only these numbers:
+
+- Copiloto / business SIM: **9342081400**
+- Test customer: **9342008109**
+
+No Twilio. No new number. No SMS has been sent. Do not send one until the database key works and Miguel approves that exact test.
+
+## VERIFIED live, 2026-12-02
+
+- Production app: https://claris-lime.vercel.app
+- Production commit: `cf73ca9` (`Try the existing service role when the CRM key is rejected.`). Deployment `dpl_C9pRK6gFkTtpfyganp4TbL6uMMC2` is READY.
+- Signed `POST /api/crm/send/dispatch` with action `ping`: **503** `crm_api_key_rejected`.
+- Unsigned call to the same route: **401** `invalid_dispatch_signature`. The Samsung HMAC secret is loaded. That is not the failure.
+- CRM host is pinned to `mimgwleghecseoymgdug.supabase.co`. The finance database was not used.
+- Both stored keys were tried against that host and both were rejected: `CRM_SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. Their values cannot be read from Vercel. They sit in an integration secret store (`decrypted: false`).
+- The reservation screen build break (two price panels not wrapped) is fixed in `29f3d7a` and is in this production build.
+
+## BLOCKED — one owner action
+
+**OWNER ACTION:** paste the Copiloto project service role, from Supabase → project ending `mimgwleghecseoymgdug` → Settings → API. Not the finance key. Put it only in `CRM_SUPABASE_SERVICE_ROLE_KEY` for production and preview, then redeploy. Do not print the key in git, docs, or chat logs.
+
+Until that key is accepted, nothing else in the SMS path can be proven.
+
+## What is already done — do not redo
+
+1. `CRM_PHONE_DISPATCH_SECRET` exists on production. Unsigned requests return 401.
+2. `CRM_SUPABASE_SERVICE_ROLE_KEY` is targeted at production and preview. The value is present and rejected.
+3. `lib/crm/supabase-admin.ts` keeps the CRM hostname pin and, only if the CRM key is rejected, tries the existing service role against that same host. It does not switch databases.
+4. `app/api/crm/send/dispatch/route.ts` no longer dies only because `crm_dispatch_requests` is missing. A missing ledger continues. An invalid API key returns `crm_api_key_rejected`. Do not claim a real queued message while testing. A signed `ping` is enough.
+5. The earlier 502 `dispatch_idempotency_unavailable` was this same invalid key. The detail was `Invalid API key`. That detail was removed from the public response.
+6. Approve still must be tapped by Miguel. Nothing auto-sends.
+
+## The eight Agent Gateway tables
+
+These exist in the CRM project and are the "eight agents / prepared messages" inside Copiloto:
+
+`agent_approvals`, `agent_channel_states`, `agent_events`, `agent_identities`, `agent_messages`, `agent_project_state`, `agent_tasks`, `bank_state`.
+
+RLS is on and there are no policies, so the app cannot read or write them. They cannot carry this handoff until a valid CRM service role exists. Use this file, not those tables.
+
+## Next single task
+
+Replace `CRM_SUPABASE_SERVICE_ROLE_KEY` with the real Copiloto service role, redeploy, then signed-ping `/api/crm/send/dispatch`. Expected after a good key: not 503. If the ledger table is still absent, the route continues and returns `unsupported_action` for `ping`. Only then connect Muse on the Samsung and send one test from **9342081400** to **9342008109**.
+
+## Older handoff
+
+The Square / PR #94 notes below are history. They are not the current job.
+
+---
+
+
 
 ## Target
 Finish PR #94 Preview validation and Square Terminal receipt verification without merge, Production deployment, live payments, MFA bypass, or real customer data.
