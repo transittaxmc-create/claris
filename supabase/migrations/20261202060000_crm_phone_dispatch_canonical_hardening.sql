@@ -62,7 +62,7 @@ for each row execute function public.crm_guard_message_test_fields();
 alter table public.crm_phone_dispatch_requests
   add column if not exists request_hash text not null default '';
 
-drop function if exists public.crm_claim_outbox_messages(uuid,text,integer,uuid,text);
+drop function if exists public.crm_claim_outbox_messages(uuid,text,integer,uuid);
 
 create or replace function public.crm_claim_outbox_messages(
   p_user_id uuid,
@@ -119,17 +119,76 @@ begin
       raise exception 'dispatch_request_id_conflict' using errcode='42501';
     end if;
     return query
-      select (entry.value->>'id')::uuid,
-             coalesce(entry.value->>'to_phone',''),
-             coalesce(entry.value->>'approved_reply',''),
-             (entry.value->>'dispatch_claim_token')::uuid,
-             (entry.value->>'dispatch_claimed_at')::timestamptz,
-             coalesce((entry.value->>'dispatch_attempts')::integer,0),
-             (entry.value->>'created_at')::timestamptz,
-             coalesce(entry.value->>'send_state',''),
-             nullif(entry.value->>'dispatch_result_at','')::timestamptz
+      select m.id,m.to_phone,m.approved_reply,m.dispatch_claim_token,
+             m.dispatch_claimed_at,m.dispatch_attempts,m.created_at,
+             m.send_state,m.dispatch_result_at
         from jsonb_array_elements(coalesce(existing_request.claimed_messages,'[]'::jsonb))
              with ordinality as entry(value,ordinality)
+        join public.crm_messages m
+          on m.id=(entry.value->>'id')::uuid
+         and m.user_id=p_user_id
+       where m.is_test=false
+         and m.status='approved'
+         and m.send_state='sending'
+         and m.send_via='muse_phone'
+         and m.dispatch_claim_token=(entry.value->>'dispatch_claim_token')::uuid
+         and m.dispatch_device_id=p_device_id
+         and lower(coalesce(m.channel,''))='sms'
+         and m.lane='sms_transport'
+         and m.direction in ('inbound','outbound')
+         and (
+           not coalesce(p_test_mode,false)
+           or case
+                when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                  then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+              end = any(normalized_allowed_phones)
+         )
+         and (
+           (
+             m.direction='inbound'
+             and not exists (
+               select 1 from public.crm_message_contact_preferences pref
+                where pref.user_id=m.user_id
+                  and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                    regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                    case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                         then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                         else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                  )
+                  and pref.sms_consent_status='opted_out'
+             )
+           )
+           or
+           (
+             m.direction='outbound'
+             and exists (
+               select 1 from public.crm_message_contact_preferences pref
+                where pref.user_id=m.user_id
+                  and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                    regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                    case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                         then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                         else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                  )
+                  and pref.sms_consent_status='opted_in'
+             )
+           )
+         )
+         and not exists (
+           select 1 from public.crm_clients c
+            where c.user_id=m.user_id
+              and (
+                (m.client_id is not null and c.id=m.client_id)
+                or regexp_replace(coalesce(c.phone,''),'[^0-9]','','g') in (
+                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                  case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                       then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                       else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                )
+              )
+              and 'shah'=any(regexp_split_to_array(lower(coalesce(c.name,'')),'[^a-z0-9]+'))
+         )
        order by entry.ordinality;
     return;
   end if;
