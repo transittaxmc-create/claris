@@ -95,7 +95,7 @@ console.log("\n== CASOS BORDE ==");
   const cero = { fare: 55, tolls: 0, tip: 0, tipAmount: 0, fareAllIn: false };
   t("sin propina: pinta $0.00 y CHARGE = $55", tipOf(cero) === 0 && chargeTotal(cero) === 55);
   const cerrado = { fare: 98, tolls: 10, tip: 0, tipAmount: 12, fareAllIn: true };
-  t("todo incluido (fareAllIn): el total sigue siendo SOLO la tarifa ($98)", chargeTotal(cerrado) === 98, chargeTotal(cerrado));
+  t("todo incluido (fareAllIn): el total es tarifa + propina ($110), sin sumar tolls/espera", chargeTotal(cerrado) === 110, chargeTotal(cerrado));
 }
 
 console.log(`\n${pass} ok, ${fail} FAIL`);
