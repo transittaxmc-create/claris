@@ -153,7 +153,10 @@ begin
   if (select send_state from public.crm_messages where id='00000000-0000-4000-8000-000000000201') <> 'sending' then
     raise exception 'eligible outbound message was not atomically claimed';
   end if;
-end $$;
+  if (select send_state from public.crm_messages where id='00000000-0000-4000-8000-000000000210') <> 'queued' then
+    raise exception 'inbound row was claimed by the fresh claim path';
+  end if;
+end $;
 
 do $$
 begin
