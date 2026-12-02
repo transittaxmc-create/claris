@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 const statusRoute = readFileSync(new URL("../app/api/square/status/route.ts", import.meta.url), "utf8")
 const panel = readFileSync(new URL("../components/copiloto/crm/square-panel.tsx", import.meta.url), "utf8")
 const settings = readFileSync(new URL("../components/copiloto/crm/ajustes.tsx", import.meta.url), "utf8")
+const vehicleTypes = readFileSync(new URL("../components/copiloto/crm/types.ts", import.meta.url), "utf8")
 const clients = readFileSync(new URL("../components/copiloto/crm/clientes.tsx", import.meta.url), "utf8")
 const cardCheckout = readFileSync(new URL("../components/copiloto/crm/square-card-checkout.tsx", import.meta.url), "utf8")
 const paySheet = readFileSync(new URL("../components/copiloto/crm/sheets.tsx", import.meta.url), "utf8")
@@ -29,9 +30,21 @@ test("Square settings panel shows setup status and only redirects to the Sandbox
   assert.doesNotMatch(panel, /access_token|refresh_token|encrypted_tokens/)
 })
 
-test("Square connection panel is integrated into CRM settings behind CRM sign-in", () => {
-  assert.match(settings, /SquareConnectionPanel signedIn=\{ctx\.signedIn\}/)
-  assert.match(settings, /from "\.\/square-panel"/)
+test("CRM settings expose one canonical Square Terminal panel, not the legacy Sandbox panel", () => {
+  assert.equal((settings.match(/<SquareTerminalSettings\s*\/>/g) || []).length, 1)
+  assert.doesNotMatch(settings, /SquareConnectionPanel|from "\.\/square-panel"/)
+  assert.doesNotMatch(paySheet, /<SquareCardCheckout\b/)
+})
+
+test("payment identifiers default empty and never ship demo contacts", () => {
+  const start = vehicleTypes.indexOf("export const VEHICLE_DEFAULTS")
+  const end = vehicleTypes.indexOf("\n}", start)
+  assert.ok(start >= 0 && end > start)
+  const defaults = vehicleTypes.slice(start, end)
+  for (const field of ["zelle", "zellePhone", "venmo", "venmoPhone", "cashapp", "cashappPhone", "paypal", "paypalPhone"]) {
+    assert.match(defaults, new RegExp(field + ': ""'))
+  }
+  assert.doesNotMatch(defaults, /islandcitydemo|demo@islandcity\.example|555\) 010/i)
 })
 
 test("Client detail sends only the client UUID to the server-side Square sync endpoint", () => {
