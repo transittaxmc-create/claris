@@ -249,8 +249,8 @@ begin
          and m.dispatch_device_id=p_device_id
          and lower(coalesce(m.channel,''))='sms'
          and m.lane='sms_transport'
-         and m.direction in ('inbound','outbound')
-         and public.crm_check_sms_dispatch_consent(m.user_id,m.to_phone,m.direction)
+         and m.direction = 'outbound'
+         and public.crm_check_sms_dispatch_consent(m.user_id,m.to_phone,'outbound')
          and (
            not coalesce(p_test_mode,false)
            or case
