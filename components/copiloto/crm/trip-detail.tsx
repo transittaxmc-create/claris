@@ -456,6 +456,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     if (!r!.paid) ctx.patchUi({ paySel: r!.id })
   }
 
+  function recipientPhone(): string {
+    const c = ctx.clients.find((x) => x.id === r!.clientId)
+    return (c?.phone || r!.passengerPhone || "").trim()
+  }
+
   function sendArrived() {
     /* GUARDA §3.1 (Vera, verificada en código 2026-12-01): esta
        función NO tenía guarda — no miraba la etapa ni si ya había
@@ -476,6 +481,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       ctx.toast(tx("Arrival message already queued."))
       return
     }
+    const to = recipientPhone()
+    if (!to) {
+      ctx.toast(tx("No phone number for this client — the message was not sent."))
+      return
+    }
     const firstName = (resTitle(ctx, r!) || "there").split(" ")[0]
     ctx.queueOutgoing({
       clientId: r!.clientId,
@@ -484,7 +494,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       lane: "sms_transport",
       fn: "transport",
       fromName: "Island City Transit",
-      fromPhone: "",
+      fromPhone: to,
       body: `Hi ${firstName}, I've arrived and I'm waiting outside. — Miguel`,
       draftReply: "",
     })
@@ -551,6 +561,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         return
       }
     }
+    const to = recipientPhone()
+    if (!to) {
+      ctx.toast(tx("No phone number for this client — the message was not sent."))
+      return
+    }
     ctx.queueOutgoing({
       clientId: r!.clientId,
       reservationId: r!.id,
@@ -558,7 +573,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       lane: "sms_transport",
       fn: "transport",
       fromName: "Island City Transit",
-      fromPhone: "",
+      fromPhone: to,
       body,
       draftReply: "",
     })
