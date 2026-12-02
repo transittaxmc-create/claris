@@ -169,17 +169,23 @@ export async function POST(req: Request) {
       // only the audited correction/settlement paths may change them.
       const reservationIds = body.upsertReservations.map((r) => r.id)
       const { data: existingReservations, error: existingReservationsError } = await supabase
-        .from("crm_reservations").select("id,paid").eq("user_id", userId).in("id", reservationIds)
+        .from("crm_reservations").select("id,paid,status").eq("user_id", userId).in("id", reservationIds)
       if (existingReservationsError) throw existingReservationsError
-      const alreadyPaidIds = new Set((existingReservations || []).filter((row) => row.paid === true).map((row) => row.id))
+      const existingById = new Map((existingReservations || []).map((row) => [row.id, row]))
       const rows = body.upsertReservations.map((r) => {
         const row: Record<string, unknown> = { ...reservationToRow(r), user_id: userId }
-        if (alreadyPaidIds.has(r.id)) {
+        const prev = existingById.get(r.id)
+        if (prev?.paid === true) {
           for (const field of [
             "paid", "paid_at", "payment_method", "pay_via", "pay_ref",
             "cash_tendered", "cash_change", "fare", "fare_all_in", "tolls",
-            "toll_hits", "wait_minutes", "tip_amount", "status",
+            "toll_hits", "wait_minutes", "tip_amount",
           ]) delete row[field]
+        }
+        // A closed trip stays closed. A device with an older copy must
+        // not reopen it. An open trip is allowed to become Completed.
+        if (prev && (prev.status === "Completed" || prev.status === "Cancelled") && row.status !== "Completed" && row.status !== "Cancelled") {
+          delete row.status
         }
         return row
       })
