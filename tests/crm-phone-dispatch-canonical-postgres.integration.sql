@@ -66,6 +66,9 @@ create table public.crm_messages(
 \ir ../supabase/migrations/20261202050000_crm_message_server_owned_delivery_fields.sql
 \ir ../supabase/migrations/20261202060000_crm_phone_dispatch_canonical_hardening.sql
 
+-- The canonical hardening migration must be safe to apply twice.
+\ir ../supabase/migrations/20261202060000_crm_phone_dispatch_canonical_hardening.sql
+
 insert into auth.users(id) values
  ('00000000-0000-4000-8000-000000000001'),
  ('00000000-0000-4000-8000-000000000002');
