@@ -220,10 +220,10 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const est = calc ? routeEst(calc.za, calc.zb) : null
   const special = calc ? specialFareMatch(client, calc.za, calc.zb) : null
   const prop = calc && !special ? specialFareProp(client, fareForm, calc) : null
-  const market = calc ? (surge ? calc.totalHigh : calc.total) : 0
+  const market = calc ? (surge && calc.basis !== "taxi" ? calc.totalHigh : calc.total) : 0
   const zoneQuote = special ? special.price : prop ? prop.prop : market
   const street = streetFare(zoneQuote, [draft.marketUber, draft.marketLyft, draft.marketEmpower, draft.marketThroo], calc?.floor || 25)
-  const suggested = !special && street ? street.charge : zoneQuote
+  const suggested = zoneQuote
 
   // P2-06: el auto-relleno de la tarifa sugerida aplica SOLO a
   // reservas nuevas o con fare = 0. Al EDITAR una reserva con precio
@@ -566,13 +566,16 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
               </>
             ) : calc && est ? (
               <>
-                <div className="pp-head">{tx("SUGGESTED PRICE")} · {tx(calc.band.name)}</div>
+                <div className="pp-head">{calc.basis === "taxi" ? tx("CITY PRICE · TAXI RULES") : tx("SUGGESTED PRICE") + " · " + tx(calc.band.name)}</div>
                 <button type="button" className="pp-price" onClick={() => setPriceEdit(true)}>
                   {money(draft.fare)} ✎
                 </button>
                 <div className="pp-note">
-                  {tx("Statistical estimate by day and time. Not a live street price. Normal market uses the center. Surge now uses the high end of this same band.")}
+                  {calc.basis === "taxi"
+                    ? tx("TLC taxi schedule for the five boroughs and the airports. $3 to start, then $3.50 a mile or $0.70 a minute, not both. JFK to Manhattan is the $70 flat. This is not an app price.")
+                    : tx("Time and miles for Long Island and trips outside the city. The hour can raise it. It cannot cut the floor.")}
                 </div>
+                {calc.basis !== "taxi" && (
                 <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                   <button type="button" className={surge ? "btn" : "btn primary"} style={{ flex: 1 }} onClick={() => setSurge(false)}>
                     {tx("Normal market")}
@@ -581,6 +584,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                     {tx("Surge now")}
                   </button>
                 </div>
+                )}
                 {fareTouched.current && (
                   <div className="pp-note">{tx("The price was typed by hand. Changing the market does not replace it.")}</div>
                 )}
@@ -589,6 +593,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                     🎖️ {tx("Proportional from their")} {prop.anchorLabel} {tx("rate")} ({money(prop.anchorPrice)}): {money(prop.prop)}
                   </div>
                 )}
+                {calc.basis !== "taxi" && (
+                <>
                 <div className="pp-note">
                   {tx("Formula:")} {est[0]} mi × $1.283 + {est[1]} mi × $1.757 + {est[2]} min × $0.681 + {est[3]} min × $0.725
                 </div>
@@ -596,6 +602,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                   <span>{tx("Base (with band)")} ×{calc.band.mult}</span>
                   <b>{money(calc.adj)}</b>
                 </div>
+                </>
+                )}
                 <div className="pp-row">
                   <span>{tx("Tolls (E-ZPass)")}</span>
                   <b>{money(calc.tolls)}</b>
@@ -611,7 +619,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                     <b>{money(calc.airportFee + calc.congestion + calc.stopFee + calc.waitFee)}</b>
                   </div>
                 )}
-                {calc.totalHigh > calc.total && (
+                {calc.basis !== "taxi" && calc.totalHigh > calc.total && (
                   <div className="pp-row">
                     <span>{tx("Range for this time band")}</span>
                     <b>{money(calc.total)} – {money(calc.totalHigh)}</b>
@@ -620,11 +628,11 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 {calc.bandFromNow && (
                   <div className="pp-note">{tx("Estimated at the current time — it adjusts when you set the service date & time.")}</div>
                 )}
-                {calc.band.scarce && (
+                {calc.basis !== "taxi" && calc.band.scarce && (
                   <div className="pp-note">{tx("Few cars on the road at this hour — the real price can run higher than the estimate.")}</div>
                 )}
                 <div className="pp-note">
-                  {tx("Zones:")} {calc.za} → {calc.zb}. {tx("Time-and-miles floor")} {money(calc.floor)}. {tx("The hour can raise this. It cannot cut it.")}
+                  {tx("Zones:")} {calc.za} → {calc.zb}. {calc.basis === "taxi" ? tx("City taxi rules. The apps below are a reference only.") : tx("Time-and-miles floor") + " " + money(calc.floor) + ". " + tx("The hour can raise this. It cannot cut it.")}
                 </div>
               </>
             ) : (
@@ -632,8 +640,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             )}
           </div>
           <div className="pricepanel" style={{ marginTop: 8 }}>
-            <div className="pp-head">{tx("STREET THIS HOUR")}</div>
-            <div className="pp-note">{tx("Uber, Lyft, Empower and throo do not share a price this app can read. Open each one for this pickup and drop-off, then type what it shows. The suggestion uses the lower of your formula and the cheapest of these, never under $25.")}</div>
+            <div className="pp-head">{tx("MARKET REFERENCE")}</div>
+            <div className="pp-note">{tx("Uber, Lyft, Empower and throo are only a reference, so you can see the market. They do not change this price. Open each app and type what it shows.")}</div>
             <div className="grid2">
               {([
                 ["Uber", "marketUber"],
@@ -655,12 +663,11 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
             {street ? (
               <div className="pp-note">
-                {tx("Cheapest on the street:")} {money(street.low)}. {tx("Charge")} {money(street.charge)}.
-                {street.underFloor ? " " + tx("The street is below the time-and-miles floor, so the quote stays at the floor. Matching it would not leave the base.") : ""}
+                {tx("Cheapest reference:")} {money(street.low)}. {tx("Your price stays")} {money(zoneQuote)}.
                 {draft.marketCheckedAt ? " " + tx("Checked") + " " + draft.marketCheckedAt.slice(11, 16) + "." : ""}
               </div>
             ) : (
-              <div className="pp-note">{tx("No street price yet. The suggestion is only your formula.")}</div>
+              <div className="pp-note">{tx("No reference yet. The price is the taxi rule or the zone formula, not an app.")}</div>
             )}
           </div>
         )}
