@@ -3,9 +3,11 @@
 // Ciclo:
 //   1) RESULTADOS: lee inbox/*.result.json (lo que Amani dejó tras enviar
 //      desde el S26 Ultra), lo funde en el trabajo y registra el desenlace
-//      con crm_record_outbox_dispatch_result. phone_accepted → 'sent'
-//      (aceptado por el teléfono; JAMÁS 'delivered': no hay prueba de carrier),
-//      phone_failed → 'failed' con el error.
+//      con crm_record_outbox_dispatch_result, vía el mapeo honesto de
+//      src/outcomes.js: phone_accepted CON identificador de proveedor →
+//      'sent'; phone_accepted SIN identificador → 'indeterminate' (no se
+//      inventa un id); phone_unconfirmed → 'indeterminate';
+//      phone_failed → 'failed'. JAMÁS 'delivered': no hay prueba de carrier.
 //   2) RECLAMOS: llama crm_claim_outbox_messages con request_id + hash
 //      idempotentes. La intención del claim se persiste ANTES de llamar: si
 //      el proceso muere entre la respuesta del RPC y la escritura de los
@@ -26,6 +28,7 @@ import { createSupabaseRpcClient } from "./supabase-rpc.js";
 import { createMockRpc } from "./mock-rpc.js";
 import { buildClaimRequestHash } from "./request-hash.js";
 import { evaluateClaimedRow } from "./guards.js";
+import { mapPhoneResultToDispatch, PHONE_OUTCOMES } from "./outcomes.js";
 import { createFileQueue, newJobFromClaim } from "./filequeue.js";
 
 const BASE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -52,20 +55,27 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
   }
 
   async function recordResultForJob(job) {
-    const outcome = job.result.outcome === "phone_accepted" ? "sent" : "failed";
-    await rpc.recordDispatchResult({
+    const mapped = mapPhoneResultToDispatch(job.result);
+    const response = await rpc.recordDispatchResult({
       ownerId: job.owner_id,
       messageId: job.message_id,
       claimToken: job.claim_token,
       deviceId: job.device_id,
-      outcome,
-      providerMessageId: job.result.provider_message_id ?? null,
-      error: outcome === "failed" ? String(job.result.error ?? "Phone dispatch failed") : null,
+      outcome: mapped.outcome,
+      providerMessageId: mapped.providerMessageId,
+      error: mapped.error,
     });
     job.state = "result_recorded";
-    await queue.updateJob(job, "result_recorded", `outcome=${outcome}`);
+    job.recorded_outcome = mapped.outcome;
+    job.recorded_response = response ?? null;
+    await queue.updateJob(
+      job,
+      "result_recorded",
+      `outcome=${mapped.outcome}${response?.alreadyProcessed ? " alreadyProcessed" : ""}`,
+    );
     await queue.moveJob(job, "done");
-    log(`[watcher] resultado registrado msg=${job.message_id} outcome=${outcome}`);
+    log(`[watcher] resultado registrado msg=${job.message_id} outcome=${mapped.outcome}`);
+    return response;
   }
 
   async function processResults() {
@@ -90,7 +100,7 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
         log(`[watcher] resultado con token distinto rechazado msg=${job.message_id}`);
         continue;
       }
-      if (!["phone_accepted", "phone_failed"].includes(String(result.outcome ?? ""))) {
+      if (!PHONE_OUTCOMES.includes(String(result.outcome ?? ""))) {
         await queue.rejectResult(file);
         log(`[watcher] resultado con outcome inválido rechazado msg=${job.message_id}`);
         continue;
@@ -152,7 +162,32 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
     let created = 0;
     for (const row of rows) {
       if (await queue.jobExists(row.id)) continue; // replay: el trabajo ya existe
-      const verdict = evaluateClaimedRow(row, cfg);
+      // Verificación posterior al claim: la respuesta del RPC no trae
+      // direction/status/lane/is_test, y un servidor viejo podría devolver
+      // hasta una fila inbound (defecto del head ccbb36a3). Antes de crear
+      // el send job se lee la fila y se funden esos campos en la evaluación
+      // de guardas. Si la verificación no es posible, NO se despacha.
+      let effectiveRow = row;
+      let verdict;
+      if (typeof rpc.verifyClaimedRow === "function") {
+        const verified = await rpc
+          .verifyClaimedRow({ ownerId: cfg.ownerId, messageId: row.id })
+          .catch(() => null);
+        if (!verified) {
+          verdict = { ok: false, reasons: ["claim_verification_failed"] };
+        } else {
+          effectiveRow = {
+            ...row,
+            direction: verified.direction,
+            status: verified.status,
+            lane: verified.lane,
+            is_test: verified.is_test,
+          };
+          verdict = evaluateClaimedRow(effectiveRow, cfg);
+        }
+      } else {
+        verdict = evaluateClaimedRow(effectiveRow, cfg);
+      }
       const job = newJobFromClaim(row, cfg, requestId);
       if (!verdict.ok) {
         job.state = "blocked_by_guard";

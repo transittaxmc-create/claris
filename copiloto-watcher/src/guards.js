@@ -3,13 +3,19 @@
 // canal SMS, lane='sms_transport', dirección con consentimiento válido,
 // contacto protegido (Shah) bloqueado, separación is_test y allowlist.
 //
-// El RPC NO devuelve direction/status/lane/is_test en su resultado, así que el
-// vigilante verifica todo lo que la fila reclamada SÍ expone, y se niega a
-// procesar cualquier cosa fuera de lo esperado:
+// El RPC NO devuelve direction/status/lane/is_test en su resultado, así que
+// el vigilante VERIFICA cada fila reclamada con una lectura posterior al
+// claim (verifyClaimedRow del adaptador) y funde esos campos en la fila
+// antes de evaluarla; además verifica todo lo que la propia respuesta del
+// claim expone. Se niega a procesar cualquier cosa fuera de lo esperado:
 //   - send_state debe venir 'sending' (recién reclamada, con token)
-//   - si la fila expone direction, DEBE ser 'outbound': por corrección
-//     vinculante de Miguel (2026-12-02) ningún mensaje entrante se despacha,
-//     aunque traiga consentimiento, allowlist y firma válidos
+//   - direction DEBE ser 'outbound' cuando es observable (y con la
+//     verificación posterior al claim siempre lo es en los adaptadores
+//     reales): por corrección vinculante de Miguel (2026-12-02) ningún
+//     mensaje entrante se despacha, aunque un servidor viejo lo devuelva
+//     en el claim y traiga consentimiento, allowlist y firma válidos
+//   - si la verificación expone status/lane/is_test, deben ser
+//     'approved' / 'sms_transport' / el modo del vigilante
 //   - token de claim presente (UUID)
 //   - destino y texto aprobado no vacíos
 //   - en modo test: el destino normalizado DEBE estar en la allowlist local
@@ -33,6 +39,15 @@ export function evaluateClaimedRow(row, cfg) {
   }
   if (r.direction !== undefined && r.direction !== null && String(r.direction) !== "outbound") {
     reasons.push(`direction_not_outbound:${String(r.direction)}`);
+  }
+  if (r.status !== undefined && r.status !== null && String(r.status) !== "approved") {
+    reasons.push(`status_not_approved:${String(r.status)}`);
+  }
+  if (r.lane !== undefined && r.lane !== null && String(r.lane) !== "sms_transport") {
+    reasons.push(`lane_not_sms_transport:${String(r.lane)}`);
+  }
+  if (typeof r.is_test === "boolean" && r.is_test !== Boolean(cfg.testMode)) {
+    reasons.push(`is_test_mismatch:${r.is_test}_vs_test_mode_${Boolean(cfg.testMode)}`);
   }
   const toPhone = String(r.to_phone ?? "").trim();
   const text = String(r.approved_reply ?? "");

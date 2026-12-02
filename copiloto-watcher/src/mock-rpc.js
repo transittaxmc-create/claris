@@ -15,9 +15,14 @@
 //     test_mode, allowlist normalizada). Mismo request_id con otra atadura →
 //     dispatch_request_id_conflict. Replay válido devuelve solo las filas de
 //     la reclamación original que SIGUEN 'sending' con el mismo token.
-//   - result: exige token + device + fila en 'sending'; 'sent' → send_state
-//     'sent' (sin delivered_at: el teléfono no prueba entrega de carrier);
-//     'failed' → send_state 'failed' con el error.
+//   - result: espejo fiel del RPC real (20261201171000, verificado en vivo
+//     por Vera): outcomes {'sent','failed','indeterminate'}; 'sent' exige
+//     provider_message_id (dispatch_provider_message_id_missing);
+//     'failed'/'indeterminate' exigen error (dispatch_failure_reason_missing);
+//     otro outcome → dispatch_outcome_invalid. Replay idéntico →
+//     {ok, alreadyProcessed:true}; replay distinto → dispatch_result_conflict.
+//     Desde 'indeterminate' se puede resolver después a 'sent'/'failed'.
+//     delivered_at SIEMPRE queda nulo: el teléfono no prueba carrier.
 import { randomUUID } from "node:crypto";
 import { normalizePhoneForDispatch } from "./phones.js";
 import { RpcError } from "./supabase-rpc.js";
@@ -172,29 +177,101 @@ export function createMockRpc({ messages = [], preferences = [], clients = [] } 
   }
 
   async function recordDispatchResult({ ownerId, messageId, claimToken, deviceId, outcome, providerMessageId, error }) {
-    if (!["sent", "failed"].includes(outcome)) {
-      throw new RpcError(`invalid_outcome:${outcome}`, {});
+    const normalizedOutcome = String(outcome ?? "").trim().toLowerCase();
+    const normalizedError = String(error ?? "").trim().slice(0, 500);
+    const normalizedProviderId = String(providerMessageId ?? "").trim() || null;
+    if (!["sent", "failed", "indeterminate"].includes(normalizedOutcome)) {
+      throw new RpcError("dispatch_outcome_invalid", { pgCode: "22023" });
+    }
+    if (!ownerId || !messageId || !claimToken) {
+      throw new RpcError("dispatch_result_fields_missing", { pgCode: "22023" });
+    }
+    if (["failed", "indeterminate"].includes(normalizedOutcome) && !normalizedError) {
+      throw new RpcError("dispatch_failure_reason_missing", { pgCode: "22023" });
+    }
+    if (normalizedOutcome === "sent" && !normalizedProviderId) {
+      throw new RpcError("dispatch_provider_message_id_missing", { pgCode: "22023" });
     }
     const m = state.messages.get(messageId);
     if (!m || m.user_id !== ownerId) {
-      throw new RpcError("dispatch_result_message_not_found", { pgCode: "P0002" });
+      throw new RpcError("dispatch_message_not_found", { pgCode: "P0002" });
     }
-    if (m.send_state !== "sending" || m.dispatch_claim_token !== claimToken || m.dispatch_device_id !== deviceId) {
-      throw new RpcError("dispatch_result_claim_mismatch", { pgCode: "42501" });
+    if (m.dispatch_claim_token !== claimToken) {
+      throw new RpcError("dispatch_claim_mismatch", { pgCode: "40001" });
     }
-    m.dispatch_result_at = new Date().toISOString();
-    if (outcome === "sent") {
-      m.send_state = "sent";
-      m.send_error = "";
-      m.provider_message_id = providerMessageId ?? null;
-      m.dispatched_at = m.dispatch_result_at;
-      // delivered_at queda intacto a propósito: el teléfono no prueba carrier.
-    } else {
-      m.send_state = "failed";
-      m.send_error = String(error ?? "Phone dispatch failed").slice(0, 500);
+    if (m.dispatch_device_id !== deviceId) {
+      throw new RpcError("dispatch_device_mismatch", { pgCode: "42501" });
     }
-    return { recorded: true, id: m.id, send_state: m.send_state };
+    // Replay idempotente sobre un resultado ya registrado (espejo del SQL).
+    if ((m.send_state === "sent" || m.send_state === "failed") && m.dispatch_result_at) {
+      const sameSent =
+        normalizedOutcome === "sent" &&
+        m.send_state === "sent" &&
+        String(m.provider_message_id ?? "") === String(normalizedProviderId ?? "");
+      const sameFailed =
+        normalizedOutcome === "failed" &&
+        m.send_state === "failed" &&
+        String(m.send_error ?? "") === normalizedError;
+      if (sameSent || sameFailed) {
+        return { ok: true, alreadyProcessed: true, sendState: m.send_state };
+      }
+      throw new RpcError("dispatch_result_conflict", { pgCode: "40001" });
+    }
+    if (m.send_state === "indeterminate" && m.dispatch_result_at) {
+      const sameIndeterminate =
+        normalizedOutcome === "indeterminate" &&
+        String(m.send_error ?? "") === normalizedError &&
+        String(m.provider_message_id ?? "") === String(normalizedProviderId ?? "");
+      if (sameIndeterminate) {
+        return { ok: true, alreadyProcessed: true, sendState: "indeterminate" };
+      }
+      if (!["sent", "failed"].includes(normalizedOutcome)) {
+        throw new RpcError("dispatch_result_conflict", { pgCode: "40001" });
+      }
+      // Resolución posterior: 'indeterminate' → 'sent'/'failed' (cae al update).
+    } else if (m.send_state !== "sending") {
+      throw new RpcError("dispatch_message_not_claimed", { pgCode: "40001" });
+    }
+    const now = new Date().toISOString();
+    m.send_state = normalizedOutcome;
+    if (normalizedOutcome === "sent") m.status = "sent";
+    m.send_via = "muse_phone";
+    m.send_error = ["failed", "indeterminate"].includes(normalizedOutcome) ? normalizedError : "";
+    m.provider_status = normalizedOutcome;
+    m.provider_status_at = now;
+    m.provider_error_code =
+      normalizedOutcome === "failed"
+        ? "PHONE_SEND_FAILED"
+        : normalizedOutcome === "indeterminate"
+          ? "PHONE_SEND_INDETERMINATE"
+          : "";
+    m.delivered_at = null; // el teléfono jamás prueba entrega de carrier
+    m.read_at = null;
+    m.dispatched_at = normalizedOutcome === "sent" ? (m.dispatched_at ?? now) : null;
+    m.dispatch_result_at = now;
+    m.provider_message_id =
+      normalizedOutcome === "sent"
+        ? normalizedProviderId
+        : normalizedOutcome === "indeterminate"
+          ? (normalizedProviderId ?? m.provider_message_id ?? null)
+          : null;
+    return { ok: true, alreadyProcessed: false, sendState: normalizedOutcome };
   }
 
-  return { claimOutbox, recordDispatchResult, _state: state };
+  // Lectura de verificación posterior al claim (espejo de la lectura que el
+  // adaptador real hace sobre crm_messages): expone los campos que la
+  // respuesta del claim NO trae (direction/status/lane/is_test).
+  async function verifyClaimedRow({ ownerId, messageId }) {
+    const m = state.messages.get(messageId);
+    if (!m || m.user_id !== ownerId) return null;
+    return {
+      direction: m.direction,
+      send_state: m.send_state,
+      is_test: m.is_test,
+      status: m.status,
+      lane: m.lane,
+    };
+  }
+
+  return { claimOutbox, recordDispatchResult, verifyClaimedRow, _state: state };
 }

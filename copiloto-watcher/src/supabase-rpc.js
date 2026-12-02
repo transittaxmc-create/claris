@@ -15,6 +15,8 @@ export class RpcError extends Error {
   }
 }
 
+import { validateDispatchOutcome, DispatchOutcomeError } from "./outcomes.js";
+
 export function createSupabaseRpcClient(cfg, fetchImpl = fetch) {
   async function callRpc(fnName, args) {
     const url = `${cfg.supabaseUrl}/rest/v1/rpc/${fnName}`;
@@ -66,23 +68,56 @@ export function createSupabaseRpcClient(cfg, fetchImpl = fetch) {
       return Array.isArray(rows) ? rows : [];
     },
 
+    // Verificación posterior al claim (SOLO LECTURA): la respuesta del RPC
+    // de claim no expone direction/status/lane/is_test, y el vigilante se
+    // niega a despachar una fila cuya dirección no pueda confirmar como
+    // 'outbound'. El claim mismo sigue siendo exclusivamente el RPC
+    // canónico; esto no reclama nada por REST, solo lee la fila reclamada.
+    async verifyClaimedRow({ ownerId, messageId }) {
+      const url =
+        `${cfg.supabaseUrl}/rest/v1/crm_messages?id=eq.${encodeURIComponent(messageId)}` +
+        `&user_id=eq.${encodeURIComponent(ownerId)}&select=direction,send_state,is_test,status,lane`;
+      let res;
+      try {
+        res = await fetchImpl(url, {
+          headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` },
+        });
+      } catch {
+        return null;
+      }
+      if (!res.ok) return null;
+      const rows = await res.json().catch(() => null);
+      return Array.isArray(rows) && rows.length ? rows[0] : null;
+    },
+
     // Registra el desenlace del envío desde el teléfono.
-    // outcome: 'sent' (el teléfono aceptó/envió) | 'failed'.
+    // Outcomes del RPC real (verificado por Vera): 'sent' | 'failed' |
+    // 'indeterminate', con sus exigencias — 'sent' requiere
+    // provider_message_id; 'failed'/'indeterminate' requieren error.
+    // La validación es LOCAL y previa a la llamada (mismos mensajes de
+    // error que el servidor: dispatch_outcome_invalid,
+    // dispatch_provider_message_id_missing, dispatch_failure_reason_missing).
     // NUNCA registra entrega de carrier: eso es otro RPC
     // (crm_record_phone_delivery_receipt) que este vigilante no llama jamás
     // para SMS — un envío local del teléfono no prueba entrega del carrier.
     async recordDispatchResult({ ownerId, messageId, claimToken, deviceId, outcome, providerMessageId, error }) {
-      if (!["sent", "failed"].includes(outcome)) {
-        throw new RpcError(`invalid_outcome:${outcome}`, {});
+      let valid;
+      try {
+        valid = validateDispatchOutcome({ outcome, providerMessageId, error });
+      } catch (err) {
+        if (err instanceof DispatchOutcomeError) {
+          throw new RpcError(err.message, { pgCode: err.pgCode });
+        }
+        throw err;
       }
       return callRpc("crm_record_outbox_dispatch_result", {
         p_user_id: ownerId,
         p_message_id: messageId,
         p_dispatch_claim_token: claimToken,
         p_device_id: deviceId,
-        p_outcome: outcome,
-        p_provider_message_id: providerMessageId ?? null,
-        p_error: error ?? null,
+        p_outcome: valid.outcome,
+        p_provider_message_id: valid.providerMessageId,
+        p_error: valid.error,
       });
     },
   };

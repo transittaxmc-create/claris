@@ -173,13 +173,15 @@ test("ciclo completo: claim → send job → resultado → registrado, sin marca
   assert.equal(job.to_phone, "15550002222");
 
   // Amani "envía" desde el teléfono y deja el resultado en inbox/
+  // (con identificador de proveedor: el RPC real exige provider_message_id
+  // para registrar 'sent'; sin él, el desenlace honesto es 'indeterminate').
   await fs.writeFile(
     path.join(queue.dirs.inbox, `${job.message_id}.result.json`),
     JSON.stringify({
       message_id: job.message_id,
       claim_token: job.claim_token,
       outcome: "phone_accepted",
-      provider_message_id: null,
+      provider_message_id: "android-sms-qa-0001",
       reported_at: new Date().toISOString(),
     }),
   );
@@ -187,6 +189,7 @@ test("ciclo completo: claim → send job → resultado → registrado, sin marca
 
   const stored = rpc._state.messages.get(job.message_id);
   assert.equal(stored.send_state, "sent");
+  assert.equal(stored.provider_message_id, "android-sms-qa-0001");
   assert.equal(stored.delivered_at ?? null, null); // el teléfono NO prueba entrega de carrier
   assert.equal(await queue.readJob(job.message_id), null); // salió de outbox/
   const done = JSON.parse(
@@ -263,6 +266,76 @@ test("guarda del vigilante: si un servidor viejo devolviera una fila inbound, NO
   assert.match(recorded[0].error, /watcher_guard:direction_not_outbound:inbound/);
   const review = await fs.readdir(queue.dirs.review);
   assert.deepEqual(review, [`${badRow.id}.json`]);
+});
+
+test("verificación post-claim: la respuesta del claim NO trae direction, pero la verificación expone la inbound y se bloquea", async (t) => {
+  const real = createMockRpc(fixtures());
+  // Simula el build viejo del servidor (defecto ccbb36a3): su claim devuelve
+  // la fila inbound con la proyección canónica — que NO incluye direction.
+  const projectionSinDirection = {
+    id: "00000000-0000-4000-8000-000000000202",
+    to_phone: "15550002222",
+    approved_reply: "QA inbound reply",
+    dispatch_claim_token: "00000000-0000-4000-8000-000000000902",
+    dispatch_claimed_at: new Date().toISOString(),
+    dispatch_attempts: 1,
+    created_at: new Date().toISOString(),
+    send_state: "sending",
+    dispatch_result_at: null,
+  };
+  const recorded = [];
+  const stubRpc = {
+    claimOutbox: async () => [projectionSinDirection],
+    verifyClaimedRow: async () => ({
+      direction: "inbound", // la lectura posterior al claim SÍ lo expone
+      send_state: "sending",
+      is_test: true,
+      status: "approved",
+      lane: "sms_transport",
+    }),
+    recordDispatchResult: async (args) => {
+      recorded.push(args);
+      return { ok: true, alreadyProcessed: false, sendState: args.outcome };
+    },
+  };
+  const { queue, watcher } = await makeWatcher(t, stubRpc);
+  const r = await watcher.processClaims();
+  assert.equal(r.created, 0); // ningún send job: la inbound jamás se despacha
+  assert.equal(await queue.readJob(projectionSinDirection.id), null);
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0].outcome, "failed");
+  assert.match(recorded[0].error, /watcher_guard:direction_not_outbound:inbound/);
+  const review = await fs.readdir(queue.dirs.review);
+  assert.deepEqual(review, [`${projectionSinDirection.id}.json`]);
+});
+
+test("verificación post-claim imposible → no se despacha (falla cerrado)", async (t) => {
+  const recorded = [];
+  const stubRpc = {
+    claimOutbox: async () => [
+      {
+        id: "00000000-0000-4000-8000-000000000201",
+        to_phone: "15550002222",
+        approved_reply: "QA outbound ok",
+        dispatch_claim_token: "00000000-0000-4000-8000-000000000903",
+        dispatch_claimed_at: new Date().toISOString(),
+        dispatch_attempts: 1,
+        created_at: new Date().toISOString(),
+        send_state: "sending",
+        dispatch_result_at: null,
+      },
+    ],
+    verifyClaimedRow: async () => null, // la lectura no pudo confirmar la fila
+    recordDispatchResult: async (args) => {
+      recorded.push(args);
+      return { ok: true, alreadyProcessed: false, sendState: args.outcome };
+    },
+  };
+  const { queue, watcher } = await makeWatcher(t, stubRpc);
+  const r = await watcher.processClaims();
+  assert.equal(r.created, 0);
+  assert.equal(recorded.length, 1);
+  assert.match(recorded[0].error, /watcher_guard:claim_verification_failed/);
 });
 
 test("resultado phone_failed se registra como failed con su error", async (t) => {

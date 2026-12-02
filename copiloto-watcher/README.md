@@ -88,9 +88,32 @@ válido van a `inbox/rejected/`; los registrados, a `inbox/processed/`.
   el servidor los impone y el vigilante verifica todo lo observable.
 - **Result**: `crm_record_outbox_dispatch_result(p_user_id, p_message_id,
   p_dispatch_claim_token, p_device_id, p_outcome, p_provider_message_id,
-  p_error)` con `p_outcome ∈ {'sent','failed'}` (firma tomada de las pruebas
-  de integración del PR #103; su cuerpo vive en migraciones anteriores de la
-  cadena claim-token y debe confirmarse contra la BD desechable de Vera).
+  p_error)` — el RPC **ya existe** en la cadena (migración
+  `20261201171000_crm_message_phone_dispatch_claims.sql`); NO se crea ni se
+  duplica aquí. **Confirmado en vivo por Vera** (reporte
+  `~/workspace/restore-test-crm/REPORTE.md`, §4): outcomes
+  `{'sent','failed','indeterminate'}`; `'sent'` exige `provider_message_id`
+  (`dispatch_provider_message_id_missing`); `'failed'`/`'indeterminate'`
+  exigen error (`dispatch_failure_reason_missing`); otro valor →
+  `dispatch_outcome_invalid`; replay idéntico → `alreadyProcessed`; desde
+  `'indeterminate'` se puede resolver después a `'sent'`/`'failed'`.
+- **Mapeo de outcomes** (`src/outcomes.js`): el teléfono reporta
+  `phone_accepted` / `phone_failed` / `phone_unconfirmed`. Aceptado **con**
+  identificador de proveedor → `'sent'` con ese id. Aceptado **sin**
+  identificador → `'indeterminate'` con la explicación (jamás se inventa un
+  id ni se afirma `'sent'` sin él). No confirmado → `'indeterminate'`.
+  Fallo → `'failed'` con el error. La validación de estas reglas es local
+  y previa a la llamada, con los mismos mensajes de error del servidor.
+- **Verificación posterior al claim**: la respuesta del claim no expone
+  `direction/status/lane/is_test`. Antes de crear un send job, el vigilante
+  lee la fila reclamada (`verifyClaimedRow`: lectura PostgREST con
+  service_role en producción; lectura SQL en la demostración) y funde esos
+  campos en las guardas. Si la fila no es `outbound` verificada — o la
+  verificación no es posible — **no se crea send job** y el bloqueo se
+  registra como `'failed'` con motivo `watcher_guard:...` (la constancia
+  queda en `outbox/review/`). Así, ni un servidor con el defecto de
+  `ccbb36a3` (claim que admitía inbound) puede hacer que un entrante se
+  despache por este vigilante.
 - **HMAC** (`src/hmac.js`): espejo de `lib/crm/phone-dispatch-security.ts` —
   `HMAC-SHA256(secret, timestamp + "." + requestId + "." + cuerpo)`, ventana
   ±300 s, requestId UUID, secreto ≥ 32, comparación en tiempo constante. Es el
@@ -117,31 +140,39 @@ escribe en código ni en logs (los logs enmascaran el teléfono: `***2222`).
 ## Uso
 
 ```bash
-npm test            # 21 pruebas: HMAC, hash, teléfonos, config, guardas, ciclo con mock
+npm test            # 34 pruebas: HMAC, hash, teléfonos, config, guardas, outcomes, ciclo con mock
 npm run demo        # ciclo completo en seco contra el mock, en directorios temporales
+npm run demo:live   # demostración aislada contra el entorno desechable de Vera (SQL directo)
 node src/watcher.js --once    # un ciclo (requiere env; modo supabase por defecto)
 node src/watcher.js           # lazo continuo con WATCHER_POLL_MS
 WATCHER_RPC_MODE=mock node src/watcher.js --once   # ciclo contra el mock (sin red)
 ```
 
-## Qué falta para la demostración en el entorno desechable (dueña: Vera)
+## Demostración aislada en el entorno desechable (ejecutada 2026-12-02)
 
-1. **BD desechable con la cadena de migraciones aplicada** — la cadena
-   claim-token completa (`20261201171000`, `20261201173500`, `20261202010000`,
-   `20261202020000`, `20261202030000`, `20261202040000`, `20261202050000` y la
-   canónica corregida outbound-only que reemplace a la `20261202060000` del
-   SHA invalidado). La migración **no** está aplicada en vivo.
-2. **Confirmar contra esa BD** el cuerpo y los outcomes aceptados de
-   `crm_record_outbox_dispatch_result` (su definición no venía en el paquete
-   3; aquí se asume `{'sent','failed'}` según las pruebas de integración).
-3. **Credenciales del entorno desechable** por entorno (URL + service key de
-   la BD de prueba, nunca la viva), un dueño de prueba, una fila QA outbound
-   aprobada con `[QA-TEST]`, su preferencia `opted_in` y la allowlist con el
-   número de prueba.
-4. Con eso: correr el vigilante en modo test contra la BD desechable, dejar
-   que Amani ejecute el paso de teléfono (o su simulación acordada), y
-   verificar en la BD: fila en `sent`, `delivered_at` en null, replay del
-   mismo `request_id` sin doble reclamo, y la inbound de control intacta en
-   `queued`.
+Entorno de Vera: PostgreSQL local `127.0.0.1:54329`, base
+`crm_restore_test`, cadena completa de migraciones aplicada y la
+exportación verificada restaurada (12 tablas, 161/161 filas). El vigilante
+corrió contra ese entorno llamando las funciones canónicas directamente
+por SQL (`src/sql-rpc.js` + `tools/pg_rpc.py`): ese es el nivel RPC; el
+transporte REST ya está probado con mocks y contra stub de red.
 
-Nada de esto toca la base viva ni envía mensajes reales.
+Resultado (log sanitizado completo en `logs/demo-live-2026-12-02.log`):
+- Fila QA outbound `[QA-TEST]` (aprobada, opt-in, allowlist = número de
+  prueba de Miguel): **reclamada** (`send_state='sending'`, token presente)
+  y send job creado → **READY-FOR-SEND**.
+- Fila QA inbound `[QA-TEST]` sembrada a propósito: el build del servidor
+  aplicado en este entorno (`ccbb36a3`, invalidado para firma) la devolvió
+  en el claim; la **verificación posterior al claim del vigilante la
+  bloqueó** (`direction_not_outbound:inbound`): sin send job, sin envío, y
+  el bloqueo registrado. La fila se devolvió después a su estado sembrado
+  (`queued`) en la base desechable, con el antes/después en el log.
+- **Pendiente (paso de Amani):** el envío físico desde el S26 Ultra al
+  número de prueba y el registro del desenlace con el outcome que
+  corresponda. Hasta que eso ocurra, la demostración está en
+  READY-FOR-SEND: nadie afirma que el Samsung despachó todavía.
+- **Pendiente (servidor):** el head corregido de ChatGPT con el predicado
+  outbound-only en el claim; este entorno aún corre el build `ccbb36a3`.
+
+Nada de esto toca la base viva ni envía mensajes reales a clientes: el
+único destino de la demostración es el número de prueba de Miguel.
