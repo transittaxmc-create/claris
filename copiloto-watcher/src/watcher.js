@@ -30,6 +30,7 @@ import { buildClaimRequestHash } from "./request-hash.js";
 import { evaluateClaimedRow } from "./guards.js";
 import { mapPhoneResultToDispatch, PHONE_OUTCOMES } from "./outcomes.js";
 import { createFileQueue, newJobFromClaim } from "./filequeue.js";
+import { createDispatchLock } from "./dispatch-lock.js";
 
 const BASE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATE_FILE = path.join(BASE_DIR, "logs", "watcher-state.json");
@@ -39,7 +40,7 @@ function maskPhone(p) {
   return s.length > 4 ? `***${s.slice(-4)}` : "***";
 }
 
-export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = STATE_FILE }) {
+export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = STATE_FILE, dispatchLock = null }) {
   async function readState() {
     try {
       return JSON.parse(await fs.readFile(stateFile, "utf8"));
@@ -68,6 +69,25 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
     job.state = "result_recorded";
     job.recorded_outcome = mapped.outcome;
     job.recorded_response = response ?? null;
+    // Candado de despacho: registrado el desenlace, se cierra el candado de
+    // la autorización con ese mismo outcome. Es bookkeeping del gate (el
+    // registro en el CRM ya ocurrió); un fallo aquí se anota, no deshace el
+    // registro — y el candado sin cerrar sigue bloqueando cualquier envío.
+    if (dispatchLock) {
+      try {
+        const lock = await dispatchLock.inspect(job.message_id);
+        if (lock && lock.state !== "completed") {
+          await dispatchLock.complete({
+            authorizationId: job.message_id,
+            attemptId: lock.attempt_id,
+            outcome: mapped.outcome,
+            detail: "cerrado por el vigilante al registrar el resultado",
+          });
+        }
+      } catch (err) {
+        log(`[watcher] candado no cerrado msg=${job.message_id}: ${err?.message ?? err}`);
+      }
+    }
     await queue.updateJob(
       job,
       "result_recorded",
@@ -104,6 +124,20 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
         await queue.rejectResult(file);
         log(`[watcher] resultado con outcome inválido rechazado msg=${job.message_id}`);
         continue;
+      }
+      // Candado de despacho: si el resultado declara un attempt_id, debe ser
+      // EL intento dueño del candado de esta autorización. Un resultado de
+      // un intento ajeno (o sin candado: el gate fue saltado) NO se registra.
+      if (dispatchLock && result.attempt_id) {
+        const lock = await dispatchLock.inspect(job.message_id);
+        if (!lock || lock.attempt_id !== String(result.attempt_id)) {
+          await queue.rejectResult(file);
+          log(
+            `[watcher] resultado de intento no dueño rechazado msg=${job.message_id} attempt=${result.attempt_id}`,
+          );
+          continue;
+        }
+        job.dispatch_attempt_id = String(result.attempt_id);
       }
       job.result = {
         outcome: result.outcome,
@@ -246,7 +280,7 @@ async function main() {
   const queue = createFileQueue(BASE_DIR);
   await queue.ensureDirs();
   const rpc = cfg.rpcMode === "mock" ? createMockRpc() : createSupabaseRpcClient(cfg);
-  const watcher = createWatcher({ cfg, rpc, queue });
+  const watcher = createWatcher({ cfg, rpc, queue, dispatchLock: createDispatchLock(BASE_DIR) });
   console.log("[watcher] configuración:", JSON.stringify(describeConfig(cfg)));
   if (process.argv.includes("--once")) {
     const r = await watcher.cycle();

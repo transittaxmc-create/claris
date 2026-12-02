@@ -1,5 +1,31 @@
 # STATUS — Vigilante de despacho SMS del CRM (Copiloto V7)
 
+**Corrección estructural — candado de idempotencia entre ejecutores (2026-12-02, orden de ChatGPT en CRM 13):**
+- **44/44 pruebas verdes** (`npm test`): las 34 previas + 10 nuevas del candado.
+- Nuevo `src/dispatch-lock.js` + puerta única `tools/dispatch-gate.js`: una
+  autorización = un ejecutor propietario = un único intento de envío.
+  Adquisición atómica `O_EXCL` (`locks/<message_id>.json`); quien no
+  adquiere se abstiene y su abstención queda escrita
+  (`locks/abstentions/` + ledger append-only `locks/ledger.jsonl` con
+  autorización, ejecutor, intento y resultado). Candado cerrado =
+  permanente; candado abierto sin cerrar (dueño caído) = ambiguo, sin
+  relevo automático: revisión humana.
+- Motivación: incidente 2026-12-02 — el worker del hook
+  `gateway-inbox-watch` y Bruno dispararon la misma autorización QA
+  (16:37:39 y 16:38:02 EST; dos SMS al número de prueba). El hook quedó
+  DESHABILITADO (verificado: `enabled=false`) y NO se reactiva.
+- Integración: el vigilante solo registra resultados cuyo `attempt_id`
+  sea el intento dueño del candado, y cierra el candado al registrar.
+- Prueba de concurrencia exigida: carrera de 8 ejecutores sobre la misma
+  autorización → exactamente 1 envío, 0 duplicados; tormenta de
+  reintentos tras el cierre → el total sigue en 1.
+- Frontera respetada: sin cambios al contrato RPC del CRM (repo claris);
+  lo que haría falta del lado servidor queda documentado en el reporte
+  `logs/REPORTE-candado-idempotencia-2026-12-02.md`.
+- **Sin envíos en esta entrega**: ningún QA nuevo, ningún reintento del
+  registro …d01. La reanudación de envíos requiere decisión expresa
+  nueva de Miguel.
+
 **Estado (2026-12-02, fase tres outcomes + demostración aislada):**
 - **34/34 pruebas verdes** (`npm test`, node --test, cero dependencias),
   corridas desde este layout del repo.

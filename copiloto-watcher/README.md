@@ -144,7 +144,7 @@ escribe en código ni en logs (los logs enmascaran el teléfono: `***2222`).
 ## Uso
 
 ```bash
-npm test            # 34 pruebas: HMAC, hash, teléfonos, config, guardas, outcomes, ciclo con mock
+npm test            # 44 pruebas: HMAC, hash, teléfonos, config, guardas, outcomes, ciclo con mock, candado de despacho
 npm run demo        # ciclo completo en seco contra el mock, en directorios temporales
 QA_TEST_PHONE=<dígitos> npm run demo:live
                     # demostración aislada contra el entorno desechable de Vera
@@ -160,6 +160,41 @@ El destino de la demostración y de la sonda sale del entorno
 (`QA_TEST_PHONE`): ningún archivo versionado contiene el número real de
 prueba, y sin la variable ambas herramientas fallan cerrado antes de
 tocar la base.
+
+## Candado de despacho — una autorización = un ejecutor = un intento
+
+El claim del servidor protege la fila; el **candado** (`src/dispatch-lock.js`)
+protege el disparo. Lección del incidente 2026-12-02: el registro QA ya
+estaba reclamado una vez, pero dos ejecutores ejecutaron el paso de envío
+y el teléfono despachó el mismo texto dos veces (16:37:39 y 16:38:02 EST).
+
+Regla sin excepciones: **ningún ejecutor llama a `message.send` para un
+trabajo de despacho del CRM sin haber adquirido antes el candado de esa
+autorización** por la puerta única (`tools/dispatch-gate.js`):
+
+```bash
+node tools/dispatch-gate.js acquire --authorization <message_id> --executor <id>
+#   exit 0 → eres EL dueño; envía UNA vez y cierra con complete.
+#   exit 3 → ABSTENCIÓN registrada: otro ejecutor es el dueño (o la
+#            autorización ya cerró). NO envíes.
+node tools/dispatch-gate.js complete --authorization <id> --attempt <attempt_id> --outcome <phone_accepted|phone_failed|phone_unconfirmed>
+node tools/dispatch-gate.js status --authorization <id>   # candado + ledger
+```
+
+- La adquisición es una creación atómica `O_EXCL` de
+  `locks/<message_id>.json`: en una carrera simultánea gana exactamente
+  uno; los demás se abstienen y su abstención queda escrita en
+  `locks/abstentions/` y en el ledger append-only `locks/ledger.jsonl`
+  (autorización, ejecutor, intento y resultado por evento).
+- Un candado **cerrado** es permanente: ningún reintento vuelve a enviar
+  esa autorización. Un candado **abierto sin cerrar** (dueño caído a mitad)
+  es ambiguo — nadie toma el relevo automáticamente; queda para revisión
+  humana. Registrar el resultado sí es reintentable e idempotente; enviar,
+  jamás.
+- El vigilante participa: un resultado que declara `attempt_id` solo se
+  registra si es el intento dueño del candado, y al registrar el desenlace
+  el vigilante cierra el candado con el mismo outcome.
+- La cola de la demostración usa su propia raíz: `--base demo-live`.
 
 ## Demostración aislada en el entorno desechable (ejecutada 2026-12-02)
 
