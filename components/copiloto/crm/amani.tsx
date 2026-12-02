@@ -223,7 +223,24 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
             </>
           ) : (
             <div className="am-body">
-              <div className="am-shead">{tx("PENDING — IN ORDER")}</div>
+              <div className="am-shead">{tx("TEAM BOARD")}</div>
+              <p className="am-note">{tx("This panel does not wake the other agents. The shared record is docs/copiloto-v7-master/ACTIVE-HANDOFF.md. One looks, another checks, Grok applies the correction.")}</p>
+              <div className="am-item">
+                <span className="am-st curso">CHATGPT</span>
+                <b>{tx("Look — inbox only")}</b>
+                <p>{tx("Why the bridge returns 503. Do not change Trip Detail and do not send an SMS.")}</p>
+              </div>
+              <div className="am-item">
+                <span className="am-st esp">AMANI</span>
+                <b>{tx("Check — the phone")}</b>
+                <p>{tx("Muse on the Samsung, from 9342081400. Nothing leaves until the key is accepted and Miguel approves one test to 9342008109.")}</p>
+              </div>
+              <div className="am-item">
+                <span className="am-st dec">GROK</span>
+                <b>{tx("Correct — the CRM screens")}</b>
+                <p>{tx("One navy and yellow environment. Not the inbox, not the books.")}</p>
+              </div>
+              <div className="am-shead2">{tx("PENDING — IN ORDER")}</div>
               {livePending.length === 0 && <p className="am-note">{tx("Nothing pending right now — this list is computed live from your messages, reservations and client follow-ups.")}</p>}
               {livePending.map((p, i) => (
                 <div key={i} className="am-item">

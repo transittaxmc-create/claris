@@ -2,6 +2,32 @@
 
 **Last checked:** 2026-12-02, about 11:25 AM EST. Read this block first. Do not repeat the SMS investigation below unless the live probe result changes.
 
+## Work split — 2026-12-02 13:10 EST
+
+Miguel asked the agents to share one channel. There is no live wire between Grok, ChatGPT, Amani and Gemini. Selecting a name in the Amani panel does not call that model. The eight Agent Gateway tables still cannot be written. This file is the channel. The same split is visible in Copiloto → CRM → Amani → Follow-up → TEAM BOARD.
+
+| Who | Job | Do not |
+|---|---|---|
+| ChatGPT | Investigate the inbox and the 503 `crm_api_key_rejected`. Report only new evidence. | Edit Trip Detail. Send an SMS. Use the finance key. |
+| Amani | Check the Samsung. Muse must be open. The SIM is **9342081400**. | Rewrite screens. Send before the key is accepted and Miguel approves the one test. |
+| Grok | Apply the CRM visual correction: one navy/yellow environment on Today, Clients, Bookings, Agenda, Charges, Trip Detail and the receipt. | Touch inbox logic while ChatGPT owns it. Touch the books. |
+| Gemini | Accounting assistant only. | This SMS job and the CRM visual job. |
+
+## Shared conclusion — how the message channel works
+
+Do not reopen this unless a live probe disagrees.
+
+1. Replace `CRM_SUPABASE_SERVICE_ROLE_KEY` with the service role of project `mimgwleghecseoymgdug`.
+2. Redeploy. A signed ping must stop returning 503.
+3. If `crm_dispatch_requests` is still missing, create that one table. A ping then returns `unsupported_action`, not 502.
+4. Muse open on the Samsung, same HMAC secret, number **9342081400**.
+5. Miguel taps Approve & Queue. One test only, to **9342008109**.
+6. The reply comes back through that same phone. It is not sent by Twilio.
+
+## Shared conclusion — CRM screens
+
+The five working tabs already share one system. Trip Detail and the receipt use a second blue palette. Grok unifies them when not blocked by the inbox files. No white theme. No accounting changes.
+
 ## Current job — SMS in and out
 
 Miguel wants messages to enter and leave Copiloto using only these numbers:
