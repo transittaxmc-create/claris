@@ -259,43 +259,6 @@ begin
                 else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
               end = any(normalized_allowed_phones)
          )
-         and (
-           (
-             m.direction='inbound'
-             and not exists (
-               select 1
-                 from public.crm_message_contact_preferences pref
-                where pref.user_id=m.user_id
-                  and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
-                    regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
-                    case
-                      when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
-                        then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                      else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                    end
-                  )
-                  and pref.sms_consent_status='opted_out'
-             )
-           )
-           or
-           (
-             m.direction='outbound'
-             and exists (
-               select 1
-                 from public.crm_message_contact_preferences pref
-                where pref.user_id=m.user_id
-                  and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
-                    regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
-                    case
-                      when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
-                        then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                      else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                    end
-                  )
-                  and pref.sms_consent_status='opted_in'
-             )
-           )
-         )
          and not exists (
            select 1
              from public.crm_clients c
@@ -355,43 +318,6 @@ begin
               )
             )
             and 'shah'=any(regexp_split_to_array(lower(coalesce(c.name,'')),'[^a-z0-9]+'))
-       )
-       and (
-         (
-           m.direction='inbound'
-           and not exists (
-             select 1
-               from public.crm_message_contact_preferences pref
-              where pref.user_id=m.user_id
-                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
-                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
-                  case
-                    when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
-                      then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                    else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                  end
-                )
-                and pref.sms_consent_status='opted_out'
-           )
-         )
-         or
-         (
-           m.direction='outbound'
-           and exists (
-             select 1
-               from public.crm_message_contact_preferences pref
-              where pref.user_id=m.user_id
-                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
-                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
-                  case
-                    when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
-                      then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                    else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-                  end
-                )
-                and pref.sms_consent_status='opted_in'
-           )
-         )
        )
      order by m.created_at asc,m.id asc
      limit greatest(1,least(coalesce(p_limit,5),20))
