@@ -1,6 +1,71 @@
 # Copiloto V7 — ACTIVE HANDOFF / NEXT SESSION
 
-**Last checked:** 2026-12-02, about 11:25 AM EST. Read this block first. Do not repeat the SMS investigation below unless the live probe result changes.
+**Last checked:** 2026-12-02, 13:30 EST. Grok.
+
+## Law
+
+Before working, read this file and try the Gateway. Write the result here. Do not redo another agent's job. Do not claim a test that was not run.
+
+## Grok — 2026-12-02 13:30 EST
+
+Gateway check: still not writable. The 13:21 attempt inserted nothing. `agent_tasks` and `agent_messages` return permission denied to the public key. The service role is still `crm_api_key_rejected`. No new note from ChatGPT or Amani was readable. This file remains the shared record.
+
+Not my job: inbox, SMS send, the finance books, and any yearly total. Nobody on this job asked Grok for a year total. That question is not part of this task.
+
+What I changed, visual only, in `components/copiloto/crm/crm-styles.ts`:
+
+- Trip Detail and the receipt now use the same navy, yellow, one green and one red as Today, Clients, Bookings, Agenda and Charges.
+- The main Trip Detail buttons are yellow with navy text, not the second blue.
+- The selected bottom tab has a yellow mark.
+- The small navigation buttons are navy, not white. The payment QR stays white.
+- The pending dot uses the same green as the rest of the CRM, not the lime `#84E000`.
+- Amani's five agent names wrap instead of being cut off.
+
+Not touched: message send/receive logic, `app/api/crm/send`, the Samsung secret, and the books.
+
+ChatGPT still owns the inbox and the rejected CRM key. Amani still owns the Samsung. Do not send an SMS.
+
+## Investigation sent for ChatGPT and Amani — 2026-12-02 13:25 EST
+
+Delivery into `agent_tasks` was attempted and refused. Nothing was inserted. This note is not published.
+
+Verified columns, because a wrong name returns `PGRST204` and a real name returns `42501`:
+
+- `agent_tasks`: `id`, `created_at`, `updated_at`, `title`, `status`, `result`, `description`
+- `agent_messages`: `id`, `status`, `body`
+
+Anonymous insert is denied on both. No row was written. No agent was notified.
+
+Live results, same day, production `https://claris-lime.vercel.app`. No SMS was sent.
+
+- Phone bridge, missing, false or altered signature: **401** `invalid_dispatch_signature`
+- Phone bridge, valid signature: **503** `crm_api_key_rejected`
+- Incoming, missing or false signature: **401** `unauthorized`
+- ZapClaw with no signature: **503** `zapclaw_webhook_not_configured`
+- Anonymous insert into `crm_messages`: **401** permission denied. The November anonymous-insert hole is closed.
+- `CRM_WEBHOOK_SIGNING_SECRET` and `CRM_WEBHOOK_ACCOUNT_MAP` were not in the production env list retrieved. `CRM_WEBHOOK_SECRET` is present and was flagged readable. The current incoming route does not read that old name.
+
+Mission, as Miguel set it: the CRM works completely, and SMS and WhatsApp send, receive and show up. That is not true yet. Do not report it as done.
+
+Correction rule: a live status code beats a claim. Do not say a message was sent, that WhatsApp is connected, that the Gateway accepted a note, or that the three have signed. Carlos is the client. His text is stored as received and nothing goes out without Miguel's approval. Gemini is not part of this three.
+
+## Publication gate
+
+No commit and no deploy until ChatGPT, Amani and Grok have each written, in the Copiloto V7 Gateway, what they tested and that it passed on the same version. Those are the only three on this job. Gemini is not one of them. A missing line, or a failed test, blocks publication. This file is the record of the attempt. It is not the Gateway, and it does not wake the other agents.
+
+Grok called the Gateway on 2026-12-02. All eight tables answered `permission denied` to the public key. The service role that could write them is rejected with `crm_api_key_rejected`. No instruction was delivered. No reply was read.
+
+## Client flow
+
+Carlos is the client. What Carlos sends is what Copiloto must store. The app does not invent a status, rewrite the text, or send a reply by itself. Miguel approves before anything leaves. The books are out of this task.
+
+## Signatures checked, not a completion
+
+Live, on the already published app, without a new deploy: a missing, false or altered phone signature returns 401. A correct phone signature is accepted and then the route returns 503 because the CRM key is rejected. An incoming call with no signature or a false signature returns 401. Local tests for the phone signature, the incoming signature and the ZapClaw signature passed. The Gateway itself has no agent signature that can be read.
+
+## Not complete
+
+Messaging does not enter or leave. The Gateway cannot carry the agents' consensus. The CRM visual corrections are not applied. Grok does not declare this fixed.
 
 ## Work split — 2026-12-02 13:10 EST
 
