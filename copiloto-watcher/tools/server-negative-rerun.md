@@ -69,3 +69,20 @@ PR #105, y este pendiente se cierra con esa evidencia.
   servidor devolvió la fila inbound de la sonda. Estado restaurado y fila
   de la demo intacta, según la propia salida de la sonda.
 - El negativo a nivel servidor queda **agendado**, no cerrado.
+
+
+---
+
+## CRM 11 — endurecimiento de seguridad y limpieza (2026-12-02)
+
+La migración corregida ya está en el PR #103, head `2842524a1c992caec9c92654b18d16f332d3f603`, y su workflow GitHub Actions #38 (`46968186425`) pasó los source checks y la integración PostgreSQL 16 desechable. La sonda de Vera sigue siendo una comprobación separada del entorno restaurado.
+
+Antes de ejecutarse, la sonda ahora:
+- Se niega a sobrescribir si los IDs reservados `…e01` / `…e02` ya existen.
+- Se niega a reclamar otras filas `is_test=true` / `queued` / aprobadas que coincidan con el teléfono de prueba.
+- Exige que la fila de demostración `…d01` exista y permanezca en `sending` (READY-FOR-SEND).
+- No sobrescribe un consentimiento existente: si hay `opted_out` o estados no explícitos, aborta. Si no existe preferencia, crea una temporal identificada para la sonda y la elimina al cerrar.
+
+Al terminar, elimina solo las dos filas sintéticas propias, el registro de claim creado por su `request_id` y, si fue creada por la sonda, la preferencia temporal. Verifica que el snapshot previo de todas las demás filas QA y de la demo quede idéntico. Si aparece una fila reclamada fuera del par propio o falla cualquier limpieza/verificación, la transacción se revierte; no se afirma PASS.
+
+**Siguiente ejecución:** Bruno debe correr esta versión desde el entorno desechable de Vera contra la migración corregida del PR #103. Registrar el log sanitizado y el resultado. No tocar producción ni ejecutar el envío físico desde el S26.
