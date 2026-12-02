@@ -15,7 +15,7 @@ export function buildServerTripReceiptSnapshot(
 ) {
   const fare = money(row.fare)
   const tolls = money(row.tolls)
-  const tip = money(row.tip_amount)
+  const tip = money(Math.max(Number(row.tip) || 0, Number(row.tip_amount) || 0))
   const waitMinutes = Math.max(0, Number.parseFloat(string(row.wait_minutes)) || 0)
   const grace = row.pickup_kind === "airport" ? 30 : 15
   const waiting = row.fare_all_in === true ? 0 : money(Math.max(0, waitMinutes - grace))

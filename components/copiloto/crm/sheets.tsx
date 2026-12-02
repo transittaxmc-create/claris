@@ -104,16 +104,22 @@ export function waitFeeOf(r: CRMReservation): number {
 }
 /** P26 (decisión de Miguel, 2026-11-28): el hogar único del precio es
  *  el campo `fare`. Si la reserva lleva la tarifa preferencial del
- *  cliente (fareAllIn), el precio es CERRADO TODO INCLUIDO: el total
- *  es SOLO el fare — los tolls se registran en la reserva y en sus
- *  notas (registro de Miguel) pero NO se suman encima, y la espera
- *  tampoco. Sin el marcador, el camino estándar: fare + tolls +
- *  espera + propina (tip, línea aparte que SÍ suma — corrección
- *  2026-12-01: el recibo debe cuadrar en $98, no $83). La propina
- *  puede venir en `tip` (modelo de producción) o en `tipAmount`
- *  (pila Square/Receipts): se toma el mayor de los dos, nunca la
- *  suma, para no contarla dos veces. Con precio cerrado todo
- *  incluido (fareAllIn) el total es la tarifa, sin añadidos.
+ *  cliente (fareAllIn), el precio es CERRADO TODO INCLUIDO para los
+ *  tolls y la espera: se registran en la reserva y en sus notas
+ *  (registro de Miguel) pero NO se suman encima. La PROPINA sí suma
+ *  también en fareAllIn (corrección E2-2, 2026-12-02): la Terminal
+ *  de Square (calculateSquareCheckoutBreakdown) y el recibo del
+ *  servidor (buildServerTripReceiptSnapshot) ya cobraban y
+ *  totalizaban fare + propina en todo-incluido; esta pantalla era
+ *  la única que enseñaba SOLO la tarifa, y lo enseñado no cuadraba
+ *  con lo cobrado ni con lo impreso. Lo cerrado cierra tolls y
+ *  espera — no la propina que el cliente decide dar. Sin el
+ *  marcador, el camino estándar: fare + tolls + espera + propina
+ *  (tip, línea aparte que SÍ suma — corrección 2026-12-01: el
+ *  recibo debe cuadrar en $98, no $83). La propina puede venir en
+ *  `tip` (modelo de producción) o en `tipAmount` (pila
+ *  Square/Receipts): se toma el mayor de los dos, nunca la suma,
+ *  para no contarla dos veces.
  *  TODAS las superficies de cobro pasan por aquí. */
 /** Fuente ÚNICA de la propina en las superficies de cobro (arreglo
  *  2026-12-01, previo visual de Vera): el formulario de la reserva
@@ -130,7 +136,7 @@ export const tipOf = (r: CRMReservation): number =>
 export const chargeTotal = (r: CRMReservation): number => {
   const tip = tipOf(r)
   return r.fareAllIn
-    ? roundMoney(Number(r.fare) || 0)
+    ? roundMoney((Number(r.fare) || 0) + tip)
     : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r) + tip)
 }
 
@@ -253,7 +259,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     "Fare: " + money(reservation.fare),
     ...((!reservation.fareAllIn && waitFeeOf(reservation) > 0) ? ["Waiting: " + money(waitFeeOf(reservation))] : []),
     ...((Number(reservation.tolls) || 0) > 0 ? [reservation.fareAllIn ? "Tolls recorded (included in flat fare): " + money(reservation.tolls) : "Tolls: " + money(reservation.tolls)] : []),
-    ...((Number(reservation.tipAmount) || 0) > 0 ? ["Tip: " + money(reservation.tipAmount)] : []),
+    ...(tipOf(reservation) > 0 ? ["Tip: " + money(tipOf(reservation))] : []),
     "Total: " + money(total),
     ...(reservation.paymentMethod === "Efectivo" && reservation.paid && cashValid ? ["CASH PAID: " + cash, "Change: " + money(reservation.cashChange)] : []),
     reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: PENDING",
@@ -379,7 +385,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             <div className="kv"><span>{tx("Fare")}</span><b>{money(reservation.fare)}</b></div>
             {!reservation.fareAllIn && waitFeeOf(reservation) > 0 && <div className="kv"><span>{tx("Waiting")}</span><b>{money(waitFeeOf(reservation))}</b></div>}
             {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx(reservation.fareAllIn ? "Tolls included" : "Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
-            {(Number(reservation.tipAmount) || 0) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(reservation.tipAmount)}</b></div>}
+            {tipOf(reservation) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(tipOf(reservation))}</b></div>}
             <div className="kv"><span>{tx("Total")}</span><b>{money(total)}</b></div>
             {reservation.paymentMethod === "Efectivo" && reservation.paid
               ? <><div className="kv"><span>{tx("CASH PAID")}</span><b>{cash}</b></div><div className="kv"><span>{tx("Change")}</span><b>{money(reservation.cashChange)}</b></div></>
@@ -446,7 +452,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
   const tollsIncludedSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? Number(x.tolls) || 0 : 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
-  const tipSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : tipOf(x)), 0))
+  // E2-2 (2026-12-02): la propina entra al desglose también en las
+  // reservas todo-incluido — chargeTotal ya la suma en fareAllIn, y
+  // esta fila Tip es la que la enseña; si se quedara en 0 para las
+  // todo-incluido, el desglose no cuadraría con el CHARGE.
+  const tipSum = roundMoney(targets.reduce((s, x) => s + tipOf(x), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
   const firstName = (r!.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
@@ -1065,7 +1075,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             </p>
             {anyAllIn && (
               <p className="notebox" style={{ margin: "6px 0 0" }}>
-                {tx("Preferential rate — all-inclusive: the total is the flat fare; tolls are not added on top.")}
+                {tx("Preferential rate — all-inclusive: tolls and waiting are not added on top; the tip is added, as on the receipt.")}
               </p>
             )}
             <p className="lab" style={{ marginTop: 12 }}>{tx("METHOD")}</p>
@@ -1256,8 +1266,13 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 <p className="lab" style={{ textAlign: "center" }}>{tx("Show this QR")}</p>
                 {payQrPhoto(ctx.vehicle, method) ? (
                   <img src={payQrPhoto(ctx.vehicle, method)} alt={payLabel(method) + " QR"} width={220} height={220} style={{ width: 220, height: 220, objectFit: "contain", background: "#fff" }} />
-                ) : (
+                ) : paymentConfigured(ctx.vehicle, method) ? (
                   <QrSvg text={payQrPayload(ctx.vehicle, method, total, "Island City Transit")} size={220} />
+                ) : (
+                  /* E2-4 (2026-12-02): el QR generado sale del identificador
+                     guardado; sin método configurado no se genera ningún
+                     QR — ningún dato falso o de demo puede salir por aquí. */
+                  <p className="notebox">{tx("This payment method is not set up yet. Set it once in Settings — no QR is shown until then.")}</p>
                 )}
                 <p className="notebox">{method === "Zelle"
                   ? tx("Zelle cannot put the amount in a link. The client scans this QR or uses the email in the text.")
@@ -1341,6 +1356,14 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   className="btn"
                   style={{ marginTop: 8, height: 48, borderRadius: 8, background: "var(--bg)", border: "1px solid color-mix(in srgb, var(--n1-navy-4) 20%, transparent)", color: "var(--ink)", font: "700 14px var(--display)", letterSpacing: ".06em", width: "100%" }}
                   onClick={() => {
+                    /* E2-4 (2026-12-02): COPY copia el identificador guardado
+                       tal cual; con el método sin configurar copiaría datos
+                       falsos o de demo. Misma compuerta que charge(). */
+                    if (!paymentConfigured(ctx.vehicle, method)) {
+                      ctx.toast(tx("Set this payment method once in Settings. The demo details are not sent."))
+                      ctx.patchUi({ settings: true })
+                      return
+                    }
                     void navigator.clipboard?.writeText(payInfoText(ctx.vehicle, method, total)).catch(() => {})
                     ctx.toast(tx("Payment info copied."))
                   }}

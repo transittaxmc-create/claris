@@ -7,11 +7,13 @@ export function verifyOAuthState(v:string):string|null{const p=v.split("."),s=pr
 export function verifySquareWebhookSignature(body:string,sig:string,url:string):boolean{const s=process.env.SQUARE_WEBHOOK_SIGNATURE_KEY||"";if(!s||!sig||!url)return false;const a=createHmac("sha256",s).update(url+body).digest(),b=Buffer.from(sig,"base64");return a.length===b.length&&timingSafeEqual(a,b)}
 export type SquareCheckoutBreakdown = { amountCents: number; tipCents: number; totalCents: number }
 
-export function calculateSquareCheckoutBreakdown(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tip_amount?:number|string|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):SquareCheckoutBreakdown{
+export function calculateSquareCheckoutBreakdown(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tip?:number|string|null;tip_amount?:number|string|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):SquareCheckoutBreakdown{
  let amountCents=0,tipCents=0
  for(const r of rows){
-  const fare=Number(r.fare)||0,tolls=Number(r.tolls)||0,tip=r.tip_amount==null?0:Number(r.tip_amount)
-  if(!Number.isFinite(tip)||tip<0)throw new Error("square_invalid_tip_amount")
+  const fare=Number(r.fare)||0,tolls=Number(r.tolls)||0
+  const tipLegacy=r.tip==null?0:Number(r.tip),tipAmount=r.tip_amount==null?0:Number(r.tip_amount)
+  if(!Number.isFinite(tipLegacy)||tipLegacy<0||!Number.isFinite(tipAmount)||tipAmount<0)throw new Error("square_invalid_tip_amount")
+  const tip=Math.max(tipLegacy,tipAmount)
   const a=r.flight_status==="landed"&&r.flight_landed_at?r.flight_landed_at:r.arrived_at||""
   const elapsed=a&&Number.isFinite(Date.parse(a))?Math.max(0,Math.floor((Date.now()-Date.parse(a))/60000)):Math.max(0,Math.floor(Number(r.wait_minutes)||0))
   const grace=r.pickup_kind==="airport"?30:15
@@ -26,7 +28,7 @@ export function calculateSquareCheckoutBreakdown(rows:Array<{fare?:number|string
  return{amountCents,tipCents,totalCents}
 }
 
-export function calculateSquareCheckoutCents(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tip_amount?:number|string|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):number{
+export function calculateSquareCheckoutCents(rows:Array<{fare?:number|string|null;fare_all_in?:boolean|null;tip?:number|string|null;tip_amount?:number|string|null;tolls?:number|string|null;wait_minutes?:string|null;pickup_kind?:string|null;arrived_at?:string|null;flight_status?:string|null;flight_landed_at?:string|null}>):number{
  return calculateSquareCheckoutBreakdown(rows).totalCents
 }
 
