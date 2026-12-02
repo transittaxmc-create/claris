@@ -154,3 +154,37 @@ The original signed reports from Dixie, Claude and Gemini were not attached in t
 4. Review PR #100 exact-head CI and isolated regression tests; do not merge/deploy until green and approved.
 5. Continue Team 2/3 exact-main audit for Square cash duplication, wait calculation, silent catches, English persisted enums, Agenda, completed trip receipt path and duplicate message action blocks.
 6. Keep real SMS, WhatsApp, real payments, production DDL/deploy and physical hardware tests behind their separate approvals.
+
+## Operational checkpoint — 2026-12-02 18:41Z (latest review)
+
+### Agent coordination and ownership
+- Received verbatim agent reports via Amani/Muse: Dixie/DeepSeek (466de191-a597-4931-9643-9382954f3086), Claude Sonnet 4.6 (bfd5873c-ed33-48ff-8633-8ffec4ce20ab), Gemini 3.5 Flash Lite (654388d0-1fa9-48f9-aa9c-f8f603f39895). Grok has no report; access awaits Miguel's secure Transittax account session. Do not claim Grok participated.
+- Amani owns coordination, backup verification and the Samsung/Muse watcher (Hito B). Bruno owns the money P0 E2-2/E2-3/E2-4 exclusively. ChatGPT owns canonical SMS schema/route integration. Vera owns Production/Preview/CI reconciliation. No overlapping payment edits by ChatGPT.
+- Amani's latest report states Production READY at 6b2c0dc at 18:08Z, then main HEAD equals Production. This is agent-reported and must be rechecked before any later deployment.
+- Amani corrected an earlier inaccurate audit claim: supabase/migrations/ exists in the repository; the migrations are not applied in the live CRM. This correction supersedes the earlier claim that there were no SQL migration files.
+
+### Backup gate — not yet a restorable full backup
+- Amani exported 12 tables / 161 rows to JSON and independently recounted 161 rows. The manifest records observed columns, but Amani explicitly says DDL could not be extracted.
+- Amani also reports 15 CRM relations absent from the live project, including payment, receipt, trip receipt, block/group, Square and message preference/event tables.
+- This is a data export, not proof of a restorable full-project backup. Before production DDL, require schema/functions/triggers/indexes/constraints/RLS policies and storage/config dependencies to be restored in a disposable project, then verify row counts and behavior. Do not treat the phrase backup verified as satisfying the restore gate.
+- bank_state is outside the CRM backup scope and must not be shared with other agents.
+
+### Current branch and test artifact caution
+- Experimental branch: fix/2026-12-02-sms-rpc-canonical. Compare against main reported the branch as diverged (6 ahead / 6 behind at the check). Do not merge or apply this branch.
+- It contains the proposed migration 20261202060000_crm_phone_dispatch_canonical_hardening.sql, a canonical dispatch workflow, and tests. However, the latest fetched branch version of app/api/crm/send/dispatch/route.ts still contains direct REST selection/update against crm_messages and crm_dispatch_requests, rather than calling crm_claim_outbox_messages. The test tests/crm-phone-dispatch-canonical.test.ts asserts that the route calls the RPC and does not use crm_messages direct access. These artifacts are therefore inconsistent at the observed branch head; exact-head CI has not been shown green. Treat the branch as quarantined/experimental until reconciled.
+- The experimental migration assumes the preceding claim-token, request-ledger, provider, preferences, consent and receipt migrations are applied in exact order. No live migration has been applied. It is not approved for Production.
+- Draft PR #99 remains open, Draft, unmerged (documentation only).
+- Draft PR #100 was closed at 18:39Z by the team; no merge/deploy. Its money work is superseded by Bruno's exclusive ownership. Do not reopen or reapply its patch unless Amani explicitly reconciles it.
+
+### Latest live status
+- Supabase agent_channel_states still reports SMS/Amani not_connected and WhatsApp/ZapClaw not_connected; delivery remains unknown. No fresh provider handshake is evidenced.
+- Amani's watcher is not yet verified with repository/branch/commit, poll/backoff, persistent idempotency, Android callbacks, carrier delivery callbacks, reconnect/reboot logs. A task request was sent to Muse at 18:39:46Z (message 001cfe00-637e-4250-9847-4358b590d86a) asking for those exact artifacts.
+- No SMS/provider call, QA row, live payment, production DDL or deployment was performed by ChatGPT during this checkpoint.
+
+### Immediate next actions (do not repeat the full audit)
+1. Receive Amani's exact watcher code/commit and verify it against one chosen RPC contract; if no watcher exists, record it as absent and implement/assign Hito B.
+2. Reconcile the experimental route against its own test assertions and run the workflow on the exact branch head with disposable PostgreSQL; first fix the route/test mismatch.
+3. Prepare a complete ordered CRM migration inventory for all missing relations, but do not apply any DDL until full restore is demonstrated and Miguel confirms the exact window.
+4. Ask Bruno for his branch/commit and local P0 test evidence; ChatGPT does not edit money files.
+5. Ask Vera to re-confirm main/Production SHA and exact-head CI/Preview after any changes.
+6. Only after isolated test-mode E2E is green, create synthetic messages in the isolated environment and prove zero provider calls, no non-allowlisted send, opt-out rejection, replay dedupe, and honest send-vs-delivered status.
