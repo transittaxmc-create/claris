@@ -3432,6 +3432,8 @@ export function HowItWorksScreen() {
       </Section>
       <Section title="68. ESTADO DEL 2 DE DICIEMBRE DE 2026 — HECHO Y NO HECHO">
         <P><B>Hecho.</B> El cobro en efectivo, Zelle, Venmo, Cash App, PayPal y transferencia marca el viaje pagado y abre el recibo aunque Square no esté conectado. El demo no se envía. El QR se muestra en la pantalla y el texto lleva el enlace. El precio de una reserva nueva es el centro de esa hora; Surge now usa el techo. Uber, Lyft, Empower y throo se anotan a mano y no cambian el precio: son la referencia del mercado. Dentro de los cinco condados y los aeropuertos el precio es la regla del taxi. Afuera, tiempo y millas. Brooklyn, Bronx y Staten Island ya no se cobran como Queens. Nassau, Suffolk, el este de Long Island, Connecticut oeste, Westchester, Nueva Jersey y los aeropuertos tienen su distancia. El peaje típico de 2026 entra a $7.46. La hora puede subir el precio y no puede bajarlo del piso de tiempo y millas. Si la calle está bajo ese piso, el precio no la sigue.</P>
+        <P><B>Obi.</B> Es la comparación en vivo. El número es la oferta de Uber, Lyft, Curb o Empower en ese segundo, no un cálculo de Obi. throo no está. No hay llave para leerlo desde aquí. Sirve para mirar el carro estándar en ese minuto, no para fijar la tarifa: el mismo viaje puede cambiar un 5% en minutos, y no es un carro negro. El promedio de la ciudad no es este viaje.</P>
+        <ShareRecord label="Compartir el reporte" text="Registro Copiloto V7, 2 de diciembre de 2026. La ciudad se cobra con la regla del taxi. Afuera, tiempo y millas. Uber, Lyft, Empower y throo no cambian el precio. Obi muestra la oferta del segundo y no se conecta a esta app." />
         <P><B>No hecho.</B> Square no conecta: falta el secreto de la aplicación y la clave del webhook. El lector no se empareja en sandbox y el cobro real está apagado. El recibo del lector no sale. Uber, Lyft, Empower y throo no se consultan solos. Las millas no son el mapa ni el tráfico de esa hora. El peaje es el cruce típico, no el puente exacto. Curb, Carmel y Dial 7 no están en los campos. El libro formal no está conectado a Supabase.</P>
       </Section>
       </>
@@ -3473,6 +3475,8 @@ export function HowItWorksScreen() {
       </Section>
       <Section title="68. STATUS ON 2 DECEMBER 2026 — DONE AND NOT DONE">
         <P><B>Done.</B> Cash, Zelle, Venmo, Cash App, PayPal and a bank transfer mark the trip paid and open the receipt even when Square is not connected. A demo value is not sent. The QR shows on the charge screen and the text carries the link. A new reservation prices the center of that hour; Surge now uses the high end. Uber, Lyft, Empower and throo are typed by hand and do not change the price: they are the market reference. Inside the five boroughs and the airports the price is the taxi rule. Outside, it is time and miles. Brooklyn, the Bronx and Staten Island are no longer priced as Queens. Nassau, Suffolk, the Long Island east end, western Connecticut, Westchester, New Jersey and the airports have their own distance. The typical 2026 E-ZPass crossing is $7.46. The hour can raise the price and cannot cut it below the time-and-miles floor. A street price under that floor is not followed.</P>
+        <P><B>Obi.</B> This is the live comparison. The number is the Uber, Lyft, Curb or Empower offer at that second, not a calculation Obi made. throo is not included. There is no key to read it from here. It is good for a look at the standard car in that minute, not for setting the fare: the same trip can move 5% within minutes, and it is not a black car. A city average is not this trip.</P>
+        <ShareRecord label="Share the report" text="Copiloto V7 record, 2 December 2026. Inside the city the price is the taxi rule. Outside, it is time and miles. Uber, Lyft, Empower and throo do not change the price. Obi shows that second's offer and is not connected to this app." />
         <P><B>Not done.</B> Square does not connect: the application secret and the webhook key are missing. The reader cannot be paired in sandbox, and live charges stay off. The reader receipt does not print. Uber, Lyft, Empower and throo are not looked up automatically. The miles are not the live map or that hour's traffic. The toll is the typical crossing, not the exact bridge. Curb, Carmel and Dial 7 are not fields. The formal ledger is not connected to Supabase.</P>
       </Section>
       </>
@@ -3481,6 +3485,28 @@ export function HowItWorksScreen() {
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
         {L("Island City Transit · Copiloto procedures manual · update with every rule change", "Island City Transit · Manual de procedimientos de Copiloto · se actualiza con cada cambio de regla")}
       </p>
+    </div>
+  )
+}
+
+
+function ShareRecord({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      <a href="https://rideobi.com/" target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-3 py-2 text-[12px] font-bold text-[var(--ink)]">Obi</a>
+      <button
+        type="button"
+        className="rounded-lg border border-[var(--n1-border)] bg-[var(--bg-app)] px-3 py-2 text-[12px] font-bold text-[var(--ink)]"
+        onClick={() => {
+          const url = `${window.location.origin}/docs/copiloto-seguimiento-2026-12-02.pdf`
+          const payload = { title: "Copiloto V7 — 2 Dec 2026", text, url }
+          if (typeof navigator.share === "function") {
+            navigator.share(payload).catch(() => {})
+            return
+          }
+          window.location.href = url
+        }}
+      >{label}</button>
     </div>
   )
 }
