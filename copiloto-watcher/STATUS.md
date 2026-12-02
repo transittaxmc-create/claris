@@ -13,6 +13,46 @@
 - Primera publicación de este código: commit `00602718` (21 pruebas).
   Ese SHA es ANTERIOR a esta fase y no la evidencia.
 
+**Pendientes de la revisión de ChatGPT (2026-12-02) — estado tras esta entrega:**
+1. **Negativo a nivel SERVIDOR: agendado, NO cerrado.** Con precisión
+   expresa: la demostración aislada vale como prueba de la **guarda del
+   vigilante**, **NO** como prueba del predicado outbound-only **del
+   servidor** — el entorno desechable sigue corriendo el build `ccbb36a3`,
+   cuyo claim devuelve filas inbound (verificado de nuevo en esta
+   entrega sobre la definición viva de la función). La re-corrida a nivel
+   servidor quedó preparada y documentada:
+   `tools/server-negative-rerun.py` + `tools/server-negative-rerun.md`.
+   Ejecutada el 2026-12-02 contra el entorno actual para validar el
+   instrumento: veredicto **FAIL esperado** (exit 3; el claim devolvió la
+   inbound de la sonda y la de la demostración; estado restaurado y la
+   fila READY-FOR-SEND intacta — log en
+   `logs/server-negative-rerun-2026-12-02.log`). Este pendiente se cierra
+   re-corriendo la sonda cuando el head corregido de ChatGPT aterrice en
+   el entorno desechable, y registrando aquí su veredicto.
+2. **Número de prueba fuera de los archivos:** el destino de la
+   demostración y de la sonda sale del entorno (`QA_TEST_PHONE`, ver
+   `.env.example` sin valor). Ningún archivo versionado contiene el
+   número: grep del número completo y de sus formas parciales = **0
+   coincidencias** en `copiloto-watcher/`; solo queda su forma
+   enmascarada (`***8109`) en el log sanitizado de la demostración.
+   Sin la variable o con formato inválido, ambas herramientas **fallan
+   cerrado (exit 2) antes de tocar la base** — verificado en esta
+   entrega.
+3. **CI de GitHub: BLOQUEO DE PERMISO de la GitHub App (documentado, no
+   evadido).** El workflow `.github/workflows/copiloto-watcher.yml` está
+   escrito y listo (corre `npm test` dentro de `copiloto-watcher/` en
+   push a la rama y en el PR), pero la GitHub App de Muse **rechazó
+   subirlo** en esta entrega: el push que lo incluía falló con
+   `failed to create tree: POST https://api.github.com/repos/transittaxmc-create/claris/git/trees: 403 Resource not accessible by integration`
+   y no escribió nada (head verificado intacto tras el intento). Sin el
+   archivo de workflow, el resto del lote entró en un solo commit. El
+   workflow queda en el staging local
+   (`~/workspace/watcher-repo-stage/.github/workflows/copiloto-watcher.yml`),
+   fuera del repo, hasta que Miguel amplíe el permiso `workflows` de la
+   GitHub App; entonces entra tal cual y el head tendrá su check de CI
+   además del estado de Vercel. Mientras tanto, la evidencia de pruebas
+   sigue siendo la salida local de `npm test` pegada en el PR.
+
 **Contrato que implementa:**
 - Claim canónico `crm_claim_outbox_messages` (claim-token), service_role,
   idempotencia atada a request_id + request_hash + device + test_mode +
@@ -55,3 +95,6 @@
   sigue pendiente; el entorno desechable aún corre el build `ccbb36a3`
   (invalidado para firma). La guarda del vigilante cubre el despacho
   mientras tanto, pero el set canónico debe corregirse en el servidor.
+  La re-corrida que lo cerrará está preparada:
+  `tools/server-negative-rerun.py` (ver el pendiente 1 de la revisión,
+  arriba).

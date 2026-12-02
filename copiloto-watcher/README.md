@@ -134,6 +134,10 @@ Modo test (defecto): `WATCHER_TEST_MODE=true` + `WATCHER_ALLOWLIST` con
 dígitos separados por coma. El modo live está **bloqueado por defecto**:
 exige `WATCHER_TEST_MODE=false` **y** `WATCHER_LIVE_ENABLED=true`.
 `WATCHER_PROTECTED_PHONES` añade la lista local de protegidos.
+`QA_TEST_PHONE` es solo de la demostración aislada y de la sonda del
+negativo a nivel servidor: el destino QA del entorno desechable, jamás
+escrito en archivos del repo; sin ella, ambas herramientas fallan
+cerrado (exit 2).
 Sin variables el arranque **falla cerrado** con el motivo. Ningún secreto se
 escribe en código ni en logs (los logs enmascaran el teléfono: `***2222`).
 
@@ -142,11 +146,20 @@ escribe en código ni en logs (los logs enmascaran el teléfono: `***2222`).
 ```bash
 npm test            # 34 pruebas: HMAC, hash, teléfonos, config, guardas, outcomes, ciclo con mock
 npm run demo        # ciclo completo en seco contra el mock, en directorios temporales
-npm run demo:live   # demostración aislada contra el entorno desechable de Vera (SQL directo)
+QA_TEST_PHONE=<dígitos> npm run demo:live
+                    # demostración aislada contra el entorno desechable de Vera
+                    # (SQL directo); sin QA_TEST_PHONE falla cerrado (exit 2)
+QA_TEST_PHONE=<dígitos> /home/hatch/workspace/tools/venv/bin/python tools/server-negative-rerun.py
+                    # sonda del negativo A NIVEL SERVIDOR (ver tools/server-negative-rerun.md)
 node src/watcher.js --once    # un ciclo (requiere env; modo supabase por defecto)
 node src/watcher.js           # lazo continuo con WATCHER_POLL_MS
 WATCHER_RPC_MODE=mock node src/watcher.js --once   # ciclo contra el mock (sin red)
 ```
+
+El destino de la demostración y de la sonda sale del entorno
+(`QA_TEST_PHONE`): ningún archivo versionado contiene el número real de
+prueba, y sin la variable ambas herramientas fallan cerrado antes de
+tocar la base.
 
 ## Demostración aislada en el entorno desechable (ejecutada 2026-12-02)
 
@@ -173,6 +186,16 @@ Resultado (log sanitizado completo en `logs/demo-live-2026-12-02.log`):
   READY-FOR-SEND: nadie afirma que el Samsung despachó todavía.
 - **Pendiente (servidor):** el head corregido de ChatGPT con el predicado
   outbound-only en el claim; este entorno aún corre el build `ccbb36a3`.
+  Con precisión expresa: **esta demostración vale como prueba de la
+  guarda del vigilante, NO como prueba del predicado outbound-only del
+  servidor** — fue la guarda local la que bloqueó la inbound que el
+  servidor devolvió. El negativo a nivel servidor queda **agendado**: la
+  re-corrida está preparada en `tools/server-negative-rerun.py`
+  (documentada en `tools/server-negative-rerun.md`) y se ejecutó el
+  2026-12-02 contra el entorno actual con el veredicto esperado
+  **FAIL** (el claim del servidor devolvió las filas inbound; log en
+  `logs/server-negative-rerun-2026-12-02.log`). Se cierra re-corriendo la
+  sonda cuando el head corregido aterrice en este entorno.
 
 Nada de esto toca la base viva ni envía mensajes reales a clientes: el
 único destino de la demostración es el número de prueba de Miguel.

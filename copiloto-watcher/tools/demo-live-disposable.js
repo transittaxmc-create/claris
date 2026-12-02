@@ -4,8 +4,11 @@
 //
 // Qué hace, en orden:
 //   1) Siembra en la base DESECHABLE: consentimiento opted_in del número de
-//      prueba de Miguel, una fila QA outbound [QA-TEST] aprobada y una fila
-//      QA inbound [QA-TEST] aprobada y consentida (el negativo en vivo).
+//      prueba (sale del entorno: QA_TEST_PHONE — ningún archivo versionado
+//      contiene el número real), una fila QA outbound [QA-TEST] aprobada y
+//      una fila QA inbound [QA-TEST] aprobada y consentida (el negativo
+//      en vivo). Sin QA_TEST_PHONE válido, la herramienta FALLA CERRADO
+//      en el arranque, antes de tocar la base.
 //   2) Corre UN ciclo del vigilante real (mismas guardas, misma cola de
 //      archivos, mismo mapeo de outcomes) sobre el adaptador SQL directo
 //      (tools/pg_rpc.py → funciones canónicas; el transporte REST ya está
@@ -27,7 +30,7 @@
 // El log completo (sanitizado: destino enmascarado, sin secretos) se guarda
 // en logs/demo-live-2026-12-02.log y forma parte de la evidencia del PR.
 //
-// Uso: node tools/demo-live-disposable.js
+// Uso: QA_TEST_PHONE=<dígitos> node tools/demo-live-disposable.js
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,7 +44,22 @@ const LOG_FILE = path.join(BASE_DIR, "logs", "demo-live-2026-12-02.log");
 
 const OWNER_ID = "00000000-0000-4000-8000-000000000001"; // usuario stub de Vera
 const DEVICE_ID = "amani-s26-ultra";
-const DEMO_PHONE = "19342008109"; // número de prueba de Miguel (solo dígitos)
+// El destino de la demostración sale del entorno (QA_TEST_PHONE, solo
+// dígitos): ningún archivo versionado contiene el número real. Sin la
+// variable o con formato inválido se FALLA CERRADO aquí, en el arranque,
+// antes de crear clientes o tocar la base.
+const DEMO_PHONE = resolveDemoPhone();
+const DEMO_MASK = "***" + DEMO_PHONE.slice(-4);
+function resolveDemoPhone() {
+  const digits = String(process.env.QA_TEST_PHONE || "").replace(/\D/g, "");
+  if (!digits || digits.length < 8 || digits.length > 15) {
+    console.error(
+      "[demo] QA_TEST_PHONE ausente o inválido en el entorno — fallo cerrado: no se siembra ni se toca la base.",
+    );
+    process.exit(2);
+  }
+  return digits;
+}
 const OUTBOUND_ID = "00000000-0000-4000-8000-000000000d01";
 const INBOUND_ID = "00000000-0000-4000-8000-000000000d02";
 const CORRELATION_ID = "00000000-0000-4000-8000-000000000dc0";
@@ -50,7 +68,7 @@ const QA_TEXT =
 
 const lines = [];
 function say(line) {
-  const clean = String(line).split(DEMO_PHONE).join("***8109");
+  const clean = String(line).split(DEMO_PHONE).join(DEMO_MASK);
   lines.push(clean);
   console.log(clean);
 }
@@ -118,7 +136,7 @@ async function main() {
   // 3) Send job de la outbound = READY-FOR-SEND
   const job = await queue.readJob(OUTBOUND_ID);
   if (!job) throw new Error("demo_failed: no se creó el send job de la fila outbound");
-  say(`[demo] send job outbound: state=${job.state} token=${job.claim_token ? "presente" : "AUSENTE"} tel=***8109`);
+  say(`[demo] send job outbound: state=${job.state} token=${job.claim_token ? "presente" : "AUSENTE"} tel=${DEMO_MASK}`);
   const reviewFiles = await fs.readdir(queue.dirs.review).catch(() => []);
   say(`[demo] trabajos en review/ (bloqueados por guarda): ${JSON.stringify(reviewFiles)}`);
 
@@ -139,7 +157,7 @@ async function main() {
   say("READY-FOR-SEND");
   say(`  message_id: ${OUTBOUND_ID}`);
   say(`  claim confirmado: sí (send_state='sending', token presente, send job en demo-live/outbox/)`);
-  say(`  destino: ***8109 (número de prueba de Miguel, único destino de la demostración)`);
+  say(`  destino: ${DEMO_MASK} (número de prueba de Miguel, único destino de la demostración)`);
   say(`  texto exacto del mensaje QA: ${QA_TEXT}`);
   say("  siguiente paso: Amani envía desde el S26 y deja el desenlace en demo-live/inbox/; el vigilante lo registra con el outcome que corresponda (sent exige provider_message_id; sin id → indeterminate).");
 
