@@ -123,6 +123,12 @@ insert into public.crm_messages(
 ) values
  ('00000000-0000-4000-8000-000000000209','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','outbound','approved','queued','15550009999','Synthetic QA only','QA rows must never be claimed live',true,'[QA-TEST]','00000000-0000-4000-8000-000000000301');
 
+-- The allowlisted test-mode row is explicitly synthetic and server-marked.
+update public.crm_messages
+   set is_test=true,qa_label='[QA-TEST]',
+       qa_correlation_id='00000000-0000-4000-8000-000000000302'
+ where id='00000000-0000-4000-8000-000000000201';
+
 create temporary table first_test_claim as
 select * from public.crm_claim_outbox_messages(
  '00000000-0000-4000-8000-000000000001',
