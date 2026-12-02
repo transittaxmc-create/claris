@@ -211,3 +211,19 @@ PR #103 exact HEAD `4bd93062f820a02be4df7f25908057d50562cc82` passed GitHub Acti
 - protected Shah contacts, owner/lane/direction, opt-out/opt-in, stale replay, local-send result and carrier receipt are tested.
 
 PR #103 remains Draft. The successful disposable integration is not permission to apply migrations to the live CRM.
+
+
+## Latest exact-head rerun — test/live QA separation
+
+PR #103 current head after the stricter QA split:
+- HEAD: `ccbb36a3727de111013b616f90965e678240e5fa`
+- GitHub Actions run: `46947449386` — SUCCESS.
+- The PostgreSQL 16 integration now marks the allowlisted test fixture `is_test=true`, proves that test mode claims only that synthetic row, and proves live mode cannot claim any `is_test=true` row.
+- The migration is applied twice in the disposable database; second application succeeds with expected idempotency notices.
+- Final SQL output: `canonical Samsung/Muse SMS claim integration: PASS`.
+
+This is the first clean DB gate for the canonical claim layer. It does not prove the Android watcher, HMAC request contract, inbound provider routing, or live SMS.
+
+## Continuity document freshness
+
+The repository's `ACTIVE-HANDOFF.md` still states its last check was 13:45 EST and refers to earlier production commits and the old CRM-key rejection. It also explicitly says no SMS was sent and Amani owns Samsung. Treat it as stale until Amani updates it with the current `3435f62` production baseline, the webhook env-name mismatch and the current watcher state. This checkpoint is the newer evidence record; it does not silently rewrite Amani's handoff.
