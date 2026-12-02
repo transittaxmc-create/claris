@@ -1,0 +1,57 @@
+name: Canonical CRM phone dispatch tests
+
+on:
+  pull_request:
+    paths:
+      - "app/api/crm/send/dispatch/route.ts"
+      - "lib/crm/phone-dispatch-security.ts"
+      - "supabase/migrations/20261202060000_crm_phone_dispatch_canonical_hardening.sql"
+      - "tests/crm-phone-dispatch-canonical.test.ts"
+      - "tests/crm-phone-dispatch-canonical-postgres.integration.sql"
+      - ".github/workflows/crm-phone-dispatch-canonical.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  route-contract:
+    name: Signed dispatch route contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Run canonical route tests
+        run: node --experimental-strip-types --test tests/crm-phone-dispatch-canonical.test.ts
+
+  disposable-postgres:
+    name: Disposable PostgreSQL migration and dispatch integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: copiloto_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d copiloto_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply canonical migration chain and exercise synthetic dispatch
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/copiloto_test
+        run: psql "$DATABASE_URL" --set ON_ERROR_STOP=1 --file tests/crm-phone-dispatch-canonical-postgres.integration.sql
