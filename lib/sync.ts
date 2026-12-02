@@ -329,7 +329,7 @@ export async function pullRemote(
     const key = await syncKeyId(code)
     const res = await fetch(`/api/sync?key=${key}`, { cache: "no-store" })
     if (res.status === 501) {
-      return { ok: false, status: 501, payload: null, message: "El servidor no tiene sync configurado" }
+      return { ok: false, status: 501, payload: null, message: "The server does not have sync configured" }
     }
     if (!res.ok) return { ok: false, status: res.status, payload: null, message: await readError(res) }
     const json = (await res.json()) as { payload?: string | null }
@@ -364,7 +364,7 @@ export async function deleteCloudDoc(code: string): Promise<{ ok: boolean; statu
     const key = await syncKeyId(code)
     const res = await fetch(`/api/sync?key=${key}`, { method: "DELETE", cache: "no-store" })
     if (res.status === 501) {
-      return { ok: false, status: 501, message: "El servidor no tiene sync configurado" }
+      return { ok: false, status: 501, message: "The server does not have sync configured" }
     }
     if (!res.ok) return { ok: false, status: res.status, message: await readError(res) }
     return { ok: true, status: 200, message: "ok" }
@@ -390,7 +390,7 @@ export async function syncWithCloud<T extends SyncTrip>(
       ok: false,
       status: 400,
       reason: "invalid_code",
-      message: `El código necesita al menos ${MIN_SYNC_CODE_LENGTH} caracteres`,
+      message: `The code needs at least ${MIN_SYNC_CODE_LENGTH} characters`,
     }
   }
 
@@ -416,7 +416,7 @@ export async function syncWithCloud<T extends SyncTrip>(
         ok: false,
         status: 200,
         reason: "bad_code",
-        message: "El código no coincide con los datos del servidor (o el archivo está dañado)",
+        message: "The code does not match the server data (or the file is damaged)",
       }
     }
     remoteTrips = Array.isArray(doc.entries) ? doc.entries : []

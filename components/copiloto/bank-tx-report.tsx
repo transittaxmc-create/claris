@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { getAppLang } from "@/lib/app-lang"
 import { Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -47,10 +48,18 @@ function addDays(dateStr: string, n: number): string {
 }
 
 const MESES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const MESES_LARGO = [
+const MESES_LARGO_EN = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+]
+const MESES_LARGO_ES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 ]
+// Los nombres de mes siguen el SWITCH ÚNICO de idioma (lib/app-lang):
+// se eligen AL LLAMAR, no al cargar el módulo, para que el cambio de
+// idioma se vea sin recargar la app.
+const mesesLargo = () => (getAppLang() === "es" ? MESES_LARGO_ES : MESES_LARGO_EN)
 
 function weekLabel(monday: string): string {
   const sun = addDays(monday, 6)
@@ -61,7 +70,7 @@ function weekLabel(monday: string): string {
 
 function monthLabel(ym: string): string {
   const [y, m] = ym.split("-").map(Number)
-  return `${MESES_LARGO[m - 1]} ${y}`
+  return `${mesesLargo()[m - 1]} ${y}`
 }
 
 function loadVerified(): string[] {

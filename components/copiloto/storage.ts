@@ -1,4 +1,5 @@
 import { type Trip, type Platform, type Reconciliation, type LocationPoint, normalizePlatformName, grossOf, type Expense, stampExpense } from "./types"
+import { L } from "@/lib/app-lang"
 import { round2, reconciliationMatches } from "./reconciliation"
 import { parseTombstones, pruneTombstones, type Tombstones } from "@/lib/sync"
 import { localDateTimeKey } from "@/lib/dates"
@@ -449,7 +450,7 @@ const IDB_EXPENSES_STORE = "expenses"
 function getIndexedDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
-      reject(new Error("IndexedDB no disponible"))
+      reject(new Error(L("IndexedDB not available", "IndexedDB no disponible")))
       return
     }
     const req = indexedDB.open(IDB_NAME, IDB_VERSION)

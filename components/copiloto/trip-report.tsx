@@ -13,6 +13,7 @@
  * teléfono). Nada se guarda ni se envía solo.
  */
 import { useMemo, useState } from "react"
+import { L, txApp } from "@/lib/app-lang"
 import { FileText, Printer } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { localDateKey } from "@/lib/dates"
@@ -183,12 +184,12 @@ type Sums = ReturnType<typeof sumRows>
 // entra en el neto por trabajo (Miguel, 2026-11-25).
 const EARLY_PAY_FEE = 10
 const EARLY_PAY_REF_TEXT =
-  "Fee por pago Early Pay (transferencia al banco): $10.00 por pago — no incluido en el neto por trabajo."
+  "Early Pay fee (transfer to your bank): $10.00 per payment — not included in the net per job."
 
 function earlyPayNoteHtml(net: number, withArrival: boolean): string {
-  let h = `<div class="refnote">${esc(EARLY_PAY_REF_TEXT)}`
+  let h = `<div class="refnote">${esc(txApp(EARLY_PAY_REF_TEXT))}`
   if (withArrival) {
-    h += `<br/>Si este día se cobra en un solo pago Early Pay, llegarían $${num(round2(net - EARLY_PAY_FEE))}.`
+    h += `<br/>${L(`If this day is paid in a single Early Pay payment, you would receive $${num(round2(net - EARLY_PAY_FEE))}.`, `Si este día se cobra en un solo pago Early Pay, llegarían $${num(round2(net - EARLY_PAY_FEE))}.`)}`
   }
   return h + `</div>`
 }
@@ -200,7 +201,7 @@ function summaryHtml(title: string, s: Sums, noteHtml?: string): string {
     <tr><td>Trips</td><td class="r">${s.count}</td></tr>
     <tr><td>Fares</td><td class="r">$${num(s.fares)}</td></tr>
     <tr><td>Tolls</td><td class="r">$${num(s.tolls)}</td></tr>
-    <tr class="bruto"><td>BRUTO</td><td class="r">$${num(s.total)}</td></tr>
+    <tr class="bruto"><td>${txApp("GROSS")}</td><td class="r">$${num(s.total)}</td></tr>
     <tr><td>Platform fees</td><td class="r">${s.fees > 0 ? `-$${num(s.fees)}` : `$${num(0)}`}</td></tr>
     <tr class="grand"><td>NET</td><td class="r">$${num(s.net)}</td></tr>
   </table>
@@ -453,7 +454,7 @@ export function TripReport({ trips }: { trips: Trip[] }) {
       <p className="mt-2 text-[10px] text-neutral-500">
         {selection.total.count === 0
           ? "No trips in this selection."
-          : `${selection.total.count} trip${selection.total.count === 1 ? "" : "s"} · bruto ${money(selection.total.total)} · fees ${money(selection.total.fees)} · neto ${money(selection.total.net)}`}
+          : `${selection.total.count} trip${selection.total.count === 1 ? "" : "s"} · {txApp("gross")} ${money(selection.total.total)} · fees ${money(selection.total.fees)} · {txApp("net")} ${money(selection.total.net)}`}
       </p>
       {platform === "ALL" && selection.groups.length > 0 && (
         <ul className="mt-1 space-y-1">
@@ -461,8 +462,8 @@ export function TripReport({ trips }: { trips: Trip[] }) {
             const s = sumRows(g.rows)
             return (
               <li key={g.platform} className="text-[10px] leading-snug text-neutral-500">
-                <span className="font-bold text-neutral-300">{g.platform}</span> · bruto {money(s.total)} · fees{" "}
-                {money(s.fees)} · neto {money(s.net)}
+                <span className="font-bold text-neutral-300">{g.platform}</span> · {txApp("gross")} {money(s.total)} · fees{" "}
+                {money(s.fees)} · {txApp("net")} {money(s.net)}
                 {g.platform === "Classic Ryde" && <span className="block text-neutral-600">{EARLY_PAY_REF_TEXT}</span>}
               </li>
             )
@@ -475,7 +476,7 @@ export function TripReport({ trips }: { trips: Trip[] }) {
           {mode === "day" && (
             <>
               <br />
-              Si este día se cobra en un solo pago Early Pay, llegarían {money(round2(selection.total.net - EARLY_PAY_FEE))}.
+              {L(`If this day is paid in a single Early Pay payment, you would receive ${money(round2(selection.total.net - EARLY_PAY_FEE))}.`, `Si este día se cobra en un solo pago Early Pay, llegarían ${money(round2(selection.total.net - EARLY_PAY_FEE))}.`)}
             </>
           )}
         </p>

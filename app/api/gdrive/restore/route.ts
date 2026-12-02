@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 
     // Buscar archivos de respaldo en la carpeta, ordenados por fecha desc
     const q = encodeURIComponent(
-      `'${folderId}' in parents and name contains 'copiloto-respaldo' and trashed=false`,
+      `'${folderId}' in parents and (name contains 'copiloto-respaldo' or name contains 'copiloto-backup') and trashed=false`,
     )
     const listRes = await fetch(
       `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime desc&fields=files(id,name,createdTime,size)&pageSize=20`,

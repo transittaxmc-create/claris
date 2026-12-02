@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { txApp } from "@/lib/app-lang"
 import { grossOf, type Trip } from "./types"
 
 export type HourBucket = { hour: number; total: number; trips: number }
@@ -108,7 +109,7 @@ export function HourlyStrip({ trips, amountsVisible }: { trips: Trip[]; amountsV
             </div>
           ))}
           <div className="mt-1 flex items-center justify-between border-t border-[var(--n1-border)] pt-1 text-[11px] font-bold">
-            <span className="text-neutral-300">Hoy</span>
+            <span className="text-neutral-300">{txApp("Today")}</span>
             <span className="font-barlow-condensed tabular-nums text-emerald-300">
               {amountsVisible ? money(dayTotal) : masked}
             </span>

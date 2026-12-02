@@ -36,6 +36,7 @@ import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
 import { chargeTotal, waitFeeOf } from "./sheets"
+import { waitStartedAt } from "@/lib/crm/trip-timing"
 import { payLabel, vehiclePhotoSrc, type CRMReservation } from "./types"
 
 type FlightData = {
@@ -122,6 +123,23 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [flightError, setFlightError] = useState("")
   const [photosOpen, setPhotosOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
+  /* D4 (inventario #01 de Claude): la confirmación de Delete es una
+     hoja PROPIA con el estilo de la pantalla, no el window.confirm
+     nativo del navegador. */
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  /* Reloj de espera (factor de las fotos de diseño de ChatGPT,
+     orden de Miguel 2026-12-01 ~19:16 EST): mientras la etapa es
+     "arrived" la pantalla muestra el tiempo de espera corriendo,
+     derivado del timestamp persistido (lib/crm/trip-timing), nunca
+     de un contador suelto del navegador. */
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    if (!r || r.stage !== "arrived" || r.status === "Completed" || r.status === "Cancelled") return
+    setNowMs(Date.now())
+    const t = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r?.id, r?.stage, r?.status])
   const trackRef = useRef<() => void>(() => {})
   /* El vuelo se actualiza SOLO: al abrir el detalle y cada 5 min
      mientras el viaje siga en curso; el botón Check Flight lo
@@ -152,6 +170,52 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
   const total = chargeTotal(r)
   const closed = r.status === "Completed" || r.status === "Cancelled"
+  /* CANDADO DEL VIAJE TERMINADO (regla de Miguel, 2026-12-01
+     ~18:16 EST): openReservation ya impide ABRIR una reserva
+     cerrada; esta guarda cubre el caso que queda — el viaje se
+     TERMINA con este detalle ya abierto (o resSel venía fijado):
+     el detalle se vuelve inerte al instante. Sin botones de
+     etapa, sin navegación (FULL ROUTE / Navigate), sin "I've
+     arrived" (sin mensajes), sin CHARGE, sin Edit ni Delete
+     desde aquí. La única puerta es la cuenta del cliente. */
+  if (closed) {
+    return (
+      <div className="tdscreen">
+        <div className="tdwrap">
+          <div className="td-head">
+            <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
+            <div className="td-title">{tx("Trip Detail")}</div>
+            <span style={{ minWidth: 86 }} />
+          </div>
+          <div className="tdcard" style={{ textAlign: "center", padding: 22 }}>
+            <span className="td-pill">{I.check} {r.status === "Completed" ? tx("Completed") : tx("Cancelled")}</span>
+            <div style={{ marginTop: 12, fontSize: 14, lineHeight: 1.5 }}>
+              {tx("This trip is closed. It can't be opened, navigated or messaged.")}
+            </div>
+            <div style={{ marginTop: 6, fontSize: 13, color: "var(--muted)" }}>
+              {resTitle(ctx, r)} · {r.serviceDate} · {r.pickupTime}
+            </div>
+            <div style={{ marginTop: 6, fontSize: 13, color: "var(--muted)" }}>
+              {tx("Corrections are made from the client's account.")}
+            </div>
+            {!!r.clientId && (
+              <button
+                type="button"
+                className="btn primary"
+                style={{ marginTop: 14, padding: "12px 18px" }}
+                onClick={() => {
+                  ctx.patchUi({ resSel: null })
+                  ctx.openClient(r.clientId, ctx.ui.retTab)
+                }}
+              >
+                {tx("Open client account")}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
   const vehicle = ctx.vehicle
   const vehicleName = [vehicle.make, vehicle.model].filter(Boolean).join(" ") || "Vehicle"
   const vehPhoto = vehiclePhotoSrc(vehicle)
@@ -237,11 +301,34 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       ctx.updateReservation(r!.id, { stage: "onboard", updatedAt: new Date().toISOString() })
       return
     }
-    ctx.updateReservation(r!.id, { stage: "arrived", updatedAt: new Date().toISOString() })
+    /* Al llegar a "arrived" se sella arrivedAt — el mismo sello que
+       nextTripStagePatch (lib/crm/trip-timing) escribe en las demás
+       superficies: es el ancla del reloj de espera y del fee. */
+    const nowIso = new Date().toISOString()
+    ctx.updateReservation(r!.id, { stage: "arrived", arrivedAt: nowIso, updatedAt: nowIso })
     sendArrived()
   }
 
   function sendArrived() {
+    /* GUARDA §3.1 (Vera, verificada en código 2026-12-01): esta
+       función NO tenía guarda — no miraba la etapa ni si ya había
+       un aviso de llegada encolado, y queueOutgoing crea un mensaje
+       NUEVO en cada llamada. Resultado: "Arrived at Pickup" (tarjeta
+       Destination) + el botón "I've arrived" = 2 copias del mismo
+       aviso al pasajero (o una por cada toque extra). La guarda es
+       UNA y mínima: si ya existe en el outbox un mensaje de llegada
+       para ESTA reserva, no se encola otro. El primer aviso sigue
+       encolando exactamente igual que siempre. */
+    const alreadyQueued = ctx.messages.some(
+      (m) =>
+        m.direction === "outbound" &&
+        m.reservationId === r!.id &&
+        (m.body || "").includes("I've arrived and I'm waiting outside"),
+    )
+    if (alreadyQueued) {
+      ctx.toast(tx("Arrival message already queued."))
+      return
+    }
     const firstName = (resTitle(ctx, r!) || "there").split(" ")[0]
     ctx.queueOutgoing({
       clientId: r!.clientId,
@@ -288,6 +375,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   )
 
   const stageNow = r.stage || ""
+  /* Teléfono del cliente para el botón Call (factor de la foto
+     oscura de ChatGPT; la clase .td-call ya existía sin uso). */
+  const clientPhone = ctx.clients.find((c) => c.id === r.clientId)?.phone || ""
+  /* Tiempo de espera corriendo (HH:MM:SS) desde el ancla
+     persistida: flightLandedAt si el vuelo ya aterrizó, si no
+     arrivedAt; sin ancla, los minutos de espera registrados. */
+  const waitAnchor = stageNow === "arrived" ? waitStartedAt(r) : ""
+  const waitTotalSecs = waitAnchor
+    ? Math.max(0, Math.floor((nowMs - Date.parse(waitAnchor)) / 1000))
+    : Math.max(0, Math.floor(Number(r.waitMinutes) || 0)) * 60
+  const waitClock = `${String(Math.floor(waitTotalSecs / 3600)).padStart(2, "0")}:${String(Math.floor((waitTotalSecs % 3600) / 60)).padStart(2, "0")}:${String(waitTotalSecs % 60).padStart(2, "0")}`
   const pickupStageBtn = closed ? undefined : stageNow === "" ? (
     <button type="button" className="td-stagebtn" onClick={markOnMyWay}>{I.carFill} {tx("I'm On My Way")}</button>
   ) : (
@@ -329,6 +427,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div className="td-meta">
             <span>{I.people} {r.passengers}</span>
             {(Number(r.luggage) || 0) > 0 && <span>{I.suitcase} {r.luggage}</span>}
+            {!!clientPhone && (
+              <a className="td-call" href={`tel:${clientPhone.replace(/[^+\d]/g, "")}`}>{I.phone} {tx("Call")}</a>
+            )}
           </div>
           <div className="td-hr" />
           <div className="td-vehrow">
@@ -394,6 +495,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               </div>
             ))}
           </div>
+          {stageNow === "arrived" && (
+            <div style={{ marginTop: 12, textAlign: "center" }}>
+              <span className="td-fpill grey">{I.clock} {tx("Waiting")} · {waitClock}</span>
+            </div>
+          )}
           {closed && r.paid && (
             <div style={{ marginTop: 12, textAlign: "center" }}>
               <span className="td-pill">{I.check} {tx("PAID")} · {payLabel(r.paymentMethod)}</span>
@@ -510,19 +616,35 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
             {I.pencil} {tx("Edit")}
           </button>
-          <button
-            type="button"
-            className="td-del"
-            onClick={() => {
-              if (window.confirm(tx("Delete this reservation?"))) {
-                ctx.removeReservation(r.id)
-                ctx.patchUi({ resSel: null })
-              }
-            }}
-          >
+          <button type="button" className="td-del" onClick={() => setConfirmDelete(true)}>
             {I.trash} {tx("Delete")}
           </button>
         </div>
+        {confirmDelete && (
+          <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Delete this reservation?")}>
+            <div className="td-confirm-card">
+              <div className="td-confirm-title">{tx("Delete this reservation?")}</div>
+              <div className="td-confirm-sub">
+                {resTitle(ctx, r)} · {r.serviceDate} · {r.pickupTime}
+              </div>
+              <div className="td-confirm-row">
+                <button type="button" className="td-confirm-cancel" onClick={() => setConfirmDelete(false)}>
+                  {tx("Cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="td-confirm-del"
+                  onClick={() => {
+                    ctx.removeReservation(r.id)
+                    ctx.patchUi({ resSel: null })
+                  }}
+                >
+                  {I.trash} {tx("Delete")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

@@ -2,6 +2,7 @@
 
 import { Home, ClipboardList, Wallet, BarChart3, LayoutGrid, Receipt, Gauge, Sparkles, Boxes, BookOpen, Route, CreditCard, Calculator, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { txApp } from "@/lib/app-lang"
 
 export type Tab =
   | "ENTRY"
@@ -88,7 +89,7 @@ export function BottomNav({
             )}
           >
             <Icon className="size-6" strokeWidth={isActive ? 2.5 : 2} />
-            <span className="text-[11px] font-semibold tracking-tight">{label}</span>
+            <span className="text-[11px] font-semibold tracking-tight">{txApp(label)}</span>
           </button>
         )
       })}
@@ -97,14 +98,14 @@ export function BottomNav({
         type="button"
         onClick={onOpenMore}
         aria-current={enMas ? "page" : undefined}
-        aria-label="More sections"
+        aria-label={txApp("MORE") === "MORE" ? "More sections" : "Más secciones"}
         className={cn(
           "flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-colors",
           enMas ? "text-[var(--cian)]" : "text-[var(--ink)]/40",
         )}
       >
         <LayoutGrid className="size-6" strokeWidth={enMas ? 2.5 : 2} />
-        <span className="text-[11px] font-semibold tracking-tight">MORE</span>
+        <span className="text-[11px] font-semibold tracking-tight">{txApp("MORE")}</span>
       </button>
     </nav>
   )

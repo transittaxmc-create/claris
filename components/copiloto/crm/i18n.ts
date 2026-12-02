@@ -12,12 +12,40 @@
 export type CrmLang = "en" | "es"
 export const LANG_KEY = "claris_crm_lang_v1"
 
+/* SWITCH ÚNICO (Miguel, 2026-12-01): la fuente de verdad del idioma de
+ * TODA la app es la llave global `copiloto_lang_v1` (lib/app-lang.ts).
+ * Este módulo la lee primero y escucha su evento, y su setLang escribe
+ * ambas llaves y dispara el mismo evento — el selector de Ajustes del
+ * CRM y el switch de la hoja MORE son el MISMO interruptor. El
+ * diccionario I18N_PAIRS no se tocó (orden de Miguel: "déjalo así"). */
+const GLOBAL_LANG_KEY = "copiloto_lang_v1"
+const GLOBAL_LANG_EVENT = "copiloto:lang-change"
+function readLang(): CrmLang {
+  try {
+    const g = localStorage.getItem(GLOBAL_LANG_KEY)
+    if (g === "es" || g === "en") return g
+    return localStorage.getItem(LANG_KEY) === "es" ? "es" : "en"
+  } catch {
+    return "en"
+  }
+}
+
 let LANG: CrmLang = "en"
-try { LANG = localStorage.getItem(LANG_KEY) === "es" ? "es" : "en" } catch {}
+try { LANG = readLang() } catch {}
+try {
+  window.addEventListener(GLOBAL_LANG_EVENT, () => { LANG = readLang() })
+  window.addEventListener("storage", (e) => {
+    if (e.key === GLOBAL_LANG_KEY || e.key === LANG_KEY) LANG = readLang()
+  })
+} catch {}
 export function getLang(): CrmLang { return LANG }
 export function setLang(l: CrmLang) {
   LANG = l === "es" ? "es" : "en"
-  try { localStorage.setItem(LANG_KEY, LANG) } catch {}
+  try {
+    localStorage.setItem(LANG_KEY, LANG)
+    localStorage.setItem(GLOBAL_LANG_KEY, LANG)
+  } catch {}
+  try { window.dispatchEvent(new CustomEvent(GLOBAL_LANG_EVENT, { detail: LANG })) } catch {}
 }
 export const LOC = () => (LANG === "es" ? "es-ES" : "en-US")
 

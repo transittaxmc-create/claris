@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react"
 import { localDateKey } from "@/lib/dates"
+import { txApp, L, appLocale } from "@/lib/app-lang"
 import { grossOf, money, tripDateOf, type CashFlowEntry, type Expense, type Trip } from "../types"
 import { recommendZones } from "./v1-dash-zones"
 import type { ShiftApi } from "../shift"
@@ -238,7 +239,7 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
                     className="text-[7px] font-mono-jet font-bold"
                     style={{ color: r.heat === "hot" ? T.vFb923c : r.heat === "warm" ? T.warn3 : T.v6b7280 }}
                   >
-                    {r.heat === "hot" ? "ALTA" : r.heat === "warm" ? "MEDIA" : "BAJA"}
+                    {r.heat === "hot" ? txApp("HIGH") : r.heat === "warm" ? txApp("MEDIUM") : txApp("LOW")}
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">
@@ -266,11 +267,11 @@ function ZonesCard({ zones, clock, hasGps }: { zones: ReturnType<typeof recommen
       <div className="px-3.5 pb-3 pt-1.5 flex items-center justify-between" style={{ borderTop: "1px solid var(--n1-v-2a2200)" }}>
         <div className="flex items-center gap-2">
           <span className="text-[10px]">🔥</span>
-          <span className="text-[8px] text-neutral-600">Alta</span>
+          <span className="text-[8px] text-neutral-600">{txApp("High")}</span>
           <span className="text-[10px] ml-1">🟡</span>
-          <span className="text-[8px] text-neutral-600">Media</span>
+          <span className="text-[8px] text-neutral-600">{txApp("Medium")}</span>
           <span className="text-[10px] ml-1">⚪</span>
-          <span className="text-[8px] text-neutral-600">Baja</span>
+          <span className="text-[8px] text-neutral-600">{txApp("Low")}</span>
         </div>
         <span className="text-[8px] font-mono-jet text-neutral-600">{hasGps ? "± GPS active" : "Turn on GPS for distance"}</span>
       </div>
@@ -416,7 +417,7 @@ function EzpassSummaryCard({
   }, [trips, snap, todayKey, shiftWindow])
 
   const fridayLabel = data.bill
-    ? new Date(`${data.bill.friday}T12:00:00`).toLocaleDateString("es", { weekday: "short", day: "numeric", month: "short" })
+    ? new Date(`${data.bill.friday}T12:00:00`).toLocaleDateString(appLocale(), { weekday: "short", day: "numeric", month: "short" })
     : ""
 
   const commitCar = () => {
@@ -433,10 +434,10 @@ function EzpassSummaryCard({
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <div className="w-1.5 h-1.5 rounded-full bg-[#8b5cf6]" />
-          <p className="text-[10px] tracking-[0.18em] font-bold text-[var(--n1-violet)]">E-ZPASS · RESUMEN</p>
+          <p className="text-[10px] tracking-[0.18em] font-bold text-[var(--n1-violet)]">{txApp("E-ZPASS · SUMMARY")}</p>
         </div>
         <span className="font-mono-jet text-[11px] font-bold text-[var(--n1-violet-soft)]">
-          ${data.hoy.toFixed(2)} {data.shiftScoped ? "este turno" : "hoy"}
+          ${data.hoy.toFixed(2)} {data.shiftScoped ? txApp("this shift") : txApp("today")}
         </span>
       </div>
 
@@ -462,7 +463,7 @@ function EzpassSummaryCard({
           }}
           className="mb-2 block w-full text-left text-[11px] text-[var(--n1-violet-soft)]/80 active:opacity-60"
         >
-          🚗 {carLabel || "Toca para anotar la cuenta del carro"}
+          🚗 {carLabel || txApp("Tap to note the car account")}
         </button>
       )}
 
@@ -470,8 +471,8 @@ function EzpassSummaryCard({
         {(
           [
             [data.shiftScoped ? "TODAY · SHIFT" : "TODAY", data.hoy],
-            ["SEMANA", data.semana],
-            ["AÑO", data.anio],
+            [txApp("WEEK"), data.semana],
+            [txApp("YEAR"), data.anio],
           ] as Array<[string, number]>
         ).map(([c, f]) => (
           <div key={c} className="text-center">
@@ -481,12 +482,12 @@ function EzpassSummaryCard({
         ))}
       </div>
       {data.shiftScoped && (
-        <p className="mt-1 text-center text-[8px] text-[var(--n1-violet-dim)]">HOY cuenta desde el inicio del turno</p>
+        <p className="mt-1 text-center text-[8px] text-[var(--n1-violet-dim)]">{txApp("TODAY counts from the start of the shift")}</p>
       )}
 
       <div className="mt-2.5 flex items-center justify-between border-t border-[var(--n1-violet-bg)] pt-2">
         <span className="text-[10px] text-[var(--n1-violet-soft)]/70">
-          Semana por pagar{data.bill ? ` · vence ${fridayLabel}` : ""}
+          {txApp("Week to pay")}{data.bill ? ` · ${L("due","vence")} ${fridayLabel}` : ""}
         </span>
         {data.bill ? (
           <span className="font-mono-jet text-[11px] font-bold text-[var(--n1-violet-soft)]">
@@ -494,27 +495,27 @@ function EzpassSummaryCard({
             <span className="font-normal text-[var(--n1-violet-dim)]">de ${data.bill.total.toFixed(2)}</span>
           </span>
         ) : (
-          <span className="font-mono-jet text-[11px] text-[var(--n1-violet-dim)]">Sin bill esta semana</span>
+          <span className="font-mono-jet text-[11px] text-[var(--n1-violet-dim)]">{txApp("No bill this week")}</span>
         )}
       </div>
 
       <div className="mt-2 border-t border-[var(--n1-violet-bg)] pt-2">
-        <p className="text-[10px] font-bold tracking-[0.14em] text-[var(--n1-violet)]">RECONCILIACIÓN</p>
+        <p className="text-[10px] font-bold tracking-[0.14em] text-[var(--n1-violet)]">{txApp("RECONCILIATION")}</p>
         {!data.hasStatement ? (
-          <p className="mt-1 text-[10px] text-[var(--n1-violet-soft)]/70">Sin statement escaneado todavía</p>
+          <p className="mt-1 text-[10px] text-[var(--n1-violet-soft)]/70">{txApp("No statement scanned yet")}</p>
         ) : (
           <div className="mt-1 space-y-0.5 text-[10px] text-[var(--n1-violet-soft)]/80">
             <p>
-              Consumido (statement):{" "}
+              {txApp("Consumed (statement)")} :{" "}
               <span className="font-mono-jet font-bold text-[var(--n1-violet-soft)]">${data.audit!.statementTotal.toFixed(2)}</span>
-              {" · "}Macheados: {data.audit!.matched}
+              {" · "}{txApp("Matched")}: {data.audit!.matched}
             </p>
             <p>
-              Problemas: duplicados? {data.audit!.duplicates} · sin match GPS {data.audit!.unmatchedStatement} ·
-              no están en el statement {data.audit!.unmatchedGps}
+              {txApp("Issues: duplicates")}? {data.audit!.duplicates} · {txApp("no GPS match")} {data.audit!.unmatchedStatement} ·
+              {txApp("not on the statement")} {data.audit!.unmatchedGps}
             </p>
             <p>
-              Pagado a E-ZPass:{" "}
+              {txApp("Paid to E-ZPass")}:{" "}
               <span className="font-mono-jet font-bold text-[var(--n1-violet-soft)]">${data.paid.toFixed(2)}</span>
             </p>
           </div>
@@ -932,7 +933,7 @@ export function V1DashScreen({
   const nextOutLabel = useMemo(() => {
     if (!moneyLine.next) return null
     const d = new Date(`${moneyLine.next.date}T12:00:00`)
-    const wd = d.toLocaleDateString("es", { weekday: "short" }).replace(/\./g, "")
+    const wd = d.toLocaleDateString(appLocale(), { weekday: "short" }).replace(/\./g, "")
     return `${wd} ${d.getDate()}`
   }, [moneyLine.next])
 
@@ -1173,10 +1174,10 @@ export function V1DashScreen({
               </>
             ) : (
               <>
-                <p className="font-mono-jet text-[11px] font-bold text-neutral-300 whitespace-nowrap">Hoy no sale nada</p>
+                <p className="font-mono-jet text-[11px] font-bold text-neutral-300 whitespace-nowrap">{txApp("Nothing going out today")}</p>
                 {moneyLine.next ? (
                   <p className="font-mono-jet text-[11px] text-neutral-400 whitespace-nowrap">
-                    Próxima salida: {nextOutLabel} ·{" "}
+                    {txApp("Next payment out")}: {nextOutLabel} ·{" "}
                     <span className="text-neutral-200">${moneyLine.next.amount.toFixed(2)}</span>
                   </p>
                 ) : null}

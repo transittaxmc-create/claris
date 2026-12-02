@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { L } from "@/lib/app-lang"
 import { Bell, BellRing, CheckCircle2, Smartphone } from "lucide-react"
 
 type SupportState = "checking" | "ready" | "unsupported" | "error"
@@ -167,8 +168,8 @@ export function CRMNotifications() {
         return
       }
       const registration = await navigator.serviceWorker.ready
-      await registration.showNotification("Copiloto CRM — prueba local", {
-        body: "Esta notificación se generó directamente en este dispositivo.",
+      await registration.showNotification(L("Copiloto CRM — local test", "Copiloto CRM — prueba local"), {
+        body: L("This notification was generated right on this device.", "Esta notificación se generó directamente en este dispositivo."),
         icon: "/icon.svg",
         badge: "/icon.svg",
         tag: "copiloto-crm-local-test",

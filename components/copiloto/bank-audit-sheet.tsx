@@ -7,6 +7,7 @@
 "use client"
 
 import { useState } from "react"
+import { L } from "@/lib/app-lang"
 import { Loader2, Camera } from "lucide-react"
 import { useFinance } from "./finance-store"
 
@@ -38,7 +39,7 @@ async function resizeImage(file: File, maxDim = 1200): Promise<{ base64: string;
         ctx.drawImage(img, 0, 0, width, height)
         resolve({ base64: canvas.toDataURL("image/jpeg", 0.82), mimeType: "image/jpeg" })
       }
-      img.onerror = () => reject(new Error("No se pudo leer la imagen"))
+      img.onerror = () => reject(new Error(L("The image could not be read", "No se pudo leer la imagen")))
       img.src = e.target?.result as string
     }
     reader.onerror = reject

@@ -191,14 +191,14 @@ export async function applyFullBackup(doc: FullBackup): Promise<void> {
   if (expenses) await saveExpensesToIndexedDB(expenses).catch(() => {})
 }
 
-/** Nombre del archivo: copiloto-respaldo-YYYY-MM-DD.json */
+/** Nombre del archivo: copiloto-backup-YYYY-MM-DD.json (renombrado desde "respaldo" por el switch de idioma, 2026-12-01; la ruta de restore acepta ambos prefijos). */
 export function backupFileName(doc: FullBackup): string {
   const d = new Date(doc.exportedAt)
   const pad = (n: number) => String(n).padStart(2, "0")
   const fecha = Number.isNaN(d.getTime())
     ? "sin-fecha"
     : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  return `copiloto-respaldo-${fecha}.json`
+  return `copiloto-backup-${fecha}.json`
 }
 
 /** Descarga el respaldo como archivo (para guardarlo en Google Drive). */

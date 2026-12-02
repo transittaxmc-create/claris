@@ -5,6 +5,7 @@
 // componente solo lee recurrentes / descartes y pinta el resultado.
 
 import { useEffect, useMemo, useState } from "react"
+import { txApp, L } from "@/lib/app-lang"
 import { AlertTriangle, Check, CreditCard, MoreHorizontal, Pencil, Receipt, Repeat, TrendingUp, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { money, migrateCategory, EXPENSE_CATEGORIES, type CashFlowEntry, type ScheduledEntry } from "./types"
@@ -853,7 +854,7 @@ export function DineroProyeccion(props: {
       {fc.probablePaid.length > 0 && (
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-3">
           <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-emerald-300">
-            Probablemente pagado · {fc.probablePaid.length}
+            {txApp("Probably paid")} · {fc.probablePaid.length}
           </p>
           <p className="mb-2 text-[10px] text-neutral-400">Found at the bank: no longer subtracted. Confirm or dismiss.</p>
           <div className="space-y-1.5">
@@ -1437,7 +1438,7 @@ function FootNotes({ fc }: { fc: Forecast }) {
       {[
         fc.duplicatesSkipped ? `${fc.duplicatesSkipped} recurring(s) ya en el libro` : "",
         fc.recurringPaidSkipped ? `${fc.recurringPaidSkipped} already paid at the bank` : "",
-        fc.beyondHorizonCount ? `${fc.beyondHorizonCount} después del ${fechaCorta(fc.endDate)}` : "",
+        fc.beyondHorizonCount ? `${fc.beyondHorizonCount} ${L("after", "después del")} ${fechaCorta(fc.endDate)}` : "",
       ]
         .filter(Boolean)
         .join(" · ")}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { txApp, getAppLang } from "@/lib/app-lang"
 import { Download, FileText, Printer } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { localDateKey } from "@/lib/dates"
@@ -267,8 +268,8 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
     lines.push(`PERIOD RESULT,${data.result}`)
     lines.push("")
     lines.push("RECONCILIATION,AMOUNT")
-    lines.push(`Esperado,${data.expectedTotal}`)
-    lines.push(`Recibido,${data.receivedTotal}`)
+    lines.push(`${txApp("Expected")},${data.expectedTotal}`)
+    lines.push(`${txApp("Received")},${data.receivedTotal}`)
     lines.push(`Pending collection,${data.pendingTotal}`)
     lines.push("")
     lines.push("TRANSFER FEES,AMOUNT")
@@ -323,7 +324,7 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
             .map((c) => `<tr><td>${esc(c.category)}</td><td class="r">-${moneyHtml(c.amount)}</td></tr>`)
             .join("")
     const html = `<!DOCTYPE html>
-<html lang="es">
+<html lang="${getAppLang()}">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -479,9 +480,9 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
 
           <p className="mt-2 text-[10px] font-bold uppercase tracking-wide text-emerald-400">Income</p>
           <Row label="Bruto (earnings + extra + propinas + peajes)" value={money(data.gross)} tone="income" />
-          <Row label="· Propinas" value={money(data.tips)} indent tone="muted" />
+          <Row label={txApp("· Tips")} value={money(data.tips)} indent tone="muted" />
           <Row label="· Extra cash" value={money(data.extra)} indent tone="muted" />
-          <Row label="· Peajes cobrados" value={money(data.tolls)} indent tone="muted" />
+          <Row label={txApp("· Tolls collected")} value={money(data.tolls)} indent tone="muted" />
           <Row label="Platform fees" value={`${data.fees > 0 ? "-" : ""}${money(data.fees)}`} tone="expense" />
           <Row label="INCOME NET" value={money(data.net)} bold tone="total" />
 

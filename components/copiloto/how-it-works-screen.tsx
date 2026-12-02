@@ -6,17 +6,22 @@
  * Organized by topic. Update it every time a rule or flow changes.
  */
 
+import { getAppLang, txApp, L } from "@/lib/app-lang"
+
 export function HowItWorksScreen() {
+  // SWITCH ÚNICO DE IDIOMA: el manual entero sigue el mismo interruptor
+  // que el resto de la app (lib/app-lang). La raíz re-monta la pantalla
+  // al cambiar el idioma, así que leerlo al render es correcto.
+  const lang = getAppLang()
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--bg-app)] px-3 pb-8 pt-3 font-barlow">
       <header className="mb-4">
         <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--ink)]/55">
           Island City Transit
         </p>
-        <h1 className="font-barlow-condensed text-2xl font-bold text-[var(--ink)]">Copiloto — Procedures Manual</h1>
+        <h1 className="font-barlow-condensed text-2xl font-bold text-[var(--ink)]">{L("Copiloto — Procedures Manual", "Copiloto — Manual de procedimientos")}</h1>
         <p className="mt-1 text-[12px] leading-snug text-[var(--ink)]/55">
-          Every amount saves automatically. Everything is editable. Nothing counts as done until
-          verified on the phone.
+          {L("Every amount saves automatically. Everything is editable. Nothing counts as done until verified on the phone.", "Cada monto se guarda automáticamente. Todo es editable. Nada cuenta como terminado hasta verificarlo en el teléfono.")}
         </p>
       </header>
 
@@ -33,6 +38,8 @@ export function HowItWorksScreen() {
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
           <li>§1 TODAY — daily trip entries · §2 Tolls — automatic E-ZPass detection · §3 TOLL AUDIT — E-ZPass reconciliation · §4 EARNINGS — daily jobs and receivables · §5 MONEY — registers and projections · §6 REPORTS · §7 MORE</li>
           <li>§8 DATA &amp; BACKUP — where data lives and how to switch phones · §9 TAXES 2026 — Schedule C and self-employment · §10 Standing rules</li>
+          <li>§61 LANGUAGE SWITCH — ONE SWITCH FOR THE WHOLE APP: ENGLISH / SPANISH (2026-12-01)</li>
+          <li>§62 CLOSED-TRIP LOCK, TRIP DETAIL POLISH &amp; SINGLE ARRIVAL MESSAGE (2026-12-01)</li>
         </ul>
         <P><B>CRM</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
@@ -1144,7 +1151,8 @@ export function HowItWorksScreen() {
       </Section>
 
 
-      <Section title="29. COPILOTO V7 — TRIP DETAIL HANDOUT IMPLEMENTATION (2026-11-30)">
+      {lang === "es" ? (
+<Section title="29. COPILOTO V7 — TRIP DETAIL HANDOUT IMPLEMENTATION (2026-11-30)">
         <P>
           <B>Fuente de autoridad:</B> el PDF original de tres páginas
           <B>Instrucciones_x5f_Copiloto_x5f_V7.pdf</B> y sus capturas anotadas. Mantener colores,
@@ -1185,6 +1193,49 @@ export function HowItWorksScreen() {
           ubicación al completar/cancelar.
         </P>
       </Section>
+      ) : (
+      <Section title="29. COPILOTO V7 — TRIP DETAIL HANDOUT IMPLEMENTATION (2026-11-30)">
+        <P>
+          <B>Source of authority:</B> the original three-page PDF
+          <B>Instrucciones_x5f_Copiloto_x5f_V7.pdf</B> and its annotated screenshots. Keep the existing colors,
+          typography, structure and flows; this work is an incremental correction,
+          not a redesign.
+        </P>
+        <P><B>Verified status — branch feat/copiloto-v7-trip-detail-handout / PR #91 Draft:</B></P>
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>Consolidated specification: docs/copiloto-v7-master/TRIP-DETAIL-SPEC-2026-11-30.md.</li>
+          <li>First UI pass in components/copiloto/crm/reservas.tsx: Call action next to the passenger when a phone exists; FULL ROUTE as a wide button; Tolls and Change are hidden at zero; vehicle identification with make/model/year and plate.</li>
+          <li>The migration copiloto_v7_trip_detail_fields_20261130 was applied to the CRM-only Supabase mimgwleghecseoymgdug with express authorization. 24 columns were added; the reservation count stayed at 2 before/after; RLS stayed enabled and the four own policies kept their expressions/roles. No grants, ownership or policies were changed. Six new constraints remain NOT VALID.</li>
+          <li>app/api/crm/state/route.ts now does a single full upsert of reservations: if it fails, it returns an error and does not confirm IDs as written; it no longer degrades by removing columns.</li>
+          <li>lib/crm/crm-cloud.ts and components/copiloto/crm/types.ts include the tip, luggage, coordinates, flight status and landing/arrival timestamp fields.</li>
+          <li>GitHub Actions #499 finished successfully: 4/4 push tests and 3/3 new Trip Detail tests; scoped typecheck of the modified CRM files passed; Next.js build without Production credentials passed. Evidence: https://github.com/transittaxmc-create/claris/actions/runs/46372538072.</li>
+          <li>The whole-repository TypeScript audit records 64 errors outside the Trip Detail scope. None appears in the four files of the scoped typecheck. The application carries a global type debt; do not present the full repository as type-clean.</li>
+          <li>PR #91 remains open as Draft. No merge or Production deployment has been made. PR #90 and its audit branch remain untouched.</li>
+        </ul>
+        <P><B>Persistence: demonstrated scope and pending limit</B></P>
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>The synthetic tests verify model → columns mapping, columns → model reconstruction, and that old reservations receive no invented data.</li>
+          <li>No real POST/GET of /api/crm/state with a synthetic user/reservation has been run yet, nor a reopening from another session/device. No test reservation was written to the live CRM.</li>
+          <li>An attempt was made to create an isolated development branch in Supabase, but the provider required cost confirmation. Getting the price needs the Supabase organization ID; creating the branch requires explicit cost approval. The branch was not created and no test writes were made in Production.</li>
+        </ul>
+        <P><B>Functional audit — do not mark as completed:</B></P>
+        <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[#F1F5FB]/75 [overflow-wrap:anywhere]">
+          <li>Current flight tracking is a manual ADS-B position lookup; it does not reliably confirm Landed/Delayed/Cancelled. Do not invent the event or its time.</li>
+          <li>The existing stages enroute → arrived → onboard and the charge exist, but neither a server-side barrier of valid GPS within 100 m nor the automatic destination change has been implemented/verified.</li>
+          <li>waitMinutes is an editable duration; there is no verified durable timer anchored to flightLandedAt/arrivedAt.</li>
+          <li>The receipt choice appears in PaySheet after the charge; an always-visible panel in ReservationDetail with Create receipt / Print / Resend and channel proof is missing. The inspected flow has no WhatsApp resend.</li>
+          <li>Photos exist with a private bucket, signed URLs and local cache, but an upload failure can leave the file only on the device. Verifying Add Photo / Add Note per the handout and cross-device recovery is still missing.</li>
+          <li>Still missing: mobile visual review against the PDF, final address/date/time format, visible tip and luggage, quick message, real-route-based ETA and final Edit/Delete separation with confirmation.</li>
+        </ul>
+        <P>
+          <B>Security and limits:</B> synthetic data only; no real messages or real payments.
+          Do not change RLS, grants, secrets or permissions; do not run new migrations without review
+          and authorization; no merge or Production deployment. Validate GPS accuracy/age
+          on the server, idempotent transitions, absolute timestamps and stop location capture
+          on complete/cancel.
+        </P>
+      </Section>
+      )}
 
 
       <Section title="14. COMMUNICATIONS & COPILOT PLAN — EMAIL, SMS, MESSAGING AND NOTICES (2026-11-25/26)">
@@ -2655,7 +2706,8 @@ export function HowItWorksScreen() {
         <P><B>Approval required before DDL:</B> proposed consolidated model adds message direction/provider/external IDs, append-only provider events, sender connection mapping and per-channel consent records. Webhook ingestion must use a narrowly scoped server-only authorization path. SMS and WhatsApp remain separate adapters; timeline may be unified and every outbound send still requires Miguel&apos;s approval. Full model and details are in docs/copiloto-v7-master/continuity-report-2026-11-29.md.</P>
       </Section>
 
-      <Section title="§34 — Separación de WhatsApp para Tax Preparation y reservas de Transporte (2026-11-29)">
+      {lang === "es" ? (
+<Section title="§34 — Separación de WhatsApp para Tax Preparation y reservas de Transporte (2026-11-29)">
         <P><B>Requisito confirmado por Miguel:</B> uno de los canales/números de WhatsApp debe atender clientes de Tax Return / Brakha Group; otro debe recibir trabajos y solicitudes de reservas de Transporte. SMS continúa por su vía Samsung → Muse/Amani. No mezclar clientes, documentos, permisos ni historiales de Tax y Transport.</P>
         <P><B>Regla de enrutamiento:</B> asignar cada WhatsApp Business sender por su phone_number_id a un único carril: Taxes o Transport Reservations. ZapClaw puede entregar varios números a un mismo webhook. Si un mismo número se comparte intencionalmente, no adivinar el negocio por el texto; dejar en revisión de enrutamiento. No modificar ni migrar números/cuentas existentes.</P>
         <P><B>Detección de reservas:</B> solo mensajes del carril Transport pueden generar una sugerencia de reserva con campos extraídos, datos faltantes y posible cliente. No guardar/confirmar ni cambiar reservas automáticamente. Tax entra a su flujo de clientes/impuestos y nunca dispara extracción de reservas. Una persona puede tener ficha en ambos negocios sin fusionar sus documentos o historiales.</P>
@@ -2663,6 +2715,16 @@ export function HowItWorksScreen() {
         <P><B>CI del checkpoint:</B> GitHub Actions run 46313874865 pasó en el head 5a9714634511293285c444f5e7b55240e6926873: 19/19 pruebas sintéticas y build Next.js exitoso. Esto verifica parser/validación y compilación, no una conexión real de WhatsApp. La ruta /api/crm/incoming existe, pero no hay todavía un receptor ZapClaw que persista eventos ni un emisor WhatsApp del CRM.</P>
         <P><B>Resolver de carriles:</B> se añadieron lib/crm/whatsapp-lane-routing.ts y tests/whatsapp-lane-routing.test.ts para asignar el phone_number_id de cada número Business a Taxes o Transport Reservations. Remitente desconocido, faltante o duplicado queda sin asignar para revisión; nunca se clasifica por el texto. GitHub Actions #46314273027 pasó ambos jobs: 25/25 pruebas sintéticas y build Next.js con credenciales sintéticas. Esto valida el código, no una conexión real de WhatsApp.</P>
       </Section>
+      ) : (
+      <Section title="§34 — WhatsApp separation for Tax Preparation and Transport reservations (2026-11-29)">
+        <P><B>Requirement confirmed by Miguel:</B> one of the WhatsApp channels/numbers must serve Tax Return / Brakha Group clients; another must receive Transport jobs and reservation requests. SMS continues on its Samsung → Muse/Amani path. Do not mix Tax and Transport clients, documents, permissions or histories.</P>
+        <P><B>Routing rule:</B> assign each WhatsApp Business sender by its phone_number_id to a single lane: Taxes or Transport Reservations. ZapClaw can deliver several numbers to one webhook. If one number is intentionally shared, do not guess the business from the text; leave it in routing review. Do not modify or migrate existing numbers/accounts.</P>
+        <P><B>Reservation detection:</B> only messages on the Transport lane can generate a reservation suggestion with extracted fields, missing data and a possible client. Do not save/confirm or change reservations automatically. Tax enters its own client/tax flow and never triggers reservation extraction. A person can have a file in both businesses without merging their documents or histories.</P>
+        <P><B>Documentation:</B> docs/copiloto-v7-master/whatsapp-business-lane-routing-2026-11-29.md. It is an architecture decision; it does not authorize DDL, external changes or sends. WhatsApp persistence, outbound and callbacks remain pending approval of the consolidated model.</P>
+        <P><B>Checkpoint CI:</B> GitHub Actions run 46313874865 passed on head 5a9714634511293285c444f5e7b55240e6926873: 19/19 synthetic tests and a successful Next.js build. This verifies parser/validation and compilation, not a real WhatsApp connection. The /api/crm/incoming route exists, but there is still no ZapClaw receiver that persists events nor a CRM WhatsApp sender.</P>
+        <P><B>Lane resolver:</B> lib/crm/whatsapp-lane-routing.ts and tests/whatsapp-lane-routing.test.ts were added to assign each Business number's phone_number_id to Taxes or Transport Reservations. An unknown, missing or duplicate sender stays unassigned for review; it is never classified by the text. GitHub Actions #46314273027 passed both jobs: 25/25 synthetic tests and a Next.js build with synthetic credentials. This validates the code, not a real WhatsApp connection.</P>
+      </Section>
+      )}
 
       <Section title="§35 — WhatsApp ingestion schema proposal and safety gate (2026-11-29)">
         <P><B>Repository audit:</B> crm_messages already exists. Prepared migration 20261128143000 adds lane/fn/ext_source/ext_id, but its CHECK currently allows sms_transport / wa_business_transport / wa_personal and does not match the new resolver's taxes / transport_reservations values. Another prepared migration adds direction/chat/status fields. The generic /api/crm/incoming endpoint does not verify ZapClaw HMAC or resolve sender phone_number_id; it cannot be reused as the ZapClaw Business endpoint without a security redesign.</P>
@@ -2862,7 +2924,7 @@ export function HowItWorksScreen() {
         <P><B>Still NOT VERIFIED / BLOCKED:</B> authenticated API POST→GET against an isolated Supabase Auth/PostgREST harness with two synthetic owners; no synthetic users or rows were created in the live CRM. Vercel exact-head Preview checks for claris and copiloto-v7-review report build-rate-limit, so there is no current Preview URL, screenshot, rendered browser/mobile comparison, or individual button click evidence. The 80 mm black-on-white print CSS is source/test verified only; browser print-dialog capture and physical printer output are not verified. Email remains a mailto draft only.</P>
         <P><B>Final receipt verification (2026-11-30):</B> exact code head 322f9b7b7020e9a68aa5089f25cda5196c88b487 passed CRM synthetic validation #695 (all four jobs: synthetic/source-control tests, both disposable PostgreSQL integrations, changed-scope TypeScript and Next.js build) and Square security #621. The source-discovered control inventory and static wiring assertions are recorded in docs/copiloto-v7-master/trip-detail-receipt-control-inventory-2026-11-30.md. These tests do not equal real button clicks or authenticated Supabase API POST/GET. Documentation branch head is now d0e9a269d2844b15c39fe17d98039ff08658d22a; changes after tested code head are documentation-only.</P>
         <P><B>External blockers:</B> Vercel Preview creation is rate-limited (HTTP 402 api-deployments-free-per-day; retry after 24 hours), so no exact-head screenshots or click tests exist. No authenticated two-owner API test against isolated Supabase Auth/PostgREST and no print-dialog or physical B/W printer evidence exists. Production receipt migration remains NOT EXECUTED until Miguel confirms verified backup/restore and separately approves it.</P>
-        <P><B>Next step / ÚLTIMO PASO:</B> after Vercel quota reset, create exact-head Preview and capture desktop/mobile screenshots; run authenticated POST/GET and two-owner denial only in isolated Supabase Auth; exercise every discovered Trip Detail/Receipt control one by one with success and negative-path evidence; Miguel performs the physical B/W terminal/printer check. Keep PR #92 OPEN / DRAFT / UNMERGED. Do not execute the production receipt migration before verified backup/restore confirmation and separate approval; no merge or Production deployment.</P>
+        <P><B>{txApp("Next step")} / {txApp("LAST STEP")}:</B> after Vercel quota reset, create exact-head Preview and capture desktop/mobile screenshots; run authenticated POST/GET and two-owner denial only in isolated Supabase Auth; exercise every discovered Trip Detail/Receipt control one by one with success and negative-path evidence; Miguel performs the physical B/W terminal/printer check. Keep PR #92 OPEN / DRAFT / UNMERGED. Do not execute the production receipt migration before verified backup/restore confirmation and separate approval; no merge or Production deployment.</P>
         <P><B>Miguel's expanded authorization — 2026-11-30, 17:23 EST:</B> Miguel approved continuing the entire Trip Detail/Receipt work, including permanent receipt storage/history/reprint, authenticated tests and individual button verification. This does NOT approve the production backup/migration and does NOT answer D-2 phone dispatch. Both remain separate open items. Standing instruction: finish every assigned workstream the same day and make evidence/Preview visible that day; publication can wait for its deployment window.</P>
         <P><B>Latest exact-head evidence:</B> PR #92 head edaea9ed51b332f384d6708fbc78def4df39ec28. CRM validation #694 SUCCESS (all four jobs passed: synthetic source/control assertions, receipt ownership/immutability PostgreSQL 17, Trip Detail PostgreSQL 17, TypeScript + Next.js build). Square security #620 SUCCESS. PR remains OPEN / DRAFT / UNMERGED.</P>
         <P><B>Authenticated harness cost gate:</B> the CRM Supabase project has no isolated Auth test branch. A dedicated branch is required for true authenticated API POST→GET and two-owner PostgREST tests. Supabase quoted compute cost for the existing organization is US$0.01344/hour. Branch creation is paused pending Miguel's explicit approval of that recurring charge; no branch was created. Once approved, use only two synthetic owners and delete the branch after testing.</P>
@@ -2875,7 +2937,7 @@ export function HowItWorksScreen() {
         <P><B>Copiloto thermal print defect:</B> source review found the previous action printed the current page and relied on CSS to hide the CRM UI; Miguel observed Letter-size output with extra screen content. PR #92 now opens a dedicated print window and copies only the saved receipt document HTML, with black-on-white styling, 72 mm receipt width and an 80 mm page target. The print dialog still needs the actual 80 mm roll selected in the driver. Source-contract test updated; browser-rendered output and physical receipt remain NOT VERIFIED. No Square/merchant settings or Production code were changed.</P>
         <P><B>Miguel production reproduction — 2026-11-30 18:38 EST:</B> the live legacy payment sheet consumes its one-time receipt choice: text marks the trip paid and the sheet closes, leaving no later print action there. PR #92 source was checked against this exact case: TripReceiptPrint is mounted persistently in Trip Detail outside the payment sheet and is not gated by paid state or receiptChoice. Therefore a completed/paid trip still exposes CREATE / VIEW RECEIPT; after the legacy text choice, the driver can open the immutable saved receipt and PRINT SAVED RECEIPT. Saved-text resend and print remain separate repeatable actions. This is source-level verified against Miguel's reproduction; Preview/browser click E2E and physical printing remain NOT VERIFIED.</P>
         <P><B>Miguel return-path requirement — 2026-11-30 18:42 EST:</B> source audit found that PAST & COMPLETED already includes completed trips (including today's) and searches passenger/address; each row opens the exact Trip Detail. This is PARTIAL because there is no dedicated TODAY'S COMPLETED JOBS / processed-today view. Paid Trip Detail displays the recorded payment method but has no correction action or append-only audit trail. Payment-method correction is NOT IMPLEMENTED. Required: add a clear daily processed-jobs entry point and guarded correction that records old/new method, actor, timestamp and reason; do not imply a refund or mutate any Square/provider payment. Preserve issued receipt snapshots and create a corrected receipt version/record as needed. No payment data was changed.</P>
-        <P><B>ÚLTIMO PASO:</B> Receipt post-text → reprint remains source-verified. Implement the dedicated TODAY'S COMPLETED JOBS list (current PAST & COMPLETED + search is only partial) and paid-trip payment-method correction with append-only old/new/actor/time/reason audit; do not change actual Square/provider transactions or mutate issued receipt snapshots. Then add synthetic regression tests, obtain cost approval for isolated Auth API tests, and after Vercel quota reset run Preview/click tests and physical printer test. Production receipt migration remains blocked on backup confirmation. No merge or Production deploy.</P>
+        <P><B>{txApp("LAST STEP")}:</B> Receipt post-text → reprint remains source-verified. Implement the dedicated TODAY'S COMPLETED JOBS list (current PAST & COMPLETED + search is only partial) and paid-trip payment-method correction with append-only old/new/actor/time/reason audit; do not change actual Square/provider transactions or mutate issued receipt snapshots. Then add synthetic regression tests, obtain cost approval for isolated Auth API tests, and after Vercel quota reset run Preview/click tests and physical printer test. Production receipt migration remains blocked on backup confirmation. No merge or Production deploy.</P>
       </Section>
       <Section title="§59 — SMS outbox: approval, cloud queue and phone dispatch (2026-12-01)">
         <P><B>Owner approval and durable queue:</B> a signed-in CRM owner approves the exact text. The server records that text, the outbound destination and approval time, then conditionally moves the owner-scoped row to <B>QUEUED</B>. The UI shows IN OUTBOX only after cloud acknowledgement. An already queued identical request is idempotent; a changed text or recipient cannot silently replace it.</P>
@@ -2885,7 +2947,7 @@ export function HowItWorksScreen() {
         <P><B>Schema gates:</B> proposed CRM-only migrations add <B>to_phone</B>, dispatch lease/attempt columns, and the signed-request replay ledger. They are not applied. Applying them requires Miguel's confirmation of a recent restorable backup and separate approval of the exact migration window. No finance database is involved.</P>
         <P><B>Evidence — 2026-12-01:</B> CRM synthetic workflow run <B>#46549572701</B> passed all five jobs, including source tests, disposable PostgreSQL receipt/payment-correction/Trip Detail integration, TypeScript and Next.js build. Square security run <B>#46549572825</B> passed. This run included the guarded Ignore endpoint and recipient-column changes. Latest exact-head CRM synthetic run 46550735573 passed all six jobs, including HMAC signature tests, Next.js production build, and disposable PostgreSQL dispatcher schema/replay-ledger integration. Square security run 46550735587 also passed. Both workflows completed on exact PR HEAD a5abff2c38cc6145236977ec0f1f48523d466af3. Vercel Preview remains blocked by HTTP 402 build-rate limit; no browser or phone E2E is claimed.</P>
         <P><B>NOT VERIFIED / STILL EXTERNAL:</B> automatic Muse/Amani queue watcher, secret provisioning, actual phone send/callback E2E, realtime UI status subscription and carrier delivery receipts. The manual contract is <B>docs/copiloto-v7-master/phone-dispatch-contract-2026-12-01.md</B>. No real SMS, production DDL/data, merge or Production deployment occurred.</P>
-        <P><B>ÚLTIMO PASO:</B> durable queue, protected status, Ignore endpoint and signed claim/result route are implemented in PR code. Next: integrate the continuous Muse/Amani phone watcher against the tested signed contract; then run Preview/browser and phone E2E when Vercel quota and external device runtime are available. PR #92 stays OPEN / DRAFT / UNMERGED.</P>
+        <P><B>{txApp("LAST STEP")}:</B> durable queue, protected status, Ignore endpoint and signed claim/result route are implemented in PR code. Next: integrate the continuous Muse/Amani phone watcher against the tested signed contract; then run Preview/browser and phone E2E when Vercel quota and external device runtime are available. PR #92 stays OPEN / DRAFT / UNMERGED.</P>
       </Section>
       <Section title="§60 — Saved receipt SMS resend and confirmed outbox state (2026-11-30)">
         <P><B>Saved snapshot only:</B> RESEND SAVED RECEIPT BY TEXT builds the message from the selected immutable receipt snapshot: business identity, receipt number/version, passenger, service date, route, fare, tolls, waiting, tip, total and payment status. It does not recalculate from the current reservation. Test-only receipts are blocked, and the action requires a signed-in CRM owner and a valid saved passenger phone number.</P>
@@ -2893,7 +2955,7 @@ export function HowItWorksScreen() {
         <P><B>Implementation and regression tests:</B> commits <B>65583549ab8ffc70163cf918862fd3f03eaa21e4</B>, <B>c79dfeb9bd7d9a2fcb1dbe74d68e7a72cfe29aa2</B>, <B>545339dbd27cd8d851f4e350bd7bf9c8f3056c6d</B>, and <B>a2b28f1925ed4ba14355587539a4da08de795a17</B>. CRM synthetic validation run <B>#818</B> passed all six jobs on exact HEAD <B>a2b28f1925ed4ba14355587539a4da08de795a17</B>; Square payment/OAuth security run <B>#714</B> also passed on the same HEAD.</P>
         <P><B>Still not delivery:</B> the queue acknowledgement confirms only that the CRM server accepted the message into its durable outbox. It does not mean the Samsung phone sent it, a carrier delivered it, or the passenger received/read it. The Muse/Amani watcher and phone callback remain external gates. No real customer SMS was sent.</P>
         <P><B>Storage and release gates:</B> the permanent receipt schema remains a review-only SQL proposal and has not been installed in the live CRM. No authenticated Supabase Auth/PostgREST receipt POST→GET or two-owner E2E is claimed. Vercel exact-head Preview, browser click evidence, printer output and Miguel's restorable-backup confirmation remain pending. PR #92 remains OPEN / DRAFT / UNMERGED; no production migration or deployment.</P>
-        <P><B>ÚLTIMO PASO:</B> corrected the optimistic outbox status so queued is shown only after server acknowledgement; exact-head CI is green. Next: obtain an authorized exact-head Preview and test the saved-receipt resend with synthetic passenger data, then verify the queued record in Messages. Do not send a real SMS or apply receipt migrations.</P>
+        <P><B>{txApp("LAST STEP")}:</B> corrected the optimistic outbox status so queued is shown only after server acknowledgement; exact-head CI is green. Next: obtain an authorized exact-head Preview and test the saved-receipt resend with synthetic passenger data, then verify the queued record in Messages. Do not send a real SMS or apply receipt migrations.</P>
       </Section>
       <Section title="29. CRM INCOMING SMS WEBHOOK — VERCEL PREVIEW CHECKPOINT (2026-11-30)">
         <P><B>Vercel authorization resolved:</B> Miguel approved the one-time Vercel team authorization for islandCity. The prior 403 is cleared for this connection.</P>
@@ -2996,7 +3058,8 @@ export function HowItWorksScreen() {
         <P><B>Still requires Square Developer Console:</B> Square Application ID/Secret and webhook signature key, OAuth redirect registration, and webhook subscription setup. The Preview project has SSO protection, so a public webhook route must be made safely reachable before webhook subscriptions are enabled. Polling remains authoritative and does not require webhooks. The webhook handler is stateless and uses no Supabase service-role key.</P>
         <P><B>Verification status:</B> CI run 576 passed the earlier Square core and Next build changes. GitHub Actions run 598 passed all jobs: Square crypto/signature/amount tests, disposable PostgreSQL migrations applied twice, owner RLS/AAL2 assertions, scoped TypeScript validation, Next build and synthetic CRM tests. Supabase Auth reports no critical security findings, but Leaked Password Protection is disabled; enable it before onboarding real customers. OAuth exchange, Sandbox checkout, webhook delivery, physical pairing, Terminal receipt print/reprint, iPhone Safari print and full UI E2E remain unverified until Square credentials and device access are supplied. Keep live payments disabled, PR draft/unmerged, and Production deployment deferred.</P>
       </Section>
-      <Section title="40. COPILOTO V7 — CONTINUIDAD Y AUDITORÍA GENERAL (2026-11-30)">
+      {lang === "es" ? (
+<Section title="40. COPILOTO V7 — CONTINUIDAD Y AUDITORÍA GENERAL (2026-11-30)">
         <P><B>Checkpoint maestro:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md. Leerlo primero al retomar el proyecto. Enlace: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/docs/copiloto-v7-master/CONTINUITY-2026-11-30.md</P>
         <P><B>Estado Git verificado:</B> repositorio transittaxmc-create/claris; PR #94 abierta, Draft, sin merge; rama fix/copiloto-v7-ios-receipt-print; HEAD b745784d6725839e9f25fab3c8ba88a434743d31. GitHub Actions run #599 completó SUCCESS para ese HEAD.</P>
         <P><B>Preview:</B> el deployment READY más reciente de copiloto-v7-review corresponde al commit 60ee32d0d53f8389201d11ccce22ab4a6a9904bb, no al HEAD actual b745784d6725839e9f25fab3c8ba88a434743d31. No afirmar que el Preview contiene los cambios actuales hasta desplegar/verificar el HEAD exacto.</P>
@@ -3005,7 +3068,19 @@ export function HowItWorksScreen() {
         <P><B>Regla de continuidad:</B> recuperar checkpoint, verificar HEAD/PR/CI/Preview/database antes de continuar; documentar código, decisiones, pruebas, fallos, external gates y siguiente acción en cada milestone; actualizar este manual y el checkpoint; antes de cambiar de chat, guardar un handoff con commit exacto y enlaces. No repetir trabajo ya verificado.</P>
         <P><B>Reglas de release:</B> completar todo lo posible hasta la puerta de autorización externa. No merge, Production deployment, cobros reales, mensajes live, ni pairing físico sin las autorizaciones y validaciones requeridas. Mantener Square live payments deshabilitado hasta aprobación explícita y revisión completa.</P>
       </Section>
-      <Section title="41. CONECTORES — AUDITORÍA DE SEGURIDAD Y CONTINUIDAD (2026-11-30)">
+      ) : (
+      <Section title="40. COPILOTO V7 — CONTINUITY AND GENERAL AUDIT (2026-11-30)">
+        <P><B>Master checkpoint:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md. Read it first when resuming the project. Link: https://github.com/transittaxmc-create/claris/blob/fix/copiloto-v7-ios-receipt-print/docs/copiloto-v7-master/CONTINUITY-2026-11-30.md</P>
+        <P><B>Verified Git status:</B> repository transittaxmc-create/claris; PR #94 open, Draft, no merge; branch fix/copiloto-v7-ios-receipt-print; HEAD b745784d6725839e9f25fab3c8ba88a434743d31. GitHub Actions run #599 completed SUCCESS for that HEAD.</P>
+        <P><B>Preview:</B> the most recent READY deployment of copiloto-v7-review corresponds to commit 60ee32d0d53f8389201d11ccce22ab4a6a9904bb, not the current HEAD b745784d6725839e9f25fab3c8ba88a434743d31. Do not claim the Preview contains the current changes until the exact HEAD is deployed/verified.</P>
+        <P><B>CRM Supabase:</B> dedicated project mimgwleghecseoymgdug. The six Square migrations appear in the live migrations list. The security advisor reports Leaked Password Protection Disabled (WARN) and eight RLS tables without policies (INFO); review their intent and minimum permissions, without creating permissive policies.</P>
+        <P><B>Connection inventory to audit:</B> Square Terminal (OAuth, checkout, stateless webhook, receipts, AAL2; Sandbox/hardware tests and external credentials missing); Plaid (create-link-token/exchange/sync); Google Drive (OAuth/callback/disconnect/restore/status/upload); CRM messaging/push (send/dispatch/incoming/push); flight tracking; Maps/Waze navigation; Supabase Auth/CRM RLS; AI chat/Agent Gateway. The existence of routes does not prove the provider is configured or connected.</P>
+        <P><B>Continuity rule:</B> recover the checkpoint, verify HEAD/PR/CI/Preview/database before continuing; document code, decisions, tests, failures, external gates and next action at each milestone; update this manual and the checkpoint; before switching chats, save a handoff with the exact commit and links. Do not repeat already-verified work.</P>
+        <P><B>Release rules:</B> complete everything possible up to the external authorization gate. No merge, Production deployment, real charges, live messages, or physical pairing without the required authorizations and validations. Keep Square live payments disabled until explicit approval and full review.</P>
+      </Section>
+      )}
+      {lang === "es" ? (
+<Section title="41. CONECTORES — AUDITORÍA DE SEGURIDAD Y CONTINUIDAD (2026-11-30)">
         <P><B>Auditoría completa inicial:</B> docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md. Contiene inventario, evidencia de código, riesgos, gates y orden de remediación.</P>
         <P><B>Google Drive — BLOQUEADO para documentos reales:</B> el código actual almacena tokens OAuth sin cifrado en Vercel Blob público, usa state sin firma/nonce ligado a sesión y almacén global sin propietario. Las rutas no exigen autenticación consistente. Reemplazar por OAuth seguro, tokens cifrados, owner scope/RLS/AAL2 y almacenamiento privado antes de usar con clientes.</P>
         <P><B>SMS/WhatsApp:</B> el CRM solo guarda mensajes en cola. Dispatch devuelve 501 y no hay carrier/phone bridge conectado. Los mensajes deben permanecer NOT SENT hasta confirmación real del proveedor.</P>
@@ -3015,27 +3090,67 @@ export function HowItWorksScreen() {
         <P><B>AI chat / Agent Gateway:</B> se detectaron referencias a Gemini/OpenAI; falta auditoría de auth, permisos, límites, privacidad, secretos y ejecución de herramientas.</P>
         <P><B>Estado de release:</B> ningún conector se considera listo solo por tener rutas o variables. Requiere credenciales, autorización, pruebas de proveedor, seguridad y evidencia E2E. No usar documentos reales, cobros reales ni mensajes reales hasta cerrar los gates.</P>
       </Section>
-      <Section title="42. INCIDENCIA — PRINT RECEIPT UNAUTHORIZED (2026-11-30)">
+      ) : (
+      <Section title="41. CONNECTORS — SECURITY AND CONTINUITY AUDIT (2026-11-30)">
+        <P><B>Initial full audit:</B> docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md. It contains inventory, code evidence, risks, gates and remediation order.</P>
+        <P><B>Google Drive — BLOCKED for real documents:</B> the current code stores OAuth tokens unencrypted in public Vercel Blob, uses unsigned state/nonce not bound to a session and a global store with no owner. The routes do not require consistent authentication. Replace with secure OAuth, encrypted tokens, owner scope/RLS/AAL2 and private storage before using it with clients.</P>
+        <P><B>SMS/WhatsApp:</B> the CRM only queues messages. Dispatch returns 501 and there is no connected carrier/phone bridge. Messages must remain NOT SENT until real provider confirmation.</P>
+        <P><B>Plaid:</B> it is the legacy Claris/DINERO integration; it uses service-role and plain-text tokens. Do not mix it with the new CRM base or bring it into scope without a separate decision and redesign.</P>
+        <P><B>Push:</B> AES-256-GCM encrypted subscriptions tied to a user; requires delivery, expiration, isolation and admin-send permission QA.</P>
+        <P><B>Flight tracking:</B> it uses adsb.lol ADS-B and the reservation's scheduled data. It is not FlightAware and does not guarantee live ETA/terminal/gate.</P>
+        <P><B>AI chat / Agent Gateway:</B> Gemini/OpenAI references were detected; an audit of auth, permissions, limits, privacy, secrets and tool execution is still missing.</P>
+        <P><B>Release status:</B> no connector is considered ready just for having routes or variables. It requires credentials, authorization, provider tests, security and E2E evidence. Do not use real documents, real charges or real messages until the gates close.</P>
+      </Section>
+      )}
+      {lang === "es" ? (
+<Section title="42. INCIDENCIA — PRINT RECEIPT UNAUTHORIZED (2026-11-30)">
         <P><B>Reporte:</B> al pulsar PRINT RECEIPT el usuario recibió unauthorized.</P>
         <P><B>Diagnóstico de código:</B> POST /api/crm/square/receipt y GET /api/crm/square/receipt/[id] exigen sesión CRM válida y AAL2. Sesión ausente/no reconocida devuelve 401 unauthorized; sesión válida sin MFA AAL2 devuelve 403 mfa_required. No se debe quitar MFA ni abrir la ruta.</P>
         <P><B>Corrección de interfaz:</B> commit 422b2fc75845d0c241fd9a1275d046e914e61fa1 en components/copiloto/crm/sheets.tsx envía explícitamente cookies same-origin, traduce 401/403 a instrucciones claras y detiene el polling ante errores HTTP. Es una mejora de diagnóstico/credenciales, no prueba todavía que la causa raíz del 401 esté resuelta.</P>
         <P><B>Estado de publicación:</B> no se encontró un Preview de copiloto-v7-review con este commit. El Preview READY conocido sigue en 60ee32d0d53f8389201d11ccce22ab4a6a9904bb. No probar nuevamente hasta desplegar la corrección.</P>
         <P><B>Próximo paso:</B> desplegar Preview del HEAD actual, cerrar sesión y volver a entrar en el mismo dominio, verificar Authenticator/AAL2 en Ajustes y reintentar una sola vez. Si persiste 401, inspeccionar cookies de solicitud y resultado de getClaims() en servidor sin exponer tokens. Ver checkpoint en docs/copiloto-v7-master/CONTINUITY-2026-11-30.md.</P>
       </Section>
+      ) : (
+      <Section title="42. INCIDENT — PRINT RECEIPT UNAUTHORIZED (2026-11-30)">
+        <P><B>Report:</B> pressing PRINT RECEIPT, the user received unauthorized.</P>
+        <P><B>Code diagnosis:</B> POST /api/crm/square/receipt and GET /api/crm/square/receipt/[id] require a valid CRM session and AAL2. A missing/unrecognized session returns 401 unauthorized; a valid session without MFA AAL2 returns 403 mfa_required. MFA must not be removed nor the route opened.</P>
+        <P><B>Interface fix:</B> commit 422b2fc75845d0c241fd9a1275d046e914e61fa1 in components/copiloto/crm/sheets.tsx explicitly sends same-origin cookies, translates 401/403 into clear instructions and stops polling on HTTP errors. It is a diagnostics/credentials improvement, not yet proof that the root cause of the 401 is resolved.</P>
+        <P><B>Publication status:</B> no Preview of copiloto-v7-review with this commit was found. The known READY Preview is still at 60ee32d0d53f8389201d11ccce22ab4a6a9904bb. Do not test again until the fix is deployed.</P>
+        <P><B>Next step:</B> deploy a Preview of the current HEAD, sign out and back in on the same domain, verify Authenticator/AAL2 in Settings and retry only once. If the 401 persists, inspect request cookies and the server getClaims() result without exposing tokens. See the checkpoint in docs/copiloto-v7-master/CONTINUITY-2026-11-30.md.</P>
+      </Section>
+      )}
 
-      <Section title="43. RECEIPT FIX — ESTADO VERIFICADO Y PUERTA DE PREVIEW (2026-11-30)">
+      {lang === "es" ? (
+<Section title="43. RECEIPT FIX — ESTADO VERIFICADO Y PUERTA DE PREVIEW (2026-11-30)">
         <P><B>Código:</B> el arreglo 422b2fc75845d0c241fd9a1275d046e914e61fa1 está incluido en la rama del PR #94. La interfaz envía credenciales same-origin en las dos solicitudes, distingue 401 (sesión) de 403 (MFA/AAL2), valida el ID de acción y detiene polling ante errores HTTP.</P>
         <P><B>CI:</B> GitHub Actions run #606 asociado al commit del arreglo terminó SUCCESS. Una consulta posterior para el HEAD reportado por PR no devolvió runs/statuses; no declarar todos los checks del HEAD actual como aprobados.</P>
         <P><B>Preview:</B> copiloto-v7-review READY todavía apunta al commit 60ee32d0d53f8389201d11ccce22ab4a6a9904bb, no contiene el arreglo. Vercel reporta api-deployments-free-per-day (&gt;100 deployments/day). No solicitar pruebas al usuario con Preview antiguo ni insistir en despliegues mientras la cuota bloquee.</P>
         <P><B>Próximo paso:</B> cuando la cuota permita, generar Preview del HEAD exacto del PR; después cerrar/abrir sesión en el mismo dominio, verificar AAL2 en Ajustes y probar una sola impresión controlada. Nunca quitar MFA ni hacer merge/Production/cobros reales sin autorización.</P>
       </Section>
+      ) : (
+      <Section title="43. RECEIPT FIX — VERIFIED STATUS AND PREVIEW GATE (2026-11-30)">
+        <P><B>Code:</B> fix 422b2fc75845d0c241fd9a1275d046e914e61fa1 is included in the PR #94 branch. The interface sends same-origin credentials on both requests, distinguishes 401 (session) from 403 (MFA/AAL2), validates the action ID and stops polling on HTTP errors.</P>
+        <P><B>CI:</B> GitHub Actions run #606 associated with the fix commit finished SUCCESS. A later query for the PR-reported HEAD returned no runs/statuses; do not declare all checks of the current HEAD as passed.</P>
+        <P><B>Preview:</B> copiloto-v7-review READY still points to commit 60ee32d0d53f8389201d11ccce22ab4a6a9904bb; it does not contain the fix. Vercel reports api-deployments-free-per-day (&gt;100 deployments/day). Do not ask the user to test with an old Preview nor insist on deployments while the quota blocks.</P>
+        <P><B>Next step:</B> when the quota allows, generate a Preview of the PR's exact HEAD; then sign out/in on the same domain, verify AAL2 in Settings and test a single controlled print. Never remove MFA nor merge/Production/real charges without authorization.</P>
+      </Section>
+      )}
 
-      <Section title="44. APROBACIÓN DEL PROPIETARIO Y BLOQUEO DE CUOTA VERCEL (2026-11-30)">
+      {lang === "es" ? (
+<Section title="44. APROBACIÓN DEL PROPIETARIO Y BLOQUEO DE CUOTA VERCEL (2026-11-30)">
         <P><B>Aprobación:</B> el propietario autorizó continuar el task hasta completarlo. PR #94 permanece OPEN, DRAFT y NOT MERGED.</P>
         <P><B>Despliegue Preview:</B> se intentó crear Preview del HEAD 75370956a040d34b810c3067725b4209c2db5758 en copiloto-v7-review. Vercel rechazó la operación con HTTP 402 payment_required: api-deployments-free-per-day, más de 100 despliegues por día; retryAfter 86400 segundos. Es una cuota del proveedor/equipo, no un error del código.</P>
         <P><B>Estado:</B> no existe Preview que contenga el arreglo; no probar sobre el Preview READY antiguo. No cambiar plan/facturación automáticamente ni usar Production como atajo. No hubo cobro ni impresión real.</P>
         <P><B>Para completar:</B> esperar reset de cuota o que el propietario resuelva la limitación de Vercel; desplegar Preview del HEAD actual; cerrar/abrir sesión en el mismo origen; verificar AAL2 y probar una sola impresión controlada en Square Terminal. Si persiste 401, inspeccionar metadatos de sesión sin compartir cookies/tokens. La aprobación no sustituye OAuth, MFA, pairing físico ni prueba de impresora.</P>
       </Section>
+      ) : (
+      <Section title="44. OWNER APPROVAL AND VERCEL QUOTA BLOCK (2026-11-30)">
+        <P><B>Approval:</B> the owner authorized continuing the task until completion. PR #94 remains OPEN, DRAFT and NOT MERGED.</P>
+        <P><B>Preview deployment:</B> an attempt was made to create a Preview of HEAD 75370956a040d34b810c3067725b4209c2db5758 in copiloto-v7-review. Vercel rejected the operation with HTTP 402 payment_required: api-deployments-free-per-day, more than 100 deployments per day; retryAfter 86400 seconds. It is a provider/team quota, not a code error.</P>
+        <P><B>Status:</B> there is no Preview containing the fix; do not test on the old READY Preview. Do not change plan/billing automatically nor use Production as a shortcut. There was no charge or real print.</P>
+        <P><B>To complete:</B> wait for the quota reset or for the owner to resolve the Vercel limitation; deploy a Preview of the current HEAD; sign out/in on the same origin; verify AAL2 and test a single controlled print on Square Terminal. If the 401 persists, inspect session metadata without sharing cookies/tokens. The approval does not replace OAuth, MFA, physical pairing or printer testing.</P>
+      </Section>
+      )}
 
 
       <Section title="41. Square receipt Preview — blank-screen recovery (2026-11-30)">
@@ -3055,41 +3170,93 @@ export function HowItWorksScreen() {
           <li>Next: deploy this branch to Preview after quota reset, validate signed-out isolated demo via <B>?demo=trip-detail</B>, then resume owner MFA/Sandbox payment/receipt test. Production and live payments remain blocked.</li>
         </ul>
       </Section>
-      <Section title="47. HANDOFF ÚNICO — EVITAR CICLOS ENTRE CHATS (2026-11-30)">
+      {lang === "es" ? (
+<Section title="47. HANDOFF ÚNICO — EVITAR CICLOS ENTRE CHATS (2026-11-30)">
         <P><B>Fuente de continuidad:</B> docs/copiloto-v7-master/ACTIVE-HANDOFF.md. El próximo chat debe iniciar leyendo este handoff, comprobar estado live, y no reconstruir ni repetir investigaciones anteriores salvo que exista discrepancia o nueva evidencia.</P>
         <P><B>Regla:</B> cada sesión debe producir cambio verificable o evidencia concreta. Etiquetar VERIFIED / NOT VERIFIED / BLOCKED / OWNER ACTION. Actualizar handoff primero, historial después. PR #94 sigue OPEN/DRAFT, Preview deployment bloqueado por cuota Vercel HTTP 402; no merge, Production ni live charges.</P>
       </Section>
-      <Section title="46. CONTINUIDAD VERIFICADA — ESTADO ACTUAL (2026-11-30)">
+      ) : (
+      <Section title="47. SINGLE HANDOFF — AVOID LOOPS BETWEEN CHATS (2026-11-30)">
+        <P><B>Continuity source:</B> docs/copiloto-v7-master/ACTIVE-HANDOFF.md. The next chat must start by reading this handoff, checking live status, and not rebuild or repeat earlier research unless there is a discrepancy or new evidence.</P>
+        <P><B>Rule:</B> each session must produce a verifiable change or concrete evidence. Label VERIFIED / NOT VERIFIED / BLOCKED / OWNER ACTION. Update the handoff first, the history after. PR #94 remains OPEN/DRAFT, Preview deployment blocked by Vercel HTTP 402 quota; no merge, Production or live charges.</P>
+      </Section>
+      )}
+      {lang === "es" ? (
+<Section title="46. CONTINUIDAD VERIFICADA — ESTADO ACTUAL (2026-11-30)">
         <P><B>PR #94:</B> OPEN/DRAFT/NOT MERGED. HEAD verificado: f01248ff9c3422131cf95cf32b6be9f00aec9544. CI para HEAD: CRM synthetic push validation SUCCESS; este checkpoint no debe confundirse con los cuatro jobs del run #614, que correspondían a un commit anterior.</P>
         <P><B>Deployment:</B> el último READY conocido dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r (commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1) no demuestra que HEAD ni la corrección demo estén desplegados. Verificar contenido exacto antes de probar. La cuota Vercel sigue siendo la barrera (HTTP 402 api-deployments-free-per-day en intento previo); no se autorizó upgrade ni bypass.</P>
         <P><B>Próximo punto:</B> revalidar cuota y deployments; desplegar Preview únicamente si está permitido; verificar ?demo=trip-detail, sin sesión y aislado/local; después continuar con autorización MFA/AAL2, Square Sandbox, pairing y prueba controlada de receipt. Production, merge y cargos reales siguen bloqueados.</P>
       </Section>
-      <Section title="45. PREVIEW READY CON EL ARREGLO — PRUEBA CONTROLADA DEL PROPIETARIO (2026-11-30)">
+      ) : (
+      <Section title="46. VERIFIED CONTINUITY — CURRENT STATUS (2026-11-30)">
+        <P><B>PR #94:</B> OPEN/DRAFT/NOT MERGED. Verified HEAD: f01248ff9c3422131cf95cf32b6be9f00aec9544. CI for HEAD: CRM synthetic push validation SUCCESS; this checkpoint must not be confused with the four jobs of run #614, which corresponded to an earlier commit.</P>
+        <P><B>Deployment:</B> the last known READY dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r (commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1) does not prove that HEAD or the demo fix are deployed. Verify exact content before testing. The Vercel quota remains the barrier (HTTP 402 api-deployments-free-per-day in a previous attempt); no upgrade or bypass was authorized.</P>
+        <P><B>Next point:</B> revalidate quota and deployments; deploy a Preview only if allowed; verify ?demo=trip-detail, signed out and isolated/local; then continue with MFA/AAL2 authorization, Square Sandbox, pairing and a controlled receipt test. Production, merge and real charges remain blocked.</P>
+      </Section>
+      )}
+      {lang === "es" ? (
+<Section title="45. PREVIEW READY CON EL ARREGLO — PRUEBA CONTROLADA DEL PROPIETARIO (2026-11-30)">
         <P><B>Preview verificado:</B> copiloto-v7-review, deployment dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r, URL https://copiloto-v7-review-gn2pntam1-island-city.vercel.app, READY, commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1.</P>
         <P><B>Verificación de código:</B> se recuperó sheets.tsx exactamente en ese commit y se confirmó que POST y GET de receipt envían credentials same-origin y manejan 401/403 de forma diferenciada. Root Preview respondió HTTP 200; esto no es E2E autenticado ni prueba de la terminal.</P>
         <P><B>Nota:</B> PR HEAD actual es 216ba04f6c84a0df57be614ca2b3b022c2c1bfa6. El Preview está detrás solo de commits de documentación y sí contiene el mismo código de corrección. No afirmar que es el HEAD exacto.</P>
         <P><B>Prueba solicitada al propietario:</B> abrir Preview, iniciar sesión, confirmar Authenticator/AAL2 en Ajustes, abrir un viaje de prueba con pago Sandbox ya completado y ejecutar una sola impresión controlada. Si el resultado no está claro, no repetir. Informar el mensaje exacto sin compartir cookies, tokens ni secretos.</P>
         <P><B>Release:</B> Production no fue tocado; PR #94 sigue OPEN/DRAFT/NOT MERGED. No se creó cobro ni recibo real.</P>
       </Section>
-      <Section title="48. TRIP DETAIL — IMPRESIÓN LOCAL SI SQUARE TERMINAL REQUIERE AUTENTICACIÓN (2026-11-30)">
+      ) : (
+      <Section title="45. READY PREVIEW WITH THE FIX — OWNER'S CONTROLLED TEST (2026-11-30)">
+        <P><B>Verified Preview:</B> copiloto-v7-review, deployment dpl_Axr9poMYoGMSP7q7Gmn6CZhgjJ7r, URL https://copiloto-v7-review-gn2pntam1-island-city.vercel.app, READY, commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1.</P>
+        <P><B>Code verification:</B> sheets.tsx was recovered exactly at that commit and it was confirmed that receipt POST and GET send same-origin credentials and handle 401/403 differently. The Preview root answered HTTP 200; this is not authenticated E2E nor terminal proof.</P>
+        <P><B>Note:</B> the current PR HEAD is 216ba04f6c84a0df57be614ca2b3b022c2c1bfa6. The Preview is behind only by documentation commits and does contain the same fix code. Do not claim it is the exact HEAD.</P>
+        <P><B>Test requested from the owner:</B> open the Preview, sign in, confirm Authenticator/AAL2 in Settings, open a test trip with an already-completed Sandbox payment and run a single controlled print. If the result is unclear, do not repeat it. Report the exact message without sharing cookies, tokens or secrets.</P>
+        <P><B>Release:</B> Production was not touched; PR #94 remains OPEN/DRAFT/NOT MERGED. No real charge or receipt was created.</P>
+      </Section>
+      )}
+      {lang === "es" ? (
+<Section title="48. TRIP DETAIL — IMPRESIÓN LOCAL SI SQUARE TERMINAL REQUIERE AUTENTICACIÓN (2026-11-30)">
         <P><B>Código:</B> PR #94, commit 0cfac8702d9d911d65df6071ea72c4644d3b5a4d. El botón amarillo de impresión abre el recibo local mostrado en Trip Detail si Square Terminal devuelve 401/403, tanto al iniciar la solicitud como al consultar su estado.</P>
         <P><B>Seguridad:</B> la impresión de Square Terminal continúa protegida por sesión autenticada y MFA/AAL2. El fallback local no elude autenticación, no crea ni modifica pagos y no envía el recibo a terceros.</P>
         <P><B>Precisión:</B> la interfaz confirma que abrió la vista local de impresión, no que se imprimió. Si Safari bloquea la ventana, informa el bloqueo en vez de afirmar éxito.</P>
         <P><B>Estado:</B> corrección implementada; CI del último commit, Preview actualizado e impresión real en iPhone todavía NOT VERIFIED. No merge, Production ni live charges.</P>
       </Section>
-      <Section title="49. SAFARI iOS — RESERVA SINCRÓNICA DE LA VENTANA DE IMPRESIÓN (2026-11-30)">
+      ) : (
+      <Section title="48. TRIP DETAIL — LOCAL PRINT IF SQUARE TERMINAL REQUIRES AUTHENTICATION (2026-11-30)">
+        <P><B>Code:</B> PR #94, commit 0cfac8702d9d911d65df6071ea72c4644d3b5a4d. The yellow print button opens the local receipt shown in Trip Detail if Square Terminal returns 401/403, both when starting the request and when polling its status.</P>
+        <P><B>Security:</B> Square Terminal printing remains protected by authenticated session and MFA/AAL2. The local fallback does not bypass authentication, does not create or modify payments and does not send the receipt to third parties.</P>
+        <P><B>Precision:</B> the interface confirms that it opened the local print view, not that it printed. If Safari blocks the window, it reports the block instead of claiming success.</P>
+        <P><B>Status:</B> fix implemented; CI of the last commit, updated Preview and real iPhone print still NOT VERIFIED. No merge, Production or live charges.</P>
+      </Section>
+      )}
+      {lang === "es" ? (
+<Section title="49. SAFARI iOS — RESERVA SINCRÓNICA DE LA VENTANA DE IMPRESIÓN (2026-11-30)">
         <P><B>Corrección adicional:</B> el botón amarillo reserva la pestaña de impresión durante el toque original, antes de cualquier espera de red. Así Safari no depende de abrir una ventana nueva después de que termina la solicitud Square.</P>
         <P>Si Square Terminal completa el recibo, la pestaña temporal se cierra. Si POST o polling devuelve 401/403, esa misma pestaña muestra el recibo local de Trip Detail. Los errores y estados pendientes cierran la pestaña no utilizada.</P>
         <P><B>Commit:</B> edda27abb34f2c819eff226cb42366a337e39ac4. CI, Preview y prueba física/iPhone de este commit siguen NOT VERIFIED. MFA/AAL2 continúa obligatorio para Square Terminal.</P>
       </Section>
-      <Section title="50. ESTADO DE VALIDACIÓN FINAL — IMPRESIÓN TRIP DETAIL (2026-11-30)">
+      ) : (
+      <Section title="49. SAFARI iOS — SYNCHRONOUS RESERVATION OF THE PRINT WINDOW (2026-11-30)">
+        <P><B>Additional fix:</B> the yellow button reserves the print tab during the original tap, before any network wait. That way Safari does not depend on opening a new window after the Square request ends.</P>
+        <P>If Square Terminal completes the receipt, the temporary tab closes. If POST or polling returns 401/403, that same tab shows the local Trip Detail receipt. Errors and pending states close the unused tab.</P>
+        <P><B>Commit:</B> edda27abb34f2c819eff226cb42366a337e39ac4. CI, Preview and physical/iPhone test of this commit remain NOT VERIFIED. MFA/AAL2 remains mandatory for Square Terminal.</P>
+      </Section>
+      )}
+      {lang === "es" ? (
+<Section title="50. ESTADO DE VALIDACIÓN FINAL — IMPRESIÓN TRIP DETAIL (2026-11-30)">
         <P><B>Código:</B> fallback local en 401/403 al iniciar Square o durante polling; reserva sincrónica de pestaña antes de cualquier await para compatibilidad con Safari iOS. Commit de código edda27abb34f2c819eff226cb42366a337e39ac4.</P>
         <P><B>CI:</B> NOT VERIFIED en el último HEAD; GitHub no devolvió ejecuciones ni checks para el último commit. No atribuir el SUCCESS de commits anteriores al cambio final.</P>
         <P><B>Preview:</B> NOT DEPLOYED. Vercel rechazó el intento Preview con HTTP 402 api-deployments-free-per-day y retryAfter 86400 segundos. No se modificó billing ni se intentó bypass.</P>
         <P><B>PR #94:</B> OPEN / DRAFT / NOT MERGED. No Production. Falta CI, Preview tras reset/resolución de cuota y prueba del propietario en iPhone Safari. La impresión física Square Terminal requiere aparte sesión AAL2, Sandbox y dispositivo autorizado.</P>
       </Section>
+      ) : (
+      <Section title="50. FINAL VALIDATION STATUS — TRIP DETAIL PRINT (2026-11-30)">
+        <P><B>Code:</B> local fallback on 401/403 when starting Square or during polling; synchronous tab reservation before any await for Safari iOS compatibility. Code commit edda27abb34f2c819eff226cb42366a337e39ac4.</P>
+        <P><B>CI:</B> NOT VERIFIED on the last HEAD; GitHub returned no runs or checks for the last commit. Do not attribute the SUCCESS of earlier commits to the final change.</P>
+        <P><B>Preview:</B> NOT DEPLOYED. Vercel rejected the Preview attempt with HTTP 402 api-deployments-free-per-day and retryAfter 86400 seconds. Billing was not modified and no bypass was attempted.</P>
+        <P><B>PR #94:</B> OPEN / DRAFT / NOT MERGED. No Production. Still missing: CI, Preview after quota reset/resolution and the owner's test on iPhone Safari. Physical Square Terminal printing separately requires an AAL2 session, Sandbox and an authorized device.</P>
+      </Section>
+      )}
 
-      <Section title="51. RETOMAR PR #94 — PREVIEW Y PRUEBA TRIP DETAIL (2026-11-30)">
+      {lang === "es" ? (
+<Section title="51. RETOMAR PR #94 — PREVIEW Y PRUEBA TRIP DETAIL (2026-11-30)">
         <P><B>Fuente y estado:</B> revalidación directa de GitHub/Vercel. PR #94 OPEN / DRAFT / NOT MERGED; rama fix/copiloto-v7-ios-receipt-print; HEAD e1df96b1d181d8fd44e9176e9fe22b5da22a129c. GitHub Actions CRM synthetic push validation run #628: SUCCESS en ese HEAD.</P>
         <P><B>Preview exacto:</B> no localizado. El lookup Vercel por el SHA e1df96b1d181d8fd44e9176e9fe22b5da22a129c devolvió cero deployments; los checks Vercel de claris-lime, copiloto-v7-review, deploy y claris fallan por api-deployments-free-per-day.</P>
         <P><B>Preview READY de claris:</B> https://claris-git-fix-copiloto-v7-ios-receipt-print-island-city.vercel.app — commit 450866d5816dbe2cdd4a50034aa08128c7f439ef. Incluye el fallback local de Trip Detail, pero es anterior al commit edda27abb34f2c819eff226cb42366a337e39ac4 que reserva sincrónicamente la pestaña para Safari iOS. No certifica el HEAD actual.</P>
@@ -3099,8 +3266,21 @@ export function HowItWorksScreen() {
         <P><B>Distinción:</B> hoja/PDF local demuestra impresión del navegador, no papel impreso por Square Terminal. La prueba física requiere autenticación AAL2, Terminal emparejada y confirmación del papel. No hubo prueba física ni cobro real. No merge, Production ni bypass de MFA.</P>
         <P><B>Checkpoint maestro:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, sección 21. En el próximo chat, verificar nuevamente PR HEAD, CI y Vercel antes de continuar.</P>
       </Section>
+      ) : (
+      <Section title="51. RESUME PR #94 — PREVIEW AND TRIP DETAIL TEST (2026-11-30)">
+        <P><B>Source and status:</B> direct GitHub/Vercel revalidation. PR #94 OPEN / DRAFT / NOT MERGED; branch fix/copiloto-v7-ios-receipt-print; HEAD e1df96b1d181d8fd44e9176e9fe22b5da22a129c. GitHub Actions CRM synthetic push validation run #628: SUCCESS on that HEAD.</P>
+        <P><B>Exact Preview:</B> not located. The Vercel lookup for SHA e1df96b1d181d8fd44e9176e9fe22b5da22a129c returned zero deployments; the Vercel checks of claris-lime, copiloto-v7-review, deploy and claris fail for api-deployments-free-per-day.</P>
+        <P><B>claris READY Preview:</B> https://claris-git-fix-copiloto-v7-ios-receipt-print-island-city.vercel.app — commit 450866d5816dbe2cdd4a50034aa08128c7f439ef. It includes the Trip Detail local fallback, but it predates commit edda27abb34f2c819eff226cb42366a337e39ac4, which synchronously reserves the tab for Safari iOS. It does not certify the current HEAD.</P>
+        <P><B>copiloto-v7-review READY Preview:</B> https://copiloto-v7-review-gn2pntam1-island-city.vercel.app — commit aa1ae76e3d9eb2a36dbf85ebacf091eca4d17aa1. Also behind the current HEAD.</P>
+        <P><B>What the final code does:</B> the yellow button reserves the print tab during the original tap, before any await. If Square returns 401/403 when creating or polling the receipt, the local Trip Detail receipt is shown in that tab. Square Terminal remains protected by CRM session and AAL2.</P>
+        <P><B>Mandatory next step:</B> get a Preview of the exact HEAD after the quota reset/resolution; open it on iPhone/Safari; go to Trip Detail and press PRINT only once; confirm the iOS print dialog or PDF. Do not test the old build as final certification.</P>
+        <P><B>Distinction:</B> a local sheet/PDF proves browser printing, not paper printed by Square Terminal. The physical test requires AAL2 authentication, a paired Terminal and paper confirmation. There was no physical test or real charge. No merge, Production or MFA bypass.</P>
+        <P><B>Master checkpoint:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, section 21. In the next chat, verify PR HEAD, CI and Vercel again before continuing.</P>
+      </Section>
+      )}
 
-      <Section title="52. CHAT v0 Y DESPLIEGUE DIRECTO — SEPARAR REVIEW DE PRODUCCIÓN (2026-11-30)">
+      {lang === "es" ? (
+<Section title="52. CHAT v0 Y DESPLIEGUE DIRECTO — SEPARAR REVIEW DE PRODUCCIÓN (2026-11-30)">
         <P><B>Chat v0:</B> la URL entregada redirige a Sign in to v0; el transcript privado no pudo leerse en esta sesión. No afirmar que se revisó su contenido.</P>
         <P><B>Vercel:</B> proyecto copiloto-v7-review, deployment dpl_ARZpfmVf4aw2BkkiVXSyBefwSaho, READY / target production propio del proyecto review. Commit main 40e40170be01f6f698a548dc10d0faeb9434d1d7. Alias https://copiloto-v7-review.vercel.app responde HTTP 200 y muestra el shell Copiloto V7 con etiqueta “Test build 40e4017 · newer than production (3429729)”. Esto no es el deployment del proyecto claris.</P>
         <P><B>Build:</B> Next.js 16.3.3, compilación optimizada exitosa, páginas estáticas 9/9 y deployment completado. Vercel omitió validación TypeScript (“Skipping validation of types”); apareció warning Node sobre localStorage en build. No hay workflow runs GitHub asociados al commit main.</P>
@@ -3109,8 +3289,20 @@ export function HowItWorksScreen() {
         <P><B>Publicación real:</B> no promover PR #94 ni considerar cerrado el trabajo de impresión. El proyecto claris sigue con deployment READY de commit anterior 450866d5. Esperar CI/typecheck, Preview del HEAD correcto, prueba iPhone/Safari y gates Square/seguridad con autorización explícita. No Production de claris, no cobros reales, no merge automático.</P>
         <P><B>Continuidad:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, sección 22. La URL del chat v0 requiere sesión autenticada o exportación compartida para leer el transcript.</P>
       </Section>
+      ) : (
+      <Section title="52. v0 CHAT AND DIRECT DEPLOYMENT — SEPARATE REVIEW FROM PRODUCTION (2026-11-30)">
+        <P><B>v0 chat:</B> the delivered URL redirects to Sign in to v0; the private transcript could not be read in this session. Do not claim its content was reviewed.</P>
+        <P><B>Vercel:</B> project copiloto-v7-review, deployment dpl_ARZpfmVf4aw2BkkiVXSyBefwSaho, READY / own production target of the review project. Main commit 40e40170be01f6f698a548dc10d0faeb9434d1d7. Alias https://copiloto-v7-review.vercel.app answers HTTP 200 and shows the Copiloto V7 shell with the label “Test build 40e4017 · newer than production (3429729)”. This is not the claris project deployment.</P>
+        <P><B>Build:</B> Next.js 16.3.3, optimized compilation successful, static pages 9/9 and deployment completed. Vercel skipped TypeScript validation (“Skipping validation of types”); a Node warning about localStorage appeared in the build. There are no GitHub workflow runs associated with the main commit.</P>
+        <P><B>Main batch:</B> 62 files; Level 1 visual tokens, Money adjustments, texts/language, CRM Hoy and the manual. The message declares that Trip Detail was not touched; the file list does not show Trip Detail files either. No independent byte-compare of D-1/D-2 was made.</P>
+        <P><B>PR #94:</B> remains OPEN / DRAFT / NOT MERGED, HEAD d4a8169a11ff2fe84bf399ef841d27fcdf877902 at the time of this review. The main deployment 40e4017 does not contain the Trip Detail work of PR #91–#94.</P>
+        <P><B>Real publication:</B> do not promote PR #94 nor consider the print work closed. The claris project remains with a READY deployment of earlier commit 450866d5. Wait for CI/typecheck, Preview of the correct HEAD, iPhone/Safari test and Square/security gates with explicit authorization. No claris Production, no real charges, no automatic merge.</P>
+        <P><B>Continuity:</B> docs/copiloto-v7-master/CONTINUITY-2026-11-30.md, section 22. The v0 chat URL requires an authenticated session or a shared export to read the transcript.</P>
+      </Section>
+      )}
 
-      <Section title="53. AUDITORÍA REAL DE CONEXIONES Y ESTADO DE PUBLICACIÓN (2026-11-30)">
+      {lang === "es" ? (
+<Section title="53. AUDITORÍA REAL DE CONEXIONES Y ESTADO DE PUBLICACIÓN (2026-11-30)">
         <P><B>Conclusión:</B> la publicación no es el único pendiente. Square está implementado y las pruebas automatizadas pasan, pero la cuenta merchant aún no está conectada ni existe una prueba de checkout Sandbox o de impresión física.</P>
         <P><B>GitHub:</B> PR #94 OPEN / DRAFT / NOT MERGED. HEAD auditado 6b146e217226d09a9661ce172f185f3765aac413. GitHub Actions run 631: los cuatro jobs pasaron (migración, push sintético, build/TypeScript scoped y pruebas Square de crypto/firma/cálculo/RLS/AAL2).</P>
         <P><B>Vercel:</B> los cuatro checks del HEAD fallaron por build-rate-limit. No hay Preview del SHA exacto. Review READY apunta a main 40e40170; Preview de rama visible aa1ae76; proyecto claris READY en 450866d. Ninguno equivale al HEAD actual.</P>
@@ -3120,6 +3312,18 @@ export function HowItWorksScreen() {
         <P><B>Regla de estado:</B> no cambiar indicadores a verde por apariencia. Mostrar por separado implementado, pruebas automatizadas aprobadas, proveedor conectado, E2E verificado y listo para producción. No habilitar cargos reales, merge ni Production sin gates y autorización explícita.</P>
         <P><B>Próximos pasos:</B> configurar credenciales oficiales de Square Developer en Preview, completar OAuth Sandbox y checkout/receipt; recuperar cuota de Vercel y desplegar el HEAD exacto; probar iPhone/Safari y Terminal físico; resolver seguridad y luego revisar autorización de publicación. Ver <B>docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md, sección 9</B>.</P>
       </Section>
+      ) : (
+      <Section title="53. REAL AUDIT OF CONNECTIONS AND PUBLICATION STATUS (2026-11-30)">
+        <P><B>Conclusion:</B> publication is not the only pending item. Square is implemented and the automated tests pass, but the merchant account is not yet connected and there is no Sandbox checkout test or physical print test.</P>
+        <P><B>GitHub:</B> PR #94 OPEN / DRAFT / NOT MERGED. Audited HEAD 6b146e217226d09a9661ce172f185f3765aac413. GitHub Actions run 631: all four jobs passed (migration, synthetic push, build/scoped TypeScript and Square crypto/signature/calculation/RLS/AAL2 tests).</P>
+        <P><B>Vercel:</B> the four HEAD checks failed for build-rate-limit. There is no Preview of the exact SHA. Review READY points to main 40e40170; visible branch Preview aa1ae76; claris project READY at 450866d. None equals the current HEAD.</P>
+        <P><B>Square / Supabase:</B> CRM Supabase mimgwleghecseoymgdug is ACTIVE_HEALTHY. The three Square tables exist, RLS is enabled and six migrations are applied, but the three tables have zero rows. The branch Preview lacks SQUARE_APPLICATION_ID and SQUARE_APPLICATION_SECRET; SQUARE_LIVE_PAYMENTS_ENABLED remains false. OAuth, Sandbox checkout, Terminal pairing and printed paper were not verified.</P>
+        <P><B>Print:</B> local browser/iPhone printing must be tested in the exact-HEAD Preview; it does not equal the Square Terminal RECEIPT action nor prove that paper comes out. Physical reprint also pending.</P>
+        <P><B>Other blockers:</B> Supabase warns Leaked Password Protection Disabled and eight Agent Gateway tables with RLS without policies. Google Drive has critical security defects in the code audit; SMS/WhatsApp remains without a provider (dispatch 501); Push requires E2E; Plaid is separate legacy; ADS-B flights have limited scope; Maps/Waze and AI/Agent Gateway are not certified by E2E tests.</P>
+        <P><B>Status rule:</B> do not turn indicators green for appearance. Show separately: implemented, automated tests passed, provider connected, E2E verified and production-ready. Do not enable real charges, merge or Production without gates and explicit authorization.</P>
+        <P><B>Next steps:</B> configure official Square Developer credentials in Preview, complete Sandbox OAuth and checkout/receipt; recover Vercel quota and deploy the exact HEAD; test iPhone/Safari and the physical Terminal; resolve security and then review publication authorization. See <B>docs/copiloto-v7-master/INTEGRATION-AUDIT-2026-11-30.md, section 9</B>.</P>
+      </Section>
+      )}
       <Section title="29. PAYMENT READINESS — SQUARE TERMINAL AND MANUAL PROVIDERS (2026-11-30)">
         <P><B>Square Terminal code:</B> the CRM has a server-side OAuth, encrypted token storage, AAL2-protected connection and payment actions, owner-scoped checkout records, provider-side payment verification, and atomic reservation settlement. The current code also confirms that device pairing, checkout IDs/status and receipt-action IDs/status were saved to the CRM database before it reports success. Exact code HEAD 66a84b68c7e54a73f12feb037d4c86fdb23ff837 passed all three CRM CI jobs: synthetic endpoint tests, Square security/migration PostgreSQL integration, and Next.js source build.</P>
         <P><B>Not yet connected:</B> the live CRM Square tables currently contain zero merchant connections, zero checkouts and zero receipt actions. The live database still needs the approved refresh-lease migration. Current Vercel Preview has only legacy Sandbox variables; the Terminal OAuth app ID, app secret, exact callback URL and OAuth state secret are not configured. A READY Preview exists, but it was built from an older commit and is not accepted as current-code evidence.</P>
@@ -3164,8 +3368,44 @@ export function HowItWorksScreen() {
         <P><B>SMS and WhatsApp — separate verified source paths:</B> SMS inbound uses signed <B>action=inbound</B> on <B>POST /api/crm/send/dispatch</B>, bound to the approved Samsung/Muse device, owner and pinned phone number; inbound SMS is deduplicated, linked only to a unique normalized client match, and stored as <B>muse_phone</B>. SMS outbound remains in the durable outbox and is claimed by the signed phone bridge only after approval and the SQL consent guard. A phone <B>SENT</B> result means Android accepted the send operation, not that the carrier delivered it. A separate signed <B>action=delivery</B> can record an Android SMS_DELIVERED/carrier receipt; only that receipt writes <B>delivered_at</B>. Carrier failure stays separate from local send failure, and retry after carrier failure requires an explicit AAL2 action. Claim request IDs return immutable snapshots, preventing an old request retry from receiving a newer claim token. The physical Android receiver/sender, local durable idempotency ledger, SMS_SENT/SMS_DELIVERED PendingIntents and device-side acceptance tests still require Amani/Muse implementation. WhatsApp Business uses ZapClaw coexistence: <B>POST /api/crm/incoming/zapclaw</B> verifies raw-body HMAC and records message.received, message.echo and message.status; approved Business Transport sends use <B>POST /api/crm/send/provider</B> with an Idempotency-Key and provider status reconciliation. Outbound ZapClaw identity is persisted on the original message row so echo/status callbacks do not become orphan records. New outbound SMS/WhatsApp requires channel-specific opt-in; STOP/START is stored per channel, and contextual replies are allowed only while not opted out. Brakha Group Tax Services personal WhatsApp remains separate and manual. The UI distinguishes queued, phone/provider accepted, delivered, read, failed and indeterminate; it never infers delivery from a local send result. WhatsApp media is downloaded from ZapClaw, SHA-256 checked and stored in the private crm-client-photos bucket; owner-authenticated media routes serve it back to the CRM. The current media limits are 5 MB for images, 16 MB for audio/video and 25 MB for documents. SMS MMS attachments are still rejected by the phone ingress until private MMS upload is implemented. ZapClaw does not echo messages sent from Windows desktop or WearOS. Outbound dispatch is fail-closed: the protected contact remains blocked pending specific approval; tests require <B>CRM_MESSAGE_TEST_MODE</B> plus <B>CRM_MESSAGE_TEST_PHONE_ALLOWLIST</B> containing only Miguel&apos;s numbers, or a separate <B>CRM_LIVE_MESSAGE_SEND_ENABLED</B> gate. These gates remain unset. No real customer message, provider credential change or live send was performed.</P>
       </Section>
 
+      {lang === "es" ? (
+      <Section title="61. SWITCH DE IDIOMA — UN SOLO INTERRUPTOR PARA TODA LA APP (2026-12-01)">
+        <P><B>Orden de Miguel (2026-12-01):</B> “Un switch en Settings. O todo está en español o todo está en inglés. Toda la aplicación. Ninguna palabra. Todas cambian. Absolutamente todo.”</P>
+        <P><B>Dónde vive:</B> en la hoja MORE (el Settings de esta app), tarjeta <B>Language / Idioma</B> con dos botones: <B>EN</B> y <B>ES</B>. Es el MISMO interruptor que el selector de idioma de Ajustes del CRM — ambos escriben la misma llave (<B>copiloto_lang_v1</B>) y cambiar uno cambia el otro.</P>
+        <P><B>Cómo funciona:</B> el idioma elegido se guarda una sola vez y gobierna todo: barra inferior, hoja MORE, TODAY, EARNINGS, MONEY, EXPENSES, REPORTS, TAX 2026, COPILOT AI, DATA &amp; BACKUP, el CRM completo (su diccionario de 631 pares), el Libro, SCAN, Trip Detail, Receipt, este manual y el reporte HTML de respaldo. Al cambiar, la app entera se repinta en el idioma elegido sin recargar la página.</P>
+        <P><B>Inglés técnico y claro:</B> los términos contables usan su nombre correcto y entendible: Accounts Receivable, Accounts Payable, Ledger, Register, Trial Balance, Reconciled, Adjustment, Estimated Deduction, Bill (Accounts Payable).</P>
+        <P><B>Lo que el switch NO cambia:</B> los valores guardados en los datos. Los registros viejos que guardaron textos como “Efectivo” o “Cuenta” conservan su valor interno; en pantalla se muestran traducidos según el idioma. Cambiar los valores guardados es una migración de datos aparte, que requiere autorización expresa de Miguel.</P>
+        <P><B>El respaldo:</B> el índice HTML del respaldo nace en el idioma elegido y el archivo JSON se llama ahora <B>copiloto-backup-YYYY-MM-DD.json</B>; la restauración desde Drive acepta también los archivos viejos copiloto-respaldo-*.</P>
+      </Section>
+      ) : (
+      <Section title="61. LANGUAGE SWITCH — ONE SWITCH FOR THE WHOLE APP (2026-12-01)">
+        <P><B>Miguel's order (2026-12-01):</B> “One switch in Settings. Either everything is in Spanish or everything is in English. The whole application. Not one word. Everything changes. Absolutely everything.”</P>
+        <P><B>Where it lives:</B> in the MORE sheet (this app's Settings), the <B>Language / Idioma</B> card with two buttons: <B>EN</B> and <B>ES</B>. It is the SAME switch as the language selector in CRM Settings — both write the same key (<B>copiloto_lang_v1</B>) and changing one changes the other.</P>
+        <P><B>How it works:</B> the chosen language is saved once and governs everything: bottom bar, MORE sheet, TODAY, EARNINGS, MONEY, EXPENSES, REPORTS, TAX 2026, COPILOT AI, DATA &amp; BACKUP, the whole CRM (its 631-pair dictionary), the Libro, SCAN, Trip Detail, Receipt, this manual and the HTML backup report. On change, the whole app repaints in the chosen language without reloading the page.</P>
+        <P><B>Technical, friendly English:</B> accounting terms use their correct, clear names: Accounts Receivable, Accounts Payable, Ledger, Register, Trial Balance, Reconciled, Adjustment, Estimated Deduction, Bill (Accounts Payable).</P>
+        <P><B>What the switch does NOT change:</B> values stored in the data. Old records that saved texts like “Efectivo” or “Cuenta” keep their internal value; on screen they display translated per the chosen language. Changing the stored values is a separate data migration that requires Miguel's express authorization.</P>
+        <P><B>The backup:</B> the backup's HTML index is born in the chosen language and the JSON file is now named <B>copiloto-backup-YYYY-MM-DD.json</B>; restoring from Drive also accepts the old copiloto-respaldo-* files.</P>
+      </Section>
+      )}
+
+      {lang === "es" ? (
+      <Section title="62. CANDADO DEL VIAJE TERMINADO, PULIDO DEL TRIP DETAIL Y UN SOLO MENSAJE DE LLEGADA (2026-12-01)">
+        <P><B>Candado del viaje terminado (orden de Miguel, 2026-12-01):</B> un trabajo terminado (Completed o Cancelled) NO se abre — ni para navegarlo, ni para enviar mensajes desde él, ni para editarlo abriendo la reserva. El candado vive en el único punto que abre reservas (<B>openReservation</B>) y en la guarda de render del Trip Detail: si el viaje se termina con el detalle ya abierto, el detalle se vuelve inerte al instante (sin botones de etapa, sin navegación, sin “I've arrived”, sin CHARGE, sin Edit ni Delete) y solo ofrece volver y el botón <B>Open client account</B>. Toda corrección de un viaje terminado se hace desde la <B>cuenta del cliente</B> (su archivo ACT), nunca abriendo la reserva. Los viajes abiertos funcionan exactamente igual que antes. Nota honesta: el cobro desde Cobros (CHARGE / CHARGE ALL) no abre el viaje y no quedó bloqueado — un viaje terminado que debe dinero todavía se puede cobrar desde Cobros.</P>
+        <P><B>Pulido del Trip Detail (inventario #01 de Claude, construido por Bruno, sin mover nada de sitio):</B> radio uniforme de <B>8 px</B> en los botones de la pantalla y fuera las formas de cápsula (incluidas la pastilla de estado y el PAID del recibo); todos los colores del bloque viven en variables <B>--td-*</B> con tres niveles de botón (primario, secundario, contorno) y un solo verde de éxito (relleno y texto); letras del stepper a 11.5 px y de las acciones a 13 px; la línea del stepper centrada al medio píxel exacto (15.5 px); Delete ya no usa la confirmación nativa del navegador — tiene su <B>hoja de confirmación propia</B> con los colores de la pantalla; CSS muerto eliminado.</P>
+        <P><B>Un solo mensaje de llegada (guarda §3.1, dictamen de Vera):</B> antes, tocar “Arrived at Pickup” y luego “I've arrived” encolaba DOS copias del mismo aviso al pasajero (y una más por cada toque extra). Ahora <B>sendArrived</B> mira primero el outbox: si ya existe un mensaje de llegada para esa reserva, no encola otro y avisa <B>“Arrival message already queued.”</B> El primer aviso se encola exactamente igual que siempre; no cambió ni el modelo de mensajes ni la cola.</P>
+        <P><B>Factores de las fotos de diseño de ChatGPT (orden de Miguel, 2026-12-01 ~19:16 EST — “esos factores específicamente estén”):</B> de las tres versiones entraron los dos factores que faltaban y cabían sin mover nada: el <B>botón Call</B> junto a los datos del pasajero (llama al teléfono del cliente; la clase .td-call ya existía sin uso) y el <B>reloj de espera</B> bajo el stepper mientras la etapa es “arrived” — corre en HH:MM:SS desde el sello persistido (flightLandedAt si el vuelo aterrizó; si no, arrivedAt, que ahora también se sella desde esta pantalla al llegar). Quedaron <B>marcados, no forzados</B>: el Total y el monto de Cash (decisión §3.3 de Miguel), el rótulo de Photos (§3.4) y el rótulo “Arrived at Pickup” (§3.2); la línea de tiempo vertical (la foto que manda usa el stepper horizontal), el mapa en vivo y el banner “Location sharing / Live” (funciones que la app no tiene — no se pinta capacidad falsa), la barra “ETA with Traffic” (no hay fuente de tráfico) y el número “Trip #” secuencial (ese dato no existe en las reservas). La lista factor por factor, firmada, vive en el inventario conjunto de pulido.</P>
+      </Section>
+      ) : (
+      <Section title="62. CLOSED-TRIP LOCK, TRIP DETAIL POLISH & SINGLE ARRIVAL MESSAGE (2026-12-01)">
+        <P><B>Closed-trip lock (Miguel's order, 2026-12-01):</B> a finished job (Completed or Cancelled) is NOT opened — not to navigate it, not to send messages from it, not even to edit it by opening the reservation. The lock lives in the only place that opens reservations (<B>openReservation</B>) and in the Trip Detail render guard: if the trip is finished while its detail is already open, the detail turns inert at once (no stage buttons, no navigation, no “I've arrived”, no CHARGE, no Edit, no Delete) and offers only Back and the <B>Open client account</B> button. Every correction to a finished trip is made from the <B>client's account</B> (their ACT file), never by opening the reservation. Open trips work exactly as before. Honest note: charging from Cobros (CHARGE / CHARGE ALL) does not open the trip and was not blocked — a finished trip that still owes can still be charged from Cobros.</P>
+        <P><B>Trip Detail polish (Claude's inventory #01, built by Bruno, nothing moved from its place):</B> uniform <B>8 px</B> radius on the screen's buttons and the capsule shapes are gone (including the status pill and the receipt's PAID); every color of the block now lives in <B>--td-*</B> variables with three button levels (primary, secondary, outline) and a single success green (fill and text); stepper labels at 11.5 px and action labels at 13 px; the stepper line centered to the exact half pixel (15.5 px); Delete no longer uses the browser's native confirmation — it has its <B>own confirmation sheet</B> in the screen's colors; dead CSS removed.</P>
+        <P><B>One single arrival message (§3.1 guard, Vera's verdict):</B> before, tapping “Arrived at Pickup” and then “I've arrived” queued TWO copies of the same passenger notice (plus one more per extra tap). Now <B>sendArrived</B> checks the outbox first: if an arrival message for that reservation already exists, it queues no other and says <B>“Arrival message already queued.”</B> The first notice queues exactly as always; neither the message model nor the queue changed.</P>
+        <P><B>Factors from ChatGPT's design photos (Miguel's order, 2026-12-01 ~19:16 EST — “those specific factors must be there”):</B> of the three versions, the two missing factors that fit without moving anything are in: the <B>Call button</B> beside the passenger data (it dials the client's phone; the .td-call class already existed unused) and the <B>waiting clock</B> under the stepper while the stage is “arrived” — it runs in HH:MM:SS from the persisted stamp (flightLandedAt if the flight landed; otherwise arrivedAt, which this screen now also stamps on arrival). <B>Marked, not forced</B>: the Total and the Cash amount (Miguel's §3.3 decision), the Photos label (§3.4) and the “Arrived at Pickup” label (§3.2); the vertical timeline (the governing photo uses the horizontal stepper), the live map and the “Location sharing / Live” banner (functions the app does not have — no fake capability is painted), the “ETA with Traffic” bar (no traffic source exists) and a sequential “Trip #” (that datum does not exist on reservations). The signed factor-by-factor list lives in the joint polish inventory.</P>
+      </Section>
+      )}
+
       <p className="mt-6 text-center text-[10px] text-[#F1F5FB]/40">
-        Island City Transit · Copiloto procedures manual · update with every rule change
+        {L("Island City Transit · Copiloto procedures manual · update with every rule change", "Island City Transit · Manual de procedimientos de Copiloto · se actualiza con cada cambio de regla")}
       </p>
     </div>
   )

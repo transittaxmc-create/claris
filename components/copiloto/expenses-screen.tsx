@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { txApp } from "@/lib/app-lang"
 import { CalendarClock, Camera, Loader2, Pencil, Plus, Search, Sparkles, Trash2, Upload } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { localDateKey } from "@/lib/dates"
@@ -331,7 +332,7 @@ function ExpenseRow({
                     className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold text-rose-400 hover:bg-rose-950/40"
                     title="Remove payment (undo)"
                   >
-                    quitar
+                    {txApp("Remove")}
                   </button>
                 </div>
               ))}
@@ -749,11 +750,11 @@ export function ExpensesScreen({
         if (file.size > 15 * 1024 * 1024) {
           throw new Error("The PDF is larger than 15 MB")
         }
-        setScanStatus("Leyendo el statement...")
+        setScanStatus(txApp("Reading the statement..."))
         base64 = await readFileAsDataUrl(file)
         mimeType = "application/pdf"
       } else {
-        setScanStatus("Procesando imagen...")
+        setScanStatus(txApp("Processing image..."))
         const r = await resizeImage(file)
         base64 = r.base64
         mimeType = r.mimeType
@@ -847,7 +848,7 @@ export function ExpensesScreen({
       }
       setTimeout(() => setScanStatus(null), 3500)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Error al procesar"
+      const msg = err instanceof Error ? err.message : txApp("Processing error")
       alert(`Error scanning receipt: ${msg}`)
       setScanStatus(null)
     } finally {
@@ -859,7 +860,7 @@ export function ExpensesScreen({
   async function saveDraft() {
     if (!draft) return
     if (!draft.vendor.trim() || !Number.isFinite(draft.amount)) {
-      window.alert("Completa el vendedor y el monto.")
+      window.alert(txApp("Enter the vendor and the amount."))
       return
     }
 
@@ -867,7 +868,7 @@ export function ExpensesScreen({
     // fecha y mismo monto = el mismo ticket. Se avisa, y el usuario decide si
     // es un gasto legítimo distinto o un escaneo repetido.
     if (draft.docType !== "factura" && draft.docType !== "recibo") {
-      window.alert("Elige el tipo: Bill (payable) o Receipt (already paid).")
+      window.alert(txApp("Choose the type: Bill (Accounts Payable) or Receipt (already paid)."))
       return
     }
     // ANTI-DUPLICADO de recibos con foto (Miguel, 2026-10-29): si esta foto
@@ -1139,8 +1140,8 @@ export function ExpensesScreen({
 
         <div className="mt-3 flex gap-2">
           <StatCard label="TOTAL EXPENSES" value={money(total)} valueClass="text-rose-400" />
-          <StatCard label="FILTRADOS" value={money(filteredTotal)} valueClass="text-amber-400" />
-          <StatCard label="CANTIDAD" value={String(expenses.length)} valueClass="text-white" />
+          <StatCard label={txApp("FILTERED")} value={money(filteredTotal)} valueClass="text-amber-400" />
+          <StatCard label={txApp("QUANTITY")} value={String(expenses.length)} valueClass="text-white" />
         </div>
 
         {/* Formulario (añadir / editar) */}
@@ -1275,7 +1276,7 @@ export function ExpensesScreen({
             )}
 
             <label className="mt-2 flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-neutral-400">VENDEDOR</span>
+              <span className="text-[10px] font-bold text-neutral-400">{txApp("VENDOR")}</span>
               <input
                 value={draft.vendor}
                 onChange={(e) => setDraft({ ...draft, vendor: e.target.value })}
@@ -1298,7 +1299,7 @@ export function ExpensesScreen({
               <input
                 value={draft.notes}
                 onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-                placeholder="Opcional"
+                placeholder={txApp("Optional")}
                 className="rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white outline-none placeholder:text-neutral-600"
               />
             </label>
@@ -1311,7 +1312,7 @@ export function ExpensesScreen({
               <input
                 value={draft.invoiceNo ?? ""}
                 onChange={(e) => setDraft({ ...draft, invoiceNo: e.target.value })}
-                placeholder="CBL-1263590 — si el documento trae número"
+                placeholder={txApp("CBL-1263590 — if the document shows a number")}
                 className="rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white outline-none placeholder:text-neutral-600"
               />
             </label>
@@ -1368,11 +1369,11 @@ export function ExpensesScreen({
                   }}
                   className="rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-white outline-none"
                 >
-                  <option value="once">Once</option>
-                  <option value="daily">Diario</option>
-                  <option value="weekly">Semanal</option>
-                  <option value="monthly">Mensual</option>
-                  <option value="annual">Anual</option>
+                  <option value="once">{txApp("Once")}</option>
+                  <option value="daily">{txApp("Daily")}</option>
+                  <option value="weekly">{txApp("Weekly")}</option>
+                  <option value="monthly">{txApp("Monthly")}</option>
+                  <option value="annual">{txApp("Yearly")}</option>
                 </select>
                 {draft.frequency === "once" ? (
                   <div className="flex items-center justify-center rounded-xl border border-[var(--n1-border)] bg-neutral-900/40 text-[11px] text-neutral-400">

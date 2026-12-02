@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { txApp } from "@/lib/app-lang"
 import {
   Lock,
   Plus,
@@ -39,9 +40,9 @@ type Filter = "ALL" | "PENDING" | "MATCHED" | "DIFF"
 
 const RECON_TONE: Record<ReconState, { text: string; border: string; label: string }> = {
   pending: { text: "text-neutral-400", border: "border-neutral-700", label: "Unpaid" },
-  ok: { text: "text-green-400", border: "border-green-500/40", label: "Cuadra" },
-  short: { text: "text-rose-400", border: "border-rose-500/40", label: "Pagaron short" },
-  over: { text: "text-sky-400", border: "border-sky-500/40", label: "Pagaron over" },
+  ok: { text: "text-green-400", border: "border-green-500/40", label: "Reconciled" },
+  short: { text: "text-rose-400", border: "border-rose-500/40", label: "Paid short" },
+  over: { text: "text-sky-400", border: "border-sky-500/40", label: "Paid over" },
 }
 
 function signed(n: number): string {
@@ -117,7 +118,7 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
         )}
         {summary.okCount > 0 && (
           <span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.ok.border, RECON_TONE.ok.text)}>
-            {summary.okCount} cuadran
+            {summary.okCount} {txApp("reconciled")}
           </span>
         )}
       </div>
@@ -206,7 +207,7 @@ function TripCard({
                   : "border-green-400/60 text-green-400",
               )}
             >
-              {trip.status === "pending" ? "Pendiente" : "Matched"}
+              {trip.status === "pending" ? txApp("Pending") : "Matched"}
             </span>
           ) : (
             <>
@@ -216,9 +217,9 @@ function TripCard({
                   RECON_TONE[recon.state].border,
                   RECON_TONE[recon.state].text,
                 )}
-                title={`Esperado ${money(recon.expected)} · received ${money(recon.received ?? 0)}`}
+                title={`${txApp("Expected")} ${money(recon.expected)} · received ${money(recon.received ?? 0)}`}
               >
-                {recon.state === "ok" ? "Cuadra" : signed(recon.diff)}
+                {recon.state === "ok" ? txApp("Reconciled") : signed(recon.diff)}
               </span>
               {recon.state !== "ok" && (
                 <span

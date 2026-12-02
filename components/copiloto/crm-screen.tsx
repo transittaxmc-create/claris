@@ -39,6 +39,7 @@
  * — la app funciona sin ella.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { L as appL } from "@/lib/app-lang"
 import type { Session } from "@supabase/supabase-js"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
@@ -46,6 +47,7 @@ import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/li
 import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { isClosedTrip } from "@/lib/crm/stage"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { loadHeaderPlace, refreshHeaderPlace, type HeaderPlace } from "@/components/copiloto/geo"
 import { appendNote, detectNewTolls, formatTollNote } from "@/components/copiloto/toll-detect"
@@ -633,7 +635,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     navigator.serviceWorker.ready
       .then(async (registration) => {
         for (const d of fresh.slice(0, 3)) {
-          await registration.showNotification(d.kind === "day-before" ? "CRM reminder — pickup tomorrow" : "CRM reminder — pickup in under 2 hours", {
+          await registration.showNotification(d.kind === "day-before" ? appL("CRM reminder — pickup tomorrow", "Recordatorio CRM — recogida mañana") : appL("CRM reminder — pickup in under 2 hours", "Recordatorio CRM — recogida en menos de 2 horas"), {
             body: `${d.reservation.passengerName} · ${d.reservation.serviceDate}${d.reservation.pickupTime ? " " + d.reservation.pickupTime : ""} · ${d.reservation.pickupAddress} → ${d.reservation.dropoffAddress}`,
             icon: "/icon.svg",
             badge: "/icon.svg",
@@ -1005,7 +1007,26 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   // ficha o una reserva desde cualquier sitio CIERRA la hoja de
   // mensaje: la vista pedida queda arriba y visible, siempre.
   const openClient = useCallback((id: string, from: CrmTab) => patchUi({ clientSel: id, retTab: from, msgSel: null }), [patchUi])
-  const openReservation = useCallback((id: string, from: CrmTab) => patchUi({ resSel: id, retTab: from, msgSel: null }), [patchUi])
+  // CANDADO DEL VIAJE TERMINADO (regla de Miguel, 2026-12-01
+  // ~18:16 EST): una reserva Completed/Cancelled NO se abre por
+  // ningún camino — ni desde Reservas, Hoy, Agenda, Clientes,
+  // Cobros o Mensajes. Sin abrirla no hay navegación del viaje ni
+  // mensajes desde él; las correcciones se hacen desde la cuenta
+  // del cliente. Este es el ÚNICO sitio que fija ui.resSel, así que
+  // el candado aquí cubre todas las entradas; TripDetailScreen
+  // trae además su propia guarda para el viaje que se termina con
+  // el detalle ya abierto.
+  const openReservation = useCallback(
+    (id: string, from: CrmTab) => {
+      const r = reservations.find((x) => x.id === id)
+      if (r && isClosedTrip(r.status)) {
+        toast(tx("Trip closed — a finished trip can't be opened or messaged. Corrections are made from the client's account."))
+        return
+      }
+      patchUi({ resSel: id, retTab: from, msgSel: null })
+    },
+    [patchUi, reservations, toast],
+  )
   const openMessage = useCallback((id: string) => patchUi({ msgSel: id }), [patchUi])
   const openReservationForm = useCallback(
     (opts: { id?: string; clientId?: string; prefill?: Partial<CRMReservation> }) => {

@@ -46,6 +46,22 @@ export const STAGE_NAMES: Record<string, string> = {
 export const stageBtnLabel = (stage: string): string =>
   stage === "" ? "ON THE WAY" : stage === "enroute" ? "ARRIVED" : "FINISH TRIP"
 
+/**
+ * ¿El viaje está TERMINADO? (regla de Miguel, 2026-12-01 ~18:16 EST):
+ * un trabajo terminado NO se abre — ni para navegarlo, ni para
+ * enviar mensajes desde él, ni siquiera para editarlo abriendo la
+ * reserva. La reserva cerrada no se abre por ningún camino; cualquier
+ * corrección se hace desde la CUENTA DEL CLIENTE (su archivo ACT).
+ * El candado vive en los dos puntos por donde un viaje terminado
+ * podría colarse: `openReservation` en crm-screen.tsx (único sitio
+ * que fija ui.resSel) y la guarda de render de TripDetailScreen
+ * (cubre el viaje que se termina con el detalle ya abierto).
+ * "Completed" lo escribe finishTripPatch; "Cancelled" es el otro
+ * estado cerrado que las listas ya tratan como no-vigente.
+ */
+export const isClosedTrip = (status: string | undefined | null): boolean =>
+  status === "Completed" || status === "Cancelled"
+
 export type StagePatch = {
   status?: "Requested" | "Confirmed" | "Completed" | "Cancelled"
   stage?: string

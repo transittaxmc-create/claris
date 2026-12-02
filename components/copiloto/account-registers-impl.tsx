@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react"
+import { L } from "@/lib/app-lang"
 import { cn } from "@/lib/utils"
 import { money, EXPENSE_CATEGORIES, categoryAmountsOf, resolveSplitsForSave, type CashFlowEntry, type TxSplit } from "./types"
 import { SplitEditor } from "./split-editor"
@@ -100,13 +101,13 @@ async function resizeShotImage(file: File, maxDim = 1400): Promise<{ base64: str
         canvas.height = height
         const ctx = canvas.getContext("2d")
         if (!ctx) {
-          reject(new Error("No se pudo preparar la imagen"))
+          reject(new Error(L("The image could not be prepared", "No se pudo preparar la imagen")))
           return
         }
         ctx.drawImage(img, 0, 0, width, height)
         resolve({ base64: canvas.toDataURL("image/jpeg", 0.85), mimeType: "image/jpeg" })
       }
-      img.onerror = () => reject(new Error("No se pudo leer la imagen"))
+      img.onerror = () => reject(new Error(L("The image could not be read", "No se pudo leer la imagen")))
       img.src = e.target?.result as string
     }
     reader.onerror = reject

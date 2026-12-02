@@ -5,6 +5,7 @@
 // Detail: that account's register. Flat navigation, editable rows.
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react"
+import { txApp } from "@/lib/app-lang"
 import { RefreshCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -933,8 +934,8 @@ export function CashFlowRegister({
                 status: "actual",
                 source: "manual",
                 origin: "manual",
-                sourceLabel: "Ajuste",
-                category: "Ajuste",
+                sourceLabel: txApp("Adjustment"),
+                category: txApp("Adjustment"),
                 notes: "Entry to balance the register",
                 accountId: activeAccount.id,
               } as CashFlowEntry)

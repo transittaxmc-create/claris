@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { L } from "@/lib/app-lang"
 import type { CRMReservation, Vehicle } from "./types"
 import type { ReceiptBusinessArea } from "@/lib/crm/trip-receipt-snapshot"
 import { money } from "./helpers"
@@ -261,7 +262,7 @@ export function TripReceiptPrint({
     window.location.href = "mailto:" + encodeURIComponent(recipientEmail.trim()) + "?subject=" + subject + "&body=" + body
   }
 
-  const paymentLabel = snapshot?.paymentMethod === "Efectivo" ? "Cash" : snapshot?.paymentMethod || "Not recorded"
+  const paymentLabel = snapshot?.paymentMethod === "Efectivo" ? L("Cash", "Efectivo") : snapshot?.paymentMethod || "Not recorded"
   const textResendMessage = textResendMessageId ? ctx.messages.find((item) => item.id === textResendMessageId) : undefined
   const textResendStatus = !textResendMessage
     ? ""
@@ -369,7 +370,7 @@ export function TripReceiptPrint({
                 <div className="tr-row"><span>Payment</span><b>{paymentLabel}</b></div>
                 {snapshot.paid && snapshot.paidAt && <div className="tr-row"><span>Paid on</span><b>{snapshot.paidAt}</b></div>}
                 {snapshot.paid && snapshot.paymentReference && <div className="tr-row"><span>Reference</span><b>{snapshot.paymentReference}</b></div>}
-                {snapshot.paid && snapshot.paymentMethod === "Efectivo" && snapshot.cashTendered > 0 && <div className="tr-row"><span>Cash / change</span><b>{money(snapshot.cashTendered)} / {money(snapshot.cashChange)}</b></div>}
+                {snapshot.paid && snapshot.paymentMethod === "Efectivo" && snapshot.cashTendered > 0 && <div className="tr-row"><span>{L("Cash / change", "Efectivo / cambio")}</span><b>{money(snapshot.cashTendered)} / {money(snapshot.cashChange)}</b></div>}
                 {!snapshot.paid && <div className="tr-balance"><span>BALANCE DUE</span><b>{money(snapshot.total)}</b></div>}
               </section>
               <section className="tr-section">

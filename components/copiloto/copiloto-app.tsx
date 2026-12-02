@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, Camera, Check, ChevronDown } from "lucide-react"
+import { AlertTriangle, Camera, Check, ChevronDown, Languages } from "lucide-react"
 import { BottomNav, TABS_EN_CAJON, TABS_EN_MAS, type Tab } from "./bottom-nav"
 import { AIScreen } from "./ai-screen"
 import { DataScreen } from "./data-screen"
@@ -80,6 +80,7 @@ import {
 import { DATA_SYNC_KEY_STORAGE, resolveDataSyncKey, syncDataWithServer } from "@/lib/data-sync"
 import { localDateKey } from "@/lib/dates"
 import { compareVersion } from "@/lib/version-check"
+import { getAppLang, setAppLang, txApp, txAppText, L, LANG_EVENT, type AppLang } from "@/lib/app-lang"
 import {
   applyMergedFinance,
   collectLocalFinance,
@@ -125,6 +126,15 @@ function Placeholder({ label }: { label: string }) {
 
 export function CopilotoApp() {
   const [tab, setTab] = useState<Tab>("ENTRY")
+  // SWITCH ÚNICO DE IDIOMA (Miguel, 2026-12-01): la raíz escucha el
+  // evento global y re-monta TODO el árbol con key={appLang} — cada
+  // pantalla se repinta en el idioma elegido, sin recargar la página.
+  const [appLang, setAppLangState] = useState<AppLang>(() => getAppLang())
+  useEffect(() => {
+    const onLang = () => setAppLangState(getAppLang())
+    window.addEventListener(LANG_EVENT, onLang)
+    return () => window.removeEventListener(LANG_EVENT, onLang)
+  }, [])
   // Bombillito MESSAGE de TODAY (Miguel, 2026-11-26): tocarlo abre el CRM
   // directo en la pestaña Messages — el nonce le avisa al CRM cada vez.
   const [crmMessagesNonce, setCrmMessagesNonce] = useState(0)
@@ -688,7 +698,7 @@ export function CopilotoApp() {
         )
       } else {
         setSyncTone("error")
-        setSyncMessage(`No se pudo sincronizar: ${result.message}`)
+        setSyncMessage(`${txApp("Sync failed")}: ${txAppText(result.message)}`)
       }
       setSyncing(false)
       syncInFlight.current = false
@@ -850,7 +860,7 @@ export function CopilotoApp() {
     persist(tripsRef.current, expensesRef.current)
     const keys = collectAppKeys()
     const bundle = buildBackupBundle(keys)
-    const html = buildBackupHtml(bundle)
+    const html = buildBackupHtml(bundle, getAppLang())
     const blob = new Blob([html], { type: "text/html" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
@@ -921,7 +931,7 @@ export function CopilotoApp() {
   function disconnectSync() {
     saveSyncCode(null)
     setSyncCode(null)
-    setSyncMessage("Sync desconectado")
+    setSyncMessage(txApp("Sync disconnected"))
     setSyncTone("info")
   }
 
@@ -945,6 +955,7 @@ export function CopilotoApp() {
   // el CRM: inset + 10 + 14.
   return (
     <div
+      key={appLang}
       className="flex h-[100dvh] flex-col overflow-x-clip bg-[var(--bg-app)] text-white"
       style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)" }}
     >
@@ -952,7 +963,7 @@ export function CopilotoApp() {
         <div className="flex items-center gap-2 border-b border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2 text-[11px] text-[var(--ink)]">
           <AlertTriangle className="size-3.5 shrink-0 text-[var(--yellow)]" />
           <span className="flex-1">
-            Copia vieja detectada. Abre{" "}
+            {L("Old copy detected. Open", "Copia vieja detectada. Abre")}{" "}
             <a href={PRODUCCION_URL} className="font-bold underline">
               claris-lime.vercel.app
             </a>{" "}
@@ -976,7 +987,7 @@ export function CopilotoApp() {
       )}
       {saveState === "saved" && (
         <div className="flex items-center gap-1.5 border-b border-[var(--n1-border)] px-3 py-1 text-[10px] text-[var(--n1-pos)]">
-          <Check className="size-3" /> Guardado
+          <Check className="size-3" /> {L("Saved", "Guardado")}
         </div>
       )}
       {saveState === "error" && (
@@ -1159,8 +1170,8 @@ export function CopilotoApp() {
                 se conserva. El contenido de More no cambia. */}
             <div className="flex items-start justify-between px-4 pb-1">
               <div>
-                <p className="font-barlow-condensed text-[15px] font-extrabold text-white">More</p>
-                <p className="text-[11px] text-neutral-500">Tools, data and system guide</p>
+                <p className="font-barlow-condensed text-[15px] font-extrabold text-white">{txApp("MORE") === "MORE" ? "More" : txApp("MORE")}</p>
+                <p className="text-[11px] text-neutral-500">{L("Tools, data and system guide", "Herramientas, datos y guía del sistema")}</p>
               </div>
               <button
                 type="button"
@@ -1185,7 +1196,7 @@ export function CopilotoApp() {
               >
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink)]/60">PDF</span>
                 <span className="font-barlow-condensed text-[13px] font-extrabold text-white">Statement</span>
-                <span className="text-[10px] leading-snug text-neutral-400">Financial report · Print / Save PDF</span>
+                <span className="text-[10px] leading-snug text-neutral-400">{L("Financial report · Print / Save PDF", "Reporte financiero · Imprimir / Guardar PDF")}</span>
               </button>
               <button
                 type="button"
@@ -1196,7 +1207,7 @@ export function CopilotoApp() {
                 className="flex flex-col items-start gap-1 rounded-2xl border border-[var(--n1-border)] bg-white/5 px-3 py-3 text-left"
               >
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink)]/60">Guide</span>
-                <span className="text-[13px] font-extrabold text-white">How it works</span>
+                <span className="text-[13px] font-extrabold text-white">{L("How it works", "Cómo funciona")}</span>
                 <span className="text-[10px] leading-snug text-neutral-400">Dual register · Reconcile · Bill/Receipt</span>
               </button>
             </div>
@@ -1214,8 +1225,8 @@ export function CopilotoApp() {
                   <Camera className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-white">Photo button</span>
-                  <span className="block text-[11px] leading-snug text-neutral-500">Floating camera that fills TODAY from a dispatch photo. Drag it to any corner; close it from its ✕.</span>
+                  <span className="block text-sm font-bold text-white">{txApp("Photo button")}</span>
+                  <span className="block text-[11px] leading-snug text-neutral-500">{txApp("Floating camera that fills TODAY from a dispatch photo. Drag it to any corner; close it from its ✕.")}</span>
                 </span>
                 <span
                   className={
@@ -1223,16 +1234,51 @@ export function CopilotoApp() {
                     (fabOn ? "bg-[var(--ink)] text-black" : "bg-neutral-800 text-neutral-400")
                   }
                 >
-                  {fabOn ? "ON" : "OFF"}
+                  {txApp(fabOn ? "ON" : "OFF")}
                 </span>
               </button>
+            </div>
+            {/* SWITCH ÚNICO DE IDIOMA (Miguel, 2026-12-01): un solo
+                interruptor gobierna TODA la aplicación — English o
+                Spanish, sin excepciones. Vive aquí, en la hoja MORE
+                (el Settings de esta app, donde ya vive el interruptor
+                del botón de foto), y es el mismo que el selector de
+                Ajustes del CRM: ambos escriben la misma llave. */}
+            <div className="mt-2 px-4">
+              <div className="flex w-full items-center gap-3 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/60 px-3 py-3 text-left">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[var(--yellow)]">
+                  <Languages className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-white">{txApp("Language")}</span>
+                  <span className="block text-[11px] leading-snug text-neutral-500">{txApp("The whole app changes at once: every screen, button and report.")}</span>
+                </span>
+                <span className="flex shrink-0 overflow-hidden rounded-full border border-neutral-700">
+                  <button
+                    type="button"
+                    aria-pressed={appLang === "en"}
+                    onClick={() => setAppLang("en")}
+                    className={"px-2.5 py-1 text-[10px] font-extrabold " + (appLang === "en" ? "bg-[var(--ink)] text-black" : "bg-neutral-800 text-neutral-400")}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={appLang === "es"}
+                    onClick={() => setAppLang("es")}
+                    className={"px-2.5 py-1 text-[10px] font-extrabold " + (appLang === "es" ? "bg-[var(--ink)] text-black" : "bg-neutral-800 text-neutral-400")}
+                  >
+                    ES
+                  </button>
+                </span>
+              </div>
             </div>
             <div className="mt-4 space-y-4 px-4">
               {(
                 [
-                  { title: "Operations", keys: ["EXPENSES", "CREDIT", "V1DASH", "TOLLAUDIT", "TAX2026", "LIBRO"] as const },
-                  { title: "Intelligence & data", keys: ["AI", "DATA"] as const },
-                  { title: "Help", keys: ["HELP"] as const },
+                  { title: txApp("Operations"), keys: ["EXPENSES", "CREDIT", "V1DASH", "TOLLAUDIT", "TAX2026", "LIBRO"] as const },
+                  { title: txApp("Intelligence & data"), keys: ["AI", "DATA"] as const },
+                  { title: txApp("Help"), keys: ["HELP"] as const },
                 ] as const
               ).map((group) => {
                 const items = TABS_EN_MAS.filter((t) => (group.keys as readonly string[]).includes(t.key))
@@ -1265,11 +1311,11 @@ export function CopilotoApp() {
                               <Icon className="size-5" />
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-bold text-white">{label}</span>
-                              <span className="block text-[11px] leading-snug text-neutral-500">{hint}</span>
+                              <span className="block text-sm font-bold text-white">{txApp(label)}</span>
+                              <span className="block text-[11px] leading-snug text-neutral-500">{txApp(hint)}</span>
                             </span>
                             {isActive && (
-                              <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-[var(--ink)]">HERE</span>
+                              <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-[var(--ink)]">{txApp("HERE")}</span>
                             )}
                           </button>
                         )
@@ -1297,8 +1343,8 @@ export function CopilotoApp() {
                 className="flex w-full items-center gap-3 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/60 px-3 py-3 text-left"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block font-barlow-condensed text-[13px] font-extrabold uppercase tracking-wider text-white">En espera · Cajón</span>
-                  <span className="block text-[11px] leading-snug text-neutral-500">Saved pages — open one when you need it</span>
+                  <span className="block font-barlow-condensed text-[13px] font-extrabold uppercase tracking-wider text-white">{txApp("On Hold · Drawer")}</span>
+                  <span className="block text-[11px] leading-snug text-neutral-500">{txApp("Saved pages — open one when you need it")}</span>
                 </span>
                 <ChevronDown className={"size-5 shrink-0 text-neutral-400 transition-transform " + (cajonOpen ? "rotate-180" : "")} />
               </button>
@@ -1328,11 +1374,11 @@ export function CopilotoApp() {
                           <Icon className="size-5" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-bold text-white">{label}</span>
-                          <span className="block text-[11px] leading-snug text-neutral-500">{hint}</span>
+                          <span className="block text-sm font-bold text-white">{txApp(label)}</span>
+                          <span className="block text-[11px] leading-snug text-neutral-500">{txApp(hint)}</span>
                         </span>
                         {isActive && (
-                          <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-[var(--ink)]">HERE</span>
+                          <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-[var(--ink)]">{txApp("HERE")}</span>
                         )}
                       </button>
                     )
@@ -1365,11 +1411,11 @@ export function CopilotoApp() {
             }}
             className="flex-1 rounded-2xl bg-yellow-400 px-4 py-3 text-left text-[14px] font-extrabold text-black shadow-lg active:scale-[0.98]"
           >
-            📥 Foto recibida — Escanear{inboxIds.length > 1 ? ` (${inboxIds.length})` : ""}
+            {L("📥 Photo received — Scan", "📥 Foto recibida — Escanear")}{inboxIds.length > 1 ? ` (${inboxIds.length})` : ""}
           </button>
           <button
             type="button"
-            aria-label="Descartar aviso de foto recibida"
+            aria-label={txApp("Dismiss received-photo notice")}
             onClick={() => setInboxDismissed(true)}
             className="rounded-2xl bg-neutral-800 px-3 py-3 text-[14px] font-bold text-neutral-300 shadow-lg active:scale-[0.98]"
           >

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { txApp } from "@/lib/app-lang"
 import type { CashFlowEntry } from "./types"
 import type { DueItem, RegisterAccount } from "./registers-store"
 import type { ForecastBankTx } from "./dinero-forecast"
@@ -43,7 +44,7 @@ export function DineroProyeccionV2(props: {
       </div>
       <img
         src={screen === "register" ? REGISTER_IMAGE : TRENDS_IMAGE}
-        alt={screen === "register" ? "Registro y pronóstico de flujo de caja" : "Proyección y tendencias del flujo de caja"}
+        alt={screen === "register" ? txApp("Register and cash-flow forecast") : txApp("Projection and cash-flow trends")}
         className="block h-auto w-full"
       />
     </section>

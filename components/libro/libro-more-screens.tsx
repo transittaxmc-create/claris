@@ -2,6 +2,7 @@
 
 /** Libro · Más screens: Month close, Payroll/Owner draws, Fiscal/CPA, Audit. */
 import React, { useMemo, useRef, useState } from "react"
+import { txApp } from "@/lib/app-lang"
 import { useLibro } from "@/lib/libro/store"
 import {
   closeCheck, profitAndLoss, ownerDrawsTotal, currentPeriod, ACC, type Unit,
@@ -388,7 +389,7 @@ export function LibroFiscal() {
             </span>
           </p>
         ))}
-        <p className="mt-2 text-[13px]" style={{ color: T.sub }}>The map's key is the Party file (legal name + TIN copied from the tax document). A Party without a valid TIN is marked “TIN pendiente” and its 1099 reconciliation cannot close. From each row you can drill down to the journal entries that support it.</p>
+        <p className="mt-2 text-[13px]" style={{ color: T.sub }}>The map's key is the Party file (legal name + TIN copied from the tax document). A Party without a valid TIN is marked “{txApp("TIN pending")}” and its 1099 reconciliation cannot close. From each row you can drill down to the journal entries that support it.</p>
       </Card>
 
       <Card className="mt-3">

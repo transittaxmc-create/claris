@@ -65,7 +65,10 @@ function bytes(n: number): string {
 
 // Índice HTML legible: sirve para reconstruir el contexto de un vistazo aunque
 // se pierda la app. Incluye totales, tablas y qué claves se respaldaron.
-export function buildBackupHtml(input: BackupInput): string {
+export function buildBackupHtml(input: BackupInput, lang: "en" | "es" = "en"): string {
+  // El índice nace en el idioma del SWITCH ÚNICO (lib/app-lang): el
+  // llamador pasa el idioma vigente; sin parámetro, inglés.
+  const T = (en: string, es: string) => (lang === "es" ? es : en)
   const gross = input.trips.reduce((s, t) => s + (Number(t.gross) || 0), 0)
   const net = input.trips.reduce((s, t) => s + (Number(t.net) || 0), 0)
   const expenseTotal = input.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0)
@@ -97,11 +100,11 @@ export function buildBackupHtml(input: BackupInput): string {
     .join("")
 
   return `<!DOCTYPE html>
-<html lang="es">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Índice de copia de seguridad · ${esc(input.date)}</title>
+<title>${T("Backup index", "Índice de copia de seguridad")} · ${esc(input.date)}</title>
 <style>
   :root { color-scheme: light; }
   body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 2rem; background: #f7f8fa; color: #14181f; }
@@ -121,33 +124,31 @@ export function buildBackupHtml(input: BackupInput): string {
 </style>
 </head>
 <body>
-  <h1>Índice de copia de seguridad</h1>
-  <p class="meta">Generado el ${esc(input.date)} · IslandCity Tip Tracker / Claris</p>
+  <h1>${T("Backup index", "Índice de copia de seguridad")}</h1>
+  <p class="meta">${T("Generated on", "Generado el")} ${esc(input.date)} · IslandCity Tip Tracker / Claris</p>
 
   <div class="cards">
-    <div class="card"><div class="k">Viajes</div><div class="v">${input.trips.length}</div></div>
-    <div class="card"><div class="k">Bruto</div><div class="v">${money(gross)}</div></div>
-    <div class="card"><div class="k">Neto</div><div class="v">${money(net)}</div></div>
-    <div class="card"><div class="k">Gastos</div><div class="v">${money(expenseTotal)}</div></div>
+    <div class="card"><div class="k">${T("Trips", "Viajes")}</div><div class="v">${input.trips.length}</div></div>
+    <div class="card"><div class="k">${T("Gross", "Bruto")}</div><div class="v">${money(gross)}</div></div>
+    <div class="card"><div class="k">${T("Net", "Neto")}</div><div class="v">${money(net)}</div></div>
+    <div class="card"><div class="k">${T("Expenses", "Gastos")}</div><div class="v">${money(expenseTotal)}</div></div>
     <div class="card"><div class="k">Business</div><div class="v">${money(business)}</div></div>
     <div class="card"><div class="k">Personal</div><div class="v">${money(personal)}</div></div>
-    <div class="card"><div class="k">Resultado</div><div class="v">${money(net - expenseTotal)}</div></div>
+    <div class="card"><div class="k">${T("Result", "Resultado")}</div><div class="v">${money(net - expenseTotal)}</div></div>
   </div>
 
-  <h2>Archivos respaldados (${Object.keys(input.keys).length})</h2>
-  <table><thead><tr><th>Clave</th><th class="n">Tamaño</th></tr></thead><tbody>${keyRows}</tbody></table>
+  <h2>${T("Backed-up files", "Archivos respaldados")} (${Object.keys(input.keys).length})</h2>
+  <table><thead><tr><th>${T("Key", "Clave")}</th><th class="n">${T("Size", "Tamaño")}</th></tr></thead><tbody>${keyRows}</tbody></table>
 
-  <h2>Viajes (${input.trips.length})</h2>
-  ${input.trips.length === 0 ? "<p class='meta'>Sin viajes registrados.</p>" : `<table><thead><tr><th>Fecha</th><th>Plataforma</th><th class="n">Bruto</th><th class="n">Neto</th></tr></thead><tbody>${tripRows}</tbody></table>`}
+  <h2>${T("Trips", "Viajes")} (${input.trips.length})</h2>
+  ${input.trips.length === 0 ? `<p class='meta'>${T("No trips recorded.", "Sin viajes registrados.")}</p>` : `<table><thead><tr><th>${T("Date", "Fecha")}</th><th>${T("Platform", "Plataforma")}</th><th class="n">${T("Gross", "Bruto")}</th><th class="n">${T("Net", "Neto")}</th></tr></thead><tbody>${tripRows}</tbody></table>`}
 
-  <h2>Gastos (${input.expenses.length})</h2>
-  ${input.expenses.length === 0 ? "<p class='meta'>Sin gastos registrados.</p>" : `<table><thead><tr><th>Fecha</th><th>Vendedor</th><th>Categoría</th><th>Clasificación</th><th class="n">Monto</th></tr></thead><tbody>${expenseRows}</tbody></table>`}
+  <h2>${T("Expenses", "Gastos")} (${input.expenses.length})</h2>
+  ${input.expenses.length === 0 ? `<p class='meta'>${T("No expenses recorded.", "Sin gastos registrados.")}</p>` : `<table><thead><tr><th>${T("Date", "Fecha")}</th><th>${T("Vendor", "Vendedor")}</th><th>${T("Category", "Categoría")}</th><th>${T("Classification", "Clasificación")}</th><th class="n">${T("Amount", "Monto")}</th></tr></thead><tbody>${expenseRows}</tbody></table>`}
 
-  <h2>Cómo restaurar</h2>
+  <h2>${T("How to restore", "Cómo restaurar")}</h2>
   <div class="note">
-    Usa el archivo <strong>JSON</strong> descargado junto a este índice en la pestaña
-    <strong>DATA → IMPORT JSON</strong> de la app. Este HTML es el índice legible: te dice
-    qué había en cada archivo y los totales del momento del respaldo.
+    ${T("Use the <strong>JSON</strong> file downloaded together with this index, in the app's <strong>DATA → IMPORT JSON</strong> tab. This HTML is the readable index: it tells you what was in each file and the totals at backup time.", "Usa el archivo <strong>JSON</strong> descargado junto a este índice en la pestaña <strong>DATA → IMPORT JSON</strong> de la app. Este HTML es el índice legible: te dice qué había en cada archivo y los totales del momento del respaldo.")}
   </div>
 </body>
 </html>`

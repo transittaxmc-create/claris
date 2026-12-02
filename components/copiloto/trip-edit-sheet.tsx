@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { txApp } from "@/lib/app-lang"
 import { X, Trash2, Scale, CircleCheck, TrendingDown, TrendingUp, Clock, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PLATFORMS, tripDateInputValue, type Platform, type Reconciliation, type Trip, type TripOutcome, type TripStatus, money, netOf } from "./types"
@@ -189,7 +190,7 @@ export function TripEditSheet({
                     : "border-neutral-700 text-neutral-400",
                 )}
               >
-                {s === "pending" ? "Pendiente" : "Matched"}
+                {s === "pending" ? txApp("Pending") : "Matched"}
               </button>
             ))}
           </div>

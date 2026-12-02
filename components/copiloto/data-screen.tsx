@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { L } from "@/lib/app-lang"
 import { AlertTriangle, Cloud, CloudOff, Database, Download, Eraser, RefreshCw, Save, Target, Upload } from "lucide-react"
 import { V1_DAILY_GOAL_KEY } from "./v1-dash/v1-dash-screen"
 import { cn } from "@/lib/utils"
@@ -228,7 +229,7 @@ export function DataScreen({
 
       if (gdriveConnected) {
         // Subir directo a Google Drive
-        setBackupNote("⬆️ Subiendo a Google Drive…")
+        setBackupNote(L("⬆️ Uploading to Google Drive…", "⬆️ Subiendo a Google Drive…"))
         const res = await fetch("/api/gdrive/upload", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -247,11 +248,11 @@ export function DataScreen({
         // Sin Drive: descarga local
         downloadFullBackup(doc)
         setBackupNote(
-          `Backup descargado: ${c.entries} entradas · ${c.expenses} gastos · ${c.trips} viajes. Guárdalo en tu Google Drive.`,
+          L(`Backup downloaded: ${c.entries} entries · ${c.expenses} expenses · ${c.trips} trips. Keep it in your Google Drive.`, `Backup descargado: ${c.entries} entradas · ${c.expenses} gastos · ${c.trips} viajes. Guárdalo en tu Google Drive.`),
         )
       }
     } catch {
-      setBackupNote("No se pudo crear el respaldo. Intenta de nuevo.")
+      setBackupNote(L("The backup could not be created. Try again.", "No se pudo crear el respaldo. Intenta de nuevo."))
     } finally {
       setBackupBusy(false)
     }
@@ -259,17 +260,17 @@ export function DataScreen({
 
   const restaurarDesdeDrive = async () => {
     setBackupBusy(true)
-    setBackupNote("⬇️ Buscando respaldos en Google Drive…")
+    setBackupNote(L("⬇️ Looking for backups in Google Drive…", "⬇️ Buscando respaldos en Google Drive…"))
     try {
       const res = await fetch("/api/gdrive/restore?list=1", { cache: "no-store" })
       if (!res.ok) {
-        setBackupNote("No se encontraron respaldos en Google Drive.")
+        setBackupNote(L("No backups were found in Google Drive.", "No se encontraron respaldos en Google Drive."))
         setBackupBusy(false)
         return
       }
       const data = (await res.json()) as { files?: { id: string; name: string; createdTime: string }[] }
       if (!data.files || data.files.length === 0) {
-        setBackupNote("No hay respaldos en Google Drive todavía. Presiona SUBIR primero.")
+        setBackupNote(L("There are no backups in Google Drive yet. Press UPLOAD first.", "No hay respaldos en Google Drive todavía. Presiona SUBIR primero."))
         setBackupBusy(false)
         return
       }
@@ -277,7 +278,7 @@ export function DataScreen({
       setShowDriveBackups(true)
       setBackupNote(null)
     } catch {
-      setBackupNote("Error al conectar con Google Drive.")
+      setBackupNote(L("Error connecting to Google Drive.", "Error al conectar con Google Drive."))
     } finally {
       setBackupBusy(false)
     }
@@ -290,19 +291,19 @@ export function DataScreen({
     try {
       const res = await fetch(`/api/gdrive/restore?filename=${encodeURIComponent(filename)}`, { cache: "no-store" })
       if (!res.ok) {
-        setBackupNote("No se pudo descargar el respaldo de Drive.")
+        setBackupNote(L("The backup could not be downloaded from Drive.", "No se pudo descargar el respaldo de Drive."))
         setBackupBusy(false)
         return
       }
       const data = (await res.json()) as { content?: string }
       if (!data.content) {
-        setBackupNote("El respaldo en Drive está vacío o dañado.")
+        setBackupNote(L("The backup in Drive is empty or damaged.", "El respaldo en Drive está vacío o dañado."))
         setBackupBusy(false)
         return
       }
       const doc = parseFullBackup(data.content)
       if (!doc) {
-        setBackupNote("El archivo en Drive no es un respaldo válido de Copiloto.")
+        setBackupNote(L("The file in Drive is not a valid Copiloto backup.", "El archivo en Drive no es un respaldo válido de Copiloto."))
         setBackupBusy(false)
         return
       }

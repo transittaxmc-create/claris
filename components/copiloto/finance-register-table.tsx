@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, type ReactNode } from "react"
+import { txApp, txData } from "@/lib/app-lang"
 import { cn } from "@/lib/utils"
 import { useFinance } from "./finance-store"
 
@@ -120,8 +121,8 @@ export function FinanceRegisterTable({
                 <span className="block font-semibold capitalize text-neutral-300">{index === 0 ? "—" : dayLabel(row.date)}</span>
               </div>
               <div className="shrink-0 text-right">
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">Origen</span>
-                <span className={cn("mt-0.5 inline-block rounded-full px-2 py-1 text-[9px] font-bold", row.source === "Bank" ? "bg-sky-400/10 text-sky-300" : row.source === "Proyectada" ? "bg-amber-400/10 text-amber-300" : "text-neutral-500")}>{row.source}</span>
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-neutral-500">{txApp("Source")}</span>
+                <span className={cn("mt-0.5 inline-block rounded-full px-2 py-1 text-[9px] font-bold", row.source === "Bank" ? "bg-sky-400/10 text-sky-300" : row.source === "Proyectada" ? "bg-amber-400/10 text-amber-300" : "text-neutral-500")}>{txData(row.source)}</span>
               </div>
             </div>
             <div className="mt-2">
