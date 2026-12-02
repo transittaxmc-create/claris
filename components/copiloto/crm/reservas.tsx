@@ -18,7 +18,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
-import { calcPrice, routeEst, specialFareMatch, specialFareProp, zoneOf, type FareForm } from "@/lib/crm/fare"
+import { calcPrice, routeEst, specialFareMatch, specialFareProp, streetFare, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
 import { stageButtonPress } from "@/lib/crm/stage"
 import type { CrmCtx } from "./ctx"
@@ -221,7 +221,9 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const special = calc ? specialFareMatch(client, calc.za, calc.zb) : null
   const prop = calc && !special ? specialFareProp(client, fareForm, calc) : null
   const market = calc ? (surge ? calc.totalHigh : calc.total) : 0
-  const suggested = special ? special.price : prop ? prop.prop : market
+  const zoneQuote = special ? special.price : prop ? prop.prop : market
+  const street = streetFare(zoneQuote, [draft.marketUber, draft.marketLyft, draft.marketEmpower, draft.marketThroo])
+  const suggested = !special && street ? street.charge : zoneQuote
 
   // P2-06: el auto-relleno de la tarifa sugerida aplica SOLO a
   // reservas nuevas o con fare = 0. Al EDITAR una reserva con precio
@@ -627,6 +629,37 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
               </>
             ) : (
               <div className="pp-note">{tx("Write the pickup and drop-off to compute the price (zone table of the 2026-11-28 study).")}</div>
+            )}
+          </div>
+          <div className="pricepanel" style={{ marginTop: 8 }}>
+            <div className="pp-head">{tx("STREET THIS HOUR")}</div>
+            <div className="pp-note">{tx("Uber, Lyft, Empower and throo do not share a price this app can read. Open each one for this pickup and drop-off, then type what it shows. The suggestion uses the lower of your formula and the cheapest of these, never under $25.")}</div>
+            <div className="grid2">
+              {([
+                ["Uber", "marketUber"],
+                ["Lyft", "marketLyft"],
+                ["Empower", "marketEmpower"],
+                ["throo", "marketThroo"],
+              ] as const).map(([label, key]) => (
+                <div className="fld" key={key}>
+                  <label>{label}</label>
+                  <MoneyField
+                    value={Number(draft[key]) || 0}
+                    onChange={(n) => set({
+                      [key]: Math.max(0, n),
+                      marketCheckedAt: n > 0 ? new Date().toISOString() : draft.marketCheckedAt,
+                    })}
+                  />
+                </div>
+              ))}
+            </div>
+            {street ? (
+              <div className="pp-note">
+                {tx("Cheapest on the street:")} {money(street.low)}. {tx("Charge")} {money(street.charge)}.
+                {draft.marketCheckedAt ? " " + tx("Checked") + " " + draft.marketCheckedAt.slice(11, 16) + "." : ""}
+              </div>
+            ) : (
+              <div className="pp-note">{tx("No street price yet. The suggestion is only your formula.")}</div>
             )}
           </div>
         )}
