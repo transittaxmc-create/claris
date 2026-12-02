@@ -1,0 +1,29 @@
+# CI del vigilante de despacho SMS del CRM (copiloto-watcher/).
+# Corre la suite completa (node --test, cero dependencias) sobre el head
+# exacto de la rama del vigilante y de su PR, para que el SHA revisable
+# tenga su check de GitHub además del estado de Vercel.
+name: copiloto-watcher
+
+on:
+  push:
+    branches: [feat/copiloto-watcher]
+    paths:
+      - "copiloto-watcher/**"
+      - ".github/workflows/copiloto-watcher.yml"
+  pull_request:
+    paths:
+      - "copiloto-watcher/**"
+      - ".github/workflows/copiloto-watcher.yml"
+
+jobs:
+  test:
+    name: copiloto-watcher — npm test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pruebas del vigilante
+        working-directory: copiloto-watcher
+        run: npm test
