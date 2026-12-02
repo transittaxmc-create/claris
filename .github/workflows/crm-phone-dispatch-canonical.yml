@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/2026-12-02-sms-rpc-canonical-main-834
+      - fix/2026-12-02-sms-rpc-canonical-main-3435
     paths:
       - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
       - "supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql"
