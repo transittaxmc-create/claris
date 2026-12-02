@@ -547,6 +547,24 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         body: JSON.stringify({ reservationId: r.id, paymentMethod, amountReceivedCents }),
       })
       const result = await response.json()
+      if (!response.ok && ["square_not_connected", "square_application_credentials_not_configured", "live_payments_disabled"].includes(result.error)) {
+        const paidAt = new Date().toISOString()
+        ctx.updateReservation(r.id, {
+          paymentMethod,
+          payVia: payLabel(paymentMethod) + " (manual confirmation)",
+          payRef: "",
+          paid: true,
+          paidAt,
+          cashTendered: 0,
+          cashChange: 0,
+          status: "Completed",
+          updatedAt: paidAt,
+        })
+        setPopup(null)
+        setDone(true)
+        ctx.toast(tx("Payment recorded and the receipt is ready. Square is not connected, so this transfer was not sent to Square. Confirm the funds in your own account."))
+        return
+      }
       if (!response.ok) throw new Error(result.error || "square_external_payment_failed")
       if (!result.paymentId || result.sourceType !== "EXTERNAL" || !result.eventId) {
         throw new Error("square_external_provider_and_audit_confirmation_missing")
@@ -593,6 +611,14 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       if (!synced.ok || !syncData.ok || !targets.every(t => syncData.written?.reservations?.includes(t.id))) throw new Error(tx("Trip and tip details could not be saved. The Square cash record was not created."))
       const response = await fetch("/api/crm/square/cash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: r!.id, cashTenderedCents }) })
       const result = await response.json()
+      if (!response.ok && ["square_not_connected", "square_application_credentials_not_configured", "live_payments_disabled"].includes(result.error)) {
+        const paidAt = new Date().toISOString()
+        const change = Math.max(0, Math.round((cashTendered - total) * 100) / 100)
+        ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Cash (manual confirmation)", payRef: "", cashTendered, cashChange: change, paid: true, paidAt, status: "Completed", updatedAt: paidAt })
+        setPopup(null); setDone(true)
+        ctx.toast(tx("Cash is recorded and the receipt is ready. Square is not connected, so this payment was not sent to Square."))
+        return
+      }
       if (!response.ok) throw new Error(result.error || "square_cash_payment_failed")
       if (!result.paymentId || result.sourceType !== "CASH" || !result.eventId) throw new Error("square_cash_provider_and_audit_confirmation_missing")
       const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
