@@ -157,6 +157,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   // mismos datos clave — guardar se bloquea y se ofrece verla.
   const [dupFound, setDupFound] = useState<CRMReservation | null>(null)
   const fareTouched = useRef(false)
+  const [surge, setSurge] = useState(false)
   const set = (p: Partial<CRMReservation>) => setDraft((d) => ({ ...d, ...p }))
   const close = () => ctx.patchUi({ resForm: null, resPrefill: null, resFromMessage: "" })
 
@@ -219,7 +220,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const est = calc ? routeEst(calc.za, calc.zb) : null
   const special = calc ? specialFareMatch(client, calc.za, calc.zb) : null
   const prop = calc && !special ? specialFareProp(client, fareForm, calc) : null
-  const suggested = special ? special.price : prop ? prop.prop : calc?.total || 0
+  const market = calc ? (surge ? calc.totalHigh : calc.total) : 0
+  const suggested = special ? special.price : prop ? prop.prop : market
 
   // P2-06: el auto-relleno de la tarifa sugerida aplica SOLO a
   // reservas nuevas o con fare = 0. Al EDITAR una reserva con precio
@@ -567,8 +569,19 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                   {money(draft.fare)} ✎
                 </button>
                 <div className="pp-note">
-                  {tx("Statistical estimate by day & time of the service (base figure) — not a live market price. The live check for this trip is done case by case.")}
+                  {tx("Statistical estimate by day and time. Not a live street price. Normal market uses the center. Surge now uses the high end of this same band.")}
                 </div>
+                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                  <button type="button" className={surge ? "btn" : "btn primary"} style={{ flex: 1 }} onClick={() => setSurge(false)}>
+                    {tx("Normal market")}
+                  </button>
+                  <button type="button" className={surge ? "btn primary" : "btn"} style={{ flex: 1 }} onClick={() => setSurge(true)}>
+                    {tx("Surge now")}
+                  </button>
+                </div>
+                {fareTouched.current && (
+                  <div className="pp-note">{tx("The price was typed by hand. Changing the market does not replace it.")}</div>
+                )}
                 {prop && (
                   <div className="pp-note">
                     🎖️ {tx("Proportional from their")} {prop.anchorLabel} {tx("rate")} ({money(prop.anchorPrice)}): {money(prop.prop)}
