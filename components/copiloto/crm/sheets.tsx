@@ -445,7 +445,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
   const tollsIncludedSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? Number(x.tolls) || 0 : 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
-  const tipSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : tipOf(x)), 0))
+  const tipSum = roundMoney(targets.reduce((s, x) => s + tipOf(x), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
   const firstName = (r!.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })
