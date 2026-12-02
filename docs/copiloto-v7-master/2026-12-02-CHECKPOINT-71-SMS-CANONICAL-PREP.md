@@ -1,7 +1,7 @@
 # Checkpoint 71 — SMS canonical preparation and agent alignment
 
 **Date:** 2026-12-02 18:42 UTC (rebased to main `834ba9d`)  
-**Audit baseline:** the P0 source sweep and Vera's Production verification were against `6b2c0dc9fce879dbb799c043f58e120ebffb2160`. **Latest GitHub main at 18:37 UTC:** `834ba9d436a2e1176909dff521f900830c047915` (six commits after the audit baseline). Production was last reported READY at `6b2c0dc`; no later Production deployment was verified in this checkpoint.  
+**Audit baseline:** the P0 source sweep was against `6b2c0dc9fce879dbb799c043f58e120ebffb2160`. **Latest GitHub main and verified Production deployment at 18:37 UTC:** `834ba9d436a2e1176909dff521f900830c047915`.  
 **Status:** OPEN — no live messaging, no production DDL, no production deploy.
 
 ## Agent reports received through Amani/Muse
@@ -114,3 +114,14 @@ No real SMS, no WhatsApp send, no payment, no production DDL, no production depl
 GitHub `main` advanced from `6b2c0dc` to `834ba9d` by six commits. The new commits update the active handoff, the CRM visual CSS and the CRM Supabase admin-key diagnostic/fallback logic. They do not establish that the SMS watcher is connected or that Production has deployed this new HEAD. Vera's last Production READY report remains `6b2c0dc`; verify Vercel again before treating `834ba9d` as deployed.
 
 The audit branch was rebased by copying the documentation onto a fresh branch based on `834ba9d`; no application source or production config was changed.
+
+
+## Production deployment rechecked — 18:43 UTC
+
+Vercel deployment history now confirms the latest Production deployment is READY:
+- Deployment: `dpl_AoiZ88ZnjHrLihp7ifXhF2yVtEsu`
+- Commit: `834ba9d436a2e1176909dff521f900830c047915`
+- Alias: `claris-lime.vercel.app`
+- State: `READY`
+
+This confirms the latest `main` commit is published. It does **not** confirm the SMS bridge, credentials, watcher, inbound/outbound E2E or database migrations are fixed. The last documented signed ping remains blocked by the rejected CRM service key; a fresh authenticated live ping was not run during this checkpoint.
