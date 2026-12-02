@@ -222,7 +222,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const prop = calc && !special ? specialFareProp(client, fareForm, calc) : null
   const market = calc ? (surge ? calc.totalHigh : calc.total) : 0
   const zoneQuote = special ? special.price : prop ? prop.prop : market
-  const street = streetFare(zoneQuote, [draft.marketUber, draft.marketLyft, draft.marketEmpower, draft.marketThroo])
+  const street = streetFare(zoneQuote, [draft.marketUber, draft.marketLyft, draft.marketEmpower, draft.marketThroo], calc?.floor || 25)
   const suggested = !special && street ? street.charge : zoneQuote
 
   // P2-06: el auto-relleno de la tarifa sugerida aplica SOLO a
@@ -624,7 +624,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                   <div className="pp-note">{tx("Few cars on the road at this hour — the real price can run higher than the estimate.")}</div>
                 )}
                 <div className="pp-note">
-                  {tx("Route estimate:")} {calc.mi} mi · {calc.mins} min{calc.minApplied ? " · " + tx("local minimum applied") : ""}
+                  {tx("Zones:")} {calc.za} → {calc.zb}. {tx("Time-and-miles floor")} {money(calc.floor)}. {tx("The hour can raise this. It cannot cut it.")}
                 </div>
               </>
             ) : (
@@ -656,6 +656,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             {street ? (
               <div className="pp-note">
                 {tx("Cheapest on the street:")} {money(street.low)}. {tx("Charge")} {money(street.charge)}.
+                {street.underFloor ? " " + tx("The street is below the time-and-miles floor, so the quote stays at the floor. Matching it would not leave the base.") : ""}
                 {draft.marketCheckedAt ? " " + tx("Checked") + " " + draft.marketCheckedAt.slice(11, 16) + "." : ""}
               </div>
             ) : (
