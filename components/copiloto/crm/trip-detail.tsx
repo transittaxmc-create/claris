@@ -66,7 +66,7 @@
  * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { finishTripPatch } from "@/lib/crm/stage"
+import { stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
@@ -433,24 +433,25 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   /* Botones de etapa POR TARJETA, como en la foto de Miguel, y
      cambian de estado al presionarlos (decisión 2026-12-01). */
-  function markOnMyWay() {
-    if ((r!.stage || "") !== "") return
-    ctx.updateReservation(r!.id, { stage: "enroute", tollHits: [], updatedAt: new Date().toISOString() })
-    ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
-  }
-
-  function markArrived() {
-    if ((r!.stage || "") !== "enroute") return
-    const nowIso = new Date().toISOString()
-    ctx.updateReservation(r!.id, { stage: "arrived", arrivedAt: nowIso, updatedAt: nowIso })
-    sendArrived()
-  }
-
-  function completeTrip() {
+  function pressPickup() {
     const st = r!.stage || ""
-    if (st !== "arrived" && st !== "onboard") return
+    if (st !== "" && st !== "enroute") return
     const nowIso = new Date().toISOString()
-    ctx.updateReservation(r!.id, { ...finishTripPatch(nowIso), stage: "onboard" })
+    const press = stageButtonPress(st, nowIso)
+    const patch: Partial<CRMReservation> = { ...press.patch }
+    if (press.patch.stage === "arrived") patch.arrivedAt = nowIso
+    ctx.updateReservation(r!.id, patch)
+    if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
+    if (press.patch.stage === "arrived") sendArrived()
+  }
+
+  function pressDropoff() {
+    const st = r!.stage || ""
+    if (st === "" || st === "enroute") return
+    const nowIso = new Date().toISOString()
+    const press = stageButtonPress(st, nowIso)
+    if (!press.completes) return
+    ctx.updateReservation(r!.id, press.patch)
     ctx.toast(tx("Marked Completed"))
     if (!r!.paid) ctx.patchUi({ paySel: r!.id })
   }
@@ -609,14 +610,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     : Math.max(0, Math.floor(Number(r.waitMinutes) || 0)) * 60
   const waitClock = `${String(Math.floor(waitTotalSecs / 3600)).padStart(2, "0")}:${String(Math.floor((waitTotalSecs % 3600) / 60)).padStart(2, "0")}:${String(waitTotalSecs % 60).padStart(2, "0")}`
   const pickupStageBtn = closed ? undefined : stageNow === "" ? (
-    <button type="button" className="td-stagebtn" onClick={markOnMyWay}>{I.carFill} {tx("I'm On My Way")}</button>
+    <button type="button" className="td-stagebtn" onClick={pressPickup}>{I.carFill} {tx("I'm On My Way")}</button>
   ) : stageNow === "enroute" ? (
-    <button type="button" className="td-stagebtn" onClick={markArrived}>{I.check} {tx("Arrived at Pickup")}</button>
+    <button type="button" className="td-stagebtn" onClick={pressPickup}>{I.check} {tx("Arrived at Pickup")}</button>
   ) : (
     <button type="button" className="td-stagebtn done" disabled>{I.check} {tx("Arrived")}</button>
   )
-  const destStageBtn = closed || (stageNow !== "arrived" && stageNow !== "onboard") ? undefined : (
-    <button type="button" className="td-stagebtn" onClick={completeTrip}>
+  const destStageBtn = closed || stageNow === "" || stageNow === "enroute" ? undefined : (
+    <button type="button" className="td-stagebtn" onClick={pressDropoff}>
       {I.check} {tx("Complete Trip")}
     </button>
   )
