@@ -19,8 +19,8 @@ test("canonical SMS claim is server-only, owner-scoped and request-hash bound", 
 test("live SMS claim excludes synthetic QA, other lanes and every inbound row", () => {
   assert.match(migration, /m\.is_test=coalesce\(p_test_mode,false\)/)
   assert.match(migration, /m\.lane='sms_transport'/)
-  assert.equal((migration.match(/m\\.direction\\s*=\\s*'outbound'/g) ?? []).length, 2)
-  assert.doesNotMatch(migration, /m\\.direction\\s*=\\s*'inbound'/)
+  assert.equal((migration.match(/m\.direction\s*=\s*'outbound'/g) ?? []).length, 2)
+  assert.doesNotMatch(migration, /m\.direction\s*=\s*'inbound'/)
   assert.match(migration, /p_test_mode boolean/)
   assert.match(migration, /p_allowed_phones text\[\]/)
   assert.match(migration, /dispatch_test_allowlist_required/)
@@ -35,7 +35,7 @@ test("live SMS claim excludes synthetic QA, other lanes and every inbound row", 
   assert.match(migration, /sms_consent_status='opted_out'/)
   assert.match(migration, /sms_consent_status='opted_in'/)
   assert.match(migration, /create or replace function public\.crm_check_sms_dispatch_consent/)
-  assert.equal((migration.match(/crm_check_sms_dispatch_consent\\(m\\.user_id,m\\.to_phone,'outbound'\\)/g) ?? []).length, 2)
+  assert.equal((migration.match(/crm_check_sms_dispatch_consent\(m\.user_id,m\.to_phone,'outbound'\)/g) ?? []).length, 2)
   assert.match(migration, /grant execute on function public\.crm_check_sms_dispatch_consent.*to service_role/is)
 })
 
