@@ -35,6 +35,9 @@ test("live SMS claim excludes synthetic QA, other lanes and unknown direction", 
   assert.match(migration, /m\.dispatch_claim_token=\(entry\.value->>'dispatch_claim_token'\)::uuid/)
   assert.match(migration, /sms_consent_status='opted_out'/)
   assert.match(migration, /sms_consent_status='opted_in'/)
+  assert.match(migration, /create or replace function public\.crm_check_sms_dispatch_consent/)
+  assert.match(migration, /crm_check_sms_dispatch_consent\(m\.user_id,m\.to_phone,m\.direction\)/)
+  assert.match(migration, /grant execute on function public\.crm_check_sms_dispatch_consent.*to service_role/is)
 })
 
 test("QA isolation fields are server-owned at the database boundary", () => {
