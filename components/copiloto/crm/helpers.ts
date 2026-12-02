@@ -218,12 +218,22 @@ export function payInfoText(vehicle: Vehicle, method: string, amt: number): stri
   return method + ": " + id + (tel ? " · Tel " + tel : "") + (amt > 0 ? " · Amount " + money(amt) : "")
 }
 export function paySendText(vehicle: Vehicle, method: string, amt: number, firstName: string): string {
-  if (method === "Bank Transfer") return "Hello " + firstName + ", you can pay " + money(amt) + " by bank transfer. Please contact Island City Transit for verified business bank details before sending. Thank you! — Miguel"
+  const who = firstName || "there"
+  if (method === "Bank Transfer") return "Hello " + who + ", you can pay " + money(amt) + " by bank transfer. Please contact Island City Transit for verified business bank details before sending. Thank you! — Miguel"
   const id = payIdOf(vehicle, method)
   const tel = payPhoneOf(vehicle, method)
   const link = payLinkOf(vehicle, method, amt, "Island City Transit")
+  if (method === "Cash App" || method === "Venmo" || method === "PayPal") {
+    return (
+      "Hello " + who + ", you can pay " + money(amt) + " with " + payLabel(method) +
+      ". Scan the QR on my screen" + (link ? ", or open " + link : "") +
+      (id ? ". Account: " + id : "") +
+      (tel ? ". Phone on that account: " + tel : "") +
+      ". Thank you! — Miguel"
+    )
+  }
   return (
-    "Hello " + firstName + ", you can pay " + money(amt) + " by " + payLabel(method) + ": " + id +
+    "Hello " + who + ", you can pay " + money(amt) + " by " + payLabel(method) + ": " + id +
     (tel ? " (tel " + tel + ")" : "") + (link ? " — " + link : "") + ". Thank you! — Miguel"
   )
 }
