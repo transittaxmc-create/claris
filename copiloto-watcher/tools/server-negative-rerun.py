@@ -191,7 +191,8 @@ def main():
             for i in watched:
                 say(f"[server-negative] antes: id=…{i[-4:]} {fmt(before.get(i))}")
 
-undefined            cur.execute(
+            # 1) Siembra del par propio (sin tocar las filas de la demostración).
+            cur.execute(
                 "insert into public.crm_messages"
                 "(id, user_id, channel, direction, lane, status, approved_at, send_state,"
                 " to_phone, body, approved_reply, is_test, qa_label, qa_correlation_id, from_name, created_at)"
