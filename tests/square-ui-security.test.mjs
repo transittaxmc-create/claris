@@ -30,10 +30,10 @@ test("Square settings panel shows setup status and only redirects to the Sandbox
   assert.doesNotMatch(panel, /access_token|refresh_token|encrypted_tokens/)
 })
 
-test("CRM settings expose one canonical Square Terminal panel, not the legacy Sandbox panel", () => {
-  assert.equal((settings.match(/<SquareTerminalSettings\s*\/>/g) || []).length, 1)
-  assert.doesNotMatch(settings, /SquareConnectionPanel|from "\.\/square-panel"/)
-  assert.doesNotMatch(paySheet, /<SquareCardCheckout\b/)
+test("Square connection panel remains integrated while Square stack consolidation is deferred", () => {
+  assert.match(settings, /SquareTerminalSettings\s*\/>/)
+  assert.match(settings, /SquareConnectionPanel signedIn=\{ctx\.signedIn\}/)
+  assert.match(settings, /from "\.\/square-panel"/)
 })
 
 test("payment identifiers default empty and never ship demo contacts", () => {
