@@ -49,13 +49,10 @@ export async function POST(req: Request) {
       .eq("request_id", requestId)
       .maybeSingle()
     if (previousError) {
+      const denied = /invalid api key/i.test(String(previousError.message || requestInsertError.message || ""))
+      if (denied) return NextResponse.json({ ok: false, error: "crm_api_key_rejected" }, { status: 503 })
       if (!ledgerMissing(requestInsertError) && !ledgerMissing(previousError)) {
-        return NextResponse.json({
-          ok: false,
-          error: "dispatch_idempotency_unavailable",
-          code: String(previousError.code || requestInsertError.code || ""),
-          detail: String(previousError.message || requestInsertError.message || "").slice(0, 180),
-        }, { status: 502 })
+        return NextResponse.json({ ok: false, error: "dispatch_idempotency_unavailable" }, { status: 502 })
       }
       ledger = false
     } else {
