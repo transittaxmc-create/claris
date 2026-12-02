@@ -552,6 +552,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
         )}
 
         {(draft.pickupAddress.trim() || draft.dropoffAddress.trim()) && (
+          <>
           <div className="pricepanel">
             {special && calc ? (
               <>
@@ -670,6 +671,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
               <div className="pp-note">{tx("No reference yet. The price is the taxi rule or the zone formula, not an app.")}</div>
             )}
           </div>
+          </>
         )}
 
         <div className="grid3">

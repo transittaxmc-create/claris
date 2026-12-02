@@ -31,6 +31,13 @@ export async function POST(req: Request) {
   const db = crmSupabaseAdmin()
   if (!db) return NextResponse.json({ ok: false, error: "crm_dispatch_storage_not_configured" }, { status: 503 })
   const requestHash = createHash("sha256").update(raw).digest("hex")
+  const ledgerMissing = (error: { code?: string; message?: string } | null) => {
+    if (!error) return false
+    const code = String(error.code || "")
+    const message = String(error.message || "").toLowerCase()
+    return code === "PGRST205" || code === "42P01" || (message.includes("crm_dispatch_requests") && (message.includes("does not exist") || message.includes("schema cache") || message.includes("could not find")))
+  }
+  let ledger = true
   const { error: requestInsertError } = await db.from("crm_dispatch_requests").insert({
     request_id: requestId,
     request_hash: requestHash,
@@ -41,17 +48,25 @@ export async function POST(req: Request) {
       .select("request_hash, response")
       .eq("request_id", requestId)
       .maybeSingle()
-    if (previousError) return NextResponse.json({ ok: false, error: "dispatch_idempotency_unavailable" }, { status: 502 })
-    if (!previous || previous.request_hash !== requestHash) {
-      return NextResponse.json({ ok: false, error: "dispatch_request_id_reused" }, { status: 409 })
+    if (previousError) {
+      if (!ledgerMissing(requestInsertError) && !ledgerMissing(previousError)) {
+        return NextResponse.json({ ok: false, error: "dispatch_idempotency_unavailable" }, { status: 502 })
+      }
+      ledger = false
+    } else {
+      if (!previous || previous.request_hash !== requestHash) {
+        return NextResponse.json({ ok: false, error: "dispatch_request_id_reused" }, { status: 409 })
+      }
+      if (previous.response) return NextResponse.json(previous.response)
+      return NextResponse.json({ ok: false, error: "dispatch_request_in_progress" }, { status: 409 })
     }
-    if (previous.response) return NextResponse.json(previous.response)
-    return NextResponse.json({ ok: false, error: "dispatch_request_in_progress" }, { status: 409 })
   }
 
   const respond = async (payload: Record<string, unknown>, status = 200) => {
-    const { error } = await db.from("crm_dispatch_requests").update({ response: payload }).eq("request_id", requestId)
-    if (error) return NextResponse.json({ ok: false, error: "dispatch_response_persist_failed" }, { status: 502 })
+    if (ledger) {
+      const { error } = await db.from("crm_dispatch_requests").update({ response: payload }).eq("request_id", requestId)
+      if (error) return NextResponse.json({ ok: false, error: "dispatch_response_persist_failed" }, { status: 502 })
+    }
     return NextResponse.json(payload, { status })
   }
 
