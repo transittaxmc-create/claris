@@ -1,5 +1,46 @@
 # STATUS — Vigilante de despacho SMS del CRM (Copiloto V7)
 
+**Ronda 2 de la re-auditoría de ChatGPT (2026-12-02, sobre el head `976c208` — CI verde confirmado por él, signoff aún no):**
+- **61/61 pruebas verdes** (`npm test`): las 52 previas + 2 nuevas de
+  `executor_id` obligatorio + 7 adversariales nuevas en
+  `tests/dispatch-adversarial.test.js`.
+- **`executor_id` obligatorio (punto 1) — CORREGIDO:** la validación de
+  resultados del vigilante ahora rechaza también el resultado SIN
+  `executor_id` o con el campo vacío (antes solo rechazaba el ejecutor
+  DISTINTO declarado; omitirlo pasaba). Coincidencia exacta exigida:
+  autorización + ejecutor propietario + intento, sin excepciones.
+- **Puerta en el sender real (puntos 2 y 3) — CORREGIDO:** nuevo
+  `src/sender.js`, el único componente que invoca el transporte
+  (`message.send`): comprueba el MISMO candado inmediatamente antes de
+  disparar y reclama el disparo en exclusiva (`outbox/<id>.sendclaim`,
+  `O_EXCL`) — dos senders en carrera = un envío. El camino del teléfono
+  usa la misma puerta en dos fases (`tools/phone-sender.js`:
+  `authorize`/`report`). Bypass REAL probado: un ejecutor que NUNCA
+  adquiere intenta disparar por el camino real (trabajo ajeno, trabajo
+  escrito a mano sin candado, vínculo forjado) → bloqueado, cero
+  envíos. La demo en seco ahora envía por el sender real.
+- **Exclusión entre hosts (punto 4) — alcance documentado con
+  honestidad:** todas las rutas reales comparten un único punto de
+  exclusión (la raíz de la cola: candado + sendclaim, atómicos
+  `O_EXCL` para todo proceso que comparta el filesystem — probado con
+  carreras de ejecutores y de senders). Un sender sobre otra raíz sin
+  el candado del trabajo FALLA CERRADO (probado). No se afirma
+  exclusión entre dispositivos que no compartan el almacén: el
+  teléfono nunca origina despachos y su resultado solo se registra si
+  declara ejecutor + intento del candado; la exclusión centralizada
+  entre hosts sería del lado servidor (claim/result del CRM), fuera
+  del alcance de este PR.
+- **Manual How It Works (punto 5):** la pantalla del manual
+  (`components/copiloto/how-it-works-screen.tsx`) documenta esta
+  corrección en el mismo commit, en su sección existente del vigilante.
+- **CI:** el workflow ya vive en la rama (commit de dueño `976c208`);
+  el push de esta ronda dispara Actions y el run del head nuevo se cita
+  en el reporte firmado de la ronda.
+- **Sin envíos en esta entrega** (ni QA): …d01 y …d02 intactos; sin
+  merge, sin producción, sin migraciones; hook `gateway-inbox-watch`
+  NO reactivado.
+- Reporte firmado: `logs/REPORTE-reauditoria-ronda2-2026-12-02.md`.
+
 **Cierre de los dos bloqueantes de la auditoría de ChatGPT (2026-12-02, sobre la auditoría del head `fb81d470`, comentarios PR #105 `7359902912` e Issue #87 `7359903647`):**
 - **52/52 pruebas verdes** (`npm test`): las 44 previas (con sus fixtures
   alineados al contrato endurecido) + 8 nuevas en
@@ -39,7 +80,11 @@
   …d02; sin merge, sin producción, sin migraciones; hook
   `gateway-inbox-watch` NO reactivado. El CI verde sobre el head nuevo
   se corre cuando Miguel habilite el permiso `workflows` de la GitHub
-  App (pendiente 3) — no forma parte de esta entrega.
+  App (pendiente 3) — no forma parte de esta entrega. **[Corregido en
+  la ronda 2, 2026-12-02: el workflow entró a la rama con el commit de
+  dueño `976c208` y el CI corrió SUCCESS sobre ese head; desde entonces
+  Actions corre automáticamente en cada push a la rama — la frase
+  anterior quedó obsoleta.]**
 - Reporte firmado: `logs/REPORTE-bloqueantes-auditoria-2026-12-02.md`.
 
 **Corrección estructural — candado de idempotencia entre ejecutores (2026-12-02, orden de ChatGPT en CRM 13):**

@@ -139,6 +139,7 @@ test("BYPASS: un ejecutor que intenta enviar por fuera de la puerta queda bloque
   // Y tras el cierre legítimo, el bypass sigue imposible:
   await dropResult(queue, job, {
     attempt_id: job.dispatch_attempt_id,
+    executor_id: job.dispatch_executor_id,
     outcome: "phone_accepted",
     provider_message_id: "android-sms-qa-1001",
   });
@@ -238,12 +239,59 @@ test("RESULTADO SIN CANDADO (trabajo creado por fuera de la puerta): rechazado, 
   await queue.writeJob(fakeJob);
   await dropResult(queue, fakeJob, {
     attempt_id: "intento-inventado",
+    executor_id: WATCHER_EXECUTOR,
     outcome: "phone_accepted",
     provider_message_id: "android-sms-qa-2003",
   });
   await watcher.processResults();
   assert.equal(rpc._state.messages.get(MSG_ID).send_state, "queued"); // el RPC jamás fue llamado
   assert.deepEqual(await fs.readdir(queue.dirs.rejected), [`${MSG_ID}.result.json`]);
+});
+
+test("RESULTADO SIN executor_id: rechazado (falla cerrado), el RPC no registra y el candado NO se cierra", async (t) => {
+  const { queue, dispatchLock, rpc, watcher } = await makeCtx(t);
+  await watcher.cycle();
+  const job = await queue.readJob(MSG_ID);
+  await dropResult(queue, job, {
+    attempt_id: job.dispatch_attempt_id, // intento CORRECTO…
+    // …pero SIN executor_id: el defecto exacto de la ronda 2 de la
+    // auditoría (antes pasaba: la identidad del ejecutor debe
+    // demostrarse siempre, omitir el campo no equivale a coincidir).
+    outcome: "phone_accepted",
+    provider_message_id: "android-sms-qa-2005",
+  });
+  await watcher.cycle();
+  assert.equal(rpc._state.messages.get(MSG_ID).send_state, "sending"); // intacto
+  assert.equal(rpc._state.messages.get(MSG_ID).dispatch_result_at ?? null, null);
+  assert.deepEqual(await fs.readdir(queue.dirs.rejected), [`${MSG_ID}.result.json`]);
+  assert.equal((await dispatchLock.inspect(MSG_ID)).state, "acquired"); // NO cerrado
+  assert.ok(await queue.readJob(MSG_ID), "el trabajo sigue activo: el resultado válido aún puede llegar");
+  // Y el resultado completo (con executor_id) sí se acepta después:
+  await dropResult(queue, job, {
+    attempt_id: job.dispatch_attempt_id,
+    executor_id: job.dispatch_executor_id,
+    outcome: "phone_accepted",
+    provider_message_id: "android-sms-qa-2006",
+  });
+  await watcher.cycle();
+  assert.equal(rpc._state.messages.get(MSG_ID).send_state, "sent");
+  assert.equal((await dispatchLock.inspect(MSG_ID)).state, "completed");
+});
+
+test("RESULTADO CON executor_id VACÍO: rechazado igual que si faltara", async (t) => {
+  const { queue, dispatchLock, rpc, watcher } = await makeCtx(t);
+  await watcher.cycle();
+  const job = await queue.readJob(MSG_ID);
+  await dropResult(queue, job, {
+    attempt_id: job.dispatch_attempt_id,
+    executor_id: "",
+    outcome: "phone_accepted",
+    provider_message_id: "android-sms-qa-2007",
+  });
+  await watcher.cycle();
+  assert.equal(rpc._state.messages.get(MSG_ID).send_state, "sending");
+  assert.deepEqual(await fs.readdir(queue.dirs.rejected), [`${MSG_ID}.result.json`]);
+  assert.equal((await dispatchLock.inspect(MSG_ID)).state, "acquired");
 });
 
 test("RECUPERACIÓN: caída entre adquirir y escribir el trabajo → el vigilante adopta SU intento, un solo candado", async (t) => {
@@ -264,6 +312,7 @@ test("RECUPERACIÓN: caída entre adquirir y escribir el trabajo → el vigilant
   // Y el flujo cierra normal con un resultado de ese intento:
   await dropResult(queue, job, {
     attempt_id: pre.attemptId,
+    executor_id: job.dispatch_executor_id,
     outcome: "phone_accepted",
     provider_message_id: "android-sms-qa-2004",
   });

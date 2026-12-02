@@ -234,9 +234,10 @@ async function claimJob(t, rpc) {
 async function dropResult(queue, job, result) {
   await fs.writeFile(
     path.join(queue.dirs.inbox, `${job.message_id}.result.json`),
-    // El resultado declara el attempt_id del trabajo (prueba de dueño ante
-    // la puerta de despacho); un test puede sobrescribirlo vía `result`.
-    JSON.stringify({ message_id: job.message_id, claim_token: job.claim_token, attempt_id: job.dispatch_attempt_id, reported_at: new Date().toISOString(), ...result }),
+    // El resultado declara el attempt_id y el executor_id del trabajo
+    // (prueba de dueño ante la puerta de despacho, ambos obligatorios);
+    // un test puede sobrescribirlos vía `result`.
+    JSON.stringify({ message_id: job.message_id, claim_token: job.claim_token, attempt_id: job.dispatch_attempt_id, executor_id: job.dispatch_executor_id, reported_at: new Date().toISOString(), ...result }),
   );
 }
 

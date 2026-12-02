@@ -5,13 +5,17 @@
 //
 // Muestra: claim (solo outbound consentida en allowlist; la inbound, la de
 // Shah, la sin consentimiento y la live quedan intactas) → send job en
-// outbox/ → Amani "envía" (resultado simulado en inbox/) → resultado
-// registrado como 'sent' SIN marcar entrega de carrier → trabajo en done/.
+// outbox/ → Amani "envía" POR EL SENDER REAL (src/sender.js: verifica el
+// candado inmediatamente antes del transporte simulado y escribe el
+// resultado con attempt_id + executor_id) → resultado registrado como
+// 'sent' SIN marcar entrega de carrier → trabajo en done/.
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createMockRpc } from "../src/mock-rpc.js";
+import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createFileQueue } from "../src/filequeue.js";
+import { createSender } from "../src/sender.js";
 import { createWatcher } from "../src/watcher.js";
 
 const OWNER = "00000000-0000-4000-8000-000000000001";
@@ -80,19 +84,22 @@ for (const j of jobs) {
   console.log(`   outbox/${j.message_id}.json → state=${j.state} tel=***${String(j.to_phone).slice(-4)} text="${j.text}"`);
 }
 
-console.log("== 2) Amani envía desde el teléfono (resultado simulado en inbox/) ==");
+console.log("== 2) Amani envía desde el teléfono, por el sender real (transporte simulado) ==");
 const job = jobs[0];
-await fs.writeFile(
-  path.join(queue.dirs.inbox, `${job.message_id}.result.json`),
-  JSON.stringify({
-    message_id: job.message_id,
-    claim_token: job.claim_token,
-    attempt_id: job.dispatch_attempt_id,
-    outcome: "phone_accepted",
-    provider_message_id: null,
-    reported_at: new Date().toISOString(),
-  }),
-);
+const sender = createSender({
+  queue,
+  dispatchLock: createDispatchLock(dir),
+  executorId: job.dispatch_executor_id,
+  transport: {
+    async send({ to, text }) {
+      console.log(`   transporte (simulado): SMS a ***${String(to).slice(-4)} "${text}"`);
+      return { outcome: "phone_accepted", providerMessageId: null };
+    },
+  },
+  log: (m) => console.log(`   ${m}`),
+});
+const sent = await sender.sendJob(job.message_id);
+console.log(`   sender: sent=${sent.sent} outcome=${sent.outcome}`);
 await watcher.cycle();
 const stored = rpc._state.messages.get(job.message_id);
 console.log(`   CRM: send_state=${stored.send_state} delivered_at=${stored.delivered_at ?? null} (null = el teléfono no prueba carrier)`);

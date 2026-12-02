@@ -206,15 +206,62 @@ node tools/dispatch-gate.js status --authorization <id>   # candado + ledger
   humana. Registrar el resultado sí es reintentable e idempotente; enviar,
   jamás.
 - El vigilante participa con falla cerrada: **todo resultado debe traer
-  el `attempt_id` dueño del candado** — sin `attempt_id` se rechaza, sin
+  el `attempt_id` Y el `executor_id` dueños del candado** — sin
+  `attempt_id` se rechaza, sin `executor_id` (o vacío) se rechaza
+  (ronda 2 de la auditoría, 2026-12-02: la identidad del ejecutor debe
+  demostrarse siempre; omitir el campo no equivale a coincidir), sin
   candado (la puerta fue saltada) se rechaza, y un intento o un
-  `executor_id` declarado que no coincidan exactamente con el candado se
-  rechazan (el archivo va a `inbox/rejected/` y el RPC no registra nada).
+  ejecutor que no coincidan exactamente con el candado se rechazan (el
+  archivo va a `inbox/rejected/` y el RPC no registra nada).
   Al registrar el desenlace, el vigilante cierra el candado SOLO con el
   `attempt_id` validado del trabajo — jamás con uno leído del propio
   candado; si el trabajo no trae intento validado, el candado queda
   abierto (sigue bloqueando) y el hecho se anota.
 - La cola de la demostración usa su propia raíz: `--base demo-live`.
+
+### El sender — la puerta en el paso físico de envío
+
+El candado al crear el trabajo no basta: el disparo ocurre después y
+en otro paso. **`src/sender.js` es el único componente autorizado a
+invocar el transporte (`message.send`)** y comprueba el MISMO candado
+inmediatamente antes de disparar, con falla cerrada:
+
+1. el trabajo existe, está en `awaiting_phone_send` y trae su vínculo
+   de despacho (`dispatch_attempt_id` + `dispatch_executor_id`);
+2. el sender actúa como el ejecutor designado del trabajo — otro
+   ejecutor no puede disparar el trabajo ajeno;
+3. **reclamación exclusiva del disparo**: crea `outbox/<id>.sendclaim`
+   con `O_EXCL`; si ya existe, otro sender ya disparó (o está
+   disparando) y este se abstiene — dos senders en carrera sobre el
+   mismo trabajo producen exactamente UN envío;
+4. el candado existe, sigue `acquired` y su attempt/executor coinciden
+   exactamente con los del trabajo.
+
+Solo entonces se llama al transporte, una vez, y el resultado se
+escribe en `inbox/` declarando siempre `attempt_id` + `executor_id`.
+El camino real del teléfono (Amani, S26) usa la misma puerta en dos
+fases con `tools/phone-sender.js`: `authorize` (exit 0 = candado
+verificado, se envía desde el teléfono; exit 3 = negado, NO se envía)
+y `report` (escribe el desenlace). Un ejecutor que nunca adquiere —
+el bypass físico del incidente — queda bloqueado en este camino con
+cero envíos (pruebas adversariales en
+`tests/dispatch-adversarial.test.js`).
+
+**Alcance honesto de la exclusión.** Todas las rutas reales de esta
+arquitectura comparten UN punto de exclusión: la raíz de la cola
+(`locks/` + `outbox/`), donde el vigilante adquiere al crear, el sender
+verifica y reclama el disparo al enviar, y el vigilante valida al
+registrar. La atomicidad `O_EXCL` cubre a todo proceso que comparta
+ese filesystem — probado con la carrera de 8 ejecutores y con la
+carrera de senders. Lo que NO se afirma: un dispositivo que no
+comparta la cola no puede ser excluido por un archivo; por eso el
+teléfono nunca origina un despacho por su cuenta (todo envío nace como
+trabajo en la cola compartida y su resultado solo se registra si
+declara el ejecutor + intento del candado), y un sender sobre otra
+raíz sin el candado del trabajo **falla cerrado** en vez de enviar.
+Una exclusión centralizada atómica entre hosts independientes sería
+del lado servidor (el claim/result del CRM ya es atómico por fila);
+este PR no cambia ese contrato.
 
 ## Demostración aislada en el entorno desechable (ejecutada 2026-12-02)
 

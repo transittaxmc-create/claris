@@ -183,13 +183,15 @@ test("ciclo completo: claim → send job → resultado → registrado, sin marca
   // Amani "envía" desde el teléfono y deja el resultado en inbox/
   // (con identificador de proveedor: el RPC real exige provider_message_id
   // para registrar 'sent'; sin él, el desenlace honesto es 'indeterminate').
-  // El resultado declara el attempt_id del trabajo: es su prueba de dueño.
+  // El resultado declara el attempt_id Y el executor_id del trabajo:
+  // son su prueba de dueño (ambos obligatorios desde la ronda 2).
   await fs.writeFile(
     path.join(queue.dirs.inbox, `${job.message_id}.result.json`),
     JSON.stringify({
       message_id: job.message_id,
       claim_token: job.claim_token,
       attempt_id: job.dispatch_attempt_id,
+      executor_id: job.dispatch_executor_id,
       outcome: "phone_accepted",
       provider_message_id: "android-sms-qa-0001",
       reported_at: new Date().toISOString(),
@@ -362,6 +364,7 @@ test("resultado phone_failed se registra como failed con su error", async (t) =>
       message_id: job.message_id,
       claim_token: job.claim_token,
       attempt_id: job.dispatch_attempt_id,
+      executor_id: job.dispatch_executor_id,
       outcome: "phone_failed",
       error: "Sin señal en el teléfono",
       reported_at: new Date().toISOString(),

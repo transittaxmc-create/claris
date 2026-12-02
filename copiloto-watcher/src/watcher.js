@@ -159,17 +159,27 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
       // Candado de despacho — validación OBLIGATORIA, de falla cerrada:
       // todo resultado debe demostrar que pertenece al intento dueño de la
       // autorización. Sin attempt_id NO se registra (un resultado anónimo
-      // podría venir de un ejecutor que saltó la puerta); sin candado, el
-      // despacho nunca pasó por la puerta; intento o ejecutor declarados
-      // que no coincidan EXACTAMENTE con el candado (autorización,
-      // ejecutor propietario, intento) → rechazo. Nada de esto es
-      // opcional ni depende de que el resultado "declare" el campo.
+      // podría venir de un ejecutor que saltó la puerta); sin executor_id
+      // TAMPOCO (ronda 2 de la auditoría de ChatGPT, 2026-12-02: la
+      // identidad del ejecutor propietario debe demostrarse SIEMPRE —
+      // omitir el campo no puede equivaler a coincidir); sin candado, el
+      // despacho nunca pasó por la puerta; intento o ejecutor que no
+      // coincidan EXACTAMENTE con el candado (autorización, ejecutor
+      // propietario, intento) → rechazo. Nada de esto es opcional ni
+      // depende de que el resultado "declare" el campo.
       {
         const attemptId =
           result.attempt_id != null && String(result.attempt_id) !== "" ? String(result.attempt_id) : null;
         if (!attemptId) {
           await queue.rejectResult(file);
           log(`[watcher] resultado SIN attempt_id rechazado (falla cerrado) msg=${job.message_id}`);
+          continue;
+        }
+        const executorId =
+          result.executor_id != null && String(result.executor_id) !== "" ? String(result.executor_id) : null;
+        if (!executorId) {
+          await queue.rejectResult(file);
+          log(`[watcher] resultado SIN executor_id rechazado (falla cerrado) msg=${job.message_id}`);
           continue;
         }
         const lock = await dispatchLock.inspect(job.message_id);
@@ -185,7 +195,7 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
           );
           continue;
         }
-        if (result.executor_id != null && String(result.executor_id) !== String(lock.executor_id)) {
+        if (executorId !== String(lock.executor_id)) {
           await queue.rejectResult(file);
           log(
             `[watcher] resultado de ejecutor no dueño rechazado msg=${job.message_id} executor=${result.executor_id}`,
@@ -193,7 +203,7 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
           continue;
         }
         job.dispatch_attempt_id = attemptId;
-        job.dispatch_executor_id = lock.executor_id;
+        job.dispatch_executor_id = executorId;
       }
       job.result = {
         outcome: result.outcome,
