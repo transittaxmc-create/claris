@@ -243,12 +243,16 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       seenInboundRef.current = null
       mountedAtRef.current = Date.now()
     }
-    const matching = ctx.messages.filter(
-      (m) =>
-        m.direction === "inbound" &&
-        m.sourceType !== "reservation_scan" &&
-        (m.reservationId === r.id || (!!r.clientId && m.clientId === r.clientId)),
-    )
+    const matching = ctx.messages.filter((m) => {
+      if (m.direction !== "inbound" || m.sourceType === "reservation_scan") return false
+      if (m.reservationId === r.id) return true
+      if (r.clientId && m.clientId === r.clientId) return true
+      const from = (m.fromPhone || "").replace(/\D/g, "")
+      const clientPhone = (ctx.clients.find((c) => c.id === r.clientId)?.phone || "").replace(/\D/g, "")
+      const passengerPhone = (r.passengerPhone || "").replace(/\D/g, "")
+      const tail = (value: string) => (value.length > 10 ? value.slice(-10) : value)
+      return !!from && (tail(from) === tail(clientPhone) || tail(from) === tail(passengerPhone))
+    })
     if (seenInboundRef.current === null) {
       seenInboundRef.current = new Set(matching.map((m) => m.id))
       return
@@ -442,7 +446,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     if (press.patch.stage === "arrived") patch.arrivedAt = nowIso
     ctx.updateReservation(r!.id, patch)
     if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
-    if (press.patch.stage === "arrived") sendArrived()
   }
 
   function pressDropoff() {
@@ -459,46 +462,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   function recipientPhone(): string {
     const c = ctx.clients.find((x) => x.id === r!.clientId)
     return (c?.phone || r!.passengerPhone || "").trim()
-  }
-
-  function sendArrived() {
-    /* GUARDA §3.1 (Vera, verificada en código 2026-12-01): esta
-       función NO tenía guarda — no miraba la etapa ni si ya había
-       un aviso de llegada encolado, y queueOutgoing crea un mensaje
-       NUEVO en cada llamada. Resultado: "Arrived at Pickup" (tarjeta
-       Destination) + el botón "I've arrived" = 2 copias del mismo
-       aviso al pasajero (o una por cada toque extra). La guarda es
-       UNA y mínima: si ya existe en el outbox un mensaje de llegada
-       para ESTA reserva, no se encola otro. El primer aviso sigue
-       encolando exactamente igual que siempre. */
-    const alreadyQueued = ctx.messages.some(
-      (m) =>
-        m.direction === "outbound" &&
-        m.reservationId === r!.id &&
-        (m.body || "").includes("I've arrived and I'm waiting outside"),
-    )
-    if (alreadyQueued) {
-      ctx.toast(tx("Arrival message already queued."))
-      return
-    }
-    const to = recipientPhone()
-    if (!to) {
-      ctx.toast(tx("No phone number for this client — the message was not sent."))
-      return
-    }
-    const firstName = (resTitle(ctx, r!) || "there").split(" ")[0]
-    ctx.queueOutgoing({
-      clientId: r!.clientId,
-      reservationId: r!.id,
-      channel: "SMS",
-      lane: "sms_transport",
-      fn: "transport",
-      fromName: "Island City Transit",
-      fromPhone: to,
-      body: `Hi ${firstName}, I've arrived and I'm waiting outside. — Miguel`,
-      draftReply: "",
-    })
-    ctx.toast(tx("Arrival message queued in Messages — it sends only through the approved outbox."))
   }
 
   /* ── Mensaje manual desde el viaje (decisión ~20:26 EST) ────────
@@ -530,6 +493,16 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     driver: `Hi ${msgFirstName}, this is Miguel, your driver from Island City Transit. I'll be driving a ${vehDesc || "2025 Toyota Grand Highlander Black"}${vehicle.plate ? `, plate ${vehicle.plate}` : ""}.`,
     onmyway: `Hi ${msgFirstName}, I'm on my way. — Miguel`,
     arrived: `Hi ${msgFirstName}, I've arrived and I'm waiting outside. — Miguel`,
+  }
+  function dismissMessage() {
+    setMsgOpen(false)
+    setAutoMsgId("")
+    setMsgText("")
+  }
+  function openArrivedMessage() {
+    setAutoMsgId("")
+    setMsgText(presetTexts.arrived)
+    setMsgOpen(true)
   }
   function openMessage() {
     setAutoMsgId("")
@@ -578,8 +551,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       draftReply: "",
     })
     ctx.toast(tx("Message queued in Messages — it sends only through the approved outbox."))
-    setMsgOpen(false)
-    setAutoMsgId("")
+    dismissMessage()
   }
 
   const addrCard = (
@@ -855,7 +827,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <span className="t2" style={{ display: "block" }}>{tx("Text this client")}</span>
             </span>
           </button>
-          <button type="button" className="td-act" disabled={closed} style={closed ? { opacity: 0.5 } : undefined} onClick={sendArrived}>
+          <button type="button" className="td-act" onClick={openArrivedMessage}>
             {I.chat}
             <span><span className="t1">{tx("I've arrived")}</span></span>
           </button>
@@ -963,17 +935,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                 placeholder={tx("Write your message…")}
                 aria-label={tx("Write your message…")}
               />
-              <div className="td-msg-note">{tx("Nothing sends until you tap Send message.")}</div>
+              <div className="td-msg-note">{tx("Nothing is sent unless you tap Send message. Don't reply closes this and sends nothing.")}</div>
               <div className="td-confirm-row">
                 <button
                   type="button"
                   className="td-confirm-cancel"
-                  onClick={() => {
-                    setMsgOpen(false)
-                    setAutoMsgId("")
-                  }}
+                  onClick={dismissMessage}
                 >
-                  {tx("Cancel")}
+                  {tx("Don't reply")}
                 </button>
                 <button type="button" className="td-msg-send" onClick={confirmSendMessage}>
                   {tx("Send message")}
