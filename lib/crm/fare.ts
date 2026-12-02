@@ -188,6 +188,10 @@ export type FareCalc = {
   /** true si la reserva no traía fecha/hora y la banda salió de la
    *  hora actual — el panel lo declara, no lo esconde. */
   bandFromNow: boolean
+  /** "taxi" = reglas TLC de la ciudad (cinco condados y aeropuertos).
+   *  "zone" = tiempo y millas de Long Island y de afuera.
+   *  Las apps no entran en ninguno de los dos. */
+  basis: "taxi" | "zone"
 }
 
 export function calcPrice(f: FareForm): FareCalc {
@@ -219,15 +223,75 @@ export function calcPrice(f: FareForm): FareCalc {
     return Math.round(t / 5) * 5
   }
   const minApplied = !airportTrip && adj + fixedFees < 25
+  const BORO = ["manhattan", "brooklyn", "bronx", "queens", "staten"]
+  const inCity = (z: string) => BORO.includes(z) || z === "jfk" || z === "lga"
+  const taxiTrip = (inCity(za) && inCity(zb)) || ((za === "ewr" || zb === "ewr") && (inCity(za) || inCity(zb)))
+  const taxi = taxiTrip ? taxiFare({
+    miles: miIn + miOut,
+    mins: minIn + minOut + extraMinOut,
+    za, zb, tolls, stopFee, waitFee,
+    northManhattan: /harlem|inwood|washington heights/.test(`${f.pickupAddress} ${f.dropoffAddress}`.toLowerCase()),
+    weekday: isWeekday(f.serviceDate),
+    hourMin: hourMinOf(f.serviceDate, f.pickupTime),
+  }) : null
   return {
     za, zb, mi: miIn + miOut, mins: minIn + minOut, subtotal, band, adj, tolls,
-    airportFee, congestion, stopFee, waitMin, grace, waitFee, minApplied,
-    total: totalFor(pricedMult),
-    /** Tiempo + millas + peajes, sin descuento de hora. La banda puede subir el precio, no bajarlo. */
-    floor: totalFor(1),
-    totalHigh: totalFor(Math.max(band.high, pricedMult)),
+    airportFee: taxi ? taxi.airportFee : airportFee,
+    congestion: taxi ? taxi.congestion : congestion,
+    stopFee, waitMin, grace, waitFee, minApplied,
+    total: taxi ? taxi.total : totalFor(pricedMult),
+    floor: taxi ? taxi.total : totalFor(1),
+    totalHigh: taxi ? taxi.total : totalFor(Math.max(band.high, pricedMult)),
     bandFromNow,
+    basis: taxi ? "taxi" : "zone",
   }
+}
+
+/** Reglas del taxi de la TLC para un viaje dentro de la ciudad.
+ *  El medidor es milla O minuto, nunca los dos a la vez. JFK–Manhattan
+ *  es la tarifa plana de $70. No es el precio de una app. */
+function taxiFare(a: {
+  miles: number
+  mins: number
+  za: string
+  zb: string
+  tolls: number
+  stopFee: number
+  waitFee: number
+  northManhattan: boolean
+  weekday: boolean
+  hourMin: number
+}): { total: number; airportFee: number; congestion: number } {
+  const jfkManhattan = (a.za === "jfk" && a.zb === "manhattan") || (a.za === "manhattan" && a.zb === "jfk")
+  const meter = jfkManhattan ? 70 : 3 + Math.max(a.miles * 3.5, a.mins * 0.7)
+  const rush = a.weekday && a.hourMin >= 16 * 60 && a.hourMin < 20 * 60
+  const night = a.hourMin >= 20 * 60 || a.hourMin < 6 * 60
+  const rushFee = rush ? (jfkManhattan ? 5 : 2.5) : 0
+  const nightFee = !jfkManhattan && night ? 1 : 0
+  const lgaFee = a.za === "lga" || a.zb === "lga" ? 5 : 0
+  const ewrFee = a.za === "ewr" || a.zb === "ewr" ? 20 : 0
+  const airportFee = (a.za === "jfk" || a.za === "lga" ? 2 : 0)
+  const congestion = (a.za === "manhattan" || a.zb === "manhattan") && !a.northManhattan ? 3.25 : 0
+  const total = Math.round((meter + 0.5 + 1 + rushFee + nightFee + lgaFee + ewrFee + airportFee + congestion + a.tolls + a.stopFee + a.waitFee) * 100) / 100
+  return { total, airportFee, congestion }
+}
+
+function hourMinOf(dateStr?: string, timeStr?: string): number {
+  void dateStr
+  const m = /^(\d{1,2}):(\d{2})/.exec((timeStr || "").trim())
+  if (m) return Number(m[1]) * 60 + Number(m[2])
+  const d = new Date()
+  return d.getHours() * 60 + d.getMinutes()
+}
+
+function isWeekday(dateStr?: string): boolean {
+  const s = (dateStr || "").trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const day = new Date(`${s}T12:00:00`).getDay()
+    return day !== 0 && day !== 6
+  }
+  const d = new Date().getDay()
+  return d !== 0 && d !== 6
 }
 
 function sfSegZone(seg: string): string | null {
