@@ -79,6 +79,7 @@ insert into public.crm_clients(id,user_id,name,phone) values
 
 insert into public.crm_message_contact_preferences(user_id,phone,sms_consent_status)
 values
+ ('00000000-0000-4000-8000-000000000001','15550002222','opted_in'),
  ('00000000-0000-4000-8000-000000000001','15550003333','opted_in'),
  ('00000000-0000-4000-8000-000000000001','15550004444','unknown'),
  ('00000000-0000-4000-8000-000000000001','15550005555','opted_out'),
@@ -109,7 +110,7 @@ end $$;
 insert into public.crm_messages(
  id,user_id,client_id,channel,lane,direction,status,send_state,to_phone,approved_reply,body
 ) values
- ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','inbound','approved','queued','15550002222','Synthetic contextual reply','Inbound unknown consent is allowed unless opted out'),
+ ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','outbound','approved','queued','15550002222','Synthetic opted-in outbound notice','Only outbound is claimable'),
  ('00000000-0000-4000-8000-000000000202','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','outbound','approved','queued','15550003333','Synthetic opted-in notice','Outbound explicit opt-in'),
  ('00000000-0000-4000-8000-000000000203','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','outbound','approved','queued','15550004444','Synthetic no-consent notice','Outbound unknown consent must block'),
  ('00000000-0000-4000-8000-000000000204','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','inbound','approved','queued','15550005555','Synthetic opted-out reply','Inbound STOP must block'),
@@ -121,7 +122,8 @@ insert into public.crm_messages(
 insert into public.crm_messages(
  id,user_id,client_id,channel,lane,direction,status,send_state,to_phone,approved_reply,body,is_test,qa_label,qa_correlation_id
 ) values
- ('00000000-0000-4000-8000-000000000209','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','outbound','approved','queued','15550009999','Synthetic QA only','QA rows must never be claimed live',true,'[QA-TEST]','00000000-0000-4000-8000-000000000301');
+ ('00000000-0000-4000-8000-000000000209','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','outbound','approved','queued','15550009999','Synthetic QA only','QA rows must never be claimed live',true,'[QA-TEST]','00000000-0000-4000-8000-000000000301'),
+ ('00000000-0000-4000-8000-000000000210','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000101','SMS','sms_transport','inbound','approved','queued','15550002222','Synthetic inbound must never be claimed','Inbound is ingestion-only',true,'[QA-TEST]','00000000-0000-4000-8000-000000000303');
 
 -- The allowlisted test-mode row is explicitly synthetic and server-marked.
 update public.crm_messages
@@ -149,7 +151,7 @@ begin
     raise exception 'claim returned a message outside the test allowlist';
   end if;
   if (select send_state from public.crm_messages where id='00000000-0000-4000-8000-000000000201') <> 'sending' then
-    raise exception 'eligible inbound reply was not atomically claimed';
+    raise exception 'eligible outbound message was not atomically claimed';
   end if;
 end $$;
 
@@ -171,6 +173,18 @@ begin
   end;
 end $$;
 
+update public.crm_messages
+   set send_state='sending',send_via='muse_phone',
+       dispatch_claim_token='00000000-0000-4000-8000-000000000501',
+       dispatch_claimed_at=now(),dispatch_device_id='samsung-test-device',dispatch_attempts=1
+ where id='00000000-0000-4000-8000-000000000210';
+update public.crm_phone_dispatch_requests
+   set claimed_messages = claimed_messages || jsonb_build_array(jsonb_build_object(
+     'id','00000000-0000-4000-8000-000000000210',
+     'dispatch_claim_token','00000000-0000-4000-8000-000000000501'
+   ))
+ where request_id='00000000-0000-4000-8000-000000000401';
+
 create temporary table replay_same_claim as
 select * from public.crm_claim_outbox_messages(
  '00000000-0000-4000-8000-000000000001',
@@ -185,13 +199,21 @@ select * from public.crm_claim_outbox_messages(
 do $$
 begin
   if (select count(*) from replay_same_claim) <> 1 then
-    raise exception 'same request replay did not return the still-current claim';
+    raise exception 'same request replay did not return only the still-current outbound claim';
+  end if;
+  if exists (select 1 from replay_same_claim where id='00000000-0000-4000-8000-000000000210') then
+    raise exception 'inbound row was returned by the idempotent replay path';
   end if;
   if (select dispatch_claim_token from replay_same_claim) <>
      (select dispatch_claim_token from first_test_claim) then
     raise exception 'replay issued a different claim token';
   end if;
-end $$;
+end $;
+
+update public.crm_messages
+   set send_state='queued',send_via=null,dispatch_claim_token=null,
+       dispatch_claimed_at=null,dispatch_device_id=null,dispatch_attempts=0
+ where id='00000000-0000-4000-8000-000000000210';
 
 select public.crm_record_outbox_dispatch_result(
  '00000000-0000-4000-8000-000000000001',
@@ -286,8 +308,9 @@ begin
     '00000000-0000-4000-8000-000000000206',
     '00000000-0000-4000-8000-000000000207',
     '00000000-0000-4000-8000-000000000208',
-    '00000000-0000-4000-8000-000000000209'
-  ) and send_state='queued') <> 7 then
+    '00000000-0000-4000-8000-000000000209',
+    '00000000-0000-4000-8000-000000000210'
+  ) and send_state='queued') <> 8 then
     raise exception 'a blocked row was unexpectedly claimed';
   end if;
 end $$;
