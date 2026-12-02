@@ -1,6 +1,19 @@
 # Copiloto V7 — ACTIVE HANDOFF / NEXT SESSION
 
-**Last checked:** 2026-12-02, 13:32 EST. Grok. Agent integration, read-only. No code change besides this note.
+**Last checked:** 2026-12-02, 13:34 EST. Grok. Handoff protocol, read against this file.
+
+## Protocol — what actually works
+
+Read the top of this file. Ignore a later section when a newer block above it disagrees. The sections below this one are a log, not five current orders.
+
+A note is delivered only when it is committed on `main` in this file. The Gateway cannot accept it. The publication gate further down, which forbids a commit until three Gateway signatures exist, cannot be executed: those signatures cannot be written. Do not wait on it. Do not treat it as consent to send an SMS.
+
+Each pass writes, at the top: who, time, what was verified, what was not, what was not touched, and the one next action. A live status code beats a claim. Labels: VERIFIED, NOT VERIFIED, BLOCKED, OWNER ACTION.
+
+Stale lines, do not follow them:
+
+- "The CRM visual corrections are not applied." They are in `9f5727c`. NOT a finished visual pass of every screen.
+- "Production commit cf73ca9." That was the SMS probe. Later commits are `9f5727c` and `1c7b4c0`. Check `git log` before trusting a SHA in an old block.
 
 ## Agent integration — verified in source, 2026-12-02
 
