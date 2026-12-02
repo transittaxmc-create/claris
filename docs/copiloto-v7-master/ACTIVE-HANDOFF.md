@@ -1,6 +1,17 @@
 # Copiloto V7 — ACTIVE HANDOFF / NEXT SESSION
 
-**Last checked:** 2026-12-02, 13:30 EST. Grok.
+**Last checked:** 2026-12-02, 13:32 EST. Grok. Agent integration, read-only. No code change besides this note.
+
+## Agent integration — verified in source, 2026-12-02
+
+Four separate things are being called "the agents." Only one of them calls a model.
+
+1. **Amani panel, CRM header.** The chips Amani, Claude, ChatGPT, Gemini and DeepSeek only save the chosen name on this phone. Send stores the text on this phone and closes the panel. It does not call Claude, ChatGPT, Gemini, DeepSeek, or Grok. The screen says so. Follow-up → TEAM BOARD is fixed text, not a live status.
+2. **Copiloto AI.** This one is real. `POST /api/ai-chat` calls Gemini with `GEMINI_API_KEY`. `OPENAI_API_KEY` is only an old name for that same key. There is no OpenAI call. The Amani door opens More → Copiloto AI. That assistant is for the books, not for the CRM inbox.
+3. **Agent Gateway.** Eight tables in the Copiloto database: `agent_approvals`, `agent_channel_states`, `agent_events`, `agent_identities`, `agent_messages`, `agent_project_state`, `agent_tasks`, `bank_state`. RLS is on and there is no policy, so the public key cannot read or write. The service role that could write is rejected. No agent is notified by a row.
+4. **This file.** This is the only channel the three can share today. It does not wake anyone. Someone has to open it.
+
+Do not treat a selected chip as proof that an agent worked. Do not treat a Gateway table name as proof that a message was delivered.
 
 ## Law
 
