@@ -156,7 +156,7 @@ begin
   if (select send_state from public.crm_messages where id='00000000-0000-4000-8000-000000000210') <> 'queued' then
     raise exception 'inbound row was claimed by the fresh claim path';
   end if;
-end $;
+end $$;
 
 do $$
 begin
@@ -211,7 +211,7 @@ begin
      (select dispatch_claim_token from first_test_claim) then
     raise exception 'replay issued a different claim token';
   end if;
-end $;
+end $$;
 
 update public.crm_messages
    set send_state='queued',send_via=null,dispatch_claim_token=null,
