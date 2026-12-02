@@ -28,8 +28,9 @@ import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createBridgeReceiver } from "../src/bridge-receiver.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
-import { livePermitCount, mintDispatchPermit } from "../src/dispatch-permit.js";
+import { consumeDispatchPermit, livePermitCount, mintDispatchPermit } from "../src/dispatch-permit.js";
 import { createBridgeRendezvousFire, createLivePhoneExecutor } from "../src/live-phone-executor.js";
 
 const SECRET = "test-permit-secret-live-executor-00000005";
@@ -187,42 +188,83 @@ test("candado cerrado entre acuñar y disparar: el ejecutor NO consume y NO disp
   assert.equal(await livePermitCount(base), 1);
 });
 
-test("puente de encuentro real: la petición lleva la invocación exacta y el resultado debe ecoar el id", async () => {
+test("puente de encuentro real: la petición nace FIRMADA y el RECEPTOR la consume y responde ecoando el id", async () => {
   const base = await makeBase();
-  const { fire, dirs } = createBridgeRendezvousFire({ baseDir: base, timeoutMs: 5000, pollMs: 20 });
+  const { lock, envelope, attemptId } = await seedSealed(base);
+  // El flujo real: el permiso se consume ANTES de que la petición
+  // exista (lo hace el ejecutor en su acto); aquí se consume directo
+  // para aislar el tramo emisor→receptor.
+  const consumed = await consumeDispatchPermit({
+    baseDir: base,
+    secret: SECRET,
+    nonce: envelope.permitNonce,
+    expected: { messageId: MSG_ID, attemptId, executorId: EXECUTOR },
+  });
+  assert.equal(consumed.ok, true);
+  const { fire, dirs } = createBridgeRendezvousFire({ baseDir: base, secret: SECRET, timeoutMs: 5000, pollMs: 20 });
   const invocation = {
     device_id: "655869647b8175b9",
     command: "message.send",
     params: { recipients: [{ address: TO }], body: TEXT },
   };
-  const pending = fire(invocation, { messageId: MSG_ID, attemptId: "a1", executorId: EXECUTOR });
-  // La «mano del puente»: lee la petición y devuelve el resultado crudo ecoando el id.
-  let request;
-  for (let i = 0; i < 100 && !request; i++) {
-    const names = await fs.readdir(dirs.requests).catch(() => []);
-    if (names.length) request = JSON.parse(await fs.readFile(path.join(dirs.requests, names[0]), "utf8"));
-    else await sleep(20);
-  }
-  assert.ok(request);
-  assert.deepEqual(request.invocation, invocation);
-  assert.equal(request.binding.message_id, MSG_ID);
-  await fs.writeFile(
-    path.join(dirs.results, `${request.request_id}.json`),
-    JSON.stringify({ request_id: request.request_id, raw: { status: "sent" } }),
-    "utf8",
-  );
+  const pending = fire(invocation, {
+    messageId: MSG_ID,
+    attemptId,
+    executorId: EXECUTOR,
+    permitNonce: envelope.permitNonce,
+  });
+  // El RECEPTOR del repo (ronda 6) con el transporte final sustituido:
+  // reclama, valida y «dispara» — y su resultado cierra el encuentro.
+  const shots = [];
+  const receiver = createBridgeReceiver({
+    baseDir: base,
+    secret: SECRET,
+    invokeDevice: async (inv) => {
+      shots.push(inv);
+      return { status: "sent" };
+    },
+  });
+  const r = await receiver.processNext();
+  assert.equal(r.ok, true);
+  assert.equal(r.fired, true);
+  assert.equal(shots.length, 1);
+  assert.deepEqual(shots[0], invocation);
   const raw = await pending;
   assert.equal(raw.status, "sent");
+  // La petición quedó reclamada en claimed/, FIRMADA y atada al
+  // permiso consumido; requests/ quedó vacía.
+  assert.deepEqual(await fs.readdir(dirs.requests), []);
+  const claimedNames = await fs.readdir(path.join(base, "executor", "claimed"));
+  assert.equal(claimedNames.length, 1);
+  const request = JSON.parse(await fs.readFile(path.join(base, "executor", "claimed", claimedNames[0]), "utf8"));
+  assert.deepEqual(request.invocation, invocation);
+  assert.equal(request.binding.message_id, MSG_ID);
+  assert.equal(request.permit_nonce, envelope.permitNonce);
+  assert.match(request.signature, /^[a-f0-9]{64}$/);
+  assert.equal(request.request_id, r.requestId);
+  void lock;
 });
 
 test("puente de encuentro: sin resultado del puente → timeout ambiguo (jamás un desenlace inventado)", async () => {
   const base = await makeBase();
-  const { fire } = createBridgeRendezvousFire({ baseDir: base, timeoutMs: 300, pollMs: 25 });
+  const { fire } = createBridgeRendezvousFire({ baseDir: base, secret: SECRET, timeoutMs: 300, pollMs: 25 });
   const raw = await fire(
     { device_id: "655869647b8175b9", command: "message.send", params: { recipients: [{ address: TO }], body: TEXT } },
-    { messageId: MSG_ID },
+    { messageId: MSG_ID, attemptId: "a1", executorId: EXECUTOR, permitNonce: "00000000-0000-4000-8000-000000000777" },
   );
   assert.equal(raw.status, "timeout");
+});
+
+test("puente de encuentro: sin nonce del permiso consumido la petición NO nace (falla cerrado)", async () => {
+  const base = await makeBase();
+  const { fire, dirs } = createBridgeRendezvousFire({ baseDir: base, secret: SECRET, timeoutMs: 300, pollMs: 25 });
+  const raw = await fire(
+    { device_id: "655869647b8175b9", command: "message.send", params: { recipients: [{ address: TO }], body: TEXT } },
+    { messageId: MSG_ID, attemptId: "a1", executorId: EXECUTOR },
+  );
+  assert.equal(raw.status, "error");
+  assert.equal(raw.error, "rendezvous_request_unsigned");
+  assert.deepEqual(await fs.readdir(dirs.requests).catch(() => []), []);
 });
 
 test("cableado live de las herramientas: el ejecutor real, no el puente bloqueante ni el error de la ronda 4", async () => {

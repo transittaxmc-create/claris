@@ -194,6 +194,56 @@ export async function consumeDispatchPermit({ baseDir, secret, nonce, expected =
   };
 }
 
+// Inspección SIN consumo (ronda 6): la usa el RECEPTOR del puente
+// (src/bridge-receiver.js) para verificar la AUTORIZACIÓN de una
+// petición de disparo — el permiso nombrado debe existir ya CONSUMIDO
+// (alguien lo consumió en el acto del ejecutor), con su firma genuina
+// verificada aquí sobre el registro, y NO debe existir a la vez un
+// registro vivo con el mismo nonce (eso sería una anomalía del
+// almacén: un nonce no puede estar vivo y consumido a la vez).
+// Devuelve el registro consumido genuino o el motivo exacto.
+export async function inspectPermitState({ baseDir, secret, nonce } = {}) {
+  const key = requireSecret(secret);
+  const dirs = permitDirs(baseDir);
+  const n = nonce != null ? String(nonce) : "";
+  if (!n) return { ok: false, reason: "permit_missing" };
+  let liveExists = true;
+  try {
+    await fs.access(liveFile(dirs, n));
+  } catch {
+    liveExists = false;
+  }
+  let raw;
+  try {
+    raw = await fs.readFile(consumedFile(dirs, n), "utf8");
+  } catch {
+    return { ok: false, reason: liveExists ? "permit_not_consumed" : "permit_not_found", liveExists };
+  }
+  let rec;
+  try {
+    rec = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "permit_record_unreadable", liveExists };
+  }
+  if (rec.kind !== "dispatch_permit" || rec.nonce !== n) {
+    return { ok: false, reason: "permit_record_invalid", liveExists };
+  }
+  if (!signatureValid(rec, key)) return { ok: false, reason: "permit_signature_invalid", liveExists };
+  if (liveExists) return { ok: false, reason: "permit_live_and_consumed", liveExists };
+  return {
+    ok: true,
+    liveExists,
+    record: {
+      nonce: rec.nonce,
+      message_id: rec.message_id,
+      attempt_id: rec.attempt_id,
+      executor_id: rec.executor_id,
+      issued_at_ms: rec.issued_at_ms,
+      expires_at_ms: rec.expires_at_ms,
+    },
+  };
+}
+
 // Solo para pruebas/diagnóstico: cuántos permisos vivos quedan.
 export async function livePermitCount(baseDir) {
   const dirs = permitDirs(baseDir);

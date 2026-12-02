@@ -407,3 +407,72 @@ cero a clientes. Log sanitizado:
 (76 previas + 10 del ejecutor real: carrera, replay, forjado, atadura,
 TTL en el ejecutor, candado cerrado antes del acto, puente de
 encuentro real, cableado live de las herramientas).
+
+---
+
+## Ronda 6 — el RECEPTOR del puente, verificado en el último punto físico (2026-12-02)
+
+Dictamen de la ronda 5: todo lo del emisor quedó aceptado (head, CI,
+86/86, candado, permiso HMAC consumido dentro del ejecutor real,
+evidencia del único SMS QA), pero NO hubo firma por UN bloqueante:
+en el repo no estaba demostrado que el RECEPTOR de la petición — el
+componente que físicamente ejecuta `message.send` — reclamara y
+consumiera la petición de forma atómica e irrepetible, validara
+identidad, vínculo, vigencia y autorización inmediatamente antes
+del disparo, rechazara una segunda ejecución concurrente, rechazara
+replay o COPIA tras el primer disparo, y no tuviera otra ruta a
+`message.send` fuera de ese control.
+
+**El receptor (`src/bridge-receiver.js`):** un acto por petición.
+(1) RECLAMO atómico con `link(2)`: `executor/requests/{id}.json` →
+`executor/claimed/{id}.json`; si el destino ya existe, el reclamo
+falla con EEXIST (nunca sobrescribe) — dos receptores concurrentes:
+exactamente uno reclama. Una COPIA re-creada en `requests/` muere en
+el mismo EEXIST, porque `claimed/` es permanente. (2) VALIDACIÓN
+sobre el registro genuino reclamado, inmediatamente antes del
+disparo: identidad (kind y request_id = nombre del archivo), firma
+HMAC de la petición (canon de `src/fire-request.js`: petición, nonce
+del permiso ya consumido, vínculo, dispositivo, destinatario y
+SHA-256 del cuerpo), invocación exacta contra la superficie real,
+hash del cuerpo recomputado, vigencia firmada de la petición (TTL
+propio) y AUTORIZACIÓN: el permiso nombrado debe existir CONSUMIDO
+en el almacén firmado, con su firma genuina y el vínculo idéntico
+(`inspectPermitState` en `src/dispatch-permit.js`). Todo rechazo
+deja constancia en `executor/receiver-rejections/` y la petición
+queda muerta en `claimed/`. (3) REGISTRO DE DISPARO de un solo uso
+antes de invocar: `executor/fired/{id}.json` con flag `wx` — si ya
+existe, no hay disparo; y si el resultado ya existe, tampoco
+(`result_already_written`: es lo que frena una copia aunque alguien
+borre el reclamo). (4) El transporte final se invoca UNA vez y el
+resultado se escribe UNA sola vez (`executor/results/{id}.json`,
+`wx`, ecoando el id). La petición del emisor ahora nace FIRMADA:
+`createBridgeRendezvousFire` exige el secreto compartido y el nonce
+del permiso consumido — sin nonce, la petición no nace.
+
+**La mano del puente** opera solo por `tools/bridge-receiver.js`:
+`claim` corre reclamo+validación y emite la invocación validada (y
+solo esa); la mano la ejecuta por el puente de dispositivos y
+devuelve el crudo con `resolve`, que lo escribe una sola vez. Sin
+validación no hay invocación que ejecutar.
+
+**Sin otra ruta a message.send (inventario del repo):** el
+consumidor sellado de test (`src/device-consumer.js`) solo está
+cableado al puente bloqueante, que estructuralmente no envía; el
+ejecutor real (`src/live-phone-executor.js`) no puede invocar el
+dispositivo: su único paso de disparo escribe la petición firmada y
+espera el resultado; el sender llega al transporte solo a través de
+esos consumidores; y el receptor es la única pieza que toma una
+petición y la lleva al transporte final. Toda ruta física termina en
+el reclamo+validación del receptor.
+
+**Pruebas (SIN ningún disparo real — orden expresa de Miguel):**
+suite **97/97** (86 previas + 1 del encuentro sin firma + 10 del
+receptor: extremo a extremo emisor→receptor con transporte
+sustituido, carrera de dos receptores, replay, copia — también con
+`claimed/` borrado —, forjada, expirada con firma genuina,
+autorización ausente, cuerpo alterado, resultado una sola vez,
+cableado de la herramienta). Log:
+`logs/receptor-ronda6-2026-12-02.log`; reporte firmado:
+`logs/REPORTE-reauditoria-ronda6-2026-12-02.md`. Disparos reales de
+la ronda: **CERO**. La evidencia de integración con el dispositivo
+real sigue siendo la de la ronda 5 (un SMS QA al número de prueba).

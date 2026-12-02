@@ -21,30 +21,48 @@
 //       (el usuario puede fijarlo en siempre-permitir); un rechazo del
 //       usuario NO envía nada.
 //
-// QUIÉN DISPARA (ronda 4, re-auditoría de ChatGPT sobre 1ac23369):
-// este módulo YA NO consume permisos ni dispara. En la ronda 3 el
-// adaptador consumía el permiso y su «puente de operador» escribía un
+// QUIÉN DISPARA (estado vigente, rondas 4–6): este módulo NO consume
+// permisos ni dispara. Su trabajo es solo de superficie: construir la
+// invocación exacta del dispositivo (buildDeviceInvocation), mapear
+// el resultado crudo (mapDeviceResult) y, en el cableado del sender,
+// delegar el sobre sellado en el consumidor sellado que la
+// herramienta haya construido (createAmaniDeviceTransport recibe
+// cualquier pieza con executeSealedSend). En la ronda 3 el adaptador
+// consumía el permiso y su «puente de operador» escribía un
 // `.instruction.json` y esperaba un `.outcome.json`: la autorización
 // se consumía ANTES del disparo físico y el ejecutor real no validaba
-// nada al enviar. Ese puente quedó ELIMINADO. El transporte ahora es
-// una delegación fina: entrega el sobre sellado al consumidor real
-// (src/device-consumer.js), que es la ÚNICA pieza que — tras
-// re-verificar el candado y consumir el permiso en el almacén firmado,
-// en el mismo acto — invoca el puente del dispositivo. Si el
-// consumidor se niega (sin permiso, forjado, vencido, replay, candado
-// no válido), el transporte lanza `transport_permit_rejected:<motivo>`
-// y el puente jamás se toca: no existe otra forma de llegar a él.
+// nada al enviar. Ese puente quedó ELIMINADO y no existe.
 //
-// Puentes (la costura final que el consumidor invoca):
+// Los consumidores sellados que las herramientas cablean hoy:
+//   - MODO TEST (por defecto): src/device-consumer.js — re-verifica
+//     el candado y consume el permiso en el almacén firmado, en el
+//     mismo acto, e invoca el puente de TEST de abajo, que bloquea el
+//     disparo en el último tramo.
+//   - MODO LIVE (--live + WATCHER_LIVE_ENABLED=true, desde la
+//     ronda 5): src/live-phone-executor.js — el ejecutor real:
+//     re-verifica el candado y consume el permiso DENTRO de su acto
+//     y dispara por el encuentro firmado (executor/requests/) con el
+//     puente real de dispositivos de Muse. Desde la ronda 6 el otro
+//     extremo de ese encuentro es el RECEPTOR del repo
+//     (src/bridge-receiver.js): reclama la petición con link(2)
+//     atómico, valida firma/vínculo/vigencia y la autorización (el
+//     permiso ya consumido) inmediatamente antes de ejecutar
+//     message.send, registra el disparo de un solo uso y escribe el
+//     resultado una sola vez. La herramienta de ese receptor es
+//     tools/bridge-receiver.js (claim/resolve).
+// Si el consumidor sellado se niega (sin permiso, forjado, vencido,
+// replay, candado no válido), el transporte lanza
+// `transport_permit_rejected:<motivo>` y el puente jamás se toca.
+//
+// Puente de este módulo:
 //   - createBlockingTestBridge(): el puente del MODO TEST. Valida la
 //     invocación contra la superficie real (dispositivo, comando,
 //     parámetros), la registra como evidencia y devuelve
 //     `blocked_test_mode` SIN tocar el dispositivo: el camino real se
 //     ejerce hasta el punto de invocación y el disparo queda bloqueado
 //     en el último tramo. Es el puente de las herramientas en test.
-//   - Un puente vivo NO se entrega en esta corrección: el modo live de
-//     las herramientas sigue bloqueado por bandera
-//     (WATCHER_LIVE_ENABLED), igual que en las rondas anteriores.
+//     NO es el puente live: el camino live no pasa por este módulo
+//     (pasa por el encuentro firmado y el receptor, arriba).
 
 // Superficie real del dispositivo, capturada el 2026-12-02.
 export const S26_BRIDGE_DEVICE_ID = "655869647b8175b9";
@@ -108,8 +126,9 @@ export function mapDeviceResult(raw) {
 }
 
 // Transporte del sender: delega el sobre sellado en el consumidor
-// real. NO valida ni consume el permiso — eso ocurre dentro del
-// consumidor, en el punto de disparo (ronda 4).
+// sellado cableado por la herramienta (test: src/device-consumer.js;
+// live: src/live-phone-executor.js). NO valida ni consume el permiso
+// — eso ocurre dentro del consumidor, en el punto de disparo.
 export function createAmaniDeviceTransport({ consumer } = {}) {
   if (!consumer || typeof consumer.executeSealedSend !== "function") {
     throw new Error("amani_device_consumer_required: el transporte exige el consumidor real (src/device-consumer.js)");

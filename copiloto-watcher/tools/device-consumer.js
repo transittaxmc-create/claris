@@ -123,7 +123,7 @@ async function main() {
   if (live) {
     // EJECUTOR REAL (ronda 5): consume el permiso dentro de su acto y
     // dispara por el puente real de dispositivos de Muse.
-    const rendezvous = createBridgeRendezvousFire({ baseDir: base, log: (m) => console.error(m) });
+    const rendezvous = createBridgeRendezvousFire({ baseDir: base, secret: permitSecret, log: (m) => console.error(m) });
     consumer = createLivePhoneExecutor({
       baseDir: base,
       permitSecret,

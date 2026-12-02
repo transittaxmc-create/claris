@@ -141,7 +141,7 @@ async function main() {
     // EJECUTOR REAL (ronda 5): el transporte delega en el ejecutor
     // telefónico real, que consume el permiso en su acto y dispara
     // por el puente real de dispositivos de Muse.
-    const rendezvous = createBridgeRendezvousFire({ baseDir: base, log: (m) => console.error(m) });
+    const rendezvous = createBridgeRendezvousFire({ baseDir: base, secret: permitSecret, log: (m) => console.error(m) });
     consumer = createLivePhoneExecutor({
       baseDir: base,
       permitSecret,

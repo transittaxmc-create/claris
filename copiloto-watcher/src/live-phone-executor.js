@@ -46,6 +46,22 @@
 // Android JAMÁS se presenta como entrega de carrier; lo no confirmado
 // queda 'phone_unconfirmed' y jamás se reintenta.
 //
+// RONDA 6 — el otro extremo también quedó cerrado: el dictamen de la
+// ronda 5 aceptó todo lo del emisor pero no firmó, porque el RECEPTOR
+// de la petición no estaba demostrado en el repo. Desde esta ronda
+// la petición nace FIRMADA (HMAC sobre el canon de
+// src/fire-request.js: petición, nonce del permiso YA consumido,
+// vínculo, dispositivo, destinatario y SHA-256 del cuerpo, con TTL
+// propio firmado) y el receptor es un componente del repo
+// (src/bridge-receiver.js): reclama la petición con link(2) atómico
+// sin sobrescritura, valida firma/vínculo/vigencia y la AUTORIZACIÓN
+// (el permiso nombrado existe consumido, genuino y con el mismo
+// vínculo) inmediatamente antes de disparar, registra el disparo de
+// un solo uso antes de invocar y escribe el resultado una sola vez.
+// Replay, copia o segundo receptor: rechazados EN el receptor, con
+// constancia. El detalle vive en ese módulo y en el reporte de la
+// ronda 6.
+//
 // Diferencia con el traspaso de la ronda 3 (eliminado entonces): ahí
 // la autorización se consumía en el adaptador ANTES de escribir la
 // instrucción y el ejecutor físico no validaba nada al enviar. Aquí el
@@ -57,6 +73,12 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { consumeDispatchPermit } from "./dispatch-permit.js";
+import {
+  FIRE_REQUEST_KIND,
+  FIRE_REQUEST_TTL_MS,
+  fireRequestBodyHash,
+  signFireRequest,
+} from "./fire-request.js";
 import { buildDeviceInvocation, mapDeviceResult, S26_BRIDGE_DEVICE_ID } from "./transports/amani-device.js";
 
 export const BRIDGE_TIMEOUT_MS = 180_000;
@@ -75,32 +97,52 @@ function executorDirs(baseDir) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // El paso de disparo contra el puente REAL de dispositivos de Muse.
-// Escribe la petición (post-consumo, dentro del acto del ejecutor) y
-// espera el resultado crudo del puente. Timeout → el disparo es
-// ambiguo: se devuelve {status:'timeout'} y el llamador lo mapea a
+// Escribe la petición FIRMADA (post-consumo, dentro del acto del
+// ejecutor) y espera el resultado crudo del puente. La firma ata la
+// petición al permiso YA consumido (su nonce viaja en el ctx que el
+// ejecutor pasa tras consumir): sin nonce no se escribe NADA — una
+// petición sin firmar no nace. Timeout → el disparo es ambiguo: se
+// devuelve {status:'timeout'} y el llamador lo mapea a
 // phone_unconfirmed (jamás se reintenta).
 export function createBridgeRendezvousFire({
   baseDir,
+  secret,
   timeoutMs = BRIDGE_TIMEOUT_MS,
   pollMs = 200,
   log = () => {},
 } = {}) {
+  const key = typeof secret === "string" ? secret : "";
+  if (key.length < 32) {
+    throw new Error("rendezvous_secret_required: el encuentro firmado exige el secreto compartido (≥32 caracteres)");
+  }
   const dirs = executorDirs(baseDir);
   async function fire(invocation, ctx = {}) {
+    const permitNonce = ctx.permitNonce != null ? String(ctx.permitNonce) : "";
+    if (!permitNonce || !ctx.messageId || !ctx.attemptId || !ctx.executorId) {
+      // Falla cerrado: sin el vínculo completo y el nonce del permiso
+      // consumido, la petición NO se escribe.
+      return { status: "error", error: "rendezvous_request_unsigned" };
+    }
     await fs.mkdir(dirs.requests, { recursive: true });
     await fs.mkdir(dirs.results, { recursive: true });
     const requestId = randomUUID();
+    const nowMs = Date.now();
     const request = {
-      kind: "device_fire_request",
+      kind: FIRE_REQUEST_KIND,
       request_id: requestId,
       invocation,
       binding: {
-        message_id: ctx.messageId ?? null,
-        attempt_id: ctx.attemptId ?? null,
-        executor_id: ctx.executorId ?? null,
+        message_id: String(ctx.messageId),
+        attempt_id: String(ctx.attemptId),
+        executor_id: String(ctx.executorId),
       },
-      issued_at: new Date().toISOString(),
+      permit_nonce: permitNonce,
+      body_sha256: fireRequestBodyHash(invocation?.params?.body),
+      issued_at: new Date(nowMs).toISOString(),
+      issued_at_ms: nowMs,
+      expires_at_ms: nowMs + FIRE_REQUEST_TTL_MS,
     };
+    request.signature = signFireRequest(request, key);
     // 'wx': la petición nace una sola vez; jamás se sobrescribe.
     await fs.writeFile(path.join(dirs.requests, `${requestId}.json`), JSON.stringify(request, null, 2) + "\n", {
       encoding: "utf8",
@@ -209,7 +251,7 @@ export function createLivePhoneExecutor({
     log(`[live-executor] disparo real msg=${messageId} attempt=${attemptId} executor=${executorId}`);
     let raw;
     try {
-      raw = await fire(invocation, { messageId, attemptId, executorId });
+      raw = await fire(invocation, { messageId, attemptId, executorId, permitNonce });
     } catch (err) {
       // El disparo pudo ocurrir: no confirmado, jamás se reintenta.
       return {
