@@ -85,7 +85,7 @@ values
  ('00000000-0000-4000-8000-000000000001','15550009999','opted_in'),
  ('00000000-0000-4000-8000-000000000002','15550008888','opted_in');
 
-select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claim.role','service_role',false);
 
 insert into public.crm_messages(
  id,user_id,client_id,channel,lane,direction,status,send_state,to_phone,approved_reply,body
@@ -304,7 +304,7 @@ end $$;
 -- must prevent an authenticated client from forging the test marker.
 grant insert (is_test,qa_label,qa_correlation_id) on public.crm_messages to authenticated;
 grant update (is_test,qa_label,qa_correlation_id) on public.crm_messages to authenticated;
-select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.role','authenticated',false);
 
 do $$
 begin
