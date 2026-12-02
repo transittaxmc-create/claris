@@ -154,9 +154,36 @@ export const appleMapsLink = (q: string): string => "https://maps.apple.com/?q="
 
 /* ── Cobro: datos, enlaces, QR y textos (spec §6) ────────────────── */
 export const payIdOf = (vehicle: Vehicle, method: string): string =>
-  method === "Zelle" ? vehicle.zelle : method === "Venmo" ? vehicle.venmo : method === "Cash App" ? vehicle.cashapp : ""
+  method === "Zelle" ? vehicle.zelle : method === "Venmo" ? vehicle.venmo : method === "Cash App" ? vehicle.cashapp : method === "PayPal" ? vehicle.paypal : ""
 export const payPhoneOf = (vehicle: Vehicle, method: string): string =>
-  method === "Zelle" ? vehicle.zellePhone : method === "Venmo" ? vehicle.venmoPhone : method === "Cash App" ? vehicle.cashappPhone : ""
+  method === "Zelle" ? vehicle.zellePhone : method === "Venmo" ? vehicle.venmoPhone : method === "Cash App" ? vehicle.cashappPhone : method === "PayPal" ? vehicle.paypalPhone : ""
+
+/** Demo values shipped in VEHICLE_DEFAULTS. They must never be sent to a client. */
+export function isPlaceholderPayId(value: string): boolean {
+  const v = String(value || "").trim().toLowerCase()
+  if (!v) return true
+  if (v.includes(".example")) return true
+  if (v.includes("islandcitydemo")) return true
+  if (v.includes("555") && v.includes("010")) return true
+  return false
+}
+
+/** True when this method can be used at charge time. Square, cash, on-account
+ *  and bank transfer do not store a pay-to id here. */
+export function paymentConfigured(vehicle: Vehicle, method: string): boolean {
+  if (method === "Efectivo" || method === "Cuenta" || method === "Square" || method === "Bank Transfer") return true
+  return !isPlaceholderPayId(payIdOf(vehicle, method))
+}
+
+/** QR photo saved once in Settings. Only a data-URL image is shown. */
+export function payQrPhoto(vehicle: Vehicle, method: string): string {
+  const photo =
+    method === "Zelle" ? vehicle.zelleQr :
+    method === "Venmo" ? vehicle.venmoQr :
+    method === "Cash App" ? vehicle.cashappQr :
+    method === "PayPal" ? vehicle.paypalQr : ""
+  return typeof photo === "string" && photo.startsWith("data:image/") ? photo : ""
+}
 export const payLinkOf = (vehicle: Vehicle, method: string, amt: number, note: string): string => {
   if (method === "Venmo") {
     // An official Business Profile QR/share URL is used exactly as supplied.
@@ -169,6 +196,14 @@ export const payLinkOf = (vehicle: Vehicle, method: string, amt: number, note: s
   if (method === "Cash App") {
     const t = (vehicle.cashapp || "").replace(/^\$/, "")
     return "https://cash.app/$" + t + (amt > 0 ? "/" + amt.toFixed(2) : "")
+  }
+  if (method === "PayPal") {
+    const id = String(vehicle.paypal || "").trim()
+    if (/^https:\/\//i.test(id)) return id
+    if (id.includes("@")) return ""
+    const handle = id.replace(/^@/, "")
+    if (!handle) return ""
+    return "https://paypal.me/" + encodeURIComponent(handle) + (amt > 0 ? "/" + amt.toFixed(2) : "")
   }
   return ""
 }
