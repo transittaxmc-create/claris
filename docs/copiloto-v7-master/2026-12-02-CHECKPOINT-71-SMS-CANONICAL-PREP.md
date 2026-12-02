@@ -125,3 +125,23 @@ Vercel deployment history now confirms the latest Production deployment is READY
 - State: `READY`
 
 This confirms the latest `main` commit is published. It does **not** confirm the SMS bridge, credentials, watcher, inbound/outbound E2E or database migrations are fixed. The last documented signed ping remains blocked by the rejected CRM service key; a fresh authenticated live ping was not run during this checkpoint.
+
+
+## Migration-ledger gap confirmed against the live ledger — 18:44 UTC
+
+A direct read of `supabase_migrations.schema_migrations` for versions from 2026-11-28 onward returned only these nine applied versions:
+`20261130025922`, `20261130025942`, `20261130070549`, `20261130170728`, `20261130170915`, `20261130171405`, `20261130171459`, `20261130171724`, `20261130172440`.
+
+Therefore:
+- `20261128143000_crm_lanes_and_payments.sql` (creates `crm_groups`, `crm_blocks`, `crm_settings`, adds lane/payment fields) is **not applied**.
+- `20261128190000_crm_lote_p0_p4.sql` (adds further CRM fields and `crm_push_subscriptions`) is **not applied**; it explicitly depends on PC-1 above.
+- Messaging migrations `20261201090000` through `20261202050000` are not applied.
+- The live ledger is not a contiguous representation of all repo migration files; do not infer that a migration was applied solely because a later version exists.
+
+The 15 missing relation names reported by Amani break down as:
+- Core CRM: `crm_settings`, `crm_blocks`, `crm_groups` — defined by PC-1 but absent live.
+- Messaging: `crm_dispatch_requests`, `crm_message_contact_preferences`, `crm_message_provider_events` — defined in the Dec 1/2 messaging migration set, absent live.
+- Money/Square: `crm_payment_events`, `crm_square_invoice_drafts`, `crm_square_invoices`, `crm_square_payments`, `crm_square_webhook_events` — defined by separate migrations not present in the applied ledger. Square consolidation is deferred; do not apply these as part of the SMS P0.
+- Receipts/audit: `crm_trip_receipts` and `crm_trip_receipt_deliveries` exist only in a review-only SQL proposal; `crm_payment_method_audit` exists only in a review-only proposal; no `CREATE TABLE public.crm_receipts` definition was found in the repository migration/proposal search.
+
+This confirms the CRM needs a carefully scoped, dependency-ordered schema recovery plan, not a blind replay of every migration. Separate the messaging P0 chain, the core CRM PC-1/P0-P4 chain, the money audit chain and the deferred Square/receipt proposals. Test each in a disposable CRM project before considering production.
