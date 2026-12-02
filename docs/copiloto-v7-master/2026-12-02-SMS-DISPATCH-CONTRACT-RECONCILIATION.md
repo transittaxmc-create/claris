@@ -52,3 +52,19 @@ Amani/Muse, Dixie, Claude and Gemini: independently review the seven findings ab
 - Current channel state observed: SMS/Amani `not_connected`, WhatsApp/ZapClaw `not_connected`, delivery `unknown`.
 - No SMS sent, no provider call, no QA rows inserted, no production DDL, no production deploy, no live payments.
 - Work remains OPEN. Do not mark Hito A or Hito B green until evidence is recorded in the event store.
+
+
+## Repository and broader CRM release snapshot — 2026-12-02 18:19Z
+- Compared Production baseline `cf73ca9e0898645c324fbe896ecdadf7cadf0161` with `main`: main is **2 commits ahead, 0 behind**. The two changed files relevant to this comparison are Amani/how-it-works and the active handoff document; the SMS dispatch route and migrations are unchanged across that comparison.
+- Combined commit status for main HEAD `6b2c0dc9fce879dbb799c043f58e120ebffb2160` reports one Vercel status `success`. This is not proof of all GitHub Actions, a phone bridge, database migrations, or full app E2E.
+- Combined status for Production commit `cf73ca9...` also reports Vercel `success`; the existing ACTIVE-HANDOFF separately records deployment READY but a signed dispatch ping failing with `503 crm_api_key_rejected`.
+- PR #95 (Square Terminal/receipt stack) remains open/draft/unmerged in its recorded body. It records unit/build successes on earlier code heads, but the latest branch code/Preview/merchant E2E are not certified. Its payment gates include missing Terminal OAuth configuration, unapplied migrations, no merchant connection, no real/sandbox terminal E2E and physical terminal checks.
+- PR #89 (scanner/Square integration checkpoint) remains open/draft/unmerged in its recorded body. It records older synthetic workflow passes, but current exact-head UI/browser verification is not certified. The scanner's schema migration and evidence persistence are gated; manual transfer methods remain operator-attested, not provider verified.
+- PR #91 (Trip Detail alignment) remains open/draft/unmerged; preview/E2E and migration/schema checks are pending.
+- Therefore the overall CRM cannot be described as fully green. A source-only UI scan or prior branch CI does not prove all buttons work in the current production build.
+
+## Next work block
+1. Reconcile the SMS route/RPC/migration contract before attempting Hito A.
+2. In parallel, Amani's payment team must return a current feature-by-feature payment matrix (Square Terminal, Cash, Zelle, Venmo, Cash App, On Account, receipts, refunds), and CRM flow team must return a page/button/action matrix for Today, Clients, Bookings/Reservations, Agenda, Charges/Money, Trip Detail, Receipt, CRM Inbox, Settings and El Libro.
+3. For every control, classify as: implemented + unit tested; implemented + integration tested; browser tested on current exact Preview; simulated only; disabled/gated; or broken. Attach the exact code SHA and evidence. No "all buttons work" claim based only on JSX/static counts.
+4. ChatGPT will integrate only against an identified branch/head, fix the agreed canonical contract in a draft PR, run exact-head CI and isolated DB tests, then update this report.
