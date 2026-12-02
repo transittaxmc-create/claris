@@ -130,27 +130,68 @@ def main():
             qa_ids = [str(r[0]) for r in cur.fetchall()]
             watched = sorted(set(qa_ids) | {OUTBOUND_ID, INBOUND_ID, DEMO_OUTBOUND_ID})
             before = snapshot(watched)
-            for i in watched:
-                say(f"[server-negative] antes: id=…{i[-4:]} {fmt(before.get(i))}")
 
-            # 1) Siembra del par propio (idempotente; no borra filas ajenas).
+            # Nunca sobrescribir IDs reservados ni reclamar otras QA pendientes.
+            occupied_probe_ids = [i for i in (OUTBOUND_ID, INBOUND_ID) if before.get(i) is not None]
+            if occupied_probe_ids:
+                raise RuntimeError(
+                    "reserved probe IDs already exist; refusing to overwrite: "
+                    + ",".join(f"…{i[-4:]}" for i in occupied_probe_ids)
+                )
+            demo_before_preflight = before.get(DEMO_OUTBOUND_ID)
+            if demo_before_preflight is None or demo_before_preflight["send_state"] != "sending":
+                raise RuntimeError(
+                    "READY-FOR-SEND demo row is missing or not in sending; refusing to run probe"
+                )
             cur.execute(
-                "delete from public.crm_messages where id = any(%s)",
-                ([OUTBOUND_ID, INBOUND_ID],),
-            )
-            cur.execute(
-                "select sms_consent_status from public.crm_message_contact_preferences"
-                " where user_id=%s and phone=%s",
+                "select id from public.crm_messages "
+                "where user_id=%s and is_test=true and status='approved' and send_state='queued' "
+                "and lower(channel)='sms' and lane='sms_transport' "
+                "and nullif(trim(coalesce(to_phone,'')),'') is not null "
+                "and nullif(trim(coalesce(approved_reply,'')),'') is not null "
+                "and public.crm_normalize_phone_for_dispatch(to_phone)="
+                "public.crm_normalize_phone_for_dispatch(%s)",
                 (OWNER_ID, phone),
             )
-            if cur.fetchone() is None:
+            preexisting_candidates = [str(r[0]) for r in cur.fetchall()]
+            if preexisting_candidates:
+                raise RuntimeError(
+                    "pre-existing test-mode queued rows match QA_TEST_PHONE; refusing to claim them: "
+                    + ",".join(f"…{i[-4:]}" for i in preexisting_candidates)
+                )
+
+            preference_evidence = (
+                "[QA-TEST] Sonda de re-corrida del negativo a nivel servidor — "
+                "número propio de Miguel, opt-in registrado por él"
+            )
+            cur.execute(
+                "select sms_consent_status from public.crm_message_contact_preferences "
+                "where user_id=%s and "
+                "public.crm_normalize_phone_for_dispatch(phone)="
+                "public.crm_normalize_phone_for_dispatch(%s)",
+                (OWNER_ID, phone),
+            )
+            preference_statuses = [r[0] for r in cur.fetchall()]
+            preference_created = False
+            if "opted_out" in preference_statuses:
+                raise RuntimeError("QA_TEST_PHONE has an opted-out preference; refusing to override consent")
+            if not preference_statuses:
                 cur.execute(
                     "insert into public.crm_message_contact_preferences"
                     "(user_id, phone, sms_consent_status, sms_consent_at, sms_consent_source, sms_consent_evidence)"
                     " values (%s,%s,'opted_in', now(), 'qa_server_negative_rerun', %s)",
-                    (OWNER_ID, phone, "[QA-TEST] Sonda de re-corrida del negativo a nivel servidor — número propio de Miguel, opt-in registrado por él"),
+                    (OWNER_ID, phone, preference_evidence),
                 )
-            cur.execute(
+                preference_created = True
+            elif any(status != "opted_in" for status in preference_statuses):
+                raise RuntimeError(
+                    "QA_TEST_PHONE has no unambiguous explicit opt-in; refusing to change existing preference"
+                )
+
+            for i in watched:
+                say(f"[server-negative] antes: id=…{i[-4:]} {fmt(before.get(i))}")
+
+undefined            cur.execute(
                 "insert into public.crm_messages"
                 "(id, user_id, channel, direction, lane, status, approved_at, send_state,"
                 " to_phone, body, approved_reply, is_test, qa_label, qa_correlation_id, from_name, created_at)"
@@ -190,6 +231,12 @@ def main():
                 (OWNER_ID, DEVICE_ID, 5, request_id, request_hash, True, [phone]),
             )
             returned = [str(r[0]) for r in cur.fetchall()]
+            unexpected = sorted(set(returned) - {OUTBOUND_ID, INBOUND_ID})
+            if unexpected:
+                raise RuntimeError(
+                    "claim returned rows outside this probe; transaction rolled back: "
+                    + ",".join(f"…{i[-4:]}" for i in unexpected)
+                )
             say(f"[server-negative] claim devolvió {len(returned)} fila(s): {[f'…{i[-4:]}' for i in returned]}")
             returned_dirs = {}
             for rid in returned:
@@ -216,57 +263,59 @@ def main():
                     "la única barrera efectiva — como ya quedó evidenciado en la demostración."
                 )
 
-            # 4) Restauración exacta de toda fila tocada por el claim.
-            for rid in returned:
-                prev = before.get(rid)
-                if prev is None:
-                    # Fila propia de la sonda: vuelve a su estado sembrado.
-                    cur.execute(
-                        "update public.crm_messages set send_state='queued', status='approved',"
-                        " dispatch_claim_token=null, dispatch_claimed_at=null, dispatch_device_id=null,"
-                        " dispatch_attempts=0, dispatch_result_at=null, send_error='', send_via='',"
-                        " provider_status='', provider_error_code=null, provider_message_id=null,"
-                        " dispatched_at=null where id=%s",
-                        (rid,),
-                    )
-                else:
-                    cur.execute(
-                        "update public.crm_messages set send_state=%s, status=%s, send_error=%s,"
-                        " send_via=%s, provider_status=%s, provider_error_code=%s,"
-                        " provider_message_id=%s, dispatched_at=%s, delivered_at=%s,"
-                        " dispatch_attempts=%s, dispatch_device_id=%s, dispatch_claimed_at=%s,"
-                        " dispatch_result_at=%s,"
-                        " dispatch_claim_token = case when %s then dispatch_claim_token else null end"
-                        " where id=%s",
-                        (
-                            prev["send_state"], prev["status"], prev["send_error"], prev["send_via"],
-                            prev["provider_status"], prev["provider_error_code"], prev["provider_message_id"],
-                            prev["dispatched_at"], prev["delivered_at"], prev["dispatch_attempts"],
-                            prev["dispatch_device_id"], prev["dispatch_claimed_at"], prev["dispatch_result_at"],
-                            prev["has_claim_token"], rid,
-                        ),
-                    )
-            # Las filas propias de la sonda se eliminan al cerrar: su
-            # snapshot previo era "ausente" y el entorno queda sin rastros
-            # que un ciclo posterior pudiera reclamar por error.
+            # 4) Limpieza exacta: las únicas filas reclamables eran las dos
+            # filas propias de esta sonda (preflight rechazó cualquier otra).
             cur.execute(
                 "delete from public.crm_messages where id = any(%s)",
                 ([OUTBOUND_ID, INBOUND_ID],),
             )
-            say("[server-negative] filas propias de la sonda eliminadas al cerrar (su snapshot previo era ausente)")
-            final = snapshot(watched)
-            demo_before, demo_final = before.get(DEMO_OUTBOUND_ID), final.get(DEMO_OUTBOUND_ID)
-            demo_untouched = (demo_before is None and demo_final is None) or (
-                demo_before is not None
-                and demo_final is not None
-                and all(demo_final[k] == demo_before[k] for k in demo_before if k != "has_claim_token")
-                and demo_final["has_claim_token"] == demo_before["has_claim_token"]
+            cur.execute(
+                "delete from public.crm_phone_dispatch_requests "
+                "where request_id=%s and user_id=%s and device_id=%s",
+                (request_id, OWNER_ID, DEVICE_ID),
             )
+            if preference_created:
+                cur.execute(
+                    "delete from public.crm_message_contact_preferences "
+                    "where user_id=%s and phone=%s and sms_consent_source='qa_server_negative_rerun' "
+                    "and sms_consent_evidence=%s",
+                    (OWNER_ID, phone, preference_evidence),
+                )
+                if cur.rowcount != 1:
+                    raise RuntimeError("probe-created consent preference was not cleaned up exactly once")
+
+            final = snapshot(watched)
+            preserved = True
+            for i in watched:
+                expected = None if i in (OUTBOUND_ID, INBOUND_ID) else before.get(i)
+                if final.get(i) != expected:
+                    preserved = False
+                    raise RuntimeError(f"snapshot mismatch after cleanup for row …{i[-4:]}")
+            demo_before, demo_final = before.get(DEMO_OUTBOUND_ID), final.get(DEMO_OUTBOUND_ID)
+            demo_untouched = demo_before is not None and demo_final == demo_before
             say(f"[server-negative] fila de la demo (…d01, READY-FOR-SEND) intacta: {'sí' if demo_untouched else 'NO — REVISAR'}")
+            if not demo_untouched:
+                raise RuntimeError("READY-FOR-SEND demo row changed during probe")
+            cur.execute(
+                "select 1 from public.crm_phone_dispatch_requests where request_id=%s",
+                (request_id,),
+            )
+            if cur.fetchone() is not None:
+                raise RuntimeError("probe request ledger row was not removed")
+            cur.execute(
+                "select sms_consent_status from public.crm_message_contact_preferences "
+                "where user_id=%s and public.crm_normalize_phone_for_dispatch(phone)="
+                "public.crm_normalize_phone_for_dispatch(%s)",
+                (OWNER_ID, phone),
+            )
+            final_preference_statuses = [r[0] for r in cur.fetchall()]
+            expected_preference_statuses = [] if preference_created else preference_statuses
+            if final_preference_statuses != expected_preference_statuses:
+                raise RuntimeError("contact preference changed during probe cleanup")
             for i in watched:
                 say(f"[server-negative] final: id=…{i[-4:]} {fmt(final.get(i))}")
             conn.commit()
-            say("[server-negative] estado restaurado al snapshot previo (base desechable) y confirmado.")
+            say("[server-negative] mensajes, ledger de claim y consentimiento QA restaurados; snapshot previo verificado.")
     return 0 if verdict == "PASS" else 3
 
 
