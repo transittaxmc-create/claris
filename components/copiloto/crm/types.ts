@@ -264,9 +264,9 @@ export type Vehicle = {
   autoReplies?: AutoReplies
 }
 
-/** Datos de cobro precargados = DEMO claramente ficticios (dominio
- *  .example y rango telefónico reservado 555-0100): Miguel pone los
- *  suyos en Settings → Payment info y quedan guardados. El vehículo
+/** Los datos de cobro no tienen valores predeterminados: Miguel registra
+ *  los datos reales en Settings → Payment info antes de compartirlos.
+ *  El vehículo
  *  SÍ es el suyo, prellenado por su orden (2026-11-30 ~18:08 EST):
  *  Toyota Grand Highlander Hybrid 2025, negro, placa T147936C —
  *  editable por él en el mismo formulario. */
@@ -278,18 +278,18 @@ export const VEHICLE_DEFAULTS: Vehicle = {
   color: "Black",
   photo: "",
   plate: "T147936C",
-  zelle: "demo@islandcity.example",
-  zellePhone: "(555) 010-1234",
+  zelle: "",
+  zellePhone: "",
   zelleQr: "",
-  venmo: "@IslandCityDemo",
-  venmoPhone: "(555) 010-1234",
+  venmo: "",
+  venmoPhone: "",
   venmoBusinessProfileUrl: "",
   venmoQr: "",
-  cashapp: "$IslandCityDemo",
-  cashappPhone: "(555) 010-1234",
+  cashapp: "",
+  cashappPhone: "",
   cashappQr: "",
-  paypal: "demo@islandcity.example",
-  paypalPhone: "(555) 010-1234",
+  paypal: "",
+  paypalPhone: "",
   paypalQr: "",
   documents: [],
 }
