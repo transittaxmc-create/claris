@@ -16,6 +16,7 @@ import { CrmCloudPanel } from "./cloud-panel"
 import { SquareConnectionPanel } from "./square-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
+import { paymentConfigured } from "./helpers"
 import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, VEHICLE_YEARS, vehiclePhotoSrc, type Vehicle, type VehicleDocument } from "./types"
 
 const newDocId = (): string =>
@@ -394,7 +395,12 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div className="setsec">{tx("PAYMENT INFO")}</div>
         <div className="notebox">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
-        <div className="notebox">{tx("Zelle, Venmo and Cash App are manual transfer instructions here, not provider-connected payments. Cash is manually confirmed. On Account remains an unpaid receivable. Verify funds in your bank or provider account before marking an external transfer as paid.")}</div>
+        <div className="notebox">{tx("Zelle, Venmo, Cash App and PayPal are set here once. After that, Charge uses them. They are transfer instructions, not automatic bank confirmation. Cash is confirmed by you. On account stays unpaid. Square is connected once in the block below.")}</div>
+        <div className="notebox">
+          {(["Zelle", "Venmo", "Cash App", "PayPal"] as const).map((m) => (
+            <div key={m}>{m}: {paymentConfigured(draft, m) ? tx("Ready") : tx("Not set — replace the demo before charging")}</div>
+          ))}
+        </div>
         <div className="fld">
           <label>Zelle — {tx("email")}</label>
           <input type="email" value={draft.zelle} onChange={(e) => set({ zelle: e.target.value })} />
@@ -437,8 +443,6 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
         <QrUpload label="Venmo" value={draft.venmoQr || ""} onChange={(v) => set({ venmoQr: v })} toast={ctx.toast} />
         <QrUpload label="Cash App" value={draft.cashappQr || ""} onChange={(v) => set({ cashappQr: v })} toast={ctx.toast} />
         <QrUpload label="PayPal" value={draft.paypalQr || ""} onChange={(v) => set({ paypalQr: v })} toast={ctx.toast} />
-
-        <SquareTerminalSettings />
 
         <SquareTerminalSettings />
 
