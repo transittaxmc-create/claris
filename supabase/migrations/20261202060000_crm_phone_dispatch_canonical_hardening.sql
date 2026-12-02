@@ -26,6 +26,39 @@ create index if not exists crm_messages_live_phone_outbox_idx
     and lower(channel) = 'sms'
     and send_state = 'queued';
 
+-- Client roles must never be able to label real messages as QA or promote
+-- synthetic rows into the live queue. The check is enforced at the DB edge,
+-- independent of UI or REST column grants.
+create or replace function public.crm_guard_message_test_fields()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    if tg_op = 'INSERT' then
+      if coalesce(new.is_test,false)
+         or coalesce(new.qa_label,'') <> ''
+         or new.qa_correlation_id is not null then
+        raise exception 'crm_test_fields_server_owned' using errcode = '42501';
+      end if;
+    elsif new.is_test is distinct from old.is_test
+       or new.qa_label is distinct from old.qa_label
+       or new.qa_correlation_id is distinct from old.qa_correlation_id then
+      raise exception 'crm_test_fields_server_owned' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function public.crm_guard_message_test_fields() from public, anon, authenticated;
+drop trigger if exists crm_messages_guard_test_fields on public.crm_messages;
+create trigger crm_messages_guard_test_fields
+before insert or update on public.crm_messages
+for each row execute function public.crm_guard_message_test_fields();
+
 alter table public.crm_phone_dispatch_requests
   add column if not exists request_hash text not null default '';
 
@@ -109,25 +142,32 @@ begin
        and m.is_test=false
        and m.status='approved'
        and lower(coalesce(m.channel,''))='sms'
-       and coalesce(m.lane,'sms_transport')='sms_transport'
+       and m.lane='sms_transport'
+       and m.direction in ('inbound','outbound')
        and m.send_state='queued'
        and nullif(trim(coalesce(m.to_phone,'')),'') is not null
        and nullif(trim(coalesce(m.approved_reply,'')),'') is not null
-       and not exists (
-         select 1
-           from public.crm_message_contact_preferences pref
-          where pref.user_id=m.user_id
-            and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-            and pref.sms_consent_status='opted_out'
-       )
        and (
-         coalesce(m.direction,'inbound')='inbound'
-         or exists (
-           select 1
-             from public.crm_message_contact_preferences pref
-            where pref.user_id=m.user_id
-              and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
-              and pref.sms_consent_status='opted_in'
+         (
+           m.direction='inbound'
+           and not exists (
+             select 1
+               from public.crm_message_contact_preferences pref
+              where pref.user_id=m.user_id
+                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and pref.sms_consent_status='opted_out'
+           )
+         )
+         or
+         (
+           m.direction='outbound'
+           and exists (
+             select 1
+               from public.crm_message_contact_preferences pref
+              where pref.user_id=m.user_id
+                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and pref.sms_consent_status='opted_in'
+           )
          )
        )
      order by m.created_at asc,m.id asc
