@@ -145,3 +145,17 @@ The 15 missing relation names reported by Amani break down as:
 - Receipts/audit: `crm_trip_receipts` and `crm_trip_receipt_deliveries` exist only in a review-only SQL proposal; `crm_payment_method_audit` exists only in a review-only proposal; no `CREATE TABLE public.crm_receipts` definition was found in the repository migration/proposal search.
 
 This confirms the CRM needs a carefully scoped, dependency-ordered schema recovery plan, not a blind replay of every migration. Separate the messaging P0 chain, the core CRM PC-1/P0-P4 chain, the money audit chain and the deferred Square/receipt proposals. Test each in a disposable CRM project before considering production.
+
+
+## PR #102 — canonical SMS migration proposal opened (18:43 UTC)
+
+- Draft PR: https://github.com/transittaxmc-create/claris/pull/102
+- Branch: `fix/2026-12-02-sms-rpc-canonical-main-834`
+- Exact PR HEAD: `735452735e68cda77c2fbd132860a4b27f804833`
+- Migration blob: `9b723996359525b0bc940ba3e6048036c99768ee`
+- Vercel Preview deployment `dpl_3hbi5GgAvCuBUNPmyi8dACgh73Jd` is READY for that exact PR head. This verifies the Next.js preview build only; it does not execute the SQL migration.
+- Nine source-level assertions were manually evaluated against the exact migration blob and passed. They cover service-role restriction, owner scope, request hash replay, atomic claim, QA exclusion, strict transport lane, explicit direction, consent/opt-out and server-owned QA markers.
+- GitHub Actions returned no workflow run for this head at the time of the check. The source tests have therefore **not** been verified by GitHub Actions.
+- No disposable PostgreSQL/Supabase migration test has run yet. PR #102 remains Draft and unmerged.
+
+The route `app/api/crm/send/dispatch/route.ts` is intentionally unchanged in this PR because the current docs disagree on exact request ID/HMAC/body contract. Amani must confirm the watcher contract before the route can be rewritten.
