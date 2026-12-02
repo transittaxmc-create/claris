@@ -17,7 +17,7 @@ test("canonical SMS claim is server-only, owner-scoped and request-hash bound", 
 })
 
 test("live SMS claim excludes synthetic QA, other lanes and unknown direction", () => {
-  assert.match(migration, /m\.is_test=false/)
+  assert.match(migration, /m\.is_test=coalesce\(p_test_mode,false\)/)
   assert.match(migration, /m\.lane='sms_transport'/)
   assert.match(migration, /m\.direction in \('inbound','outbound'\)/)
   assert.match(migration, /m\.direction='inbound'/)
