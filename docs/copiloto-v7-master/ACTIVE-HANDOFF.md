@@ -1,6 +1,14 @@
 # Copiloto V7 — ACTIVE HANDOFF / NEXT SESSION
 
-**Last checked:** 2026-12-02, 13:40 EST. Grok. Key rejection diagnosed live. No SMS sent.
+**Last checked:** 2026-12-02, 13:45 EST. Grok. Live retest. No other agent has committed since `17a0880`. No SMS sent.
+
+## 403 — VERIFIED, not the message failure
+
+A call with no `Origin` to `POST /api/crm/flights/track` and `POST /api/crm/push/test` returns **403** `same_origin_required`. That guard is correct. The same flight route, sent with `Origin: https://claris-lime.vercel.app`, returns **200**. Do not remove it.
+
+Inside the app the message routes do not return 403. Without a login they return **401**. The signed phone ping still returns **503** `crm_api_key_rejected`.
+
+ChatGPT and Amani have not added a commit or a Gateway note since the key diagnosis. Grok is not taking the inbox. The key still has to be replaced by the owner. Nothing else in messaging can be proven until that 503 stops.
 
 ## Key diagnosis — VERIFIED
 
