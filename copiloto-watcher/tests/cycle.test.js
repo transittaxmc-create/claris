@@ -6,6 +6,7 @@ import path from "node:path";
 import { createMockRpc } from "../src/mock-rpc.js";
 import { createFileQueue } from "../src/filequeue.js";
 import { createWatcher } from "../src/watcher.js";
+import { createDispatchLock } from "../src/dispatch-lock.js";
 import { buildClaimRequestHash } from "../src/request-hash.js";
 
 const OWNER = "00000000-0000-4000-8000-000000000001";
@@ -162,7 +163,7 @@ test("mock: idempotencia — replay devuelve lo mismo; otra atadura = conflicto"
 
 test("ciclo completo: claim → send job → resultado → registrado, sin marcar carrier", async (t) => {
   const rpc = createMockRpc(fixtures());
-  const { queue, watcher } = await makeWatcher(t, rpc);
+  const { base, queue, watcher } = await makeWatcher(t, rpc);
 
   const r1 = await watcher.cycle();
   assert.equal(r1.claimed, 1);
@@ -171,21 +172,33 @@ test("ciclo completo: claim → send job → resultado → registrado, sin marca
   assert.equal(job.state, "awaiting_phone_send");
   assert.equal(job.text, "QA outbound ok");
   assert.equal(job.to_phone, "15550002222");
+  // La puerta de despacho ya actuó en el camino real: el trabajo nace con
+  // el attempt_id del candado adquirido por el vigilante.
+  assert.ok(job.dispatch_attempt_id, "el send job nace con dispatch_attempt_id (puerta obligatoria)");
+  assert.equal(job.dispatch_executor_id, `watcher:${DEVICE}`);
+  const lockBefore = await createDispatchLock(base).inspect(job.message_id);
+  assert.equal(lockBefore.state, "acquired");
+  assert.equal(lockBefore.attempt_id, job.dispatch_attempt_id);
 
   // Amani "envía" desde el teléfono y deja el resultado en inbox/
   // (con identificador de proveedor: el RPC real exige provider_message_id
   // para registrar 'sent'; sin él, el desenlace honesto es 'indeterminate').
+  // El resultado declara el attempt_id del trabajo: es su prueba de dueño.
   await fs.writeFile(
     path.join(queue.dirs.inbox, `${job.message_id}.result.json`),
     JSON.stringify({
       message_id: job.message_id,
       claim_token: job.claim_token,
+      attempt_id: job.dispatch_attempt_id,
       outcome: "phone_accepted",
       provider_message_id: "android-sms-qa-0001",
       reported_at: new Date().toISOString(),
     }),
   );
   await watcher.cycle();
+  const lockAfter = await createDispatchLock(base).inspect(job.message_id);
+  assert.equal(lockAfter.state, "completed");
+  assert.equal(lockAfter.result.outcome, "sent");
 
   const stored = rpc._state.messages.get(job.message_id);
   assert.equal(stored.send_state, "sent");
@@ -348,6 +361,7 @@ test("resultado phone_failed se registra como failed con su error", async (t) =>
     JSON.stringify({
       message_id: job.message_id,
       claim_token: job.claim_token,
+      attempt_id: job.dispatch_attempt_id,
       outcome: "phone_failed",
       error: "Sin señal en el teléfono",
       reported_at: new Date().toISOString(),

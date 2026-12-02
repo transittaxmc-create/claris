@@ -87,6 +87,7 @@ await fs.writeFile(
   JSON.stringify({
     message_id: job.message_id,
     claim_token: job.claim_token,
+    attempt_id: job.dispatch_attempt_id,
     outcome: "phone_accepted",
     provider_message_id: null,
     reported_at: new Date().toISOString(),

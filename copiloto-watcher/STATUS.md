@@ -1,5 +1,47 @@
 # STATUS — Vigilante de despacho SMS del CRM (Copiloto V7)
 
+**Cierre de los dos bloqueantes de la auditoría de ChatGPT (2026-12-02, sobre la auditoría del head `fb81d470`, comentarios PR #105 `7359902912` e Issue #87 `7359903647`):**
+- **52/52 pruebas verdes** (`npm test`): las 44 previas (con sus fixtures
+  alineados al contrato endurecido) + 8 nuevas en
+  `tests/dispatch-gate-mandatory.test.js`.
+- **Bloqueante 1 (puerta no obligatoria) — CORREGIDO EN CÓDIGO:** la
+  adquisición del candado vive ahora en el camino real de despacho de
+  `src/watcher.js`: en `processClaims`, el último punto antes de crear el
+  send job, el vigilante adquiere la autorización como ejecutor
+  `watcher:<deviceId>` y el trabajo nace con su `dispatch_attempt_id`. Si
+  el candado lo posee otro (o ya cerró), NO se crea el trabajo y la
+  abstención queda escrita (archivo + ledger + log). `createWatcher`
+  crea el candado sobre la raíz de la cola si no se le aporta uno: no
+  existe configuración del vigilante que despache sin puerta, y la única
+  otra ruta que escribe trabajos (la de guardas, `blocked_by_guard`)
+  nunca despacha. Único matiz: candado abierto del PROPIO vigilante sin
+  trabajo existente = ventana de caída entre adquirir y escribir; se
+  adopta SU intento (ningún envío pudo ocurrir sin trabajo).
+- **Bloqueante 2 (resultado sin attempt_id aceptado) — CORREGIDO EN
+  CÓDIGO:** la validación de resultados es obligatoria y de falla
+  cerrada — sin `attempt_id` se rechaza; sin candado (puerta saltada) se
+  rechaza; intento o `executor_id` declarado que no coincidan
+  exactamente con el candado (autorización, ejecutor propietario,
+  intento) se rechazan. Y `recordResultForJob` cierra el candado SOLO
+  con el `attempt_id` validado del trabajo: quedó eliminado el cierre
+  con el intento leído del propio candado; sin intento validado el
+  candado queda abierto (sigue bloqueando) y el hecho se anota.
+- Pruebas nuevas: sender real (el camino de `watcher.js` adquiere antes
+  de despachar), bypass de un ejecutor por fuera de la puerta (cero
+  envíos, antes y después del cierre), puerta ocupada por otro
+  despachador (sin send job, con abstención escrita), autorización ya
+  completada (jamás se re-despacha), resultado sin `attempt_id`
+  (rechazado; candado NO se cierra), intento correcto con ejecutor ajeno
+  declarado (rechazado), resultado sin candado (rechazado) y adopción
+  del intento propio tras caída. La carrera de concurrencia de 8
+  ejecutores sigue verde.
+- **Sin envíos en esta entrega** (ni QA): ningún reintento de …d01 ni de
+  …d02; sin merge, sin producción, sin migraciones; hook
+  `gateway-inbox-watch` NO reactivado. El CI verde sobre el head nuevo
+  se corre cuando Miguel habilite el permiso `workflows` de la GitHub
+  App (pendiente 3) — no forma parte de esta entrega.
+- Reporte firmado: `logs/REPORTE-bloqueantes-auditoria-2026-12-02.md`.
+
 **Corrección estructural — candado de idempotencia entre ejecutores (2026-12-02, orden de ChatGPT en CRM 13):**
 - **44/44 pruebas verdes** (`npm test`): las 34 previas + 10 nuevas del candado.
 - Nuevo `src/dispatch-lock.js` + puerta única `tools/dispatch-gate.js`: una

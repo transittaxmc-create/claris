@@ -212,14 +212,22 @@ async function makeWatcherWithLock(t) {
   return { base, queue, dispatchLock, rpc, watcher };
 }
 
+// Desde la corrección de los bloqueantes de ChatGPT (2026-12-02), el
+// intento NO lo adquiere un ejecutor externo después: lo adquiere el
+// propio vigilante en su camino real de despacho, antes de crear el send
+// job, y el trabajo nace con ese attempt_id. El ejecutor físico envía EL
+// trabajo y su resultado declara ESE intento.
 async function claimAndAcquire(t) {
   const ctx = await makeWatcherWithLock(t);
   await ctx.watcher.cycle();
   const job = await ctx.queue.readJob(MSG_ID);
   assert.equal(job.state, "awaiting_phone_send");
-  const acq = await ctx.dispatchLock.acquire({ authorizationId: MSG_ID, executorId: "bruno" });
-  assert.equal(acq.acquired, true);
-  return { ...ctx, job, attemptId: acq.attemptId };
+  assert.ok(job.dispatch_attempt_id, "el trabajo nace con el attempt_id de la puerta");
+  const stored = await ctx.dispatchLock.inspect(MSG_ID);
+  assert.equal(stored.state, "acquired");
+  assert.equal(stored.attempt_id, job.dispatch_attempt_id);
+  assert.equal(stored.executor_id, "watcher:samsung-test-device");
+  return { ...ctx, job, attemptId: job.dispatch_attempt_id };
 }
 
 test("integración: el resultado del intento dueño se registra y CIERRA el candado con su outcome", async (t) => {

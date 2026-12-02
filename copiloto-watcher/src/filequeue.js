@@ -151,6 +151,7 @@ export function newJobFromClaim(row, cfg, requestId) {
     message_id: row.id,
     claim_token: row.dispatch_claim_token,
     dispatch_attempt_id: null,
+    dispatch_executor_id: null,
     to_phone: row.to_phone,
     text: row.approved_reply,
     owner_id: cfg.ownerId,

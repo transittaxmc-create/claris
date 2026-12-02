@@ -15,8 +15,17 @@
 //      servidor) y se recuperan exactamente las mismas filas.
 //   3) GUARDAS: cada fila reclamada pasa las guardas locales; la que no pasa
 //      NO se envía: se registra 'failed' con el motivo y va a review/.
-//   4) TRABAJOS: cada fila válida se escribe en outbox/ como send job para
-//      que Amani envíe desde el teléfono. Nada se envía desde aquí.
+//   4) PUERTA DE DESPACHO (obligatoria): cada fila válida pasa por el
+//      candado de despacho (src/dispatch-lock.js) ANTES de que exista el
+//      send job: el vigilante adquiere la autorización como ejecutor
+//      `watcher:<deviceId>` y el trabajo nace con su attempt_id. Si el
+//      candado no se adquiere, NO hay send job: la abstención queda
+//      escrita (archivo + ledger) y la fila no se despacha por esta vía.
+//      No existe ningún camino del vigilante que cree un send job sin
+//      pasar por esta puerta.
+//   5) TRABAJOS: cada fila válida y con candado se escribe en outbox/ como
+//      send job para que Amani envíe desde el teléfono. Nada se envía
+//      desde aquí.
 //
 // Uso: node src/watcher.js [--once]
 import { randomUUID } from "node:crypto";
@@ -41,6 +50,17 @@ function maskPhone(p) {
 }
 
 export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = STATE_FILE, dispatchLock = null }) {
+  // La puerta de despacho NO es opcional: si el llamador no aporta un
+  // candado, el vigilante crea el suyo sobre la raíz de la cola (el mismo
+  // directorio que comparten outbox/ y locks/). Así, TODO camino que crea
+  // un send job — el lazo principal, las demos, las pruebas — pasa por la
+  // adquisición obligatoria; no hay forma de construir un vigilante que
+  // despache sin candado.
+  dispatchLock = dispatchLock ?? createDispatchLock(path.dirname(queue.dirs.outbox));
+  // Identidad del ejecutor dueño del despacho: el vigilante reclama y
+  // despacha en nombre del dispositivo configurado. Es el executor_id que
+  // queda escrito en el candado y contra el que se valida todo resultado.
+  const dispatchExecutorId = `watcher:${cfg.deviceId}`;
   async function readState() {
     try {
       return JSON.parse(await fs.readFile(stateFile, "utf8"));
@@ -70,23 +90,34 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
     job.recorded_outcome = mapped.outcome;
     job.recorded_response = response ?? null;
     // Candado de despacho: registrado el desenlace, se cierra el candado de
-    // la autorización con ese mismo outcome. Es bookkeeping del gate (el
-    // registro en el CRM ya ocurrió); un fallo aquí se anota, no deshace el
-    // registro — y el candado sin cerrar sigue bloqueando cualquier envío.
-    if (dispatchLock) {
-      try {
-        const lock = await dispatchLock.inspect(job.message_id);
-        if (lock && lock.state !== "completed") {
-          await dispatchLock.complete({
-            authorizationId: job.message_id,
-            attemptId: lock.attempt_id,
-            outcome: mapped.outcome,
-            detail: "cerrado por el vigilante al registrar el resultado",
-          });
+    // la autorización con ese mismo outcome — SOLO con el attempt_id que
+    // el trabajo trae VALIDADO (el del resultado aceptado en processResults
+    // o el adquirido por la puerta al crear el trabajo). PROHIBIDO cerrar
+    // con un attempt_id leído del propio candado: eso completaría la
+    // autorización con un intento que ningún resultado demostró. Si el
+    // trabajo no trae intento validado, el candado NO se cierra: queda
+    // abierto (falla cerrado — sigue bloqueando cualquier envío) y se
+    // anota. Es bookkeeping del gate (el registro en el CRM ya ocurrió);
+    // un fallo aquí se anota, no deshace el registro.
+    try {
+      const attemptId = job.dispatch_attempt_id ? String(job.dispatch_attempt_id) : null;
+      if (!attemptId) {
+        const existing = await dispatchLock.inspect(job.message_id).catch(() => null);
+        if (existing && existing.state !== "completed") {
+          log(
+            `[watcher] candado NO cerrado msg=${job.message_id}: el trabajo no trae attempt_id validado; el candado queda abierto (falla cerrado)`,
+          );
         }
-      } catch (err) {
-        log(`[watcher] candado no cerrado msg=${job.message_id}: ${err?.message ?? err}`);
+      } else {
+        await dispatchLock.complete({
+          authorizationId: job.message_id,
+          attemptId,
+          outcome: mapped.outcome,
+          detail: "cerrado por el vigilante al registrar el resultado",
+        });
       }
+    } catch (err) {
+      log(`[watcher] candado no cerrado msg=${job.message_id}: ${err?.message ?? err}`);
     }
     await queue.updateJob(
       job,
@@ -125,19 +156,44 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
         log(`[watcher] resultado con outcome inválido rechazado msg=${job.message_id}`);
         continue;
       }
-      // Candado de despacho: si el resultado declara un attempt_id, debe ser
-      // EL intento dueño del candado de esta autorización. Un resultado de
-      // un intento ajeno (o sin candado: el gate fue saltado) NO se registra.
-      if (dispatchLock && result.attempt_id) {
+      // Candado de despacho — validación OBLIGATORIA, de falla cerrada:
+      // todo resultado debe demostrar que pertenece al intento dueño de la
+      // autorización. Sin attempt_id NO se registra (un resultado anónimo
+      // podría venir de un ejecutor que saltó la puerta); sin candado, el
+      // despacho nunca pasó por la puerta; intento o ejecutor declarados
+      // que no coincidan EXACTAMENTE con el candado (autorización,
+      // ejecutor propietario, intento) → rechazo. Nada de esto es
+      // opcional ni depende de que el resultado "declare" el campo.
+      {
+        const attemptId =
+          result.attempt_id != null && String(result.attempt_id) !== "" ? String(result.attempt_id) : null;
+        if (!attemptId) {
+          await queue.rejectResult(file);
+          log(`[watcher] resultado SIN attempt_id rechazado (falla cerrado) msg=${job.message_id}`);
+          continue;
+        }
         const lock = await dispatchLock.inspect(job.message_id);
-        if (!lock || lock.attempt_id !== String(result.attempt_id)) {
+        if (!lock) {
+          await queue.rejectResult(file);
+          log(`[watcher] resultado sin candado rechazado (la puerta fue saltada) msg=${job.message_id}`);
+          continue;
+        }
+        if (lock.attempt_id !== attemptId) {
           await queue.rejectResult(file);
           log(
             `[watcher] resultado de intento no dueño rechazado msg=${job.message_id} attempt=${result.attempt_id}`,
           );
           continue;
         }
-        job.dispatch_attempt_id = String(result.attempt_id);
+        if (result.executor_id != null && String(result.executor_id) !== String(lock.executor_id)) {
+          await queue.rejectResult(file);
+          log(
+            `[watcher] resultado de ejecutor no dueño rechazado msg=${job.message_id} executor=${result.executor_id}`,
+          );
+          continue;
+        }
+        job.dispatch_attempt_id = attemptId;
+        job.dispatch_executor_id = lock.executor_id;
       }
       job.result = {
         outcome: result.outcome,
@@ -193,7 +249,30 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
       allowedPhones: cfg.allowlistEntries,
     });
 
+    // PUERTA DE DESPACHO: adquisición del candado de una autorización.
+    // Devuelve el attempt_id con el que nace el send job, o null si la
+    // puerta no se abrió (la abstención ya quedó escrita por el módulo
+    // del candado: archivo en locks/abstentions/ + línea en el ledger).
+    // Único caso de adopción: el candado abierto es del PROPIO vigilante
+    // (mismo executor_id) y aún no existe trabajo — es la ventana de
+    // caída entre adquirir y escribir el trabajo; ningún envío pudo
+    // ocurrir (sin trabajo no hay resultado registrable), así que se
+    // adopta ESE intento, no se crea otro. Cualquier otro dueño (o un
+    // candado ya cerrado) = abstención total: no hay send job.
+    async function acquireDispatch(job) {
+      const r = await dispatchLock.acquire({
+        authorizationId: job.message_id,
+        executorId: dispatchExecutorId,
+      });
+      if (r.acquired) return { attemptId: r.attemptId, adopted: false };
+      if (r.reason === "already_acquired_same_executor" && r.owner?.attempt_id) {
+        return { attemptId: r.owner.attempt_id, adopted: true };
+      }
+      return null;
+    }
+
     let created = 0;
+    let abstained = 0;
     for (const row of rows) {
       if (await queue.jobExists(row.id)) continue; // replay: el trabajo ya existe
       // Verificación posterior al claim: la respuesta del RPC no trae
@@ -255,6 +334,30 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
         }
         continue;
       }
+      // ÚLTIMO PUNTO ANTES DEL DESPACHO: sin candado adquirido no existe
+      // send job. La fila queda reclamada en el servidor pero sin trabajo
+      // en la cola nadie puede enviarla por esta vía; la abstención del
+      // candado es la constancia y el motivo queda en el log.
+      const gate = await acquireDispatch(job);
+      if (!gate) {
+        abstained++;
+        const owner = await dispatchLock.inspect(row.id).catch(() => null);
+        log(
+          `[watcher] PUERTA cerrada msg=${row.id}: candado no adquirido (dueño=${owner?.executor_id ?? "?"} estado=${owner?.state ?? "?"}) — NO se crea send job`,
+        );
+        continue;
+      }
+      job.dispatch_attempt_id = gate.attemptId;
+      job.dispatch_executor_id = dispatchExecutorId;
+      if (gate.adopted) {
+        job.history = Array.isArray(job.history) ? job.history : [];
+        job.history.push({
+          at: new Date().toISOString(),
+          event: "dispatch_lock_adopted",
+          detail: "candado propio recuperado tras caída entre adquirir y escribir el trabajo",
+        });
+        log(`[watcher] candado propio adoptado msg=${row.id} (recuperación ante caída)`);
+      }
       await queue.writeJob(job);
       created++;
       log(`[watcher] send job creado msg=${row.id} tel=${maskPhone(row.to_phone)} intentos=${row.dispatch_attempts}`);
@@ -263,7 +366,7 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
     const after = await readState();
     delete after.pending_claim;
     await writeState(after);
-    return { claimed: rows.length, created };
+    return { claimed: rows.length, created, abstained };
   }
 
   async function cycle() {

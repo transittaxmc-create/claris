@@ -144,7 +144,7 @@ escribe en código ni en logs (los logs enmascaran el teléfono: `***2222`).
 ## Uso
 
 ```bash
-npm test            # 44 pruebas: HMAC, hash, teléfonos, config, guardas, outcomes, ciclo con mock, candado de despacho
+npm test            # 52 pruebas: HMAC, hash, teléfonos, config, guardas, outcomes, ciclo con mock, candado de despacho, puerta obligatoria
 npm run demo        # ciclo completo en seco contra el mock, en directorios temporales
 QA_TEST_PHONE=<dígitos> npm run demo:live
                     # demostración aislada contra el entorno desechable de Vera
@@ -168,9 +168,23 @@ protege el disparo. Lección del incidente 2026-12-02: el registro QA ya
 estaba reclamado una vez, pero dos ejecutores ejecutaron el paso de envío
 y el teléfono despachó el mismo texto dos veces (16:37:39 y 16:38:02 EST).
 
-Regla sin excepciones: **ningún ejecutor llama a `message.send` para un
-trabajo de despacho del CRM sin haber adquirido antes el candado de esa
-autorización** por la puerta única (`tools/dispatch-gate.js`):
+**La puerta es obligatoria dentro del propio vigilante** (corrección de
+los bloqueantes de la auditoría de ChatGPT sobre `fb81d470`): el send job
+no existe hasta que el candado está adquirido. En `processClaims`, el
+último punto antes de crear el trabajo, el vigilante adquiere la
+autorización como ejecutor `watcher:<deviceId>` y el trabajo nace con su
+`dispatch_attempt_id`; si el candado lo posee otro (o ya cerró), NO se
+crea el trabajo y la abstención queda escrita. `createWatcher` crea el
+candado sobre la raíz de la cola cuando no se le aporta uno: no existe
+configuración del vigilante que despache sin puerta. Único matiz: si el
+candado abierto es del propio vigilante y aún no existe trabajo, es la
+ventana de caída entre adquirir y escribir — el vigilante adopta SU
+intento (ningún envío pudo ocurrir sin trabajo); jamás adopta el de otro.
+
+Regla sin excepciones para ejecutores externos: **ningún ejecutor llama
+a `message.send` para un trabajo de despacho del CRM sin que exista el
+candado de esa autorización** por la puerta única
+(`tools/dispatch-gate.js`):
 
 ```bash
 node tools/dispatch-gate.js acquire --authorization <message_id> --executor <id>
@@ -191,9 +205,15 @@ node tools/dispatch-gate.js status --authorization <id>   # candado + ledger
   es ambiguo — nadie toma el relevo automáticamente; queda para revisión
   humana. Registrar el resultado sí es reintentable e idempotente; enviar,
   jamás.
-- El vigilante participa: un resultado que declara `attempt_id` solo se
-  registra si es el intento dueño del candado, y al registrar el desenlace
-  el vigilante cierra el candado con el mismo outcome.
+- El vigilante participa con falla cerrada: **todo resultado debe traer
+  el `attempt_id` dueño del candado** — sin `attempt_id` se rechaza, sin
+  candado (la puerta fue saltada) se rechaza, y un intento o un
+  `executor_id` declarado que no coincidan exactamente con el candado se
+  rechazan (el archivo va a `inbox/rejected/` y el RPC no registra nada).
+  Al registrar el desenlace, el vigilante cierra el candado SOLO con el
+  `attempt_id` validado del trabajo — jamás con uno leído del propio
+  candado; si el trabajo no trae intento validado, el candado queda
+  abierto (sigue bloqueando) y el hecho se anota.
 - La cola de la demostración usa su propia raíz: `--base demo-live`.
 
 ## Demostración aislada en el entorno desechable (ejecutada 2026-12-02)
