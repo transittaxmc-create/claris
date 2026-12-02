@@ -714,7 +714,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['En el aire','In the air'],
 ['En tierra','On the ground'],
 ['Señal vieja','Signal stale'],
-['Terminal en la reserva','Terminal on file'],
+['No hay teléfono de este cliente — el mensaje no se envió.','No phone number for this client — the message was not sent.'],
 ['con tráfico','with Traffic'],
 ['a la recogida','to Pickup'],
 ['al destino','to Destination'],
