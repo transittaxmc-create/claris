@@ -68,3 +68,89 @@ Amani/Muse, Dixie, Claude and Gemini: independently review the seven findings ab
 2. In parallel, Amani's payment team must return a current feature-by-feature payment matrix (Square Terminal, Cash, Zelle, Venmo, Cash App, On Account, receipts, refunds), and CRM flow team must return a page/button/action matrix for Today, Clients, Bookings/Reservations, Agenda, Charges/Money, Trip Detail, Receipt, CRM Inbox, Settings and El Libro.
 3. For every control, classify as: implemented + unit tested; implemented + integration tested; browser tested on current exact Preview; simulated only; disabled/gated; or broken. Attach the exact code SHA and evidence. No "all buttons work" claim based only on JSX/static counts.
 4. ChatGPT will integrate only against an identified branch/head, fix the agreed canonical contract in a draft PR, run exact-head CI and isolated DB tests, then update this report.
+
+
+## Correction and deeper reconciliation — current main + live CRM schema (2026-12-02 18:27Z)
+
+This section supersedes any earlier wording that implied no route-supporting migration exists. A deeper GitHub search found an earlier migration trio that matches the HTTP route, as well as a later competing RPC claim model.
+
+### Live CRM schema — rechecked directly
+The current live `public.crm_messages` table has exactly 19 columns:
+`id,user_id,client_id,reservation_id,channel,from_name,from_phone,body,draft_reply,status,approved_at,sent_at,created_at,updated_at,needs_follow_up,send_state,send_error,send_via,dispatched_at`.
+
+The live table does **not** currently contain:
+- `to_phone`, `approved_reply`, `lane`, `fn`, `direction`, `ext_source`, `ext_id`, `media`
+- `dispatch_attempt_id`, `dispatch_lease_expires_at`, `dispatch_attempts`
+- `dispatch_claim_token`, `dispatch_claimed_at`, `dispatch_result_at`, `dispatch_device_id`
+- provider IDs/status/error/idempotency/send-start fields or delivery timestamps.
+
+Read-only checks also returned NULL for all three live relations:
+`crm_dispatch_requests`, `crm_phone_dispatch_requests`, and `crm_message_contact_preferences`.
+
+The live migration ledger still ends at `20261130172440`; none of the 20261201/02 messaging migrations listed below is applied. This explains why the source may be present while the live CRM database cannot support it. No DDL was applied.
+
+### Source migration sets found
+**HTTP route model (the current `app/api/crm/send/dispatch/route.ts`):**
+- `20261201090000_crm_message_outbox_recipient.sql` adds `to_phone`.
+- `20261201100000_crm_phone_dispatch_lease.sql` adds `dispatch_attempt_id`, `dispatch_lease_expires_at`, `dispatch_attempts`.
+- `20261201110000_crm_phone_dispatch_request_idempotency.sql` creates `crm_dispatch_requests`.
+- `20261202010000_crm_message_provider_delivery.sql` adds `approved_reply`, provider/delivery fields and provider event storage.
+- `20261202020000_crm_message_contact_preferences.sql` creates the SMS/WhatsApp consent preferences table.
+
+Thus the HTTP route is internally compatible with this older migration set. These migrations are simply absent from the live migration ledger/schema.
+
+**Competing RPC claim model:**
+- `20261201171000_crm_message_phone_dispatch_claims.sql` introduces claim-token/device/result fields and `crm_claim_outbox_messages`.
+- `20261201173500_crm_phone_dispatch_claim_idempotency.sql` creates a second replay table, `crm_phone_dispatch_requests`, and changes the RPC signature.
+- `20261202030000_crm_phone_dispatch_consent_guard.sql` adds consent/opt-out filtering to that SQL RPC.
+- `20261202040000_crm_phone_delivery_receipts.sql` adds separate carrier delivery receipts.
+- `20261202050000_crm_message_server_owned_delivery_fields.sql` hardens browser/device grants.
+
+**Actual conclusion:** there are two competing dispatch implementations and two request-ledger tables in the source migration history. The HTTP route uses attempt/lease + `crm_dispatch_requests`; the later SQL RPC uses claim-token/device + `crm_phone_dispatch_requests`. The later consent guard protects the RPC, but the HTTP route does not call that RPC. These models must be consolidated into one canonical contract before any migration is applied.
+
+### Amani/Muse consolidated sweep — agent-reported, awaiting raw signed reports
+Muse relayed Amani's consolidated results from three teams, messages:
+- `74a3eb4c-1370-4662-a05b-9996d9934b2c` (Teams 1 Messaging and 2 Payments)
+- `01875a17-ef4a-44d7-8b58-838980e00380` (Team 3 CRM and unified plan)
+
+The original signed reports from Dixie, Claude and Gemini were not attached in those messages; Amani's summary is recorded as agent-reported evidence pending raw report IDs/signatures.
+
+**Team 1 — Messaging (agent-reported):**
+- 22 buttons inventoried; 21 connected to UI/outbox paths but the final dispatch consumer is absent; Retry SMS Send is ineffective for carrier-undelivered state.
+- Two dispatch models coexist; the HTTP route and the claim-token RPC use different fields, `send_via` values and replay tables.
+- Repository search found the dispatch endpoint in route/docs/tests but no live client watcher call. The existing handoff explicitly records the continuous Amani watcher as NOT VERIFIED / still external.
+- `lib/crm/phone-dispatch.ts` signs `timestamp.body`; the route's `phone-dispatch-security.ts` verifies `timestamp.requestId.body`. The first helper is unused and must not be treated as the device contract.
+- Provider migration `20261202010000` and consent migration `20261202020000` exist but are not applied live. The current live CRM lacks their fields/tables.
+- Retry button is rendered only when `sendState === "failed"`; a carrier report of undelivered with `sendState === "sent"` does not expose that retry action.
+
+**Team 2 — Payments (agent-reported; source cross-check underway):**
+- 35 controls inventoried: 33 connected and 2 dead (SquareCardCheckout and VenmoPayButton) in the audited code snapshot.
+- Critical fare parity: `chargeTotal()` returned fare only for `fareAllIn`, while Square's server calculation adds `tip_amount`; the visible total and provider total could differ.
+- Demo Zelle/Venmo/Cash App/PayPal IDs and 555-0100 phone defaults were present in `VEHICLE_DEFAULTS`. The helper marks them placeholders, but they still populated the Settings defaults and must not be shared.
+- Legacy Square Sandbox panel and Square Terminal OAuth/Terminal panel were both rendered in Settings. The report's exact claim that `SquareTerminalSettings` was rendered twice is **not confirmed** on current main: source has one `SquareTerminalSettings` and one separate `SquareConnectionPanel`.
+- `SquareCardCheckout` was imported but not rendered. VenmoPayButton is orphaned; its PayPal/Venmo Sandbox routes are not the live external manual Venmo path.
+- Agent-reported additional issues: Cash action duplication, divergent waiting calculations, silent catches, and saved payment-method values still using Spanish labels. These need exact-main line-by-line follow-up.
+
+**Team 3 — CRM flow (agent-reported):**
+- 121 buttons inventoried; no empty-handler/no-destination controls in the audited snapshot, with two intentional disabled gates and the unreachable Venmo component.
+- Agenda block-kind values are Spanish literals even though the app UI language is English.
+- Payment method values are stored as `Efectivo` / `Cuenta` in the audited code path.
+- Navigation tab/detail state uses component state and resets on reload; changing tabs closes an open detail.
+- Completed-trip charge rows may be a dead-end for receipt/reprint workflows; the amount control opens payment while the row itself is locked.
+- `mensajes.tsx` contains duplicated action blocks; changes may need to be applied in two render branches.
+- Amani reconciled the retry control as "connected but ineffective for carrier-failure state" and SquareCardCheckout as "unreachable", not merely an inner button handler issue.
+
+### ChatGPT source verification and corrections started
+- Verified on current main `6b2c0dc...`: `chargeTotal()` did not add tip for `fareAllIn`, while `calculateSquareCheckoutBreakdown()` did add `tip_amount`. This is a real display/checkout parity defect.
+- Verified `VEHICLE_DEFAULTS` contained fictitious payment identifiers/phone values.
+- Verified Settings rendered one `SquareTerminalSettings` plus a separate legacy `SquareConnectionPanel`; `SquareCardCheckout` was imported but not rendered.
+- Opened code-only Draft PR #100: https://github.com/transittaxmc-create/claris/pull/100. It changes all-in fare display/breakdown to add tip, empties demo payment defaults, removes the legacy Sandbox Settings panel and unused card-checkout import, and adds regression checks. Exact PR head `9bdb0214e12f83bae01a4965b912a6bf8cc0c805`; no workflow run/status was available at first check. It remains Draft and unmerged.
+- Opened documentation-only Draft PR #99: https://github.com/transittaxmc-create/claris/pull/99. It remains Draft and unmerged.
+
+### Revised next steps
+1. Select one dispatch contract. Do not apply both migration families. Prefer the one that can be fully hardened and consumed by a real Samsung/Muse watcher; it must enforce owner scope, allowlist/test mode, consent/opt-out, idempotency, retry leases and separate carrier delivery evidence.
+2. Build or verify the Amani/Muse watcher as a real, durable consumer with reconnect/reboot recovery. No consumer = no automatic SMS even if API routes are green.
+3. Reconcile the full ordered migration chain against the live 19-column table; verify CRM-only credentials; test against a disposable database first.
+4. Review PR #100 exact-head CI and isolated regression tests; do not merge/deploy until green and approved.
+5. Continue Team 2/3 exact-main audit for Square cash duplication, wait calculation, silent catches, English persisted enums, Agenda, completed trip receipt path and duplicate message action blocks.
+6. Keep real SMS, WhatsApp, real payments, production DDL/deploy and physical hardware tests behind their separate approvals.
