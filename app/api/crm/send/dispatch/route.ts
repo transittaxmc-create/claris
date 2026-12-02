@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
-import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
+import { crmSupabaseAdminReady, diagnoseCrmKeys } from "@/lib/crm/supabase-admin"
 import { verifyPhoneDispatchSignature } from "@/lib/crm/phone-dispatch-security"
 
 export const runtime = "nodejs"
@@ -29,7 +29,11 @@ export async function POST(req: Request) {
   if (!body || typeof body !== "object") return NextResponse.json({ ok: false, error: "invalid_body" }, { status: 400 })
 
   const db = await crmSupabaseAdminReady()
-  if (!db) return NextResponse.json({ ok: false, error: "crm_api_key_rejected" }, { status: 503 })
+  if (!db) {
+    const keys = await diagnoseCrmKeys()
+    console.error("[crm-dispatch] key rejected", JSON.stringify(keys))
+    return NextResponse.json({ ok: false, error: "crm_api_key_rejected", keys }, { status: 503 })
+  }
   const requestHash = createHash("sha256").update(raw).digest("hex")
   const ledgerMissing = (error: { code?: string; message?: string } | null) => {
     if (!error) return false
