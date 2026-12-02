@@ -325,8 +325,8 @@ begin
        and m.status='approved'
        and lower(coalesce(m.channel,''))='sms'
        and m.lane='sms_transport'
-       and m.direction in ('inbound','outbound')
-         and public.crm_check_sms_dispatch_consent(m.user_id,m.to_phone,m.direction)
+       and m.direction = 'outbound'
+       and public.crm_check_sms_dispatch_consent(m.user_id,m.to_phone,'outbound')
        and m.send_state='queued'
        and nullif(trim(coalesce(m.to_phone,'')),'') is not null
        and nullif(trim(coalesce(m.approved_reply,'')),'') is not null
