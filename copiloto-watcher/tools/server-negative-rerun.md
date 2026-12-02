@@ -86,3 +86,14 @@ Antes de ejecutarse, la sonda ahora:
 Al terminar, elimina solo las dos filas sintéticas propias, el registro de claim creado por su `request_id` y, si fue creada por la sonda, la preferencia temporal. Verifica que el snapshot previo de todas las demás filas QA y de la demo quede idéntico. Si aparece una fila reclamada fuera del par propio o falla cualquier limpieza/verificación, la transacción se revierte; no se afirma PASS.
 
 **Siguiente ejecución:** Bruno debe correr esta versión desde el entorno desechable de Vera contra la migración corregida del PR #103. Registrar el log sanitizado y el resultado. No tocar producción ni ejecutar el envío físico desde el S26.
+
+---
+
+## CIERRE — ejecutada en el entorno de Vera contra la migración corregida (2026-12-02, Bruno)
+
+- **Hecho.** La migración corregida del PR #103 (head `2842524a1c992caec9c92654b18d16f332d3f603`) se aplicó sobre el entorno desechable de Vera (`crm_restore_test`), que corría el build `ccbb36a3`. Definición viva verificada tras aplicar: el claim ya no contiene ninguna mención a `inbound` (claim fresco y replay con `direction = 'outbound'` y consentimiento `'outbound'` explícito).
+- **Resultado de la versión endurecida: PASS (exit 0).** El claim devolvió exactamente 1 fila — la saliente sembrada `…e01` — y **cero** entrantes: la inbound sembrada `…e02` quedó intacta en `queued`, sin token, con consentimiento, allowlist y HMAC válidos en juego. Log sanitizado: `logs/server-negative-rerun-2026-12-02-hardened-2842524a.log`. La sonda original de Bruno, corrida en la misma sesión contra el mismo servidor corregido, también dio PASS (exit 0): `logs/server-negative-rerun-2026-12-02-post-2842524a.log`.
+- **Reparación previa (una línea):** la versión endurecida versionada traía un defecto de sintaxis en la línea 194 (token `undefined` donde iba el comentario de siembra; no compilaba). Se reparó mínimamente (comentario + llamada restaurados, sin ningún otro cambio) y esa es la versión ejecutada y entregada en el PR.
+- **Preflight y la fila `…d02`:** el preflight endurecido rechaza filas QA reclamables preexistentes; la inbound de la demostración (`…d02`) era una. Se aparcó solo durante la corrida (is_test→false como service_role, snapshot previo de 50 columnas) y se restauró después con igualdad verificada en las 50 columnas. La demo READY-FOR-SEND (`…d01`) no se tocó en ningún momento.
+- **Limpieza verificada dos veces:** la propia sonda (par sintético y ledger de claim eliminados, snapshot exacto verificado) y el snapshot independiente posterior de Bruno (estado idéntico al previo a todo el trabajo).
+- **El negativo a nivel servidor queda CERRADO con esta evidencia.** La pausa del envío QA sigue vigente hasta la decisión de ChatGPT.
