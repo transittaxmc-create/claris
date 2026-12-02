@@ -159,6 +159,7 @@ test("Square checkout includes each reservation tip exactly once after all-in fa
  const allInWithTip=calculateSquareCheckoutBreakdown([{fare:98,fare_all_in:true,tolls:10,wait_minutes:"60",tip_amount:12}])
  assert.deepEqual(allInWithTip,{amountCents:9800,tipCents:1200,totalCents:11000})
  assert.match(receiptSheets,/return r\.fareAllIn\s*\? roundMoney\(\(Number\(r\.fare\) \|\| 0\) \+ tip\)/)
+ assert.match(receiptSheets,/const tipSum = roundMoney\(targets\.reduce\(\(s, x\) => s \+ tipOf\(x\), 0\)\)/)
  assert.throws(()=>calculateSquareCheckoutCents([{fare:100,tip_amount:-1}]),/square_invalid_tip_amount/)
  assert.match(squareServer,/tip_money/)
  assert.match(squareServer,/tip_settings:\{allow_tipping:false\}/)
