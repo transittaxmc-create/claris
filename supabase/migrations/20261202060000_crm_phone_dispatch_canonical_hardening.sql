@@ -241,7 +241,7 @@ begin
         join public.crm_messages m
           on m.id=(entry.value->>'id')::uuid
          and m.user_id=p_user_id
-       where m.is_test=false
+       where m.is_test=coalesce(p_test_mode,false)
          and m.status='approved'
          and m.send_state='sending'
          and m.send_via='muse_phone'
@@ -321,7 +321,7 @@ begin
     select m.id
       from public.crm_messages m
      where m.user_id=p_user_id
-       and m.is_test=false
+       and m.is_test=coalesce(p_test_mode,false)
        and m.status='approved'
        and lower(coalesce(m.channel,''))='sms'
        and m.lane='sms_transport'
@@ -412,7 +412,7 @@ begin
      where m.id=c.id
        and m.user_id=p_user_id
        and m.send_state='queued'
-       and m.is_test=false
+       and m.is_test=coalesce(p_test_mode,false)
      returning m.id,m.created_at
   )
   select coalesce(array_agg(claimed.id order by claimed.created_at,claimed.id),'{}'::uuid[])
@@ -427,7 +427,7 @@ begin
     ) order by m.created_at,m.id),'[]'::jsonb)
     into claimed_snapshot
     from public.crm_messages m
-   where m.user_id=p_user_id and m.id=any(claimed_ids) and m.is_test=false;
+   where m.user_id=p_user_id and m.id=any(claimed_ids) and m.is_test=coalesce(p_test_mode,false);
 
   update public.crm_phone_dispatch_requests
      set claimed_message_ids=claimed_ids,claimed_messages=claimed_snapshot
