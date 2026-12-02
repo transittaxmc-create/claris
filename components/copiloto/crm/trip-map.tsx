@@ -206,9 +206,11 @@ export function TripMapBlock({ ctx, r }: { ctx: CrmCtx; r: CRMReservation }) {
     <section className="tdcard td-mapcard">
       <div className="td-maphead">
         <strong>{tx("Live map")}</strong>
-        <span className={gpsReady ? "td-mapshare on" : "td-mapshare"}>
+        <span className={gpsReady && configured !== false ? "td-mapshare on" : "td-mapshare"}>
           <i />
-          {gpsReady ? tx("Location sharing · Live") : tx("Location sharing · Waiting for GPS")}
+          {configured === false
+            ? tx(gpsReady ? "GPS on · map needs the TomTom key" : "Waiting for GPS · map needs the TomTom key")
+            : tx(gpsReady ? "GPS on" : "Waiting for GPS")}
         </span>
       </div>
       {configured === false ? (
