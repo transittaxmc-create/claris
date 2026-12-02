@@ -19,6 +19,7 @@ const EXTERNAL_METHODS: Record<string, { type: "BANK_TRANSFER" | "SOCIAL"; sourc
   Venmo: { type: "SOCIAL", source: "Venmo" },
   "Bank Transfer": { type: "BANK_TRANSFER", source: "Bank Transfer" },
   "Cash App": { type: "SOCIAL", source: "Cash App" },
+  PayPal: { type: "SOCIAL", source: "PayPal" },
 }
 
 export async function POST(req: Request) {
