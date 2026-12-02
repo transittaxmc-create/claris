@@ -68,7 +68,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
-import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
@@ -92,6 +92,36 @@ type FlightData = {
 }
 
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
+
+/** Respuesta corta según lo que escribió el cliente. No se envía sola. */
+function quickReplyFor(body: string, first: string): string | null {
+  const lang = detectMessageLanguage(body || "")
+  const t = (body || "").toLowerCase()
+  const hi = first ? (lang === "es" ? `Hola ${first}, ` : `Hi ${first}, `) : ""
+  const sign = " — Miguel"
+  if (/\b(where are you|where r u|d[oó]nde est[aá]s|donde estas|ubicaci[oó]n|location)\b/.test(t)) {
+    return lang === "es" ? `${hi}ya voy para allá.${sign}` : `${hi}I'm on my way.${sign}`
+  }
+  if (/\b(how long|how much longer|cu[aá]nto falta|cuanto falta|eta|cu[aá]nto tard)\b/.test(t)) {
+    return lang === "es" ? `${hi}llego en unos 5 minutos.${sign}` : `${hi}I'll be there in about 5 minutes.${sign}`
+  }
+  if (/\b(on my way|omw|voy para|ya voy|estoy saliendo|leaving now)\b/.test(t)) {
+    return lang === "es" ? `${hi}perfecto, lo espero en la recogida.${sign}` : `${hi}perfect, I'll be waiting at the pickup.${sign}`
+  }
+  if (/\b(cancel|cancelar)\b/.test(t)) {
+    return lang === "es" ? `${hi}recibido. Confirme si quiere cancelar este viaje.${sign}` : `${hi}got it. Please confirm if you want to cancel this trip.${sign}`
+  }
+  if (/\b(price|precio|cu[aá]nto cuesta|how much|cost)\b/.test(t)) {
+    return lang === "es" ? `${hi}le confirmo el precio enseguida.${sign}` : `${hi}I'll confirm the price for you right away.${sign}`
+  }
+  if (/\b(gate|terminal|puerta)\b/.test(t)) {
+    return lang === "es" ? `${hi}dígame la terminal y la puerta y lo busco ahí.${sign}` : `${hi}tell me the terminal and gate and I'll meet you there.${sign}`
+  }
+  if (/\b(thank|gracias)\b/.test(t)) {
+    return lang === "es" ? `${hi}con gusto.${sign}` : `${hi}you're welcome.${sign}`
+  }
+  return null
+}
 
 /* ── Iconos (SVG en línea, trazo/fill currentColor) ─────────────── */
 const I = {
@@ -263,13 +293,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     if (!fresh.length || msgOpen) return
     const newest = [...fresh].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
     const client = ctx.clients.find((c) => c.id === r.clientId)
-    const sug = (newest.draftReply || "").trim()
+    const first = (resTitle(ctx, r) || "").split(" ")[0]
+    const quick = quickReplyFor(newest.body || "", first)
+    const sug = quick || ((newest.draftReply || "").trim()
       ? (newest.draftReply as string)
       : buildDraftReply({
           body: newest.body || "",
           fromName: newest.fromName || "",
           client: client ? { name: client.name, phone: client.phone } : null,
-        })
+        }))
     setAutoMsgId(newest.id)
     setMsgText(sug)
     setMsgOpen(true)
@@ -489,11 +521,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         })
   const msgFirstName = (resTitle(ctx, r) || "there").split(" ")[0]
   const vehDesc = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
-  const presetTexts: Record<"driver" | "onmyway" | "arrived", string> = {
-    driver: `Hi ${msgFirstName}, this is Miguel, your driver from Island City Transit. I'll be driving a ${vehDesc || "2025 Toyota Grand Highlander Black"}${vehicle.plate ? `, plate ${vehicle.plate}` : ""}.`,
-    onmyway: `Hi ${msgFirstName}, I'm on my way. — Miguel`,
-    arrived: `Hi ${msgFirstName}, I've arrived and I'm waiting outside. — Miguel`,
+  const replyLang = detectMessageLanguage(shownInbound?.body || "")
+  const presetTexts: Record<"driver" | "onmyway" | "arrived" | "five" | "outside", string> = {
+    driver: replyLang === "es"
+      ? `Hola ${msgFirstName}, soy Miguel, su conductor de Island City Transit. Voy en un ${vehDesc || "Toyota Grand Highlander"}${vehicle.plate ? `, placa ${vehicle.plate}` : ""}.`
+      : `Hi ${msgFirstName}, this is Miguel, your driver from Island City Transit. I'll be driving a ${vehDesc || "2025 Toyota Grand Highlander Black"}${vehicle.plate ? `, plate ${vehicle.plate}` : ""}.`,
+    onmyway: replyLang === "es" ? `Hola ${msgFirstName}, ya voy para allá. — Miguel` : `Hi ${msgFirstName}, I'm on my way. — Miguel`,
+    arrived: replyLang === "es" ? `Hola ${msgFirstName}, ya llegué y lo espero afuera. — Miguel` : `Hi ${msgFirstName}, I've arrived and I'm waiting outside. — Miguel`,
+    five: replyLang === "es" ? `Hola ${msgFirstName}, llego en unos 5 minutos. — Miguel` : `Hi ${msgFirstName}, I'll be there in about 5 minutes. — Miguel`,
+    outside: replyLang === "es" ? `Hola ${msgFirstName}, estoy afuera. — Miguel` : `Hi ${msgFirstName}, I'm outside. — Miguel`,
   }
+  const inboundQuick = shownInbound ? quickReplyFor(shownInbound.body || "", msgFirstName) : null
   function dismissMessage() {
     setMsgOpen(false)
     setAutoMsgId("")
@@ -919,9 +957,20 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                 <button type="button" className={`td-msg-chip${msgText === presetTexts.onmyway ? " on" : ""}`} onClick={() => setMsgText(presetTexts.onmyway)}>
                   {tx("On my way")}
                 </button>
+                <button type="button" className={`td-msg-chip${msgText === presetTexts.five ? " on" : ""}`} onClick={() => setMsgText(presetTexts.five)}>
+                  {tx("5 min")}
+                </button>
+                <button type="button" className={`td-msg-chip${msgText === presetTexts.outside ? " on" : ""}`} onClick={() => setMsgText(presetTexts.outside)}>
+                  {tx("I'm outside")}
+                </button>
                 <button type="button" className={`td-msg-chip${msgText === presetTexts.arrived ? " on" : ""}`} onClick={() => setMsgText(presetTexts.arrived)}>
                   {tx("I've arrived")}
                 </button>
+                {!!inboundQuick && inboundQuick !== presetTexts.onmyway && inboundQuick !== presetTexts.five && inboundQuick !== presetTexts.arrived && inboundQuick !== presetTexts.outside && (
+                  <button type="button" className={`td-msg-chip${msgText === inboundQuick ? " on" : ""}`} onClick={() => setMsgText(inboundQuick)}>
+                    {tx("Quick reply")}
+                  </button>
+                )}
                 {latestInbound && (
                   <button type="button" className="td-msg-chip" onClick={() => setMsgText(suggestionFor(latestInbound))}>
                     {tx("Use suggested reply")}
