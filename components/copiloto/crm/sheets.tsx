@@ -31,6 +31,7 @@ import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, payQrPhoto, paySendText, paymentConfigured, roundMoney, todayKey, zelleSendText } from "./helpers"
 import { tx } from "./i18n"
 import { PayLogo } from "./logos"
+import { SquareCardCheckout } from "./square-card-checkout"
 import { PAYMENT_METHODS, payLabel, type CRMReservation } from "./types"
 import { T } from "@/lib/theme-tokens"
 
