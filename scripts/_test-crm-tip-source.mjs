@@ -60,6 +60,8 @@ const money = (n) => "$" + (Number(n) || 0).toFixed(2);
 
 console.log("\n== LA FUENTE ES ÚNICA (fuente) ==");
 t("chargeTotal pasa por tipOf(r)", chargeSrc.includes("const tip = tipOf(r)"), chargeSrc);
+t("fareAllIn total suma la propina por separado", chargeSrc.includes("roundMoney((Number(r.fare) || 0) + tip)"), chargeSrc);
+t("el desglose Tip de la hoja incluye también tarifas all-in", sheets.includes("const tipSum = roundMoney(targets.reduce((s, x) => s + tipOf(x), 0))"));
 t("la fila Tip del Trip Detail pinta tipOf(r)", detail.includes("<b>{money(tipOf(r))}</b>"));
 t("la fila Tip ya NO pinta r.tip a secas", !detail.includes("<b>{money(Number(r.tip) || 0)}</b>"));
 t("el tipSum de la hoja de cobro pasa por tipOf(x)", sheets.includes("tipOf(x)"));
