@@ -182,3 +182,32 @@ Bruno was the single pusher for this lot. ChatGPT made no changes to Bruno's mon
 ## Current agent gap
 
 The latest Amani/Muse messages provide Dixie’s signed model choice and Bruno’s P0 completion, but still do not provide a verifiable Samsung/Muse watcher repository/branch/commit, Android durable-ledger logs, reboot/reconnect proof or a current SMS channel heartbeat. Live channel state was last reported `not_connected`. Do not say automatic SMS is working until Amani supplies that evidence and both inbound and outbound E2E pass.
+
+
+## Inbound webhook environment mismatch — confirmed by name-only Production env audit
+
+Current main `app/api/crm/incoming/route.ts` blob `023c067c9ad87bcdcf0b953f317282042b056fe3` reads:
+- `CRM_WEBHOOK_SIGNING_SECRET`
+- `CRM_WEBHOOK_ACCOUNT_MAP`
+
+A Vercel Production environment-variable listing was read with `decrypt=false`; no values were retrieved or exposed. It shows:
+- Present: `CRM_WEBHOOK_SECRET` (legacy/different name)
+- Missing: `CRM_WEBHOOK_SIGNING_SECRET`, `CRM_WEBHOOK_ACCOUNT_MAP`
+
+Therefore inbound HMAC/account mapping cannot be assumed configured. The provider's webhook destination has also not been verified. Amani was asked to identify the secure source of the correct values and provide redacted proof of the provider target `https://claris-lime.vercel.app/api/crm/incoming`. No environment variable was changed; Miguel's approval is required before any Production configuration mutation.
+
+Outbound Production has `CRM_PHONE_DISPATCH_SECRET` present in the name-only env list, but Dixie confirms `/api/crm/send` only validates/queues and does not contact the carrier. Without the Samsung/Muse watcher, this is not automatic outbound SMS.
+
+Amani follow-up message: `c14fa893-fda0-4967-aaeb-0666537c7fbc`.
+
+## Canonical SMS exact-head integration after rebase
+
+PR #103 exact HEAD `4bd93062f820a02be4df7f25908057d50562cc82` passed GitHub Actions run `46946726861`:
+- source-contract tests passed;
+- disposable PostgreSQL 16 migration chain and integration passed;
+- the canonical hardening migration is now re-applied twice in the disposable integration script to prove idempotency;
+- consent is a dedicated service-role-only RPC called by the claim function before token return;
+- test mode + normalized allowlist + mode/hash/device replay binding are checked before returning a claim;
+- protected Shah contacts, owner/lane/direction, opt-out/opt-in, stale replay, local-send result and carrier receipt are tested.
+
+PR #103 remains Draft. The successful disposable integration is not permission to apply migrations to the live CRM.
