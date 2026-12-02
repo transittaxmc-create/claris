@@ -49,7 +49,15 @@
 //     permiso ya consumido) inmediatamente antes de ejecutar
 //     message.send, registra el disparo de un solo uso y escribe el
 //     resultado una sola vez. La herramienta de ese receptor es
-//     tools/bridge-receiver.js (claim/resolve).
+//     tools/bridge-receiver.js. RONDA 7: esa herramienta ya no
+//     separa claim/resolve (el claim de la ronda 6 imprimía la
+//     invocación validada y otro actor la ejecutaba — la frontera
+//     de la ronda 5 otra vez): su único comando es `run`, que
+//     ejecuta el acto integrado processNext() con el invocador real
+//     del puente (src/transports/runtime-bridge-invoker.js, canal
+//     RPC autenticado del daemon de Muse) emparejado al proceso
+//     por un token que nunca se imprime ni se escribe. No existe
+//     ninguna orden impresa ejecutable por otro actor.
 // Si el consumidor sellado se niega (sin permiso, forjado, vencido,
 // replay, candado no válido), el transporte lanza
 // `transport_permit_rejected:<motivo>` y el puente jamás se toca.

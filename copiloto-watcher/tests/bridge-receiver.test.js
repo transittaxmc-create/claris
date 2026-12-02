@@ -361,11 +361,16 @@ test("el resultado se escribe UNA sola vez: un segundo complete del mismo id se 
   assert.equal(transport.calls.length, 1);
 });
 
-test("cableado de la herramienta del receptor: claim/resolve sobre el componente del repo", async () => {
+test("cableado de la herramienta del receptor: SOLO el acto integrado run → processNext (ronda 7)", async () => {
   const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
   const src = await fs.readFile(path.join(root, "tools", "bridge-receiver.js"), "utf8");
   assert.ok(src.includes("createBridgeReceiver"), "la herramienta debe construir el receptor del repo");
-  assert.ok(src.includes("claimNext"), "claim debe correr el reclamo+validación del receptor");
-  assert.ok(src.includes("complete"), "resolve debe escribir el resultado vía el receptor");
+  assert.ok(src.includes("processNext"), "la herramienta debe ejecutar el acto integrado processNext");
+  assert.ok(src.includes("createRuntimeBridgeInvoker"), "la herramienta debe cablear el invocador REAL del puente");
+  assert.ok(src.includes("createPairedBridgeInvoker"), "el invocador debe ir emparejado al proceso del receptor");
   assert.ok(src.includes("qa_records_protected"), "la herramienta protege los registros QA");
+  // La frontera de la ronda 6, eliminada: ningún comando imprime una
+  // invocación ejecutable ni registra resultados por separado.
+  assert.ok(!src.includes("fireable"), "ningún modo puede emitir una orden ejecutable (fireable)");
+  assert.ok(!src.includes('"claim"') && !src.includes('"resolve"'), "claim/resolve ya no son comandos de la herramienta");
 });

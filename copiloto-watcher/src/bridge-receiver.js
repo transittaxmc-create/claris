@@ -12,8 +12,10 @@
 // el último punto. Demostrar el orden del emisor no basta.
 //
 // Este módulo ES ese receptor, con el control completo en el último
-// punto físico, en un solo acto por petición (processNext / el par
-// claim→complete que la herramienta del receptor expone):
+// punto físico, en un solo acto por petición (processNext — la
+// herramienta del receptor, desde la ronda 7, ejecuta SOLO ese acto
+// integrado; claimNext/complete quedan como piezas internas del
+// acto, no como comandos que un actor externo pueda operar):
 //
 //   1. RECLAMO ATÓMICO E IRREPETIBLE de la petición: el reclamo es un
 //      link(2) de executor/requests/{id}.json a
@@ -56,12 +58,22 @@
 //      disparo. Es la segunda cerradura: aunque un reclamo anómalo
 //      pasara, el disparo no se repite.
 //   4. DISPARO: el transporte final inyectado (invokeDevice) se
-//      invoca UNA vez, con la invocación exacta ya validada. En
-//      producción esa costura es la mano del puente a través de
-//      tools/bridge-receiver.js (claim emite la invocación validada
-//      y SOLO esa; resolve escribe el resultado): no existe en el
-//      repo otra ruta cableada a un disparo real (ver el inventario
-//      de rutas en el reporte de la ronda 6).
+//      invoca UNA vez, con la invocación exacta ya validada, DENTRO
+//      de este mismo acto (processNext). RONDA 7: la herramienta
+//      del receptor (tools/bridge-receiver.js) ya NO tiene modos
+//      claim/resolve — el `claim` de la ronda 6 imprimía la
+//      invocación validada y OTRO actor la ejecutaba, reproduciendo
+//      la frontera de la ronda 5. La herramienta ahora ejecuta
+//      SOLO el acto integrado (`run` → processNext) con el
+//      invocador REAL del puente (src/transports/
+//      runtime-bridge-invoker.js) emparejado a este receptor por un
+//      token de proceso que nunca se imprime ni se escribe: no
+//      existe ninguna orden impresa ejecutable por otro actor, y
+//      complete() verifica además que las marcas claimed/fired que
+//      presenta sean ÍNTEGRAS y coherentes entre sí (mismo vínculo
+//      y mismo nonce) antes de escribir resultado alguno. No existe
+//      en el repo otra ruta cableada a un disparo real (ver el
+//      inventario de rutas en el reporte de la ronda 7).
 //   5. RESULTADO ESCRITO UNA SOLA VEZ: executor/results/{id}.json
 //      con flag 'wx', ecoando el request_id (el formato que el
 //      ejecutor espera). Si el transporte lanza, el resultado crudo
@@ -105,6 +117,7 @@ export function createBridgeReceiver({
   baseDir,
   secret,
   invokeDevice,
+  invocationToken = "",
   deviceId = S26_BRIDGE_DEVICE_ID,
   log = () => {},
   now = () => Date.now(),
@@ -256,6 +269,12 @@ export function createBridgeReceiver({
 
   // Escribe el resultado crudo UNA sola vez, ecoando el request_id
   // (el formato que el ejecutor espera en executor/results/).
+  // RONDA 7 — INTEGRIDAD DE LAS MARCAS: no basta que claimed/ y
+  // fired/ existan: el registro de disparo debe ser ÍNTEGRO y
+  // coherente con el registro reclamado (mismo vínculo
+  // message/attempt/executor y mismo nonce del permiso). Unas
+  // marcas fabricadas o alteradas por fuera del acto integrado no
+  // registran ningún resultado (complete_marks_inconsistent).
   async function complete(requestId, raw) {
     const id = requestId != null ? String(requestId) : "";
     if (!id) return { ok: false, reason: "request_id_missing" };
@@ -264,6 +283,28 @@ export function createBridgeReceiver({
     const name = `${id}.json`;
     if (!(await exists(path.join(dirs.claimed, name)))) return { ok: false, reason: "complete_without_claim" };
     if (!(await exists(path.join(dirs.fired, name)))) return { ok: false, reason: "complete_without_fire_mark" };
+    let claimedRec;
+    let firedRec;
+    try {
+      claimedRec = JSON.parse(await fs.readFile(path.join(dirs.claimed, name), "utf8"));
+      firedRec = JSON.parse(await fs.readFile(path.join(dirs.fired, name), "utf8"));
+    } catch {
+      return { ok: false, reason: "complete_marks_inconsistent" };
+    }
+    const cb = claimedRec?.binding ?? {};
+    const fb = firedRec?.binding ?? {};
+    if (
+      firedRec?.kind !== "receiver_fired" ||
+      String(firedRec?.request_id ?? "") !== id ||
+      String(fb.message_id ?? "") !== String(cb.message_id ?? "") ||
+      String(fb.attempt_id ?? "") !== String(cb.attempt_id ?? "") ||
+      String(fb.executor_id ?? "") !== String(cb.executor_id ?? "") ||
+      !cb.message_id ||
+      String(firedRec?.permit_nonce ?? "") !== String(claimedRec?.permit_nonce ?? "") ||
+      !claimedRec?.permit_nonce
+    ) {
+      return { ok: false, reason: "complete_marks_inconsistent" };
+    }
     try {
       await fs.writeFile(
         path.join(dirs.results, name),
@@ -287,7 +328,10 @@ export function createBridgeReceiver({
     if (!c.ok) return c;
     let raw;
     try {
-      raw = await invokeDevice(c.invocation, { requestId: c.requestId, binding: c.binding });
+      // El ctx lleva el token de emparejamiento del proceso (ronda
+      // 7): el invocador real del puente solo ejecuta para ESTE
+      // receptor y ESTE acto; el token jamás sale del proceso.
+      raw = await invokeDevice(c.invocation, { requestId: c.requestId, binding: c.binding, receiverToken: invocationToken });
     } catch (err) {
       // El disparo pudo ocurrir: ambiguo, jamás se reintenta.
       raw = { status: "timeout", error: `receiver_invoke_threw:${String(err?.message ?? err)}` };

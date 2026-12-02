@@ -1,47 +1,51 @@
 #!/usr/bin/env node
 // Herramienta del RECEPTOR del puente — el último punto físico antes
-// de message.send (ronda 6, PR #105).
+// de message.send. RONDA 7 (PR #105): el acto INTEGRADO, sin salto.
 //
-//   node tools/bridge-receiver.js claim   --base <dir>
-//   node tools/bridge-receiver.js resolve --base <dir> --request <id> --result <crudo.json>
+//   node tools/bridge-receiver.js run --base <dir>
 //
-// EL CONTRATO DE LA MANO DEL PUENTE (sin discreción):
-//   1. `claim` corre el reclamo atómico y la validación COMPLETA del
-//      receptor (src/bridge-receiver.js) sobre la siguiente petición
-//      pendiente: reclamo link(2) sin sobrescritura, firma HMAC,
-//      vínculo, vigencia y AUTORIZACIÓN (el permiso nombrado existe
-//      consumido y genuino en el almacén), y registra el disparo de
-//      un solo uso ANTES de emitir nada. Si algo no valida, sale
-//      exit 3 con el motivo exacto y NO emite invocación alguna: no
-//      hay nada que disparar.
-//   2. Solo con exit 0, la mano ejecuta — a través del puente de
-//      dispositivos de Muse — EXACTAMENTE la invocación que `claim`
-//      imprimió (device_id, message.send, destinatario y cuerpo
-//      idénticos). La mano no compone invocaciones: las recibe
-//      validadas y selladas por el registro fired/ del receptor.
-//   3. `resolve` entrega el resultado crudo del puente (JSON con el
-//      objeto crudo tal cual lo devolvió el dispositivo) y el
-//      receptor lo escribe UNA sola vez en executor/results/{id}.json
-//      ecoando el request_id. Un segundo `resolve` del mismo id sale
-//      exit 3 (result_already_written).
+// QUÉ CAMBIÓ (dictamen de la ronda 6): la versión anterior ofrecía
+// `claim`/`resolve`: claim reclamaba la petición, IMPRIMÍA la
+// invocación validada en JSON y TERMINABA — el envío físico quedaba
+// en manos de otro actor, separado del control que reclamó. Eso
+// reproducía la frontera de la ronda 5. Esos comandos YA NO EXISTEN.
 //
-// Replay, copia de la petición o segundo receptor: el reclamo muere
-// en el EEXIST del link o en el registro fired/ — ver el módulo.
-// Disparos que esta herramienta autoriza por corrida de `claim`: UNO
-// como máximo, y solo si la petición reclamada validó entera.
+// EL ACTO INTEGRADO (`run`, el único comando):
+//   1. La herramienta construye el receptor del repo
+//      (src/bridge-receiver.js) con el invocador REAL del puente de
+//      dispositivos de Muse (src/transports/
+//      runtime-bridge-invoker.js: el canal RPC autenticado del
+//      daemon, método nombrado por el runtime en
+//      WATCHER_BRIDGE_RPC_METHOD) EMPAREJADO a este proceso por un
+//      token aleatorio que vive solo en memoria — nunca se imprime,
+//      nunca se escribe a disco.
+//   2. Ejecuta processNext() en bucle hasta agotar las peticiones
+//      pendientes: reclamo atómico → validación completa → marca
+//      fired/ → invocación física → resultado escrito una sola vez,
+//      TODO dentro del mismo proceso y el mismo acto por petición.
+//   3. La salida de `run` son SOLO conteos y motivos por request_id:
+//      jamás imprime una invocación, un destinatario ni un cuerpo.
+//      No existe ninguna orden impresa que otro actor pueda tomar y
+//      ejecutar por fuera: sin el token de este proceso, el
+//      invocador emparejado se niega (bridge_invoker_unpaired) y el
+//      canal del puente jamás se abre.
 //
 // GUARDAS:
 //   - --base es OBLIGATORIO y se RECHAZA la raíz real del vigilante
-//     (registros QA …d01/…d02 intactos en todo modo): el receptor
-//     opera sobre la cola que se le nombra.
-//   - El secreto compartido sale de WATCHER_PERMIT_SECRET (≥32): sin
-//     él, o con uno distinto del productor, TODO se rechaza (ni la
-//     firma de la petición ni la del permiso consumido verifican).
-import { promises as fs } from "node:fs";
+//     (registros QA …d01/…d02 intactos en todo modo).
+//   - El secreto compartido sale de WATCHER_PERMIT_SECRET (≥32).
+//   - Sin WATCHER_BRIDGE_RPC_METHOD la herramienta FALLA CERRADO al
+//     arrancar (bridge_rpc_not_configured): no reclama nada y no
+//     improvisa ningún canal alternativo.
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createBridgeReceiver } from "../src/bridge-receiver.js";
 import { S26_BRIDGE_DEVICE_ID } from "../src/transports/amani-device.js";
+import {
+  createPairedBridgeInvoker,
+  createRuntimeBridgeInvoker,
+} from "../src/transports/runtime-bridge-invoker.js";
 
 const WATCHER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -63,10 +67,8 @@ function fail(code, obj) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0];
-  if ((command !== "claim" && command !== "resolve") || !args.base) {
-    console.error(
-      "uso: bridge-receiver.js claim --base <dir> | bridge-receiver.js resolve --base <dir> --request <id> --result <crudo.json>",
-    );
+  if (command !== "run" || !args.base) {
+    console.error("uso: bridge-receiver.js run --base <dir>");
     process.exit(2);
   }
   const base = path.resolve(args.base);
@@ -84,40 +86,43 @@ async function main() {
       detail: "WATCHER_PERMIT_SECRET (≥32) es obligatorio: es el secreto compartido del almacén y de las peticiones firmadas",
     });
   }
+  const rpcMethod = String(process.env.WATCHER_BRIDGE_RPC_METHOD ?? "").trim();
+  if (!rpcMethod) {
+    fail(2, {
+      error: "bridge_rpc_not_configured",
+      detail:
+        "WATCHER_BRIDGE_RPC_METHOD es obligatorio: es el método del canal RPC del puente de Muse que nombra el runtime; sin él la herramienta no reclama nada",
+    });
+  }
+  // El token de emparejamiento nace con el proceso y muere con él.
+  const pairingToken = randomUUID();
   const receiver = createBridgeReceiver({
     baseDir: base,
     secret,
     deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
+    invocationToken: pairingToken,
+    invokeDevice: createPairedBridgeInvoker({
+      token: pairingToken,
+      invoker: createRuntimeBridgeInvoker({ method: rpcMethod }),
+    }),
     log: (m) => console.error(m),
   });
-  if (command === "claim") {
-    const c = await receiver.claimNext();
-    if (!c.ok) {
-      fail(3, { fireable: false, reason: c.reason, request_id: c.requestId ?? null });
-    }
-    fail(0, {
-      fireable: true,
-      request_id: c.requestId,
-      invocation: c.invocation,
-      detail: "invocación validada y disparo registrado: ejecuta EXACTAMENTE esto por el puente y devuelve el crudo con resolve",
+  // El acto integrado, hasta agotar la cola. La salida pública son
+  // solo request_id, si disparó y el motivo/estado: NADA ejecutable.
+  const summary = { processed: 0, fired: 0, refused: 0, results: [] };
+  for (;;) {
+    const r = await receiver.processNext();
+    if (!r.ok && r.reason === "no_requests") break;
+    summary.processed += 1;
+    if (r.fired) summary.fired += 1;
+    else summary.refused += 1;
+    summary.results.push({
+      request_id: r.requestId ?? null,
+      fired: r.fired === true,
+      reason: r.fired ? (r.raw?.status ?? "sent") : (r.reason ?? null),
     });
   }
-  // resolve
-  if (!args.request || !args.result) {
-    console.error("uso: bridge-receiver.js resolve --base <dir> --request <id> --result <crudo.json>");
-    process.exit(2);
-  }
-  let raw;
-  try {
-    raw = JSON.parse(await fs.readFile(path.resolve(args.result), "utf8"));
-  } catch {
-    fail(2, { error: "result_unreadable", detail: "el resultado crudo no se pudo leer como JSON" });
-  }
-  const comp = await receiver.complete(String(args.request), raw);
-  if (!comp.ok) {
-    fail(3, { written: false, reason: comp.reason, request_id: String(args.request) });
-  }
-  fail(0, { written: true, request_id: String(args.request) });
+  fail(0, summary);
 }
 
 main().catch((err) => {

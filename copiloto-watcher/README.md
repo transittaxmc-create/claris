@@ -476,3 +476,93 @@ cableado de la herramienta). Log:
 `logs/REPORTE-reauditoria-ronda6-2026-12-02.md`. Disparos reales de
 la ronda: **CERO**. La evidencia de integración con el dispositivo
 real sigue siendo la de la ronda 5 (un SMS QA al número de prueba).
+
+---
+
+## Ronda 7 — el acto INTEGRADO: la invocación física detrás del receptor, sin salto (2026-12-02)
+
+Dictamen de la ronda 6: el receptor y todo su control quedaron
+aceptados (reclamo atómico, validación HMAC, autorización, TTL,
+marca fired/, rechazo de replay/copia/concurrencia en el harness,
+97/97, CI verde), pero NO hubo firma por UN bloqueante localizado:
+`tools/bridge-receiver.js` ejecutaba `claimNext()`, IMPRIMÍA la
+invocación validada en JSON y TERMINABA — no ejecutaba
+`processNext()` ni proporcionaba `invokeDevice()`. El envío físico
+quedaba en manos de OTRO actor, separado del control que reclamó la
+petición (claim imprime una orden → otro actor la ejecuta en Muse →
+resolve registra el resultado): la frontera de la ronda 5,
+reproducida un nivel más abajo.
+
+**El cierre del salto (solo esto cambia):**
+
+1. **La herramienta ejecuta SOLO el acto integrado.** Los comandos
+   `claim`/`resolve` ya no existen. El único comando es `run`:
+   construye el receptor con el invocador REAL del puente y ejecuta
+   `processNext()` hasta agotar la cola — reclamo atómico →
+   validación completa → marca `fired/` → invocación física →
+   resultado escrito una sola vez, TODO en el mismo proceso y el
+   mismo acto por petición. Su salida pública son solo conteos y
+   motivos por request_id: **jamás imprime una invocación, un
+   destinatario ni un cuerpo**. No existe ninguna orden impresa
+   ejecutable por otro actor.
+2. **El invocador real del puente** (`src/transports/
+   runtime-bridge-invoker.js`): la invocación validada se entrega al
+   puente de dispositivos de Muse por su canal real — el RPC
+   autenticado del daemon (`hatch-ws-client ws rpc`; el cliente
+   exige la credencial del runtime, JARVIS_JWT_TOKEN, que solo posee
+   el runtime que opera el puente) — con el método que el runtime
+   nombra en `WATCHER_BRIDGE_RPC_METHOD`. Sin método, la herramienta
+   falla cerrado al arrancar: no reclama nada y no improvisa ningún
+   canal alternativo. El invocador re-valida la forma de la
+   invocación antes de abrir el canal.
+3. **Emparejamiento en proceso:** el receptor crea por proceso un
+   token aleatorio que vive solo en su memoria (nunca se imprime,
+   nunca se escribe a disco) y el invocador emparejado
+   (`createPairedBridgeInvoker`) solo ejecuta si la llamada trae ese
+   token exacto — la única llamada que lo trae es el `processNext()`
+   del receptor dueño del token. Una orden impresa por fuera (el
+   vector exacto del dictamen) no trae token ni instancia
+   emparejada: el invocador se niega (`bridge_invoker_unpaired`) y
+   el canal jamás se abre.
+4. **`resolve` ya no existe como vía separada, y `complete()` quedó
+   endurecido:** además de exigir reclamo y marca, verifica la
+   INTEGRIDAD de ambas marcas — el registro `fired/` debe ser
+   coherente con el registro reclamado (mismo vínculo
+   message/attempt/executor y mismo nonce del permiso); marcas
+   fabricadas o alteradas por fuera del acto integrado no registran
+   ningún resultado (`complete_marks_inconsistent`).
+
+**Inventario auditado de llamadas físicas a `message.send` en el
+repo (ronda 7):**
+
+| Pieza | Qué hace con message.send | Clasificación |
+|---|---|---|
+| `src/bridge-receiver.js` (`processNext`) | Invoca el transporte final tras reclamo+validación+marca | **PASA por el receptor integrado** — la única vía física viva |
+| `src/transports/runtime-bridge-invoker.js` | Entrega la invocación validada al canal RPC del puente; emparejado por token al receptor | **PASA por el receptor integrado** — solo lo alcanza su processNext |
+| `tools/bridge-receiver.js` (`run`) | Construye receptor+invocador emparejado y ejecuta processNext | **PASA por el receptor integrado** — ningún otro comando existe |
+| `src/device-consumer.js` (`executeSealedSend`) | Invoca su `invokeDevice` tras candado+consumo | Estructuralmente no envía en el cableado despachado: su única implementación cableada en las herramientas es el puente bloqueante de test |
+| `src/transports/amani-device.js` | Construye la invocación exacta y mapea resultados; su puente de test BLOQUEA el disparo | Estructuralmente no envía |
+| `src/live-phone-executor.js` | Su único paso de disparo es el encuentro firmado: escribe la petición y espera el resultado | Estructuralmente no envía — sin receptor no hay disparo |
+| `src/sender.js` / `src/watcher.js` | El sender delega en el adaptador→consumidor sellado; el watcher crea send jobs tras el candado | Estructuralmente no envían — ningún puente se invoca ahí |
+| `tools/device-consumer.js` / `tools/phone-sender.js` | Cablean el consumidor de test (bloqueante) o el ejecutor real (encuentro) | Estructuralmente no envían por sí mismos |
+| `tools/demo-*.js` | Demos con transporte sustituido o por la vía del ejecutor/encuentro | Sin ruta física propia |
+
+Conclusión: toda llamada física a `message.send` atraviesa el
+receptor integrado, y el ejecutor físico no tiene ruta alternativa:
+el único invocador capaz de abrir el canal del puente está
+emparejado en memoria al proceso del receptor que reclamó y validó.
+
+**Pruebas (transporte sustituido — CERO disparos):** suite
+**102/102** (97 previas + 5 nuevas en `tests/bridge-integrated.test.js`:
+BYPASS de la orden impresa sin token y con token inventado — canal
+jamás abierto —, acto integrado completo con la invocación exacta
+al canal, complete sin acto integrado — sin reclamo y con reclamo
+sin marca —, marcas alteradas rechazadas por integridad, e
+invocador real que falla cerrado sin configuración y valida la
+forma antes del canal; la prueba de cableado de la herramienta se
+actualizó al diseño integrado). Log:
+`logs/integrado-ronda7-2026-12-02.log`; reporte firmado:
+`logs/REPORTE-reauditoria-ronda7-2026-12-02.md`. Disparos reales de
+la ronda: **CERO** (orden expresa de Miguel y del dictamen: ningún
+SMS, ni de prueba). La evidencia de integración con el dispositivo
+real sigue siendo la de la ronda 5 (un SMS QA al número de prueba).
