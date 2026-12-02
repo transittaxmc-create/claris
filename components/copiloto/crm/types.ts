@@ -117,6 +117,13 @@ export type CRMReservation = {
   // sellados automáticamente al presionar (lib/crm/stage-proof.ts).
   // EXTRA de dispositivo, como la etapa misma.
   stageProofs: StageProof[]
+  /** Lo que mostraban Uber, Lyft, Empower y throo al hacer la reserva.
+   *  La app no puede leer esas tarifas. Cero = no se miró. */
+  marketUber?: number
+  marketLyft?: number
+  marketEmpower?: number
+  marketThroo?: number
+  marketCheckedAt?: string
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
@@ -124,6 +131,7 @@ export const RESERVATION_EXTRA_FIELDS = [
   "paid", "paidAt", "payRef", "payVia", "receiptChoice", "cashTendered", "cashChange",
   "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
   "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt", "stageProofs",
+  "marketUber", "marketLyft", "marketEmpower", "marketThroo", "marketCheckedAt",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"
@@ -391,6 +399,7 @@ export const emptyReservation = (): CRMReservation => ({
   notes: "", photos: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   stage: "", tolls: 0, tollHits: [], fare: 0, tip: 0, tipAmount: 0, luggage: 0, fareAllIn: false, waitMinutes: "", paymentMethod: "", paid: false,
   paidAt: "", payRef: "", payVia: "", receiptChoice: "", cashTendered: 0, cashChange: 0, stageProofs: [],
+  marketUber: 0, marketLyft: 0, marketEmpower: 0, marketThroo: 0, marketCheckedAt: "",
 })
 
 export function normalizeReservation(raw: Partial<CRMReservation> & { id: string }): CRMReservation {
