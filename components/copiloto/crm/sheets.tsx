@@ -112,7 +112,7 @@ export function waitFeeOf(r: CRMReservation): number {
  *  puede venir en `tip` (modelo de producción) o en `tipAmount`
  *  (pila Square/Receipts): se toma el mayor de los dos, nunca la
  *  suma, para no contarla dos veces. Con precio cerrado todo
- *  incluido (fareAllIn) el total es la tarifa, sin añadidos.
+ *  incluido (fareAllIn), tolls/espera ya están en la tarifa, pero la propina siempre se añade por separado.
  *  TODAS las superficies de cobro pasan por aquí. */
 /** Fuente ÚNICA de la propina en las superficies de cobro (arreglo
  *  2026-12-01, previo visual de Vera): el formulario de la reserva
