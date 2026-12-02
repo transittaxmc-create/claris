@@ -64,6 +64,73 @@ alter table public.crm_phone_dispatch_requests
 alter table public.crm_phone_dispatch_requests
   add column if not exists allowed_phones text[] not null default '{}'::text[];
 
+create or replace function public.crm_normalize_phone_for_dispatch(p_phone text)
+returns text
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select case
+    when length(digits) between 8 and 15
+      then case when length(digits)=10 then '1'||digits else digits end
+    else ''
+  end
+  from (select regexp_replace(coalesce(p_phone,''),'[^0-9]','','g') as digits) normalized;
+$$;
+
+create or replace function public.crm_check_sms_dispatch_consent(
+  p_user_id uuid,
+  p_phone text,
+  p_direction text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $$
+declare
+  normalized_phone text := public.crm_normalize_phone_for_dispatch(p_phone);
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'dispatch_consent_service_role_required' using errcode='42501';
+  end if;
+  if p_user_id is null or normalized_phone='' then
+    return false;
+  end if;
+
+  if p_direction='inbound' then
+    return not exists (
+      select 1
+        from public.crm_message_contact_preferences pref
+       where pref.user_id=p_user_id
+         and public.crm_normalize_phone_for_dispatch(pref.phone)=normalized_phone
+         and pref.sms_consent_status='opted_out'
+    );
+  elsif p_direction='outbound' then
+    return exists (
+      select 1
+        from public.crm_message_contact_preferences pref
+       where pref.user_id=p_user_id
+         and public.crm_normalize_phone_for_dispatch(pref.phone)=normalized_phone
+         and pref.sms_consent_status='opted_in'
+    )
+    and not exists (
+      select 1
+        from public.crm_message_contact_preferences pref
+       where pref.user_id=p_user_id
+         and public.crm_normalize_phone_for_dispatch(pref.phone)=normalized_phone
+         and pref.sms_consent_status='opted_out'
+    );
+  end if;
+  return false;
+end;
+$$;
+
+revoke all on function public.crm_normalize_phone_for_dispatch(text) from public,anon,authenticated;
+grant execute on function public.crm_normalize_phone_for_dispatch(text) to service_role;
+revoke all on function public.crm_check_sms_dispatch_consent(uuid,text,text) from public,anon,authenticated;
+grant execute on function public.crm_check_sms_dispatch_consent(uuid,text,text) to service_role;
+
 -- Replace the 4-argument consent-guard RPC with one canonical, hash-bound
 -- claim contract. No second attempt/lease claim model is used by this RPC.
 drop function if exists public.crm_claim_outbox_messages(uuid,text,integer,uuid);
@@ -183,6 +250,7 @@ begin
          and lower(coalesce(m.channel,''))='sms'
          and m.lane='sms_transport'
          and m.direction in ('inbound','outbound')
+         and public.crm_check_sms_dispatch_consent(m.user_id,m.to_phone,m.direction)
          and (
            not coalesce(p_test_mode,false)
            or case
@@ -258,6 +326,7 @@ begin
        and lower(coalesce(m.channel,''))='sms'
        and m.lane='sms_transport'
        and m.direction in ('inbound','outbound')
+         and public.crm_check_sms_dispatch_consent(m.user_id,m.to_phone,m.direction)
        and m.send_state='queued'
        and nullif(trim(coalesce(m.to_phone,'')),'') is not null
        and nullif(trim(coalesce(m.approved_reply,'')),'') is not null
