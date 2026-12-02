@@ -1251,6 +1251,19 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="zbig">{appId || "—"}</p>
             {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
+            {method !== "Bank Transfer" && (
+              <div className="qrbox" style={{ marginTop: 8 }}>
+                <p className="lab" style={{ textAlign: "center" }}>{tx("Show this QR")}</p>
+                {payQrPhoto(ctx.vehicle, method) ? (
+                  <img src={payQrPhoto(ctx.vehicle, method)} alt={payLabel(method) + " QR"} width={220} height={220} style={{ width: 220, height: 220, objectFit: "contain", background: "#fff" }} />
+                ) : (
+                  <QrSvg text={payQrPayload(ctx.vehicle, method, total, "Island City Transit")} size={220} />
+                )}
+                <p className="notebox">{method === "Zelle"
+                  ? tx("Zelle cannot put the amount in a link. The client scans this QR or uses the email in the text.")
+                  : tx("The text message includes the payment link for this same QR.")}</p>
+              </div>
+            )}
             {["Zelle", "Venmo", "Bank Transfer", "Cash App", "PayPal"].includes(method) && (
               <div className="fld">
                 <label>{tx("Exact amount received ($)")}</label>
@@ -1262,16 +1275,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             {method === "Zelle" && (
               <div className="notebox">{tx("Zelle does not allow pre-filling the amount — the client enters it in their bank app.")}</div>
             )}
-            {method === "Bank Transfer" ? (
+            {method === "Bank Transfer" && (
               <div className="notebox">{tx("Ask Island City Transit for verified business bank details. Do not send funds to an unverified account or use personal account details.")}</div>
-            ) : payQrPhoto(ctx.vehicle, method) ? (
-              <div className="qrbox">
-                <img src={payQrPhoto(ctx.vehicle, method)} alt="" width={180} height={180} style={{ width: 180, height: 180, objectFit: "contain" }} />
-              </div>
-            ) : (
-              <div className="qrbox">
-                <QrSvg text={payQrPayload(ctx.vehicle, method, total, "Island City Transit")} />
-              </div>
             )}
             {method === "Cash App" && !group && (
               <div className="notebox" style={{ marginTop: 10 }}>
