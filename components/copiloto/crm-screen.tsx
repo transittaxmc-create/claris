@@ -45,6 +45,7 @@ import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
 import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { messageToRow } from "@/lib/crm/crm-cloud"
+import { SAMPLE_INBOX_STAMP } from "@/lib/crm/message-flow"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { isClosedTrip } from "@/lib/crm/stage"
@@ -269,7 +270,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     pullInFlight.current = true
     lastPullAt.current = Date.now()
     setCloudBusy(true)
+    let replaceMessages = false
     try {
+      if (typeof window !== "undefined" && window.localStorage.getItem("claris-sample-inbox") !== SAMPLE_INBOX_STAMP) {
+        const reset = await fetch("/api/crm/messages/reset-samples", { method: "POST" })
+        const resetData = (await reset.json().catch(() => ({}))) as { ok?: boolean }
+        if (reset.ok && resetData.ok) {
+          window.localStorage.setItem("claris-sample-inbox", SAMPLE_INBOX_STAMP)
+          replaceMessages = true
+        }
+      }
       const res = await fetch("/api/crm/state", { cache: "no-store" })
       const data = (await res.json().catch(() => ({}))) as CloudStateResponse
       if (!res.ok || !data.ok) throw new Error(data.error || "cloud read failed")
@@ -311,7 +321,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       applyCollection("reservations", data.reservations, true, (r) => normalizeReservation(r), setReservations, RESERVATION_EXTRA_FIELDS)
       const msgOk = !data.messagesPending
       setMessagesPendingFlag(!msgOk)
-      if (msgOk) applyCollection("messages", data.messages, true, (m) => normalizeMessage(m), setMessages, MESSAGE_EXTRA_FIELDS)
+      if (msgOk && replaceMessages) {
+        const cloud = (data.messages || []).map((m) => normalizeMessage(m))
+        setMessages(cloud)
+        synced.current.messages = nextSyncedIds(cloud, [])
+        writeJSON(SYNCED_MESSAGES_KEY, [...synced.current.messages])
+        dirty.current.messages = new Set()
+        pendingDeletes.current.messages = new Set()
+        emptyStreak.current.messages = 0
+        pulledOk.current.messages = true
+      } else if (msgOk) applyCollection("messages", data.messages, true, (m) => normalizeMessage(m), setMessages, MESSAGE_EXTRA_FIELDS)
       // P1-04: grupos/bloques/settings bajan con la forma de la app;
       // null = la nube aún no tiene las tablas (siguen locales).
       const ext = data as unknown as { groups?: unknown[] | null; blocks?: unknown[] | null; vehicle?: Record<string, unknown> | null }
@@ -890,12 +909,17 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ messageId: m.id, reply }),
         })
-        const approvalData = (await approvalRes.json().catch(() => ({}))) as { ok?: boolean; approved?: boolean }
+        const approvalData = (await approvalRes.json().catch(() => ({}))) as { ok?: boolean; approved?: boolean; error?: string }
         approvalSaved = !!approvalRes.ok && !!approvalData.ok && !!approvalData.approved
+        if (!approvalSaved) {
+          const why = approvalData.error
+            ? tx("The reply could not be saved as an approval. No SMS was queued.") + " (" + approvalData.error + ")"
+            : tx("The reply could not be saved as an approval. No SMS was queued; try again.")
+          saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+          toast(why)
+          return false
+        }
       } catch {
-        approvalSaved = false
-      }
-      if (!approvalSaved) {
         const why = tx("The reply could not be saved as an approval. No SMS was queued; try again.")
         saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
         toast(why)

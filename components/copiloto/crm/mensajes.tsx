@@ -867,7 +867,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             )}
           </div>
         )}
-        <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6, position: "static" }}>
           {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "wa_business_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
               {tx("SEND NOW")}
@@ -949,7 +949,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           )}
         </div>
 
-        <div className="sheet-actions sticky">
+        <div className="sheet-actions">
           <button
             type="button"
             className="btn danger"
@@ -1046,74 +1046,6 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             )}
             </div>
           )}
-          <div className="msgbar-row">
-          {!knownClient && m.direction !== "outbound" && (
-            <button
-              type="button"
-              className="btn" style={actionBtnStyle}
-              onClick={() => {
-                // La ficha se crea con lo que haya: campos de la
-                // fila o, si vienen vacíos (fallo B), el nombre y el
-                // teléfono leídos del cuerpo. El teléfono del cuerpo
-                // queda ESTAMPADO en la fila como su teléfono (D).
-                // Ítem 5 (2026-11-30, caso María): el nombre se
-                // recoge con la MISMA cadena que pinta el encabezado
-                // (fromName → cuerpo → chatName): si el nombre solo
-                // vive en chatName, antes el handler recibía "" y,
-                // sin teléfono, findOrCreateClient devolvía null EN
-                // SILENCIO — el botón parecía muerto y la ficha no
-                // nacía. Con nombre basta: la ficha nace sin
-                // teléfono (se completa en la ficha) y sin ACT. Y
-                // si ni así hay nombre, el aviso se VE: nunca más
-                // un botón que no responde.
-                const parsed = parseMessageForReservation(m.body || "", new Date())
-                const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || m.chatName || "", m.fromPhone || parsed.senderPhone || "")
-                if (c) {
-                  ctx.saveMessage({
-                    ...m,
-                    clientId: c.id,
-                    ...(!m.fromPhone && parsed.senderPhone ? { fromPhone: parsed.senderPhone } : {}),
-                    updatedAt: new Date().toISOString(),
-                  })
-                  ctx.toast(tx("Client file created — no account number yet. It is assigned automatically when you save the client's first reservation."))
-                } else {
-                  ctx.toast(tx("The file needs at least a name — this message does not carry one. Open the client list and create it with the name."))
-                }
-              }}
-            >
-              {tx("Create client file")}
-            </button>
-          )}
-          {knownClient && (
-            <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openClient(knownClient.id, "messages")}>
-              {tx("Open client")}
-            </button>
-          )}
-          {m.direction !== "outbound" &&
-            (createdRes ? (
-              <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openReservation(createdRes.id, "messages")}>
-                {tx("Reservation created — view it")}
-              </button>
-            ) : (
-              <button type="button" className="btn" style={actionBtnStyle} onClick={createReservation}>
-                {tx("Create reservation")}
-              </button>
-            ))}
-          <button
-            type="button"
-            className="btn" style={actionBtnStyle}
-            onClick={() => ctx.saveMessage({ ...m, needsFollowUp: !m.needsFollowUp, updatedAt: new Date().toISOString() })}
-          >
-            📌 {m.needsFollowUp ? tx("Unmark follow-up") : tx("Mark follow-up")}
-          </button>
-          {m.fn === "" && m.chatId && (
-            <>
-              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "taxes")}>→ {tx("TAXES")}</button>
-              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "work_groups")}>→ {tx("WORK")}</button>
-            </>
-          )}
-        
-          </div>
         </div>
       </div>
     </div>

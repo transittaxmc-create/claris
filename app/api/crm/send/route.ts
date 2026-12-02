@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
+import { APPROVABLE_SEND_STATE_FILTER, canApproveSendState } from "@/lib/crm/message-flow"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -127,12 +128,32 @@ export async function POST(req: Request) {
     })
     .eq("user_id", s.userId)
     .eq("id", messageId)
-    .or("send_state.is.null,send_state.eq.,send_state.eq.failed")
+    .or(APPROVABLE_SEND_STATE_FILTER)
     .select("id")
     .maybeSingle()
 
   if (updateError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
   if (updated) return NextResponse.json({ ok: true, queued: true, to })
+  if (canApproveSendState(currentState)) {
+    const retry = await s.supabase
+      .from("crm_messages")
+      .update({
+        status: "approved",
+        approved_at: now,
+        approved_reply: text,
+        to_phone: to,
+        send_state: "queued",
+        send_error: "",
+        send_via: "",
+        dispatched_at: null,
+        sent_at: null,
+      })
+      .eq("user_id", s.userId)
+      .eq("id", messageId)
+      .select("id")
+      .maybeSingle()
+    if (!retry.error && retry.data) return NextResponse.json({ ok: true, queued: true, to })
+  }
 
   // Another request may have won the conditional update. Confirm the actual
   // cloud state instead of guessing that this request was accepted.

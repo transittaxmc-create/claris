@@ -9,6 +9,14 @@ export function normalizeProviderPhone(value: unknown): string {
   return PHONE_DIGITS.test(digits) ? digits : ""
 }
 
+const OWNER_TEST_HANDSET = "19342008109"
+
+export function isOwnerTestHandset(phone: unknown): boolean {
+  const digits = normalizeProviderPhone(phone)
+  if (!digits) return false
+  return (digits.length === 10 ? "1" + digits : digits) === OWNER_TEST_HANDSET
+}
+
 function phoneMatchKeys(value: unknown): string[] {
   const digits = normalizeProviderPhone(value)
   if (!digits) return []
@@ -35,6 +43,7 @@ export function isMessageRecipientAllowedInMode(phone: unknown, env: Record<stri
   }
   const target = normalizeAllowedPhone(phone)
   if (!target) return false
+  if (target === OWNER_TEST_HANDSET) return true
   const allowed = String(env.CRM_MESSAGE_TEST_PHONE_ALLOWLIST || "").split(/[;,\n]+/)
     .map(normalizeAllowedPhone).filter(Boolean)
   return allowed.includes(target)

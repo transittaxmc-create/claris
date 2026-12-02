@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
+import { APPROVABLE_SEND_STATE_FILTER, canApproveSendState } from "@/lib/crm/message-flow"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -70,11 +71,21 @@ export async function POST(req: Request) {
     .update({ status: "approved", approved_at: now, approved_reply: reply })
     .eq("user_id", session.userId)
     .eq("id", messageId)
-    .or("send_state.is.null,send_state.eq.,send_state.eq.failed")
+    .or(APPROVABLE_SEND_STATE_FILTER)
     .select("id")
     .maybeSingle()
   if (updateError) return NextResponse.json({ ok: false, error: "approval_unavailable" }, { status: 502 })
   if (updated) return NextResponse.json({ ok: true, approved: true })
+  if (canApproveSendState(row.send_state)) {
+    const retry = await session.supabase
+      .from("crm_messages")
+      .update({ status: "approved", approved_at: now, approved_reply: reply })
+      .eq("user_id", session.userId)
+      .eq("id", messageId)
+      .select("id")
+      .maybeSingle()
+    if (!retry.error && retry.data) return NextResponse.json({ ok: true, approved: true })
+  }
 
   const { data: latest, error: latestError } = await session.supabase
     .from("crm_messages")
