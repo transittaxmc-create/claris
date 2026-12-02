@@ -274,6 +274,8 @@ undefined            cur.execute(
                 "where request_id=%s and user_id=%s and device_id=%s",
                 (request_id, OWNER_ID, DEVICE_ID),
             )
+            if cur.rowcount != 1:
+                raise RuntimeError("probe request ledger row was not cleaned up exactly once")
             if preference_created:
                 cur.execute(
                     "delete from public.crm_message_contact_preferences "
