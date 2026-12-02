@@ -380,14 +380,19 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const steps = stepStates(r)
   const flightPill = (() => {
     if (flightError) return { cls: "td-fpill grey", text: tx("No live data") }
-    if (flight?.found) {
+    if (!flight) return { cls: "td-fpill grey", text: tx("Not checked") }
+    if (flight.found) {
       const s = (flight.status || "").toLowerCase()
       if (s.includes("cancel")) return { cls: "td-fpill red", text: tx("Cancelled") }
       if (s.includes("delay")) return { cls: "td-fpill yellow", text: tx("Delayed") }
       if (s.includes("land")) return { cls: "td-fpill", text: "✓ " + tx("Landed") }
+      if (s.includes("air")) return { cls: "td-fpill", text: tx("In the air") }
+      if (s.includes("ground")) return { cls: "td-fpill yellow", text: tx("On the ground") }
+      if (s.includes("stale")) return { cls: "td-fpill grey", text: tx("Signal stale") }
+      if (s.includes("scheduled") || flight.source === "reservation-schedule") return { cls: "td-fpill grey", text: tx("Scheduled") }
       return { cls: "td-fpill", text: "✓ " + tx("On Time") }
     }
-    return { cls: "td-fpill", text: "✓ " + tx("On Time") }
+    return { cls: "td-fpill grey", text: tx("No live data") }
   })()
 
   async function trackFlight() {
@@ -691,7 +696,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                     {" → "}{flight.arrival?.airport || ""} {fmtDateTime(flight.arrival?.estimated || flight.arrival?.scheduled || "", "en-US")}
                   </div>
                   <div style={{ color: "var(--muted)", fontWeight: 600 }}>
-                    {tx("Terminal / Gate (live)")}: {[flight.arrival?.terminal, flight.arrival?.gate].filter(Boolean).join(" / ") || "—"}
+                    {tx(flight.source === "adsb-live+reservation-schedule" ? "Terminal / Gate (live)" : "Terminal on file")}: {[flight.arrival?.terminal, flight.arrival?.gate].filter(Boolean).join(" / ") || "—"}
                   </div>
                 </div>
               )}
