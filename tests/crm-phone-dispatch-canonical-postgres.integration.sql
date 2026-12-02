@@ -128,22 +128,22 @@ begin
   end if;
 end $$;
 
-create temporary table replay_with_changed_allowlist as
-select * from public.crm_claim_outbox_messages(
- '00000000-0000-4000-8000-000000000001',
- 'samsung-test-device',
- 20,
- '00000000-0000-4000-8000-000000000401',
- repeat('a',64),
- true,
- array['5550003333']::text[]
-);
-
 do $$
 begin
-  if (select count(*) from replay_with_changed_allowlist) <> 0 then
-    raise exception 'replay ignored the current destination allowlist';
-  end if;
+  begin
+    perform * from public.crm_claim_outbox_messages(
+      '00000000-0000-4000-8000-000000000001',
+      'samsung-test-device',
+      20,
+      '00000000-0000-4000-8000-000000000401',
+      repeat('a',64),
+      true,
+      array['5550003333']::text[]
+    );
+    raise exception 'expected replay allowlist conflict';
+  exception when sqlstate '42501' then
+    if sqlerrm not like '%dispatch_request_id_conflict%' then raise; end if;
+  end;
 end $$;
 
 create temporary table replay_same_claim as
