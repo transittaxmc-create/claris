@@ -1,29 +1,52 @@
-name: CRM canonical phone dispatch migration checks
+name: CRM canonical Samsung/Muse dispatch integration
 
 on:
   pull_request:
     paths:
+      - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
+      - "supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql"
+      - "supabase/migrations/20261202010000_crm_message_provider_delivery.sql"
+      - "supabase/migrations/20261202020000_crm_message_contact_preferences.sql"
+      - "supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql"
+      - "supabase/migrations/20261202040000_crm_phone_delivery_receipts.sql"
+      - "supabase/migrations/20261202050000_crm_message_server_owned_delivery_fields.sql"
       - "supabase/migrations/20261202060000_crm_phone_dispatch_canonical_hardening.sql"
       - "tests/crm-phone-dispatch-canonical.test.ts"
-      - ".github/workflows/crm-phone-dispatch-canonical.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "supabase/migrations/20261202060000_crm_phone_dispatch_canonical_hardening.sql"
-      - "tests/crm-phone-dispatch-canonical.test.ts"
+      - "tests/crm-phone-dispatch-canonical-postgres.integration.sql"
       - ".github/workflows/crm-phone-dispatch-canonical.yml"
 
 permissions:
   contents: read
 
 jobs:
-  canonical-migration-source-checks:
+  canonical-sms-postgres:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-      - name: Run canonical SMS migration source checks
+      - name: Run canonical SMS source checks
         run: node --experimental-strip-types --test tests/crm-phone-dispatch-canonical.test.ts
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply canonical migration chain and run isolated integration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/crm-phone-dispatch-canonical-postgres.integration.sql
