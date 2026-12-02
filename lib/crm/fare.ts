@@ -239,7 +239,17 @@ export function formulaForZones(f: FareForm, z1: string, z2: string): number | n
   return r.za === z1 && r.zb === z2 && r.total > 0 ? r.total : null
 }
 
-export type SpecialFareProp = {
+/** Compara la tarifa propia con lo que muestran Uber, Lyft, Empower
+ *  y throo. Esas apps no publican un precio que esta app pueda leer:
+ *  los números los anota Miguel en el momento. Se cobra el menor entre
+ *  la fórmula y la calle, nunca bajo $25, cerrado a $5. */
+export function streetFare(zone: number, quotes: Array<number | null | undefined>): { low: number; charge: number } | null {
+  const nums = quotes.map((n) => Number(n) || 0).filter((n) => n > 0)
+  if (!nums.length || !(zone > 0)) return null
+  const low = Math.min(...nums)
+  const charge = Math.max(25, Math.round(Math.min(zone, low) / 5) * 5)
+  return { low, charge }
+}
   anchorPrice: number
   anchorSeg: string
   anchorZone: string
