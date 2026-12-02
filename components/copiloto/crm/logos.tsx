@@ -32,6 +32,13 @@ export function PayLogo({ method }: { method: string }) {
         <text x="24" y="35" textAnchor="middle" fontFamily="'Barlow Condensed', sans-serif" fontWeight="800" fontSize="27" fill="#fff">$</text>
       </svg>
     )
+  if (method === "PayPal")
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
+        <rect width="48" height="48" rx="11" fill="#003087" />
+        <text x="24" y="34" textAnchor="middle" fontFamily="'Barlow Condensed', sans-serif" fontWeight="800" fontSize="26" fill="#fff">P</text>
+      </svg>
+    )
   if (method === "Square")
     return (
       <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>
