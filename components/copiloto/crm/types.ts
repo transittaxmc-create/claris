@@ -15,6 +15,7 @@
  * va en supabase/migrations/20261128143000_crm_lanes_and_payments.sql
  * (la pega Miguel en el SQL Editor; la app funciona sin ella).
  */
+import type { AutoReplies } from "@/lib/crm/auto-replies"
 import type { CrmPhoto } from "@/lib/crm/crm-cloud"
 import { deriveLane } from "@/lib/crm/classify-inbound"
 import type { StageProof } from "@/lib/crm/stage-proof"
@@ -259,6 +260,8 @@ export type Vehicle = {
   paypalQr: string
   /** Document Information: las copias privadas de sus documentos. */
   documents: VehicleDocument[]
+  /** Respuestas listas. Llenan el cuadro. No se envían solas. */
+  autoReplies?: AutoReplies
 }
 
 /** Datos de cobro precargados = DEMO claramente ficticios (dominio

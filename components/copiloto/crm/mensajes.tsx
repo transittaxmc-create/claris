@@ -26,7 +26,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
-import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
+import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
@@ -427,12 +428,16 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // ficha, el borrador nace con su nombre completo y pide
     // confirmar el teléfono de la ficha.
     const known = clientForMessage(m, ctx.clients)
+    const first = ((known?.name || m.fromName || "").trim().split(/\s+/)[0]) || ""
+    const matched = matchAutoReply(m.body || "")
     setDraft(
-      buildDraftReply({
-        body: m.body || "",
-        fromName: m.fromName || "",
-        client: known ? { name: known.name, phone: known.phone } : null,
-      }),
+      matched
+        ? autoReplyText(ctx.vehicle.autoReplies, matched, detectMessageLanguage(m.body || ""), { name: first })
+        : buildDraftReply({
+            body: m.body || "",
+            fromName: m.fromName || "",
+            client: known ? { name: known.name, phone: known.phone } : null,
+          }),
     )
     setLocalDraft(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps

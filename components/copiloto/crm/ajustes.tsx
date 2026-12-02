@@ -16,6 +16,7 @@ import { CrmCloudPanel } from "./cloud-panel"
 import { SquareConnectionPanel } from "./square-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
+import { AUTO_REPLY_DEFAULTS, AUTO_REPLY_KEYS, AUTO_REPLY_LABELS } from "@/lib/crm/auto-replies"
 import { paymentConfigured } from "./helpers"
 import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, VEHICLE_YEARS, vehiclePhotoSrc, type Vehicle, type VehicleDocument } from "./types"
 
@@ -447,6 +448,35 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
         <SquareTerminalSettings />
 
         <TomTomKeySection ctx={ctx} />
+
+        <div className="setsec">{tx("AUTOMATIC REPLIES")}</div>
+        <div className="notebox">{tx("These fill the reply box when a customer writes, or when you tap a chip on the trip. Nothing is sent until you tap Send message or Approve & Queue. Use {name}, {vehicle} and {plate}.")}</div>
+        {AUTO_REPLY_KEYS.map((key) => (
+          <div key={key} className="fld">
+            <label>{tx(AUTO_REPLY_LABELS[key])}</label>
+            <textarea
+              rows={2}
+              value={draft.autoReplies?.[key]?.en ?? AUTO_REPLY_DEFAULTS[key].en}
+              onChange={(e) => set({
+                autoReplies: {
+                  ...(draft.autoReplies || {}),
+                  [key]: { ...(draft.autoReplies?.[key] || {}), en: e.target.value },
+                },
+              })}
+            />
+            <textarea
+              rows={2}
+              value={draft.autoReplies?.[key]?.es ?? AUTO_REPLY_DEFAULTS[key].es}
+              onChange={(e) => set({
+                autoReplies: {
+                  ...(draft.autoReplies || {}),
+                  [key]: { ...(draft.autoReplies?.[key] || {}), es: e.target.value },
+                },
+              })}
+              placeholder={tx("Spanish reply")}
+            />
+          </div>
+        ))}
 
         <div className="setsec">{tx("LANGUAGE")}</div>
         <div className="seg">

@@ -68,6 +68,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
+import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -94,33 +95,11 @@ type FlightData = {
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
 
 /** Respuesta corta según lo que escribió el cliente. No se envía sola. */
-function quickReplyFor(body: string, first: string): string | null {
+function quickReplyFor(body: string, first: string, saved: Parameters<typeof autoReplyText>[0]): string | null {
+  const key = matchAutoReply(body || "")
+  if (!key) return null
   const lang = detectMessageLanguage(body || "")
-  const t = (body || "").toLowerCase()
-  const hi = first ? (lang === "es" ? `Hola ${first}, ` : `Hi ${first}, `) : ""
-  const sign = " — Miguel"
-  if (/\b(where are you|where r u|d[oó]nde est[aá]s|donde estas|ubicaci[oó]n|location)\b/.test(t)) {
-    return lang === "es" ? `${hi}ya voy para allá.${sign}` : `${hi}I'm on my way.${sign}`
-  }
-  if (/\b(how long|how much longer|cu[aá]nto falta|cuanto falta|eta|cu[aá]nto tard)\b/.test(t)) {
-    return lang === "es" ? `${hi}llego en unos 5 minutos.${sign}` : `${hi}I'll be there in about 5 minutes.${sign}`
-  }
-  if (/\b(on my way|omw|voy para|ya voy|estoy saliendo|leaving now)\b/.test(t)) {
-    return lang === "es" ? `${hi}perfecto, lo espero en la recogida.${sign}` : `${hi}perfect, I'll be waiting at the pickup.${sign}`
-  }
-  if (/\b(cancel|cancelar)\b/.test(t)) {
-    return lang === "es" ? `${hi}recibido. Confirme si quiere cancelar este viaje.${sign}` : `${hi}got it. Please confirm if you want to cancel this trip.${sign}`
-  }
-  if (/\b(price|precio|cu[aá]nto cuesta|how much|cost)\b/.test(t)) {
-    return lang === "es" ? `${hi}le confirmo el precio enseguida.${sign}` : `${hi}I'll confirm the price for you right away.${sign}`
-  }
-  if (/\b(gate|terminal|puerta)\b/.test(t)) {
-    return lang === "es" ? `${hi}dígame la terminal y la puerta y lo busco ahí.${sign}` : `${hi}tell me the terminal and gate and I'll meet you there.${sign}`
-  }
-  if (/\b(thank|gracias)\b/.test(t)) {
-    return lang === "es" ? `${hi}con gusto.${sign}` : `${hi}you're welcome.${sign}`
-  }
-  return null
+  return autoReplyText(saved, key, lang, { name: first })
 }
 
 /* ── Iconos (SVG en línea, trazo/fill currentColor) ─────────────── */
@@ -522,16 +501,16 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const msgFirstName = (resTitle(ctx, r) || "there").split(" ")[0]
   const vehDesc = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
   const replyLang = detectMessageLanguage(shownInbound?.body || "")
+  const plateBit = vehicle.plate ? (replyLang === "es" ? `, placa ${vehicle.plate}` : `, plate ${vehicle.plate}`) : ""
+  const replyVars = { name: msgFirstName, vehicle: vehDesc || "2025 Toyota Grand Highlander", plate: plateBit }
   const presetTexts: Record<"driver" | "onmyway" | "arrived" | "five" | "outside", string> = {
-    driver: replyLang === "es"
-      ? `Hola ${msgFirstName}, soy Miguel, su conductor de Island City Transit. Voy en un ${vehDesc || "Toyota Grand Highlander"}${vehicle.plate ? `, placa ${vehicle.plate}` : ""}.`
-      : `Hi ${msgFirstName}, this is Miguel, your driver from Island City Transit. I'll be driving a ${vehDesc || "2025 Toyota Grand Highlander Black"}${vehicle.plate ? `, plate ${vehicle.plate}` : ""}.`,
-    onmyway: replyLang === "es" ? `Hola ${msgFirstName}, ya voy para allá. — Miguel` : `Hi ${msgFirstName}, I'm on my way. — Miguel`,
-    arrived: replyLang === "es" ? `Hola ${msgFirstName}, ya llegué y lo espero afuera. — Miguel` : `Hi ${msgFirstName}, I've arrived and I'm waiting outside. — Miguel`,
-    five: replyLang === "es" ? `Hola ${msgFirstName}, llego en unos 5 minutos. — Miguel` : `Hi ${msgFirstName}, I'll be there in about 5 minutes. — Miguel`,
-    outside: replyLang === "es" ? `Hola ${msgFirstName}, estoy afuera. — Miguel` : `Hi ${msgFirstName}, I'm outside. — Miguel`,
+    driver: autoReplyText(vehicle.autoReplies, "driver", replyLang, replyVars),
+    onmyway: autoReplyText(vehicle.autoReplies, "onmyway", replyLang, replyVars),
+    arrived: autoReplyText(vehicle.autoReplies, "arrived", replyLang, replyVars),
+    five: autoReplyText(vehicle.autoReplies, "five", replyLang, replyVars),
+    outside: autoReplyText(vehicle.autoReplies, "outside", replyLang, replyVars),
   }
-  const inboundQuick = shownInbound ? quickReplyFor(shownInbound.body || "", msgFirstName) : null
+  const inboundQuick = shownInbound ? quickReplyFor(shownInbound.body || "", msgFirstName, vehicle.autoReplies) : null
   function dismissMessage() {
     setMsgOpen(false)
     setAutoMsgId("")
@@ -560,7 +539,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
     /* El preseteado de llegada respeta la guarda §3.1: si ya hay un
        aviso de llegada en el outbox para esta reserva, no va otro. */
-    if (body.includes("I've arrived and I'm waiting outside")) {
+    if (body === presetTexts.arrived || body.includes("I've arrived and I'm waiting outside")) {
       const alreadyQueued = ctx.messages.some(
         (m) =>
           m.direction === "outbound" &&
