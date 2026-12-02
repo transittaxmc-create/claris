@@ -246,7 +246,12 @@ begin
              select 1
                from public.crm_message_contact_preferences pref
               where pref.user_id=m.user_id
-                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                  case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                       then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                       else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                )
                 and pref.sms_consent_status='opted_out'
            )
          )
@@ -257,7 +262,12 @@ begin
              select 1
                from public.crm_message_contact_preferences pref
               where pref.user_id=m.user_id
-                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                  case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                       then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                       else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                )
                 and pref.sms_consent_status='opted_in'
            )
          )
@@ -375,7 +385,12 @@ commit;
              select 1
                from public.crm_message_contact_preferences pref
               where pref.user_id=m.user_id
-                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                  case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                       then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                       else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                )
                 and pref.sms_consent_status='opted_out'
            )
          )
@@ -386,7 +401,12 @@ commit;
              select 1
                from public.crm_message_contact_preferences pref
               where pref.user_id=m.user_id
-                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                  case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                       then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                       else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                )
                 and pref.sms_consent_status='opted_in'
            )
          )
@@ -509,7 +529,12 @@ commit;
              select 1
                from public.crm_message_contact_preferences pref
               where pref.user_id=m.user_id
-                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                  case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                       then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                       else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                )
                 and pref.sms_consent_status='opted_out'
            )
          )
@@ -520,7 +545,12 @@ commit;
              select 1
                from public.crm_message_contact_preferences pref
               where pref.user_id=m.user_id
-                and pref.phone=regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                and regexp_replace(coalesce(pref.phone,''),'[^0-9]','','g') in (
+                  regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'),
+                  case when length(regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g'))=10
+                       then '1'||regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g')
+                       else regexp_replace(coalesce(m.to_phone,''),'[^0-9]','','g') end
+                )
                 and pref.sms_consent_status='opted_in'
            )
          )
