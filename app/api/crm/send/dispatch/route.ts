@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       .maybeSingle()
     if (previousError) {
       if (!ledgerMissing(requestInsertError) && !ledgerMissing(previousError)) {
-        return NextResponse.json({ ok: false, error: "dispatch_idempotency_unavailable" }, { status: 502 })
+        return NextResponse.json({ ok: false, error: "dispatch_idempotency_unavailable", code: String(previousError.code || requestInsertError.code || "") }, { status: 502 })
       }
       ledger = false
     } else {
