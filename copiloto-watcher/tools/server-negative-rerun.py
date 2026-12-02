@@ -171,7 +171,7 @@ def main():
                 "public.crm_normalize_phone_for_dispatch(%s)",
                 (OWNER_ID, phone),
             )
-            preference_statuses = [r[0] for r in cur.fetchall()]
+            preference_statuses = sorted(r[0] for r in cur.fetchall())
             preference_created = False
             if "opted_out" in preference_statuses:
                 raise RuntimeError("QA_TEST_PHONE has an opted-out preference; refusing to override consent")
@@ -269,6 +269,8 @@ undefined            cur.execute(
                 "delete from public.crm_messages where id = any(%s)",
                 ([OUTBOUND_ID, INBOUND_ID],),
             )
+            if cur.rowcount != 2:
+                raise RuntimeError("probe message rows were not cleaned up exactly twice")
             cur.execute(
                 "delete from public.crm_phone_dispatch_requests "
                 "where request_id=%s and user_id=%s and device_id=%s",
@@ -287,7 +289,6 @@ undefined            cur.execute(
                     raise RuntimeError("probe-created consent preference was not cleaned up exactly once")
 
             final = snapshot(watched)
-            preserved = True
             for i in watched:
                 expected = None if i in (OUTBOUND_ID, INBOUND_ID) else before.get(i)
                 if final.get(i) != expected:
@@ -310,7 +311,7 @@ undefined            cur.execute(
                 "public.crm_normalize_phone_for_dispatch(%s)",
                 (OWNER_ID, phone),
             )
-            final_preference_statuses = [r[0] for r in cur.fetchall()]
+            final_preference_statuses = sorted(r[0] for r in cur.fetchall())
             expected_preference_statuses = [] if preference_created else preference_statuses
             if final_preference_statuses != expected_preference_statuses:
                 raise RuntimeError("contact preference changed during probe cleanup")
