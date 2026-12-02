@@ -1,0 +1,109 @@
+# Checkpoint 71 — SMS canonical preparation and agent alignment
+
+**Date:** 2026-12-02 18:42 UTC  
+**Production baseline:** Vercel READY deployment and GitHub `main` HEAD both reported as `6b2c0dc9fce879dbb799c043f58e120ebffb2160` by Vera/Amani.  
+**Status:** OPEN — no live messaging, no production DDL, no production deploy.
+
+## Agent reports received through Amani/Muse
+
+- Dixie / DeepSeek verbatim report: agent message `466de191-a597-4931-9643-9382954f3086`.
+- Claude Sonnet 4.6 verbatim report: `bfd5873c-ed33-48ff-8633-8ffec4ce20ab`.
+- Gemini 3.5 Flash Lite verbatim report: `654388d0-1fa9-48f9-aa9c-f8f603f39895`.
+- Consolidated Amani Team 1/2: `74a3eb4c-1370-4662-a05b-9996d9934b2c`.
+- Consolidated Amani Team 3/plan: `01875a17-ef4a-44d7-8b58-838980e00380`.
+
+Grok remains unavailable pending Miguel's secure Transittax login; the canceled account must not be used. The reports are agent-reported evidence; source code and live schema are cross-checked separately.
+
+## Baseline and corrected audit claims
+
+- Vera reports Production READY at `6b2c0dc`, replacing `cf73ca9`; main and Production are reported aligned.
+- 45 commits separate `e575f31` from `6b2c0dc`.
+- On current main, `SquareTerminalSettings` appears once; the legacy `SquareConnectionPanel` is a separate second panel. The prior claim that `SquareTerminalSettings` itself appeared twice was false for current main.
+- The duplicated message action blocks previously reported in `mensajes.tsx` are not present in current main.
+- Current main already guards SEND BY TEXT/QUEUE when payment info is placeholder; residual money issues reported are the all-in fare/tip mismatch and unsafe demo defaults / COPY PAYMENT INFO / QR paths.
+- Amani corrected an earlier mistaken sweep statement: `supabase/migrations/` exists in main. The real database blocker is unapplied schema, not missing migration files.
+
+## Backup: data export is not yet a proven restorable backup
+
+Amani reports an export of 12 existing tables / 161 rows with a second independent row-count check, stored in the agent's private workspace at `goals/copiloto-driver-finance-app/hidden_files/respaldo-crm-2026-12-02/`. The export manifest does not include DDL. This is a useful data snapshot, but it is **not yet a proven full restore point** until schema, constraints, indexes, RLS/policies, functions, grants and data can be restored into a disposable CRM project and independently verified.
+
+Amani also reports 15 relations referenced by current code that do not exist in the live project (PGRST205): `crm_settings`, `crm_payment_events`, `crm_receipts`, `crm_trip_receipts`, `crm_blocks`, `crm_groups`, `crm_dispatch_requests`, `crm_message_contact_preferences`, `crm_message_provider_events`, `crm_payment_method_audit`, `crm_square_invoice_drafts`, `crm_square_invoices`, `crm_square_payments`, `crm_square_webhook_events`, `crm_trip_receipt_deliveries`.
+
+Do not label the export restorable or open the production migration gate until a disposable restore succeeds. Keep sensitive bank-state exports private; never send secrets or personal financial records to agents unnecessarily.
+
+## SMS schema evidence and contract conflict
+
+Live `crm_messages` currently has 19 columns and the live migration ledger ends at `20261130172440`. The live CRM is missing required recipient, claim, provider, consent and delivery fields/tables. The exact schema discrepancy is in the preceding dispatch audit document.
+
+Two incompatible dispatch models coexist in main's migration history and documentation:
+
+1. HTTP attempt/lease + `crm_dispatch_requests` + `send_via='phone'`.
+2. SQL claim-token/device + `crm_phone_dispatch_requests` + `send_via='muse_phone'`, consent filtering, result RPC and separate carrier-delivery receipt.
+
+The current main HTTP route still contains direct REST claim logic for model 1. The later Samsung/Muse contract and SQL migrations describe model 2. The phone contract docs themselves differ on where the request ID is carried and the exact HMAC input. Therefore, no external watcher should be connected until Amani/Muse confirms the exact signed request, callback and durable device-ledger contract. Do not apply both migration families.
+
+### Proposed canonical direction — pending Amani confirmation
+
+Use the more complete claim-token/device SQL RPC model, with:
+- one owner-scoped atomic claim RPC;
+- a durable request replay ledger bound to request ID, device ID and request-body hash;
+- strict `lane='sms_transport'` and explicit direction;
+- inbound replies allowed unless opted out; outbound notices require explicit opt-in;
+- test rows marked server-owned `is_test=true` and excluded in SQL from every live claim;
+- separate local-send result and carrier-delivery receipt;
+- no automatic retry of indeterminate sends;
+- device-side durable idempotency keyed by CRM message ID, persisting the Android send result before callback retries.
+
+This is a proposal, not an approved final contract. Amani/Muse must confirm the external watcher payload/HMAC format and recovery behavior before the route is rewritten.
+
+## ChatGPT preparation branch — not a PR and not validated
+
+Branch: `fix/2026-12-02-sms-rpc-canonical`.
+
+Draft migration:
+`supabase/migrations/20261202060000_crm_phone_dispatch_canonical_hardening.sql`
+
+It currently:
+- adds server-owned QA fields and a DB trigger to prevent client roles from creating/changing them;
+- adds request-body hash to the claim request ledger;
+- replaces the 4-argument claim RPC with a 5-argument hash-bound version;
+- requires `lane='sms_transport'`, explicit `inbound|outbound` direction and explicit consent/opt-out rules;
+- excludes `is_test=true` rows from live claims.
+
+The HTTP route was restored to the exact current-main version while the external request contract is reconciled. The migration is **not** validated against PostgreSQL, not run against a disposable database, not in a PR, and not applied live. Do not merge or apply it until dependencies and the full restore/test chain are verified.
+
+## P0 money ownership and no-overlap rule
+
+Miguel's decision: Square stack consolidation is deferred. Bruno exclusively owns the P0 money fixes E2-2/E2-3/E2-4 on the exact main baseline. ChatGPT paused further money code edits. Preliminary reference PR #100 was closed unmerged; branch `fix/2026-12-02-crm-payment-parity` is retained as reference only and must not be merged/cherry-picked without Bruno/Amani reconciliation.
+
+## Agent coordination message
+
+ChatGPT sent Amani/Muse checkpoint 71:
+`e1293c44-e595-4972-b090-515abbfc2ec5` (pending acknowledgement at last check).
+
+Requested:
+- Amani: watcher owner/branch/commit, polling, durable local ledger, reboot recovery, Android send and delivery callbacks; verify full schema+data restore into disposable DB.
+- Bruno: report exact branch/HEAD and tests for E2-2/E2-3/E2-4; avoid parallel pushers.
+- Vera: confirm Production READY commit and exact-head CI/Preview after P0 work.
+- Grok: secure Transittax login only; no canceled account.
+
+## Live channel state at last check
+
+- SMS / Amani: `not_connected`, delivery `unknown`.
+- WhatsApp / ZapClaw: `not_connected`, delivery `unknown`.
+- Registered agent identities in CRM: `chatgpt` and `muse` only.
+- No watcher heartbeat, no recent channel confirmation, no live SMS sent.
+
+## Next exact actions
+
+1. Receive Amani's response to checkpoint 71 and reconcile the actual watcher contract; do not infer acknowledgement from a pending message.
+2. Prove the export can restore schema + data in a disposable CRM project, including the 15 missing relation definitions or a complete ordered migration chain.
+3. Build a single canonical ordered migration set with preflight assertions; run it twice in disposable PostgreSQL/Supabase and assert idempotency, RLS/grants, owner isolation, consent, QA exclusion, replay and callback behavior.
+4. Update the HTTP dispatcher to exactly match the confirmed Samsung/Muse contract; add source and disposable-Postgres regression tests.
+5. Amani implements the external watcher and durable Android ledger against that exact contract.
+6. Bruno finishes the exclusive P0 money branch; reconcile his exact HEAD and tests before any combined PR.
+7. Exact-head CI and isolated E2E must be green. No production DDL or deploy until Miguel approves the exact migration set and window after restore proof.
+
+## Safety / approval boundaries
+
+No real SMS, no WhatsApp send, no payment, no production DDL, no production deploy, no secret disclosure, no client test message, and no QA rows in the live CRM were performed by this checkpoint.
