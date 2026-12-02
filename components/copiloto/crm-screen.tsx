@@ -48,6 +48,8 @@ import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { isClosedTrip } from "@/lib/crm/stage"
+import { planHistoryMerge } from "@/lib/crm/account-merge"
+import { appendStageProofs, patchReopensTrip, proofStagesForPatch, removeStageProof } from "@/lib/crm/stage-proof"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { loadHeaderPlace, refreshHeaderPlace, type HeaderPlace } from "@/components/copiloto/geo"
 import { appendNote, detectNewTolls, formatTollNote } from "@/components/copiloto/toll-detect"
@@ -139,6 +141,13 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const [messagesPendingFlag, setMessagesPendingFlag] = useState(false)
   const [gps, setGps] = useState<GpsState>({ status: "searching", lat: null, lng: null, heading: null, accuracy: null })
   const [place, setPlace] = useState<HeaderPlace | null>(() => loadHeaderPlace())
+  /* Espejos en ref para las mutaciones con deps []: la estampa GPS
+     de etapa (updateReservation) lee la posición vigente sin
+     re-crear el callback en cada fix del GPS. */
+  const gpsRef = useRef(gps)
+  gpsRef.current = gps
+  const placeRef = useRef(place)
+  placeRef.current = place
   const [toastState, setToastState] = useState<{ id: number; msg: string } | null>(null)
   const [recHideFor, setRecHideFor] = useState("")
   const [headerLogo] = useState<"gold" | "blue">(() => {
@@ -663,8 +672,60 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   }, [])
   const updateReservation = useCallback((id: string, patch: Partial<CRMReservation>) => {
     dirty.current.reservations.add(id)
-    setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+    setReservations((prev) =>
+      prev.map((r) => {
+        if (r.id !== id) return r
+        /* PRUEBA GPS DE CADA ETAPA (decisión de Miguel, 2026-12-01
+           ~20:29 EST): TODAS las pulsaciones de etapa y todos los
+           cierres pasan por aquí (hero de TODAY, CAR MODE, tarjetas
+           del Trip Detail, hoja de cobro), así que la estampa se
+           escribe en este único punto: al cambiar la etapa o al
+           completarse el viaje, el GPS vigente sella lugar y hora
+           en stageProofs. La lógica de qué se estampa vive en
+           lib/crm/stage-proof.ts (probada por harness). */
+        let finalPatch = patch
+        const stages = proofStagesForPatch(r, patch)
+        if (stages.length) {
+          const g = gpsRef.current
+          const at = patch.updatedAt || new Date().toISOString()
+          const p = placeRef.current
+          const placeLabel = p ? p.address || [p.street, p.city].filter(Boolean).join(", ") : ""
+          const next = appendStageProofs(
+            r.stageProofs,
+            stages.map((stage) => ({ stage, at, lat: g.lat, lng: g.lng, place: placeLabel })),
+          )
+          if (next !== r.stageProofs) finalPatch = { ...finalPatch, stageProofs: next }
+        }
+        if (patchReopensTrip(r, patch) && (r.stageProofs || []).some((x) => x.stage === "dropoff")) {
+          finalPatch = { ...finalPatch, stageProofs: removeStageProof(r.stageProofs, "dropoff") }
+        }
+        return { ...r, ...finalPatch }
+      }),
+    )
   }, [])
+
+  /* MERGE AL ABRIR LA CUENTA (decisión de Miguel, 2026-12-01
+     ~20:28 EST): cuando una cuenta nace — ficha nueva o asignación
+     del ACT — se juntan por nombre + teléfono TODOS los viajes y
+     mensajes anteriores de esa persona que aún no tienen dueño, y
+     entran al historial de la cuenta. El plan es puro
+     (lib/crm/account-merge.ts, probado por harness); aquí solo se
+     aplica. Lo que ya pertenece a otra ficha jamás se toca. */
+  const mergeClientHistory = useCallback(
+    (client: Client) => {
+      const plan = planHistoryMerge(client, reservations, messages)
+      if (!plan.reservationIds.length && !plan.messageIds.length) return
+      const nowIso = new Date().toISOString()
+      const resSet = new Set(plan.reservationIds)
+      const msgSet = new Set(plan.messageIds)
+      for (const rid of plan.reservationIds) dirty.current.reservations.add(rid)
+      for (const mid of plan.messageIds) dirty.current.messages.add(mid)
+      setReservations((prev) => prev.map((r) => (resSet.has(r.id) ? { ...r, clientId: client.id, updatedAt: nowIso } : r)))
+      setMessages((prev) => prev.map((m) => (msgSet.has(m.id) ? { ...m, clientId: client.id, updatedAt: nowIso } : m)))
+      toast(`${tx("History linked to this account:")} ${plan.reservationIds.length} ${tx("trips")} · ${plan.messageIds.length} ${tx("messages")}`)
+    },
+    [reservations, messages, toast],
+  )
   const removeClient = useCallback((id: string) => {
     if (synced.current.clients.has(id)) pendingDeletes.current.clients.add(id)
     dirty.current.clients.delete(id)
@@ -728,9 +789,13 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       // botón de la ficha sigue existiendo como vía manual.
       const c = normalizeClient({ ...emptyClient(), name: name.trim() || phone.trim(), phone: phone.trim(), status: "Lead" })
       saveClient(c)
+      // La cuenta nace: su historial anterior (viajes y mensajes
+      // sin dueño de esta misma persona) entra a su récord ahora
+      // (decisión de Miguel, 2026-12-01 ~20:28 EST).
+      mergeClientHistory(c)
       return c
     },
-    [clients, saveClient],
+    [clients, saveClient, mergeClientHistory],
   )
 
   const assignAccountNumber = useCallback(
@@ -750,8 +815,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       saveClient({ ...c, accountNumber: acct })
       commitActFloor(acct) // P2-20b: el suelo avanza solo tras guardar
       toast(`${tx("Account number assigned:")} ${acct}`)
+      // La cuenta (ACT) se abre: todo el historial anterior de esta
+      // persona que seguía sin dueño entra a su récord en este acto
+      // (decisión de Miguel, 2026-12-01 ~20:28 EST).
+      mergeClientHistory(c)
     },
-    [clients, saveClient, toast],
+    [clients, saveClient, toast, mergeClientHistory],
   )
 
   const approveMessage = useCallback(
@@ -1066,7 +1135,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     refreshCloud: () => { lastPullAt.current = 0; void pullFromCloud() },
     gps, place,
     tab, goTab, ui, patchUi, toast,
-    saveClient, removeClient, assignAccountNumber,
+    saveClient, removeClient, assignAccountNumber, mergeClientHistory,
     findClient: (id) => clients.find((c) => c.id === id),
     findOrCreateClient,
     saveReservation, removeReservation, updateReservation,

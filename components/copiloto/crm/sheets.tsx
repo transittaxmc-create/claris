@@ -115,8 +115,20 @@ export function waitFeeOf(r: CRMReservation): number {
  *  suma, para no contarla dos veces. Con precio cerrado todo
  *  incluido (fareAllIn) el total es la tarifa, sin añadidos.
  *  TODAS las superficies de cobro pasan por aquí. */
+/** Fuente ÚNICA de la propina en las superficies de cobro (arreglo
+ *  2026-12-01, previo visual de Vera): el formulario de la reserva
+ *  escribe `tipAmount` — ese es el campo que manda: es el que sube a
+ *  la nube (reservationToRow → tip_amount) y el que baja. `tip` es el
+ *  campo legado local que NO sube. La fila de cobro del Trip Detail
+ *  pintaba solo `tip` y mostraba $0.00 mientras el CHARGE sumaba los
+ *  $12 de `tipAmount`: la pantalla mostraba una propina y cobraba
+ *  otra. Todo lo que pinte o sume la propina pasa por aquí: el mayor
+ *  de los dos campos, nunca la suma (no contarla dos veces). */
+export const tipOf = (r: CRMReservation): number =>
+  Math.max(0, Number(r.tip) || 0, Number(r.tipAmount) || 0)
+
 export const chargeTotal = (r: CRMReservation): number => {
-  const tip = Math.max(0, Number(r.tip) || 0, Number(r.tipAmount) || 0)
+  const tip = tipOf(r)
   return r.fareAllIn
     ? roundMoney(Number(r.fare) || 0)
     : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r) + tip)
@@ -434,7 +446,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
   const tollsIncludedSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? Number(x.tolls) || 0 : 0), 0))
   const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
-  const tipSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Math.max(Number(x.tip) || 0, Number(x.tipAmount) || 0)), 0))
+  const tipSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : tipOf(x)), 0))
   const anyAllIn = targets.some((x) => x.fareAllIn)
   const firstName = (r!.passengerName || client?.name || "there").split(" ")[0]
   const close = () => ctx.patchUi({ paySel: null })

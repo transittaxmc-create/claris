@@ -15,11 +15,19 @@
  * La hoja blanca térmica de ChatGPT se CONSERVA, pero solo como
  * salida de impresión (@media print, 80 mm) — en pantalla manda
  * el diseño oscuro de la foto, según el veredicto de Gemini.
+ *
+ * BARCODE (decisión de Miguel, 2026-12-01 ~19:58 EST — "el recibo
+ * con el barcode, de la manera que está"): la hoja térmica muestra
+ * su código TR-… bajo "TRIP RECEIPT" y lleva al pie el barcode
+ * Code 39 de ese código (components/copiloto/crm/receipt-barcode,
+ * lib/crm/barcode). El documento del recibo guardado
+ * (trip-receipt-print) lleva el mismo barcode con su receiptId.
  */
 import type { CrmCtx } from "./ctx"
 import { money, parseTimeParts } from "./helpers"
 import { tx } from "./i18n"
-import { chargeTotal, waitFeeOf } from "./sheets"
+import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
+import { ReceiptBarcode } from "./receipt-barcode"
 import { payLabel, type CRMReservation } from "./types"
 
 function fmt12(t: string): string {
@@ -65,6 +73,13 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const name = r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
   const client = ctx.clients.find((c) => c.id === r.clientId)
   const total = chargeTotal(r)
+  /* Propina de la FUENTE ÚNICA (tipOf, sheets.tsx): la fila Tip de
+     este recibo pintaba solo el campo legado `tip` y salía $0.00
+     cuando la propina vivía en `tipAmount` (el campo que escribe el
+     formulario y sube a la nube), mientras el TOTAL — chargeTotal —
+     sí la sumaba. Ahora la fila y el total leen la misma fuente,
+     igual que el Trip Detail. */
+  const tip = tipOf(r)
   const vehicle = ctx.vehicle
   const vehicleName = [vehicle.make, vehicle.model].filter(Boolean).join(" ")
   const flightLabel = (() => {
@@ -79,13 +94,20 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     (Number(r.luggage) || 0) > 0 ? `${r.luggage} ${tx("Luggage")}` : "",
   ].filter(Boolean).join(" • ")
   const title = r.status === "Completed" ? tx("Trip Completed") : r.status === "Cancelled" ? tx("Trip Cancelled") : tx("Trip In Progress")
+  /* Código del recibo de la hoja térmica (foto de ChatGPT: el
+     código TR-… va bajo "TRIP RECEIPT" y su barcode al pie). Es la
+     MISMA base que el snapshot guardado usa para su receiptId
+     (lib/crm/trip-receipt-snapshot: "TR-" + id sin guiones, 12
+     caracteres, mayúsculas) — dato real de ESTA reserva, estable;
+     el snapshot le añade su sufijo de versión (-V#) al guardarse. */
+  const tripCode = "TR-" + (r.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase()
 
   const shareText = [
     `${tx("Trip Receipt")} — Island City Transit`,
     `${name} · ${dateLine}`,
     `${tx("Pickup")}: ${r.pickupAddress || "—"}`,
     `${tx("Destination")}: ${r.dropoffAddress || "—"}`,
-    `${tx("Fare")} ${money(Number(r.fare) || 0)} · ${tx("Tolls")} ${money(Number(r.tolls) || 0)} · ${tx("Tip")} ${money(Number(r.tip) || 0)}`,
+    `${tx("Fare")} ${money(Number(r.fare) || 0)} · ${tx("Tolls")} ${money(Number(r.tolls) || 0)} · ${tx("Tip")} ${money(tip)}`,
     `${tx("Total")} ${money(total)}${r.paid ? ` · ${tx("PAID")} · ${payLabel(r.paymentMethod)}` : ""}`,
   ].join("\n")
 
@@ -119,7 +141,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   const fareLines: Array<[string, number]> = [
     [tx("Fare"), Number(r.fare) || 0],
-    [tx("Tip"), Number(r.tip) || 0],
+    [tx("Tip"), tip],
     [tx("Tolls"), Number(r.tolls) || 0],
     ...(waitFeeOf(r) > 0 ? [[tx("Waiting"), waitFeeOf(r)] as [string, number]] : []),
   ]
@@ -226,6 +248,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div style={{ textAlign: "center", fontWeight: 700, fontSize: 15 }}>Island City Transit</div>
         <div style={{ textAlign: "center" }}>Private Transportation</div>
         <div style={{ textAlign: "center", fontWeight: 700, marginTop: 4 }}>TRIP RECEIPT</div>
+        {tripCode.length > 3 && <div style={{ textAlign: "center" }}>{tripCode}</div>}
         <div>--------------------------------</div>
         <div>Passenger: {name}</div>
         <div>Date: {dateLine}</div>
@@ -250,6 +273,11 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {!!vehicleName && <div>Vehicle: {vehicleName} · Plate {vehicle.plate || "—"}</div>}
         <div>--------------------------------</div>
         <div style={{ textAlign: "center" }}>Thank you for riding with Island City Transit.</div>
+        {tripCode.length > 3 && (
+          <div style={{ textAlign: "center", marginTop: 6 }}>
+            <ReceiptBarcode value={tripCode} />
+          </div>
+        )}
       </div>
     </div>
   )

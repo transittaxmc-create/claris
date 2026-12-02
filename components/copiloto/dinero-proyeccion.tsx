@@ -6,11 +6,10 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { txApp, L } from "@/lib/app-lang"
-import { AlertTriangle, Check, CreditCard, MoreHorizontal, Pencil, Receipt, Repeat, TrendingUp, X } from "lucide-react"
+import { AlertTriangle, Check, CreditCard, Pencil, Receipt, Repeat, TrendingUp, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { money, migrateCategory, EXPENSE_CATEGORIES, type CashFlowEntry, type ScheduledEntry } from "./types"
 import { INCOME_CATEGORY } from "./auto-categorize"
-import { PendingDeposits } from "./pending-deposits"
 import { accountDisplayName, type DueItem, type RegisterAccount } from "./registers-store"
 import {
   FREQ_LABEL,
@@ -1000,31 +999,6 @@ export function DineroProyeccion(props: {
   )
 }
 
-/** Menú ••• del register: PENDING DEPOSITS en un sheet, sin invadir el flujo. */
-function DepositsSheet({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70" onClick={onClose}>
-      <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl border-t border-[var(--n1-border-2)] bg-[var(--bg-app)] p-4 pb-8"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-[10px] font-bold tracking-wide text-neutral-500">MORE</p>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-md border border-neutral-700 p-1 text-neutral-300"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-        <PendingDeposits />
-      </div>
-    </div>
-  )
-}
-
 function LineRow(props: { line: ForecastLine; today: string; showDate: boolean; onEdit?: (e: CashFlowEntry) => void }) {
   const { line: ln } = props
   const editable = !!ln.entry && !!props.onEdit
@@ -1127,19 +1101,6 @@ function ProjectionRegister(props: {
 
   const totalDias = fc.days.length
   const negDays = useMemo(() => fc.days.filter((d) => d.balance < 0).length, [fc])
-  // PENDING DEPOSITS vive en el menú ••• (no invasivo): sheet con los balances.
-  const [showDeposits, setShowDeposits] = useState(false)
-  const depositsBtn = (
-    <button
-      type="button"
-      onClick={() => setShowDeposits(true)}
-      title="Pending deposits"
-      aria-label="Pending deposits"
-      className="rounded-md border border-neutral-700 px-2 py-0.5 text-neutral-300"
-    >
-      <MoreHorizontal className="size-3.5" />
-    </button>
-  )
   // Registro por FECHA | DESCRIPCIÓN (+ saldo acum. debajo) | MONTO | BAL. PROYECTADO
   const cols = "grid grid-cols-[4rem_1fr_4.5rem_5rem] gap-1"
 
@@ -1158,7 +1119,6 @@ function ProjectionRegister(props: {
             Movimientos · {fc.lines.length}
           </p>
           <div className="flex gap-1.5">
-            {depositsBtn}
             <button
               type="button"
               onClick={() => props.setVerDias(false)}
@@ -1178,7 +1138,6 @@ function ProjectionRegister(props: {
             ))}
           </div>
         )}
-        {showDeposits && <DepositsSheet onClose={() => setShowDeposits(false)} />}
       </div>
     )
   }
@@ -1191,7 +1150,6 @@ function ProjectionRegister(props: {
           Projected register · {totalDias} days
         </p>
         <div className="flex gap-1.5">
-          {depositsBtn}
           <button
             type="button"
             onClick={() => props.onNewRecurrente()}
@@ -1382,7 +1340,6 @@ function ProjectionRegister(props: {
           {negDays > 0 ? <span className="font-bold text-rose-400">{negDays} in red</span> : "no dips"}
         </span>
       </p>
-      {showDeposits && <DepositsSheet onClose={() => setShowDeposits(false)} />}
     </div>
   )
 }

@@ -107,6 +107,10 @@ export interface CrmCtx {
   saveClient: (c: Client) => void
   removeClient: (id: string) => void
   assignAccountNumber: (clientId: string) => void
+  /* Al abrirse la cuenta: junta por nombre + teléfono los viajes y
+     mensajes anteriores sin dueño de esta persona en su récord
+     (decisión de Miguel, 2026-12-01 ~20:28 EST). */
+  mergeClientHistory: (client: Client) => void
   findClient: (id: string) => Client | undefined
   findOrCreateClient: (name: string, phone: string) => Client | null
   /* reservas */

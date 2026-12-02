@@ -27,17 +27,58 @@
  *
  * Nada se envía solo: "I've arrived" ENCOLA el texto en el outbox
  * aprobado del CRM, como el recibo por texto de la hoja de cobro.
+ *
+ * MENSAJE MANUAL DESDE EL VIAJE (decisión de Miguel, 2026-12-01
+ * ~20:26 EST — retoma y aprueba el tema pospuesto a las ~17:33):
+ * la tile Message abre un popup con preseteados por etapa (con el
+ * carro, la placa y su nombre del registro de Settings) o con la
+ * sugerencia de respuesta al último mensaje del cliente (el MISMO
+ * sistema de la bandeja: draftReply o buildDraftReply). Él edita
+ * y confirma; recién ahí se encola por el mismo outbox aprobado y
+ * queda grabado en Mensajes. La rejilla se reorganizó sin quitar
+ * funciones (Message abre, Receipt cierra a ancho completo). El
+ * avatar muestra la foto del CLIENTE si su archivo tiene una
+ * (decisión ~20:24 EST); la foto del carro no va en esta pantalla.
+ *
+ * TRES DECISIONES MÁS (2026-12-01 ~20:28–20:34 EST): (1) la
+ * conversación vive en el viaje si no hay cuenta y en el RÉCORD si
+ * la hay — y al abrirse la cuenta después, nombre + teléfono juntan
+ * todos los viajes y mensajes anteriores en su historial
+ * (lib/crm/account-merge.ts, aplicado en crm-screen); (2) cada
+ * etapa presionada sella GPS + hora como PRUEBA (stageProofs,
+ * lib/crm/stage-proof.ts) y esta pantalla la muestra bajo las
+ * etapas; (3) si el cliente escribe mientras Miguel está AQUÍ, el
+ * cuadrito de mensaje se abre solo con la sugerencia precargada —
+ * la apertura es automática, el envío sigue 100% manual.
+ *
+ * MAPA EN VIVO (orden de Miguel, 2026-12-01 ~21:18 EST — "Yo lo
+ * quiero"; proveedor fijado por él ~21:23 EST: "Pero pon TomTom"):
+ * entre la tarjeta principal y las tarjetas de direcciones va el
+ * bloque de la foto oscura — mapa TomTom con mi posición (el GPS
+ * del teléfono), la recogida y el destino, la ruta por carretera
+ * y el ETA CON tráfico en vivo ("ETA: X min • Y min with
+ * Traffic"), con su pastilla "Location sharing". Es el ETA EN VIVO
+ * de la carretera; los ETA de las tarjetas de direcciones son los
+ * de la hora programada — dato distinto, añadido por su orden
+ * directa (manual §66). La llave de TomTom vive SOLO en el
+ * servidor (TOMTOM_API_KEY; rutas /api/crm/tomtom/*): si falta, el
+ * bloque lo dice y no pinta ningún mapa falso. Componente:
+ * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
+import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
+import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
-import { chargeTotal, waitFeeOf } from "./sheets"
+import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
+import { TripMapBlock } from "./trip-map"
 import { waitStartedAt } from "@/lib/crm/trip-timing"
-import { payLabel, vehiclePhotoSrc, type CRMReservation } from "./types"
+import { payLabel, type CRMReservation } from "./types"
 
 type FlightData = {
   ok?: boolean
@@ -65,6 +106,7 @@ const I = {
   check: (<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m4.5 12.5 5 5L19.5 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>),
   clock: (<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" strokeWidth="2.2" /><path d="M12 7.5V12l3.2 2" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>),
   chat: (<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M12 3.5c5 0 9 3.4 9 7.7 0 4.2-4 7.6-9 7.6-1 0-2-.1-2.9-.4L4.6 20a.6.6 0 0 1-.9-.7l.6-2.5C3.2 15.3 3 14.3 3 11.2 3 6.9 7 3.5 12 3.5z" fill="#EAF1FB" /><circle cx="8.2" cy="11.2" r="1.3" fill="#10264A" /><circle cx="12" cy="11.2" r="1.3" fill="#10264A" /><circle cx="15.8" cy="11.2" r="1.3" fill="#10264A" /></svg>),
+  mail: (<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.9" /><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /></svg>),
   photo: (<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.9" /><circle cx="9" cy="10" r="1.7" fill="currentColor" /><path d="m5 17.5 4.5-4.5 3 3L16 12.5l3 3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /></svg>),
   note: (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3.5h9L19.5 8v12a1 1 0 0 1-1 1h-12a1 1 0 0 1-1-1v-15.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /><path d="M9 12h6.5M9 15.5h6.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /></svg>),
   receipt: (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3h12v18l-2-1.4L14 21l-2-1.4L10 21l-2-1.4L6 21z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /><path d="M9 8h6M9 12h6" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /></svg>),
@@ -109,6 +151,47 @@ function minutesUntil(dateKey: string, t: string): number | null {
   return diff >= 0 ? diff : null
 }
 
+/* Avatar del pasajero: si el archivo del cliente tiene foto, ESA es
+   la foto de arriba (decisión de Miguel, 2026-12-01 ~20:24 EST — el
+   espacio de foto es, como máximo, para la foto del CLIENTE; la del
+   carro no va en esta pantalla en ninguna forma). Sin foto del
+   cliente, el icono genérico de siempre. La resolución de URL es la
+   misma de CrmPhotosBlock: copia local primero, URL firmada después. */
+function ClientAvatar({ ctx, clientId }: { ctx: CrmCtx; clientId: string }) {
+  const photo = ctx.clients.find((c) => c.id === clientId)?.photos?.[0]
+  const [url, setUrl] = useState("")
+  useEffect(() => {
+    let live = true
+    setUrl("")
+    if (!photo) return
+    const local = getLocalPhotoDataUrl(photo.id)
+    if (local) {
+      setUrl(local)
+      return
+    }
+    if (photo.path && ctx.ownerId) {
+      void (async () => {
+        const sb = crmSupabaseBrowser()
+        if (!sb) return
+        const signed = await signedPhotoUrl(sb, photo.path)
+        if (signed && live) setUrl(signed)
+      })()
+    }
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photo?.id, ctx.ownerId])
+  if (url) {
+    return (
+      <span className="td-avatar">
+        <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      </span>
+    )
+  }
+  return <span className="td-avatar">{I.person}</span>
+}
+
 const STEP_LABELS = ["Pickup", "Arrived / Wait", "Passenger On Board", "Destination", "Drop Off"]
 function stepStates(r: CRMReservation): Array<"done" | "now" | "todo"> {
   if (r.status === "Completed") return ["done", "done", "done", "done", "done"]
@@ -127,6 +210,66 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      hoja PROPIA con el estilo de la pantalla, no el window.confirm
      nativo del navegador. */
   const [confirmDelete, setConfirmDelete] = useState(false)
+  /* Popup de mensaje MANUAL desde el viaje (decisión de Miguel,
+     2026-12-01 ~20:26 EST): el texto nace de un preseteado por etapa
+     o de la sugerencia de respuesta, él lo edita y SOLO al tocar
+     "Send message" se encola en el outbox aprobado. Nada se envía
+     solo — "es manual, no me arriesgo que un texto se vaya a lo loco". */
+  const [msgOpen, setMsgOpen] = useState(false)
+  const [msgText, setMsgText] = useState("")
+  /* POPUP AUTOMÁTICO DE MENSAJE ENTRANTE (decisión de Miguel,
+     2026-12-01 ~20:30 EST): si el cliente de ESTE viaje escribe
+     mientras Miguel está en esta pantalla (no en Mensajes), el
+     sistema lo detecta en el siguiente pulso de la bandeja (el
+     poll de 15 s de crm-screen) y le abre el cuadrito aquí mismo:
+     el mensaje, la sugerencia de respuesta (el mismo sistema de
+     la bandeja) y el campo para contestar sin salir del viaje. Es
+     la extensión automática del popup manual de la tile Message:
+     la APERTURA es automática; el ENVÍO sigue 100% manual — si lo
+     cierra sin responder, el cuadrito se va y él se queda en su
+     viaje. La línea base se fija al montar (lo que ya había
+     llegado no salta) y solo cuenta lo creado tras abrir la
+     pantalla, para que una hidratación de la nube no dispare
+     popups de mensajes viejos. */
+  const [autoMsgId, setAutoMsgId] = useState("")
+  const seenInboundRef = useRef<Set<string> | null>(null)
+  const seenTripRef = useRef("")
+  const mountedAtRef = useRef(0)
+  useEffect(() => {
+    if (!r) return
+    if (seenTripRef.current !== r.id) {
+      seenTripRef.current = r.id
+      seenInboundRef.current = null
+      mountedAtRef.current = Date.now()
+    }
+    const matching = ctx.messages.filter(
+      (m) =>
+        m.direction === "inbound" &&
+        m.sourceType !== "reservation_scan" &&
+        (m.reservationId === r.id || (!!r.clientId && m.clientId === r.clientId)),
+    )
+    if (seenInboundRef.current === null) {
+      seenInboundRef.current = new Set(matching.map((m) => m.id))
+      return
+    }
+    const seen = seenInboundRef.current
+    const fresh = matching.filter((m) => !seen.has(m.id) && Date.parse(m.createdAt || "") >= mountedAtRef.current - 5000)
+    for (const m of matching) seen.add(m.id)
+    if (!fresh.length || msgOpen) return
+    const newest = [...fresh].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
+    const client = ctx.clients.find((c) => c.id === r.clientId)
+    const sug = (newest.draftReply || "").trim()
+      ? (newest.draftReply as string)
+      : buildDraftReply({
+          body: newest.body || "",
+          fromName: newest.fromName || "",
+          client: client ? { name: client.name, phone: client.phone } : null,
+        })
+    setAutoMsgId(newest.id)
+    setMsgText(sug)
+    setMsgOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.messages, r?.id, r?.clientId, msgOpen])
   /* Reloj de espera (factor de las fotos de diseño de ChatGPT,
      orden de Miguel 2026-12-01 ~19:16 EST): mientras la etapa es
      "arrived" la pantalla muestra el tiempo de espera corriendo,
@@ -218,7 +361,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   }
   const vehicle = ctx.vehicle
   const vehicleName = [vehicle.make, vehicle.model].filter(Boolean).join(" ") || "Vehicle"
-  const vehPhoto = vehiclePhotoSrc(vehicle)
   const flightLabel = (() => {
     const raw = (r.flightNumber || "").replace(/\s+/g, "")
     if (/[A-Za-z]/.test(raw)) return raw.toUpperCase()
@@ -344,6 +486,82 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     ctx.toast(tx("Arrival message queued in Messages — it sends only through the approved outbox."))
   }
 
+  /* ── Mensaje manual desde el viaje (decisión ~20:26 EST) ────────
+     Preseteados por etapa, con el carro, la placa y su nombre del
+     registro de Settings (ctx.vehicle). La respuesta en el sitio usa
+     EL MISMO sistema de sugerencias de la bandeja: draftReply de la
+     nube si existe; si no, buildDraftReply local. Todo pasa por el
+     mismo queueOutgoing: el mensaje queda grabado en Mensajes. */
+  const clientObj = ctx.clients.find((c) => c.id === r.clientId)
+  const latestInbound = ctx.messages
+    .filter((m) => m.direction === "inbound" && (m.reservationId === r.id || (!!r.clientId && m.clientId === r.clientId)))
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
+  /* El mensaje que disparó el popup automático, si lo hubo: el
+     cuadrito muestra ESE mensaje (que es el más reciente) y su
+     título lo anuncia como nuevo. */
+  const autoMsg = autoMsgId ? ctx.messages.find((m) => m.id === autoMsgId) : undefined
+  const shownInbound = autoMsg || latestInbound
+  const suggestionFor = (m: (typeof ctx.messages)[number]): string =>
+    (m.draftReply || "").trim()
+      ? (m.draftReply as string)
+      : buildDraftReply({
+          body: m.body || "",
+          fromName: m.fromName || "",
+          client: clientObj ? { name: clientObj.name, phone: clientObj.phone } : null,
+        })
+  const msgFirstName = (resTitle(ctx, r) || "there").split(" ")[0]
+  const vehDesc = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
+  const presetTexts: Record<"driver" | "onmyway" | "arrived", string> = {
+    driver: `Hi ${msgFirstName}, this is Miguel, your driver from Island City Transit. I'll be driving a ${vehDesc || "2025 Toyota Grand Highlander Black"}${vehicle.plate ? `, plate ${vehicle.plate}` : ""}.`,
+    onmyway: `Hi ${msgFirstName}, I'm on my way. — Miguel`,
+    arrived: `Hi ${msgFirstName}, I've arrived and I'm waiting outside. — Miguel`,
+  }
+  function openMessage() {
+    setAutoMsgId("")
+    if (latestInbound) {
+      setMsgText(suggestionFor(latestInbound))
+    } else {
+      const st = r!.stage || ""
+      setMsgText(st === "enroute" ? presetTexts.onmyway : st === "arrived" ? presetTexts.arrived : st === "onboard" ? "" : presetTexts.driver)
+    }
+    setMsgOpen(true)
+  }
+  function confirmSendMessage() {
+    const body = msgText.trim()
+    if (!body) {
+      ctx.toast(tx("Write your message…"))
+      return
+    }
+    /* El preseteado de llegada respeta la guarda §3.1: si ya hay un
+       aviso de llegada en el outbox para esta reserva, no va otro. */
+    if (body.includes("I've arrived and I'm waiting outside")) {
+      const alreadyQueued = ctx.messages.some(
+        (m) =>
+          m.direction === "outbound" &&
+          m.reservationId === r!.id &&
+          (m.body || "").includes("I've arrived and I'm waiting outside"),
+      )
+      if (alreadyQueued) {
+        ctx.toast(tx("Arrival message already queued."))
+        return
+      }
+    }
+    ctx.queueOutgoing({
+      clientId: r!.clientId,
+      reservationId: r!.id,
+      channel: "SMS",
+      lane: "sms_transport",
+      fn: "transport",
+      fromName: "Island City Transit",
+      fromPhone: "",
+      body,
+      draftReply: "",
+    })
+    ctx.toast(tx("Message queued in Messages — it sends only through the approved outbox."))
+    setMsgOpen(false)
+    setAutoMsgId("")
+  }
+
   const addrCard = (
     kind: "pickup" | "stop" | "destination",
     label: string,
@@ -412,7 +630,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
         <div className="tdcard">
           <div className="td-toprow">
-            <span className="td-avatar">{I.person}</span>
+            <ClientAvatar ctx={ctx} clientId={r.clientId} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="td-name">{resTitle(ctx, r)}</div>
             </div>
@@ -433,12 +651,13 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
           <div className="td-hr" />
           <div className="td-vehrow">
+            {/* Vehículo SOLO EN TEXTO (decisión de Miguel, 2026-12-01
+                ~20:22 EST): la foto del carro SALE de esta pantalla —
+                "yo no tengo que ver esa foto, yo sé en el carro que
+                ando". Modelo y placa se leen del registro maestro de
+                Settings → Vehicle & driver (ctx.vehicle). La foto vive
+                en ese registro, no aquí. */}
             <div className="td-veh">
-              {vehPhoto ? (
-                <img src={vehPhoto} alt="" />
-              ) : (
-                <span style={{ width: 102, display: "grid", placeItems: "center", flex: "none" }}>{I.car}</span>
-              )}
               <div style={{ minWidth: 0 }}>
                 <div className="vn">{vehicleName}</div>
                 <div className="vp">{vehicle.plate || "—"}</div>
@@ -480,6 +699,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           )}
         </div>
 
+        {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
+            entre la tarjeta principal y las tarjetas de direcciones */}
+        <TripMapBlock ctx={ctx} r={r} />
+
         {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
         {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
         {!!r.stopAddress && addrCard("stop", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
@@ -506,6 +729,37 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </div>
           )}
         </div>
+
+        {/* PRUEBA GPS DE ETAPAS (decisión de Miguel, 2026-12-01
+            ~20:29 EST): cada etapa presionada selló lugar y hora
+            automáticamente (stageProofs, escrito en crm-screen al
+            pasar por updateReservation). Aquí se lee la constancia:
+            dónde recogió y dónde dejó, con su hora. */}
+        {(r.stageProofs || []).length > 0 && (
+          <div className="tdcard">
+            <div className="td-addr-lab">
+              <span className="ic">{I.pinBlue}</span>
+              <span className="lb">{tx("Trip proof · GPS")}</span>
+            </div>
+            {r.stageProofs.map((p) => (
+              <div key={p.stage} className="td-frow" style={{ marginTop: 6 }}>
+                <span>
+                  {p.stage === "enroute"
+                    ? tx("On the way")
+                    : p.stage === "arrived"
+                      ? tx("Arrived")
+                      : p.stage === "onboard"
+                        ? tx("On board")
+                        : tx("Drop Off")}
+                </span>
+                <b>{fmtDateTime(p.at, "en-US")}</b>
+                <span style={{ color: "var(--muted)" }}>
+                  {p.place || (p.lat != null && p.lng != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : tx("Location unavailable"))}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* FARE — fila de 4 columnas como en la foto de Miguel
             (Fare / método / Tolls / Tip, con su icono y color) */}
@@ -537,7 +791,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <div className="td-fcol">
               <span className="fi" style={{ color: "#FFC11A" }}>{I.star}</span>
               <span className="fl" style={{ color: "#FFC11A" }}>{tx("Tip")}</span>
-              <b>{money(Number(r.tip) || 0)}</b>
+              <b>{money(tipOf(r))}</b>
             </div>
             {!r.paymentMethod && (
               <div className="td-fcol">
@@ -568,8 +822,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           )}
         </div>
 
-        {/* Rejilla de acciones */}
+        {/* Rejilla de acciones — reorganizada (decisión de Miguel,
+            ~20:23 EST): Message abre la rejilla y Receipt cierra a
+            ancho completo; las mismas funciones, organizadas. */}
         <div className="td-grid">
+          <button type="button" className="td-act" onClick={openMessage}>
+            {I.mail}
+            <span>
+              <span className="t1">{tx("Message")}</span>
+              <span className="t2" style={{ display: "block" }}>{tx("Text this client")}</span>
+            </span>
+          </button>
           <button type="button" className="td-act" disabled={closed} style={closed ? { opacity: 0.5 } : undefined} onClick={sendArrived}>
             {I.chat}
             <span><span className="t1">{tx("I've arrived")}</span></span>
@@ -588,7 +851,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <span className="t2" style={{ display: "block" }}>{r.notes ? tx("View note") : tx("Add Note")}</span>
             </span>
           </button>
-          <button type="button" className="td-act" onClick={() => ctx.patchUi({ receiptSel: r.id })}>
+          <button type="button" className="td-act wide" onClick={() => ctx.patchUi({ receiptSel: r.id })}>
             {I.receipt}
             <span>
               <span className="t1">{tx("Receipt")}</span>
@@ -640,6 +903,58 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                   }}
                 >
                   {I.trash} {tx("Delete")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {msgOpen && (
+          <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Message to")}>
+            <div className="td-confirm-card msg">
+              <div className="td-confirm-title">{autoMsg ? `${tx("New message from")} ${resTitle(ctx, r)}` : `${tx("Message to")} ${resTitle(ctx, r)}`}</div>
+              {shownInbound && (
+                <div className="td-msg-in">
+                  <span className="lb">{tx("Latest message from")} {resTitle(ctx, r)}</span>
+                  {shownInbound.body || "—"}
+                </div>
+              )}
+              <div className="td-msg-chips">
+                <button type="button" className={`td-msg-chip${msgText === presetTexts.driver ? " on" : ""}`} onClick={() => setMsgText(presetTexts.driver)}>
+                  {tx("This is your driver")}
+                </button>
+                <button type="button" className={`td-msg-chip${msgText === presetTexts.onmyway ? " on" : ""}`} onClick={() => setMsgText(presetTexts.onmyway)}>
+                  {tx("On my way")}
+                </button>
+                <button type="button" className={`td-msg-chip${msgText === presetTexts.arrived ? " on" : ""}`} onClick={() => setMsgText(presetTexts.arrived)}>
+                  {tx("I've arrived")}
+                </button>
+                {latestInbound && (
+                  <button type="button" className="td-msg-chip" onClick={() => setMsgText(suggestionFor(latestInbound))}>
+                    {tx("Use suggested reply")}
+                  </button>
+                )}
+              </div>
+              <textarea
+                className="td-msg-ta"
+                value={msgText}
+                onChange={(e) => setMsgText(e.target.value)}
+                placeholder={tx("Write your message…")}
+                aria-label={tx("Write your message…")}
+              />
+              <div className="td-msg-note">{tx("Nothing sends until you tap Send message.")}</div>
+              <div className="td-confirm-row">
+                <button
+                  type="button"
+                  className="td-confirm-cancel"
+                  onClick={() => {
+                    setMsgOpen(false)
+                    setAutoMsgId("")
+                  }}
+                >
+                  {tx("Cancel")}
+                </button>
+                <button type="button" className="td-msg-send" onClick={confirmSendMessage}>
+                  {tx("Send message")}
                 </button>
               </div>
             </div>

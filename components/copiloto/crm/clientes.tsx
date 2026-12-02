@@ -347,7 +347,12 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
       }
     }
     setDupId("")
-    ctx.saveClient({ ...draft, name: draft.name.trim(), accountNumber: acct, referredBy: referredBy.trim() } as Client)
+    const saved = { ...draft, name: draft.name.trim(), accountNumber: acct, referredBy: referredBy.trim() } as Client
+    ctx.saveClient(saved)
+    // Cuenta nueva creada a mano: su historial anterior (viajes y
+    // mensajes sin dueño de esta persona) entra a su récord en el
+    // mismo acto (decisión de Miguel, 2026-12-01 ~20:28 EST).
+    if (!editing) ctx.mergeClientHistory(saved)
     close()
     ctx.toast(tx("Client saved."))
   }

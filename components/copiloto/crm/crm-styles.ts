@@ -131,8 +131,26 @@ export const CRM_CSS = `
 .crmx .td-fullroute{display:inline-flex;align-items:center;gap:4px;color:var(--signal);font:800 13px var(--body);letter-spacing:.05em;text-decoration:none;min-width:86px;justify-content:flex-end}
 .crmx .td-share{display:inline-flex;align-items:center;gap:5px;background:none;border:none;color:var(--td-link);font:600 16.5px var(--body);cursor:pointer;padding:6px 4px;min-width:86px;justify-content:flex-end}
 .crmx .tdcard{background:linear-gradient(180deg,var(--td-card-0),var(--td-card-1));border:1px solid var(--td-line-2);border-radius:18px;padding:16px;margin-bottom:12px}
+.crmx .td-mapcard{padding:0;overflow:hidden}
+.crmx .td-maphead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 10px}
+.crmx .td-maphead strong{font-size:15px;font-weight:800;color:var(--td-ink)}
+.crmx .td-mapshare{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--td-mut);border:1px solid var(--td-line-2);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.crmx .td-mapshare i{width:8px;height:8px;border-radius:50%;background:#64748B;flex:none}
+.crmx .td-mapshare.on{color:#4ADE80}
+.crmx .td-mapshare.on i{background:#22C55E;box-shadow:0 0 6px #22C55E}
+.crmx .td-mapview{position:relative;height:clamp(170px,52vw,230px);overflow:hidden;background:#0A1526}
+.crmx .td-maptile{position:absolute;width:256px;height:256px;max-width:none;user-select:none}
+.crmx .td-maproute{position:absolute;inset:0;pointer-events:none}
+.crmx .td-mapmark{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:none;z-index:3}
+.crmx .td-mapmarklabel{margin-top:1px;background:rgba(6,14,27,.88);color:#fff;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.crmx .td-mapme{position:absolute;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;background:#2563EB;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:4;pointer-events:none}
+.crmx .td-mapattr{position:absolute;right:6px;bottom:5px;font-size:10px;font-weight:600;color:rgba(255,255,255,.85);background:rgba(6,14,27,.65);border-radius:5px;padding:1px 5px;z-index:5;pointer-events:none}
+.crmx .td-mapeta{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px 12px}
+.crmx .td-mapeta span{font-size:14.5px;font-weight:800;color:var(--td-ink)}
+.crmx .td-mapeta small{font-size:12px;font-weight:700;color:var(--td-mut);white-space:nowrap}
+.crmx .td-mapmsg{margin:0;padding:0 14px 14px;font-size:13px;font-weight:600;color:var(--td-mut)}
 .crmx .td-toprow{display:flex;align-items:center;gap:12px}
-.crmx .td-avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(180deg,var(--td-avatar-0),var(--td-avatar-1));display:grid;place-items:center;flex:none}
+.crmx .td-avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(180deg,var(--td-avatar-0),var(--td-avatar-1));display:grid;place-items:center;flex:none;overflow:hidden}
 .crmx .td-name{font:700 19px var(--body);color:var(--td-ink);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crmx .td-pill{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--td-ok-fill);color:var(--td-ok-text);background:var(--td-ok-wash);border-radius:8px;padding:6px 12px;font:700 13.5px var(--body);flex:none}
 .crmx .td-pill.grey{border-color:var(--td-step-idle);color:var(--td-mut-2);background:rgba(58,74,99,.25)}
@@ -141,7 +159,6 @@ export const CRM_CSS = `
 .crmx .td-hr{height:1px;background:var(--td-line);margin:14px 0}
 .crmx .td-vehrow{display:flex;gap:12px;align-items:center}
 .crmx .td-veh{display:flex;gap:10px;align-items:center;flex:1.55;min-width:0}
-.crmx .td-veh img{width:80px;max-height:52px;object-fit:contain;border-radius:6px;flex:none}
 .crmx .td-veh .vn{font:700 15.5px var(--body);color:var(--td-ink);line-height:1.2}
 .crmx .td-veh .vp{font:600 14.5px var(--body);color:var(--td-mut);margin-top:2px}
 .crmx .td-flight{flex:1;border-left:1px solid var(--td-line);padding-left:12px;display:flex;gap:9px;align-items:center;min-width:0}
@@ -163,6 +180,13 @@ export const CRM_CSS = `
 .crmx .tdstep.now .dot{background:var(--td-step-now-bg);border-color:var(--td-link);color:var(--td-link-soft)}
 .crmx .tdstep small{font:600 11.5px var(--body);color:var(--td-mut-3);margin-top:6px;line-height:1.2}
 .crmx .tdstep.done small{color:var(--td-step-txt)}.crmx .tdstep.now small{color:#fff}
+/* Botón de etapa: nivel secundario, como quedó publicado.
+   NOTA (2026-12-01 ~20:20 EST): el relleno azul sólido que trae la
+   foto CLARA de ChatGPT ("I'M ON MY WAY") se construyó en este lote
+   y se REVIERTE en el mismo lote — Miguel escogió la foto OSCURA
+   como base, descartó la clara y dejó "I'm On My Way" MARCADO como
+   decisión suya pendiente (ni se suma ni se descarta). El botón
+   queda exactamente como está en producción hasta que él diga. */
 .crmx .td-stagebtn{flex:1;background:var(--td-btn-2);border:1.5px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 6px;font:700 14.5px var(--body);display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:nowrap}
 .crmx .td-stagebtn.done{background:var(--td-act-1);color:var(--td-ok-text);cursor:default}
 .crmx .td-fare4{display:flex;align-items:stretch}
@@ -224,4 +248,20 @@ export const CRM_CSS = `
 .crmx .td-confirm-sub{font:500 13.5px var(--body);color:var(--td-mut-2);margin-top:6px;line-height:1.45}
 .crmx .td-confirm-row{display:flex;gap:10px;margin-top:16px}
 .crmx .td-confirm-cancel{flex:1;background:var(--td-btn-2);border:1px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:13px;font:700 15.5px var(--body);cursor:pointer}
-.crmx .td-confirm-del{flex:1;background:none;border:1.5px solid var(--td-red);color:var(--td-red-text);border-radius:8px;padding:13px;font:700 15.5px var(--body);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}`
+.crmx .td-confirm-del{flex:1;background:none;border:1.5px solid var(--td-red);color:var(--td-red-text);border-radius:8px;padding:13px;font:700 15.5px var(--body);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+/* Reorganización de la rejilla de acciones (decisión de Miguel, 2026-12-01
+   ~20:23 EST): Message entra como primera tile y Receipt cierra a ancho
+   completo — mismas funciones, organizadas, sin cápsulas (radio 10px). */
+.crmx .td-act.wide{grid-column:1 / -1;justify-content:center}
+/* Popup de mensaje MANUAL desde el viaje (decisión de Miguel, 2026-12-01
+   ~20:26 EST): preseteados por etapa + respuesta en el sitio; nada se
+   envía hasta que él confirma en el popup. Reusa el caparazón td-confirm. */
+.crmx .td-confirm-card.msg{text-align:left}
+.crmx .td-msg-chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 2px}
+.crmx .td-msg-chip{background:var(--td-btn-2);border:1px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:7px 11px;font:600 13px var(--body);cursor:pointer}
+.crmx .td-msg-chip.on{background:var(--td-btn-primary);border-color:var(--td-btn-primary);color:#fff}
+.crmx .td-msg-in{background:var(--td-act-1);border:1px solid var(--td-line);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.45;margin-top:12px;color:var(--td-ink-2)}
+.crmx .td-msg-in .lb{font:700 11px var(--body);letter-spacing:.04em;color:var(--td-mut-3);text-transform:uppercase;display:block;margin-bottom:4px}
+.crmx .td-msg-ta{width:100%;min-height:92px;background:var(--td-bg-1);color:var(--td-ink);border:1px solid var(--td-line-2);border-radius:10px;padding:10px 12px;font:500 14.5px/1.45 var(--body);margin-top:10px;resize:vertical;box-sizing:border-box}
+.crmx .td-msg-note{font-size:12px;color:var(--td-mut-3);margin-top:8px}
+.crmx .td-msg-send{flex:1;background:var(--td-btn-primary);color:#fff;border:none;border-radius:8px;padding:13px;font:700 15.5px var(--body);cursor:pointer}`

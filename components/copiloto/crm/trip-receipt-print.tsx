@@ -5,6 +5,7 @@ import { L } from "@/lib/app-lang"
 import type { CRMReservation, Vehicle } from "./types"
 import type { ReceiptBusinessArea } from "@/lib/crm/trip-receipt-snapshot"
 import { money } from "./helpers"
+import { ReceiptBarcode } from "./receipt-barcode"
 import type { CrmCtx } from "./ctx"
 
 type SavedReceipt = {
@@ -169,6 +170,7 @@ export function TripReceiptPrint({
         .tr-address span { font-weight: 600; overflow-wrap: anywhere; }
         .tr-total, .tr-balance { display: flex; justify-content: space-between; border-top: 1px solid #000; margin-top: 5px; padding-top: 6px; font-size: 14px; font-weight: 900; }
         .tr-footer { border-top: 1px dashed #000; padding-top: 8px; }
+        .tr-barcode { margin-top: 6px; }
         @media screen { body { padding: 8px; } }
       `
       printWindow.document.open()
@@ -383,6 +385,10 @@ export function TripReceiptPrint({
                 <div className="tr-small">Issued {new Date(snapshot.issuedAt).toLocaleString("en-US")}</div>
                 <div className="tr-small">Reference: {snapshot.reservationId}</div>
                 <div className="tr-small">Snapshot SHA-256: {receipt?.snapshot_sha256}</div>
+                {/* Barcode del recibo (diseño de ChatGPT escogido por
+                    Miguel, 2026-12-01 ~19:58 EST): Code 39 del número
+                    real de ESTE recibo guardado, al pie del documento. */}
+                <div className="tr-barcode"><ReceiptBarcode value={snapshot.receiptId} width="48mm" height="11mm" /></div>
               </footer>
             </article>
           </div>
@@ -427,6 +433,7 @@ export function TripReceiptPrint({
             .tr-address span { font-weight:600; overflow-wrap:anywhere; }
             .tr-total,.tr-balance { display:flex; justify-content:space-between; border-top:1px solid #000; margin-top:5px; padding-top:6px; font-size:14px; font-weight:900; }
             .tr-footer { border-top:1px dashed #000; padding-top:8px; }
+            .tr-barcode { margin-top:6px; }
             @page { size:80mm; margin:0; }
             @media print {
               body * { visibility:hidden !important; }

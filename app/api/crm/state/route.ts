@@ -91,6 +91,13 @@ export async function GET() {
   const settingsRes = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
   if (!settingsRes.error && settingsRes.data) {
     vehicle = (settingsRes.data as { vehicle?: Record<string, unknown> }).vehicle || null
+    // La llave de TomTom (Settings → TomTom, §67) vive en el campo
+    // reservado tomtomApiKey y NUNCA baja al cliente: se quita aquí
+    // y el POST la preserva cuando el vehículo llega sin ella.
+    if (vehicle && "tomtomApiKey" in vehicle) {
+      vehicle = { ...vehicle }
+      delete vehicle.tomtomApiKey
+    }
   }
   return NextResponse.json({
     ok: true,
@@ -327,8 +334,19 @@ export async function POST(req: Request) {
       if (error) throw error
     }
     if (body.vehicle && typeof body.vehicle === "object") {
+      // Preserva la llave de TomTom (§67): el cliente nunca la
+      // recibe (el GET la quita), así que un guardado del vehículo
+      // sin ella no debe borrarla de la fila.
+      let vehicleToSave: Record<string, unknown> = body.vehicle as Record<string, unknown>
+      if (!("tomtomApiKey" in vehicleToSave)) {
+        const cur = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+        const curVehicle = (cur.data as { vehicle?: Record<string, unknown> } | null)?.vehicle
+        if (curVehicle && typeof curVehicle.tomtomApiKey === "string" && curVehicle.tomtomApiKey) {
+          vehicleToSave = { ...vehicleToSave, tomtomApiKey: curVehicle.tomtomApiKey }
+        }
+      }
       const { error } = await supabase.from("crm_settings").upsert(
-        { user_id: userId, vehicle: body.vehicle, updated_at: now },
+        { user_id: userId, vehicle: vehicleToSave, updated_at: now },
         { onConflict: "user_id" },
       )
       if (error) throw error

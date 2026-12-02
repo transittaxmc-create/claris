@@ -17,6 +17,9 @@
  */
 import type { CrmPhoto } from "@/lib/crm/crm-cloud"
 import { deriveLane } from "@/lib/crm/classify-inbound"
+import type { StageProof } from "@/lib/crm/stage-proof"
+
+export type { StageProof }
 
 export type { CrmPhoto }
 
@@ -109,13 +112,18 @@ export type CRMReservation = {
   flightStatus?: string
   flightLandedAt?: string
   arrivedAt?: string
+  // Prueba GPS de cada etapa (decisión de Miguel, 2026-12-01
+  // ~20:29 EST): una estampa por etapa presionada — lugar y hora
+  // sellados automáticamente al presionar (lib/crm/stage-proof.ts).
+  // EXTRA de dispositivo, como la etapa misma.
+  stageProofs: StageProof[]
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
   "stage", "tolls", "tollHits", "fare", "tip", "tipAmount", "luggage", "fareAllIn", "waitMinutes", "paymentMethod",
   "paid", "paidAt", "payRef", "payVia", "receiptChoice", "cashTendered", "cashChange",
   "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
-  "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt",
+  "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt", "stageProofs",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"
@@ -206,6 +214,17 @@ export const emptyBlock = (): CrmBlock => ({
   note: "",
 })
 
+/** Un documento privado de Settings → Document Information
+ *  (orden de Miguel, 2026-12-01 ~21:29 EST): foto del seguro, la
+ *  inspección del DMV, los diamonds de TLC, su hack license o el
+ *  documento del carro que sea — copia SOLO para él, con su
+ *  nombre; nada se comparte automáticamente. */
+export type VehicleDocument = {
+  id: string
+  name: string
+  photo: string
+}
+
 export type Vehicle = {
   driver: string
   make: string
@@ -216,12 +235,22 @@ export type Vehicle = {
   plate: string
   zelle: string
   zellePhone: string
+  /** Foto del código QR de cobro de Zelle (Settings, 2026-12-01
+   *  ~21:25 EST): se establece una vez; se muestra al cobrar. */
+  zelleQr: string
   venmo: string
   venmoPhone: string
   /** Exact HTTPS share URL from Venmo Business Profile QR; manual verification only. */
   venmoBusinessProfileUrl?: string
+  venmoQr: string
   cashapp: string
   cashappPhone: string
+  cashappQr: string
+  paypal: string
+  paypalPhone: string
+  paypalQr: string
+  /** Document Information: las copias privadas de sus documentos. */
+  documents: VehicleDocument[]
 }
 
 /** Datos de cobro precargados = DEMO claramente ficticios (dominio
@@ -240,11 +269,18 @@ export const VEHICLE_DEFAULTS: Vehicle = {
   plate: "T147936C",
   zelle: "demo@islandcity.example",
   zellePhone: "(555) 010-1234",
+  zelleQr: "",
   venmo: "@IslandCityDemo",
   venmoPhone: "(555) 010-1234",
   venmoBusinessProfileUrl: "",
+  venmoQr: "",
   cashapp: "$IslandCityDemo",
   cashappPhone: "(555) 010-1234",
+  cashappQr: "",
+  paypal: "demo@islandcity.example",
+  paypalPhone: "(555) 010-1234",
+  paypalQr: "",
+  documents: [],
 }
 
 /** Marcas/modelos/colores del formulario del vehículo — las listas
@@ -285,9 +321,9 @@ export const VEHICLE_YEARS: string[] = Array.from({ length: 20 }, (_, i) => Stri
  *  cual se guardó, vacío incluido. */
 export function vehicleWithDefaults(saved: Partial<Vehicle>): Vehicle {
   const out: Vehicle = { ...VEHICLE_DEFAULTS, ...saved }
-  const identity: (keyof Vehicle)[] = ["make", "model", "year", "color"]
+  const identity = ["make", "model", "year", "color"] as const
   for (const k of identity) {
-    if (!String(out[k] || "").trim()) out[k] = (VEHICLE_DEFAULTS[k] ?? out[k]) as string
+    if (!String(out[k] || "").trim()) out[k] = VEHICLE_DEFAULTS[k] ?? out[k]
   }
   return out
 }
@@ -354,7 +390,7 @@ export const emptyReservation = (): CRMReservation => ({
   flightNumber: "", flightDate: "", scheduledArrival: "", terminal: "", gate: "",
   notes: "", photos: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   stage: "", tolls: 0, tollHits: [], fare: 0, tip: 0, tipAmount: 0, luggage: 0, fareAllIn: false, waitMinutes: "", paymentMethod: "", paid: false,
-  paidAt: "", payRef: "", payVia: "", receiptChoice: "", cashTendered: 0, cashChange: 0,
+  paidAt: "", payRef: "", payVia: "", receiptChoice: "", cashTendered: 0, cashChange: 0, stageProofs: [],
 })
 
 export function normalizeReservation(raw: Partial<CRMReservation> & { id: string }): CRMReservation {
@@ -363,6 +399,7 @@ export function normalizeReservation(raw: Partial<CRMReservation> & { id: string
     ...raw,
     photos: Array.isArray(raw.photos) ? raw.photos : [],
     tollHits: Array.isArray(raw.tollHits) ? raw.tollHits : [],
+    stageProofs: Array.isArray(raw.stageProofs) ? raw.stageProofs : [],
     fareAllIn: !!raw.fareAllIn,
     tip: Math.max(0, Number(raw.tip) || 0),
     luggage: Math.max(0, Math.floor(Number(raw.luggage) || 0)),

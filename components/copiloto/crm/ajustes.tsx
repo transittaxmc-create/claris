@@ -8,7 +8,7 @@
  * porque la cuenta es la puerta de los datos en este teléfono.
  * Todo formulario sale sin guardar con X/Cancel.
  */
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { fileToDownscaledDataUrl } from "@/lib/crm/crm-photos"
 import { CRMNotifications } from "../crm-notifications"
 import { SquareTerminalSettings } from "./square-terminal-settings"
@@ -16,7 +16,211 @@ import { CrmCloudPanel } from "./cloud-panel"
 import { SquareConnectionPanel } from "./square-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
-import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, VEHICLE_YEARS, vehiclePhotoSrc, type Vehicle } from "./types"
+import { VEHICLE_COLORS, VEHICLE_MAKES, VEHICLE_MODELS, VEHICLE_YEARS, vehiclePhotoSrc, type Vehicle, type VehicleDocument } from "./types"
+
+const newDocId = (): string =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2)
+
+/** Subida de la foto del QR de cobro de un método (Settings →
+ *  Payment info, orden de Miguel 2026-12-01 ~21:25 EST): en
+ *  Settings solo se establece; el uso es al cobrar. */
+function QrUpload({ label, value, onChange, toast }: { label: string; value: string; onChange: (v: string) => void; toast: (m: string) => void }) {
+  const ref = useRef<HTMLInputElement | null>(null)
+  return (
+    <div className="fld">
+      <label>{label} — {tx("QR code")}</label>
+      {value ? (
+        <div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={value} alt={`${label} QR`} style={{ width: 150, height: 150, objectFit: "contain", background: "#fff", borderRadius: 10 }} />
+        </div>
+      ) : null}
+      <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+        <button type="button" className="btn" onClick={() => ref.current?.click()}>
+          {value ? tx("Replace QR") : tx("Upload QR")}
+        </button>
+        {value ? (
+          <button type="button" className="btn" onClick={() => onChange("")}>
+            {tx("Remove QR")}
+          </button>
+        ) : null}
+      </div>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ""
+          if (f) void fileToDownscaledDataUrl(f).then(onChange).catch(() => toast(tx("That photo could not be read.")))
+        }}
+      />
+    </div>
+  )
+}
+
+/** Una fila de Document Information: nombre + foto privada del
+ *  documento, con descarga para que Miguel se la lleve (p. ej.
+ *  adjuntarla a un email al seguro) cuando él lo decida. */
+function DocRow({ doc, onChange, onRemove, toast }: { doc: VehicleDocument; onChange: (d: VehicleDocument) => void; onRemove: () => void; toast: (m: string) => void }) {
+  const ref = useRef<HTMLInputElement | null>(null)
+  return (
+    <div className="fld" style={{ border: "1px solid var(--line, #2A3B57)", borderRadius: 12, padding: 10 }}>
+      <label>{tx("Document name")}</label>
+      <input value={doc.name} onChange={(e) => onChange({ ...doc, name: e.target.value })} placeholder={tx("Document name")} />
+      {doc.photo ? (
+        <div style={{ marginTop: 8 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={doc.photo} alt={doc.name} style={{ width: "100%", maxHeight: 220, objectFit: "contain", background: "#0A1526", borderRadius: 10 }} />
+        </div>
+      ) : null}
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn" onClick={() => ref.current?.click()}>
+          {doc.photo ? tx("Replace photo") : tx("Upload photo")}
+        </button>
+        {doc.photo ? (
+          <a className="btn" href={doc.photo} download={`${doc.name || "document"}.jpg`} style={{ textDecoration: "none" }}>
+            {tx("Download")}
+          </a>
+        ) : null}
+        <button type="button" className="btn" onClick={onRemove}>
+          {tx("Remove document")}
+        </button>
+      </div>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ""
+          if (f) void fileToDownscaledDataUrl(f).then((url) => onChange({ ...doc, photo: url })).catch(() => toast(tx("That photo could not be read.")))
+        }}
+      />
+    </div>
+  )
+}
+
+/** SETTINGS → TOMTOM (orden de Miguel, 2026-12-01 ~21:32 EST —
+ *  "En setting. Pon eso."): el campo de su llave de TomTom. Se
+ *  guarda al momento por su propia ruta server-side
+ *  (/api/crm/settings/tomtom), que la valida contra TomTom antes
+ *  de guardarla; la llave nunca se vuelve a mostrar ni baja al
+ *  navegador — aquí solo se ve si hay una activa. */
+function TomTomKeySection({ ctx }: { ctx: CrmCtx }) {
+  const [configured, setConfigured] = useState<boolean | null>(null)
+  const [value, setValue] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState("")
+
+  useEffect(() => {
+    let alive = true
+    fetch("/api/crm/settings/tomtom")
+      .then(async (res) => {
+        if (!alive) return
+        if (res.status === 401) {
+          setConfigured(null)
+          setMsg(tx("Sign in to the CRM cloud first — the key is saved in your account."))
+          return
+        }
+        const data = (await res.json()) as { configured?: boolean }
+        setConfigured(!!data.configured)
+      })
+      .catch(() => {
+        if (alive) setConfigured(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const saveKey = async () => {
+    const key = value.trim()
+    if (!key || busy) return
+    setBusy(true)
+    setMsg("")
+    try {
+      const res = await fetch("/api/crm/settings/tomtom", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { configured?: boolean; verified?: boolean; error?: string }
+      if (res.ok && data.configured) {
+        setConfigured(true)
+        setValue("")
+        setMsg(data.verified ? tx("Key saved and verified with TomTom.") : tx("Key saved."))
+        ctx.toast(tx("Key saved."))
+      } else if (data.error === "key_rejected_by_tomtom") {
+        setMsg(tx("That key was rejected by TomTom — check it and try again."))
+      } else if (res.status === 401) {
+        setMsg(tx("Sign in to the CRM cloud first — the key is saved in your account."))
+      } else {
+        setMsg(tx("The key could not be saved. Try again."))
+      }
+    } catch {
+      setMsg(tx("The key could not be saved. Try again."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const removeKey = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await fetch("/api/crm/settings/tomtom", { method: "DELETE" })
+      const data = (await res.json().catch(() => ({}))) as { configured?: boolean }
+      if (res.ok) {
+        setConfigured(!!data.configured)
+        setMsg("")
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="setsec">{tx("TOMTOM — LIVE MAP")}</div>
+      <div className="notebox">{tx("The key is stored privately in your account and used only by the server for the live map. It is never shown again.")}</div>
+      <div className="notebox">
+        {configured === null
+          ? tx("Checking the TomTom key…")
+          : configured
+            ? tx("TomTom key active — the live map is on.")
+            : tx("No TomTom key yet — the live map is waiting for it.")}
+      </div>
+      <div className="fld">
+        <label>{tx("TomTom API key")}</label>
+        <input
+          type="password"
+          autoComplete="off"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={tx("Paste your TomTom API key")}
+        />
+      </div>
+      {msg ? <div className="notebox">{msg}</div> : null}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn primary" disabled={busy || !value.trim()} onClick={() => void saveKey()}>
+          {tx("Save key")}
+        </button>
+        {configured ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => void removeKey()}>
+            {tx("Remove key")}
+          </button>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+const DOC_PRESETS = ["Insurance", "DMV Inspection", "TLC Diamonds", "Hack License", "Vehicle Registration"]
 
 export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
   const [draft, setDraft] = useState<Vehicle>({ ...ctx.vehicle })
@@ -157,6 +361,37 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           />
         </div>
 
+        <div className="setsec">{tx("DOCUMENT INFORMATION")}</div>
+        <div className="notebox">{tx("Private copies of your documents — only you can see them. Nothing is shared automatically.")}</div>
+        {(draft.documents || []).map((doc) => (
+          <DocRow
+            key={doc.id}
+            doc={doc}
+            toast={ctx.toast}
+            onChange={(d) => set({ documents: (draft.documents || []).map((x) => (x.id === d.id ? d : x)) })}
+            onRemove={() => set({ documents: (draft.documents || []).filter((x) => x.id !== doc.id) })}
+          />
+        ))}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+          {DOC_PRESETS.filter((p) => !(draft.documents || []).some((d) => d.name === p)).map((p) => (
+            <button
+              key={p}
+              type="button"
+              className="btn"
+              onClick={() => set({ documents: [...(draft.documents || []), { id: newDocId(), name: p, photo: "" }] })}
+            >
+              + {tx(p)}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => set({ documents: [...(draft.documents || []), { id: newDocId(), name: "", photo: "" }] })}
+          >
+            + {tx("Add document")}
+          </button>
+        </div>
+
         <div className="setsec">{tx("PAYMENT INFO")}</div>
         <div className="notebox">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
         <div className="notebox">{tx("Zelle, Venmo and Cash App are manual transfer instructions here, not provider-connected payments. Cash is manually confirmed. On Account remains an unpaid receivable. Verify funds in your bank or provider account before marking an external transfer as paid.")}</div>
@@ -172,6 +407,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           [
             ["Venmo", "venmo", "venmoPhone"],
             ["Cash App", "cashapp", "cashappPhone"],
+            ["PayPal", "paypal", "paypalPhone"],
           ] as const
         ).map(([label, idKey, telKey]) => (
           <div key={label} className="grid2">
@@ -196,10 +432,17 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           />
         </div>
         <div className="notebox">{tx("Use only the exact share URL copied from your Venmo Business Profile QR. Copiloto will display that QR without altering the link. Venmo payments remain manually verified in your Business Profile; no automatic payment confirmation is available here.")}</div>
+        <div className="notebox">{tx("Your payment QR codes — set them here once. When a client asks how to pay you, show them the QR to scan or text them your phone or email above. Nothing is shared automatically.")}</div>
+        <QrUpload label="Zelle" value={draft.zelleQr || ""} onChange={(v) => set({ zelleQr: v })} toast={ctx.toast} />
+        <QrUpload label="Venmo" value={draft.venmoQr || ""} onChange={(v) => set({ venmoQr: v })} toast={ctx.toast} />
+        <QrUpload label="Cash App" value={draft.cashappQr || ""} onChange={(v) => set({ cashappQr: v })} toast={ctx.toast} />
+        <QrUpload label="PayPal" value={draft.paypalQr || ""} onChange={(v) => set({ paypalQr: v })} toast={ctx.toast} />
 
         <SquareTerminalSettings />
 
         <SquareTerminalSettings />
+
+        <TomTomKeySection ctx={ctx} />
 
         <div className="setsec">{tx("LANGUAGE")}</div>
         <div className="seg">
