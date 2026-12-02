@@ -13,7 +13,6 @@ import { fileToDownscaledDataUrl } from "@/lib/crm/crm-photos"
 import { CRMNotifications } from "../crm-notifications"
 import { SquareTerminalSettings } from "./square-terminal-settings"
 import { CrmCloudPanel } from "./cloud-panel"
-import { SquareConnectionPanel } from "./square-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
 import { AUTO_REPLY_DEFAULTS, AUTO_REPLY_KEYS, AUTO_REPLY_LABELS } from "@/lib/crm/auto-replies"
@@ -495,9 +494,6 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div style={{ marginTop: 16 }}>
           <CrmCloudPanel ctx={ctx} />
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <SquareConnectionPanel signedIn={ctx.signedIn} />
         </div>
         <div style={{ marginTop: 12 }}>
           <CRMNotifications />
