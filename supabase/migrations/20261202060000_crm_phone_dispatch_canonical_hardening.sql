@@ -59,6 +59,10 @@ for each row execute function public.crm_guard_message_test_fields();
 
 alter table public.crm_phone_dispatch_requests
   add column if not exists request_hash text not null default '';
+alter table public.crm_phone_dispatch_requests
+  add column if not exists test_mode boolean not null default false;
+alter table public.crm_phone_dispatch_requests
+  add column if not exists allowed_phones text[] not null default '{}'::text[];
 
 -- Replace the 4-argument consent-guard RPC with one canonical, hash-bound
 -- claim contract. No second attempt/lease claim model is used by this RPC.
@@ -119,18 +123,27 @@ begin
     end if;
   end if;
 
-  select coalesce(
-           array_agg(distinct case
-             when length(allowed.phone)=10 then '1'||allowed.phone
-             else allowed.phone
-           end),
-           '{}'::text[]
-         )
-    into normalized_allowed_phones
-    from unnest(coalesce(p_allowed_phones,'{}'::text[])) as allowed(phone);
+  if coalesce(p_test_mode,false) then
+    select coalesce(array_agg(normalized.phone order by normalized.phone),'{}'::text[])
+      into normalized_allowed_phones
+      from (
+        select distinct case
+          when length(allowed.phone)=10 then '1'||allowed.phone
+          else allowed.phone
+        end as phone
+        from unnest(coalesce(p_allowed_phones,'{}'::text[])) as allowed(phone)
+      ) normalized;
+  else
+    normalized_allowed_phones := '{}'::text[];
+  end if;
 
-  insert into public.crm_phone_dispatch_requests(request_id,user_id,device_id,request_hash)
-  values(p_request_id,p_user_id,p_device_id,normalized_hash)
+  insert into public.crm_phone_dispatch_requests(
+    request_id,user_id,device_id,request_hash,test_mode,allowed_phones
+  )
+  values(
+    p_request_id,p_user_id,p_device_id,normalized_hash,
+    coalesce(p_test_mode,false),normalized_allowed_phones
+  )
   on conflict(request_id) do nothing
   returning request_id into inserted_request_id;
 
@@ -143,7 +156,9 @@ begin
     if not found
        or existing_request.user_id<>p_user_id
        or existing_request.device_id<>p_device_id
-       or existing_request.request_hash<>normalized_hash then
+       or existing_request.request_hash<>normalized_hash
+       or existing_request.test_mode is distinct from coalesce(p_test_mode,false)
+       or existing_request.allowed_phones is distinct from normalized_allowed_phones then
       raise exception 'dispatch_request_id_conflict' using errcode='42501';
     end if;
 
