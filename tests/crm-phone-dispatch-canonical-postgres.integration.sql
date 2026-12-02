@@ -87,6 +87,22 @@ values
 
 select set_config('request.jwt.claim.role','service_role',false);
 
+do $$
+begin
+  if not public.crm_check_sms_dispatch_consent(
+    '00000000-0000-4000-8000-000000000001','5550002222','inbound'
+  ) then raise exception 'inbound contextual reply should be allowed without opt-out'; end if;
+  if public.crm_check_sms_dispatch_consent(
+    '00000000-0000-4000-8000-000000000001','5550005555','inbound'
+  ) then raise exception 'inbound STOP/opt-out must block'; end if;
+  if not public.crm_check_sms_dispatch_consent(
+    '00000000-0000-4000-8000-000000000001','5550003333','outbound'
+  ) then raise exception 'outbound explicit opt-in should be allowed'; end if;
+  if public.crm_check_sms_dispatch_consent(
+    '00000000-0000-4000-8000-000000000001','5550004444','outbound'
+  ) then raise exception 'outbound unknown consent must block'; end if;
+end $$;
+
 insert into public.crm_messages(
  id,user_id,client_id,channel,lane,direction,status,send_state,to_phone,approved_reply,body
 ) values
