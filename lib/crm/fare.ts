@@ -55,10 +55,15 @@ export function zoneOf(text?: string): string {
   if (/ ewr |newark airport/.test(s)) return "ewr"
   if (/macarthur| isp /.test(s)) return "isp"
   if (/manhattan|midtown|penn station|times square|wall street|harlem|inwood|washington heights/.test(s)) return "manhattan"
+  if (/staten island|st\. george|tottenville/.test(s)) return "staten"
+  if (/bronx|riverdale|fordham/.test(s)) return "bronx"
+  if (/brooklyn|williamsburg|bushwick|park slope|bay ridge|flatbush|brownsville/.test(s)) return "brooklyn"
+  if (/stamford|greenwich|norwalk|darien|westport|new canaan|connecticut|\bct\b/.test(s)) return "ct"
+  if (/white plains|yonkers|new rochelle|scarsdale|westchester|\brye\b|mamaroneck/.test(s)) return "westchester"
+  if (/riverhead|hampton|montauk|sag harbor|greenport|southold|shelter island|westhampton/.test(s)) return "eastend"
   if (/massapequa|hicksville|nassau|freeport|hempstead|mineola|levittown|farmingdale|bethpage|plainview|syosset|garden city|oceanside|baldwin|valley stream|lynbrook|rockville|long beach|glen cove|oyster bay|seaford|wantagh|bellmore|merrick|east meadow|uniondale|westbury|jericho|woodbury|melville/.test(s)) return "nassau"
-  if (/huntington|babylon|smithtown|brookhaven|riverhead|patchogue|bay shore|deer park|commack|hauppauge|ronkonkoma|lake grove|centereach|selden|medford|islip|brentwood|lindenhurst|amityville|copiague/.test(s)) return "suffolk"
+  if (/huntington|babylon|smithtown|brookhaven|patchogue|bay shore|deer park|commack|hauppauge|ronkonkoma|lake grove|centereach|selden|medford|islip|brentwood|lindenhurst|amityville|copiague/.test(s)) return "suffolk"
   if (/astoria|queens|long island city| lic |jackson heights|flushing|jamaica|forest hills|sunnyside|woodside|elmhurst|corona|rego park|bayside|whitestone|college point|far rockaway|gantry|ridgewood|maspeth|middle village|glendale|ozone park|richmond hill|kew gardens|mount sinai/.test(s)) return "queens"
-  if (/brooklyn|bronx|staten island/.test(s)) return "queens"
   if (/new jersey|jersey city|hoboken|elizabeth|newark/.test(s)) return "nj"
   return "other"
 }
@@ -78,7 +83,28 @@ export const ROUTE_EST: Record<string, [number, number, number, number, number]>
   "queens>queens": [3, 0, 12, 0, 0], "queens>jfk": [10, 0, 25, 0, 0], "jfk>queens": [10, 0, 25, 0, 0],
   "queens>manhattan": [8, 0, 30, 0, 0], "manhattan>queens": [8, 0, 30, 0, 0],
   "manhattan>manhattan": [3, 0, 15, 0, 0], "queens>nassau": [5, 15, 15, 25, 0], "nassau>queens": [5, 15, 15, 25, 0],
-  "suffolk>suffolk": [0, 15, 0, 30, 0], "queens>suffolk": [5, 25, 15, 40, 0], "suffolk>queens": [5, 25, 15, 40, 0],
+  "suffolk>suffolk": [0, 25, 0, 45, 0], "queens>suffolk": [5, 25, 15, 40, 0], "suffolk>queens": [5, 25, 15, 40, 0],
+  "brooklyn>brooklyn": [4, 0, 18, 0, 0], "brooklyn>manhattan": [8, 0, 35, 0, 0], "manhattan>brooklyn": [8, 0, 35, 0, 0],
+  "brooklyn>jfk": [12, 0, 30, 0, 0], "jfk>brooklyn": [12, 0, 30, 0, 0],
+  "brooklyn>lga": [10, 0, 30, 0, 0], "lga>brooklyn": [10, 0, 30, 0, 0],
+  "brooklyn>queens": [8, 0, 25, 0, 0], "queens>brooklyn": [8, 0, 25, 0, 0],
+  "brooklyn>nassau": [8, 18, 20, 30, 0], "nassau>brooklyn": [8, 18, 20, 30, 0],
+  "bronx>bronx": [5, 0, 18, 0, 0], "bronx>manhattan": [8, 0, 30, 0, 0], "manhattan>bronx": [8, 0, 30, 0, 0],
+  "bronx>lga": [6, 0, 20, 0, 0], "lga>bronx": [6, 0, 20, 0, 0],
+  "bronx>jfk": [8, 18, 25, 40, 7.46], "jfk>bronx": [8, 18, 25, 40, 7.46],
+  "staten>staten": [6, 0, 18, 0, 0],
+  "staten>brooklyn": [6, 6, 20, 20, 7.46], "brooklyn>staten": [6, 6, 20, 20, 7.46],
+  "staten>manhattan": [8, 8, 25, 25, 7.46], "manhattan>staten": [8, 8, 25, 25, 7.46],
+  "staten>jfk": [10, 15, 25, 35, 7.46], "jfk>staten": [10, 15, 25, 35, 7.46],
+  "nassau>eastend": [0, 70, 0, 100, 0], "eastend>nassau": [0, 70, 0, 100, 0],
+  "suffolk>eastend": [0, 40, 0, 55, 0], "eastend>suffolk": [0, 40, 0, 55, 0],
+  "eastend>eastend": [0, 25, 0, 40, 0],
+  "eastend>jfk": [0, 75, 0, 110, 0], "jfk>eastend": [0, 75, 0, 110, 0],
+  "eastend>lga": [0, 80, 0, 120, 0], "lga>eastend": [0, 80, 0, 120, 0],
+  "eastend>manhattan": [0, 90, 0, 130, 14.92], "manhattan>eastend": [0, 90, 0, 130, 14.92],
+  "ct>manhattan": [10, 35, 25, 55, 14.92], "manhattan>ct": [10, 35, 25, 55, 14.92],
+  "westchester>manhattan": [10, 15, 25, 30, 7.46], "manhattan>westchester": [10, 15, 25, 30, 7.46],
+  "westchester>lga": [8, 12, 20, 25, 7.46], "lga>westchester": [8, 12, 20, 25, 7.46],
 }
 
 export function routeEst(a: string, b: string): [number, number, number, number, number] {
@@ -89,7 +115,10 @@ export function routeEst(a: string, b: string): [number, number, number, number,
   if (AP.includes(b) && a === "manhattan") return ROUTE_EST["manhattan>jfk"]
   if (AP.includes(a) && b === "manhattan") return ROUTE_EST["jfk>manhattan"]
   if (AP.includes(a) || AP.includes(b)) return [10, 10, 25, 25, 0]
-  if (["queens", "manhattan"].includes(a) && ["queens", "manhattan"].includes(b)) return [8, 0, 25, 0, 0]
+  const CITY = ["queens", "brooklyn", "bronx", "manhattan", "staten"]
+  if (CITY.includes(a) && CITY.includes(b)) return [8, 0, 30, 0, 0]
+  if (a === "eastend" || b === "eastend") return [0, 70, 0, 100, 0]
+  if (a === "ct" || b === "ct" || a === "westchester" || b === "westchester") return [10, 30, 25, 45, 7.46]
   return [0, 20, 15, 30, 0]
 }
 
@@ -151,6 +180,8 @@ export type FareCalc = {
   waitFee: number
   minApplied: boolean
   total: number
+  /** Tiempo y millas con la banda en ×1, ya con peajes y redondeo. */
+  floor: number
   /** Total con el factor de banda ALTA (los factores de Miguel):
    *  el techo del rango que el desglose muestra junto al sugerido. */
   totalHigh: number
@@ -171,7 +202,8 @@ export function calcPrice(f: FareForm): FareCalc {
   const serviceBand = bandFor(f.serviceDate, f.pickupTime)
   const bandFromNow = !serviceBand
   const band = serviceBand || bandFor(nowDateStr(), nowTimeStr()) || { mult: 1, high: 1, name: "Off-peak" }
-  const adj = subtotal * band.mult
+  const pricedMult = Math.max(1, band.mult)
+  const adj = subtotal * pricedMult
   const PA = ["jfk", "lga", "ewr"]
   const airportFee = (PA.includes(za) ? 3.5 : 0) + (PA.includes(zb) ? 3.5 : 0)
   const congestion = za === "manhattan" || zb === "manhattan" ? 3.5 : 0
@@ -190,8 +222,10 @@ export function calcPrice(f: FareForm): FareCalc {
   return {
     za, zb, mi: miIn + miOut, mins: minIn + minOut, subtotal, band, adj, tolls,
     airportFee, congestion, stopFee, waitMin, grace, waitFee, minApplied,
-    total: totalFor(band.mult),
-    totalHigh: totalFor(band.high),
+    total: totalFor(pricedMult),
+    /** Tiempo + millas + peajes, sin descuento de hora. La banda puede subir el precio, no bajarlo. */
+    floor: totalFor(1),
+    totalHigh: totalFor(Math.max(band.high, pricedMult)),
     bandFromNow,
   }
 }
@@ -232,7 +266,9 @@ export function formulaForZones(f: FareForm, z1: string, z2: string): number | n
   if (!ROUTE_EST[z1 + ">" + z2] && !ROUTE_EST[z2 + ">" + z1]) return null
   const ZTXT: Record<string, string> = {
     jfk: "JFK", lga: "LaGuardia", ewr: "Newark Airport", isp: "MacArthur Airport",
-    manhattan: "Manhattan", nassau: "Massapequa", suffolk: "Huntington", queens: "Astoria", nj: "New Jersey", other: "",
+    manhattan: "Manhattan", nassau: "Massapequa", suffolk: "Huntington", eastend: "Riverhead",
+    queens: "Astoria", brooklyn: "Brooklyn", bronx: "Bronx", staten: "Staten Island",
+    ct: "Stamford", westchester: "White Plains", nj: "New Jersey", other: "",
   }
   const sf2: FareForm = { ...f, pickupKind: "address", airport: "", pickupAddress: ZTXT[z1] || "", dropoffAddress: ZTXT[z2] || "", stopAddress: "", waitMinutes: "" }
   const r = calcPrice(sf2)
@@ -243,12 +279,18 @@ export function formulaForZones(f: FareForm, z1: string, z2: string): number | n
  *  y throo. Esas apps no publican un precio que esta app pueda leer:
  *  los números los anota Miguel en el momento. Se cobra el menor entre
  *  la fórmula y la calle, nunca bajo $25, cerrado a $5. */
-export function streetFare(zone: number, quotes: Array<number | null | undefined>): { low: number; charge: number } | null {
+export function streetFare(
+  zone: number,
+  quotes: Array<number | null | undefined>,
+  floor = 25,
+): { low: number; charge: number; underFloor: boolean } | null {
   const nums = quotes.map((n) => Number(n) || 0).filter((n) => n > 0)
   if (!nums.length || !(zone > 0)) return null
   const low = Math.min(...nums)
-  const charge = Math.max(25, Math.round(Math.min(zone, low) / 5) * 5)
-  return { low, charge }
+  const min = Math.max(25, floor)
+  const raw = Math.min(zone, low)
+  const charge = Math.max(min, Math.round(raw / 5) * 5)
+  return { low, charge, underFloor: low + 0.001 < min }
 }
   anchorPrice: number
   anchorSeg: string
