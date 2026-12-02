@@ -227,3 +227,38 @@ This is the first clean DB gate for the canonical claim layer. It does not prove
 ## Continuity document freshness
 
 The repository's `ACTIVE-HANDOFF.md` still states its last check was 13:45 EST and refers to earlier production commits and the old CRM-key rejection. It also explicitly says no SMS was sent and Amani owns Samsung. Treat it as stale until Amani updates it with the current `3435f62` production baseline, the webhook env-name mismatch and the current watcher state. This checkpoint is the newer evidence record; it does not silently rewrite Amani's handoff.
+
+
+## Full Production messaging env preflight — 19:08 UTC (names only, no decryption)
+
+A second Vercel listing with `decrypt=false` compared the Production environment variable names against current-main code and the documented Samsung/Muse contract.
+
+**Present by name:**
+- `CRM_WEBHOOK_SECRET` (legacy name; current incoming route reads a different name)
+- `CRM_PHONE_DISPATCH_SECRET`
+- `CRM_SUPABASE_SERVICE_ROLE_KEY`
+- `NEXT_PUBLIC_CRM_SUPABASE_URL`
+
+**Missing from Production by name:**
+- Inbound CRM webhook: `CRM_WEBHOOK_SIGNING_SECRET`, `CRM_WEBHOOK_ACCOUNT_MAP`.
+- Inbound ZapClaw: `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `ZAPCLAW_PHONE_NUMBER_ID`, `CRM_WEBHOOK_OWNER_ID`.
+- Outbound WhatsApp: `CRM_PROVIDER_SEND_ENABLED`, `CRM_WHATSAPP_PROVIDER_SEND_ENABLED`, `ZAPCLAW_API_KEY`, `ZAPCLAW_FROM_PHONE`, `ZAPCLAW_WEBHOOK_SIGNING_SECRET`.
+- Documented Samsung/Muse runtime gate: `CRM_PHONE_DISPATCH_ENABLED`, `CRM_PHONE_DISPATCH_OWNER_ID`, `CRM_PHONE_DISPATCH_DEVICE_ID`, `CRM_PHONE_DISPATCH_PHONE_NUMBER`.
+
+Current-main source references:
+- `app/api/crm/incoming/route.ts` reads `CRM_WEBHOOK_SIGNING_SECRET` + `CRM_WEBHOOK_ACCOUNT_MAP`.
+- `app/api/crm/incoming/zapclaw/route.ts` reads `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `CRM_WEBHOOK_OWNER_ID` (fallback `CRM_PHONE_DISPATCH_OWNER_ID`) and `ZAPCLAW_PHONE_NUMBER_ID`.
+- `app/api/crm/send/provider/route.ts` requires the WhatsApp send flags, ZapClaw API key/from phone and webhook signing secret.
+- `app/api/crm/send/dispatch/route.ts` currently reads `CRM_PHONE_DISPATCH_SECRET`; it still does not contain a carrier sender or a live owner/device gate. The documented Samsung/Muse contract lists additional runtime variables.
+
+No variable values were decrypted, displayed or changed. Amani confirmed the same missing set via its own name-only preflight. This is a concrete Production configuration blocker for inbound SMS, inbound WhatsApp and outbound WhatsApp; it is not a code test failure.
+
+Amani/Muse report: `d22a8068-b4e9-4635-b386-063603e31fda`.
+
+## Agent connection and watcher status — rechecked
+
+Live `agent_channel_states` remains:
+- SMS / Amani: `not_connected`, delivery `unknown`, no event/heartbeat.
+- WhatsApp / ZapClaw: `not_connected`, delivery `unknown`, no event/heartbeat.
+
+The identity registry still contains only ChatGPT and Muse as registered agents. Amani's, Dixie’s, Claude’s and Gemini’s reports are relayed through Muse; no separate Amani identity or Samsung watcher heartbeat is registered. Do not represent the relay as a live phone connection.
