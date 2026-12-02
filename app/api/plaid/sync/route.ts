@@ -30,6 +30,13 @@ type OutAccount = {
   mask?: string | null
 }
 
+type PlaidDelta = {
+  itemId: string
+  nextCursor: string | null
+  rows: OutTx[]
+  removed: string[]
+}
+
 function accountKey(a: { account_id?: string; name?: string; mask?: string | null; institution?: string | null }) {
   if (a.account_id) return `id:${a.account_id}`
   const mask = a.mask ? String(a.mask) : ""
@@ -38,7 +45,207 @@ function accountKey(a: { account_id?: string; name?: string; mask?: string | nul
   return `nm:${inst}|${name}|${mask}`
 }
 
-// Full bank snapshot from Plaid (posted + pending). Same envelope as /api/bank/snapshot.
+function supa() {
+  const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, "")
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
+  if (!url || !key) return null
+  return { url, key }
+}
+
+function cents(n: unknown): number {
+  return Math.round((Number(n) || 0) * 100)
+}
+
+function normDetail(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim()
+}
+
+function sameAccount(existing: string, incoming: string): boolean {
+  const a = existing.toLowerCase().trim()
+  const b = incoming.toLowerCase().trim()
+  if (!a || !b) return false
+  if (a === b || a.includes(b) || b.includes(a)) return true
+  const mask = b.match(/(\d{4})\s*$/)?.[1]
+  return Boolean(mask && a.includes(mask))
+}
+
+function rowIds(t: any): string[] {
+  return [t?.bankRef, t?.id, t?.pending_transaction_id]
+    .filter((v) => typeof v === "string" && v.length > 0)
+    .map(String)
+}
+
+/** A Plaid row becomes a register row. Existing notes, splits and a
+ *  manual edit are never overwritten. */
+function applyPlaidToRow(row: any, tx: OutTx, now: string): any {
+  const next = { ...row }
+  if (!next.bankRef) next.bankRef = tx.transaction_id
+  if (tx.pending_transaction_id) next.pending_transaction_id = tx.pending_transaction_id
+  if (next.isManuallyEdited) return next
+  next.date = tx.date
+  next.account = tx.bank_account
+  next.description = tx.detail
+  next.merchant = tx.detail
+  if (tx.category) next.category = tx.category
+  next.amount = tx.amount
+  next.type = tx.amount >= 0 ? "income" : "expense"
+  next.pending = tx.pending
+  next.status = tx.pending ? "pending" : "posted"
+  next.ts = now
+  next.source = "plaid"
+  return next
+}
+
+function freshRow(tx: OutTx, now: string): any {
+  return {
+    id: tx.transaction_id,
+    bankRef: tx.transaction_id,
+    pending_transaction_id: tx.pending_transaction_id ?? null,
+    date: tx.date,
+    account: tx.bank_account,
+    description: tx.detail,
+    merchant: tx.detail,
+    category: tx.category,
+    amount: tx.amount,
+    type: tx.amount >= 0 ? "income" : "expense",
+    pending: tx.pending,
+    status: tx.pending ? "pending" : "posted",
+    ts: now,
+    source: "plaid",
+  }
+}
+
+/**
+ * Fold a Plaid delta into app_state register.
+ * An id already stored is updated in place. A posted transaction that
+ * replaces its pending id takes that same row. Only an unknown id is
+ * inserted. Nothing here writes the ledger.
+ */
+function mergeIntoRegister(txns: any[], deltas: PlaidDelta[], now: string) {
+  const index = new Map<string, number>()
+  const reindex = () => {
+    index.clear()
+    txns.forEach((t, i) => {
+      for (const id of rowIds(t)) index.set(id, i)
+    })
+  }
+  reindex()
+
+  let fresh = 0
+  let skipped = 0
+  let updated = 0
+  let removed = 0
+  const freshTxs: OutTx[] = []
+
+  const findLegacy = (tx: OutTx): number => {
+    const detail = normDetail(tx.detail)
+    const want = cents(tx.amount)
+    for (let i = 0; i < txns.length; i++) {
+      const t = txns[i]
+      if (t?.bankRef) continue
+      if (t?.status === "ignored") continue
+      if (String(t?.date || "").slice(0, 10) !== tx.date) continue
+      if (cents(t?.amount) !== want) continue
+      if (!sameAccount(String(t?.account || ""), tx.bank_account)) continue
+      const have = normDetail(String(t?.description || t?.merchant || ""))
+      if (have && detail && have !== detail && !have.includes(detail) && !detail.includes(have)) continue
+      return i
+    }
+    return -1
+  }
+
+  for (const delta of deltas) {
+    for (const id of delta.removed) {
+      const i = index.get(id)
+      if (i === undefined) continue
+      const row = txns[i]
+      if (row?.isManuallyEdited) continue
+      if (row?.status === "ignored") continue
+      txns[i] = { ...row, status: "ignored", pending: false }
+      removed += 1
+    }
+    for (const tx of delta.rows) {
+      const id = tx.transaction_id || ""
+      let i = id ? index.get(id) : undefined
+      if (i === undefined && tx.pending_transaction_id) i = index.get(tx.pending_transaction_id)
+      if (i === undefined) {
+        const legacy = findLegacy(tx)
+        if (legacy >= 0) i = legacy
+      }
+      if (i === undefined) {
+        txns.push(freshRow(tx, now))
+        fresh += 1
+        freshTxs.push(tx)
+        reindex()
+        continue
+      }
+      const prev = txns[i]
+      if (prev?.status === "ignored" && id && prev.bankRef === id) {
+        skipped += 1
+        continue
+      }
+      const already =
+        String(prev?.bankRef || "") === id &&
+        String(prev?.date || "").slice(0, 10) === tx.date &&
+        cents(prev?.amount) === cents(tx.amount) &&
+        Boolean(prev?.pending) === tx.pending &&
+        prev?.status !== "ignored"
+      if (already) {
+        skipped += 1
+        continue
+      }
+      txns[i] = applyPlaidToRow(prev, tx, now)
+      if (id) txns[i].bankRef = id
+      updated += 1
+      reindex()
+    }
+  }
+
+  return { fresh, skipped, updated, removed, freshTxs }
+}
+
+async function persistRegister(txns: any[]): Promise<boolean> {
+  const s = supa()
+  if (!s) return false
+  const headers = {
+    apikey: s.key,
+    Authorization: `Bearer ${s.key}`,
+    "Content-Type": "application/json",
+  }
+  const r = await fetch(`${s.url}/rest/v1/app_state?id=eq.register&select=data`, {
+    headers,
+    cache: "no-store",
+  })
+  if (!r.ok) return false
+  const rows = await r.json()
+  if (!Array.isArray(rows) || rows.length === 0) return false
+  const data = rows[0]?.data && typeof rows[0].data === "object" ? rows[0].data : {}
+  const now = new Date().toISOString()
+  const w = await fetch(`${s.url}/rest/v1/app_state?id=eq.register`, {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify({ data: { ...data, transactions: txns }, updated_at: now }),
+  })
+  return w.ok
+}
+
+async function loadRegister(): Promise<any[] | null> {
+  const s = supa()
+  if (!s) return null
+  const r = await fetch(`${s.url}/rest/v1/app_state?id=eq.register&select=data`, {
+    headers: { apikey: s.key, Authorization: `Bearer ${s.key}` },
+    cache: "no-store",
+  })
+  if (!r.ok) return null
+  const rows = await r.json()
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  const txns = rows[0]?.data?.transactions
+  return Array.isArray(txns) ? txns : []
+}
+
+// Bank feed from Plaid. The cursor asks Plaid only for what changed
+// since the last good sync. Those rows are folded into the register:
+// an id already stored is not inserted again.
 export async function GET() {
   if (!plaidConfigured()) {
     return NextResponse.json(
@@ -56,14 +263,13 @@ export async function GET() {
         total_balance: null,
         accounts: [],
         transactions: [],
+        fresh: [],
         as_of: new Date().toISOString(),
       },
       { status: 404 },
     )
   }
 
-  // Dedupe items: same institution linked more than once (re-Link) would
-  // double-count balances. Keep the newest row per institution_name.
   const seenInst = new Set<string>()
   const uniqueItems = []
   for (const item of items) {
@@ -74,8 +280,7 @@ export async function GET() {
   }
 
   const acctByKey = new Map<string, OutAccount>()
-  const txById = new Map<string, OutTx>()
-  const txNoId: OutTx[] = []
+  const deltas: PlaidDelta[] = []
 
   for (const item of uniqueItems) {
     try {
@@ -100,7 +305,6 @@ export async function GET() {
           mask,
           institution: item.institution_name,
         })
-        // Last write wins (same account from one item only after item dedupe).
         acctByKey.set(key, {
           name,
           current_balance: current,
@@ -139,7 +343,6 @@ export async function GET() {
         cursor = page.next_cursor
         hasMore = Boolean(page.has_more)
       }
-      if (cursor) await updatePlaidCursor(item.item_id, cursor)
 
       const byId = new Map<string, any>()
       for (const t of [...added, ...modified]) {
@@ -147,8 +350,8 @@ export async function GET() {
       }
       for (const id of removed) byId.delete(id)
 
+      const rows: OutTx[] = []
       for (const t of byId.values()) {
-        // Plaid: positive amount = money out. Claris: expense negative, income positive.
         const plaidAmt = Number(t.amount) || 0
         const amount = -plaidAmt
         const accountName =
@@ -159,14 +362,12 @@ export async function GET() {
                 return `${a.name || a.official_name || "Account"}${a.mask ? ` · ${a.mask}` : ""}`
               })()
             : item.institution_name || "Bank"
-
         const detail = t.merchant_name || t.name || t.original_description || "Transaction"
         const cat =
           t.personal_finance_category?.primary ||
           (Array.isArray(t.category) ? t.category[0] : null) ||
           null
-
-        const out: OutTx = {
+        rows.push({
           date: String(t.date || t.authorized_date || "").slice(0, 10),
           bank_account: accountName,
           detail: String(detail),
@@ -176,12 +377,43 @@ export async function GET() {
           pending: Boolean(t.pending),
           transaction_id: t.transaction_id,
           pending_transaction_id: t.pending_transaction_id ?? null,
-        }
-        if (t.transaction_id) txById.set(String(t.transaction_id), out)
-        else txNoId.push(out)
+        })
       }
+
+      deltas.push({ itemId: item.item_id, nextCursor: cursor, rows, removed })
     } catch (e: any) {
       console.error("plaid sync item failed", item.item_id, e?.message)
+    }
+  }
+
+  const now = new Date().toISOString()
+  const existing = await loadRegister()
+  let fresh = 0
+  let skipped = 0
+  let updated = 0
+  let removedMarked = 0
+  let persisted = false
+  const freshTxs: OutTx[] = []
+
+  if (existing) {
+    const merged = mergeIntoRegister(existing, deltas, now)
+    fresh = merged.fresh
+    skipped = merged.skipped
+    updated = merged.updated
+    removedMarked = merged.removed
+    freshTxs.push(...merged.freshTxs)
+    const changed = fresh + updated + removedMarked > 0
+    persisted = changed ? await persistRegister(existing) : true
+    if (persisted) {
+      for (const d of deltas) {
+        if (d.nextCursor) await updatePlaidCursor(d.itemId, d.nextCursor)
+      }
+    }
+  } else {
+    for (const d of deltas) {
+      fresh += d.rows.length
+      freshTxs.push(...d.rows)
+      if (d.nextCursor) await updatePlaidCursor(d.itemId, d.nextCursor)
     }
   }
 
@@ -191,18 +423,36 @@ export async function GET() {
     if (a.type === "depository" || !a.type) total += Number(a.current_balance) || 0
   }
 
-  const allTxs = [...txById.values(), ...txNoId].sort((a, b) =>
-    String(b.date).localeCompare(String(a.date)),
-  )
+  const live = (existing || [])
+    .filter((t) => t?.status !== "ignored")
+    .map((t): OutTx => ({
+      date: String(t.date || "").slice(0, 10),
+      bank_account: String(t.account || ""),
+      detail: String(t.description || t.merchant || ""),
+      category: t.category ? String(t.category) : null,
+      amount: Number(t.amount) || 0,
+      daily_balance: null,
+      pending: t.pending === true || t.status === "pending",
+      transaction_id: t.bankRef || t.id || undefined,
+      pending_transaction_id: t.pending_transaction_id ?? null,
+    }))
+  const returned = (live.length > 0 ? live : freshTxs).sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  const freshSorted = [...freshTxs].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 
   return NextResponse.json(
     {
       total_balance: Math.round(total * 100) / 100,
       accounts: allAccounts,
-      transactions: allTxs,
-      as_of: new Date().toISOString(),
+      transactions: returned,
+      fresh: freshSorted,
+      fresh_count: fresh,
+      skipped_existing: skipped,
+      updated,
+      removed_marked: removedMarked,
+      persisted,
+      as_of: now,
       source: "plaid",
-      items_synced: uniqueItems.length,
+      items_synced: deltas.length,
       items_skipped_dup: items.length - uniqueItems.length,
     },
     { headers: { "Cache-Control": "no-store" } },
