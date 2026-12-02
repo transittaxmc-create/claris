@@ -356,6 +356,8 @@ export function streetFare(
   const charge = Math.max(min, Math.round(raw / 5) * 5)
   return { low, charge, underFloor: low + 0.001 < min }
 }
+
+type SpecialFareProp = {
   anchorPrice: number
   anchorSeg: string
   anchorZone: string
