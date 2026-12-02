@@ -28,7 +28,7 @@ import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
 import { PaymentAuditPanel } from "./payment-audit-panel"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
-import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, paySendText, roundMoney, todayKey, zelleSendText } from "./helpers"
+import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, payQrPhoto, paySendText, paymentConfigured, roundMoney, todayKey, zelleSendText } from "./helpers"
 import { tx } from "./i18n"
 import { PayLogo } from "./logos"
 import { SquareCardCheckout } from "./square-card-checkout"
@@ -512,7 +512,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   async function markManualPaid(patch: Partial<CRMReservation>) {
     if (!r) return
     const paymentMethod = String(patch.paymentMethod || method)
-    if (!["Zelle", "Venmo", "Bank Transfer", "Cash App"].includes(paymentMethod)) {
+    if (!["Zelle", "Venmo", "Bank Transfer", "Cash App", "PayPal"].includes(paymentMethod)) {
       ctx.toast(tx("Choose a supported external payment method."))
       return
     }
@@ -606,6 +606,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   function charge() {
     if (!method) {
       ctx.toast(tx("Choose a payment method first."))
+      return
+    }
+    if (["Zelle", "Venmo", "Cash App", "PayPal"].includes(method) && !paymentConfigured(ctx.vehicle, method)) {
+      ctx.toast(tx("Set this payment method once in Settings. The demo details are not sent."))
+      ctx.patchUi({ settings: true })
       return
     }
     if (method === "Square") {
@@ -1220,7 +1225,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="zbig">{appId || "—"}</p>
             {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
-            {["Zelle", "Venmo", "Bank Transfer", "Cash App"].includes(method) && (
+            {["Zelle", "Venmo", "Bank Transfer", "Cash App", "PayPal"].includes(method) && (
               <div className="fld">
                 <label>{tx("Exact amount received ($)")}</label>
                 <MoneyField value={externalReceivedN} onChange={setExternalReceivedN} placeholder="0.00" />
@@ -1233,6 +1238,10 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             )}
             {method === "Bank Transfer" ? (
               <div className="notebox">{tx("Ask Island City Transit for verified business bank details. Do not send funds to an unverified account or use personal account details.")}</div>
+            ) : payQrPhoto(ctx.vehicle, method) ? (
+              <div className="qrbox">
+                <img src={payQrPhoto(ctx.vehicle, method)} alt="" width={180} height={180} style={{ width: 180, height: 180, objectFit: "contain" }} />
+              </div>
             ) : (
               <div className="qrbox">
                 <QrSvg text={payQrPayload(ctx.vehicle, method, total, "Island City Transit")} />
