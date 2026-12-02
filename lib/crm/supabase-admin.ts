@@ -33,3 +33,38 @@ export function crmSupabaseAdmin() {
     },
   })
 }
+
+/** Prefer the CRM key. If Supabase rejects it, try the existing service role against the same CRM host. Never changes the database. */
+export async function crmSupabaseAdminReady() {
+  const url = process.env.NEXT_PUBLIC_CRM_SUPABASE_URL
+  if (!url) return null
+  let parsedUrl: URL
+  try {
+    parsedUrl = new URL(url)
+  } catch {
+    return null
+  }
+  if (parsedUrl.hostname !== "mimgwleghecseoymgdug.supabase.co") return null
+
+  const keys = [process.env.CRM_SUPABASE_SERVICE_ROLE_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY]
+    .map((key) => (key || "").trim())
+    .filter((key, index, all) => key.length > 0 && all.indexOf(key) === index)
+
+  for (const key of keys) {
+    const probe = await fetch(`${url}/rest/v1/`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    }).catch(() => null)
+    if (!probe || probe.status === 401) continue
+    return createClient(url, key, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+        detectSessionInUrl: false,
+      },
+      global: {
+        headers: { "X-Client-Info": "claris-square-server" },
+      },
+    })
+  }
+  return null
+}
