@@ -44,10 +44,12 @@
 //     test corren sobre colas desechables, jamás sobre la cola viva.
 //   - El invocador del consumidor por defecto es el puente de TEST
 //     (valida la invocación real contra la superficie del S26 y bloquea
-//     el disparo en el último tramo). Un puente vivo NO se entrega en
-//     esta corrección: --live exige además WATCHER_LIVE_ENABLED=true y
-//     sigue BLOQUEADO por bandera (exit 2) — sin puente vivo cableado,
-//     ningún disparo real puede salir de esta herramienta.
+//     el disparo en el último tramo). En MODO LIVE (--live +
+//     WATCHER_LIVE_ENABLED=true) el consumidor es el EJECUTOR
+//     TELEFÓNICO REAL (src/live-phone-executor.js, ronda 5): consume
+//     el permiso dentro de su acto y dispara por el puente real de
+//     dispositivos de Muse. También en live se RECHAZA la raíz real
+//     del vigilante (registros QA …d01/…d02 intactos).
 //   - El secreto del almacén de permisos sale de WATCHER_PERMIT_SECRET
 //     (≥32) si está fijado; si no, se genera uno efímero del proceso
 //     (el acto es de un solo proceso: acuña y consume el mismo
@@ -61,6 +63,7 @@ import { fileURLToPath } from "node:url";
 import { createFileQueue } from "../src/filequeue.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createDeviceConsumer } from "../src/device-consumer.js";
+import { createBridgeRendezvousFire, createLivePhoneExecutor } from "../src/live-phone-executor.js";
 import { createSender } from "../src/sender.js";
 import {
   createAmaniDeviceTransport,
@@ -118,11 +121,11 @@ async function main() {
       detail: "el modo live exige WATCHER_LIVE_ENABLED=true; sigue bloqueado por bandera",
     });
   }
-  if (live) {
+  if (live && base === WATCHER_ROOT) {
     fail(2, {
-      error: "live_bridge_not_wired",
+      error: "qa_records_protected",
       detail:
-        "esta corrección no entrega un puente vivo: el único invocador cableado es el de test, que bloquea el disparo. Ningún envío real puede salir de esta herramienta.",
+        "ni en live se opera sobre la raíz real del vigilante: los registros QA …d01/…d02 no se tocan; apunta --base a una cola desechable",
     });
   }
 
@@ -133,15 +136,31 @@ async function main() {
   const queue = createFileQueue(base);
   await queue.ensureDirs();
   const dispatchLock = createDispatchLock(base);
-  const bridge = createBlockingTestBridge();
-  const consumer = createDeviceConsumer({
-    baseDir: base,
-    permitSecret,
-    dispatchLock,
-    invokeDevice: (invocation, ctx) => bridge.invoke(invocation, ctx),
-    deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
-    log: (m) => console.error(m),
-  });
+  let consumer;
+  if (live) {
+    // EJECUTOR REAL (ronda 5): el transporte delega en el ejecutor
+    // telefónico real, que consume el permiso en su acto y dispara
+    // por el puente real de dispositivos de Muse.
+    const rendezvous = createBridgeRendezvousFire({ baseDir: base, log: (m) => console.error(m) });
+    consumer = createLivePhoneExecutor({
+      baseDir: base,
+      permitSecret,
+      dispatchLock,
+      fire: rendezvous.fire,
+      deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
+      log: (m) => console.error(m),
+    });
+  } else {
+    const bridge = createBlockingTestBridge();
+    consumer = createDeviceConsumer({
+      baseDir: base,
+      permitSecret,
+      dispatchLock,
+      invokeDevice: (invocation, ctx) => bridge.invoke(invocation, ctx),
+      deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
+      log: (m) => console.error(m),
+    });
+  }
   const transport = createAmaniDeviceTransport({ consumer });
   const sender = createSender({
     queue,

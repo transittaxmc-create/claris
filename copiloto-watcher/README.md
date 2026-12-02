@@ -356,3 +356,54 @@ Resultado (log sanitizado completo en `logs/demo-live-2026-12-02.log`):
 
 Nada de esto toca la base viva ni envía mensajes reales a clientes: el
 único destino de la demostración es el número de prueba de Miguel.
+
+---
+
+## Ronda 5 — la puerta DENTRO del ejecutor real del S26 (2026-12-02)
+
+Dictamen de la ronda 4: la validación y el consumo del permiso ya
+vivían en el consumidor, pero frente a un puente inyectado cuya única
+implementación cableada era la de test (bloquea el disparo). El
+ejecutor físico real — la ruta real de envío del S26 por el puente de
+dispositivos de Muse, `message.send` sobre `655869647b8175b9` — nunca
+verificó ni consumió en el acto. Sin firma.
+
+**El ejecutor real (`src/live-phone-executor.js`):** un solo acto, un
+solo proceso, una sola función. (1) Re-verifica el candado en el
+instante del acto (adquirido, intento y ejecutor exactos). (2) CONSUME
+el permiso de un solo uso en el almacén firmado — reclamo atómico por
+rename, firma/atadura/TTL validados sobre el registro genuino en ese
+instante; si no valida (ausente, forjado, vencido, de otro vínculo o
+ya consumido) NO hay disparo y el rechazo queda escrito como
+constancia en `executor/rejections/`. (3) Solo tras el consumo crea la
+petición de disparo al puente real (`executor/requests/`, id de un
+solo uso que el resultado debe ecoar) y espera el resultado crudo: la
+petición es un artefacto de transporte posterior al consumo, NO una
+autorización — sin consumo genuino no existe, y ningún actor puede
+reutilizarla. Dos actos concurrentes contra el mismo permiso:
+exactamente uno pasa del paso 2; el otro jamás crea una petición.
+
+**Cableado:** `tools/device-consumer.js fire --live` y
+`tools/phone-sender.js send --live` (ambos exigen
+`WATCHER_LIVE_ENABLED=true`) usan el ejecutor real; el modo test sigue
+con el puente bloqueante y el consumidor de la ronda 4. Ni en live se
+opera sobre la raíz real del vigilante: los registros QA …d01/…d02 no
+se tocan en ningún modo.
+
+**Demostración con el ejecutor REAL** (`tools/demo-live-executor-race.js`,
+cola desechable, destino = número de prueba de Miguel, ***8109): dos
+procesos reales de la herramienta del consumidor, a la vez, contra el
+MISMO sobre sellado → acto A: disparó (Android confirmó el envío;
+aceptación del teléfono, jamás entrega de carrier) — acto B: rechazado
+EN el ejecutor (`permit_already_consumed`), sin petición de disparo.
+Peticiones creadas: exactamente 1. Replay posterior con el mismo
+sobre: rechazado igual, sin peticiones nuevas. Evidencia del lado del
+dispositivo: el almacén de mensajes del S26 muestra EXACTAMENTE UN
+saliente con el texto de la ronda 5 (2026-12-02 18:12:24 EST).
+Disparos reales de la ronda: **UNO**, al número de prueba de Miguel;
+cero a clientes. Log sanitizado:
+`logs/demo-live-executor-ronda5-2026-12-02.log`; reporte firmado:
+`logs/REPORTE-reauditoria-ronda5-2026-12-02.md`. Suite: **86/86**
+(76 previas + 10 del ejecutor real: carrera, replay, forjado, atadura,
+TTL en el ejecutor, candado cerrado antes del acto, puente de
+encuentro real, cableado live de las herramientas).

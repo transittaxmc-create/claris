@@ -34,15 +34,23 @@
 //   - En MODO TEST se RECHAZA la raíz real del vigilante (registros QA
 //     …d01/…d02 intactos): los ejercicios corren sobre colas
 //     desechables.
-//   - El invocador cableado es el puente de TEST, que valida la
-//     invocación real y bloquea el disparo. Un puente vivo NO se
-//     entrega en esta corrección: --live devuelve exit 2
-//     (live_bridge_not_wired) — ningún envío real puede salir de aquí.
+//   - En MODO TEST (por defecto) el invocador es el puente de TEST,
+//     que valida la invocación real y bloquea el disparo.
+//   - En MODO LIVE (--live + WATCHER_LIVE_ENABLED=true) el invocador
+//     es el EJECUTOR TELEFÓNICO REAL (src/live-phone-executor.js):
+//     re-verifica el candado y CONSUME el permiso dentro de su acto e
+//     inmediatamente dispara a través del puente real de dispositivos
+//     de Muse (message.send sobre el S26) — ronda 5: el consumidor/
+//     verificador ES el ejecutor real, sin simulación. También en
+//     live se RECHAZA la raíz real del vigilante (los registros QA
+//     …d01/…d02 no se tocan ni en live): los actos live de esta ronda
+//     corren sobre colas desechables con destino de prueba.
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createDeviceConsumer } from "../src/device-consumer.js";
+import { createBridgeRendezvousFire, createLivePhoneExecutor } from "../src/live-phone-executor.js";
 import {
   createBlockingTestBridge,
   S26_BRIDGE_DEVICE_ID,
@@ -74,14 +82,24 @@ async function main() {
     process.exit(2);
   }
   const base = path.resolve(args.base);
-  if (args.live) {
-    fail(2, {
-      error: "live_bridge_not_wired",
-      detail:
-        "esta corrección no entrega un puente vivo: el único invocador cableado es el de test, que bloquea el disparo. Ningún envío real puede salir de esta herramienta.",
-    });
+  const live = args.live === true;
+  if (live) {
+    const liveEnabled = String(process.env.WATCHER_LIVE_ENABLED ?? "false").trim().toLowerCase() === "true";
+    if (!liveEnabled) {
+      fail(2, {
+        error: "live_locked",
+        detail: "el modo live exige WATCHER_LIVE_ENABLED=true; sigue bloqueado por bandera",
+      });
+    }
+    if (base === WATCHER_ROOT) {
+      fail(2, {
+        error: "qa_records_protected",
+        detail:
+          "ni en live se opera sobre la raíz real del vigilante: los registros QA …d01/…d02 no se tocan; apunta --base a una cola desechable",
+      });
+    }
   }
-  if (base === WATCHER_ROOT) {
+  if (!live && base === WATCHER_ROOT) {
     fail(2, {
       error: "test_mode_production_base_refused",
       detail:
@@ -101,15 +119,30 @@ async function main() {
   } catch {
     fail(2, { error: "envelope_unreadable", detail: "el sobre no se pudo leer como JSON" });
   }
-  const bridge = createBlockingTestBridge();
-  const consumer = createDeviceConsumer({
-    baseDir: base,
-    permitSecret,
-    dispatchLock: createDispatchLock(base),
-    invokeDevice: (invocation, ctx) => bridge.invoke(invocation, ctx),
-    deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
-    log: (m) => console.error(m),
-  });
+  let consumer;
+  if (live) {
+    // EJECUTOR REAL (ronda 5): consume el permiso dentro de su acto y
+    // dispara por el puente real de dispositivos de Muse.
+    const rendezvous = createBridgeRendezvousFire({ baseDir: base, log: (m) => console.error(m) });
+    consumer = createLivePhoneExecutor({
+      baseDir: base,
+      permitSecret,
+      dispatchLock: createDispatchLock(base),
+      fire: rendezvous.fire,
+      deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
+      log: (m) => console.error(m),
+    });
+  } else {
+    const bridge = createBlockingTestBridge();
+    consumer = createDeviceConsumer({
+      baseDir: base,
+      permitSecret,
+      dispatchLock: createDispatchLock(base),
+      invokeDevice: (invocation, ctx) => bridge.invoke(invocation, ctx),
+      deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
+      log: (m) => console.error(m),
+    });
+  }
   const r = await consumer.executeSealedSend({
     messageId: env.message_id,
     attemptId: env.attempt_id,
@@ -130,7 +163,14 @@ async function main() {
       detail: "el consumidor real llegó al punto de invocación; el puente de test bloqueó el disparo — nada se envió",
     });
   }
-  fail(0, { fired: true, blocked: false, message_id: env.message_id, outcome: r.result?.outcome ?? null });
+  fail(0, {
+    fired: true,
+    live,
+    blocked: false,
+    message_id: env.message_id,
+    outcome: r.result?.outcome ?? null,
+    result_kind: r.result?.kind ?? null,
+  });
 }
 
 main().catch((err) => {
