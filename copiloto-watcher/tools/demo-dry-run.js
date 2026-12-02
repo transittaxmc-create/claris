@@ -5,14 +5,16 @@
 //
 // Muestra: claim (solo outbound consentida en allowlist; la inbound, la de
 // Shah, la sin consentimiento y la live quedan intactas) → send job en
-// outbox/ → Amani "envía" POR EL SENDER REAL (src/sender.js: verifica el
-// candado inmediatamente antes del transporte simulado y escribe el
-// resultado con attempt_id + executor_id) → resultado registrado como
+// outbox/ → Amani "envía" POR EL SENDER REAL (src/sender.js: acto único
+// — verifica el candado, acuña el permiso de un solo uso y el transporte
+// simulado solo despacha consumiendo ese permiso; el resultado se
+// escribe con attempt_id + executor_id) → resultado registrado como
 // 'sent' SIN marcar entrega de carrier → trabajo en done/.
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createMockRpc } from "../src/mock-rpc.js";
+import { consumeDispatchPermit } from "../src/dispatch-permit.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createFileQueue } from "../src/filequeue.js";
 import { createSender } from "../src/sender.js";
@@ -91,8 +93,12 @@ const sender = createSender({
   dispatchLock: createDispatchLock(dir),
   executorId: job.dispatch_executor_id,
   transport: {
-    async send({ to, text }) {
-      console.log(`   transporte (simulado): SMS a ***${String(to).slice(-4)} "${text}"`);
+    async dispatch(permit, { to, text, messageId, attemptId, executorId }) {
+      // El transporte simulado cumple el mismo contrato que el real:
+      // sin permiso genuino y atado, no despacha.
+      const consumed = consumeDispatchPermit(permit, { messageId, attemptId, executorId });
+      if (!consumed.ok) throw new Error(`transport_permit_rejected:${consumed.reason}`);
+      console.log(`   transporte (simulado): SMS a ***${String(to).slice(-4)} "${text}" (permiso de un solo uso consumido)`);
       return { outcome: "phone_accepted", providerMessageId: null };
     },
   },

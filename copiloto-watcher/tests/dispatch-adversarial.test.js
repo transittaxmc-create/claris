@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createDispatchLock } from "../src/dispatch-lock.js";
+import { consumeDispatchPermit } from "../src/dispatch-permit.js";
 import { createMockRpc } from "../src/mock-rpc.js";
 import { createFileQueue, newJobFromClaim } from "../src/filequeue.js";
 import { createSender } from "../src/sender.js";
@@ -86,8 +87,21 @@ function countingTransport() {
   const calls = [];
   return {
     calls,
-    async send({ to, text, messageId }) {
-      calls.push({ to, text, messageId });
+    // Contrato ronda 3: el transporte despacha SOLO consumiendo el
+    // permiso de un solo uso que el sender acuñó dentro del acto.
+    async dispatch(permit, payload) {
+      const consumed = consumeDispatchPermit(permit, {
+        messageId: payload.messageId,
+        attemptId: payload.attemptId,
+        executorId: payload.executorId,
+      });
+      if (!consumed.ok) {
+        const err = new Error(`transport_permit_rejected:${consumed.reason}`);
+        err.code = "transport_permit_rejected";
+        err.reason = consumed.reason;
+        throw err;
+      }
+      calls.push(payload);
       return { outcome: "phone_accepted", providerMessageId: `mock-provider-${calls.length}` };
     },
   };
@@ -125,7 +139,13 @@ test("SENDER REAL: el sender verifica el candado y envía UNA vez; el vigilante 
   const r = await sender.sendJob(MSG_ID);
   assert.equal(r.sent, true);
   assert.equal(transport.calls.length, 1);
-  assert.deepEqual(transport.calls[0], { to: job.to_phone, text: job.text, messageId: MSG_ID });
+  assert.deepEqual(transport.calls[0], {
+    to: job.to_phone,
+    text: job.text,
+    messageId: MSG_ID,
+    attemptId: job.dispatch_attempt_id,
+    executorId: WATCHER_EXECUTOR,
+  });
   // El resultado del sender declara attempt_id Y executor_id (obligatorios):
   const result = JSON.parse(await fs.readFile(path.join(queue.dirs.inbox, `${MSG_ID}.result.json`), "utf8"));
   assert.equal(result.attempt_id, job.dispatch_attempt_id);
@@ -235,34 +255,45 @@ test("OTRA RAÍZ (sin el almacén del candado): el sender falla cerrado — no e
   assert.equal(transport.calls.length, 0); // falla cerrado, jamás envía
 });
 
-test("SENDER CLI REAL (tools/phone-sender.js): authorize del dueño exit 0, del intruso exit 3, report escribe el resultado", async (t) => {
+test("SENDER CLI REAL (tools/phone-sender.js): acto único send — intruso exit 3, dueño ejerce el camino y el puente de test bloquea el disparo", async (t) => {
   const { base, queue } = await makeCtx(t);
   const cli = path.join(TOOLS, "phone-sender.js");
-  // Intruso primero: authorize con executor ajeno → exit 3, sin sendclaim.
-  const rogue = await execFileP("node", [cli, "authorize", "--job", MSG_ID, "--executor", "hook-worker", "--base", base]).then(
-    () => ({ code: 0 }),
-    (e) => ({ code: e.code, stdout: e.stdout }),
-  );
+  const run = (argv) =>
+    execFileP("node", [cli, ...argv]).then(
+      (r) => ({ code: 0, stdout: r.stdout }),
+      (e) => ({ code: e.code, stdout: e.stdout }),
+    );
+  // El flujo de dos fases YA NO EXISTE: authorize/report → exit 2.
+  const twoPhase = await run(["authorize", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", base]);
+  assert.equal(twoPhase.code, 2);
+  assert.match(twoPhase.stdout, /two_phase_flow_removed/);
+  // Intruso: send con executor ajeno → exit 3, sin sendclaim, sin disparo.
+  const rogue = await run(["send", "--job", MSG_ID, "--executor", "hook-worker", "--base", base]);
   assert.equal(rogue.code, 3);
   assert.match(rogue.stdout, /sender_not_designated_executor/);
-  // Dueño: authorize → exit 0 con destino y texto; report → exit 0.
-  const auth = await execFileP("node", [cli, "authorize", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", base]);
-  const authJson = JSON.parse(auth.stdout);
-  assert.equal(authJson.authorized, true);
-  assert.equal(authJson.to, "15550002222");
-  const rep = await execFileP("node", [
-    cli, "report", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR,
-    "--outcome", "phone_accepted", "--provider", "android-sms-qa-3001", "--base", base,
-  ]);
-  assert.equal(JSON.parse(rep.stdout).reported, true);
-  const result = JSON.parse(await fs.readFile(path.join(queue.dirs.inbox, `${MSG_ID}.result.json`), "utf8"));
-  assert.equal(result.executor_id, WATCHER_EXECUTOR);
-  assert.ok(result.attempt_id);
-  // Segundo authorize del mismo trabajo: el disparo ya fue reclamado.
-  const again = await execFileP("node", [cli, "authorize", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", base]).then(
-    () => ({ code: 0 }),
-    (e) => ({ code: e.code, stdout: e.stdout }),
-  );
+  await assert.rejects(fs.access(path.join(queue.dirs.outbox, `${MSG_ID}.sendclaim`)));
+  // Dueño: el acto completo corre en UN proceso; el adaptador real
+  // valida la invocación del dispositivo y el puente de test BLOQUEA
+  // el disparo: exit 0, blocked=true, y NO se escribe ningún resultado
+  // (no hubo desenlace telefónico) ni se envió nada.
+  const sent = await run(["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", base]);
+  assert.equal(sent.code, 0, sent.stdout);
+  const sentJson = JSON.parse(sent.stdout);
+  assert.equal(sentJson.authorized, true);
+  assert.equal(sentJson.dispatched, false);
+  assert.equal(sentJson.blocked, true);
+  assert.equal(sentJson.evidence.command, "message.send");
+  assert.equal(sentJson.evidence.shot_blocked, true);
+  assert.equal(sentJson.evidence.device_touched, false);
+  const inboxFiles = (await fs.readdir(queue.dirs.inbox)).filter((n) => n.endsWith(".result.json"));
+  assert.deepEqual(inboxFiles, []);
+  // La sendclaim SÍ existe (el acto reclamó el disparo) y el historial
+  // del trabajo guarda la evidencia del bloqueo:
+  await fs.access(path.join(queue.dirs.outbox, `${MSG_ID}.sendclaim`));
+  const jobAfter = await queue.readJob(MSG_ID);
+  assert.ok(jobAfter.history.some((h) => h.event === "dispatch_blocked_test_mode"));
+  // Segundo send del mismo trabajo: el disparo ya fue reclamado.
+  const again = await run(["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", base]);
   assert.equal(again.code, 3);
   assert.match(again.stdout, /send_already_claimed/);
 });

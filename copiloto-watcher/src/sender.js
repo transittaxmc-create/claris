@@ -1,64 +1,86 @@
-// Sender — el paso de envío FÍSICO de un send job (el SMS que sale del
-// teléfono). Es el ÚNICO componente autorizado a invocar el transporte
-// (message.send): concentra la comprobación del candado de despacho
-// INMEDIATAMENTE ANTES del disparo, para que ningún ejecutor — ni un
-// worker automático, ni un segundo proceso, ni el mismo sender dos
-// veces — pueda enviar una autorización sin ser su dueño único.
+// Sender — el acto de envío FÍSICO de un send job (el SMS que sale del
+// teléfono). Es el ÚNICO componente autorizado a llegar al transporte,
+// y desde la ronda 3 el envío es UN SOLO ACTO dentro de la sección
+// protegida:
 //
-// Por qué existe (incidente 2026-12-02 + re-auditoría de ChatGPT sobre
-// el head 976c208): el vigilante ya adquiría el candado antes de CREAR
-// el trabajo, pero el envío posterior ocurría fuera de ese camino y la
-// prueba de "bypass" usaba un ejecutor modelo que adquiría
-// voluntariamente. Este módulo cierra ese hueco en el camino real:
+//   sendJob(messageId):
+//     1. authorize() — falla cerrado, en este orden:
+//        a. el trabajo existe y está en 'awaiting_phone_send';
+//        b. el trabajo trae su vínculo de despacho (attempt_id +
+//           executor_id que la puerta escribió al crearlo); sin
+//           vínculo, no hay envío;
+//        c. ESTE sender actúa como el ejecutor designado del trabajo;
+//           otro ejecutor no puede disparar el trabajo ajeno;
+//        d. RECLAMACIÓN EXCLUSIVA DEL DISPARO: crea
+//           outbox/<id>.sendclaim con flag 'wx' (O_EXCL). Si ya existe,
+//           otro sender ya disparó (o está disparando) → ABSTENCIÓN.
+//           Dos senders concurrentes sobre el mismo trabajo producen
+//           UN envío.
+//        e. comprobación del MISMO candado: existe, sigue 'acquired',
+//           su attempt_id y su executor_id coinciden EXACTAMENTE con
+//           los del trabajo.
+//     2. PERMISO DE UN SOLO USO (src/dispatch-permit.js): solo tras la
+//        verificación del candado, el sender acuña el permiso atado a
+//        (message_id, attempt_id, executor_id), con caducidad corta y
+//        sin representación durable (nunca se escribe a disco).
+//     3. TRANSPORTE: transport.dispatch(permit, payload) — el
+//        transporte consume el permiso y valida su atadura
+//        INMEDIATAMENTE ANTES del disparo; sin permiso genuino no hay
+//        disparo (falla cerrado por construcción). El transporte real
+//        es el adaptador del S26 (src/transports/amani-device.js).
+//     4. report() — escribe el resultado en inbox/ declarando SIEMPRE
+//        attempt_id y executor_id (obligatorios desde la ronda 2: el
+//        vigilante rechaza el resultado que no los declare).
 //
-//   authorize(job)  — falla cerrado, en este orden:
-//     1. el trabajo existe y está en 'awaiting_phone_send';
-//     2. el trabajo trae su vínculo de despacho (attempt_id + executor_id
-//        que la puerta escribió al crearlo); sin vínculo, no hay envío;
-//     3. ESTE sender actúa como el ejecutor designado del trabajo
-//        (executorId propio === dispatch_executor_id); otro ejecutor no
-//        puede disparar el trabajo ajeno;
-//     4. RECLAMACIÓN EXCLUSIVA DEL DISPARO: crea outbox/<id>.sendclaim
-//        con flag 'wx' (O_EXCL). Si ya existe, otro sender ya disparó (o
-//        está disparando) esta autorización → ABSTENCIÓN. Esto hace la
-//        exclusión a nivel del disparo mismo, no solo del trabajo: dos
-//        senders concurrentes sobre el mismo trabajo producen UN envío.
-//     5. comprobación del MISMO candado, inmediatamente antes del
-//        envío: existe, sigue 'acquired' (no completado), su attempt_id
-//        y su executor_id coinciden EXACTAMENTE con los del trabajo.
-//     Si cualquier paso falla: NO se llama al transporte, el rechazo
-//     queda escrito en el historial del trabajo y se devuelve
-//     { authorized:false, reason }. La sendclaim NO se borra al fallar
-//     el paso 5: la autorización queda marcada como disputada y pasa a
-//     revisión humana (misma filosofía del candado: ambiguo = no se
-//     reintenta solo).
+// Por qué existe (incidente 2026-12-02 + re-auditorías de ChatGPT):
+// la ronda 1 dejó el disparo sin dueño único (dos SMS QA, 23 s); la
+// ronda 2 puso la puerta en el sender pero el camino del teléfono la
+// partía en dos herramientas — `phone-sender.js authorize` imprimía
+// destino y texto y el disparo físico ocurría después, fuera de la
+// puerta, con una ventana entre autorización y envío. La ronda 3
+// elimina esa ventana: el comando authorize/report de dos fases YA NO
+// EXISTE; tools/phone-sender.js expone un único acto `send` que corre
+// esta misma sendJob de principio a fin, y el transporte no acepta
+// ningún disparo que no nazca dentro de esta sección protegida.
 //
-//   report(job, outcome) — escribe el resultado en inbox/ con el
-//     contrato que el vigilante consume, declarando SIEMPRE attempt_id
-//     y executor_id (desde la ronda 2 ambos son obligatorios del lado
-//     del vigilante: un resultado sin ellos se rechaza).
+// Desenlaces del transporte (contrato de dispatch):
+//   { kind: 'sent'|'failed'|'unconfirmed', outcome: phone_* } → se
+//     reporta en inbox/ con el outcome tal cual (la aceptación del
+//     teléfono jamás se presenta como entrega de carrier).
+//   { kind: 'blocked' } (puente de modo test) → el camino real se
+//     ejerció hasta la puerta y el disparo quedó bloqueado: se escribe
+//     la evidencia en el historial del trabajo y NO se escribe ningún
+//     resultado (no hubo desenlace telefónico que registrar).
+//   transporte que lanza (que no sea rechazo de permiso) → el disparo
+//     pudo ocurrir: 'phone_unconfirmed', jamás se reintenta.
+//   rechazo de permiso → el transporte se negó ANTES de cualquier
+//     disparo: no se escribe resultado y el acto queda anotado; la
+//     sendclaim permanece como constancia (la autorización no se
+//     vuelve a ofrecer a otro sender por esta vía).
 //
-//   sendJob(job) — authorize + transport.send + report, el camino
-//     completo para transportes automáticos y para las pruebas. El
-//     transporte es inyectado: en producción es la acción del teléfono
-//     (Amani en el S26, vía tools/phone-sender.js en dos fases:
-//     authorize → enviar desde el teléfono → report); en pruebas, un
-//     transporte contador. Si el transporte lanza, el desenlace se
-//     registra como 'phone_unconfirmed' (el envío pudo o no ocurrir —
-//     jamás se reintenta un disparo).
-//
-// Alcance honesto de la exclusión: la sendclaim y el candado viven en la
-// raíz de la cola compartida; la atomicidad O_EXCL cubre a todo proceso
-// que comparta ese filesystem (esta máquina). Un dispositivo que NO
-// comparta la cola no puede ser excluido por un archivo: por eso el
-// teléfono nunca origina un despacho por su cuenta — todo envío nace
-// como trabajo en la cola compartida, pasa por authorize() contra el
-// almacén compartido y su resultado solo se registra si declara el
-// ejecutor + intento del candado. La exclusión centralizada atómica
-// entre hosts sería del lado servidor (claim/result del CRM); este
-// módulo no cambia ese contrato.
+// Alcance EXACTO de la exclusión entre hosts (punto 4, sin declarar
+// protección distribuida que no existe):
+//   - La AUTORIZACIÓN (la fila del CRM) tiene exclusión atómica entre
+//     hosts del lado servidor: el claim canónico entrega el token de
+//     la fila a UN solo reclamante (PostgreSQL) y el RPC de resultado
+//     solo acepta el desenlace del poseedor del token. Ese es el
+//     mecanismo atómico compartido entre hosts — para la autorización.
+//   - El DISPARO tiene un único punto en esta arquitectura: esta cola
+//     compartida. Candado + sendclaim (O_EXCL) excluyen a todo proceso
+//     que comparta el filesystem de la cola — probado con carreras de
+//     ejecutores y de senders — y el permiso hace que ni siquiera un
+//     proceso con acceso al transporte pueda disparar sin haber
+//     pasado por la puerta en el mismo acto.
+//   - Lo que NO se afirma: dos hosts de despacho independientes, cada
+//     uno con su PROPIA raíz de cola, no quedan excluidos entre sí por
+//     archivos locales. Esa configuración no es la desplegada ni está
+//     soportada: el teléfono nunca origina despachos, todo envío nace
+//     como trabajo en LA cola compartida y su resultado solo se
+//     registra si declara el ejecutor + intento del candado que el
+//     vigilante valida contra el claim del servidor.
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { mintDispatchPermit } from "./dispatch-permit.js";
 
 export const SENDCLAIM_SUFFIX = ".sendclaim";
 
@@ -68,7 +90,7 @@ export function createSender({ queue, dispatchLock, transport = null, executorId
 
   function refuse(job, reason, detail = "") {
     log(`[sender] ENVÍO NEGADO msg=${job?.message_id ?? "?"} motivo=${reason}${detail ? ` ${detail}` : ""}`);
-    return { authorized: false, sent: false, reason };
+    return { authorized: false, sent: false, dispatched: false, reason };
   }
 
   async function authorize(messageId) {
@@ -149,31 +171,112 @@ export function createSender({ queue, dispatchLock, transport = null, executorId
     return { reported: true, result };
   }
 
+  // Normaliza el desenlace de un transporte al contrato de dispatch:
+  // los transportes pueden devolver { kind, outcome, ... } (adaptador
+  // real) o el desenlace telefónico directo { outcome: phone_* }.
+  function normalizeTransportResult(r) {
+    if (r && typeof r === "object" && ["sent", "failed", "unconfirmed", "blocked"].includes(r.kind)) return r;
+    if (r && typeof r === "object" && typeof r.outcome === "string") {
+      const kind =
+        r.outcome === "phone_accepted" ? "sent" : r.outcome === "phone_failed" ? "failed" : "unconfirmed";
+      return {
+        kind,
+        outcome: r.outcome,
+        providerMessageId: r.providerMessageId ?? null,
+        error: r.error ?? "",
+        evidence: r.evidence ?? null,
+      };
+    }
+    // Resultado irreconocible: el disparo pudo ocurrir — no confirmado.
+    return {
+      kind: "unconfirmed",
+      outcome: "phone_unconfirmed",
+      providerMessageId: null,
+      error: "transport_result_unrecognized",
+    };
+  }
+
+  // EL ACTO COMPLETO DE ENVÍO: puerta → permiso → disparo → resultado,
+  // sin pasos intermedios que otro actor pueda recoger. Es el único
+  // camino que llega al transporte.
   async function sendJob(messageId) {
-    if (!transport || typeof transport.send !== "function") {
-      throw new Error("sender_transport_required: sendJob exige un transporte con send()");
+    if (!transport || typeof transport.dispatch !== "function") {
+      throw new Error("sender_transport_required: sendJob exige un transporte con dispatch(permit, payload)");
     }
     const auth = await authorize(messageId);
     if (!auth.authorized) return auth;
-    let outcome;
+    // El permiso nace SOLO aquí: candado verificado en este mismo acto.
+    const permit = mintDispatchPermit({
+      messageId: auth.job.message_id,
+      attemptId: auth.attemptId,
+      executorId: auth.executorId,
+    });
+    let res;
     try {
-      const r = await transport.send({
-        to: auth.job.to_phone,
-        text: auth.job.text,
-        messageId: auth.job.message_id,
-      });
-      outcome = {
-        outcome: r?.outcome ?? "phone_unconfirmed",
-        providerMessageId: r?.providerMessageId ?? null,
-        error: r?.error ?? "",
-      };
+      res = normalizeTransportResult(
+        await transport.dispatch(permit, {
+          to: auth.job.to_phone,
+          text: auth.job.text,
+          messageId: auth.job.message_id,
+          attemptId: auth.attemptId,
+          executorId: auth.executorId,
+        }),
+      );
     } catch (err) {
+      if (err?.code === "transport_permit_rejected") {
+        // El transporte se negó ANTES de disparar: no hubo envío. El
+        // acto queda anotado y NO se escribe resultado alguno.
+        await queue.updateJob(auth.job, "dispatch_permit_rejected", String(err?.message ?? err));
+        log(`[sender] transporte rechazó el permiso msg=${auth.job.message_id}: ${err?.message ?? err}`);
+        return {
+          authorized: true,
+          sent: false,
+          dispatched: false,
+          reason: String(err?.message ?? err),
+          job: auth.job,
+        };
+      }
       // El disparo pudo ocurrir: se registra como no confirmado, jamás
       // se reintenta.
-      outcome = { outcome: "phone_unconfirmed", providerMessageId: null, error: String(err?.message ?? err) };
+      res = {
+        kind: "unconfirmed",
+        outcome: "phone_unconfirmed",
+        providerMessageId: null,
+        error: String(err?.message ?? err),
+      };
     }
-    const rep = await report(auth.job.message_id, outcome);
-    return { authorized: true, sent: true, outcome: outcome.outcome, reported: rep.reported, job: auth.job };
+    if (res.kind === "blocked") {
+      // Modo test: el camino real se ejerció hasta la puerta y el
+      // disparo quedó bloqueado en el puente. Evidencia al historial;
+      // ningún resultado se escribe (no hubo desenlace telefónico).
+      await queue.updateJob(
+        auth.job,
+        "dispatch_blocked_test_mode",
+        res.evidence ? JSON.stringify(res.evidence) : "shot_blocked",
+      );
+      log(`[sender] disparo BLOQUEADO en modo test msg=${auth.job.message_id} (camino ejercido hasta la puerta)`);
+      return {
+        authorized: true,
+        sent: false,
+        dispatched: false,
+        blocked: true,
+        evidence: res.evidence ?? null,
+        job: auth.job,
+      };
+    }
+    const rep = await report(auth.job.message_id, {
+      outcome: res.outcome,
+      providerMessageId: res.providerMessageId ?? null,
+      error: res.error ?? "",
+    });
+    return {
+      authorized: true,
+      sent: true,
+      dispatched: true,
+      outcome: res.outcome,
+      reported: rep.reported,
+      job: auth.job,
+    };
   }
 
   return { authorize, report, sendJob, sendclaimFile };

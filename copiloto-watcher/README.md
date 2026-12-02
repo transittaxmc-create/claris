@@ -237,31 +237,73 @@ inmediatamente antes de disparar, con falla cerrada:
 4. el candado existe, sigue `acquired` y su attempt/executor coinciden
    exactamente con los del trabajo.
 
-Solo entonces se llama al transporte, una vez, y el resultado se
-escribe en `inbox/` declarando siempre `attempt_id` + `executor_id`.
-El camino real del teléfono (Amani, S26) usa la misma puerta en dos
-fases con `tools/phone-sender.js`: `authorize` (exit 0 = candado
-verificado, se envía desde el teléfono; exit 3 = negado, NO se envía)
-y `report` (escribe el desenlace). Un ejecutor que nunca adquiere —
-el bypass físico del incidente — queda bloqueado en este camino con
-cero envíos (pruebas adversariales en
-`tests/dispatch-adversarial.test.js`).
+Solo tras verificar el candado, el sender acuña un **permiso de un
+solo uso** (`src/dispatch-permit.js`): atado a
+(`message_id`, `attempt_id`, `executor_id`), con caducidad corta
+(120 s), guardado solo en memoria del proceso — nunca se escribe a
+disco ni se imprime. El transporte **consume y valida el permiso
+inmediatamente antes del disparo**; sin permiso genuino, vigente y
+atado a esa autorización, el transporte se niega y el puente físico
+jamás se toca (falla cerrada por construcción). Un permiso forjado,
+reusado, caducado o de otra autorización se rechaza siempre.
 
-**Alcance honesto de la exclusión.** Todas las rutas reales de esta
-arquitectura comparten UN punto de exclusión: la raíz de la cola
-(`locks/` + `outbox/`), donde el vigilante adquiere al crear, el sender
-verifica y reclama el disparo al enviar, y el vigilante valida al
-registrar. La atomicidad `O_EXCL` cubre a todo proceso que comparta
-ese filesystem — probado con la carrera de 8 ejecutores y con la
-carrera de senders. Lo que NO se afirma: un dispositivo que no
-comparta la cola no puede ser excluido por un archivo; por eso el
-teléfono nunca origina un despacho por su cuenta (todo envío nace como
-trabajo en la cola compartida y su resultado solo se registra si
-declara el ejecutor + intento del candado), y un sender sobre otra
-raíz sin el candado del trabajo **falla cerrado** en vez de enviar.
-Una exclusión centralizada atómica entre hosts independientes sería
-del lado servidor (el claim/result del CRM ya es atómico por fila);
-este PR no cambia ese contrato.
+El camino real del teléfono (Amani, S26 Ultra) es el adaptador
+`src/transports/amani-device.js` y corre como **UN SOLO ACTO** con
+`tools/phone-sender.js send`: autorizar → reclamar el disparo →
+verificar el candado → acuñar el permiso → el adaptador despacha →
+el resultado se escribe en `inbox/` declarando siempre `attempt_id`
++ `executor_id`. El flujo de dos fases (`authorize`/`report`) de la
+ronda 2 **ya no existe**: ningún comando deja una autorización
+«lista para enviar» en manos de otro actor. El adaptador modela la
+superficie real del dispositivo (evidencia leída el 2026-12-02 del
+puente `655869647b8175b9`: comando `message.send`, permisos `sms` y
+`sms_send` concedidos) y despacha a través de un puente inyectado:
+
+- **Puente de modo test** (`createBlockingTestBridge`, el de por
+  defecto): valida la invocación contra la superficie real, la
+  registra como evidencia y devuelve `blocked_test_mode` **sin tocar
+  el dispositivo** — el camino real se ejerce hasta la puerta y el
+  disparo queda bloqueado.
+- **Puente de operador** (`createOperatorBridge`): escribe la
+  instrucción sellada (nonce del permiso + invocación + caducidad) en
+  `dispatch/` y espera, dentro del mismo acto, el archivo de
+  desenlace donde Amani — tras ejecutar `message.send` en el S26 —
+  devuelve el resultado del dispositivo haciendo **eco del nonce**;
+  sin eco correcto o con timeout, el desenlace es
+  `phone_unconfirmed` (jamás se afirma un envío que el dispositivo
+  no confirmó). En esta corrección se ejercita solo en pruebas con
+  un respondedor falso; contra el dispositivo real no se ejecutó
+  (cero envíos) y el modo live del CLI sigue bloqueado por bandera
+  (`--live` + `WATCHER_LIVE_ENABLED=true`, y aun así bloqueado en
+  esta corrección).
+
+El resultado del dispositivo se traduce sin inventar evidencia:
+`sent` → `phone_accepted` (Android aceptó; **jamás** entrega de
+carrier), `sms_send_unconfirmed`/timeout → `phone_unconfirmed` (pudo
+salir; no se reintenta), fallo/rechazo → `phone_failed`. Un ejecutor
+que nunca adquiere — el bypass físico del incidente — queda
+bloqueado en este camino con cero envíos (pruebas adversariales en
+`tests/dispatch-adversarial.test.js` y de la puerta física en
+`tests/dispatch-physical-gate.test.js`).
+
+**Alcance exacto de la exclusión (punto 4).** La **autorización**
+(la fila del CRM) tiene exclusión atómica entre hosts del lado
+servidor: el claim canónico de PostgreSQL entrega el token de la
+fila a UN solo reclamante y el RPC de resultado solo acepta el
+desenlace del poseedor del token — ese es el mecanismo atómico
+compartido entre hosts, para la autorización. El **disparo** tiene
+un único punto en esta arquitectura: esta cola compartida, donde el
+vigilante adquiere al crear, el sender verifica y reclama el disparo
+al enviar (`O_EXCL`, probado con carreras de ejecutores y de
+senders) y el vigilante valida al registrar; y el permiso hace que
+ni un proceso con acceso al transporte pueda disparar sin haber
+pasado por la puerta en el mismo acto. Lo que **NO** se afirma: dos
+hosts de despacho independientes, cada uno con su PROPIA raíz de
+cola, no quedan excluidos entre sí por archivos locales — esa
+configuración no es la desplegada ni está soportada. El teléfono
+nunca origina un despacho por su cuenta: todo envío nace como
+trabajo en LA cola compartida, y un sender sobre otra raíz sin el
+candado del trabajo **falla cerrado** en vez de enviar.
 
 ## Demostración aislada en el entorno desechable (ejecutada 2026-12-02)
 

@@ -1,5 +1,48 @@
 # STATUS — Vigilante de despacho SMS del CRM (Copiloto V7)
 
+**Ronda 3 de la re-auditoría de ChatGPT (2026-12-02, sobre el head `549491ec` — puntos 1, 6 y 7 cerrados por él; signoff aún no):**
+- **70/70 pruebas verdes** (`npm test`): las 61 previas + 9 nuevas de la
+  puerta física en `tests/dispatch-physical-gate.test.js`.
+- **Punto 2 (sender físico) — CORREGIDO EN LA RAÍZ:** el envío físico es
+  ahora UN SOLO ACTO dentro de la sección protegida
+  (`sender.sendJob`): autorizar → reclamar el disparo (`sendclaim`
+  `O_EXCL`) → verificar el MISMO candado → acuñar un **permiso de un
+  solo uso** (`src/dispatch-permit.js`: atado a message/attempt/
+  executor, TTL 120 s, solo en memoria, jamás escrito a disco) → el
+  transporte consume y valida el permiso **inmediatamente antes del
+  disparo**. El flujo de dos fases `authorize`/`report` de
+  `tools/phone-sender.js` **fue eliminado**: ya no existe ninguna
+  ventana entre la autorización y el disparo ni ninguna autorización
+  «lista para enviar» en manos de otro actor (esos comandos devuelven
+  exit 2; el CLI expone un único acto `send`).
+- **Punto 3 (adaptador real) — EVIDENCIA APORTADA:** nuevo
+  `src/transports/amani-device.js`, construido sobre la superficie real
+  del S26 Ultra leída el 2026-12-02 (puente `655869647b8175b9`, comando
+  `message.send`, permisos `sms`/`sms_send` concedidos — lectura de
+  metadatos, sin invocar ningún comando). Dos puentes: el de **modo
+  test** ejerce el camino real hasta la puerta y **bloquea el disparo**
+  sin tocar el dispositivo; el de **operador** deja la instrucción
+  sellada con el nonce del permiso y exige el **eco del nonce** en el
+  desenlace de Amani (sin eco o con timeout: `phone_unconfirmed`). El
+  puente de operador se ejercitó solo con respondedor falso; contra el
+  dispositivo real NO se ejecutó y el modo live sigue bloqueado por
+  bandera.
+- **Punto 4 (exclusión entre hosts) — ALCANCE EXACTO DECLARADO:** la
+  autorización tiene exclusión atómica entre hosts del lado servidor
+  (el claim de PostgreSQL entrega el token a un solo reclamante; el RPC
+  de resultado solo acepta al poseedor del token). El disparo tiene un
+  único punto en esta arquitectura: esta cola compartida (candado +
+  sendclaim `O_EXCL`). **NO se afirma** exclusión entre dos hosts de
+  despacho independientes con raíces de cola separadas: esa
+  configuración no es la desplegada ni está soportada.
+- **Punto 5 (manual):** §31 de How It Works describe exactamente lo
+  implementado en esta ronda, en el mismo commit y en su sección
+  existente.
+- **Cero envíos en esta entrega:** `message.send` jamás fue invocado
+  (sin puente real, sin QA, sin producción); …d01 y …d02 intactos; sin
+  merge, sin migraciones; hook `gateway-inbox-watch` NO reactivado.
+- Reporte firmado: `logs/REPORTE-reauditoria-ronda3-2026-12-02.md`.
+
 **Ronda 2 de la re-auditoría de ChatGPT (2026-12-02, sobre el head `976c208` — CI verde confirmado por él, signoff aún no):**
 - **61/61 pruebas verdes** (`npm test`): las 52 previas + 2 nuevas de
   `executor_id` obligatorio + 7 adversariales nuevas en
@@ -19,6 +62,10 @@
   adquiere intenta disparar por el camino real (trabajo ajeno, trabajo
   escrito a mano sin candado, vínculo forjado) → bloqueado, cero
   envíos. La demo en seco ahora envía por el sender real.
+  *(Nota 2026-12-02, ronda 3: la descripción «dos fases
+  authorize/report» de este bloque quedó OBSOLETA — ese flujo fue
+  eliminado y sustituido por el acto único con permiso de un solo
+  uso descrito en el bloque de la ronda 3, arriba.)*
 - **Exclusión entre hosts (punto 4) — alcance documentado con
   honestidad:** todas las rutas reales comparten un único punto de
   exclusión (la raíz de la cola: candado + sendclaim, atómicos
