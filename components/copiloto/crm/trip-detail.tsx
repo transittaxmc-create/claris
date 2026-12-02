@@ -66,6 +66,7 @@
  * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { finishTripPatch } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
@@ -438,22 +439,20 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
-  function advanceCardStage() {
-    const st = r!.stage || ""
-    if (st === "onboard") {
-      ctx.patchUi({ paySel: r!.id })
-      return
-    }
-    if (st === "arrived") {
-      ctx.updateReservation(r!.id, { stage: "onboard", updatedAt: new Date().toISOString() })
-      return
-    }
-    /* Al llegar a "arrived" se sella arrivedAt — el mismo sello que
-       nextTripStagePatch (lib/crm/trip-timing) escribe en las demás
-       superficies: es el ancla del reloj de espera y del fee. */
+  function markArrived() {
+    if ((r!.stage || "") !== "enroute") return
     const nowIso = new Date().toISOString()
     ctx.updateReservation(r!.id, { stage: "arrived", arrivedAt: nowIso, updatedAt: nowIso })
     sendArrived()
+  }
+
+  function completeTrip() {
+    const st = r!.stage || ""
+    if (st !== "arrived" && st !== "onboard") return
+    const nowIso = new Date().toISOString()
+    ctx.updateReservation(r!.id, { ...finishTripPatch(nowIso), stage: "onboard" })
+    ctx.toast(tx("Marked Completed"))
+    if (!r!.paid) ctx.patchUi({ paySel: r!.id })
   }
 
   function sendArrived() {
@@ -611,12 +610,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const waitClock = `${String(Math.floor(waitTotalSecs / 3600)).padStart(2, "0")}:${String(Math.floor((waitTotalSecs % 3600) / 60)).padStart(2, "0")}:${String(waitTotalSecs % 60).padStart(2, "0")}`
   const pickupStageBtn = closed ? undefined : stageNow === "" ? (
     <button type="button" className="td-stagebtn" onClick={markOnMyWay}>{I.carFill} {tx("I'm On My Way")}</button>
+  ) : stageNow === "enroute" ? (
+    <button type="button" className="td-stagebtn" onClick={markArrived}>{I.check} {tx("Arrived at Pickup")}</button>
   ) : (
-    <button type="button" className="td-stagebtn done" disabled>{I.check} {tx("On My Way")}</button>
+    <button type="button" className="td-stagebtn done" disabled>{I.check} {tx("Arrived")}</button>
   )
-  const destStageBtn = closed ? undefined : (
-    <button type="button" className="td-stagebtn" onClick={advanceCardStage}>
-      {I.check} {stageNow === "arrived" ? tx("Passenger On Board") : stageNow === "onboard" ? tx("Complete Trip") : tx("Arrived at Pickup")}
+  const destStageBtn = closed || (stageNow !== "arrived" && stageNow !== "onboard") ? undefined : (
+    <button type="button" className="td-stagebtn" onClick={completeTrip}>
+      {I.check} {tx("Complete Trip")}
     </button>
   )
 
