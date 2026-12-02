@@ -1,8 +1,9 @@
-// Adaptador REAL del teléfono — el transporte físico del sender.
+// Adaptador del teléfono — la superficie real del S26 y el transporte
+// que delega el disparo en el CONSUMIDOR REAL (src/device-consumer.js).
 //
-// Modela el camino real tal cual es (evidencia leída de la superficie
-// real del dispositivo emparejado, 2026-12-02, vía device.describe del
-// puente de Muse — lectura de metadatos, SIN invocar ningún comando):
+// Superficie real del dispositivo (evidencia leída el 2026-12-02 vía
+// device.describe del puente de Muse — lectura de metadatos, SIN
+// invocar ningún comando):
 //
 //   Dispositivo: "Miguel's S26 Ultra" (Android, SM-S948U), id del
 //     puente Muse: 655869647b8175b9, app Muse 18.0.0.14.161, en
@@ -20,48 +21,30 @@
 //       (el usuario puede fijarlo en siempre-permitir); un rechazo del
 //       usuario NO envía nada.
 //
-// El ejecutor físico es Amani: el puente de dispositivos de Muse lo
-// invoca él (no existe CLI de envío en esta máquina: native-comms-cli
-// es solo lectura de mensajes/contactos). Por eso el transporte se
-// construye con un `bridge` inyectado — la costura exacta donde entra
-// la invocación real — y el adaptador es quien la gobierna:
+// QUIÉN DISPARA (ronda 4, re-auditoría de ChatGPT sobre 1ac23369):
+// este módulo YA NO consume permisos ni dispara. En la ronda 3 el
+// adaptador consumía el permiso y su «puente de operador» escribía un
+// `.instruction.json` y esperaba un `.outcome.json`: la autorización
+// se consumía ANTES del disparo físico y el ejecutor real no validaba
+// nada al enviar. Ese puente quedó ELIMINADO. El transporte ahora es
+// una delegación fina: entrega el sobre sellado al consumidor real
+// (src/device-consumer.js), que es la ÚNICA pieza que — tras
+// re-verificar el candado y consumir el permiso en el almacén firmado,
+// en el mismo acto — invoca el puente del dispositivo. Si el
+// consumidor se niega (sin permiso, forjado, vencido, replay, candado
+// no válido), el transporte lanza `transport_permit_rejected:<motivo>`
+// y el puente jamás se toca: no existe otra forma de llegar a él.
 //
-//   dispatch(permit, payload):
-//     1. CONSUME el permiso de un solo uso (src/dispatch-permit.js) y
-//        valida su atadura contra el payload. Sin permiso genuino,
-//        vigente y atado a ESTA autorización: lanza
-//        transport_permit_rejected:<motivo> y el puente NUNCA se toca.
-//        No existe otra forma de llegar al puente desde este módulo.
-//     2. Construye la invocación real del dispositivo (device_id +
-//        message.send + recipients/body, la superficie exacta).
-//     3. bridge.invoke(invocation) — el disparo, dentro del mismo acto.
-//     4. Traduce el resultado crudo del dispositivo al desenlace del
-//        lazo de archivos, sin inventar evidencia: `sent` →
-//        phone_accepted (aceptación de Android; JAMÁS entrega de
-//        carrier), `sms_send_unconfirmed`/timeout → phone_unconfirmed
-//        (pudo salir; no se reintenta), fallo/rechazo → phone_failed,
-//        y cualquier resultado desconocido → phone_unconfirmed.
-//
-// Puentes que se entregan:
+// Puentes (la costura final que el consumidor invoca):
 //   - createBlockingTestBridge(): el puente del MODO TEST. Valida la
 //     invocación contra la superficie real (dispositivo, comando,
 //     parámetros), la registra como evidencia y devuelve
 //     `blocked_test_mode` SIN tocar el dispositivo: el camino real se
-//     ejerce hasta la puerta y el disparo queda bloqueado. Es el
-//     puente por defecto de tools/phone-sender.js.
-//   - createOperatorBridge(): el puente REAL de Amani. Escribe la
-//     instrucción sellada (nonce del permiso + invocación + caducidad)
-//     en dispatch/ y espera el archivo de desenlace donde Amani, tras
-//     ejecutar message.send en el S26, devuelve el resultado del
-//     dispositivo haciendo eco del nonce. Sin eco correcto o con
-//     timeout: phone_unconfirmed — jamás se afirma un envío que el
-//     dispositivo no confirmó. En esta corrección el puente de
-//     operador se ejercita SOLO en pruebas con un respondedor falso;
-//     contra el dispositivo real no se ejecutó (regla de cero envíos)
-//     y el modo live del CLI sigue bloqueado por bandera.
-import { promises as fs } from "node:fs";
-import path from "node:path";
-import { consumeDispatchPermit } from "../dispatch-permit.js";
+//     ejerce hasta el punto de invocación y el disparo queda bloqueado
+//     en el último tramo. Es el puente de las herramientas en test.
+//   - Un puente vivo NO se entrega en esta corrección: el modo live de
+//     las herramientas sigue bloqueado por bandera
+//     (WATCHER_LIVE_ENABLED), igual que en las rondas anteriores.
 
 // Superficie real del dispositivo, capturada el 2026-12-02.
 export const S26_BRIDGE_DEVICE_ID = "655869647b8175b9";
@@ -124,40 +107,33 @@ export function mapDeviceResult(raw) {
   };
 }
 
-export function createAmaniDeviceTransport({ bridge, deviceId = S26_BRIDGE_DEVICE_ID } = {}) {
-  if (!bridge || typeof bridge.invoke !== "function") {
-    throw new Error("amani_device_bridge_required: el transporte real exige un puente con invoke()");
+// Transporte del sender: delega el sobre sellado en el consumidor
+// real. NO valida ni consume el permiso — eso ocurre dentro del
+// consumidor, en el punto de disparo (ronda 4).
+export function createAmaniDeviceTransport({ consumer } = {}) {
+  if (!consumer || typeof consumer.executeSealedSend !== "function") {
+    throw new Error("amani_device_consumer_required: el transporte exige el consumidor real (src/device-consumer.js)");
   }
   return {
     name: "amani-device",
     surface: DEVICE_SURFACE,
-    async dispatch(permit, payload = {}) {
-      // LA PUERTA, DENTRO DEL ACTO: el permiso se consume y se valida
-      // aquí, inmediatamente antes del disparo. Si no pasa, el puente
-      // jamás se invoca — no hay ventana ni artefacto reutilizable.
-      const consumed = consumeDispatchPermit(permit, {
-        messageId: payload.messageId,
-        attemptId: payload.attemptId,
-        executorId: payload.executorId,
-      });
-      if (!consumed.ok) {
-        const err = new Error(`transport_permit_rejected:${consumed.reason}`);
+    async dispatch(envelope = {}) {
+      const r = await consumer.executeSealedSend(envelope);
+      if (!r.fired) {
+        // El punto de disparo se negó ANTES de invocar el puente.
+        const err = new Error(`transport_permit_rejected:${r.reason}`);
         err.code = "transport_permit_rejected";
-        err.reason = consumed.reason;
+        err.reason = r.reason;
         throw err;
       }
-      const invocation = buildDeviceInvocation({ deviceId, to: payload.to, text: payload.text });
-      const raw = await bridge.invoke(invocation, {
-        messageId: String(payload.messageId ?? ""),
-        permitNonce: permit.nonce,
-      });
-      return mapDeviceResult(raw);
+      return r.result;
     },
   };
 }
 
-// Puente de MODO TEST: ejerce el camino real hasta la puerta y bloquea
-// el disparo. Registra cada invocación validada como evidencia.
+// Puente de MODO TEST: ejerce el camino real hasta el punto de
+// invocación y bloquea el disparo. Registra cada invocación validada
+// como evidencia. Es el invocador que el consumidor recibe en test.
 export function createBlockingTestBridge({ deviceId = S26_BRIDGE_DEVICE_ID } = {}) {
   const calls = [];
   return {
@@ -177,7 +153,7 @@ export function createBlockingTestBridge({ deviceId = S26_BRIDGE_DEVICE_ID } = {
       return {
         status: "blocked_test_mode",
         evidence: {
-          exercised: "real_adapter_up_to_bridge",
+          exercised: "real_consumer_up_to_invocation",
           device_id: invocation.device_id,
           command: invocation.command,
           recipient_last4: String(recips[0].address).slice(-4),
@@ -186,65 +162,6 @@ export function createBlockingTestBridge({ deviceId = S26_BRIDGE_DEVICE_ID } = {
           device_touched: false,
         },
       };
-    },
-  };
-}
-
-// Puente REAL de Amani (ver el encabezado): instrucción sellada en
-// dispatch/ + desenlace con eco del nonce. El acto completo (sender →
-// adaptador → este puente) no termina hasta que el desenlace llega o
-// vence el plazo: no hay estado "autorizado" suelto que otro actor
-// pueda recoger después.
-export function createOperatorBridge({ dispatchDir, timeoutMs = 180_000, pollMs = 250 } = {}) {
-  if (!dispatchDir) throw new Error("operator_bridge_dispatch_dir_required");
-  return {
-    name: "amani-operator",
-    async invoke(invocation, context = {}) {
-      await fs.mkdir(dispatchDir, { recursive: true });
-      const messageId = String(context.messageId ?? "");
-      const nonce = String(context.permitNonce ?? "");
-      if (!messageId || !nonce) {
-        return { status: "error", error: "operator_bridge_context_missing" };
-      }
-      const instructionFile = path.join(dispatchDir, `${messageId}.instruction.json`);
-      const outcomeFile = path.join(dispatchDir, `${messageId}.outcome.json`);
-      const instruction = {
-        kind: "dispatch_instruction",
-        message_id: messageId,
-        permit_nonce: nonce,
-        invocation,
-        issued_at: new Date().toISOString(),
-        expires_at: new Date(Date.now() + timeoutMs).toISOString(),
-      };
-      try {
-        await fs.writeFile(instructionFile, JSON.stringify(instruction, null, 2) + "\n", {
-          encoding: "utf8",
-          flag: "wx",
-        });
-      } catch (err) {
-        if (err?.code === "EEXIST") {
-          // Ya hay una instrucción viva para esta autorización: el
-          // estado es ambiguo — no se sobrescribe ni se afirma nada.
-          return { status: "sms_send_unconfirmed", error: "operator_instruction_already_pending" };
-        }
-        throw err;
-      }
-      const deadline = Date.now() + timeoutMs;
-      for (;;) {
-        try {
-          const outcome = JSON.parse(await fs.readFile(outcomeFile, "utf8"));
-          if (String(outcome?.permit_nonce ?? "") !== nonce || String(outcome?.message_id ?? "") !== messageId) {
-            return { status: "sms_send_unconfirmed", error: "operator_outcome_nonce_mismatch" };
-          }
-          return outcome; // { status: 'sent'|'sms_send_unconfirmed'|'failed'|..., ... }
-        } catch {
-          // aún no hay desenlace: se sigue esperando dentro del acto
-        }
-        if (Date.now() > deadline) {
-          return { status: "sms_send_unconfirmed", error: "operator_bridge_timeout" };
-        }
-        await new Promise((res) => setTimeout(res, pollMs));
-      }
     },
   };
 }

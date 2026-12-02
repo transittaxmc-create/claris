@@ -20,14 +20,18 @@
 //           su attempt_id y su executor_id coinciden EXACTAMENTE con
 //           los del trabajo.
 //     2. PERMISO DE UN SOLO USO (src/dispatch-permit.js): solo tras la
-//        verificación del candado, el sender acuña el permiso atado a
-//        (message_id, attempt_id, executor_id), con caducidad corta y
-//        sin representación durable (nunca se escribe a disco).
-//     3. TRANSPORTE: transport.dispatch(permit, payload) — el
-//        transporte consume el permiso y valida su atadura
-//        INMEDIATAMENTE ANTES del disparo; sin permiso genuino no hay
-//        disparo (falla cerrado por construcción). El transporte real
-//        es el adaptador del S26 (src/transports/amani-device.js).
+//        verificación del candado, el sender acuña el permiso en el
+//        ALMACÉN FIRMADO de la cola (registro HMAC atado a
+//        (message_id, attempt_id, executor_id), caducidad corta). El
+//        sender NO lo consume: lo consume el consumidor real, en el
+//        punto de disparo (ronda 4).
+//     3. TRANSPORTE: transport.dispatch(sobre) — el transporte delega
+//        en el CONSUMIDOR REAL del S26 (src/device-consumer.js), que
+//        re-verifica el candado en el instante del disparo, consume
+//        el permiso validando firma/atadura/TTL sobre el registro
+//        genuino, y SOLO entonces invoca message.send — mismo acto,
+//        mismo proceso. Sin permiso genuino no hay disparo (falla
+//        cerrado por construcción).
 //     4. report() — escribe el resultado en inbox/ declarando SIEMPRE
 //        attempt_id y executor_id (obligatorios desde la ronda 2: el
 //        vigilante rechaza el resultado que no los declare).
@@ -38,10 +42,14 @@
 // partía en dos herramientas — `phone-sender.js authorize` imprimía
 // destino y texto y el disparo físico ocurría después, fuera de la
 // puerta, con una ventana entre autorización y envío. La ronda 3
-// elimina esa ventana: el comando authorize/report de dos fases YA NO
-// EXISTE; tools/phone-sender.js expone un único acto `send` que corre
-// esta misma sendJob de principio a fin, y el transporte no acepta
-// ningún disparo que no nazca dentro de esta sección protegida.
+// unificó el acto y eliminó el flujo de dos fases, pero el permiso se
+// consumía en el adaptador (VM) y el disparo real quedaba delegado a
+// un traspaso por archivos (instrucción/desenlace) que nadie validaba
+// al disparar. La ronda 4 mueve la validación y el consumo AL
+// CONSUMIDOR REAL (src/device-consumer.js): es la única pieza que
+// invoca message.send y lo hace solo tras re-verificar el candado y
+// consumir el permiso en ese mismo acto; el traspaso por archivos
+// como mecanismo de autorización quedó eliminado.
 //
 // Desenlaces del transporte (contrato de dispatch):
 //   { kind: 'sent'|'failed'|'unconfirmed', outcome: phone_* } → se
@@ -65,12 +73,14 @@
 //     la fila a UN solo reclamante (PostgreSQL) y el RPC de resultado
 //     solo acepta el desenlace del poseedor del token. Ese es el
 //     mecanismo atómico compartido entre hosts — para la autorización.
-//   - El DISPARO tiene un único punto en esta arquitectura: esta cola
+//   - El DISPARO tiene un único punto en esta arquitectura: el
+//     consumidor real (src/device-consumer.js) sobre esta cola
 //     compartida. Candado + sendclaim (O_EXCL) excluyen a todo proceso
 //     que comparta el filesystem de la cola — probado con carreras de
-//     ejecutores y de senders — y el permiso hace que ni siquiera un
-//     proceso con acceso al transporte pueda disparar sin haber
-//     pasado por la puerta en el mismo acto.
+//     ejecutores y de senders — y el permiso firmado hace que ni
+//     siquiera un proceso con acceso al consumidor pueda disparar sin
+//     que el consumidor mismo re-verifique el candado y consuma un
+//     permiso genuino, vigente y sin usar en el acto del disparo.
 //   - Lo que NO se afirma: dos hosts de despacho independientes, cada
 //     uno con su PROPIA raíz de cola, no quedan excluidos entre sí por
 //     archivos locales. Esa configuración no es la desplegada ni está
@@ -84,7 +94,7 @@ import { mintDispatchPermit } from "./dispatch-permit.js";
 
 export const SENDCLAIM_SUFFIX = ".sendclaim";
 
-export function createSender({ queue, dispatchLock, transport = null, executorId, log = () => {} }) {
+export function createSender({ queue, dispatchLock, transport = null, executorId, permitStore = null, log = () => {} }) {
   if (!executorId) throw new Error("sender_executor_required: el sender debe declarar su executorId");
   const sendclaimFile = (messageId) => path.join(queue.dirs.outbox, `${messageId}${SENDCLAIM_SUFFIX}`);
 
@@ -201,12 +211,19 @@ export function createSender({ queue, dispatchLock, transport = null, executorId
   // camino que llega al transporte.
   async function sendJob(messageId) {
     if (!transport || typeof transport.dispatch !== "function") {
-      throw new Error("sender_transport_required: sendJob exige un transporte con dispatch(permit, payload)");
+      throw new Error("sender_transport_required: sendJob exige un transporte con dispatch(sobre)");
+    }
+    if (!permitStore?.baseDir || !permitStore?.secret) {
+      throw new Error("sender_permit_store_required: sendJob exige el almacén de permisos { baseDir, secret }");
     }
     const auth = await authorize(messageId);
     if (!auth.authorized) return auth;
-    // El permiso nace SOLO aquí: candado verificado en este mismo acto.
-    const permit = mintDispatchPermit({
+    // El permiso nace SOLO aquí: candado verificado en este mismo
+    // acto. Se acuña en el almacén firmado; NO se consume aquí — lo
+    // consume el consumidor real en el punto de disparo (ronda 4).
+    const permit = await mintDispatchPermit({
+      baseDir: permitStore.baseDir,
+      secret: permitStore.secret,
       messageId: auth.job.message_id,
       attemptId: auth.attemptId,
       executorId: auth.executorId,
@@ -214,12 +231,13 @@ export function createSender({ queue, dispatchLock, transport = null, executorId
     let res;
     try {
       res = normalizeTransportResult(
-        await transport.dispatch(permit, {
+        await transport.dispatch({
           to: auth.job.to_phone,
           text: auth.job.text,
           messageId: auth.job.message_id,
           attemptId: auth.attemptId,
           executorId: auth.executorId,
+          permitNonce: permit.nonce,
         }),
       );
     } catch (err) {

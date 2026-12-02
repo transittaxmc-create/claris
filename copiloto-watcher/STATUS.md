@@ -1,5 +1,52 @@
 # STATUS — Vigilante de despacho SMS del CRM (Copiloto V7)
 
+**Ronda 4 de la re-auditoría de ChatGPT (2026-12-02, sobre el head `1ac23369` — puntos 1, 5, 6 y 7 cerrados por él; el punto 2 quedó abierto por su último tramo y el 4 parcial como documentación honesta; signoff aún no):**
+- **76/76 pruebas verdes** (`npm test`): las 70 previas conservadas en
+  sustancia (las del puente de operador se retiran CON el mecanismo
+  eliminado y se sustituyen por las del consumidor) + las nuevas del
+  consumidor real en `tests/device-consumer.test.js` y del almacén
+  firmado en `tests/dispatch-physical-gate.test.js`.
+- **Punto 2 (último tramo) — CORREGIDO EN EL PUNTO FÍSICO:** la
+  validación y el consumo del permiso ocurren ahora EN EL CONSUMIDOR
+  REAL DEL S26 (`src/device-consumer.js`), la única pieza que invoca
+  `message.send`: en el mismo acto y proceso del disparo,
+  (1) re-verifica el candado (sigue `acquired`, attempt/executor
+  exactos), (2) consume el permiso del **almacén firmado**
+  (`permits/`: registro HMAC; consumo por rename atómico — un solo
+  ganador; firma, atadura y **TTL comprobados sobre el registro
+  genuino en ese instante**) y (3) solo entonces invoca el puente.
+  El sender ya no consume nada: acuña en el almacén y entrega el
+  sobre sellado; el adaptador ya no consume nada: delega en el
+  consumidor. **`createOperatorBridge` fue ELIMINADO**: no existen
+  `.instruction.json` ni `.outcome.json` como mecanismo de
+  autorización; ningún actor queda en posesión de una autorización
+  consumida ni de una instrucción «lista para enviar».
+- **Punto 3 — EVIDENCIA EN EL PUNTO REAL:** las pruebas corren sobre
+  el consumidor real ejecutándose — en proceso y **como proceso
+  separado** (`tools/device-consumer.js`, la herramienta de la mano
+  física): bypass sin permiso o con nonce inventado (la invocación
+  jamás ocurre), firma forjada o secreto distinto, **TTL vencido
+  comprobado en el consumidor** (nace válido y vence antes del
+  disparo), replay entre procesos, candado cerrado o cambiado entre
+  acuñar y disparar, y el camino feliz hasta el punto de invocación
+  con el disparo bloqueado en el último tramo por el puente de test.
+  Cero SMS reales; del dispositivo solo se leyó su superficie.
+- **Punto 4 — SIN CAMBIOS (no reabierto):** se mantiene la
+  delimitación aceptada por ChatGPT como documentación honesta, no
+  como demostración: autorización = claim atómico del servidor;
+  disparo = único punto (el consumidor) en esta cola compartida; no
+  se afirma exclusión entre hosts con raíces separadas.
+- **Punto 5 (manual) + menor:** §31 describe exactamente lo
+  implementado en esta ronda y la **fecha del índice del manual
+  quedó alineada** en este checkpoint (la entrada §31 SMS del índice
+  pasa a 2026-12-02, como su última actualización).
+- **Cero envíos en esta entrega:** `message.send` jamás fue invocado
+  contra el dispositivo (solo el puente de test, que bloquea); sin
+  puente vivo cableado (`live_bridge_not_wired`); …d01 y …d02
+  intactos; sin merge, sin migraciones, sin producción; hook
+  `gateway-inbox-watch` NO reactivado.
+- Reporte firmado: `logs/REPORTE-reauditoria-ronda4-2026-12-02.md`.
+
 **Ronda 3 de la re-auditoría de ChatGPT (2026-12-02, sobre el head `549491ec` — puntos 1, 6 y 7 cerrados por él; signoff aún no):**
 - **70/70 pruebas verdes** (`npm test`): las 61 previas + 9 nuevas de la
   puerta física en `tests/dispatch-physical-gate.test.js`.
@@ -42,6 +89,13 @@
   (sin puente real, sin QA, sin producción); …d01 y …d02 intactos; sin
   merge, sin migraciones; hook `gateway-inbox-watch` NO reactivado.
 - Reporte firmado: `logs/REPORTE-reauditoria-ronda3-2026-12-02.md`.
+  *(Nota 2026-12-02, ronda 4: dos piezas de este bloque quedaron
+  OBSOLETAS — el permiso «solo en memoria» consumido por el
+  transporte y el «puente de operador» con eco de nonce. La
+  re-auditoría de ChatGPT sobre el head de esta ronda las rechazó:
+  el consumo se movió al consumidor real con almacén firmado y el
+  puente de operador fue eliminado. Ver el bloque de la ronda 4,
+  arriba.)*
 
 **Ronda 2 de la re-auditoría de ChatGPT (2026-12-02, sobre el head `976c208` — CI verde confirmado por él, signoff aún no):**
 - **61/61 pruebas verdes** (`npm test`): las 52 previas + 2 nuevas de

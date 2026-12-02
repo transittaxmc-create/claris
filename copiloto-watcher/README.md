@@ -223,8 +223,10 @@ node tools/dispatch-gate.js status --authorization <id>   # candado + ledger
 
 El candado al crear el trabajo no basta: el disparo ocurre después y
 en otro paso. **`src/sender.js` es el único componente autorizado a
-invocar el transporte (`message.send`)** y comprueba el MISMO candado
-inmediatamente antes de disparar, con falla cerrada:
+invocar el transporte**, y el **consumidor real**
+(`src/device-consumer.js`) es la única pieza que invoca el puente del
+dispositivo (`message.send`): el sender comprueba el MISMO candado
+inmediatamente antes del disparo, con falla cerrada:
 
 1. el trabajo existe, está en `awaiting_phone_send` y trae su vínculo
    de despacho (`dispatch_attempt_id` + `dispatch_executor_id`);
@@ -238,44 +240,52 @@ inmediatamente antes de disparar, con falla cerrada:
    exactamente con los del trabajo.
 
 Solo tras verificar el candado, el sender acuña un **permiso de un
-solo uso** (`src/dispatch-permit.js`): atado a
-(`message_id`, `attempt_id`, `executor_id`), con caducidad corta
-(120 s), guardado solo en memoria del proceso — nunca se escribe a
-disco ni se imprime. El transporte **consume y valida el permiso
-inmediatamente antes del disparo**; sin permiso genuino, vigente y
-atado a esa autorización, el transporte se niega y el puente físico
-jamás se toca (falla cerrada por construcción). Un permiso forjado,
-reusado, caducado o de otra autorización se rechaza siempre.
+solo uso** (`src/dispatch-permit.js`) en el **almacén firmado** de la
+cola (`permits/`): registro con firma HMAC-SHA256 sobre su contenido,
+atado a (`message_id`, `attempt_id`, `executor_id`), con caducidad
+corta (120 s). El sender NO lo consume: lo consume el **consumidor
+real** (`src/device-consumer.js`) — la única pieza que invoca
+`message.send` — que en el mismo acto y proceso del disparo
+re-verifica el candado (sigue `acquired`, attempt/executor exactos) y
+consume el permiso reclamándolo por rename atómico y validando
+firma, atadura y TTL sobre el registro genuino, en ese instante. Sin
+permiso genuino, vigente y sin usar, el consumidor se niega y el
+puente físico jamás se toca (falla cerrada por construcción). Un
+permiso forjado, reusado, caducado o de otra autorización se rechaza
+siempre — y toda presentación consume el registro, acierte o falle.
 
-El camino real del teléfono (Amani, S26 Ultra) es el adaptador
-`src/transports/amani-device.js` y corre como **UN SOLO ACTO** con
-`tools/phone-sender.js send`: autorizar → reclamar el disparo →
-verificar el candado → acuñar el permiso → el adaptador despacha →
-el resultado se escribe en `inbox/` declarando siempre `attempt_id`
-+ `executor_id`. El flujo de dos fases (`authorize`/`report`) de la
-ronda 2 **ya no existe**: ningún comando deja una autorización
-«lista para enviar» en manos de otro actor. El adaptador modela la
-superficie real del dispositivo (evidencia leída el 2026-12-02 del
-puente `655869647b8175b9`: comando `message.send`, permisos `sms` y
-`sms_send` concedidos) y despacha a través de un puente inyectado:
+El camino real del teléfono (Amani, S26 Ultra) corre como **UN SOLO
+ACTO** con `tools/phone-sender.js send`: autorizar → reclamar el
+disparo → verificar el candado → acuñar el permiso en el almacén
+firmado → el **consumidor real** re-verifica el candado, consume el
+permiso y dispara → el resultado se escribe en `inbox/` declarando
+siempre `attempt_id` + `executor_id`. El flujo de dos fases
+(`authorize`/`report`) de la ronda 2 **ya no existe**, y el traspaso
+por archivos (instrucción/desenlace con eco de nonce) de la ronda 3
+**fue eliminado**: ningún comando deja una autorización «lista para
+enviar» en manos de otro actor, y ningún actor queda en posesión de
+una autorización ya consumida. La mano física dispone además de
+`tools/device-consumer.js fire --envelope <sobre.json>`: la
+herramienta del consumidor, única vía de disparo entre procesos —
+recibe solo el sobre (con el nonce) y ejecuta en su propio proceso la
+misma re-verificación + consumo + invocación, con el secreto
+compartido `WATCHER_PERMIT_SECRET`. El adaptador
+`src/transports/amani-device.js` modela la superficie real del
+dispositivo (evidencia leída el 2026-12-02 del puente
+`655869647b8175b9`: comando `message.send`, permisos `sms` y
+`sms_send` concedidos) y delega el disparo en el consumidor a través
+de un puente inyectado en la costura final de invocación:
 
 - **Puente de modo test** (`createBlockingTestBridge`, el de por
   defecto): valida la invocación contra la superficie real, la
   registra como evidencia y devuelve `blocked_test_mode` **sin tocar
-  el dispositivo** — el camino real se ejerce hasta la puerta y el
-  disparo queda bloqueado.
-- **Puente de operador** (`createOperatorBridge`): escribe la
-  instrucción sellada (nonce del permiso + invocación + caducidad) en
-  `dispatch/` y espera, dentro del mismo acto, el archivo de
-  desenlace donde Amani — tras ejecutar `message.send` en el S26 —
-  devuelve el resultado del dispositivo haciendo **eco del nonce**;
-  sin eco correcto o con timeout, el desenlace es
-  `phone_unconfirmed` (jamás se afirma un envío que el dispositivo
-  no confirmó). En esta corrección se ejercita solo en pruebas con
-  un respondedor falso; contra el dispositivo real no se ejecutó
-  (cero envíos) y el modo live del CLI sigue bloqueado por bandera
-  (`--live` + `WATCHER_LIVE_ENABLED=true`, y aun así bloqueado en
-  esta corrección).
+  el dispositivo** — el camino real se ejerce hasta el punto de
+  invocación y el disparo queda bloqueado en el último tramo.
+- **Puente vivo: NO se entrega en esta corrección.** El modo live de
+  las herramientas sigue bloqueado por bandera
+  (`WATCHER_LIVE_ENABLED`) y, además, sin puente vivo cableado
+  (`live_bridge_not_wired`): ningún disparo real puede salir de
+  estas herramientas.
 
 El resultado del dispositivo se traduce sin inventar evidencia:
 `sent` → `phone_accepted` (Android aceptó; **jamás** entrega de
@@ -283,8 +293,10 @@ carrier), `sms_send_unconfirmed`/timeout → `phone_unconfirmed` (pudo
 salir; no se reintenta), fallo/rechazo → `phone_failed`. Un ejecutor
 que nunca adquiere — el bypass físico del incidente — queda
 bloqueado en este camino con cero envíos (pruebas adversariales en
-`tests/dispatch-adversarial.test.js` y de la puerta física en
-`tests/dispatch-physical-gate.test.js`).
+`tests/dispatch-adversarial.test.js`, de la puerta física en
+`tests/dispatch-physical-gate.test.js` y del consumidor real — en
+proceso y como proceso separado — en
+`tests/device-consumer.test.js`).
 
 **Alcance exacto de la exclusión (punto 4).** La **autorización**
 (la fila del CRM) tiene exclusión atómica entre hosts del lado
@@ -295,9 +307,10 @@ compartido entre hosts, para la autorización. El **disparo** tiene
 un único punto en esta arquitectura: esta cola compartida, donde el
 vigilante adquiere al crear, el sender verifica y reclama el disparo
 al enviar (`O_EXCL`, probado con carreras de ejecutores y de
-senders) y el vigilante valida al registrar; y el permiso hace que
-ni un proceso con acceso al transporte pueda disparar sin haber
-pasado por la puerta en el mismo acto. Lo que **NO** se afirma: dos
+senders) y el vigilante valida al registrar; y el permiso firmado
+hace que ni un proceso con acceso al consumidor pueda disparar sin
+que el consumidor mismo re-verifique el candado y consuma un permiso
+genuino, vigente y sin usar en el acto del disparo. Lo que **NO** se afirma: dos
 hosts de despacho independientes, cada uno con su PROPIA raíz de
 cola, no quedan excluidos entre sí por archivos locales — esa
 configuración no es la desplegada ni está soportada. El teléfono

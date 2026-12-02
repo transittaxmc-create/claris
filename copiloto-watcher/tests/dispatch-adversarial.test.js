@@ -3,8 +3,11 @@
 //
 //   Punto 2 — la puerta debe vivir en el SENDER REAL (src/sender.js),
 //   no solo en el vigilante: la comprobación del MISMO candado ocurre
-//   inmediatamente antes de transport.send, y el resultado que el sender
-//   escribe declara attempt_id + executor_id.
+//   inmediatamente antes del disparo, y el resultado que el sender
+//   escribe declara attempt_id + executor_id. (Ronda 4: el conteo de
+//   envíos de estas pruebas vive en la costura de invocación del
+//   CONSUMIDOR REAL — src/device-consumer.js — que es quien re-verifica
+//   el candado y consume el permiso firmado en el acto del disparo.)
 //
 //   Punto 3 — BYPASS REAL: las pruebas de la ronda 1 usaban un ejecutor
 //   modelo que adquiría voluntariamente el candado. Aquí el adversario
@@ -27,11 +30,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createDispatchLock } from "../src/dispatch-lock.js";
-import { consumeDispatchPermit } from "../src/dispatch-permit.js";
+import { createDeviceConsumer } from "../src/device-consumer.js";
 import { createMockRpc } from "../src/mock-rpc.js";
 import { createFileQueue, newJobFromClaim } from "../src/filequeue.js";
 import { createSender } from "../src/sender.js";
+import { createAmaniDeviceTransport, S26_BRIDGE_DEVICE_ID } from "../src/transports/amani-device.js";
 import { createWatcher } from "../src/watcher.js";
+
+// Secreto de prueba del almacén de permisos (≥32).
+const TEST_PERMIT_SECRET = "test-permit-secret-adversarial-0000000000001";
 
 const execFileP = promisify(execFile);
 const TOOLS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "tools");
@@ -83,28 +90,31 @@ function fixtures() {
   };
 }
 
-function countingTransport() {
+function countingTransport(base, dispatchLock) {
   const calls = [];
-  return {
-    calls,
-    // Contrato ronda 3: el transporte despacha SOLO consumiendo el
-    // permiso de un solo uso que el sender acuñó dentro del acto.
-    async dispatch(permit, payload) {
-      const consumed = consumeDispatchPermit(permit, {
-        messageId: payload.messageId,
-        attemptId: payload.attemptId,
-        executorId: payload.executorId,
-      });
-      if (!consumed.ok) {
-        const err = new Error(`transport_permit_rejected:${consumed.reason}`);
-        err.code = "transport_permit_rejected";
-        err.reason = consumed.reason;
-        throw err;
-      }
-      calls.push(payload);
-      return { outcome: "phone_accepted", providerMessageId: `mock-provider-${calls.length}` };
+  // Contrato ronda 4: el conteo vive EN LA COSTURA DE INVOCACIÓN del
+  // consumidor real — `calls` cuenta disparos físicos alcanzados, no
+  // despachos del transporte. El camino sender → transporte →
+  // consumidor (re-verifica candado + consume el permiso firmado) es
+  // el real; solo el dispositivo al final de la costura es un contador
+  // que responde `sent`.
+  const consumer = createDeviceConsumer({
+    baseDir: base,
+    permitSecret: TEST_PERMIT_SECRET,
+    dispatchLock,
+    invokeDevice: async (invocation) => {
+      calls.push(invocation);
+      // El doble declara un id de proveedor SINTÉTICO: sin él, el
+      // vigilante registra 'indeterminate' (el contrato exige id para
+      // 'sent') — el dispositivo real no devuelve id y el mapeo de
+      // producción lo deja en null, sin inventarlo.
+      return { status: "sent", provider_message_id: `mock-provider-${calls.length}` };
     },
-  };
+    log: () => {},
+  });
+  const transport = createAmaniDeviceTransport({ consumer });
+  transport.calls = calls;
+  return transport;
 }
 
 async function makeCtx(t) {
@@ -129,22 +139,28 @@ async function makeCtx(t) {
 }
 
 function makeSender(queue, dispatchLock, transport, executorId) {
-  return createSender({ queue, dispatchLock, transport, executorId, log: () => {} });
+  return createSender({
+    queue,
+    dispatchLock,
+    transport,
+    executorId,
+    permitStore: { baseDir: path.dirname(queue.dirs.outbox), secret: TEST_PERMIT_SECRET },
+    log: () => {},
+  });
 }
 
 test("SENDER REAL: el sender verifica el candado y envía UNA vez; el vigilante registra y cierra", async (t) => {
-  const { queue, dispatchLock, rpc, watcher, job } = await makeCtx(t);
-  const transport = countingTransport();
+  const { base, queue, dispatchLock, rpc, watcher, job } = await makeCtx(t);
+  const transport = countingTransport(base, dispatchLock);
   const sender = makeSender(queue, dispatchLock, transport, WATCHER_EXECUTOR);
   const r = await sender.sendJob(MSG_ID);
   assert.equal(r.sent, true);
   assert.equal(transport.calls.length, 1);
+  // El conteo vive en la costura física: la invocación exacta del S26.
   assert.deepEqual(transport.calls[0], {
-    to: job.to_phone,
-    text: job.text,
-    messageId: MSG_ID,
-    attemptId: job.dispatch_attempt_id,
-    executorId: WATCHER_EXECUTOR,
+    device_id: S26_BRIDGE_DEVICE_ID,
+    command: "message.send",
+    params: { recipients: [{ address: job.to_phone }], body: job.text },
   });
   // El resultado del sender declara attempt_id Y executor_id (obligatorios):
   const result = JSON.parse(await fs.readFile(path.join(queue.dirs.inbox, `${MSG_ID}.result.json`), "utf8"));
@@ -161,8 +177,8 @@ test("SENDER REAL: el sender verifica el candado y envía UNA vez; el vigilante 
 });
 
 test("BYPASS REAL: un ejecutor que NUNCA adquiere intenta disparar el trabajo ajeno por el sender — cero envíos", async (t) => {
-  const { queue, dispatchLock } = await makeCtx(t);
-  const transport = countingTransport();
+  const { base, queue, dispatchLock } = await makeCtx(t);
+  const transport = countingTransport(base, dispatchLock);
   // El adversario del incidente: jamás llama a acquire; va directo al
   // paso físico con su propia identidad.
   const rogue = makeSender(queue, dispatchLock, transport, "hook-worker");
@@ -183,7 +199,7 @@ test("BYPASS REAL: trabajo escrito a mano en outbox/ sin pasar por la puerta —
   const queue = createFileQueue(base);
   await queue.ensureDirs();
   const dispatchLock = createDispatchLock(base);
-  const transport = countingTransport();
+  const transport = countingTransport(base, dispatchLock);
   // (a) Trabajo sin vínculo de despacho (nunca hubo adquisición):
   const bare = newJobFromClaim(
     { id: MSG_ID, to_phone: "15550002222", approved_reply: "QA", dispatch_claim_token: "tok", dispatch_attempts: 1 },
@@ -208,7 +224,7 @@ test("BYPASS REAL: trabajo escrito a mano en outbox/ sin pasar por la puerta —
 
 test("CARRERA DE SENDERS: dos instancias independientes sobre la misma raíz — exactamente UN envío", async (t) => {
   const { base, queue, job } = await makeCtx(t);
-  const transport = countingTransport();
+  const transport = countingTransport(base, createDispatchLock(base));
   // Dos "hosts"/procesos: objetos sender y candado DISTINTOS, misma raíz.
   const s1 = makeSender(createFileQueue(base), createDispatchLock(base), transport, WATCHER_EXECUTOR);
   const s2 = makeSender(createFileQueue(base), createDispatchLock(base), transport, WATCHER_EXECUTOR);
@@ -222,14 +238,14 @@ test("CARRERA DE SENDERS: dos instancias independientes sobre la misma raíz —
 });
 
 test("SENDER TRAS EL CIERRE: con el candado completado el sender no envía aunque el trabajo siga en outbox/", async (t) => {
-  const { queue, dispatchLock, job } = await makeCtx(t);
+  const { base, queue, dispatchLock, job } = await makeCtx(t);
   await dispatchLock.complete({
     authorizationId: MSG_ID,
     attemptId: job.dispatch_attempt_id,
     outcome: "indeterminate",
     detail: "cierre previo",
   });
-  const transport = countingTransport();
+  const transport = countingTransport(base, dispatchLock);
   const sender = makeSender(queue, dispatchLock, transport, WATCHER_EXECUTOR);
   const r = await sender.sendJob(MSG_ID);
   assert.equal(r.authorized, false);
@@ -247,7 +263,7 @@ test("OTRA RAÍZ (sin el almacén del candado): el sender falla cerrado — no e
   const otherQueue = createFileQueue(otherBase);
   await otherQueue.ensureDirs();
   await otherQueue.writeJob(job); // copia del trabajo, sin candado detrás
-  const transport = countingTransport();
+  const transport = countingTransport(otherBase, createDispatchLock(otherBase));
   const foreign = makeSender(otherQueue, createDispatchLock(otherBase), transport, WATCHER_EXECUTOR);
   const r = await foreign.sendJob(MSG_ID);
   assert.equal(r.authorized, false);

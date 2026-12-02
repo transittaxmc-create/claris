@@ -6,19 +6,28 @@
 // Muestra: claim (solo outbound consentida en allowlist; la inbound, la de
 // Shah, la sin consentimiento y la live quedan intactas) → send job en
 // outbox/ → Amani "envía" POR EL SENDER REAL (src/sender.js: acto único
-// — verifica el candado, acuña el permiso de un solo uso y el transporte
-// simulado solo despacha consumiendo ese permiso; el resultado se
-// escribe con attempt_id + executor_id) → resultado registrado como
-// 'sent' SIN marcar entrega de carrier → trabajo en done/.
+// — verifica el candado y acuña el permiso en el almacén firmado) y el
+// CONSUMIDOR REAL (src/device-consumer.js: re-verifica el candado y
+// consume el permiso en el punto de disparo; solo el DISPOSITIVO es
+// simulado, en la costura de invocación) → el resultado se registra
+// según el contrato: el teléfono aceptó (phone_accepted) pero
+// message.send no devuelve id de proveedor, así que el registro es
+// 'indeterminate' — jamás 'sent' sin id, jamás entrega de carrier →
+// trabajo en done/.
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createMockRpc } from "../src/mock-rpc.js";
-import { consumeDispatchPermit } from "../src/dispatch-permit.js";
+import { createDeviceConsumer } from "../src/device-consumer.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createFileQueue } from "../src/filequeue.js";
 import { createSender } from "../src/sender.js";
+import { createAmaniDeviceTransport } from "../src/transports/amani-device.js";
 import { createWatcher } from "../src/watcher.js";
+
+// Secreto de demostración (≥32): en producción el almacén usa el
+// secreto compartido de WATCHER_PERMIT_SECRET.
+const DEMO_PERMIT_SECRET = "demo-permit-secret-no-usar-en-produccion-0001";
 
 const OWNER = "00000000-0000-4000-8000-000000000001";
 const cfg = {
@@ -86,22 +95,29 @@ for (const j of jobs) {
   console.log(`   outbox/${j.message_id}.json → state=${j.state} tel=***${String(j.to_phone).slice(-4)} text="${j.text}"`);
 }
 
-console.log("== 2) Amani envía desde el teléfono, por el sender real (transporte simulado) ==");
+console.log("== 2) Amani envía desde el teléfono, por el sender y el consumidor reales (dispositivo simulado) ==");
 const job = jobs[0];
+const demoLock = createDispatchLock(dir);
+const consumer = createDeviceConsumer({
+  baseDir: dir,
+  permitSecret: DEMO_PERMIT_SECRET,
+  dispatchLock: demoLock,
+  // Solo el DISPOSITIVO es simulado, en la costura de invocación del
+  // consumidor: la puerta entera (candado + permiso) es la real.
+  invokeDevice: async (invocation) => {
+    console.log(
+      `   dispositivo (simulado): SMS a ***${String(invocation.params.recipients[0].address).slice(-4)} "${invocation.params.body}" (permiso consumido en el consumidor)`,
+    );
+    return { status: "sent" };
+  },
+  log: (m) => console.log(`   ${m}`),
+});
 const sender = createSender({
   queue,
-  dispatchLock: createDispatchLock(dir),
+  dispatchLock: demoLock,
   executorId: job.dispatch_executor_id,
-  transport: {
-    async dispatch(permit, { to, text, messageId, attemptId, executorId }) {
-      // El transporte simulado cumple el mismo contrato que el real:
-      // sin permiso genuino y atado, no despacha.
-      const consumed = consumeDispatchPermit(permit, { messageId, attemptId, executorId });
-      if (!consumed.ok) throw new Error(`transport_permit_rejected:${consumed.reason}`);
-      console.log(`   transporte (simulado): SMS a ***${String(to).slice(-4)} "${text}" (permiso de un solo uso consumido)`);
-      return { outcome: "phone_accepted", providerMessageId: null };
-    },
-  },
+  permitStore: { baseDir: dir, secret: DEMO_PERMIT_SECRET },
+  transport: createAmaniDeviceTransport({ consumer }),
   log: (m) => console.log(`   ${m}`),
 });
 const sent = await sender.sendJob(job.message_id);

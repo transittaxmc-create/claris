@@ -1,50 +1,70 @@
 #!/usr/bin/env node
 // Camino REAL del envío desde el teléfono (Amani, S26 Ultra): UN SOLO
-// ACTO con la puerta DENTRO del disparo (src/sender.js + permiso de un
-// solo uso + adaptador real src/transports/amani-device.js).
+// ACTO con la puerta DENTRO del punto de disparo (src/sender.js +
+// consumidor real src/device-consumer.js + adaptador
+// src/transports/amani-device.js).
 //
 //   node tools/phone-sender.js send --job <message_id> --executor <id> --base <dir>
 //       Corre el acto completo en UN proceso: autorizar → reclamar el
-//       disparo → verificar el candado → acuñar el permiso → el
-//       adaptador despacha (o el puente de test lo bloquea) → el
-//       resultado se escribe en inbox/ con attempt_id + executor_id.
+//       disparo → verificar el candado → acuñar el permiso en el
+//       almacén firmado → el CONSUMIDOR REAL re-verifica el candado,
+//       consume el permiso y dispara (o el puente de test lo bloquea
+//       en el último tramo) → el resultado se escribe en inbox/ con
+//       attempt_id + executor_id.
 //       exit 0 → el acto terminó: dispatched=true (hubo disparo y
 //                resultado) o blocked=true (modo test: camino ejercido
-//                hasta la puerta, disparo bloqueado, NADA se envió).
+//                hasta el punto de invocación, disparo bloqueado, NADA
+//                se envió).
 //       exit 3 → NEGADO (motivo en el JSON): no se envió nada. Otro
 //                ejecutor es el dueño, el disparo ya fue reclamado o el
 //                candado no valida.
 //       exit 2 → uso inválido o guarda de seguridad (ver abajo).
 //
-// QUÉ SE ELIMINÓ EN LA RONDA 3 (y por qué): el flujo de dos fases
-// `authorize`/`report` de la ronda 2 imprimía destino y texto y el
-// disparo físico ocurría DESPUÉS, en otra herramienta, con una ventana
-// entre la autorización y el envío. Ese camino ya no existe: ningún
-// comando de esta herramienta deja una autorización "lista para
-// enviar" en manos de otro actor. `authorize` y `report` como comandos
-// devuelven exit 2.
+// HISTORIAL DE LA PUERTA (re-auditorías de ChatGPT, PR #105):
+//   - Ronda 2: el flujo de dos fases `authorize`/`report` imprimía
+//     destino y texto y el disparo físico ocurría DESPUÉS, en otra
+//     herramienta — ventana entre autorización y envío. ELIMINADO:
+//     `authorize` y `report` como comandos devuelven exit 2.
+//   - Ronda 3: el permiso se consumía en el adaptador y el disparo real
+//     se delegaba a un traspaso por archivos (instrucción/desenlace
+//     con eco de nonce) que el ejecutor físico no validaba al enviar.
+//     ELIMINADO: no existe puente de operador ni archivos de
+//     instrucción/desenlace como mecanismo de autorización.
+//   - Ronda 4: la validación y el consumo viven EN EL CONSUMIDOR REAL
+//     (src/device-consumer.js), la única pieza que invoca message.send:
+//     re-verifica el candado y consume el permiso del almacén firmado
+//     (firma, atadura y TTL comprobados en ese instante) en el mismo
+//     acto y proceso del disparo. Esta herramienta y
+//     tools/device-consumer.js son las únicas vías a ese consumidor.
 //
 // GUARDAS DEL CLI:
 //   - --base es OBLIGATORIO: la raíz de la cola se nombra siempre.
 //   - En MODO TEST (por defecto) se RECHAZA la raíz real del vigilante
 //     (la que contiene los registros QA …d01/…d02): los ejercicios en
 //     test corren sobre colas desechables, jamás sobre la cola viva.
-//   - El puente por defecto es el de TEST (bloquea el disparo en el
-//     adaptador, con la invocación real validada). El puente de
-//     OPERADOR (Amani ejecuta message.send en el S26) exige --live Y
-//     la variable WATCHER_LIVE_ENABLED=true; el modo live sigue
-//     BLOQUEADO por bandera en esta corrección: sin ambas cosas, exit 2.
+//   - El invocador del consumidor por defecto es el puente de TEST
+//     (valida la invocación real contra la superficie del S26 y bloquea
+//     el disparo en el último tramo). Un puente vivo NO se entrega en
+//     esta corrección: --live exige además WATCHER_LIVE_ENABLED=true y
+//     sigue BLOQUEADO por bandera (exit 2) — sin puente vivo cableado,
+//     ningún disparo real puede salir de esta herramienta.
+//   - El secreto del almacén de permisos sale de WATCHER_PERMIT_SECRET
+//     (≥32) si está fijado; si no, se genera uno efímero del proceso
+//     (el acto es de un solo proceso: acuña y consume el mismo
+//     secreto). El disparo entre procesos (tools/device-consumer.js)
+//     exige el secreto compartido por esa variable.
 //   - --executor debe ser el ejecutor designado del trabajo (el que la
 //     puerta escribió al crearlo: watcher:<deviceId>).
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFileQueue } from "../src/filequeue.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
+import { createDeviceConsumer } from "../src/device-consumer.js";
 import { createSender } from "../src/sender.js";
 import {
   createAmaniDeviceTransport,
   createBlockingTestBridge,
-  createOperatorBridge,
   S26_BRIDGE_DEVICE_ID,
 } from "../src/transports/amani-device.js";
 
@@ -73,7 +93,7 @@ async function main() {
     fail(2, {
       error: "two_phase_flow_removed",
       detail:
-        "authorize/report se eliminaron en la ronda 3: el envío es un solo acto con la puerta dentro del disparo. Usa: send --job <id> --executor <id> --base <dir>",
+        "authorize/report se eliminaron en la ronda 3: el envío es un solo acto con la puerta dentro del punto de disparo. Usa: send --job <id> --executor <id> --base <dir>",
     });
   }
   if (command !== "send" || !args.job || !args.executor || !args.base) {
@@ -98,20 +118,36 @@ async function main() {
       detail: "el modo live exige WATCHER_LIVE_ENABLED=true; sigue bloqueado por bandera",
     });
   }
+  if (live) {
+    fail(2, {
+      error: "live_bridge_not_wired",
+      detail:
+        "esta corrección no entrega un puente vivo: el único invocador cableado es el de test, que bloquea el disparo. Ningún envío real puede salir de esta herramienta.",
+    });
+  }
 
+  const permitSecret =
+    String(process.env.WATCHER_PERMIT_SECRET ?? "").length >= 32
+      ? String(process.env.WATCHER_PERMIT_SECRET)
+      : `${randomUUID()}${randomUUID()}`;
   const queue = createFileQueue(base);
   await queue.ensureDirs();
-  const bridge = live
-    ? createOperatorBridge({ dispatchDir: path.join(base, "dispatch") })
-    : createBlockingTestBridge();
-  const transport = createAmaniDeviceTransport({
-    bridge,
+  const dispatchLock = createDispatchLock(base);
+  const bridge = createBlockingTestBridge();
+  const consumer = createDeviceConsumer({
+    baseDir: base,
+    permitSecret,
+    dispatchLock,
+    invokeDevice: (invocation, ctx) => bridge.invoke(invocation, ctx),
     deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
+    log: (m) => console.error(m),
   });
+  const transport = createAmaniDeviceTransport({ consumer });
   const sender = createSender({
     queue,
-    dispatchLock: createDispatchLock(base),
+    dispatchLock,
     transport,
+    permitStore: { baseDir: base, secret: permitSecret },
     executorId: args.executor,
     log: (m) => console.error(m),
   });
@@ -127,7 +163,7 @@ async function main() {
       blocked: true,
       message_id: args.job,
       evidence: r.evidence,
-      detail: "camino real ejercido hasta la puerta; el disparo quedó bloqueado en el puente de test — nada se envió",
+      detail: "camino real ejercido hasta el punto de invocación del consumidor; el disparo quedó bloqueado en el puente de test — nada se envió",
     });
   }
   if (!r.dispatched) {
