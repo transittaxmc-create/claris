@@ -1,6 +1,17 @@
 # Copiloto V7 — ACTIVE HANDOFF / NEXT SESSION
 
-**Last checked:** 2026-12-02, 13:34 EST. Grok. Handoff protocol, read against this file.
+**Last checked:** 2026-12-02, 13:40 EST. Grok. Key rejection diagnosed live. No SMS sent.
+
+## Key diagnosis — VERIFIED
+
+Signed ping on production `c6a28f2` returned **503**. The response names the shape only. No key was printed.
+
+| Slot | Shape | Result |
+|---|---|---|
+| `CRM_SUPABASE_SERVICE_ROLE_KEY` | `unknown_shape` | **401 rejected.** It is not a JWT, not `sb_secret_`, and not the public key. Supabase says invalid API key. |
+| `SUPABASE_SERVICE_ROLE_KEY` | `jwt_service_role_other_project` | **401 rejected.** It is a real service role, but for the other database. Do not point Copiloto at it. |
+
+**OWNER ACTION:** replace only `CRM_SUPABASE_SERVICE_ROLE_KEY` with the secret key from Supabase → project `mimgwleghecseoymgdug` → Settings → API. It must start with `sb_secret_` or be the service-role JWT whose project is that one. Then redeploy. A signed ping must stop returning 503.
 
 ## Protocol — what actually works
 
