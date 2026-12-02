@@ -1,6 +1,21 @@
 name: CRM canonical Samsung/Muse dispatch integration
 
 on:
+  push:
+    branches:
+      - fix/2026-12-02-sms-rpc-canonical-main-834
+    paths:
+      - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
+      - "supabase/migrations/20261201173500_crm_phone_dispatch_claim_idempotency.sql"
+      - "supabase/migrations/20261202010000_crm_message_provider_delivery.sql"
+      - "supabase/migrations/20261202020000_crm_message_contact_preferences.sql"
+      - "supabase/migrations/20261202030000_crm_phone_dispatch_consent_guard.sql"
+      - "supabase/migrations/20261202040000_crm_phone_delivery_receipts.sql"
+      - "supabase/migrations/20261202050000_crm_message_server_owned_delivery_fields.sql"
+      - "supabase/migrations/20261202060000_crm_phone_dispatch_canonical_hardening.sql"
+      - "tests/crm-phone-dispatch-canonical.test.ts"
+      - "tests/crm-phone-dispatch-canonical-postgres.integration.sql"
+      - ".github/workflows/crm-phone-dispatch-canonical.yml"
   pull_request:
     paths:
       - "supabase/migrations/20261201171000_crm_message_phone_dispatch_claims.sql"
