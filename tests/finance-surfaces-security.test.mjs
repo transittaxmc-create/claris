@@ -37,12 +37,13 @@ test("Plaid sync cannot be triggered anonymously; internal fallback is server-ke
 })
 
 test("manual Plaid sync requests require the authenticated owner", () => {
+  assert.match(syncRequest, /import \{ requireCrmOwner \} from "@\/lib\/finance\/require-owner"/)
   assert.match(syncRequest, /requireCrmOwner\(\)/)
   assert.match(syncRequest, /export async function POST/)
 })
 
 test("legacy finance cloud read/write API requires the authenticated owner", () => {
-  assert.match(financeState, /requireCrmOwner\(\)/g)
+  assert.equal((financeState.match(/requireCrmOwner\(\)/g) || []).length, 2)
   assert.match(financeState, /export async function GET/)
   assert.match(financeState, /export async function POST/)
 })

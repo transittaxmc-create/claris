@@ -12,6 +12,7 @@
 // (o null si no hay ninguna) para el chequeo de la VM.
 import { NextResponse } from "next/server"
 import { get, put } from "@vercel/blob"
+import { requireCrmOwner } from "@/lib/finance/require-owner"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
