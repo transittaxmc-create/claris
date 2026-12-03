@@ -50,6 +50,7 @@ export function HowItWorksScreen() {
           <li>§70 REFRESH ZERO — ALL EXAMPLE DATA REMOVED, SEEDS OFF, SAMPLE-INBOX ROUTE KILLED (2026-12-02)</li>
           <li>§71 NAVIGATION APP CHOICE — GOOGLE MAPS OR TOMTOM ON TODAY &amp; TRIP DETAIL (2026-12-03)</li>
           <li>§72 CAMERA RECORDING — REAL RECORDING ON TODAY &amp; TRIP DETAIL, STORED ONLY ON THE PHONE (2026-12-03)</li>
+          <li>§73 SYNC BUTTON — THE MARK MOVES TO BANK_STATE (CRM), OWNER SESSION REQUIRED (2026-12-03)</li>
         </ul>
         <P><B>CRM</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
@@ -3529,6 +3530,15 @@ export function HowItWorksScreen() {
         <P><B>Managing it:</B> while recording, <B>tap the camera icon</B> — a small panel opens at the top corner with every saved segment (date, time, size), <B>Play</B>, <B>Delete</B> per segment, <B>Delete all</B>, and <B>Stop recording</B>. The panel is the only door: nothing about the recordings leaves the device.</P>
         <P><B>Honest limit:</B> if a browser or webview does not expose the camera (getUserMedia / MediaRecorder), the icon simply never appears and nothing is recorded — see the rule of the light above.</P>
         <P><B>On top of everything (Miguel's order, 2026-12-03 ~15:11 EST — the indicator was hidden under the top “skin”):</B> the indicator and its recordings panel now render through a <B>portal to document.body</B> with the <B>maximum z-index (2147483000)</B>, outside every app stacking context — no sheet, backdrop, header or top band can cover them. While it records, the camera and its blue light stay <B>visible on top</B>; the rule of the light does not change: no real recording, no icon.</P>
+      </Section>
+      <Section title="73. SYNC BUTTON — THE MARK LIVES IN BANK_STATE (CRM), OWNER SESSION REQUIRED (2026-12-03)">
+        <P><B>What was broken:</B> the SYNC button left its fresh-download mark in the app&apos;s private Vercel Blob (bank/sync-request.json). That Blob store is suspended, so since 2026-11-18 every read of the mark failed (HTTP 402) and the on-demand worker never even started — the button looked dead while the automatic sync kept working on its own.</P>
+        <P><B>The fix (Miguel&apos;s authorization, 2026-12-03; architecture crossed with ChatGPT&apos;s independent audit):</B> the mark now lives in the CRM project&apos;s <B>bank_state</B> table, row <B>id = sync_request</B>, as <B>data = { requested_at }</B>, written by POST /api/bank/sync-request. One writer (this route) and one format (JS toISOString), because the worker compares marks as text. The Blob is eliminated as the request mechanism.</P>
+        <P><B>Owner session required:</B> the old route had NO authentication at all — anyone could set the mark. The POST now verifies the CRM owner session first (crmSupabaseServer + getClaims, the same pattern as the Square routes): no session, 401, and nothing is written. The write itself goes through the CRM&apos;s privileged server client (lib/crm/supabase-admin; key in the CRM_SUPABASE_SERVICE_ROLE_KEY environment variable) because bank_state has RLS on with no policies — only service_role can write it. The key never reaches the browser.</P>
+        <P><B>The old GET is gone:</B> its only consumer was the VM worker, and the worker now reads the mark straight from bank_state via crm_store. The app only ever POSTs.</P>
+        <P><B>No nonce, no request_id (Miguel&apos;s decision):</B> deduplication is the strict watermark (a mark is processed only when it is newer than the last handled one) plus the Plaid cursors and the transaction_id dedupe that already exist. During the transition the worker takes the newest of the CRM and Blob marks, and each channel fails soft — one channel down never kills the whole pass again.</P>
+        <P><B>Untouched:</B> plaid_daily.py and the automatic 10-minute sync cron do not change at all; the cron never read the mark.</P>
+        <P><B>Pending to light it up (owner step):</B> CRM_SUPABASE_SERVICE_ROLE_KEY must be present and valid for the CRM project in the Vercel environment (Preview first). Then the end-to-end check — press SYNC, the worker picks the mark up within about a minute and Money updates — gets verified on the phone before any of this is called done.</P>
       </Section>
       </>
       )}
