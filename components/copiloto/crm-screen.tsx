@@ -46,7 +46,7 @@ import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
 import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { messageToRow } from "@/lib/crm/crm-cloud"
 import { SAMPLE_INBOX_STAMP } from "@/lib/crm/message-flow"
-import { queueApproval } from "@/lib/crm/outbox"
+import { queueApproval, resolveSendPhone } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { isClosedTrip } from "@/lib/crm/stage"
 import { planHistoryMerge } from "@/lib/crm/account-merge"
@@ -859,9 +859,13 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
 
   const approveMessage = useCallback(
     async (m: CRMMessage, reply: string): Promise<boolean> => {
-      const recipient = m.toPhone || m.fromPhone || clients.find((client) => client.id === m.clientId)?.phone || ""
-      if (["sms_transport", "wa_business_transport"].includes(m.lane) && recipient && reply.trim()) {
-        if (!await confirmMessage(recipient, reply.trim())) return false
+      const recipient = resolveSendPhone(m, clients)
+      if (["sms_transport", "wa_business_transport"].includes(m.lane)) {
+        if (!recipient) {
+          toast(tx("No valid recipient could be resolved. Nothing was queued."))
+          return false
+        }
+        if (!reply.trim() || !await confirmMessage(recipient, reply.trim())) return false
       }
       // Re-aprobar un mensaje que estaba ignorado lo devuelve al
       // trabajo activo: deja de contar como ignorado a propósito
@@ -948,6 +952,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         message: m,
         clients,
         reply,
+        confirmedRecipient: recipient,
         isSynced: synced.current.messages.has(m.id),
         fetchFn: (url, init) => fetch(url, init),
       })
