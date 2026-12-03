@@ -72,6 +72,16 @@ test("approval can be saved for an empty send state and then queued to the sampl
   assert.match(queued.text, /TOTAL: \$95\.00/)
 })
 
+test("message approval confirms the exact recipient and body that the outbox accepts", () => {
+  const screen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
+  const outbox = readFileSync(new URL("../lib/crm/outbox.ts", import.meta.url), "utf8")
+  assert.match(screen, /const recipient = resolveSendPhone\(m, clients\)/)
+  assert.match(screen, /if \(!confirmedBody \|\| !await confirmMessage\(recipient, confirmedBody\)\) return false/)
+  assert.match(screen, /reply: confirmedBody,\s*confirmedRecipient: recipient/)
+  assert.match(outbox, /confirmedPhone !== phone/)
+  assert.match(outbox, /text: args\.reply\.trim\(\)/)
+})
+
 test("test mode still allows the owner's sample handset and blocks another number", () => {
   const env = { CRM_MESSAGE_TEST_MODE: "true", CRM_MESSAGE_TEST_PHONE_ALLOWLIST: "" }
   assert.equal(isOwnerTestHandset("934-200-8109"), true)
