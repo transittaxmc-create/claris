@@ -531,7 +531,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
     setMsgOpen(true)
   }
-  function confirmSendMessage() {
+  async function confirmSendMessage() {
     const body = msgText.trim()
     if (!body) {
       ctx.toast(tx("Write your message…"))
@@ -556,6 +556,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       ctx.toast(tx("No phone number for this client — the message was not sent."))
       return
     }
+    if (!await ctx.confirmMessage(to, body)) return
     ctx.queueOutgoing({
       clientId: r!.clientId,
       reservationId: r!.id,

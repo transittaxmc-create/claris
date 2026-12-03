@@ -11,6 +11,10 @@ on:
       - "app/api/crm/send/dispatch/route.ts"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
+      - "lib/crm/outbox.ts"
+      - "scripts/_test-crm-outbox.mjs"
+      - "scripts/_test-crm-merge.mjs"
+      - "tests/crm-message-flow.test.ts"
       - "tests/crm-push-validation.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
@@ -19,6 +23,10 @@ on:
       - main
     paths:
       - "lib/crm/push-validation.ts"
+      - "lib/crm/outbox.ts"
+      - "scripts/_test-crm-outbox.mjs"
+      - "scripts/_test-crm-merge.mjs"
+      - "tests/crm-message-flow.test.ts"
       - "tests/crm-push-validation.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
@@ -54,5 +62,10 @@ jobs:
         run: npm install --global pnpm@12.3.4
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Run CRM outbox and message-flow regression tests
+        run: |
+          node scripts/_test-crm-outbox.mjs
+          node scripts/_test-crm-merge.mjs
+          node --experimental-strip-types --test tests/crm-message-flow.test.ts
       - name: Build with synthetic/no production credentials
         run: pnpm run build

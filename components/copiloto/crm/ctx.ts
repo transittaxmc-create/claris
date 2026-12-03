@@ -121,6 +121,7 @@ export interface CrmCtx {
   saveMessage: (m: CRMMessage) => void
   removeMessage: (id: string) => void
   approveMessage: (m: CRMMessage, reply: string) => Promise<boolean>
+  confirmMessage: (recipient: string, body: string) => Promise<boolean>
   queueOutgoing: (partial: Partial<CRMMessage>) => CRMMessage
   ignoredMsgIds: Set<string>
   setMsgIgnored: (id: string, ignored: boolean) => void
