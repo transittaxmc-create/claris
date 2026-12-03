@@ -56,6 +56,7 @@ test("approval can be saved for an empty send state and then queued to the sampl
     message: receipt,
     clients: [],
     reply: receipt.draftReply,
+    confirmedRecipient: resolveSendPhone(receipt, []),
     isSynced: true,
     fetchFn: async (url, init) => {
       sentBody = init.body
