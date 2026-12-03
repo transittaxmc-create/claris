@@ -62,7 +62,7 @@ function unchangedResponse(version: string, asOf: string | null, source: string)
 // así que put() revienta (la publicación de la VM recibe HTTP 502
 // desde el 2026-11-18) y get() cae en el catch → null; (2) el Supabase
 // viejo sigue bloqueado por egress (402) hasta el 2026-12-06; (3)
-// /api/plaid/sync responde 500. Para que el ahorro quede ACTIVO en el
+// el respaldo directo de Plaid provocaba una sincronización al leer el snapshot; ya se eliminó. Para que el ahorro quede ACTIVO en el
 // camino que sirve, este camino calcula la versión como hash del
 // contenido real (accounts + transactions + total_balance, SIN los
 // campos volátiles as_of/generated_at, que cambian en cada petición):
