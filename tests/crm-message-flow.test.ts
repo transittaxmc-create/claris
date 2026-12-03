@@ -6,6 +6,10 @@ import {
   canApproveSendState,
   confirmationSnapshot,
   confirmationStillValid,
+  findTripApprovalFailure,
+  findTripSendError,
+  tripThreadMessages,
+  type ApprovalFailureRecord,
 } from "../lib/crm/message-flow.ts"
 
 test("approval state filter accepts only unsent, failed and pending messages", () => {
@@ -108,9 +112,63 @@ test("Trip Detail shows a persistent message state and the test-build banner sho
   const trip = readFileSync(new URL("../components/copiloto/crm/trip-detail.tsx", import.meta.url), "utf8")
   assert.match(trip, /MESSAGE STATE/)
   assert.match(trip, /deliveryChip\(latestTripMessage\)/)
-  assert.match(trip, /approvalFailureFor\(latestTripMessage\.id\)/)
+  // The failure is looked up across the trip's whole thread, not
+  // only on the single reservation-stamped row (QA 2026-12-03).
+  assert.match(trip, /tripThreadMessages\(ctx\.messages, r\)/)
+  assert.match(trip, /findTripApprovalFailure\(tripThread/)
+  assert.doesNotMatch(trip, /approvalFailureFor\(latestTripMessage\.id\)/)
   const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
   assert.match(app, /Full build SHA: \{process\.env\.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA\}/)
+})
+
+test("Trip Detail finds the approval failure recorded on another row of the trip thread", () => {
+  // The verified QA case (2026-12-03 07:12–07:18 EST, build
+  // 555496ef): the MESSAGE STATE block painted the reservation-linked
+  // incoming row ("PENDING — WAITING FOR APPROVAL") with NO reason,
+  // while the failure registry held the reason on the row Miguel had
+  // actually confirmed in the inbox — same client, no reservationId.
+  const reservation = { id: "res-1", clientId: "client-1" }
+  const rows = [
+    { id: "linked-inbound", reservationId: "res-1", clientId: "client-1", createdAt: "2026-12-03T12:00:00.000Z", sendState: "", sendError: "" },
+    { id: "confirmed-inbound", reservationId: "", clientId: "client-1", createdAt: "2026-12-03T12:05:00.000Z", sendState: "", sendError: "" },
+    { id: "other-reservation", reservationId: "res-2", clientId: "client-1", createdAt: "2026-12-03T12:08:00.000Z", sendState: "", sendError: "" },
+    { id: "other-client", reservationId: "", clientId: "client-2", createdAt: "2026-12-03T12:09:00.000Z", sendState: "", sendError: "" },
+  ]
+  const failures: Record<string, ApprovalFailureRecord> = {
+    "confirmed-inbound": {
+      reason: "The reply could not be saved as an approval. No SMS was queued. (approval_unavailable · 42703)",
+      at: "2026-12-03T12:06:00.000Z",
+      stage: "approval",
+    },
+    "other-reservation": { reason: "must never leak into this trip", at: "2026-12-03T12:08:30.000Z", stage: "queue" },
+    "other-client": { reason: "must never leak into this trip", at: "2026-12-03T12:09:30.000Z", stage: "approval" },
+  }
+  const lookup = (id: string) => failures[id] ?? null
+  // The thread keeps the reservation's rows plus the same client's
+  // unstamped rows — newest first — and nothing else.
+  const thread = tripThreadMessages(rows, reservation)
+  assert.deepEqual(thread.map((m) => m.id), ["confirmed-inbound", "linked-inbound"])
+  // The failure is found on the confirmed row even though the
+  // reservation-linked row that paints the block has none.
+  const hit = findTripApprovalFailure(thread, lookup)
+  assert.equal(hit?.message.id, "confirmed-inbound")
+  assert.equal(hit?.failure.stage, "approval")
+  assert.match(hit?.failure.reason ?? "", /approval_unavailable · 42703/)
+  // A failure on a row stamped with a DIFFERENT reservation of the
+  // same client is not this trip's failure.
+  const onlyOther = { ...failures }
+  delete onlyOther["confirmed-inbound"]
+  assert.equal(findTripApprovalFailure(thread, (id) => onlyOther[id] ?? null), null)
+  // Once the failed row actually reached the outbox, the reason is
+  // no longer shown (same visibility rule as the inbox).
+  const queuedRows = rows.map((m) => (m.id === "confirmed-inbound" ? { ...m, sendState: "queued" } : m))
+  assert.equal(findTripApprovalFailure(tripThreadMessages(queuedRows, reservation), lookup), null)
+  // No recorded failure anywhere in the thread: no hit.
+  assert.equal(findTripApprovalFailure(thread, () => null), null)
+  // The row-level sendError fallback searches the same thread.
+  const errRows = rows.map((m) => (m.id === "confirmed-inbound" ? { ...m, sendError: "The reply could not be saved as an approval." } : m))
+  assert.equal(findTripSendError(tripThreadMessages(errRows, reservation))?.id, "confirmed-inbound")
+  assert.equal(findTripSendError(thread)?.id, undefined)
 })
 
 test("approve and send routes log and return the real database error code", () => {
