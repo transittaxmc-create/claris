@@ -33,3 +33,12 @@ test("Trip Detail and CRM Messages also gate customer-message queue actions", ()
   const messages = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
   assert.match(messages, /ctx\.confirmMessage\(to, text\)/)
 })
+
+test("queue endpoint never retries an approval with an unconditional state update", () => {
+  const route = readFileSync(new URL("../app/api/crm/send/route.ts", import.meta.url), "utf8")
+  assert.match(route, /\.or\(APPROVABLE_SEND_STATE_FILTER\)/)
+  assert.match(route, /conditional transition lost a race/)
+  assert.match(route, /Confirm the actual\s+\/\*?\s*cloud state|Confirm the actual/)
+  assert.doesNotMatch(route, /canApproveSendState\(currentState\)/)
+  assert.doesNotMatch(route, /const retry = await s\.supabase[\s\S]*?\.update\([\s\S]*?send_state: "queued"[\s\S]*?\.eq\("id", messageId\)[\s\S]*?\.select\("id"\)/)
+})
