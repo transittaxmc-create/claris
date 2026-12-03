@@ -331,6 +331,21 @@ async function fromPlaid(req: Request): Promise<Response | null> {
     })
     if (!r.ok) return null
     const body = await r.text()
+    let parsed: any = null
+    try {
+      parsed = JSON.parse(body)
+    } catch {}
+    if (parsed && Array.isArray(parsed.transactions) && Array.isArray(parsed.accounts)) {
+      const version = legacyVersionOf(parsed)
+      const since = new URL(req.url).searchParams.get("since")
+      if (since && since === version) {
+        return unchangedResponse(version, typeof parsed.as_of === "string" ? parsed.as_of : null, "plaid")
+      }
+      return NextResponse.json(
+        { ...parsed, snapshot_version: version },
+        { headers: { "Cache-Control": "no-store" } },
+      )
+    }
     return new NextResponse(body, {
       status: 200,
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
