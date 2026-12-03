@@ -1410,9 +1410,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       {ui.settings && <SettingsSheet ctx={ctx} />}
       {ui.paySel && <PaySheet ctx={ctx} />}
       {messageConfirmation && (
-        <div className="sheetwrap" role="dialog" aria-modal="true" aria-label={tx("Confirm customer message")} style={{ zIndex: 10000 }}>
+        <div className="sheetwrap" role="dialog" aria-modal="true" aria-label={tx("Confirm customer message")} style={{ zIndex: 10000 }} onClick={(event) => { if (event.target === event.currentTarget) resolveMessageConfirmation(false) }}>
           <div className="sheet" style={{ maxWidth: 560, width: "min(560px, calc(100% - 24px))", maxHeight: "85vh", overflow: "auto" }}>
-            <div className="sheet-h"><b>{tx("CONFIRM CUSTOMER MESSAGE")}</b></div>
+            <div className="sheet-h"><b>{tx("CONFIRM CUSTOMER MESSAGE")}</b><button type="button" className="x" aria-label={tx("Close")} onClick={() => resolveMessageConfirmation(false)}>✕</button></div>
             <div className="fld"><label>{tx("Recipient")}</label><div style={{ fontWeight: 800, overflowWrap: "anywhere" }}>{messageConfirmation.recipient}</div></div>
             <div className="fld"><label>{tx("Complete message")}</label><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", font: "inherit", lineHeight: 1.45, maxHeight: "42vh", overflow: "auto", margin: 0, padding: 12, border: "1px solid var(--line)", borderRadius: 10 }}>{messageConfirmation.body}</pre></div>
             <p className="notebox">{tx("Nothing is queued or sent unless you press Confirm. Cancel or close this screen to send nothing.")}</p>
