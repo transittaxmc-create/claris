@@ -66,6 +66,7 @@
  * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Camera } from "lucide-react"
 import { stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
 import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
@@ -320,7 +321,13 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div className="tdwrap">
           <div className="td-head">
             <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
-            <div className="td-title">{tx("Trip Detail")}</div>
+            <div className="td-title flex items-center justify-center gap-2">
+            {tx("Trip Detail")}
+            <span aria-label="Camera indicator" title="Camera indicator" className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center text-sky-300">
+              <Camera className="size-[17px]" />
+              <span className="absolute right-0 top-0 size-2 rounded-full bg-sky-300 shadow-[0_0_8px_2px_rgba(125,211,252,0.75)] animate-pulse" />
+            </span>
+          </div>
             <span style={{ minWidth: 86 }} />
           </div>
           <div style={{ padding: "6px 2px", fontSize: 13.5, color: "var(--muted)" }}>{tx("This reservation no longer exists.")}</div>
