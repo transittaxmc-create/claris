@@ -395,11 +395,11 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
 
         <div className="setsec">{tx("PAYMENT INFO")}</div>
-        <div className="notebox">{tx("What you save here is what the payment popups show and send. The preloaded data is a fictitious demo — replace it with yours.")}</div>
+        <div className="notebox">{tx("What you save here is what the payment popups show and send. Nothing is preloaded — enter your own payment details and tap SAVE.")}</div>
         <div className="notebox">{tx("Zelle, Venmo, Cash App and PayPal are set here once. After that, Charge uses them. They are transfer instructions, not automatic bank confirmation. Cash is confirmed by you. On account stays unpaid. Square is connected once in the block below.")}</div>
         <div className="notebox">
           {(["Zelle", "Venmo", "Cash App", "PayPal"] as const).map((m) => (
-            <div key={m}>{m}: {paymentConfigured(draft, m) ? tx("Ready") : tx("Not set — replace the demo before charging")}</div>
+            <div key={m}>{m}: {paymentConfigured(draft, m) ? tx("Ready") : tx("Not set — add yours before charging")}</div>
           ))}
         </div>
         <div className="fld">

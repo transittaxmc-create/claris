@@ -15,19 +15,14 @@ export type Sobre = {
 
 const KEY = "claris_sobres_v1"
 
-const DEFAULTS: Omit<Sobre, "id" | "createdAt">[] = [
-  { nombre: "Rent", meta: 1500, asignado: 0 },
-  { nombre: "Car leasing", meta: 924, asignado: 0 },
-  { nombre: "Phone", meta: 0, asignado: 0 },
-]
-
 function uid(): string {
   return `sobre-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
+/** Refresh Zero (Miguel, 2026-12-02): no default envelopes are seeded —
+ *  the section starts empty and Miguel creates his own. */
 function seed(): Sobre[] {
-  const now = new Date().toISOString()
-  return DEFAULTS.map((d) => ({ ...d, id: uid(), createdAt: now }))
+  return []
 }
 
 export function loadSobres(): Sobre[] {

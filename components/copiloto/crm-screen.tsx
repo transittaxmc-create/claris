@@ -45,7 +45,6 @@ import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
 import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { messageToRow } from "@/lib/crm/crm-cloud"
-import { SAMPLE_INBOX_STAMP } from "@/lib/crm/message-flow"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { isClosedTrip } from "@/lib/crm/stage"
@@ -202,40 +201,6 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setIgnoredMsgIds(new Set(readJSON<string[]>(MSGLIGHT_KEY, [])))
   }, [])
 
-  /* ── Demo sintética de Trip Detail: SOLO Preview local sin nube ──
-     Se activa exclusivamente con ?demo=trip-detail. No crea clientes,
-     no llama APIs y no puede ejecutarse si CRM cloud o sesión están activos.
-     Si ya hay reservas en el dispositivo, no modifica sus datos. */
-  useEffect(() => {
-    if (typeof window === "undefined") return
-    if (new URLSearchParams(window.location.search).get("demo") !== "trip-detail") return
-    if (ownerId || !hydrated.current.reservations) return
-    if (reservations.length > 0) return
-    const nowIso = new Date().toISOString()
-    const demo = normalizeReservation({
-      id: "demo-trip-detail-2026-12-01",
-      clientId: "",
-      passengerName: "TEST PASSENGER — DEMO ONLY",
-      passengerPhone: "",
-      serviceDate: "2026-12-01",
-      pickupTime: "11:30 AM",
-      passengers: 1,
-      status: "Confirmed",
-      pickupKind: "airport",
-      pickupAddress: "JFK Airport, Terminal 4, Queens, NY",
-      stopAddress: "",
-      dropoffAddress: "Grand Central Terminal, 89 E 42nd St, New York, NY",
-      airport: "JFK",
-      notes: "SYNTHETIC PREVIEW DEMO — no real customer or trip",
-      fare: 65,
-      fareAllIn: true,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    })
-    setReservations((prev) => prev.length === 0 ? [demo] : prev)
-    setTab("reservations")
-    setUi((u) => ({ ...u, resSel: null, retTab: "reservations" }))
-  }, [ownerId, reservations.length])
 
   /* ── Escritura local (solo tras hidratar) ────────────────────── */
   useEffect(() => { if (hydrated.current.clients) writeJSON(CLIENTS_KEY, clients) }, [clients])
@@ -270,16 +235,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     pullInFlight.current = true
     lastPullAt.current = Date.now()
     setCloudBusy(true)
-    let replaceMessages = false
     try {
-      if (typeof window !== "undefined" && window.localStorage.getItem("claris-sample-inbox") !== SAMPLE_INBOX_STAMP) {
-        const reset = await fetch("/api/crm/messages/reset-samples", { method: "POST" })
-        const resetData = (await reset.json().catch(() => ({}))) as { ok?: boolean }
-        if (reset.ok && resetData.ok) {
-          window.localStorage.setItem("claris-sample-inbox", SAMPLE_INBOX_STAMP)
-          replaceMessages = true
-        }
-      }
       const res = await fetch("/api/crm/state", { cache: "no-store" })
       const data = (await res.json().catch(() => ({}))) as CloudStateResponse
       if (!res.ok || !data.ok) throw new Error(data.error || "cloud read failed")
@@ -321,16 +277,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       applyCollection("reservations", data.reservations, true, (r) => normalizeReservation(r), setReservations, RESERVATION_EXTRA_FIELDS)
       const msgOk = !data.messagesPending
       setMessagesPendingFlag(!msgOk)
-      if (msgOk && replaceMessages) {
-        const cloud = (data.messages || []).map((m) => normalizeMessage(m))
-        setMessages(cloud)
-        synced.current.messages = nextSyncedIds(cloud, [])
-        writeJSON(SYNCED_MESSAGES_KEY, [...synced.current.messages])
-        dirty.current.messages = new Set()
-        pendingDeletes.current.messages = new Set()
-        emptyStreak.current.messages = 0
-        pulledOk.current.messages = true
-      } else if (msgOk) applyCollection("messages", data.messages, true, (m) => normalizeMessage(m), setMessages, MESSAGE_EXTRA_FIELDS)
+      if (msgOk) applyCollection("messages", data.messages, true, (m) => normalizeMessage(m), setMessages, MESSAGE_EXTRA_FIELDS)
       // P1-04: grupos/bloques/settings bajan con la forma de la app;
       // null = la nube aún no tiene las tablas (siguen locales).
       const ext = data as unknown as { groups?: unknown[] | null; blocks?: unknown[] | null; vehicle?: Record<string, unknown> | null }

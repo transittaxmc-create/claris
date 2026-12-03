@@ -1,14 +1,15 @@
 /**
- * Seed for the LOCAL book: the prototype's approved example data (November
- * 2026), built by running every entry through the SAME validated postEntry
- * path the UI uses — so the trial balance squares to the cent by construction.
- * An opening-balance entry (Dixie's OPENING-<year> pattern) anchors the
- * account balances; Equity · opening is the balancing line.
- * This is example data for the local build — the real book starts from
- * Miguel's accountant opening balances at integration.
+ * Starting state for the LOCAL book.
+ *
+ * Refresh Zero (Miguel's order, 2026-12-02): the prototype's example book
+ * (November 2026 entries, inbox, receivables, payables, recon pairs, 1099
+ * rows and audit trail) was REMOVED. buildSeed() now returns an EMPTY book:
+ * only the chart of accounts, the parties and the classification rules stay
+ * — they are structure, not data. No entries, no inbox, no balances.
+ * The real book starts from Miguel's own first entries.
  */
 import {
-  ACC, LedgerState, Account, Party, Unit, postEntry, buildSimpleEntry,
+  ACC, LedgerState, Account, Party, Unit,
 } from "./ledger"
 
 export const CHART: Account[] = [
@@ -73,181 +74,13 @@ function emptyState(): LedgerState {
       { id: "rule-shell", matchName: "SHELL OIL", category: "Fuel", unit: "transport", accountId: ACC.citibank },
       { id: "rule-cb", matchName: "CB LIVERY", category: "Vehicle", unit: "transport", accountId: ACC.citibank },
     ],
-    closedDays: ["2026-11-28"],
+    closedDays: [],
     seq: 0,
   }
 }
 
 export function buildSeed(): LedgerState {
-  let s = emptyState()
-  const post = (draft: Parameters<typeof postEntry>[1]) => {
-    const r = postEntry(s, draft)
-    if (!r.result.ok) throw new Error(`Seed failed: ${draft.externalId} — ${r.result.message}`)
-    s = r.state
-    return r.result.entry!
-  }
-
-  // Opening balances (Nov 1) — Equity · opening is the balancing line ($2,916.71).
-  post({
-    voucherType: "opening_balance", postingDate: "2026-11-01", externalId: "OPENING-2026",
-    externalSource: "manual", narration: "Opening balances · November 2026",
-    lines: [
-      { accountId: ACC.citibank, debit: 159912, credit: 0, unit: "transport", scope: "business" },
-      { accountId: ACC.brakhaChecking, debit: 186074, credit: 0, unit: "tax", scope: "business" },
-      { accountId: ACC.ownerCapital, debit: 0, credit: 291671, unit: "none", scope: "business" },
-      { accountId: ACC.visa, debit: 0, credit: 41230, unit: "transport", scope: "business" },
-      { accountId: ACC.amex, debit: 0, credit: 8430, unit: "medical", scope: "business" },
-      { accountId: ACC.paypal, debit: 0, credit: 2155, unit: "transport", scope: "business" },
-      { accountId: ACC.cash, debit: 0, credit: 2500, unit: "transport", scope: "business" },
-    ],
-  })
-
-  post({
-    voucherType: "owner_draw", postingDate: "2026-11-23", externalId: "DRAW-2026-11-23",
-    externalSource: "manual", narration: "Owner draw",
-    lines: [
-      { accountId: ACC.ownerDraws, debit: 50000, credit: 0, unit: "transport", scope: "business" },
-      { accountId: ACC.citibank, debit: 0, credit: 50000, unit: "transport", scope: "business" },
-    ],
-  })
-
-  post({
-    voucherType: "journal_entry", postingDate: "2026-11-24", externalId: "PP-TR-3110",
-    externalSource: "bank_import", narration: "PayPal → Citibank · Internal transfer",
-    lines: buildSimpleEntry({ kind: "transfer", unit: "transport", amountCents: 15000, accountId: ACC.paypal, destAccountId: ACC.citibank, category: "Transfer" }),
-  })
-  post({
-    voucherType: "square_payout", postingDate: "2026-11-24", externalId: "SQ-90127",
-    externalSource: "square_webhook", narration: "Square — card payment",
-    lines: buildSimpleEntry({ kind: "income", unit: "transport", amountCents: 8500, accountId: ACC.citibank, category: "Card income", feeCents: 247, partyId: "pty-square" }),
-  })
-  post({
-    voucherType: "journal_entry", postingDate: "2026-11-24", externalId: "SW-2026-11",
-    externalSource: "bank_import", narration: "Office software — subscription",
-    lines: buildSimpleEntry({ kind: "expense", unit: "tax", amountCents: 5999, accountId: ACC.brakhaChecking, category: "Software & office" }),
-  })
-  const aventus = post({
-    voucherType: "sales_invoice", postingDate: "2026-11-25", externalId: "AV-55231",
-    externalSource: "copiloto_medical", narration: "Aventus Ride — trip payment",
-    lines: buildSimpleEntry({ kind: "income", unit: "medical", amountCents: 25200, accountId: ACC.bizChecking, category: "Medical income" }),
-  })
-  post({
-    voucherType: "journal_entry", postingDate: "2026-11-25", externalId: "EZP-2026-48",
-    externalSource: "bank_import", narration: "E-ZPass — tolls for the week",
-    lines: buildSimpleEntry({ kind: "expense", unit: "transport", amountCents: 3875, accountId: ACC.citibank, category: "Tolls", partyId: "pty-ezpass" }),
-  })
-  post({
-    voucherType: "journal_entry", postingDate: "2026-11-26", externalId: "AMX-77120",
-    externalSource: "bank_import", narration: "NEMT fuel — Amex",
-    lines: buildSimpleEntry({ kind: "expense", unit: "medical", amountCents: 4410, accountId: ACC.amex, category: "Fuel" }),
-  })
-  post({
-    voucherType: "sales_invoice", postingDate: "2026-11-26", externalId: "ZL-00931",
-    externalSource: "copiloto_tax", narration: "Tax client — preparation",
-    lines: buildSimpleEntry({ kind: "income", unit: "tax", amountCents: 35000, accountId: ACC.brakhaChecking, category: "Tax preparation" }),
-  })
-  const shell = post({
-    voucherType: "journal_entry", postingDate: "2026-11-26", externalId: "SHELL-57442",
-    externalSource: "bank_import", narration: "Shell — fuel",
-    lines: buildSimpleEntry({ kind: "expense", unit: "transport", amountCents: 5240, accountId: ACC.citibank, category: "Fuel", partyId: "pty-shell" }),
-  })
-  const classic = post({
-    voucherType: "sales_invoice", postingDate: "2026-11-27", externalId: "CR-PAY-2210",
-    externalSource: "copiloto_medical", narration: "Classic Ryde — weekly payment",
-    lines: buildSimpleEntry({ kind: "income", unit: "medical", amountCents: 64000, accountId: ACC.bizChecking, category: "Medical income", feeCents: 3200, partyId: "pty-classic" }),
-  })
-  post({
-    voucherType: "sales_invoice", postingDate: "2026-11-27", externalId: "LYFT-88412",
-    externalSource: "copiloto_transport", narration: "Lyft — weekly payment (gross)",
-    lines: buildSimpleEntry({ kind: "income", unit: "transport", amountCents: 21240, accountId: ACC.paypal, category: "Platform income", feeCents: 2620, partyId: "pty-lyft" }),
-  })
-  post({
-    voucherType: "sales_invoice", postingDate: "2026-11-28", externalId: "CASH-TRIP-1128",
-    externalSource: "copiloto_transport", narration: "Private client — cash trip",
-    lines: buildSimpleEntry({ kind: "income", unit: "transport", amountCents: 12000, accountId: ACC.cash, category: "Private trips" }),
-  })
-  const uber28 = post({
-    voucherType: "platform_day", postingDate: "2026-11-28", externalId: "UBER-DAY-20261128",
-    externalSource: "copiloto_transport", narration: "Uber — day total · 2026-11-28 (gross)",
-    lines: buildSimpleEntry({ kind: "income", unit: "transport", amountCents: 18640, accountId: ACC.paypal, category: "Platform income", feeCents: 1485, partyId: "pty-uber" }),
-  })
-  s = {
-    ...s,
-    inbox: [
-      {
-        id: "inb-zelle", externalId: "ZL-00932", title: "Zelle deposit — tax client", dateISO: "2026-11-29",
-        amountCents: 27500, currency: "USD", sourceLabel: "read from the screenshot",
-        proposal: { kind: "income", unit: "tax", category: "Tax preparation", accountId: ACC.brakhaChecking, partyName: "Tax client" },
-        confidence: "high", status: "pending", evidenceNote: "Deposit screenshot",
-      },
-      {
-        id: "inb-bp", externalId: "BP-22110", title: "BP receipt — fuel", dateISO: "2026-11-28",
-        amountCents: -4890, currency: "USD", sourceLabel: "receipt photo",
-        proposal: { kind: "expense", unit: "transport", category: "Fuel", accountId: ACC.citibank, partyName: "BP" },
-        confidence: "medium", learnedRuleNote: "BP → Fuel · Transport (from your last confirmation)",
-        status: "pending", evidenceNote: "📷 Receipt photo attached",
-      },
-      {
-        id: "inb-dup", externalId: "SHELL-57442-DUP", title: "Shell receipt — fuel", dateISO: "2026-11-26",
-        amountCents: -5240, currency: "USD", sourceLabel: "receipt photo (second copy)",
-        proposal: { kind: "expense", unit: "transport", category: "Fuel", accountId: ACC.citibank, partyName: "Shell" },
-        confidence: "high", status: "duplicate", duplicateOfExternalId: "SHELL-57442",
-        evidenceNote: "📷 Receipt photo attached",
-      },
-      {
-        id: "inb-amzn", externalId: "AMZN-5520", title: "Card charge — “AMZN MKTPLACE”", dateISO: "2026-11-29",
-        amountCents: -3620, currency: "USD", sourceLabel: "came in on the card",
-        proposal: null, confidence: "none", status: "pending", evidenceNote: "Charge from the card feed",
-      },
-      {
-        id: "inb-gps", externalId: "GPS-8810", title: "Visa charge — “GPS TRACKER SVC”", dateISO: "2026-11-27",
-        amountCents: -1999, currency: "USD", sourceLabel: "came in on the card",
-        proposal: { kind: "expense", unit: "transport", category: "GPS", accountId: ACC.visa, partyName: "GPS Tracker Svc" },
-        confidence: "low", needsUnit: true, status: "pending", evidenceNote: "Charge from the card feed",
-      },
-    ],
-    receivables: [
-      { id: "ar-uber28", platform: "Uber", unit: "transport", dateISO: "2026-11-28", grossCents: 18640, feeCents: 1485, tollsCents: 1745, status: "posted", entryId: uber28.id, note: "deposit matched Nov 29" },
-      { id: "ar-lyft28", platform: "Lyft", unit: "transport", dateISO: "2026-11-28", grossCents: 15430, feeCents: 985, tollsCents: 1230, status: "exception", note: "trips differ by $6.15 — review" },
-      { id: "ar-classic", platform: "Classic Ryde", unit: "medical", dateISO: "2026-11-27", grossCents: 64000, feeCents: 3200, tollsCents: 0, status: "posted", entryId: classic.id, note: "Week Nov 24–28 · one weekly payment" },
-      { id: "ar-aventus", platform: "Aventus Ride", unit: "medical", dateISO: "2026-11-25", grossCents: 25200, feeCents: 0, tollsCents: 0, status: "posted", entryId: aventus.id },
-    ],
-    payables: [
-      {
-        id: "ap-cb", title: "🚗 Car lease — CB Livery", unit: "transport", category: "Vehicle", totalCents: 92400,
-        payments: [{ id: "ap-p1", dateISO: "2026-11-29", amountCents: 20000, method: "cash", note: "receipt scanned ✓" }],
-        note: "Weekly lease · partial payments add up here",
-      },
-      {
-        id: "ap-ezpass", title: "🛣 E-ZPass · next weekly payment", unit: "transport", category: "Tolls", totalCents: 7365,
-        payments: [], note: "Estimated from this week's toll detail",
-      },
-    ],
-    reconPairs: [
-      { id: "rp-shell", accountId: ACC.citibank, bankLabel: "SHELL OIL 57442", bankAmountCents: -5240, bankDateISO: "2026-11-26", candidateLabel: "Shell — fuel · same amount, date ±1 day", candidateEntryId: shell.id, confidence: "high", status: "proposed" },
-      { id: "rp-ezpass", accountId: ACC.citibank, bankLabel: "EZPASS NY", bankAmountCents: -3875, bankDateISO: "2026-11-25", candidateLabel: "E-ZPass — tolls · weak counterparty", confidence: "medium", status: "proposed" },
-      { id: "rp-dep150", accountId: ACC.citibank, bankLabel: "Deposit $150.00", bankAmountCents: 15000, bankDateISO: "2026-11-24", candidateLabel: "PayPal → Citibank · amount and wide date only", confidence: "low", status: "proposed" },
-    ],
-    reconExceptions: [
-      { id: "re-1200", accountId: ACC.citibank, label: "The bank shows a $12.00 charge with no entry in the book", amountCents: -1200, dateISO: "2026-11-22", status: "open" },
-    ],
-    map1099: [
-      { id: "m-uber", partyId: "pty-uber", year: 2026, form: "1099-K", countsInTotal: true, status: "received", linkedEntryIds: [uber28.id], reportedCents: 18640 },
-      { id: "m-lyft", partyId: "pty-lyft", year: 2026, form: "1099-K", countsInTotal: true, status: "received", linkedEntryIds: [], reportedCents: 21855 },
-      { id: "m-classic-nec", partyId: "pty-classic", year: 2026, form: "1099-NEC", countsInTotal: true, status: "received", linkedEntryIds: [classic.id], reportedCents: 64000, explanation: "Deposit timing — the weekly payment landed the following week." },
-      { id: "m-classic-k", partyId: "pty-classic", year: 2026, form: "1099-K", countsInTotal: false, status: "overlap", linkedEntryIds: [classic.id], reportedCents: 64000, explanation: "Same payments as the NEC row — counted once, in the NEC." },
-      { id: "m-square", partyId: "pty-square", year: 2026, form: "1099-K", countsInTotal: true, status: "missing", linkedEntryIds: [] },
-    ],
-    audit: [
-      { id: "aud-s1", atISO: "2026-11-29T09:41:00", who: "System", action: "Day total read", detail: "Uber · Nov 29 · gross $142.60 · fee −$11.20 (screenshot discarded, data kept)", kind: "system" },
-      { id: "aud-s2", atISO: "2026-11-28T18:15:00", who: "Miguel", action: "Day closed", detail: "Nov 28 moved to Receivables by platform · $547.70", kind: "close" },
-      { id: "aud-s3", atISO: "2026-11-28T18:16:00", who: "Miguel", action: "Match confirmed", detail: "Uber · Nov 28 deposit ↔ book day · high confidence · day marked PAID and posted", kind: "match" },
-      { id: "aud-s4", atISO: "2026-11-27T20:02:00", who: "Miguel", action: "Entry posted", detail: "Classic Ryde — weekly payment · $640.00 · Medical", kind: "posting" },
-      { id: "aud-s5", atISO: "2026-11-26T19:48:00", who: "Miguel", action: "Approved", detail: "Inbox · Shell — fuel $52.40 · Transport (rule: Shell → Fuel)", kind: "approval" },
-      { id: "aud-s6", atISO: "2026-11-23T17:30:00", who: "Miguel", action: "Owner draw posted", detail: "$500.00 · Transport · Debit Equity / Owner draws — not an expense", kind: "posting" },
-    ],
-  }
-  return s
+  return emptyState()
 }
 
 /* ================================================================== */
