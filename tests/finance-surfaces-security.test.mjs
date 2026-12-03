@@ -6,6 +6,9 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
 const owner = read("../lib/finance/require-owner.ts")
 const snapshot = read("../app/api/bank/snapshot/route.ts")
 const syncRequest = read("../app/api/bank/sync-request/route.ts")
+const bankPublish = read("../app/api/bank/publish/route.ts")
+const plaidLinkToken = read("../app/api/plaid/create-link-token/route.ts")
+const plaidExchange = read("../app/api/plaid/exchange/route.ts")
 const plaidSync = read("../app/api/plaid/sync/route.ts")
 const editTx = read("../app/api/bank/edit-tx/route.ts")
 const financeState = read("../app/api/finance/state/route.ts")
@@ -34,6 +37,17 @@ test("Plaid sync cannot be triggered anonymously; internal fallback is server-ke
   assert.match(plaidSync, /x-bank-key/)
   assert.match(plaidSync, /requireCrmOwner\(\)/)
   assert.match(snapshot, /headers: internalKey \? \{ "x-bank-key": internalKey \}/)
+})
+
+test("Plaid Link token creation and token exchange require the authenticated owner", () => {
+  assert.match(plaidLinkToken, /requireCrmOwner\\(\\)/)
+  assert.match(plaidExchange, /requireCrmOwner\\(\\)/)
+})
+
+test("bank snapshot publishing uses constant-time server-key validation", () => {
+  assert.match(bankPublish, /timingSafeEqual/)
+  assert.match(bankPublish, /expected.length === supplied.length/)
+  assert.doesNotMatch(bankPublish, /key !== process\\.env\\.BANK_PUBLISH_KEY/)
 })
 
 test("manual Plaid sync requests require the authenticated owner", () => {
