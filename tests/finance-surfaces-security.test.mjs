@@ -60,9 +60,24 @@ test("cross-device data publishing requires an owner session and constant-time s
   assert.doesNotMatch(dataPublish, /key !== expected/)
 })
 
-test("manual Plaid sync requests require the authenticated owner", () => {
-  assert.match(syncRequest, /requireCrmOwner\(\)/)
-  assert.match(syncRequest, /export async function POST/)
+test("manual MONEY SYNC writes only the existing CRM bank_state marker after owner auth", () => {
+  assert.match(syncRequest, /requireCrmOwner\\(\\)/)
+  assert.match(syncRequest, /crmSupabaseAdmin\\(\\)/)
+  assert.match(syncRequest, /from\\("bank_state"\\)/)
+  assert.match(syncRequest, /REQUEST_ROW_ID = "sync_request"/)
+  assert.match(syncRequest, /upsert\\(/)
+  assert.match(syncRequest, /requested_at: requestedAt/)
+  assert.doesNotMatch(syncRequest, /@vercel\\/blob|BLOB_READ_WRITE_TOKEN|SUPABASE_SERVICE_ROLE_KEY/)
+  assert.doesNotMatch(syncRequest, /nonce/i)
+})
+
+test("manual MONEY SYNC worker polling is authenticated and fails closed", () => {
+  assert.match(syncRequest, /export async function GET\\(req: Request\\)/)
+  assert.match(syncRequest, /BANK_PUBLISH_KEY/)
+  assert.match(syncRequest, /timingSafeEqual/)
+  assert.match(syncRequest, /status: 401/)
+  assert.match(syncRequest, /status: 503/)
+  assert.match(syncRequest, /maybeSingle\\(\\)/)
 })
 
 test("legacy finance cloud read/write API requires the authenticated owner", () => {
