@@ -3,8 +3,9 @@
 import { useMemo } from "react"
 import { Banknote, Car, CircleAlert, PiggyBank, ReceiptText, Wallet } from "lucide-react"
 import { localDateKey } from "@/lib/dates"
-import { grossOf, money, netOf, normalizePlatformName, type Expense, type Trip } from "./types"
-import { PlatformAvatar } from "./platform-avatar"
+import { grossOf, money, netOf, normalizePlatformName, type Expense, type Trip } from "./	ypes"
+import { PlatformAvatar } from "./	ypes"
+import { RecordingIndicator } from "./	ypes"
 
 function StatCard({
   label,
@@ -23,7 +24,7 @@ function StatCard({
         {icon}
         <span className="font-barlow text-[10px] font-bold tracking-wide text-neutral-500">{label}</span>
       </div>
-      <p className={`mt-1 truncate font-barlow-condensed text-lg font-extrabold ${valueClass}`}>{value}</p>
+      <p className={`mt-1 truncate font-barlow-condensed text-lg font-extrabold ${valueClass}`>{value}</p>
     </div>
   )
 }
@@ -65,6 +66,7 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
 
   return (
     <div className="flex flex-col gap-3 px-4 pb-6 pt-2">
+      <RecordingIndicator />
       <div>
         <h1 className="font-barlow-condensed text-lg font-extrabold text-white">Day summary</h1>
         <p className="text-xs capitalize text-neutral-500">{fecha}</p>
@@ -85,25 +87,25 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
               label="GROSS TODAY"
               value={money(data.gross)}
               valueClass="text-[var(--yellow)]"
-              icon={<Wallet className="size-3.5 text-[var(--ink)]" />}
+              icon=<Wallet className="size-3.5 text-[var(--ink)]" />
             />
             <StatCard
               label="NET TODAY"
               value={money(data.net)}
               valueClass="text-[var(--ink)]"
-              icon={<PiggyBank className="size-3.5 text-[var(--ink)]" />}
+              icon=<PiggyBank className="size-3.5 text-[var(--ink)]" />
             />
             <StatCard
               label="TRIPS"
               value={String(data.count)}
               valueClass="text-white"
-              icon={<Car className="size-3.5 text-neutral-400" />}
+              icon=<Car className="size-3.5 text-neutral-400" />
             />
             <StatCard
               label="PENDING COLLECTION"
               value={data.pending.length === 0 ? "All settled" : `${data.pending.length} · ${money(data.pendingAmount)}`}
               valueClass="text-[var(--ink)]"
-              icon={<CircleAlert className="size-3.5 text-[var(--ink)]" />}
+              icon=<CircleAlert className="size-3.5 text-[var(--ink)]" />
             />
           </div>
 
