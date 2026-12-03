@@ -1,0 +1,165 @@
+# Money Sync — VM worker candidate (evidence copy for independent audit)
+
+**What this is:** a byte-exact copy of the VM worker candidate file
+`~/workspace/plaid-sync/candidate/check_sync_request.py`, published on this
+documentation branch so it can be audited independently (the auditor cannot
+see the VM). The Python source begins after the separator line below;
+everything after that line is the candidate file verbatim.
+
+**SHA-256 of the candidate file:** 732c18be6a43f882c1b1c3c3d3b452cf643748acf860c73bc6a2efdf4cb609e7
+**Published:** 2026-12-03 · Branch `docs/money-sync-worker-evidence` (documentation only — not main, does not deploy production).
+**Status at publication:** the candidate is NOT activated; the live worker file is unchanged.
+**Its synthetic suite:** 16/16 passing (test_check_sync_request.py, Python unittest, run locally on the VM against this exact file).
+
+----- BEGIN candidate check_sync_request.py (verbatim) -----
+#!/usr/bin/env python3
+"""Bajada de Plaid a pedido (Miguel, 2026-10-29) — CANDIDATA Fase 3.
+
+*** ARCHIVO CANDIDATO: no reemplaza todavía al check_sync_request.py
+*** vivo. Activación = sustituir el archivo vivo por este, el día que
+*** la ruta nueva (marca en bank_state) esté desplegada y probada en
+*** Preview. Hasta entonces el vivo sigue corriendo tal cual.
+
+Fase 3 (2026-12-03, arquitectura acordada Miguel + ChatGPT + Amani):
+la marca del botón SYNC ya no vive en el Blob de Vercel (tienda
+suspendida; cada lectura devolvía 402 desde el 2026-11-18 y el botón
+quedó muerto) sino en la tabla bank_state del proyecto CRM, fila
+id='sync_request', data = {requested_at} en ISO de JS (un solo
+escritor — la ruta de la app — y un solo formato, porque la
+comparación es lexicográfica).
+
+Qué cambia frente al vivo:
+- fetch_mark() lee la fila sync_request DIRECTO de bank_state vía
+  crm_store (la misma credencial dinámica y el mismo canal _request
+  de probe()/push(); se amplía la lectura a select=data con filtro
+  id=eq.sync_request). Ya no depende del GET de la app.
+- Durante la transición toma max(CRM, Blob): el canal Blob se sigue
+  leyendo por el GET actual de la app mientras convivan, y la
+  watermark local es el árbitro único — ninguna marca se pierde ni
+  se procesa dos veces.
+- CADA canal falla EN BLANDO: un error de un canal cuenta como None
+  en esa pasada y la pasada sigue con el otro. El vivo lanzaba la
+  excepción tras 3 intentos y la pasada entera moría registrada como
+  error — ese era el fallo en producción.
+- Sin nonce ni request_id (decisión expresa de Miguel, 2026-12-03):
+  la deduplicación es requested_at + watermark estricta (>) +
+  cursores de Plaid + dedupe por transaction_id, que ya existen.
+- La watermark SOLO avanza si plaid_daily.py sale con código 0
+  (idéntico al vivo). plaid_daily.py no se toca; el cron automático
+  de 10 minutos tampoco (nunca leyó la marca).
+"""
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
+# La candidata vive en candidate/ hasta su activación; crm_store está
+# un nivel arriba (al activarse, este archivo ocupará su lugar).
+sys.path.insert(0, str(BASE.parent))
+
+WM_PATH = BASE / "sync-request-watermark.json"
+LOG_PATH = BASE / "sync-request.log"
+MARK_URL = "https://claris-lime.vercel.app/api/bank/sync-request"
+SYNC_ROW_ID = "sync_request"
+
+
+def log(msg: str) -> None:
+    try:
+        with LOG_PATH.open("a") as f:
+            f.write(msg + "\n")
+    except Exception:
+        pass
+
+
+def _fetch_mark_crm():
+    """Marca desde bank_state (fila sync_request) vía crm_store.
+    Devuelve el requested_at (string) o None. NUNCA lanza: cualquier
+    fallo del canal CRM cuenta como None en esta pasada."""
+    try:
+        import crm_store
+
+        if not crm_store.active():
+            return None
+        cfg = crm_store._cfg()
+        table = cfg.get("table") or "bank_state"
+        path = f"/rest/v1/{table}?select=data&id=eq.{SYNC_ROW_ID}"
+        st, body, bout = crm_store._request("GET", path, crm_store._resolved_key())
+        crm_store._log_egress("probe:sync_request", bout, len(body), st)
+        if st != 200:
+            return None
+        rows = json.loads(body.decode() or "[]")
+        if not rows:
+            return None
+        data = rows[0].get("data") or {}
+        mark = data.get("requested_at")
+        return mark if isinstance(mark, str) and mark else None
+    except Exception:
+        return None
+
+
+def _fetch_mark_blob():
+    """Canal legado (solo transición): la marca del Blob vía el GET de
+    la app. Devuelve el requested_at o None. NUNCA lanza — el vivo
+    lanzaba tras 3 intentos y mataba la pasada; aquí el fallo cuenta
+    como None y la pasada sigue con el canal CRM."""
+    for _attempt in range(3):
+        try:
+            req = urllib.request.Request(MARK_URL, headers={"Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body = json.load(r)
+            if not body:
+                return None
+            mark = body.get("requested_at")
+            return mark if isinstance(mark, str) and mark else None
+        except Exception:
+            time.sleep(2)
+    return None
+
+
+def fetch_mark():
+    """Marca vigente: max(CRM, Blob) durante la transición. Cada canal
+    falla en blando; sin marca en ningún canal → None."""
+    marks = [m for m in (_fetch_mark_crm(), _fetch_mark_blob()) if m]
+    return max(marks) if marks else None
+
+
+def run_sync() -> int:
+    proc = subprocess.run(
+        [sys.executable, str(BASE / "plaid_daily.py")],
+        cwd=str(BASE),
+        capture_output=True,
+        text=True,
+        timeout=900,
+    )
+    return proc.returncode
+
+
+def main() -> int:
+    requested = fetch_mark()
+    if not requested:
+        return 0
+    handled = None
+    if WM_PATH.exists():
+        try:
+            handled = json.loads(WM_PATH.read_text()).get("handled")
+        except Exception:
+            handled = None
+    if handled and requested <= handled:
+        return 0
+    # Marca nueva: correr el sync real una vez.
+    ok = run_sync() == 0
+    log(f"requested_at={requested} ran_sync ok={ok}")
+    if ok:
+        WM_PATH.write_text(json.dumps({"handled": requested}))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:  # nunca tumbar el loop del servicio
+        log(f"error: {type(e).__name__}: {e}")
+        sys.exit(0)
