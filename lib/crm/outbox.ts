@@ -124,7 +124,7 @@ export async function queueApproval(args: {
     const res = await args.fetchFn("/api/crm/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messageId: args.message.id, to: phone, text: args.reply }),
+      body: JSON.stringify({ messageId: args.message.id, to: phone, text: args.reply.trim() }),
     })
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
     if (res.ok && data.ok) return { outcome: { kind: "queued" }, phone }
