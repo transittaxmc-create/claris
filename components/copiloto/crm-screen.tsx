@@ -130,6 +130,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const [clients, setClients] = useState<Client[]>([])
   const [reservations, setReservations] = useState<CRMReservation[]>([])
   const [messages, setMessages] = useState<CRMMessage[]>([])
+  // Confirmation resumes after an await; keep the authoritative in-memory
+  // records available so it can reject edits made while the dialog is open.
+  const clientsRef = useRef(clients)
+  clientsRef.current = clients
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   const [groups, setGroups] = useState<CrmGroup[]>([])
   const [blocks, setBlocks] = useState<CrmBlock[]>([])
   const [vehicle, setVehicle] = useState<Vehicle>(VEHICLE_DEFAULTS)
@@ -190,6 +196,21 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setMessageConfirmation(null)
     resolve?.(confirmed)
   }, [])
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && messageConfirmationResolver.current) {
+        event.preventDefault()
+        resolveMessageConfirmation(false)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      const resolve = messageConfirmationResolver.current
+      messageConfirmationResolver.current = null
+      resolve?.(false)
+    }
+  }, [resolveMessageConfirmation])
   useEffect(() => {
     if (!toastState) return
     const t = setTimeout(() => setToastState((s) => (s?.id === toastState.id ? null : s)), 2600)
@@ -814,6 +835,23 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           return false
         }
         if (!confirmedBody || !await confirmMessage(recipient, confirmedBody)) return false
+        const latestMessage = messagesRef.current.find((candidate) => candidate.id === m.id)
+        const latestRecipient = latestMessage
+          ? resolveSendPhone(latestMessage, clientsRef.current)
+          : ""
+        if (
+          !latestMessage ||
+          latestMessage.status !== m.status ||
+          latestMessage.sendState !== m.sendState ||
+          latestMessage.fromPhone !== m.fromPhone ||
+          latestMessage.body !== m.body ||
+          latestMessage.clientId !== m.clientId ||
+          latestRecipient !== recipient
+        ) {
+          toast(tx("The message or recipient changed while confirmation was open. Nothing was queued; review and confirm again."))
+          return false
+        }
+        m = latestMessage
       }
       // Re-aprobar un mensaje que estaba ignorado lo devuelve al
       // trabajo activo: deja de contar como ignorado a propósito

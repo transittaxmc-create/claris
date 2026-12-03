@@ -42,3 +42,19 @@ test("queue endpoint never retries an approval with an unconditional state updat
   assert.doesNotMatch(route, /canApproveSendState\(currentState\)/)
   assert.doesNotMatch(route, /const retry = await s\.supabase[\s\S]*?\.update\([\s\S]*?send_state: "queued"[\s\S]*?\.eq\("id", messageId\)[\s\S]*?\.select\("id"\)/)
 })
+
+test("confirmation rejects stale message/recipient snapshots and cancels on Escape or unmount", () => {
+  const screen = readFileSync(new URL("../components/copiloto/crm-screen.tsx", import.meta.url), "utf8")
+  assert.match(screen, /const clientsRef = useRef\(clients\)/)
+  assert.match(screen, /const messagesRef = useRef\(messages\)/)
+  assert.match(screen, /latestMessage\.status !== m\.status/)
+  assert.match(screen, /latestRecipient !== recipient/)
+  assert.match(screen, /event\.key === "Escape"/)
+  assert.match(screen, /resolve\?\.\(false\)/)
+})
+
+test("Trip Detail does not announce an asynchronous queue as already confirmed", () => {
+  const trip = readFileSync(new URL("../components/copiloto/crm/trip-detail.tsx", import.meta.url), "utf8")
+  assert.match(trip, /Message request submitted\. Check Messages for its confirmed outbox status/)
+  assert.doesNotMatch(trip, /Message queued in Messages/)
+})

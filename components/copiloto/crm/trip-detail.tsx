@@ -568,7 +568,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       body,
       draftReply: "",
     })
-    ctx.toast(tx("Message queued in Messages — it sends only through the approved outbox."))
+    ctx.toast(tx("Message request submitted. Check Messages for its confirmed outbox status."))
     dismissMessage()
   }
 
