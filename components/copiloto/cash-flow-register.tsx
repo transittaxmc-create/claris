@@ -184,9 +184,12 @@ export function CashFlowRegister({
   // Solicita una descarga REAL de Plaid, no solo una lectura de Supabase.
   // Evita duplicar solicitudes si iOS dispara varios eventos al volver al frente.
   const lastPlaidRequestAt = useRef(0)
-  const requestPlaidSync = useCallback(async (force = false) => {
+  const syncInFlight = useRef(false)
+  const requestPlaidSync = useCallback(async () => {
     const now = Date.now()
-    if (!force && now - lastPlaidRequestAt.current < 90_000) return false
+    // Even an explicit tap is rate-limited: a remount or repeated tap must
+    // not turn into a burst of Blob writes and upstream Plaid sync jobs.
+    if (now - lastPlaidRequestAt.current < 90_000) return false
     lastPlaidRequestAt.current = now
     try {
       const r = await fetch("/api/bank/sync-request", {
@@ -202,26 +205,29 @@ export function CashFlowRegister({
     }
   }, [])
 
-  // SYNC manual: solicita Plaid, consulta enseguida y vuelve a consultar
-  // cuando el worker normalmente ya habrá procesado la solicitud.
+  // SYNC is the only app action that asks the worker for an immediate Plaid
+  // run. Opening MONEY or returning to the foreground only reads the snapshot.
   const syncNow = useCallback(async () => {
-    await requestPlaidSync(true)
-    await fetchBank()
-    window.setTimeout(() => void fetchBank(), 25000)
-    window.setTimeout(() => void fetchBank(), 60000)
+    if (syncInFlight.current) return
+    syncInFlight.current = true
+    try {
+      await requestPlaidSync()
+      await fetchBank()
+      window.setTimeout(() => void fetchBank(), 25000)
+      window.setTimeout(() => void fetchBank(), 60000)
+    } finally {
+      syncInFlight.current = false
+    }
   }, [fetchBank, requestPlaidSync])
 
   useEffect(() => {
-    // Cada apertura/recarga y cada regreso a primer plano solicita una bajada
-    // fresca. Si iOS suspende la app, al volver se dispara visibilitychange.
-    void requestPlaidSync()
+    // Opening MONEY and returning to foreground are read-only operations.
+    // The worker's existing schedule keeps data fresh; manual SYNC is explicit.
     void fetchBank()
     const refresh = window.setInterval(fetchBank, 5 * 60 * 1000)
     const onVisible = () => {
       if (document.visibilityState === "visible") {
-        void requestPlaidSync()
         void fetchBank()
-        window.setTimeout(() => void fetchBank(), 25000)
       }
     }
     document.addEventListener("visibilitychange", onVisible)
@@ -231,7 +237,7 @@ export function CashFlowRegister({
       document.removeEventListener("visibilitychange", onVisible)
       window.removeEventListener("pageshow", onVisible)
     }
-  }, [fetchBank, requestPlaidSync])
+  }, [fetchBank])
 
   const loadLedger = useCallback(() => {
     try {

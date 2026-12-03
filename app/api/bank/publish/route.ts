@@ -8,6 +8,7 @@
 // otra fuente. Sin llave → 401. Reemplaza la ruta de Supabase, congelada
 // desde el 2026-11-10 por la cuota de egress (402).
 import { NextResponse } from "next/server"
+import { timingSafeEqual } from "crypto"
 import { put } from "@vercel/blob"
 
 export const dynamic = "force-dynamic"
@@ -20,8 +21,11 @@ export async function POST(req: Request) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return NextResponse.json({ error: "publish_not_configured" }, { status: 503 })
   }
-  const key = req.headers.get("x-bank-key") || ""
-  if (!process.env.BANK_PUBLISH_KEY || key !== process.env.BANK_PUBLISH_KEY) {
+  const expected = process.env.BANK_PUBLISH_KEY || ""
+  const supplied = req.headers.get("x-bank-key") || ""
+  const authorized = Boolean(expected && supplied && expected.length === supplied.length &&
+    timingSafeEqual(Buffer.from(expected), Buffer.from(supplied)))
+  if (!authorized) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   }
   const raw = await req.text().catch(() => "")

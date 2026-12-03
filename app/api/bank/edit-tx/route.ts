@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { requireCrmOwner } from "@/lib/finance/require-owner"
 
 export const dynamic = "force-dynamic"
 
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic"
  * Registro principal.
  */
 export async function POST(req: Request) {
+  const owner = await requireCrmOwner()
+  if (owner.response) return owner.response
   let body: any = null
   try {
     body = await req.json()

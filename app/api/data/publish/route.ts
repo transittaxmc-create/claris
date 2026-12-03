@@ -29,6 +29,7 @@
 // salvo que traiga las lápidas (tombstones) de TODOS esos ítems — eso
 // sí es un borrado legítimo hecho en el otro teléfono.
 import { NextResponse } from "next/server"
+import { timingSafeEqual } from "crypto"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const dynamic = "force-dynamic"
@@ -89,8 +90,10 @@ export async function POST(req: Request) {
   if (!expected) {
     return NextResponse.json({ error: "data_sync_not_configured" }, { status: 503 })
   }
-  const key = req.headers.get("x-data-key") || ""
-  if (key !== expected) {
+  const supplied = req.headers.get("x-data-key") || ""
+  const authorized = Boolean(expected && supplied && expected.length === supplied.length &&
+    timingSafeEqual(Buffer.from(expected), Buffer.from(supplied)))
+  if (!authorized) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
   }
   const supabase = await crmSupabaseServer()

@@ -114,8 +114,8 @@ export async function upsertPlaidItem(row: {
 
 export async function updatePlaidCursor(item_id: string, cursor: string | null): Promise<void> {
   const s = supa()
-  if (!s) return
-  await fetch(`${s.url}/rest/v1/plaid_items?item_id=eq.${encodeURIComponent(item_id)}`, {
+  if (!s) throw new Error("supabase_not_configured_for_plaid_cursor")
+  const res = await fetch(`${s.url}/rest/v1/plaid_items?item_id=eq.${encodeURIComponent(item_id)}`, {
     method: "PATCH",
     headers: {
       apikey: s.token,
@@ -126,4 +126,5 @@ export async function updatePlaidCursor(item_id: string, cursor: string | null):
     body: JSON.stringify({ cursor, updated_at: new Date().toISOString() }),
     cache: "no-store",
   })
+  if (!res.ok) throw new Error(`plaid_cursor_update_failed:${res.status}`)
 }

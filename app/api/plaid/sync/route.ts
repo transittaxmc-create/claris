@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { timingSafeEqual } from "crypto"
+import { requireCrmOwner } from "@/lib/finance/require-owner"
 import {
   listPlaidItems,
   plaidConfigured,
@@ -246,7 +248,17 @@ async function loadRegister(): Promise<any[] | null> {
 // Bank feed from Plaid. The cursor asks Plaid only for what changed
 // since the last good sync. Those rows are folded into the register:
 // an id already stored is not inserted again.
-export async function GET() {
+export async function GET(req: Request) {
+  // Internal snapshot fallback uses the server-only publish credential.
+  // Browser requests must carry the normal authenticated CRM owner session.
+  const expected = process.env.BANK_PUBLISH_KEY || ""
+  const supplied = req.headers.get("x-bank-key") || ""
+  const internal = Boolean(expected && supplied && expected.length === supplied.length &&
+    timingSafeEqual(Buffer.from(expected), Buffer.from(supplied)))
+  if (!internal) {
+    const owner = await requireCrmOwner()
+    if (owner.response) return owner.response
+  }
   if (!plaidConfigured()) {
     return NextResponse.json(
       { error: "plaid_not_configured", hint: "Add PLAID_CLIENT_ID and PLAID_SECRET in Vercel" },
@@ -395,26 +407,35 @@ export async function GET() {
   let persisted = false
   const freshTxs: OutTx[] = []
 
-  if (existing) {
-    const merged = mergeIntoRegister(existing, deltas, now)
-    fresh = merged.fresh
-    skipped = merged.skipped
-    updated = merged.updated
-    removedMarked = merged.removed
-    freshTxs.push(...merged.freshTxs)
-    const changed = fresh + updated + removedMarked > 0
-    persisted = changed ? await persistRegister(existing) : true
-    if (persisted) {
-      for (const d of deltas) {
-        if (d.nextCursor) await updatePlaidCursor(d.itemId, d.nextCursor)
-      }
-    }
-  } else {
-    for (const d of deltas) {
-      fresh += d.rows.length
-      freshTxs.push(...d.rows)
-      if (d.nextCursor) await updatePlaidCursor(d.itemId, d.nextCursor)
-    }
+  // Never advance Plaid cursors when the destination register could not
+  // be read. A null result means missing/unavailable storage, not an empty
+  // register. Advancing here would permanently skip the initial history.
+  if (existing === null) {
+    return NextResponse.json(
+      { error: "register_unavailable", persisted: false, hint: "The bank register could not be read; no Plaid cursor was advanced. Restore register storage and retry." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    )
+  }
+
+  const merged = mergeIntoRegister(existing, deltas, now)
+  fresh = merged.fresh
+  skipped = merged.skipped
+  updated = merged.updated
+  removedMarked = merged.removed
+  freshTxs.push(...merged.freshTxs)
+  const changed = fresh + updated + removedMarked > 0
+  persisted = changed ? await persistRegister(existing) : true
+  if (!persisted) {
+    return NextResponse.json(
+      { error: "register_persist_failed", persisted: false, hint: "The bank register write was not confirmed; no Plaid cursor was advanced. Retry after storage recovers." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    )
+  }
+  // Cursor writes are checked by updatePlaidCursor. If one fails, this
+  // request fails closed; the already-persisted delta is safe to replay
+  // because mergeIntoRegister is idempotent by transaction identity.
+  for (const d of deltas) {
+    if (d.nextCursor) await updatePlaidCursor(d.itemId, d.nextCursor)
   }
 
   const allAccounts = Array.from(acctByKey.values())

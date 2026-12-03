@@ -39,6 +39,8 @@ jobs:
           node-version: "24"
       - name: Run synthetic validation tests
         run: node --experimental-strip-types --test tests/crm-push-validation.test.ts
+      - name: Run finance surface security regression tests
+        run: node --test tests/finance-surfaces-security.test.mjs
 
   source-build:
     name: Next.js source build (no production credentials)
