@@ -91,6 +91,16 @@ test("MONEY SYNC requests a fresh worker run and reads the bank snapshot separat
   assert.match(register, /setTimeout\(\(\) => void fetchBank\(\), 60000\)/)
 })
 
+test("opening or foregrounding MONEY never schedules an automatic Plaid sync", () => {
+  const syncIndex = register.indexOf("const syncNow")
+  const effectStart = register.indexOf("  useEffect(() => {", syncIndex)
+  const effectEnd = register.indexOf("\\n  }, [fetchBank])", effectStart)
+  assert.ok(syncIndex >= 0 && effectStart > syncIndex && effectEnd > effectStart)
+  const autoRefreshEffect = register.slice(effectStart, effectEnd)
+  assert.doesNotMatch(autoRefreshEffect, /requestPlaidSync/)
+  assert.match(register, /onClick={syncNow}/)
+})
+
 test("Plaid cursors never advance unless the register is readable and persisted", () => {
   assert.match(plaidSync, /if \(existing === null\)/)
   assert.match(plaidSync, /register_unavailable/)
