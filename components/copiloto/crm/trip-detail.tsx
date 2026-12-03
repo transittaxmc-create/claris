@@ -76,6 +76,7 @@ import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
+import { deliveryChip } from "./mensajes"
 import { CrmPhotosBlock } from "./photos-block"
 import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
 import { TripMapBlock } from "./trip-map"
@@ -485,6 +486,18 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const latestInbound = ctx.messages
     .filter((m) => m.direction === "inbound" && (m.reservationId === r.id || (!!r.clientId && m.clientId === r.clientId)))
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
+  /* Estado persistente del mensaje del viaje (PR #107 §D): la última
+     fila de Mensajes ligada a ESTA reserva se pinta SIEMPRE en la
+     página — antes el único aviso era un toast pasajero y al volver
+     no quedaba rastro del estado. El chip es el mismo de la bandeja
+     (deliveryChip) y el fallo de aprobación/encolado sale del
+     registro persistente de fallos, no del toast. */
+  const latestTripMessage = ctx.messages
+    .filter((m) => m.reservationId === r.id)
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
+  const tripChip = latestTripMessage ? deliveryChip(latestTripMessage) : null
+  const tripFail = latestTripMessage ? ctx.approvalFailureFor(latestTripMessage.id) : null
+  const tripFailVisible = !!tripFail && !!latestTripMessage && !["queued", "sending", "sent"].includes(latestTripMessage.sendState)
   /* El mensaje que disparó el popup automático, si lo hubo: el
      cuadrito muestra ESE mensaje (que es el más reciente) y su
      título lo anuncia como nuevo. */
@@ -871,6 +884,19 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </span>
           </button>
         </div>
+        {latestTripMessage && (
+          <div className="tdcard" role="note" style={{ marginTop: 10 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em" }}>{tx("MESSAGE STATE")}</div>
+            <div style={{ marginTop: 4 }}>
+              {latestTripMessage.direction === "outbound" ? tx("Outgoing") : tx("Incoming")} ·{" "}
+              {tripChip ? tx(tripChip.text) : latestTripMessage.status === "pending" ? tx("PENDING — WAITING FOR APPROVAL") : tx(latestTripMessage.status.toUpperCase())}
+            </div>
+            {tripFailVisible && tripFail && (
+              <div className="err">{tripFail.stage === "approval" ? tx("APPROVAL NOT SAVED IN THE CLOUD — ") : tx("NOT IN OUTBOX — ")}{tripFail.reason}</div>
+            )}
+            {!tripFailVisible && latestTripMessage.sendError && <div className="err">{latestTripMessage.sendError}</div>}
+          </div>
+        )}
         {photosOpen && (
           <div className="tdcard">
             <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />
