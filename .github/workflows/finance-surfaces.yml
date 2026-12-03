@@ -1,0 +1,40 @@
+name: Finance surface security and persistence checks
+
+on:
+  pull_request:
+    paths:
+      - "app/api/bank/**"
+      - "app/api/plaid/sync/route.ts"
+      - "app/api/finance/state/route.ts"
+      - "lib/finance/**"
+      - "components/copiloto/entry-screen.tsx"
+      - "components/copiloto/copiloto-app.tsx"
+      - "components/copiloto/cash-flow-register.tsx"
+      - "components/copiloto/finance-cloud.ts"
+      - "tests/finance-surfaces-security.test.mjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/finance-surfaces.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  finance-surface-security:
+    name: Finance surface security regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Run security and persistence regression tests
+        run: node --test tests/finance-surfaces-security.test.mjs
+      - name: Install pinned pnpm
+        run: npm install --global pnpm@12.3.4
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build with synthetic/no production credentials
+        run: pnpm run build

@@ -11,7 +11,7 @@
     "deploy:cloudflare": "opennextjs-cloudflare deploy",
     "start": "next start",
     "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts",
-"test:crm-incoming": "node --experimental-strip-types --test tests/crm-incoming-validation.test.ts",
+    "test:crm-incoming": "node --experimental-strip-types --test tests/crm-incoming-validation.test.ts",
     "test:trip-receipt": "node --test tests/trip-receipt-security.test.mjs",
     "test:square-security": "node --test tests/square-payment-security.test.mjs",
     "test:square-oauth": "node --test tests/square-oauth-security.test.mjs",
@@ -28,7 +28,8 @@
     "test:whatsapp-chat-routing": "node --experimental-strip-types --test tests/whatsapp-chat-routing.test.ts",
     "test:incoming-webhook": "npm run test:incoming-webhook-security && node --experimental-strip-types --test tests/incoming-webhook-handler.test.ts",
     "test:crm-trip-detail": "node --experimental-strip-types --test tests/crm-trip-detail-mapping.test.ts",
-    "test:crm-square": "node --experimental-strip-types --test tests/crm-square-core.test.ts"
+    "test:crm-square": "node --experimental-strip-types --test tests/crm-square-core.test.ts",
+    "test:finance-surfaces": "node --test tests/finance-surfaces-security.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
