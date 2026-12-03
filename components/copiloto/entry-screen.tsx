@@ -742,6 +742,10 @@ export function EntryScreen({
               TODAY — "semáforo honesto" — afinación del header: fila a
               44px, align-items center, gap 8px). */}
           <div className="flex items-center gap-2">
+          <span aria-label="Camera indicator" title="Camera indicator" className="relative inline-flex h-11 w-8 shrink-0 items-center justify-center text-sky-300">
+            <Camera className="size-[18px]" />
+            <span className="absolute right-0.5 top-2 size-2 rounded-full bg-sky-300 shadow-[0_0_8px_2px_rgba(125,211,252,0.75)] animate-pulse" />
+          </span>
           {/* Botón SCAN (Miguel, 2026-11-29): ocupa EL LUGAR de la
               píldora DASH en este header — arriba, junto al sobre —
               porque el scanner no va escondido en un menú. La píldora
