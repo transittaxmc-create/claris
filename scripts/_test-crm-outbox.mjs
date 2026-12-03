@@ -51,7 +51,7 @@ const { dialablePhone, resolveSendPhone, queueApproval } = await import(pathToFi
 // Model the UI contract: resolve the destination first, show that exact
 // value to the operator, then pass the same value into queueApproval.
 async function queueApproved(args) {
-  return queueApproved({
+  return queueApproval({
     ...args,
     confirmedRecipient: resolveSendPhone(args.message, args.clients),
   })
