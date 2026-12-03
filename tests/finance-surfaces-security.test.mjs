@@ -10,7 +10,8 @@ const plaidSync = read("../app/api/plaid/sync/route.ts")
 const editTx = read("../app/api/bank/edit-tx/route.ts")
 const financeState = read("../app/api/finance/state/route.ts")
 const financeCloud = read("../components/copiloto/finance-cloud.ts")
-const entry = read("../components/copiloto/copiloto-app.tsx")
+const entryScreen = read("../components/copiloto/entry-screen.tsx")
+const app = read("../components/copiloto/copiloto-app.tsx")
 const register = read("../components/copiloto/cash-flow-register.tsx")
 
 test("owner gate uses verified CRM claims and fails closed without configuration", () => {
@@ -52,10 +53,10 @@ test("finance projections remain local-only; cloud sync is not silently re-enabl
 })
 
 test("TODAY trip persistence includes localStorage and IndexedDB recovery", () => {
-  assert.match(entry, /onSave\(\{ \.\.\.draft \}\)/)
-  assert.match(entry, /storageSaved/)
-  assert.match(entry, /saveTripsToIndexedDB/)
-  assert.match(entry, /loadTripsFromIndexedDB/)
+  assert.match(entryScreen, /onSave\(\{ \.\.\.draft \}\)/)
+  assert.match(entryScreen, /storageSaved/)
+  assert.match(app, /saveTripsToIndexedDB/)
+  assert.match(app, /loadTripsFromIndexedDB/)
 })
 
 test("MONEY SYNC requests a fresh worker run and reads the bank snapshot separately", () => {
