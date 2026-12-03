@@ -35,11 +35,11 @@ test("bank snapshot and manual bank edits require the authenticated owner", () =
 })
 
 test("bank snapshot reads never trigger a Plaid sync as a fallback", () => {
-  assert.match(snapshot, /requireCrmOwner\\(\\)/)
-  assert.doesNotMatch(snapshot, /fromPlaid/)
-  assert.doesNotMatch(snapshot, /\\/api\\/plaid\\/sync/)
-  assert.match(snapshot, /const blobRes = await fromBlob\\(since\\)/)
-  assert.match(snapshot, /const sbRes = await fromSupabase\\(\\)/)
+  assert.ok(snapshot.includes("requireCrmOwner()"))
+  assert.ok(!snapshot.includes("fromPlaid"))
+  assert.ok(!snapshot.includes("/api/plaid/sync"))
+  assert.ok(snapshot.includes("const blobRes = await fromBlob(since)"))
+  assert.ok(snapshot.includes("const sbRes = await fromSupabase()"))
 })
 
 test("Plaid Link token creation and token exchange require the authenticated owner", () => {
@@ -110,8 +110,8 @@ test("Plaid cursors never advance unless the register is readable and persisted"
 })
 
 test("read-only snapshot retains the unchanged-version short circuit for stored sources", () => {
-  assert.match(snapshot, /async function fromBlob\\(since: string \\| null\\)/)
-  assert.match(snapshot, /async function supabaseUnchanged\\(since: string\\)/)
-  assert.match(snapshot, /since && version && since === version/)
-  assert.match(snapshot, /unchangedResponse\\(version, typeof j\\.as_of/)
+  assert.ok(snapshot.includes("async function fromBlob(since: string | null)"))
+  assert.ok(snapshot.includes("async function supabaseUnchanged(since: string)"))
+  assert.ok(snapshot.includes("since && version && since === version"))
+  assert.ok(snapshot.includes('unchangedResponse(version, typeof j.as_of === "string" ? j.as_of : null, "blob")'))
 })
