@@ -1,0 +1,23 @@
+[demo] demostración aislada — entorno desechable de Vera (127.0.0.1:54329/crm_restore_test)
+[demo] fecha: 2026-12-02T20:20:07.822Z
+[demo] siembra OK: consentimiento opted_in + fila outbound [QA-TEST] + fila inbound [QA-TEST]
+[demo] antes del claim: id=00000000-0000-4000-8000-000000000d01 dir=outbound status=approved send_state=queued intentos=0 token=no destino_prueba=sí delivered_at=null
+[demo] antes del claim: id=00000000-0000-4000-8000-000000000d02 dir=inbound status=approved send_state=queued intentos=0 token=no destino_prueba=sí delivered_at=null
+[watcher] send job creado msg=00000000-0000-4000-8000-000000000d01 tel=***8109 intentos=1
+[watcher] GUARDA bloqueó msg=00000000-0000-4000-8000-000000000d02 tel=***8109 motivos=direction_not_outbound:inbound
+[watcher] resultado registrado msg=00000000-0000-4000-8000-000000000d02 outcome=failed
+[demo] ciclo del vigilante: {"results":0,"claimed":2,"created":1}
+[demo] después del claim: id=00000000-0000-4000-8000-000000000d01 dir=outbound status=approved send_state=sending intentos=1 token=sí destino_prueba=sí delivered_at=null
+[demo] después del claim: id=00000000-0000-4000-8000-000000000d02 dir=inbound status=approved send_state=failed intentos=1 token=sí destino_prueba=sí error="watcher_guard:direction_not_outbound:inbound" provider_error_code=PHONE_SEND_FAILED delivered_at=null
+[demo] send job outbound: state=awaiting_phone_send token=presente tel=***8109
+[demo] trabajos en review/ (bloqueados por guarda): ["00000000-0000-4000-8000-000000000d02.json"]
+[demo] NOTA: el build del servidor en este entorno (ccbb36a3, invalidado) SÍ devolvió la fila inbound en el claim; la guarda del vigilante la bloqueó sin send job y sin envío. Se devuelve la fila a su estado sembrado en la base desechable.
+[demo] estado final: id=00000000-0000-4000-8000-000000000d01 dir=outbound status=approved send_state=sending intentos=1 token=sí destino_prueba=sí delivered_at=null
+[demo] estado final: id=00000000-0000-4000-8000-000000000d02 dir=inbound status=approved send_state=queued intentos=0 token=no destino_prueba=sí delivered_at=null
+
+READY-FOR-SEND
+  message_id: 00000000-0000-4000-8000-000000000d01
+  claim confirmado: sí (send_state='sending', token presente, send job en demo-live/outbox/)
+  destino: ***8109 (número de prueba de Miguel, único destino de la demostración)
+  texto exacto del mensaje QA: [QA-TEST] Prueba del circuito de despacho de Copiloto V7. Mensaje sintético de demostración; no requiere respuesta.
+  siguiente paso: Amani envía desde el S26 y deja el desenlace en demo-live/inbox/; el vigilante lo registra con el outcome que corresponda (sent exige provider_message_id; sin id → indeterminate).
