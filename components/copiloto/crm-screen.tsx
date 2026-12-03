@@ -46,6 +46,7 @@ import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
 import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval, resolveSendPhone } from "@/lib/crm/outbox"
+import { confirmationSnapshot, confirmationStillValid, type ConfirmationBindingSnapshot } from "@/lib/crm/message-flow"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { isClosedTrip } from "@/lib/crm/stage"
 import { planHistoryMerge } from "@/lib/crm/account-merge"
@@ -97,6 +98,7 @@ const GROUPS_KEY = "claris_crm_groups_v1"
 const BLOCKS_KEY = "claris_crm_blocks_v1"
 const VEHICLE_KEY = "claris_crm_vehicle_v1"
 const MSGLIGHT_KEY = "claris_crm_msglight_v1"
+const APPROVAL_FAILURES_KEY = "claris_crm_approval_failures_v1"
 
 function readJSON<T>(key: string, fallback: T): T {
   try {
@@ -157,6 +159,33 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const [toastState, setToastState] = useState<{ id: number; msg: string } | null>(null)
   const [messageConfirmation, setMessageConfirmation] = useState<{ recipient: string; body: string } | null>(null)
   const messageConfirmationResolver = useRef<((confirmed: boolean) => void) | null>(null)
+  const messageConfirmationBinding = useRef<ConfirmationBindingSnapshot | null>(null)
+  /* Fallos de aprobación/encolado pendientes de revisión (PR #107,
+     sección C): viven FUERA del registro sincronizado del mensaje,
+     en su propia llave local, porque la revalidación contra la nube
+     sobrescribe el mensaje local con la fila de la nube (que sigue
+     "pending") y borraba el motivo del fallo en silencio — el síntoma
+     exacto del QA autenticado del 2026-12-03. Este registro local no
+     viaja a la nube y solo se apaga con una aprobación/encolado
+     confirmado por el servidor o al borrar el mensaje. */
+  const [approvalFailures, setApprovalFailures] = useState<Record<string, { reason: string; at: string; stage: "approval" | "queue" }>>(() =>
+    readJSON<Record<string, { reason: string; at: string; stage: "approval" | "queue" }>>(APPROVAL_FAILURES_KEY, {}),
+  )
+  const noteApprovalFailure = useCallback((id: string, reason: string, stage: "approval" | "queue") => {
+    setApprovalFailures((prev) => ({ ...prev, [id]: { reason, at: new Date().toISOString(), stage } }))
+  }, [])
+  const clearApprovalFailure = useCallback((id: string) => {
+    setApprovalFailures((prev) => {
+      if (!prev[id]) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }, [])
+  const approvalFailureFor = useCallback(
+    (id: string) => approvalFailures[id] || null,
+    [approvalFailures],
+  )
   const [recHideFor, setRecHideFor] = useState("")
   const [headerLogo] = useState<"gold" | "blue">(() => {
     // Decisión final de Miguel (2026-11-28 ~18:13): el logo del
@@ -183,11 +212,19 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
 
   const patchUi = useCallback((p: Partial<UiState>) => setUi((u) => ({ ...u, ...p })), [])
   const toast = useCallback((msg: string) => setToastState({ id: Date.now(), msg }), [])
-  const confirmMessage = useCallback((recipient: string, body: string): Promise<boolean> => {
+  const confirmMessage = useCallback((recipient: string, body: string, binding?: { messageId: string }): Promise<boolean> => {
     const to = recipient.trim()
     const text = body.trim()
     if (!to || !text) { toast(tx("A recipient and complete message are required. Nothing was queued.")); return Promise.resolve(false) }
     if (messageConfirmationResolver.current) { toast(tx("Finish or cancel the open message confirmation first.")); return Promise.resolve(false) }
+    // Sección D (PR #107): cuando la confirmación nace de un mensaje
+    // existente, queda ligada a su ID + destinatario + texto exactos
+    // con una foto del registro al abrir; el vigilante de abajo la
+    // invalida si algo de eso cambia con el diálogo abierto.
+    const bound = binding?.messageId ? messagesRef.current.find((x) => x.id === binding.messageId) : undefined
+    messageConfirmationBinding.current = bound
+      ? confirmationSnapshot({ messageId: bound.id, recipient: to, text, message: bound })
+      : null
     return new Promise<boolean>((resolve) => { messageConfirmationResolver.current = resolve; setMessageConfirmation({ recipient: to, body: text }) })
   }, [toast])
   const resolveMessageConfirmation = useCallback((confirmed: boolean) => {
@@ -211,6 +248,22 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       resolve?.(false)
     }
   }, [resolveMessageConfirmation])
+  /* Vigilante de la confirmación ligada (sección D): mientras el
+     diálogo está abierto, cualquier cambio del mensaje ligado — o del
+     destinatario que se resuelve de su ficha — cancela la
+     confirmación con el mismo aviso en móvil y en escritorio. Antes
+     el diálogo era una foto fija: en escritorio se podía editar el
+     borrador detrás y el CONFIRM seguía vivo con el texto viejo. */
+  useEffect(() => {
+    const snap = messageConfirmationBinding.current
+    if (!snap || !messageConfirmation) return
+    const current = messages.find((x) => x.id === snap.messageId)
+    const currentRecipient = current ? resolveSendPhone(current, clients) : ""
+    if (!confirmationStillValid(snap, current, currentRecipient)) {
+      toast(tx("The message or recipient changed while confirmation was open. Nothing was queued; review and confirm again."))
+      resolveMessageConfirmation(false)
+    }
+  }, [messages, clients, messageConfirmation, resolveMessageConfirmation, toast])
   useEffect(() => {
     if (!toastState) return
     const t = setTimeout(() => setToastState((s) => (s?.id === toastState.id ? null : s)), 2600)
@@ -242,6 +295,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   useEffect(() => { if (hydrated.current.clients) writeJSON(CLIENTS_KEY, clients) }, [clients])
   useEffect(() => { if (hydrated.current.reservations) writeJSON(RESERVATIONS_KEY, reservations) }, [reservations])
   useEffect(() => { if (hydrated.current.messages) writeJSON(MESSAGES_KEY, messages) }, [messages])
+  useEffect(() => { writeJSON(APPROVAL_FAILURES_KEY, approvalFailures) }, [approvalFailures])
   useEffect(() => { writeJSON(GROUPS_KEY, groups) }, [groups])
   useEffect(() => { writeJSON(BLOCKS_KEY, blocks) }, [blocks])
   useEffect(() => { writeJSON(VEHICLE_KEY, vehicle) }, [vehicle])
@@ -752,8 +806,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     }
     dirty.current.messages.delete(id)
     if (synced.current.messages.has(id)) pendingDeletes.current.messages.add(id)
+    clearApprovalFailure(id)
     setMessages((prev) => prev.filter((m) => m.id !== id))
-  }, [messages, toast])
+  }, [messages, toast, clearApprovalFailure])
 
   const findOrCreateClient = useCallback(
     (name: string, phone: string): Client | null => {
@@ -834,7 +889,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           toast(tx("No valid recipient could be resolved. Nothing was queued."))
           return false
         }
-        if (!confirmedBody || !await confirmMessage(recipient, confirmedBody)) return false
+        if (!confirmedBody || !await confirmMessage(recipient, confirmedBody, { messageId: m.id })) return false
         const latestMessage = messagesRef.current.find((candidate) => candidate.id === m.id)
         const latestRecipient = latestMessage
           ? resolveSendPhone(latestMessage, clientsRef.current)
@@ -851,6 +906,18 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           toast(tx("The message or recipient changed while confirmation was open. Nothing was queued; review and confirm again."))
           return false
         }
+        // La misma ligadura cubre el borrador: si el texto guardado
+        // como borrador cambió mientras el diálogo estaba abierto (y
+        // no es el propio texto confirmado aterrizando), la
+        // confirmación ya no corresponde a lo que Miguel está viendo.
+        const bindingSnap = messageConfirmationBinding.current
+        if (bindingSnap && bindingSnap.messageId === m.id) {
+          const draftNow = String(latestMessage.draftReply || "")
+          if (draftNow !== bindingSnap.draftReply && draftNow.trim() !== confirmedBody) {
+            toast(tx("The message or recipient changed while confirmation was open. Nothing was queued; review and confirm again."))
+            return false
+          }
+        }
         m = latestMessage
       }
       // Re-aprobar un mensaje que estaba ignorado lo devuelve al
@@ -865,7 +932,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       })
       const nowIso = new Date().toISOString()
       const approved: CRMMessage = { ...m, draftReply: confirmedBody || reply, approvedReply: confirmedBody || reply, status: "approved", approvedAt: nowIso, sendState: "", sendError: "", updatedAt: nowIso }
-      saveMessage(approved)
+      // Sección C (PR #107): la aprobación NO se pinta en local hasta
+      // que el servidor la confirma (antes se guardaba "approved" de
+      // forma optimista y la siguiente revalidación la revertía a
+      // "pending" en silencio, borrando también el motivo del fallo).
+      // El guardado local de `approved` ocurre más abajo, SOLO tras
+      // el OK de la nube y de la ruta de aprobación.
       if (!["sms_transport", "wa_business_transport"].includes(m.lane)) {
         const draftOnly = {
           ...approved,
@@ -905,7 +977,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       }
       if (!cloudAccepted) {
         const why = tx("Approval could not be saved to the cloud. No SMS was queued; check the connection and approve again.")
-        saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+        noteApprovalFailure(m.id, why, "approval")
+        saveMessage({ ...m, draftReply: confirmedBody || reply, sendError: why, updatedAt: new Date().toISOString() })
         toast(why)
         return false
       }
@@ -918,22 +991,29 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ messageId: m.id, reply: confirmedBody }),
         })
-        const approvalData = (await approvalRes.json().catch(() => ({}))) as { ok?: boolean; approved?: boolean; error?: string }
+        const approvalData = (await approvalRes.json().catch(() => ({}))) as { ok?: boolean; approved?: boolean; error?: string; pgCode?: string }
         approvalSaved = !!approvalRes.ok && !!approvalData.ok && !!approvalData.approved
         if (!approvalSaved) {
-          const why = approvalData.error
-            ? tx("The reply could not be saved as an approval. No SMS was queued.") + " (" + approvalData.error + ")"
+          const detail = [approvalData.error, approvalData.pgCode].filter(Boolean).join(" · ")
+          const why = detail
+            ? tx("The reply could not be saved as an approval. No SMS was queued.") + " (" + detail + ")"
             : tx("The reply could not be saved as an approval. No SMS was queued; try again.")
-          saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+          noteApprovalFailure(m.id, why, "approval")
+          saveMessage({ ...m, draftReply: confirmedBody || reply, sendError: why, updatedAt: new Date().toISOString() })
           toast(why)
           return false
         }
       } catch {
         const why = tx("The reply could not be saved as an approval. No SMS was queued; try again.")
-        saveMessage({ ...approved, sendError: why, updatedAt: new Date().toISOString() })
+        noteApprovalFailure(m.id, why, "approval")
+        saveMessage({ ...m, draftReply: confirmedBody || reply, sendError: why, updatedAt: new Date().toISOString() })
         toast(why)
         return false
       }
+      // Recién aquí — nube y ruta de aprobación confirmaron — la
+      // aprobación se pinta en local y se limpia el fallo registrado.
+      clearApprovalFailure(m.id)
+      saveMessage(approved)
       const { outcome, phone } = await queueApproval({
         message: m,
         clients,
@@ -974,6 +1054,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           return true
         } catch {
           const why = tx("Approval saved on this device, but the cloud did not confirm the outbox. Refresh and retry.")
+          noteApprovalFailure(m.id, why, "queue")
           saveMessage({ ...stamped, sendState: "", sendError: why })
           toast(why)
           return false
@@ -991,11 +1072,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             : outcome.reason === "bad_phone"
               ? tx("That phone number can't be dialed — the approval is saved. Fix the client's phone and approve again.")
               : tx("Could not queue the send. The approval is saved; try again.")
+      noteApprovalFailure(m.id, why, "queue")
       saveMessage({ ...stamped, sendError: why })
       toast(why)
       return false
     },
-    [saveMessage, toast, clients, confirmMessage],
+    [saveMessage, toast, clients, confirmMessage, noteApprovalFailure, clearApprovalFailure],
   )
 
   const queueOutgoing = useCallback(
@@ -1046,22 +1128,27 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             })
             const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
             if (!res.ok || !data.ok) throw new Error("queue failed")
+            clearApprovalFailure(m.id)
             saveMessage({ ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() })
           } catch {
-            saveMessage({ ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() })
+            const why = tx("Could not enter the outbox — tap to retry from Messages.")
+            noteApprovalFailure(m.id, why, "queue")
+            saveMessage({ ...m, sendState: "failed", sendError: why, updatedAt: new Date().toISOString() })
           }
         })()
       } else {
+        const why = tx(!to ? "No valid recipient phone number." : "Message text is empty.")
+        noteApprovalFailure(m.id, why, "queue")
         saveMessage({
           ...m,
           sendState: "failed",
-          sendError: tx(!to ? "No valid recipient phone number." : "Message text is empty."),
+          sendError: why,
           updatedAt: new Date().toISOString(),
         })
       }
       return m
     },
-    [saveMessage],
+    [saveMessage, noteApprovalFailure, clearApprovalFailure],
   )
 
   /* ── Enlace automático al cliente conocido (D) ──────────────────
@@ -1177,7 +1264,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     findClient: (id) => clients.find((c) => c.id === id),
     findOrCreateClient,
     saveReservation, removeReservation, updateReservation,
-    saveMessage, removeMessage, approveMessage, confirmMessage, queueOutgoing,
+    saveMessage, removeMessage, approveMessage, confirmMessage, queueOutgoing, approvalFailureFor,
     ignoredMsgIds,
     setMsgIgnored: (id, ignored) =>
       setIgnoredMsgIds((prev) => {
