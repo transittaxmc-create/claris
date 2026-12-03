@@ -34,13 +34,12 @@ test("bank snapshot and manual bank edits require the authenticated owner", () =
   assert.match(editTx, /requireCrmOwner\(\)/)
 })
 
-test("Plaid sync cannot be triggered anonymously; internal fallback preserves owner session", () => {
-  assert.match(plaidSync, /timingSafeEqual/)
-  assert.match(plaidSync, /x-bank-key/)
-  assert.match(plaidSync, /requireCrmOwner\(\)/)
-  assert.ok(snapshot.includes('headers.set("x-bank-key", internalKey)'))
-  assert.ok(snapshot.includes('headers.set("cookie", cookie)'))
-  assert.ok(snapshot.includes("fromPlaid(req)"))
+test("bank snapshot reads never trigger a Plaid sync as a fallback", () => {
+  assert.match(snapshot, /requireCrmOwner\\(\\)/)
+  assert.doesNotMatch(snapshot, /fromPlaid/)
+  assert.doesNotMatch(snapshot, /\\/api\\/plaid\\/sync/)
+  assert.match(snapshot, /const blobRes = await fromBlob\\(since\\)/)
+  assert.match(snapshot, /const sbRes = await fromSupabase\\(\\)/)
 })
 
 test("Plaid Link token creation and token exchange require the authenticated owner", () => {
@@ -110,9 +109,9 @@ test("Plaid cursors never advance unless the register is readable and persisted"
   assert.match(read("../lib/plaid.ts"), /if \(!res\.ok\) throw new Error\(\`plaid_cursor_update_failed:/)
 })
 
-test("Plaid snapshot fallback honors since and avoids resending an unchanged full register", () => {
-  assert.match(snapshot, /async function fromPlaid\(req: Request\)/)
-  assert.match(snapshot, /const version = legacyVersionOf\(parsed\)/)
-  assert.match(snapshot, /since && since === version/)
-  assert.match(snapshot, /unchangedResponse\(version, typeof parsed\.as_of/)
+test("read-only snapshot retains the unchanged-version short circuit for stored sources", () => {
+  assert.match(snapshot, /async function fromBlob\\(since: string \\| null\\)/)
+  assert.match(snapshot, /async function supabaseUnchanged\\(since: string\\)/)
+  assert.match(snapshot, /since && version && since === version/)
+  assert.match(snapshot, /unchangedResponse\\(version, typeof j\\.as_of/)
 })
