@@ -1,56 +1,86 @@
-// app/api/bank/sync-request/route.ts
-// El botón SYNC de Copiloto no solo relee el snapshot: deja una MARCA de
-// "bajada fresca pedida". Un servicio en la VM la revisa cada ~60s y, si
-// hay una marca nueva, corre el sync real de Plaid (plaid_daily.py) en
-// ese momento — la bajada entra en ~1 minuto en vez de esperar al ciclo
-// automático. La marca es solo una fecha; no lleva ningún dato de cuentas.
-//
-// Fase 2 (2026-11-13): la marca vive en el Blob privado de la app
-// (bank/sync-request.json), ya no en Supabase — la escritura a Supabase
-// devolvía 502 desde el corte por cuota de egress (2026-11-10) y el
-// botón SYNC quedaba muerto. POST escribe la marca; GET la devuelve
-// (o null si no hay ninguna) para el chequeo de la VM.
+// Manual MONEY SYNC request marker.
+// The owner-authenticated browser writes one timestamp to the existing CRM
+// bank_state row. The worker reads the same marker through the worker-only
+// endpoint below. No Plaid access token, account data, or nonce is stored.
+import { timingSafeEqual } from "node:crypto"
 import { NextResponse } from "next/server"
-import { get, put } from "@vercel/blob"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { requireCrmOwner } from "@/lib/finance/require-owner"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
 
-const PATHNAME = "bank/sync-request.json"
+const REQUEST_ROW_ID = "sync_request"
 
-export async function POST() {
-  const owner = await requireCrmOwner()
-  if (owner.response) return owner.response
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return NextResponse.json({ ok: false, error: "blob not configured" }, { status: 503 })
-  }
-  const now = new Date().toISOString()
-  try {
-    await put(PATHNAME, JSON.stringify({ requested_at: now }), {
-      access: "private",
-      allowOverwrite: true,
-      contentType: "application/json",
-    })
-    return NextResponse.json({ ok: true, requested_at: now })
-  } catch (e) {
-    console.error("[sync-request] blob write failed:", e)
-    return NextResponse.json({ ok: false }, { status: 502 })
-  }
+function workerAuthorized(req: Request): boolean {
+  const expected = process.env.BANK_PUBLISH_KEY || ""
+  const supplied = req.headers.get("x-bank-key") || ""
+  if (!expected || !supplied || expected.length !== supplied.length) return false
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))
 }
 
-export async function GET() {
-  if (!process.env.BLOB_READ_WRITE_TOKEN) return NextResponse.json(null)
-  try {
-    const result = await get(PATHNAME, { access: "private" })
-    if (!result || result.statusCode !== 200 || !result.stream) {
-      return NextResponse.json(null)
-    }
-    const text = await new Response(result.stream).text()
-    const j = JSON.parse(text)
-    if (!j || typeof j.requested_at !== "string") return NextResponse.json(null)
-    return NextResponse.json(j, { headers: { "Cache-Control": "no-store" } })
-  } catch {
-    return NextResponse.json(null)
+export async function POST() {
+  // Browser action: only the authenticated CRM owner may request a run.
+  const owner = await requireCrmOwner()
+  if (owner.response) return owner.response
+
+  // This is the CRM-only service key, never the legacy Finance key.
+  const supabase = crmSupabaseAdmin()
+  if (!supabase) {
+    return NextResponse.json({ ok: false, error: "crm_sync_store_not_configured" }, { status: 503 })
   }
+
+  const requestedAt = new Date().toISOString()
+  const { error } = await supabase
+    .from("bank_state")
+    .upsert(
+      { id: REQUEST_ROW_ID, data: { requested_at: requestedAt }, updated_at: requestedAt },
+      { onConflict: "id" },
+    )
+
+  if (error) {
+    // Do not log database details or credentials.
+    return NextResponse.json({ ok: false, error: "sync_request_write_failed" }, { status: 502 })
+  }
+
+  return NextResponse.json(
+    { ok: true, requested_at: requestedAt },
+    { headers: { "Cache-Control": "no-store" } },
+  )
+}
+
+export async function GET(req: Request) {
+  // Worker action: the poller must present its existing server-only publish
+  // key. The timestamp is not exposed to unauthenticated callers.
+  if (!process.env.BANK_PUBLISH_KEY) {
+    return NextResponse.json({ error: "worker_auth_not_configured" }, { status: 503 })
+  }
+  if (!workerAuthorized(req)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 })
+  }
+
+  const supabase = crmSupabaseAdmin()
+  if (!supabase) {
+    return NextResponse.json({ error: "crm_sync_store_not_configured" }, { status: 503 })
+  }
+
+  const { data, error } = await supabase
+    .from("bank_state")
+    .select("data")
+    .eq("id", REQUEST_ROW_ID)
+    .maybeSingle()
+
+  if (error) {
+    return NextResponse.json({ error: "sync_request_read_failed" }, { status: 502 })
+  }
+
+  const requestedAt = data?.data?.requested_at
+  if (typeof requestedAt !== "string") {
+    return NextResponse.json(null, { headers: { "Cache-Control": "no-store" } })
+  }
+
+  return NextResponse.json(
+    { requested_at: requestedAt },
+    { headers: { "Cache-Control": "no-store" } },
+  )
 }
