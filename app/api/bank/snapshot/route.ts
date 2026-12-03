@@ -304,7 +304,7 @@ export const dynamic = "force-dynamic"
 
 const UPSTREAM = "https://islandcity-register1.vercel.app/api/bank/snapshot"
 
-async function fromPlaid(): Promise<Response | null> {
+async function fromPlaid(req: Request): Promise<Response | null> {
   if (!plaidConfigured()) return null
   // FIX 2026-11-28: listPlaidItems() quedaba FUERA del try/catch — si el
   // fetch a la Supabase bloqueada rechazaba a nivel de red, el handler
@@ -316,9 +316,18 @@ async function fromPlaid(): Promise<Response | null> {
     // Same-origin internal call keeps one code path for mapping.
     const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"
     const internalKey = process.env.BANK_PUBLISH_KEY || ""
+    // Forward only the current owner's session when Preview has no internal
+    // publish key configured. This keeps the same authenticated principal
+    // across the same-origin server call; the browser never receives a key.
+    const headers = new Headers()
+    if (internalKey) headers.set("x-bank-key", internalKey)
+    const cookie = req.headers.get("cookie")
+    const authorization = req.headers.get("authorization")
+    if (cookie) headers.set("cookie", cookie)
+    if (authorization) headers.set("authorization", authorization)
     const r = await fetch(`${origin}/api/plaid/sync`, {
       cache: "no-store",
-      headers: internalKey ? { "x-bank-key": internalKey } : {},
+      headers,
     })
     if (!r.ok) return null
     const body = await r.text()
@@ -380,7 +389,7 @@ export async function GET(req: Request) {
     const sbRes = await fromSupabase()
     if (sbRes) return sbRes
 
-    const plaidRes = await fromPlaid()
+    const plaidRes = await fromPlaid(req)
     if (plaidRes) return plaidRes
 
     // Legacy proxy (BANK_FEED_KEY) — still works until Plaid is linked.
