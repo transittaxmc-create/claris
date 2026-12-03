@@ -19,6 +19,15 @@
 // - POST exige la sesión del dueño con el mismo patrón de las demás
 //   rutas del CRM: crmSupabaseServer() + auth.getClaims() (401 sin
 //   sesión). Sin sesión no hay marca, nunca.
+// - La sesión además tiene que ser LA DEL DUEÑO (auditoría de ChatGPT
+//   sobre el PR #111): el sub del claim se compara contra el ID del
+//   dueño guardado solo en el servidor, en la variable de entorno
+//   CRM_OWNER_USER_ID — el mecanismo de configuración server-only que
+//   la casa ya usa para el CRM (así lee lib/crm/supabase-admin la
+//   CRM_SUPABASE_SERVICE_ROLE_KEY). Sesión de OTRA cuenta → 403.
+//   Variable sin configurar → 503: la ruta no puede verificar al dueño
+//   y no escribe nada. Las tres salidas (401/403/503) ocurren ANTES de
+//   crear el cliente privilegiado y de cualquier escritura.
 // - bank_state tiene RLS activo SIN políticas (solo service_role lo
 //   salta), así que la escritura server-side va con el cliente
 //   privilegiado del CRM (lib/crm/supabase-admin), que lee la llave de
@@ -50,6 +59,17 @@ export async function POST() {
   const userId = (data?.claims as { sub?: string } | undefined)?.sub
   if (error || !userId) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 })
+  }
+  // La sesión no basta: tiene que ser la del dueño. El ID del dueño vive
+  // solo en el servidor (CRM_OWNER_USER_ID); sin configurar, la ruta no
+  // puede verificarlo y responde 503 sin escribir nada. Todo esto va
+  // ANTES de crear el cliente privilegiado.
+  const ownerId = (process.env.CRM_OWNER_USER_ID || "").trim()
+  if (!ownerId) {
+    return NextResponse.json({ ok: false, error: "crm_owner_not_configured" }, { status: 503 })
+  }
+  if (userId !== ownerId) {
+    return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 })
   }
   const admin = crmSupabaseAdmin()
   if (!admin) {

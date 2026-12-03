@@ -12,6 +12,7 @@
     "start": "next start",
     "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts",
 "test:crm-incoming": "node --experimental-strip-types --test tests/crm-incoming-validation.test.ts",
+    "test:bank-sync": "node --test tests/bank-sync-request.test.mjs",
     "test:trip-receipt": "node --test tests/trip-receipt-security.test.mjs",
     "test:square-security": "node --test tests/square-payment-security.test.mjs",
     "test:square-oauth": "node --test tests/square-oauth-security.test.mjs",

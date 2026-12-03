@@ -18,6 +18,24 @@ test("(a) SYNC POST requires the CRM owner session before anything is written", 
   assert.ok(claimsAt >= 0 && adminAt > claimsAt && writeAt > adminAt)
 })
 
+test("(a2) SYNC POST pins the session to the OWNER, not just any signed-in account", () => {
+  // El ID del dueño vive solo en el servidor, en su variable de entorno.
+  assert.match(route, /process\.env\.CRM_OWNER_USER_ID/)
+  assert.match(route, /error: "crm_owner_not_configured"/)
+  assert.match(route, /error: "forbidden"/)
+  assert.match(route, /status: 403/)
+  // La comparación sub === dueño ocurre DESPUÉS de validar la sesión y
+  // ANTES de crear el cliente privilegiado y de cualquier escritura:
+  // una cuenta autenticada que no sea el dueño nunca llega a la marca.
+  const claimsAt = route.indexOf("auth.getClaims()")
+  const ownerAt = route.indexOf("CRM_OWNER_USER_ID")
+  const compareAt = route.indexOf("userId !== ownerId")
+  const adminAt = route.indexOf("crmSupabaseAdmin()")
+  const writeAt = route.indexOf(".upsert(")
+  assert.ok(claimsAt >= 0 && ownerAt > claimsAt)
+  assert.ok(compareAt > ownerAt && adminAt > compareAt && writeAt > adminAt)
+})
+
 test("(b) SYNC POST upserts the mark into bank_state row sync_request, server-side only", () => {
   assert.match(route, /crmSupabaseAdmin/)
   assert.match(route, /from "@\/lib\/crm\/supabase-admin"/)
@@ -31,6 +49,20 @@ test("(b) SYNC POST upserts the mark into bank_state row sync_request, server-si
   assert.doesNotMatch(route, /req\.json|request\.json|searchParams/)
   // Respuesta compatible con el botón actual.
   assert.match(route, /NextResponse\.json\(\{ ok: true, requested_at: now \}\)/)
+})
+
+test("(b2) A failed SYNC POST is VISIBLE in the UI, never painted as a fresh sync", () => {
+  // syncNow ya no ignora el resultado del POST: lo captura y lo refleja.
+  assert.match(ui, /const requested = await requestPlaidSync\(true\)/)
+  assert.match(ui, /setSyncRequestFailed\(!requested\)/)
+  // El aviso existe en el render, con su texto claro para el conductor.
+  assert.match(ui, /syncRequestFailed && \(/)
+  assert.match(ui, /The sync request was not accepted, so the bank data below was not refreshed/)
+  // Sin marca aceptada no se programa el polleo que presentaría los
+  // datos viejos como si la bajada viniera en camino.
+  const guardAt = ui.indexOf("if (requested) {")
+  const pollAt = ui.indexOf("window.setTimeout(() => void fetchBank(), 25000)")
+  assert.ok(guardAt >= 0 && pollAt > guardAt)
 })
 
 test("The Blob is gone as the request mechanism and no credential lives in the route", () => {

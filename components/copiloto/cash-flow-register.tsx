@@ -133,6 +133,9 @@ export function CashFlowRegister({
   const [bankTotal, setBankTotal] = useState<number | null>(null)
   const [bankLoading, setBankLoading] = useState(false)
   const [bankError, setBankError] = useState(false)
+  // El POST del botón SYNC no fue aceptado (401/403/503/502): el fallo
+  // se VE en un aviso propio — los datos pintados no son una bajada nueva.
+  const [syncRequestFailed, setSyncRequestFailed] = useState(false)
   const [bankUpdatedAt, setBankUpdatedAt] = useState<string | null>(null)
   // Feed caído pintando la última copia buena: fecha de esos datos.
   const [bankStaleFrom, setBankStaleFrom] = useState<string | null>(null)
@@ -204,11 +207,17 @@ export function CashFlowRegister({
 
   // SYNC manual: solicita Plaid, consulta enseguida y vuelve a consultar
   // cuando el worker normalmente ya habrá procesado la solicitud.
+  // Si el POST no confirma (requestPlaidSync devuelve false), el fallo
+  // queda VISIBLE y no se pollea el snapshot como si la bajada viniera
+  // en camino: sin marca aceptada no hay bajada nueva que esperar.
   const syncNow = useCallback(async () => {
-    await requestPlaidSync(true)
+    const requested = await requestPlaidSync(true)
+    setSyncRequestFailed(!requested)
     await fetchBank()
-    window.setTimeout(() => void fetchBank(), 25000)
-    window.setTimeout(() => void fetchBank(), 60000)
+    if (requested) {
+      window.setTimeout(() => void fetchBank(), 25000)
+      window.setTimeout(() => void fetchBank(), 60000)
+    }
   }, [fetchBank, requestPlaidSync])
 
   useEffect(() => {
@@ -789,6 +798,23 @@ export function CashFlowRegister({
         <p className="mx-2 mt-2 rounded-lg border border-[var(--n1-neg)] bg-transparent px-2.5 py-1.5 text-[10px] font-semibold leading-tight text-[var(--n1-neg)]">
           Showing last bank data from {snapshotDateLabel(bankStaleFrom)} — bank feed is down.
         </p>
+      )}
+
+      {syncRequestFailed && (
+        <div className="mx-2 mt-2 flex items-start gap-2 rounded-lg border border-[var(--n1-neg)] bg-transparent px-2.5 py-1.5">
+          <p className="flex-1 text-[10px] font-semibold leading-tight text-[var(--n1-neg)]">
+            The sync request was not accepted, so the bank data below was not refreshed. Tap SYNC
+            to try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => setSyncRequestFailed(false)}
+            aria-label="Dismiss"
+            className="shrink-0 rounded p-0.5 text-[var(--n1-neg)] active:scale-90"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
       )}
 
       {openMiss && (
