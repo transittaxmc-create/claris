@@ -919,7 +919,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         ctx.toast(tx("This client has no valid phone number on file — the receipt was not queued."))
         return
       }
-      if (!await ctx.confirmMessage(recipient, receiptBody.join("\\n"))) return
+      if (!await ctx.confirmMessage(recipient, receiptBody.join("\n"))) return
       ctx.queueOutgoing({
         clientId: r!.clientId,
         reservationId: r!.id,
@@ -933,7 +933,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       })
       ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
     }
-    if (choice === "email" && client?.email && !await ctx.confirmMessage(client.email, receiptBody.join("\\n"))) return
+    if (choice === "email" && client?.email && !await ctx.confirmMessage(client.email, receiptBody.join("\n"))) return
     for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "email" && client?.email) {
       window.location.href =
