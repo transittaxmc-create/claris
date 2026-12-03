@@ -90,3 +90,19 @@ test("MONEY SYNC requests a fresh worker run and reads the bank snapshot separat
   assert.match(register, /setTimeout\(\(\) => void fetchBank\(\), 25000\)/)
   assert.match(register, /setTimeout\(\(\) => void fetchBank\(\), 60000\)/)
 })
+
+test("Plaid cursors never advance unless the register is readable and persisted", () => {
+  assert.match(plaidSync, /if \(existing === null\)/)
+  assert.match(plaidSync, /register_unavailable/)
+  assert.match(plaidSync, /register_persist_failed/)
+  assert.match(plaidSync, /if \(!persisted\)/)
+  assert.match(plaidSync, /updatePlaidCursor\(d\.itemId, d\.nextCursor\)/)
+  assert.match(read("../lib/plaid.ts"), /if \(!res\.ok\) throw new Error\(\`plaid_cursor_update_failed:/)
+})
+
+test("Plaid snapshot fallback honors since and avoids resending an unchanged full register", () => {
+  assert.match(snapshot, /async function fromPlaid\(req: Request\)/)
+  assert.match(snapshot, /const version = legacyVersionOf\(parsed\)/)
+  assert.match(snapshot, /since && since === version/)
+  assert.match(snapshot, /unchangedResponse\(version, typeof parsed\.as_of/)
+})
