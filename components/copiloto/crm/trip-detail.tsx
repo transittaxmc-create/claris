@@ -77,6 +77,7 @@ import { fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, tod
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { NavAppSegment, scrollToLiveMap, useNavApp } from "./nav-app"
+import { RecordingIndicator } from "../recording-indicator"
 import { CrmPhotosBlock } from "./photos-block"
 import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
 import { TripMapBlock } from "./trip-map"
@@ -650,6 +651,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   return (
     <div className="tdscreen">
       <div className="tdwrap">
+        <RecordingIndicator />
         {/* Header — FULL ROUTE siempre visible arriba a la derecha */}
         <div className="td-head">
           <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
