@@ -979,6 +979,9 @@ export function CopilotoApp() {
           <span className="flex-1">
             Test build {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7)} · newer than
             production ({versionPrueba}).
+            {!!process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA && (
+              <span className="block break-all font-mono">Full build SHA: {process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA}</span>
+            )}
           </span>
           <button type="button" onClick={() => setAvisoCerrado(true)} className="text-[var(--ink)]/60">
             ✕
