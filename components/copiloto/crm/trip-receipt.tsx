@@ -128,14 +128,16 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
   }
 
-  function doEmail() {
+  async function doEmail() {
     const email = (client?.email || "").trim()
     if (!email) {
       ctx.toast(tx("This client has no email on file — add it in the client profile to email the receipt."))
       return
     }
     const subject = encodeURIComponent("Trip Receipt — Island City Transit")
-    const body = encodeURIComponent(shareText + `\n\n${tx("Thank you for riding with us")}`)
+    const emailText = shareText + `\n\n${tx("Thank you for riding with us")}`
+    if (!await ctx.confirmMessage(email, emailText)) return
+    const body = encodeURIComponent(emailText)
     window.location.href = `mailto:${email}?subject=${subject}&body=${body}`
   }
 
