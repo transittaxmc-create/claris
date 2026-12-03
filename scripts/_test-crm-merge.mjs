@@ -1,3 +1,4 @@
+// CRM 18: keep this guard in the exact-head validation suite.
 // Prueba directa de la fusión nube↔dispositivo del CRM (lib/crm/merge.ts)
 // y de la clasificación de carriles (lib/crm/classify-inbound.ts), sin
 // navegador ni mocks: se importan los módulos reales compilados con el
