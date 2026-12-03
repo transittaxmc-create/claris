@@ -94,7 +94,7 @@ test("MONEY SYNC requests a fresh worker run and reads the bank snapshot separat
 test("opening or foregrounding MONEY never schedules an automatic Plaid sync", () => {
   const syncIndex = register.indexOf("const syncNow")
   const effectStart = register.indexOf("  useEffect(() => {", syncIndex)
-  const effectEnd = register.indexOf("\\n  }, [fetchBank])", effectStart)
+  const effectEnd = register.indexOf("  }, [fetchBank])", effectStart)
   assert.ok(syncIndex >= 0 && effectStart > syncIndex && effectEnd > effectStart)
   const autoRefreshEffect = register.slice(effectStart, effectEnd)
   assert.doesNotMatch(autoRefreshEffect, /requestPlaidSync/)
