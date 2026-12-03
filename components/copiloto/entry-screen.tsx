@@ -871,7 +871,7 @@ export function EntryScreen({
                 (place, de geo.ts); no hay una segunda lógica de GPS. */}
             <span
               className={cn(
-                "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold",
+                "flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9px] font-bold",
                 place
                   ? "border-lime-500/50 bg-lime-500/10 text-lime-400"
                   : "border-neutral-700 bg-neutral-800 text-neutral-500",

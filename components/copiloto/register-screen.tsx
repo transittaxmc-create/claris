@@ -83,7 +83,7 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
         <p className="flex items-center gap-2 text-[11px] font-bold tracking-wide text-neutral-300">
           <Scale className="size-3.5 text-neutral-400" /> RECONCILIATION
         </p>
-        <span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-bold", tone.border, tone.text)}>
+        <span className={cn("rounded-md border px-2 py-0.5 text-[9px] font-bold", tone.border, tone.text)}>
           {summary.problemCount === 0 ? "ALL MATCHED" : `${summary.problemCount} WITH DIFFERENCE`}
         </span>
       </div>
@@ -102,21 +102,21 @@ function ReconciliationPanel({ summary, groups }: { summary: ReconSummary; group
         </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <span className="rounded-full border border-neutral-700 px-2 py-0.5 text-[9px] font-bold text-neutral-400">
+        <span className="rounded-md border border-neutral-700 px-2 py-0.5 text-[9px] font-bold text-neutral-400">
           {summary.pendingCount} unpaid
         </span>
         {summary.shortCount > 0 && (
-          <span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.short.border, RECON_TONE.short.text)}>
+          <span className={cn("rounded-md border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.short.border, RECON_TONE.short.text)}>
             {summary.shortCount} short
           </span>
         )}
         {summary.overCount > 0 && (
-          <span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.over.border, RECON_TONE.over.text)}>
+          <span className={cn("rounded-md border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.over.border, RECON_TONE.over.text)}>
             {summary.overCount} over
           </span>
         )}
         {summary.okCount > 0 && (
-          <span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.ok.border, RECON_TONE.ok.text)}>
+          <span className={cn("rounded-md border px-2 py-0.5 text-[9px] font-bold", RECON_TONE.ok.border, RECON_TONE.ok.text)}>
             {summary.okCount} matched
           </span>
         )}
@@ -171,17 +171,17 @@ function TripCard({
           <PlatformAvatar platform={trip.platform} size={24} />
           <span className="truncate font-bold text-white">{trip.platform}</span>
           {(trip.isVoucher || isVoucherPlatform(trip.platform)) && (
-            <span className="shrink-0 rounded-full border border-orange-400/60 px-2 py-0.5 text-[9px] font-bold text-orange-400">
+            <span className="shrink-0 rounded-md border border-orange-400/60 px-2 py-0.5 text-[9px] font-bold text-orange-400">
               VOUCHER
             </span>
           )}
           {trip.outcome === "noshow" && (
-            <span className="shrink-0 rounded-full border border-rose-400/60 px-2 py-0.5 text-[9px] font-bold text-rose-400">
+            <span className="shrink-0 rounded-md border border-rose-400/60 px-2 py-0.5 text-[9px] font-bold text-rose-400">
               NO SHOW
             </span>
           )}
           {trip.outcome === "canceled" && (
-            <span className="shrink-0 rounded-full border border-neutral-500/60 px-2 py-0.5 text-[9px] font-bold text-neutral-400">
+            <span className="shrink-0 rounded-md border border-neutral-500/60 px-2 py-0.5 text-[9px] font-bold text-neutral-400">
               CANCELED
             </span>
           )}
@@ -200,7 +200,7 @@ function TripCard({
           {recon.state === "pending" ? (
             <span
               className={cn(
-                "rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase",
+                "rounded-md border px-2 py-0.5 text-[9px] font-bold uppercase",
                 trip.status === "pending"
                   ? "border-orange-400/60 text-orange-400"
                   : "border-green-400/60 text-green-400",
@@ -212,7 +212,7 @@ function TripCard({
             <>
               <span
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase",
+                  "rounded-md border px-2 py-0.5 text-[9px] font-bold uppercase",
                   RECON_TONE[recon.state].border,
                   RECON_TONE[recon.state].text,
                 )}
@@ -236,7 +236,7 @@ function TripCard({
                       onApplyReconciliation(trip)
                     }
                   }}
-                  className="rounded-full border border-yellow-400/60 bg-yellow-400/10 px-2 py-0.5 text-[9px] font-bold uppercase text-yellow-400"
+                  className="rounded-md border border-yellow-400/60 bg-yellow-400/10 px-2 py-0.5 text-[9px] font-bold uppercase text-yellow-400"
                 >
                   Ajustar
                 </span>
@@ -268,7 +268,7 @@ function PlatformGroupBlock({
             <PlatformAvatar platform={group.platform} size={18} />
             <span className="truncate text-xs font-extrabold tracking-wide text-white">{group.platform}</span>
             <PlatformBadge platform={group.platform} />
-            <span className="shrink-0 rounded-full border border-neutral-700 px-1.5 py-0.5 text-[9px] font-bold text-neutral-400">
+            <span className="shrink-0 rounded-md border border-neutral-700 px-1.5 py-0.5 text-[9px] font-bold text-neutral-400">
               {group.count}
             </span>
           </div>
@@ -279,7 +279,7 @@ function PlatformGroupBlock({
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5">
           {hasDiff && (
-            <span className={cn("rounded-full border px-2 py-0.5 text-[9px] font-bold", diffTone.border, diffTone.text)}>
+            <span className={cn("rounded-md border px-2 py-0.5 text-[9px] font-bold", diffTone.border, diffTone.text)}>
               {signed(group.diff)}
             </span>
           )}
@@ -311,8 +311,8 @@ function BreakButton() {
       type="button"
       onClick={() => setOn((b) => !b)}
       className={on
-        ? "ml-1 rounded-full border border-orange-400 bg-orange-400/15 px-2 py-0.5 text-[9px] font-bold text-orange-400"
-        : "ml-1 rounded-full border border-neutral-700 px-2 py-0.5 text-[9px] font-bold text-neutral-500"}
+        ? "ml-1 rounded-md border border-orange-400 bg-orange-400/15 px-2 py-0.5 text-[9px] font-bold text-orange-400"
+        : "ml-1 rounded-md border border-neutral-700 px-2 py-0.5 text-[9px] font-bold text-neutral-500"}
     >
       {on ? "ON BREAK" : "BREAK"}
     </button>
@@ -475,7 +475,7 @@ export function RegisterScreen({
             <h1 className="text-sm font-bold tracking-widest text-neutral-400">REGISTER</h1>
             <span
               className={cn(
-                "shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold",
+                "shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-bold",
                 dayClosed ? "border-neutral-700 text-neutral-500" : "border-orange-400/50 text-orange-400",
               )}
             >

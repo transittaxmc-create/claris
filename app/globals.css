@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
@@ -29,6 +29,7 @@
 
 
 /* Utilidad de v1 (JetBrains Mono) para el DASHBOARD clonado. */
+.font-barlow{font-family:"Barlow",ui-sans-serif,system-ui,sans-serif}
 .font-mono-jet{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 .money-label{margin:10px 0 3px;color:#8a8a96;font-size:10px;letter-spacing:.7px}
 .money-amount{display:block;margin-bottom:10px;color:#fff;font-size:24px;font-weight:800}
