@@ -328,8 +328,19 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         ctx.toast(tx("This reservation has no passenger phone number."))
         return
       }
-      if (!await ctx.confirmMessage(client?.phone || reservation.passengerPhone || "", body)) return
-      window.open("https://wa.me/" + phone + "?text=" + encoded, "_blank", "noopener,noreferrer")
+      // Reserve the tab synchronously during the click so Safari does
+      // not block it after the asynchronous confirmation dialog.
+      const whatsappWindow = window.open("about:blank", "_blank")
+      if (!whatsappWindow) {
+        ctx.toast(tx("WhatsApp could not be opened. Allow pop-ups and try again."))
+        return
+      }
+      whatsappWindow.opener = null
+      if (!await ctx.confirmMessage(client?.phone || reservation.passengerPhone || "", body)) {
+        whatsappWindow.close()
+        return
+      }
+      whatsappWindow.location.href = "https://wa.me/" + phone + "?text=" + encoded
     } else if (channel === "sms") {
       const recipient = (client?.phone || reservation.passengerPhone || "").trim()
       const digits = recipient.replace(/\D/g, "")
