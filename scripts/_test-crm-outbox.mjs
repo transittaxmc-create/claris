@@ -161,11 +161,12 @@ console.log("— La confirmación y la cola deben compartir el mismo destinatari
   check("si el destinatario confirmado difiere del resuelto → bloqueado", mismatch.outcome, { kind: "recipient_mismatch" })
   check("el desajuste no llama al endpoint de cola", calls.length, 0)
   const matched = await queueApproval({
-    message, clients, reply: "Confirmed.", confirmedRecipient: resolved,
+    message, clients, reply: "  Confirmed.  ", confirmedRecipient: resolved,
     isSynced: true, fetchFn,
   })
   check("si coincide el destinatario confirmado → queued", matched.outcome, { kind: "queued" })
   check("el endpoint recibió exactamente el destinatario mostrado", calls[0]?.body.to, resolved)
+  check("el endpoint recibió el texto normalizado que vio el operador", calls[0]?.body.text, "Confirmed.")
   const empty = await queueApproval({
     message, clients, reply: "   ", confirmedRecipient: resolved,
     isSynced: true, fetchFn,
