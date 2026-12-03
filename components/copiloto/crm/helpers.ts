@@ -137,6 +137,25 @@ export const navWazeLink = (addr: string, from: LatLng | null): string =>
   "https://waze.com/ul?q=" + encodeURIComponent(addr) + "&navigate=yes" + (from ? `&ll=${from.lat},${from.lng}` : "")
 export const navAppleLink = (addr: string, from: LatLng | null): string =>
   "https://maps.apple.com/?daddr=" + encodeURIComponent(addr) + (from ? `&saddr=${from.lat},${from.lng}` : "")
+
+/* ── App de navegación elegida (orden de Miguel, 2026-12-03 ~12:26
+ * EST, manual §71): los botones Navigate del Trip Detail y del hero
+ * de TODAY llevan INTEGRADA la elección — un segmento pequeño en el
+ * extremo del propio botón («Google ▾» / «TomTom ▾») con un menú de
+ * dos opciones — y TODOS obedecen la elección. Persiste en este
+ * teléfono con el patrón de las demás preferencias del CRM
+ * (localStorage + try/catch, como ACT_FLOOR_KEY y LANG_KEY).
+ * Defecto: Google Maps — el comportamiento de siempre. Con TomTom,
+ * la navegación es el mapa en vivo interno (§66): en el Trip Detail
+ * el botón lleva a ese bloque y en TODAY abre el detalle del viaje. */
+export type NavApp = "google" | "tomtom"
+export const NAV_APP_KEY = "claris_crm_nav_app_v1"
+export function readNavApp(): NavApp {
+  try { return localStorage.getItem(NAV_APP_KEY) === "tomtom" ? "tomtom" : "google" } catch { return "google" }
+}
+export function saveNavApp(app: NavApp) {
+  try { localStorage.setItem(NAV_APP_KEY, app) } catch {}
+}
 /** Ruta completa recogida → parada (si hay) → destino en UNA visita. */
 export function googleRouteLink(r: CRMReservation, from: LatLng | null): string {
   let u =

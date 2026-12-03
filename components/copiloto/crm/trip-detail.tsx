@@ -76,6 +76,7 @@ import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
+import { NavAppSegment, scrollToLiveMap, useNavApp } from "./nav-app"
 import { CrmPhotosBlock } from "./photos-block"
 import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
 import { TripMapBlock } from "./trip-map"
@@ -211,6 +212,9 @@ function stepStates(r: CRMReservation): Array<"done" | "now" | "todo"> {
 
 export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const r = ctx.reservations.find((x) => x.id === id)
+  /* App de navegación elegida por Miguel (§71): manda sobre los
+     botones Navigate de esta pantalla y del hero de TODAY. */
+  const [navApp, setNavApp] = useNavApp()
   const [flightBusy, setFlightBusy] = useState(false)
   const [flight, setFlight] = useState<FlightData | null>(null)
   const [flightError, setFlightError] = useState("")
@@ -593,9 +597,26 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       </div>
       <div className="td-addr">{addr || "—"}</div>
       <div className="td-navrow">
-        <a className="td-nav" href={navGoogleLink(addr || "", gps)} target="_blank" rel="noreferrer">
-          {I.nav} {tx(navLabel)}
-        </a>
+        {/* El botón Navigate con la elección INTEGRADA (§71): el
+            cuerpo navega como siempre y el segmento pequeño de su
+            extremo derecho («Google ▾» / «TomTom ▾») abre el menú
+            de dos opciones. Una sola pieza, sin filas nuevas. */}
+        <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
+          {navApp === "tomtom" ? (
+            /* TomTom (§71): la navegación de TomTom es el mapa en
+               vivo interno de esta misma pantalla (§66) — el botón
+               lleva a ese bloque. Sin deep link inventado: TomTom
+               no lo documenta oficialmente (decisión abierta §71). */
+            <button type="button" className="td-nav" style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} onClick={scrollToLiveMap}>
+              {I.nav} {tx(navLabel)}
+            </button>
+          ) : (
+            <a className="td-nav" style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} href={navGoogleLink(addr || "", gps)} target="_blank" rel="noreferrer">
+              {I.nav} {tx(navLabel)}
+            </a>
+          )}
+          <NavAppSegment value={navApp} onChange={setNavApp} variant="td" />
+        </span>
         {stageBtn ?? <NavTiles address={addr || ""} gps={gps} />}
       </div>
     </div>
@@ -633,9 +654,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div className="td-head">
           <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
           <div className="td-title">{tx("Trip Detail")}</div>
-          <a className="td-fullroute" href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
-            {tx("FULL ROUTE")} {I.pin}
-          </a>
+          {navApp === "tomtom" ? (
+            <button type="button" className="td-fullroute" style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }} onClick={scrollToLiveMap}>
+              {tx("FULL ROUTE")} {I.pin}
+            </button>
+          ) : (
+            <a className="td-fullroute" href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
+              {tx("FULL ROUTE")} {I.pin}
+            </a>
+          )}
         </div>
 
         {/* Tarjeta principal: pasajero + carro/placa + vuelo */}

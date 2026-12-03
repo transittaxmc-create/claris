@@ -16,6 +16,7 @@ import type { CrmCtx } from "./ctx"
 import { addDaysKey, fmtClock, money, openRes, parseTimeParts, todayKey } from "./helpers"
 import { tx, txText } from "./i18n"
 import { NavLogos, PayLogo } from "./logos"
+import { NavAppSegment, useNavApp } from "./nav-app"
 import { chargeTotal } from "./sheets"
 import { vehiclePhotoSrc, type CRMReservation } from "./types"
 import { STAGE_FLOW, STAGE_NAMES, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
@@ -192,6 +193,11 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
     if (undoTimer.current) window.clearTimeout(undoTimer.current)
   }
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
+  /* App de navegación elegida por Miguel (§71): la misma elección
+     que manda en el Trip Detail. Con TomTom, el Navigate de esta
+     primera página abre el detalle del viaje — ahí vive el mapa
+     en vivo de TomTom (§66); TODAY no tiene mapa propio. */
+  const [navApp, setNavApp] = useNavApp()
   const routeLink = current ? (gps ? `https://www.google.com/maps/dir/?api=1&origin=${gps.lat},${gps.lng}&destination=${encodeURIComponent(current.dropoffAddress || "")}&waypoints=${encodeURIComponent(current.pickupAddress || "")}` : `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(current.pickupAddress || "")}&destination=${encodeURIComponent(current.dropoffAddress || "")}`) : ""
 
   return (
@@ -300,9 +306,22 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
             {tx(stageBtnLabel(current.stage || ""))}
           </button>
           <div className="pair">
-            <a className="sec" href={routeLink} target="_blank" rel="noreferrer">
-              {tx("Navigate")}
-            </a>
+            {/* El Navigate con la elección INTEGRADA (§71): el
+                cuerpo navega y el segmento pequeño de su extremo
+                («Google ▾» / «TomTom ▾») abre el menú de dos
+                opciones. Una sola pieza, sin filas nuevas. */}
+            <span style={{ display: "flex", minWidth: 0 }}>
+              {navApp === "tomtom" ? (
+                <button type="button" className="sec" style={{ flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }} onClick={() => ctx.openReservation(current.id, "today")}>
+                  {tx("Navigate")}
+                </button>
+              ) : (
+                <a className="sec" style={{ flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 }} href={routeLink} target="_blank" rel="noreferrer">
+                  {tx("Navigate")}
+                </a>
+              )}
+              <NavAppSegment value={navApp} onChange={setNavApp} variant="sec" />
+            </span>
             <a className="sec" href={"tel:" + (clientOf(current)?.phone || current.passengerPhone || "").replace(/[^+\d]/g, "")}>
               {tx("Call")}
             </a>
