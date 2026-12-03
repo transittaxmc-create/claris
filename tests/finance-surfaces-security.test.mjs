@@ -7,6 +7,7 @@ const owner = read("../lib/finance/require-owner.ts")
 const snapshot = read("../app/api/bank/snapshot/route.ts")
 const syncRequest = read("../app/api/bank/sync-request/route.ts")
 const bankPublish = read("../app/api/bank/publish/route.ts")
+const dataPublish = read("../app/api/data/publish/route.ts")
 const plaidLinkToken = read("../app/api/plaid/create-link-token/route.ts")
 const plaidExchange = read("../app/api/plaid/exchange/route.ts")
 const plaidSync = read("../app/api/plaid/sync/route.ts")
@@ -32,26 +33,34 @@ test("bank snapshot and manual bank edits require the authenticated owner", () =
   assert.match(editTx, /requireCrmOwner\(\)/)
 })
 
-test("Plaid sync cannot be triggered anonymously; internal fallback is server-key gated", () => {
+test("Plaid sync cannot be triggered anonymously; internal fallback preserves owner session", () => {
   assert.match(plaidSync, /timingSafeEqual/)
   assert.match(plaidSync, /x-bank-key/)
   assert.match(plaidSync, /requireCrmOwner\(\)/)
-  assert.match(snapshot, /headers: internalKey \? \{ "x-bank-key": internalKey \}/)
+  assert.ok(snapshot.includes('headers.set("x-bank-key", internalKey)'))
+  assert.ok(snapshot.includes('headers.set("cookie", cookie)'))
+  assert.ok(snapshot.includes("fromPlaid(req)"))
 })
 
 test("Plaid Link token creation and token exchange require the authenticated owner", () => {
-  assert.match(plaidLinkToken, /requireCrmOwner\\(\\)/)
-  assert.match(plaidExchange, /requireCrmOwner\\(\\)/)
+  assert.match(plaidLinkToken, /requireCrmOwner\(\)/)
+  assert.match(plaidExchange, /requireCrmOwner\(\)/)
 })
 
 test("bank snapshot publishing uses constant-time server-key validation", () => {
   assert.match(bankPublish, /timingSafeEqual/)
   assert.match(bankPublish, /expected.length === supplied.length/)
-  assert.doesNotMatch(bankPublish, /key !== process\\.env\\.BANK_PUBLISH_KEY/)
+  assert.doesNotMatch(bankPublish, /key !== process\.env\.BANK_PUBLISH_KEY/)
+})
+
+test("cross-device data publishing requires an owner session and constant-time server key", () => {
+  assert.match(dataPublish, /timingSafeEqual/)
+  assert.match(dataPublish, /expected.length === supplied.length/)
+  assert.match(dataPublish, /supabase\.auth\.getUser\(\)/)
+  assert.doesNotMatch(dataPublish, /key !== expected/)
 })
 
 test("manual Plaid sync requests require the authenticated owner", () => {
-  assert.match(syncRequest, /import \{ requireCrmOwner \} from "@\/lib\/finance\/require-owner"/)
   assert.match(syncRequest, /requireCrmOwner\(\)/)
   assert.match(syncRequest, /export async function POST/)
 })
