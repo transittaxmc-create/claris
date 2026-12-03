@@ -243,10 +243,10 @@ export function TripReceiptPrint({
     setTextResendMessageId(queued.id)
   }
 
-  function emailReceipt() {
+  async function emailReceipt() {
     if (!snapshot || !recipientEmail.trim()) return
     const subject = encodeURIComponent(identity.name + " — Receipt " + snapshot.receiptId)
-    const body = encodeURIComponent([
+    const emailText = [
       identity.name,
       identity.subtitle,
       "RECEIPT " + snapshot.receiptId,
@@ -261,7 +261,9 @@ export function TripReceiptPrint({
       "Total: " + money(snapshot.total),
       "Payment: " + (snapshot.paid ? "PAID" : "UNPAID"),
       ...identity.footer,
-    ].join("\n"))
+    ].join("\n")
+    if (!await ctx.confirmMessage(recipientEmail.trim(), emailText)) return
+    const body = encodeURIComponent(emailText)
     window.location.href = "mailto:" + encodeURIComponent(recipientEmail.trim()) + "?subject=" + subject + "&body=" + body
   }
 
