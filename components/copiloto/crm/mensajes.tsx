@@ -288,6 +288,11 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
         // sobrevive a cerrar la hoja; solo se apaga al completar la
         // información, al enviarse, al ignorar o al borrar.
         const banner = infoBanner(m, ctx.clients)
+        // Fallo persistente de aprobación/encolado (PR #107 §C): vive
+        // en el registro local de fallos, NO en el mensaje, para que
+        // la revalidación contra la nube no lo borre en silencio.
+        const fail = ctx.approvalFailureFor(m.id)
+        const failVisible = !!fail && m.sourceType !== "reservation_scan" && !["queued", "sending", "sent"].includes(m.sendState)
         return (
           <div key={m.id}>
             <button type="button" className="row msgrow" onClick={() => ctx.openMessage(m.id)}>
@@ -322,6 +327,14 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 <span>
                   {tx("Information needed — request from the customer:")}{" "}
                   {banner.items.map((i) => tx(i.label)).join(", ")}
+                </span>
+              </div>
+            )}
+            {failVisible && fail && (
+              <div className="infobanner" role="note">
+                <span className="ib-ic" aria-hidden="true">⚠</span>
+                <span>
+                  {fail.stage === "approval" ? tx("Approval not saved in the cloud — ") : tx("Not in the outbox — ")}{fail.reason}
                 </span>
               </div>
             )}
@@ -495,6 +508,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const bodyName = !m.fromName && !client ? parseMessageForReservation(m.body || "", new Date()).senderName : undefined
   const displayName = client?.name || m.fromName || bodyName || m.chatName || ""
   const chip = deliveryChip(m)
+  const approvalFail = ctx.approvalFailureFor(m.id)
+  const approvalFailVisible = !!approvalFail && !["queued", "sending", "sent"].includes(m.sendState)
   // P2-16: el hilo une por cliente Y teléfono dentro del mismo carril
   // (antes era O: dos fichas con el mismo número se mezclaban). Una
   // clave presente en ambos lados debe coincidir; si el mensaje aún
@@ -812,6 +827,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           <div>
             <span className={"stchip " + chip.cls}>{tx(chip.text)}</span>
             {m.sendError && <div className="err">{m.sendError}</div>}
+          </div>
+        )}
+        {approvalFailVisible && approvalFail && (
+          <div className="err" role="note">
+            {approvalFail.stage === "approval" ? tx("APPROVAL NOT SAVED IN THE CLOUD — ") : tx("NOT IN OUTBOX — ")}{approvalFail.reason}
           </div>
         )}
 
