@@ -76,7 +76,7 @@ import type { CrmCtx } from "./ctx"
 import { fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
-import { NavAppSegment, scrollToLiveMap, useNavApp } from "./nav-app"
+import { scrollToLiveMap, useNavApp } from "./nav-app"
 import { RecordingIndicator } from "../recording-indicator"
 import { CrmPhotosBlock } from "./photos-block"
 import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
@@ -598,25 +598,25 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       </div>
       <div className="td-addr">{addr || "—"}</div>
       <div className="td-navrow">
-        {/* El botón Navigate con la elección INTEGRADA (§71): el
-            cuerpo navega como siempre y el segmento pequeño de su
-            extremo derecho («Google ▾» / «TomTom ▾») abre el menú
-            de dos opciones. Una sola pieza, sin filas nuevas. */}
+        {/* El botón Navigate ENTERO, como estaba antes del selector
+            (orden de Miguel, 2026-12-03 ~15:11 EST, manual §68): la
+            elección Google/TomTom YA NO va pegada a este botón —
+            tiene su sitio propio en la tarjeta del mapa en vivo
+            (TripMapBlock) y manda sobre este botón igual que antes. */}
         <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
           {navApp === "tomtom" ? (
-            /* TomTom (§71): la navegación de TomTom es el mapa en
+            /* TomTom (§68): la navegación de TomTom es el mapa en
                vivo interno de esta misma pantalla (§66) — el botón
                lleva a ese bloque. Sin deep link inventado: TomTom
-               no lo documenta oficialmente (decisión abierta §71). */
-            <button type="button" className="td-nav" style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} onClick={scrollToLiveMap}>
+               no lo documenta oficialmente (decisión abierta §68). */
+            <button type="button" className="td-nav" onClick={scrollToLiveMap}>
               {I.nav} {tx(navLabel)}
             </button>
           ) : (
-            <a className="td-nav" style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} href={navGoogleLink(addr || "", gps)} target="_blank" rel="noreferrer">
+            <a className="td-nav" href={navGoogleLink(addr || "", gps)} target="_blank" rel="noreferrer">
               {I.nav} {tx(navLabel)}
             </a>
           )}
-          <NavAppSegment value={navApp} onChange={setNavApp} variant="td" />
         </span>
         {stageBtn ?? <NavTiles address={addr || ""} gps={gps} />}
       </div>
@@ -741,7 +741,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
         {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
             entre la tarjeta principal y las tarjetas de direcciones */}
-        <TripMapBlock ctx={ctx} r={r} />
+        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={setNavApp} />
 
         {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
         {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}

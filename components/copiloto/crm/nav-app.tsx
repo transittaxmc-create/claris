@@ -19,6 +19,17 @@
  *   el Trip Detail el botón Navigate lleva a ese bloque
  *   (scrollToLiveMap) y en TODAY — que no tiene mapa propio — el
  *   botón abre el detalle del viaje, donde el mapa vive.
+ *
+ * REUBICACIÓN (orden de Miguel, 2026-12-03 ~15:11 EST, manual §68):
+ * el segmento YA NO vive pegado al botón Navigate — Miguel no lo
+ * reconocía ahí y el botón de Google queda COMO ESTABA, entero y
+ * solo. La elección tiene ahora SU PROPIO SITIO: una fila rotulada
+ * «Navigation app» dentro de la tarjeta del mapa en vivo del Trip
+ * Detail (variante «solo» de NavAppSegment: pastilla independiente,
+ * con su menú abriendo hacia abajo para no salir de la tarjeta).
+ * La elección guardada sigue mandando sobre TODOS los botones
+ * Navigate (las tarjetas de dirección y el FULL ROUTE del detalle,
+ * y el hero de TODAY, que ya no lleva segmento propio).
  *   TomTom NO publica en su documentación oficial de desarrollador
  *   un enlace web de rutas reutilizable ni el formato de deep link
  *   de su app (plan.tomtom.com no documenta parámetros de ruta;
@@ -65,10 +76,11 @@ export function NavAppSegment({
 }: {
   value: NavApp
   onChange: (app: NavApp) => void
-  variant: "td" | "sec"
+  variant: "td" | "sec" | "solo"
 }) {
   const [open, setOpen] = useState(false)
   const td = variant === "td"
+  const solo = variant === "solo"
   return (
     <span style={{ position: "relative", display: "inline-flex", flex: "none" }}>
       <button
@@ -79,7 +91,18 @@ export function NavAppSegment({
         title={tx("Navigation app")}
         onClick={() => setOpen((o) => !o)}
         style={
-          td
+          solo
+            ? {
+                background: "var(--surface-2)",
+                border: "1px solid var(--line)",
+                color: "var(--ink)",
+                borderRadius: 999,
+                padding: "7px 12px",
+                font: "600 12.5px var(--body)",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }
+            : td
             ? {
                 background: "var(--td-btn-2)",
                 border: "1px solid var(--td-line-3)",
@@ -126,7 +149,7 @@ export function NavAppSegment({
             onClick={(e) => e.stopPropagation()}
             style={{
               position: "absolute",
-              bottom: "calc(100% + 6px)",
+              ...(solo ? { top: "calc(100% + 6px)" } : { bottom: "calc(100% + 6px)" }),
               right: 0,
               zIndex: 71,
               background: "var(--surface)",

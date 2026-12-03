@@ -21,8 +21,15 @@
  * One shared recorder core serves every screen that mounts this
  * component (TODAY, Trip Detail, Day summary): a single camera stream,
  * and the recording lives while at least one of those screens is open.
+ *
+ * VISIBILITY (Miguel's order, 2026-12-03 ~15:11 EST): the indicator
+ * renders through a portal to document.body with the maximum
+ * z-index, so NO app layer — sheet, backdrop, header, the top band
+ * he calls the "skin" — can ever cover it: while it records, the
+ * camera and its blue light sit on top of everything, visible.
  */
 import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 
 /* ------------------------------------------------------------------ */
 /* On-device storage (IndexedDB) — nothing ever leaves the phone       */
@@ -409,7 +416,7 @@ export function RecordingIndicator() {
 
   const total = segs.reduce((s, x) => s + x.size, 0)
 
-  return (
+  return createPortal(
     <>
       <button
         type="button"
@@ -419,7 +426,7 @@ export function RecordingIndicator() {
           position: "fixed",
           top: "calc(env(safe-area-inset-top, 0px) + 10px)",
           right: 10,
-          zIndex: 9999,
+          zIndex: 2147483000,
           display: "flex",
           alignItems: "center",
           gap: 5,
@@ -460,7 +467,7 @@ export function RecordingIndicator() {
             position: "fixed",
             top: "calc(env(safe-area-inset-top, 0px) + 46px)",
             right: 10,
-            zIndex: 9999,
+            zIndex: 2147483000,
             width: 300,
             maxWidth: "calc(100vw - 20px)",
             maxHeight: "62vh",
@@ -531,6 +538,7 @@ export function RecordingIndicator() {
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body,
   )
 }

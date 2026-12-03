@@ -25,6 +25,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import type { CRMReservation } from "./types"
 import { tx } from "./i18n"
+import { NavAppSegment, type NavApp } from "./nav-app"
 import {
   fitMapView,
   formatEta,
@@ -46,7 +47,17 @@ const slotOf = (lat?: number, lng?: number, address?: string): RouteSlot => ({
   address: (address ?? "").trim(),
 })
 
-export function TripMapBlock({ ctx, r }: { ctx: CrmCtx; r: CRMReservation }) {
+export function TripMapBlock({
+  ctx,
+  r,
+  navApp,
+  onNavAppChange,
+}: {
+  ctx: CrmCtx
+  r: CRMReservation
+  navApp?: NavApp
+  onNavAppChange?: (app: NavApp) => void
+}) {
   const gpsReady = ctx.gps.status === "ready"
   const me: MapPoint | null =
     gpsReady && typeof ctx.gps.lat === "number" && typeof ctx.gps.lng === "number"
@@ -213,6 +224,20 @@ export function TripMapBlock({ ctx, r }: { ctx: CrmCtx; r: CRMReservation }) {
             : tx(gpsReady ? "GPS on" : "Waiting for GPS")}
         </span>
       </div>
+      {/* EL SITIO PROPIO DEL SELECTOR (orden de Miguel, 2026-12-03
+          ~15:11 EST, manual §68): la elección de app de navegación
+          vive AQUÍ, en su fila rotulada dentro de la tarjeta del
+          mapa — ya no pegada al botón Navigate. La tarjeta recorta
+          (overflow:hidden), así que el menú de la pastilla abre
+          HACIA ABAJO y queda dentro de la tarjeta. */}
+      {onNavAppChange && (
+        <div style={{ padding: "0 14px 12px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>{tx("Navigation app")}</span>
+            <NavAppSegment value={navApp ?? "google"} onChange={onNavAppChange} variant="solo" />
+          </div>
+        </div>
+      )}
       {configured === false ? (
         <p className="td-mapmsg">{tx("Live map not configured — the TomTom key is missing.")}</p>
       ) : !view ? (
