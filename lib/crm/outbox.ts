@@ -85,6 +85,8 @@ export type QueueOutcome =
   | { kind: "queued" }
   | { kind: "queued_on_sync" }
   | { kind: "no_phone" }
+  | { kind: "recipient_mismatch" }
+  | { kind: "empty_text" }
   | { kind: "failed"; reason: "too_long" | "bad_phone" | "generic" }
 
 type SendResponse = { ok: boolean; json: () => Promise<unknown> }
@@ -104,11 +106,20 @@ export async function queueApproval(args: {
   message: OutboxMessageLike
   clients: OutboxClientLike[]
   reply: string
+  confirmedRecipient: string
   isSynced: boolean
   fetchFn: SendFetch
 }): Promise<{ outcome: QueueOutcome; phone: string }> {
   const phone = resolveSendPhone(args.message, args.clients)
   if (!phone) return { outcome: { kind: "no_phone" }, phone: "" }
+  const confirmedPhone = dialablePhone(args.confirmedRecipient)
+  // The exact destination shown in the confirmation must still be the
+  // destination resolved for this message at queue time. If the record
+  // changed while the confirmation was open, fail closed without fetch.
+  if (!confirmedPhone || confirmedPhone !== phone) {
+    return { outcome: { kind: "recipient_mismatch" }, phone }
+  }
+  if (!args.reply.trim()) return { outcome: { kind: "empty_text" }, phone }
   try {
     const res = await args.fetchFn("/api/crm/send", {
       method: "POST",
