@@ -860,12 +860,13 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const approveMessage = useCallback(
     async (m: CRMMessage, reply: string): Promise<boolean> => {
       const recipient = resolveSendPhone(m, clients)
+      const confirmedBody = reply.trim()
       if (["sms_transport", "wa_business_transport"].includes(m.lane)) {
         if (!recipient) {
           toast(tx("No valid recipient could be resolved. Nothing was queued."))
           return false
         }
-        if (!reply.trim() || !await confirmMessage(recipient, reply.trim())) return false
+        if (!confirmedBody || !await confirmMessage(recipient, confirmedBody)) return false
       }
       // Re-aprobar un mensaje que estaba ignorado lo devuelve al
       // trabajo activo: deja de contar como ignorado a propósito
@@ -878,7 +879,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         return next
       })
       const nowIso = new Date().toISOString()
-      const approved: CRMMessage = { ...m, draftReply: reply, approvedReply: reply, status: "approved", approvedAt: nowIso, sendState: "", sendError: "", updatedAt: nowIso }
+      const approved: CRMMessage = { ...m, draftReply: confirmedBody || reply, approvedReply: confirmedBody || reply, status: "approved", approvedAt: nowIso, sendState: "", sendError: "", updatedAt: nowIso }
       saveMessage(approved)
       if (!["sms_transport", "wa_business_transport"].includes(m.lane)) {
         const draftOnly = {
@@ -930,7 +931,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         const approvalRes = await fetch("/api/crm/messages/approve", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messageId: m.id, reply }),
+          body: JSON.stringify({ messageId: m.id, reply: confirmedBody }),
         })
         const approvalData = (await approvalRes.json().catch(() => ({}))) as { ok?: boolean; approved?: boolean; error?: string }
         approvalSaved = !!approvalRes.ok && !!approvalData.ok && !!approvalData.approved
@@ -951,7 +952,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const { outcome, phone } = await queueApproval({
         message: m,
         clients,
-        reply,
+        reply: confirmedBody,
         confirmedRecipient: recipient,
         isSynced: synced.current.messages.has(m.id),
         fetchFn: (url, init) => fetch(url, init),
@@ -978,7 +979,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           const queueRes = await fetch("/api/crm/send", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ messageId: stamped.id, to: phone, text: reply }),
+            body: JSON.stringify({ messageId: stamped.id, to: phone, text: confirmedBody }),
           })
           const queueData = (await queueRes.json().catch(() => ({}))) as { ok?: boolean }
           if (!queueRes.ok || !queueData.ok) throw new Error("queue transition failed")
@@ -996,7 +997,11 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const why =
         outcome.kind === "no_phone"
           ? tx("No phone number for this message — the approval is saved, but the send can't be queued until the client has a phone on file.")
-          : outcome.reason === "too_long"
+          : outcome.kind === "recipient_mismatch"
+            ? tx("The recipient changed after confirmation. Nothing was queued; review and confirm again.")
+            : outcome.kind === "empty_text"
+              ? tx("The message text is empty. Nothing was queued.")
+              : outcome.reason === "too_long"
             ? tx("The reply is too long to queue (1,600 characters max). The approval is saved; shorten it and approve again.")
             : outcome.reason === "bad_phone"
               ? tx("That phone number can't be dialed — the approval is saved. Fix the client's phone and approve again.")
