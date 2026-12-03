@@ -19,6 +19,8 @@ export const runtime = "nodejs"
 const PATHNAME = "bank/sync-request.json"
 
 export async function POST() {
+  const owner = await requireCrmOwner()
+  if (owner.response) return owner.response
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return NextResponse.json({ ok: false, error: "blob not configured" }, { status: 503 })
   }

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { timingSafeEqual } from "crypto"
+import { requireCrmOwner } from "@/lib/finance/require-owner"
 import {
   listPlaidItems,
   plaidConfigured,
@@ -246,7 +248,17 @@ async function loadRegister(): Promise<any[] | null> {
 // Bank feed from Plaid. The cursor asks Plaid only for what changed
 // since the last good sync. Those rows are folded into the register:
 // an id already stored is not inserted again.
-export async function GET() {
+export async function GET(req: Request) {
+  // Internal snapshot fallback uses the server-only publish credential.
+  // Browser requests must carry the normal authenticated CRM owner session.
+  const expected = process.env.BANK_PUBLISH_KEY || ""
+  const supplied = req.headers.get("x-bank-key") || ""
+  const internal = Boolean(expected && supplied && expected.length === supplied.length &&
+    timingSafeEqual(Buffer.from(expected), Buffer.from(supplied)))
+  if (!internal) {
+    const owner = await requireCrmOwner()
+    if (owner.response) return owner.response
+  }
   if (!plaidConfigured()) {
     return NextResponse.json(
       { error: "plaid_not_configured", hint: "Add PLAID_CLIENT_ID and PLAID_SECRET in Vercel" },

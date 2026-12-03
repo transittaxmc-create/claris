@@ -1,0 +1,66 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
+const owner = read("../lib/finance/require-owner.ts")
+const snapshot = read("../app/api/bank/snapshot/route.ts")
+const syncRequest = read("../app/api/bank/sync-request/route.ts")
+const plaidSync = read("../app/api/plaid/sync/route.ts")
+const editTx = read("../app/api/bank/edit-tx/route.ts")
+const financeState = read("../app/api/finance/state/route.ts")
+const financeCloud = read("../components/copiloto/finance-cloud.ts")
+const entry = read("../components/copiloto/copiloto-app.tsx")
+const register = read("../components/copiloto/cash-flow-register.tsx")
+
+test("owner gate uses verified CRM claims and fails closed without configuration", () => {
+  assert.match(owner, /crmSupabaseServer\(\)/)
+  assert.match(owner, /auth\.getClaims\(\)/)
+  assert.match(owner, /claims.*sub/)
+  assert.match(owner, /status: 401/)
+  assert.match(owner, /status: 503/)
+  assert.doesNotMatch(owner, /SUPABASE_SERVICE_ROLE_KEY/)
+})
+
+test("bank snapshot and manual bank edits require the authenticated owner", () => {
+  assert.match(snapshot, /requireCrmOwner\(\)/)
+  assert.match(snapshot, /Cache-Control/)
+  assert.match(editTx, /requireCrmOwner\(\)/)
+})
+
+test("Plaid sync cannot be triggered anonymously; internal fallback is server-key gated", () => {
+  assert.match(plaidSync, /timingSafeEqual/)
+  assert.match(plaidSync, /x-bank-key/)
+  assert.match(plaidSync, /requireCrmOwner\(\)/)
+  assert.match(snapshot, /headers: internalKey \? \{ "x-bank-key": internalKey \}/)
+})
+
+test("manual Plaid sync requests require the authenticated owner", () => {
+  assert.match(syncRequest, /requireCrmOwner\(\)/)
+  assert.match(syncRequest, /export async function POST/)
+})
+
+test("legacy finance cloud read/write API requires the authenticated owner", () => {
+  assert.match(financeState, /requireCrmOwner\(\)/g)
+  assert.match(financeState, /export async function GET/)
+  assert.match(financeState, /export async function POST/)
+})
+
+test("finance projections remain local-only; cloud sync is not silently re-enabled", () => {
+  assert.match(financeCloud, /const FINANCE_CLOUD_ENABLED = false/)
+  assert.match(financeCloud, /if \(!FINANCE_CLOUD_ENABLED\) return/)
+})
+
+test("TODAY trip persistence includes localStorage and IndexedDB recovery", () => {
+  assert.match(entry, /onSave\(\{ \.\.\.draft \}\)/)
+  assert.match(entry, /storageSaved/)
+  assert.match(entry, /saveTripsToIndexedDB/)
+  assert.match(entry, /loadTripsFromIndexedDB/)
+})
+
+test("MONEY SYNC requests a fresh worker run and reads the bank snapshot separately", () => {
+  assert.match(register, /\/api\/bank\/sync-request/)
+  assert.match(register, /fetchBankSnapshot\(15000\)/)
+  assert.match(register, /setTimeout\(\(\) => void fetchBank\(\), 25000\)/)
+  assert.match(register, /setTimeout\(\(\) => void fetchBank\(\), 60000\)/)
+})

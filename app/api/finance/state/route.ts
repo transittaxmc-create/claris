@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { requireCrmOwner } from "@/lib/finance/require-owner"
 
 export const dynamic = "force-dynamic"
 
@@ -25,6 +26,8 @@ function headers(key: string, extra?: Record<string, string>): Record<string, st
 }
 
 export async function GET() {
+  const owner = await requireCrmOwner()
+  if (owner.response) return owner.response
   const cfg = config()
   if (!cfg) return NextResponse.json({ error: "supabase_not_configured" }, { status: 503 })
   try {
@@ -41,6 +44,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const owner = await requireCrmOwner()
+  if (owner.response) return owner.response
   const cfg = config()
   if (!cfg) return NextResponse.json({ error: "supabase_not_configured" }, { status: 503 })
   let body: any = null

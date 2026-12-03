@@ -14,6 +14,7 @@ import { NextResponse } from "next/server"
 import { createHash } from "crypto"
 import { get } from "@vercel/blob"
 import { listPlaidItems, plaidConfigured } from "@/lib/plaid"
+import { requireCrmOwner } from "@/lib/finance/require-owner"
 
 // "SOLO LO NUEVO" (Miguel, 2026-12-01): refrescar el banco NO puede volver
 // a bajar el paquete completo (~2 MB, 5,248 movimientos) cuando nada
@@ -314,7 +315,11 @@ async function fromPlaid(): Promise<Response | null> {
     if (!items.length) return null
     // Same-origin internal call keeps one code path for mapping.
     const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"
-    const r = await fetch(`${origin}/api/plaid/sync`, { cache: "no-store" })
+    const internalKey = process.env.BANK_PUBLISH_KEY || ""
+    const r = await fetch(`${origin}/api/plaid/sync`, {
+      cache: "no-store",
+      headers: internalKey ? { "x-bank-key": internalKey } : {},
+    })
     if (!r.ok) return null
     const body = await r.text()
     return new NextResponse(body, {
@@ -350,6 +355,8 @@ function feedDownResponse(): Response {
 }
 
 export async function GET(req: Request) {
+  const owner = await requireCrmOwner()
+  if (owner.response) return owner.response
   // FIX 2026-11-28: TODO el handler va envuelto — ninguna excepción sin
   // capturar puede volver a convertirse en un 500 con cuerpo vacío; el
   // peor caso es la forma válida con feedDown: true.
