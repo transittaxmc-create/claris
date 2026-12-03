@@ -1,5 +1,5 @@
 // app/api/bank/snapshot/route.ts
-// Prefer direct Plaid when configured + linked; otherwise proxy to legacy feed.
+// Read-only snapshot endpoint: never start a Plaid sync while rendering MONEY.
 //
 // FIX 2026-10-22 (root cause de "0 mov." en Copiloto):
 // fromSupabase() lee la tabla legacy `app_state` (id='register'), cuyos
@@ -13,7 +13,6 @@
 import { NextResponse } from "next/server"
 import { createHash } from "crypto"
 import { get } from "@vercel/blob"
-import { listPlaidItems, plaidConfigured } from "@/lib/plaid"
 import { requireCrmOwner } from "@/lib/finance/require-owner"
 
 // "SOLO LO NUEVO" (Miguel, 2026-12-01): refrescar el banco NO puede volver
@@ -304,55 +303,6 @@ export const dynamic = "force-dynamic"
 
 const UPSTREAM = "https://islandcity-register1.vercel.app/api/bank/snapshot"
 
-async function fromPlaid(req: Request): Promise<Response | null> {
-  if (!plaidConfigured()) return null
-  // FIX 2026-11-28: listPlaidItems() quedaba FUERA del try/catch — si el
-  // fetch a la Supabase bloqueada rechazaba a nivel de red, el handler
-  // reventaba y la ruta devolvía un 500 con cuerpo vacío. Ahora cualquier
-  // fallo aquí es simplemente "esta fuente no dio nada" (null).
-  try {
-    const items = await listPlaidItems()
-    if (!items.length) return null
-    // Same-origin internal call keeps one code path for mapping.
-    const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"
-    const internalKey = process.env.BANK_PUBLISH_KEY || ""
-    // Forward only the current owner's session when Preview has no internal
-    // publish key configured. This keeps the same authenticated principal
-    // across the same-origin server call; the browser never receives a key.
-    const headers = new Headers()
-    if (internalKey) headers.set("x-bank-key", internalKey)
-    const cookie = req.headers.get("cookie")
-    const authorization = req.headers.get("authorization")
-    if (cookie) headers.set("cookie", cookie)
-    if (authorization) headers.set("authorization", authorization)
-    const r = await fetch(`${origin}/api/plaid/sync`, {
-      cache: "no-store",
-      headers,
-    })
-    if (!r.ok) return null
-    const body = await r.text()
-    let parsed: any = null
-    try {
-      parsed = JSON.parse(body)
-    } catch {}
-    if (parsed && Array.isArray(parsed.transactions) && Array.isArray(parsed.accounts)) {
-      const version = legacyVersionOf(parsed)
-      const since = new URL(req.url).searchParams.get("since")
-      if (since && since === version) {
-        return unchangedResponse(version, typeof parsed.as_of === "string" ? parsed.as_of : null, "plaid")
-      }
-      return NextResponse.json(
-        { ...parsed, snapshot_version: version },
-        { headers: { "Cache-Control": "no-store" } },
-      )
-    }
-    return new NextResponse(body, {
-      status: 200,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-    })
-  } catch { return null }
-}
-
 // FIX 2026-11-28 (orden de Miguel): esta ruta NUNCA devuelve un 500 con
 // cuerpo vacío. Si TODAS las fuentes fallan (Blob suspendido, cuota de
 // Supabase agotada, Plaid caído, upstream legacy en 500), responde 200 con
@@ -403,9 +353,6 @@ export async function GET(req: Request) {
     // Plaid directo (via plaid_items) puede estar incompleto si no se conectaron todos los bancos en el app.
     const sbRes = await fromSupabase()
     if (sbRes) return sbRes
-
-    const plaidRes = await fromPlaid(req)
-    if (plaidRes) return plaidRes
 
     // Legacy proxy (BANK_FEED_KEY) — still works until Plaid is linked.
     // Solo se reenvía una respuesta BUENA del upstream: su 500 vacío era
