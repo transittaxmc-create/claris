@@ -321,7 +321,8 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
       ctx.toast(tx("This reservation has no passenger phone number."))
       return
     }
-    const encoded = encodeURIComponent(body)
+    const messageBody = body.trim()
+    const encoded = encodeURIComponent(messageBody)
     if (channel === "whatsapp") {
       const phone = (client?.phone || reservation.passengerPhone || "").replace(/\D/g, "")
       if (!phone) {
@@ -336,7 +337,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         return
       }
       whatsappWindow.opener = null
-      if (!await ctx.confirmMessage(client?.phone || reservation.passengerPhone || "", body)) {
+      if (!await ctx.confirmMessage(client?.phone || reservation.passengerPhone || "", messageBody)) {
         whatsappWindow.close()
         return
       }
@@ -348,7 +349,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         ctx.toast(tx("This reservation has no valid passenger phone number."))
         return
       }
-      if (!await ctx.confirmMessage(recipient, body)) return
+      if (!await ctx.confirmMessage(recipient, messageBody)) return
       ctx.queueOutgoing({
         clientId: reservation.clientId,
         reservationId: reservation.id,
@@ -357,12 +358,12 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         fn: "transport",
         fromName: "Island City Transit",
         fromPhone: recipient,
-        body,
+        body: messageBody,
         draftReply: "",
       })
       ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
     } else {
-      if (!await ctx.confirmMessage(client!.email, body)) return
+      if (!await ctx.confirmMessage(client!.email, messageBody)) return
       window.location.href = "mailto:" + encodeURIComponent(client!.email) +
         "?subject=" + encodeURIComponent("Island City Transit — Trip Receipt") + "&body=" + encoded
     }
