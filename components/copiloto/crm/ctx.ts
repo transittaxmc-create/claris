@@ -121,8 +121,11 @@ export interface CrmCtx {
   saveMessage: (m: CRMMessage) => void
   removeMessage: (id: string) => void
   approveMessage: (m: CRMMessage, reply: string) => Promise<boolean>
-  confirmMessage: (recipient: string, body: string) => Promise<boolean>
+  confirmMessage: (recipient: string, body: string, binding?: { messageId: string }) => Promise<boolean>
   queueOutgoing: (partial: Partial<CRMMessage>) => CRMMessage
+  /* Fallo persistente de aprobación/encolado (PR #107 §C): vive fuera
+     del registro sincronizado para que la revalidación no lo borre. */
+  approvalFailureFor: (id: string) => { reason: string; at: string; stage: "approval" | "queue" } | null
   ignoredMsgIds: Set<string>
   setMsgIgnored: (id: string, ignored: boolean) => void
   /* grupos / bloques / vehículo */
