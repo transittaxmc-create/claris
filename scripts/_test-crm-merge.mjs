@@ -1,3 +1,4 @@
+// CRM 18: keep this guard in the exact-head validation suite.
 // Prueba directa de la fusión nube↔dispositivo del CRM (lib/crm/merge.ts)
 // y de la clasificación de carriles (lib/crm/classify-inbound.ts), sin
 // navegador ni mocks: se importan los módulos reales compilados con el
@@ -174,7 +175,7 @@ console.log("\n== CONTRATO PUSH CLIENTE \u2194 RUTA (P0-01, lote 2026-11-28) =="
   // respuesta simulada del servidor, se prueba en _test-crm-outbox.mjs.)
   const sendRoute = readFileSync(join(ROOT, "app/api/crm/send/route.ts"), "utf8")
   const outbox = readFileSync(join(ROOT, "lib/crm/outbox.ts"), "utf8")
-  check("approveMessage envía to y text", screen.includes("queueApproval({") && outbox.includes("to: phone, text: args.reply"), true)
+  check("approveMessage envía to y text", screen.includes("queueApproval({") && outbox.includes("to: phone, text: args.reply.trim()"), true)
   check("la ruta /send exige to y text", sendRoute.includes("body.to") && sendRoute.includes("body.text"), true)
 }
 

@@ -312,7 +312,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     }
     openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
   }
-  const prepare = (channel: "whatsapp" | "sms" | "email") => {
+  const prepare = async (channel: "whatsapp" | "sms" | "email") => {
     if (channel === "email" && !client?.email) {
       ctx.toast(tx("This client has no email on file. Add it to the client record before preparing an email receipt."))
       return
@@ -321,14 +321,27 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
       ctx.toast(tx("This reservation has no passenger phone number."))
       return
     }
-    const encoded = encodeURIComponent(body)
+    const messageBody = body.trim()
+    const encoded = encodeURIComponent(messageBody)
     if (channel === "whatsapp") {
       const phone = (client?.phone || reservation.passengerPhone || "").replace(/\D/g, "")
       if (!phone) {
         ctx.toast(tx("This reservation has no passenger phone number."))
         return
       }
-      window.open("https://wa.me/" + phone + "?text=" + encoded, "_blank", "noopener,noreferrer")
+      // Reserve the tab synchronously during the click so Safari does
+      // not block it after the asynchronous confirmation dialog.
+      const whatsappWindow = window.open("about:blank", "_blank")
+      if (!whatsappWindow) {
+        ctx.toast(tx("WhatsApp could not be opened. Allow pop-ups and try again."))
+        return
+      }
+      whatsappWindow.opener = null
+      if (!await ctx.confirmMessage(client?.phone || reservation.passengerPhone || "", messageBody)) {
+        whatsappWindow.close()
+        return
+      }
+      whatsappWindow.location.href = "https://wa.me/" + phone + "?text=" + encoded
     } else if (channel === "sms") {
       const recipient = (client?.phone || reservation.passengerPhone || "").trim()
       const digits = recipient.replace(/\D/g, "")
@@ -336,6 +349,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         ctx.toast(tx("This reservation has no valid passenger phone number."))
         return
       }
+      if (!await ctx.confirmMessage(recipient, messageBody)) return
       ctx.queueOutgoing({
         clientId: reservation.clientId,
         reservationId: reservation.id,
@@ -344,11 +358,12 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
         fn: "transport",
         fromName: "Island City Transit",
         fromPhone: recipient,
-        body,
+        body: messageBody,
         draftReply: "",
       })
       ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
     } else {
+      if (!await ctx.confirmMessage(client!.email, messageBody)) return
       window.location.href = "mailto:" + encodeURIComponent(client!.email) +
         "?subject=" + encodeURIComponent("Island City Transit — Trip Receipt") + "&body=" + encoded
     }
@@ -807,7 +822,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     }
   }
 
-  function queueCashAppInvoiceLink() {
+  async function queueCashAppInvoiceLink() {
     if (!cashAppInvoiceUrl) return
     const recipient = (client?.phone || r!.passengerPhone || "").trim()
     const digits = recipient.replace(/\D/g, "")
@@ -819,6 +834,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       setCashAppInvoiceTextPreview("Use this secure Square invoice link to pay your Island City Transit trip with Cash App Pay or card: " + cashAppInvoiceUrl)
       return
     }
+    if (!await ctx.confirmMessage(recipient, cashAppInvoiceTextPreview)) return
     ctx.queueOutgoing({
       clientId: r!.clientId,
       reservationId: r!.id,
@@ -834,7 +850,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     ctx.toast(tx("Payment link submitted to Messages — awaiting outbox confirmation. Not sent yet."))
   }
 
-  function sendPayText() {
+  async function sendPayText() {
 
     const text = method === "Zelle" ? zelleSendText(ctx.vehicle, total, firstName) : paySendText(ctx.vehicle, method, total, firstName)
     if (!textPreview) {
@@ -847,6 +863,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("This client has no valid phone number on file — the message was not queued."))
       return
     }
+    if (!await ctx.confirmMessage(recipient, text)) return
     ctx.queueOutgoing({
       clientId: r!.clientId,
       reservationId: r!.id,
@@ -914,6 +931,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         ctx.toast(tx("This client has no valid phone number on file — the receipt was not queued."))
         return
       }
+      if (!await ctx.confirmMessage(recipient, receiptBody.join("\n"))) return
       ctx.queueOutgoing({
         clientId: r!.clientId,
         reservationId: r!.id,
@@ -927,6 +945,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       })
       ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
     }
+    if (choice === "email" && client?.email && !await ctx.confirmMessage(client.email, receiptBody.join("\n"))) return
     for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: choice })
     if (choice === "email" && client?.email) {
       window.location.href =

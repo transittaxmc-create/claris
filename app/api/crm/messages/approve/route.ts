@@ -39,7 +39,14 @@ export async function POST(req: Request) {
     .eq("user_id", session.userId)
     .eq("id", messageId)
     .maybeSingle()
-  if (readError) return NextResponse.json({ ok: false, error: "approval_unavailable" }, { status: 502 })
+  if (readError) {
+    // PR #107 §B: log the real PostgREST/Postgres code server-side
+    // (schema code only — never message content or credentials) and
+    // return it so the UI can show the concrete reason instead of a
+    // generic failure that revalidation then erases.
+    console.error("[crm/messages/approve] row read failed", { op: "approve.select", code: readError.code || null })
+    return NextResponse.json({ ok: false, error: "approval_unavailable", pgCode: readError.code || undefined }, { status: 502 })
+  }
   if (!row) return NextResponse.json({ ok: false, error: "message_not_in_cloud" }, { status: 404 })
 
   let protectedRecipient = false
@@ -74,7 +81,10 @@ export async function POST(req: Request) {
     .or(APPROVABLE_SEND_STATE_FILTER)
     .select("id")
     .maybeSingle()
-  if (updateError) return NextResponse.json({ ok: false, error: "approval_unavailable" }, { status: 502 })
+  if (updateError) {
+    console.error("[crm/messages/approve] approval update failed", { op: "approve.update", code: updateError.code || null })
+    return NextResponse.json({ ok: false, error: "approval_unavailable", pgCode: updateError.code || undefined }, { status: 502 })
+  }
   if (updated) return NextResponse.json({ ok: true, approved: true })
   if (canApproveSendState(row.send_state)) {
     const retry = await session.supabase
@@ -84,6 +94,11 @@ export async function POST(req: Request) {
       .eq("id", messageId)
       .select("id")
       .maybeSingle()
+    if (retry.error) {
+      // Log and fall through to the final re-read, as before: it may
+      // still recognize an identical queue winner instead of failing.
+      console.error("[crm/messages/approve] approval retry failed", { op: "approve.update_retry", code: retry.error.code || null })
+    }
     if (!retry.error && retry.data) return NextResponse.json({ ok: true, approved: true })
   }
 
@@ -93,7 +108,10 @@ export async function POST(req: Request) {
     .eq("user_id", session.userId)
     .eq("id", messageId)
     .maybeSingle()
-  if (latestError) return NextResponse.json({ ok: false, error: "approval_unavailable" }, { status: 502 })
+  if (latestError) {
+    console.error("[crm/messages/approve] final re-read failed", { op: "approve.reread", code: latestError.code || null })
+    return NextResponse.json({ ok: false, error: "approval_unavailable", pgCode: latestError.code || undefined }, { status: 502 })
+  }
   if (String(latest?.send_state || "").toLowerCase() === "queued" && String(latest?.approved_reply || "") === reply) {
     return NextResponse.json({ ok: true, approved: true, alreadyApproved: true })
   }
