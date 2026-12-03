@@ -25,7 +25,10 @@ test("owner gate uses verified CRM claims and fails closed without configuration
   assert.match(owner, /claims.*sub/)
   assert.match(owner, /status: 401/)
   assert.match(owner, /status: 503/)
-  assert.doesNotMatch(owner, /SUPABASE_SERVICE_ROLE_KEY/)
+  assert.match(owner, /CRM_OWNER_USER_ID/)
+  assert.match(owner, /userId !== expectedOwnerId/)
+  assert.match(owner, /status: 403/)
+  assert.doesNotMatch(owner, /user_metadata|SUPABASE_SERVICE_ROLE_KEY/)
 })
 
 test("bank snapshot and manual bank edits require the authenticated owner", () => {
@@ -60,7 +63,7 @@ test("cross-device data publishing requires an owner session and constant-time s
   assert.doesNotMatch(dataPublish, /key !== expected/)
 })
 
-test("manual MONEY SYNC writes only the existing CRM bank_state marker after owner auth", () => {
+test("manual MONEY SYNC writes only the existing CRM bank_state marker after exact owner auth", () => {
   assert.ok(syncRequest.includes("requireCrmOwner()"))
   assert.ok(syncRequest.includes("crmSupabaseAdmin()"))
   assert.ok(syncRequest.includes('.from("bank_state")'))
@@ -70,15 +73,7 @@ test("manual MONEY SYNC writes only the existing CRM bank_state marker after own
   assert.ok(!syncRequest.includes("@vercel/blob"))
   assert.ok(!syncRequest.includes("BLOB_READ_WRITE_TOKEN"))
   assert.ok(!syncRequest.toLowerCase().includes("nonce"))
-})
-
-test("manual MONEY SYNC worker polling is authenticated and fails closed", () => {
-  assert.ok(syncRequest.includes("export async function GET(req: Request)"))
-  assert.ok(syncRequest.includes("BANK_PUBLISH_KEY"))
-  assert.ok(syncRequest.includes("timingSafeEqual"))
-  assert.ok(syncRequest.includes("status: 401"))
-  assert.ok(syncRequest.includes("status: 503"))
-  assert.ok(syncRequest.includes(".maybeSingle()"))
+  assert.ok(!syncRequest.includes("export async function GET"))
 })
 
 test("legacy finance cloud read/write API requires the authenticated owner", () => {
