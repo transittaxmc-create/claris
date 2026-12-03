@@ -635,7 +635,7 @@ export function EntryScreen({
               type="button"
               onClick={onGoDashboard}
               title="Open the DASHBOARD"
-              className="flex items-center gap-1 rounded-full border border-amber-300/50 bg-amber-300/10 px-2 py-1.5 text-[9px] font-bold tracking-[0.08em] text-amber-200"
+              className="flex items-center gap-1 rounded-lg border border-amber-300/50 bg-amber-300/10 px-2 py-1.5 text-[9px] font-bold tracking-[0.08em] text-amber-200"
             >
               <Gauge className="size-3" />
               DASHBOARD
@@ -654,7 +654,7 @@ export function EntryScreen({
             onClick={onGoMessages}
             title={pendingMessages > 0 ? `${pendingMessages} pending message${pendingMessages === 1 ? "" : "s"} — open Messages` : "Open Messages"}
             className={cn(
-              "flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+              "flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold",
               pendingMessages > 0
                 ? "border-amber-300/60 bg-amber-300/10 text-amber-200"
                 : "border-neutral-700 bg-neutral-800/40 text-neutral-400",
