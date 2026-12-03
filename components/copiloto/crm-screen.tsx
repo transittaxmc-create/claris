@@ -150,6 +150,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const placeRef = useRef(place)
   placeRef.current = place
   const [toastState, setToastState] = useState<{ id: number; msg: string } | null>(null)
+  const [messageConfirmation, setMessageConfirmation] = useState<{ recipient: string; body: string } | null>(null)
+  const messageConfirmationResolver = useRef<((confirmed: boolean) => void) | null>(null)
   const [recHideFor, setRecHideFor] = useState("")
   const [headerLogo] = useState<"gold" | "blue">(() => {
     // Decisión final de Miguel (2026-11-28 ~18:13): el logo del
@@ -176,6 +178,19 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
 
   const patchUi = useCallback((p: Partial<UiState>) => setUi((u) => ({ ...u, ...p })), [])
   const toast = useCallback((msg: string) => setToastState({ id: Date.now(), msg }), [])
+  const confirmMessage = useCallback((recipient: string, body: string): Promise<boolean> => {
+    const to = recipient.trim()
+    const text = body.trim()
+    if (!to || !text) { toast(tx("A recipient and complete message are required. Nothing was queued.")); return Promise.resolve(false) }
+    if (messageConfirmationResolver.current) { toast(tx("Finish or cancel the open message confirmation first.")); return Promise.resolve(false) }
+    return new Promise<boolean>((resolve) => { messageConfirmationResolver.current = resolve; setMessageConfirmation({ recipient: to, body: text }) })
+  }, [toast])
+  const resolveMessageConfirmation = useCallback((confirmed: boolean) => {
+    const resolve = messageConfirmationResolver.current
+    messageConfirmationResolver.current = null
+    setMessageConfirmation(null)
+    resolve?.(confirmed)
+  }, [])
   useEffect(() => {
     if (!toastState) return
     const t = setTimeout(() => setToastState((s) => (s?.id === toastState.id ? null : s)), 2600)
@@ -844,6 +859,10 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
 
   const approveMessage = useCallback(
     async (m: CRMMessage, reply: string): Promise<boolean> => {
+      const recipient = m.toPhone || m.fromPhone || clients.find((client) => client.id === m.clientId)?.phone || ""
+      if (["sms_transport", "wa_business_transport"].includes(m.lane) && recipient && reply.trim()) {
+        if (!await confirmMessage(recipient, reply.trim())) return false
+      }
       // Re-aprobar un mensaje que estaba ignorado lo devuelve al
       // trabajo activo: deja de contar como ignorado a propósito
       // (la luz de mensajes vuelve a mandar) — diseño de Miguel,
@@ -981,7 +1000,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       toast(why)
       return false
     },
-    [saveMessage, toast, clients],
+    [saveMessage, toast, clients, confirmMessage],
   )
 
   const queueOutgoing = useCallback(
@@ -1163,7 +1182,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     findClient: (id) => clients.find((c) => c.id === id),
     findOrCreateClient,
     saveReservation, removeReservation, updateReservation,
-    saveMessage, removeMessage, approveMessage, queueOutgoing,
+    saveMessage, removeMessage, approveMessage, confirmMessage, queueOutgoing,
     ignoredMsgIds,
     setMsgIgnored: (id, ignored) =>
       setIgnoredMsgIds((prev) => {
@@ -1390,6 +1409,20 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       {ui.resForm && <ReservationFormSheet ctx={ctx} />}
       {ui.settings && <SettingsSheet ctx={ctx} />}
       {ui.paySel && <PaySheet ctx={ctx} />}
+      {messageConfirmation && (
+        <div className="sheetwrap" role="dialog" aria-modal="true" aria-label={tx("Confirm customer message")} style={{ zIndex: 10000 }}>
+          <div className="sheet" style={{ maxWidth: 560, width: "min(560px, calc(100% - 24px))", maxHeight: "85vh", overflow: "auto" }}>
+            <div className="sheet-h"><b>{tx("CONFIRM CUSTOMER MESSAGE")}</b></div>
+            <div className="fld"><label>{tx("Recipient")}</label><div style={{ fontWeight: 800, overflowWrap: "anywhere" }}>{messageConfirmation.recipient}</div></div>
+            <div className="fld"><label>{tx("Complete message")}</label><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", font: "inherit", lineHeight: 1.45, maxHeight: "42vh", overflow: "auto", margin: 0, padding: 12, border: "1px solid var(--line)", borderRadius: 10 }}>{messageConfirmation.body}</pre></div>
+            <p className="notebox">{tx("Nothing is queued or sent unless you press Confirm. Cancel or close this screen to send nothing.")}</p>
+            <div className="sheet-actions">
+              <button type="button" className="btn" onClick={() => resolveMessageConfirmation(false)}>{tx("CANCEL — SEND NOTHING")}</button>
+              <button type="button" className="btn primary" onClick={() => resolveMessageConfirmation(true)}>{tx("CONFIRM MESSAGE")}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {toastState && (
         <div className="crmxtoast show" role="status">
           {toastState.msg}

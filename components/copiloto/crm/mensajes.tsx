@@ -575,11 +575,12 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane)) return
     const needsQueue = m.sendState === "failed" || (m.status === "approved" && m.sendState === "")
     if (!["queued", "failed"].includes(m.sendState) && !needsQueue) return
+    const to = m.toPhone || m.fromPhone || knownClient?.phone || ""
+    const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
+    if (!await ctx.confirmMessage(to, text)) return
     try {
       let sendable: CRMMessage = m
       if (needsQueue) {
-        const to = m.toPhone || m.fromPhone || knownClient?.phone || ""
-        const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
         const queueRes = await fetch("/api/crm/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1293,11 +1294,16 @@ export function BroadcastSheet({ ctx }: { ctx: CrmCtx }) {
           : c.laneLabel === "transport" || c.laneLabel === "both")
   const close = () => ctx.patchUi({ broadcast: false })
 
-  function send() {
+  async function send() {
     if (!text.trim() || targets.length === 0) return
-    if (!window.confirm(tx("Queue this message for") + " " + targets.length + " " + tx("tax clients? Each one enters the outbox as its own approved message."))) return
+    const body = text.trim()
+    const confirmedTargets: typeof targets = []
+    for (const client of targets) {
+      if (!await ctx.confirmMessage(client.phone || "", body)) return
+      confirmedTargets.push(client)
+    }
     const ref = "camp-" + Date.now().toString(36)
-    for (const c of targets) {
+    for (const c of confirmedTargets) {
       ctx.queueOutgoing({
         clientId: c.id,
         channel: "WhatsApp",

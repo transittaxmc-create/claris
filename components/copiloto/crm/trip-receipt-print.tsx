@@ -191,7 +191,7 @@ export function TripReceiptPrint({
     }
   }
 
-  function resendSavedReceiptByText() {
+  async function resendSavedReceiptByText() {
     if (!snapshot) return
     setError("")
     if (!ctx.signedIn) {
@@ -228,6 +228,7 @@ export function TripReceiptPrint({
       setError("This saved receipt is too long for one text message. It was not queued.")
       return
     }
+    if (!await ctx.confirmMessage(destination, text)) return
     const queued = ctx.queueOutgoing({
       clientId: reservation.clientId || "",
       reservationId: reservation.id,
