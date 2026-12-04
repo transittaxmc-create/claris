@@ -80,8 +80,8 @@ export function AgentWorkspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
   const [participants, setParticipants] = useState<SpecialistId[]>(["deepseek"])
-  const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
-  const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
+  const mode = "coordinated" as const
+  const coordinatorId: ProviderId = "openai"
   const [topicNotes, setTopicNotes] = useState("")
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -121,7 +121,7 @@ export function AgentWorkspace() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory: { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator },
-          participantIds: selected,
+          participantIds: Array.from(new Set(["openai", ...selected.filter((id) => id !== "openai")])),
           messages: next.slice(-80),
         }),
       })
@@ -182,10 +182,8 @@ export function AgentWorkspace() {
           setThreadId(active.id)
           persistLocalThread(active.id)
           setMessages(active.messages)
-          setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
+          setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => id !== "openai" && AGENTS.some((agent) => agent.id === id)))
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : "")
-          setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
-          setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
@@ -288,10 +286,10 @@ export function AgentWorkspace() {
   )
 
   const toggleParticipant = async (id: SpecialistId) => {
-    if (!statuses[id]?.configured || sending || participantSaving || !threadId) return
+    if (id === "openai" || !statuses[id]?.configured || sending || participantSaving || !threadId) return
     const next = participants.includes(id)
-      ? participants.filter((item) => item !== id)
-      : [...participants, id]
+      ? participants.filter((item) => item !== id && item !== "openai")
+      : [...participants.filter((item) => item !== "openai"), id]
     setParticipants(next)
     persistLocalThread(threadId, next)
     setNotice("")
@@ -350,12 +348,9 @@ export function AgentWorkspace() {
   const send = async () => {
     const content = input.trim()
     if (!content || sending || !threadId) return
-    const selected = [...new Set(participants)]
-    const coordinator = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const activeIds = mode === "coordinated" && !selected.includes(coordinator as ProviderId) ? [...selected, coordinator as ProviderId] : selected
-    if (!activeIds.length) { setNotice("Include at least one configured agent in this topic."); return }
+    const coordinator: ProviderId = "openai"
+    const activeIds = Array.from(new Set(["openai", ...participants]))
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
-    if (mode === "free" && coordinator !== "none" && !activeIds.includes(coordinator as ProviderId)) { setNotice("Include the assigned coordinator in this topic or select No coordinator."); return }
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     const next = [...messages, userMessage]
     setMessages(next); setInput(""); setSending(true); setNotice("")
@@ -382,17 +377,6 @@ export function AgentWorkspace() {
       } catch (error) {
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[coordinator as ProviderId] + " coordinator response failed: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: coordinator as ProviderId }]
       }
-    } else {
-      const order = coordinator === "none" ? activeIds : [...activeIds.filter((id) => id !== coordinator), coordinator as ProviderId]
-      for (const id of order) {
-        try {
-          const reply = await callAgent(id, finalMessages, coordinator !== "none" && id === coordinator)
-          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: id }]
-        } catch (error) {
-          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[id] + " could not respond: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: id }]
-        }
-        setMessages(finalMessages)
-      }
     }
     setMessages(finalMessages)
     saveLocal(threadId, finalMessages)
@@ -415,28 +399,26 @@ export function AgentWorkspace() {
 
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
-    setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
+    setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => id !== "openai" && AGENTS.some((agent) => agent.id === id)))
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : "")
-    setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
-    setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setMessages(item.messages || [])
     setCloudState("saved")
     setNotice("")
   }
 
-  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : mode === "coordinated" ? (AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates this topic.") : (coordinatorId === "none" ? "You direct the free conversation." : AGENT_NAMES[coordinatorId] + " moderates the free conversation.")
+  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : "ChatGPT coordinates this topic."
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
-    const selected = participants.includes(agent.id)
+    const selected = agent.id === "openai" || participants.includes(agent.id)
     return (
       <button key={agent.id} type="button" role="switch" aria-checked={selected}
         aria-label={"Include " + agent.name + " in this conversation"}
-        disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
+        disabled={agent.id === "openai" || !ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
         className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition " +
           (selected ? "bg-[#26394b] text-white ring-1 ring-slate-600" : "text-slate-300 hover:bg-slate-800/70") +
-          (!ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}>
+          (agent.id === "openai" || !ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}>
         <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " + (selected ? "bg-[#3a5269]" : "bg-slate-800")}><Bot size={17} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{agent.name}</span>
@@ -465,9 +447,10 @@ export function AgentWorkspace() {
             <span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">AI TEAM</span>
             <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{participants.length} selected</span>
           </div>
-          <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">WORKING MODE</div>
-          <div className="mb-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>ChatGPT coordinates</button><button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Free conversation</button></div>
-          <label className="mb-1 block text-[10px] font-semibold tracking-[0.16em] text-slate-500">COORDINATOR</label><select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="mb-3 w-full rounded-lg border border-slate-700 bg-[#111d28] px-3 py-2 text-xs text-slate-200">{mode === "free" && <option value="none">No coordinator — I direct the team</option>}{AGENTS.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select>
+          <div className="mb-3 rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-3">
+            <div className="text-xs font-semibold text-emerald-200">COORDINATED MODE</div>
+            <p className="mt-1 text-[11px] leading-5 text-slate-400">ChatGPT is the fixed coordinator. Selected specialists analyze in parallel; ChatGPT synthesizes their findings.</p>
+          </div>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#111d28] p-3">
