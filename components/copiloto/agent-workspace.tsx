@@ -174,6 +174,9 @@ export function AgentWorkspace() {
         setServices(data.services || null)
         setStatusError("")
         setStatusLoaded(true)
+        setParticipants((current) => current.length === 1 && current[0] === "deepseek"
+          ? AGENTS.filter((agent) => nextStatuses[agent.id]?.configured).map((agent) => agent.id)
+          : current.filter((id) => nextStatuses[id]?.configured))
         setCoordinatorId((current) => current === "openai" && !nextStatuses.openai?.configured
           ? (["deepseek", "anthropic", "gemini", "xai"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
           : current)
@@ -526,7 +529,7 @@ export function AgentWorkspace() {
         <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " + (selected ? "bg-[#23613f]" : "bg-slate-800")}><Bot size={17} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{agent.name}</span>
-          <span className="block truncate text-[11px] text-slate-400">{ready ? agent.description : "API key not configured"}</span>
+          <span className="block truncate text-[11px] text-slate-400">{ready ? agent.description : "Not connected · add provider key in Settings → AGENTS — API KEYS"}</span>
         </span>
         <span className={"flex h-6 w-10 items-center rounded-full p-1 transition " + (selected ? "justify-end bg-emerald-700" : "justify-start bg-slate-700")}><span className="h-4 w-4 rounded-full bg-white" /></span>
       </button>
@@ -559,7 +562,7 @@ export function AgentWorkspace() {
           <label className="mb-1 block text-[10px] font-semibold tracking-[0.16em] text-slate-500">ASSIGN COORDINATOR</label>
           <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="mb-3 w-full rounded-lg border border-slate-700 bg-[#10251b] px-3 py-2 text-xs text-slate-200">
             {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
-            {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : " · add API key in Settings"}</option>)}
           </select>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
@@ -605,7 +608,7 @@ export function AgentWorkspace() {
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">ASSIGN COORDINATOR</label>
               <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0a1b13] px-3 py-2 text-xs text-slate-200">
                 {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
-                {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : " · add API key in Settings"}</option>)}
               </select>
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">MEMORY FOR THIS TOPIC ONLY</label>
               <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={4} placeholder="Notes and decisions for this topic only." className="w-full resize-y rounded-lg border border-slate-700 bg-[#0a1b13] p-2 text-xs text-slate-200 outline-none" />
