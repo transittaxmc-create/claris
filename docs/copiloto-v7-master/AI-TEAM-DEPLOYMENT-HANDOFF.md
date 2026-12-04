@@ -2,17 +2,19 @@
 
 **PR:** https://github.com/transittaxmc-create/claris/pull/119  
 **Branch:** `feat/copiloto-agent-workspace-preview-2026-12-04`  
-**Last reviewed HEAD:** `e92337215e54b2ecc8fb94ef32e8eb6461978c0a`  
-**PR state:** Draft — do not merge.
+**Last reviewed HEAD:** see the current `head_sha` on PR #119; this handoff is updated with the same workstream.  
+**PR state:** Draft — not merged.
 
 ## Confirmed interaction model
 
-Miguel selected **coordinated mode**. ChatGPT is the fixed coordinator and cannot be switched off or replaced. Dixie/DeepSeek, Claude, Gemini, and Grok are optional specialist participants. Specialists receive the same topic transcript independently; ChatGPT receives their findings and returns the coordinated synthesis in the same chat. Free-form agent debate is not part of the selected design.
+Both modes are supported. In **coordinated mode**, Miguel can assign ChatGPT or any configured specialist as coordinator; the other selected agents contribute independent findings before the coordinator synthesizes them. In **free conversation mode**, agents respond in sequence to the evolving shared topic transcript, and Miguel may direct the team without a coordinator. A single configured agent can also be selected for a focused one-agent test.
 
 ## Implemented in this workstream
 
-- Phone-responsive /agents workspace and link from the existing Copiloto AI screen.
+- Full-height, wider /agents workspace with a larger conversation canvas, wider reading column, larger message bubbles and composer; the change is scoped to the AI Team page only.
 - One thread ID per topic, participant list, topic notes, and message history.
+- Live in-page activity events and serialized cloud timeline updates as agents start, return results, and complete; provider response text appears when each provider call completes (not token-by-token streaming).
+- Local-only test fallback: if cloud topic storage is unavailable, authenticated users can still test configured providers using the current browser transcript. The page clearly warns that localStorage is not encrypted and that cloud archive is unavailable. Do not use real client, tax, payment or other sensitive data in this mode.
 - CRM-authenticated thread API with owner-scoped RLS migration.
 - Per-agent, per-topic read permission records for GitHub file reads, Vercel deployment status, and Supabase schema inspection.
 - One-request external research switch. Research requires the global server-side service switch plus a read grant for the requesting agent in this topic.
@@ -22,8 +24,8 @@ Miguel selected **coordinated mode**. ChatGPT is the fixed coordinator and canno
 
 ## Security boundaries
 
-- The migration is included but **not applied**. Manual backup and explicit approval are required before applying it.
-- Local fallback uses browser localStorage and is not encrypted by localStorage itself. Do not use real tax/client records or secrets in local-only mode.
+- The migration is included but **not applied**. Manual backup and separate explicit approval are required before applying it.
+- Local-only mode uses browser localStorage, which is not encrypted by localStorage itself. It permits provider testing but does not provide cross-device sync or cloud archive. Do not use real tax/client records, payment data or secrets in this mode.
 - Current external research is read-only and limited to GitHub file reads, Vercel deployment status, and Supabase schema/table listing. General public-web search is not connected.
 - Permission API exposes read grants only. File writes, PR creation, merges, Preview/Production deployment actions, migrations, customer messages, and payment actions are not enabled.
 - Provider APIs receive only the current topic transcript/notes supplied for that turn. Providers may have their own data retention policies; Copiloto cannot guarantee their independent retention behavior.
@@ -32,15 +34,16 @@ Miguel selected **coordinated mode**. ChatGPT is the fixed coordinator and canno
 
 - GitHub PR remains Draft.
 - The previous Vercel Preview failed on an older commit with malformed escaped newline syntax. The affected source locations were corrected afterward.
-- Vercel now reports the team's build-rate limit for Preview builds. No Preview READY deployment has been verified for the reviewed HEAD.
-- GitHub workflow runs were not returned for the reviewed HEAD; exact-head CI/build remains unverified.
-- The Supabase migration has not been run.
+- The latest checked commit status reports Vercel `failure` with the build-rate-limit upgrade link. No exact-head Preview READY deployment has been verified.
+- GitHub Actions returned no workflow runs for the previously checked HEAD; exact-head CI/build remains unverified and must be rechecked after the latest commits.
+- The Vercel deployments listing returned HTTP 403 forbidden for this connection; deployment state cannot be independently verified through that endpoint at present.
+- The Supabase migration has not been run. Cloud history/archive remains blocked until the migration is approved, backed up and applied.
 - No production branch, production deployment, live customer message, real payment, or real customer data was changed.
 
 ## Next actions
 
-1. Wait for Vercel build quota to reset or resolve the plan-level build limit; then obtain a Preview for the exact latest HEAD.
-2. Confirm exact-head build and CI are green.
-3. Test /agents on iPhone: coordinator always present, participant switches, independent specialist results, ChatGPT synthesis, topic history isolation, local-only fallback, per-agent read grant denial/allow behavior, and research reset after one turn.
-4. Review the SQL migration and RLS policies. Only after manual backup and Miguel's explicit approval, apply the migration.
-5. Keep PR #119 Draft until Miguel reviews the Preview and approves any next release gate.
+1. Recheck exact-head status and workflow runs after the latest page commits.
+2. Resolve the Vercel build-rate limit and obtain a Preview for the exact latest HEAD; verify the deployment is READY before calling the UI tested.
+3. Test /agents on iPhone and desktop: coordinated mode with a swappable coordinator, free mode with and without a coordinator, one-agent tests, agent response attribution, timeline ordering, archive recovery, topic isolation, and read-grant denial/allow behavior.
+4. Review the SQL migration and RLS policies. Only after manual backup and Miguel's separate explicit approval, apply the migration and verify cloud history/archive.
+5. Keep PR #119 Draft until exact-head CI/Preview are green and Miguel approves the release gate. Production is not published by this workstream yet.
