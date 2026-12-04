@@ -45,3 +45,8 @@ test("local-only browser fallback is explicitly labeled unencrypted and non-arch
   assert.match(workspace, /localStorage is not encrypted/)
   assert.match(workspace, /will not be archived to the CRM/)
 })
+
+test("final archive uses the coordinator's actual summary and has an honest fallback", () => {
+  assert.match(workspace, /if \(coordinatorCall\) archiveSummary = result\.reply/)
+  assert.match(workspace, /archiveSummary = archiveSummary \|\| "The assigned report owner did not return a summary/)
+})
