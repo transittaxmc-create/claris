@@ -454,11 +454,6 @@ export function AgentWorkspace() {
             <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured)} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             <p className="mt-2 text-[10px] text-slate-500">{services?.accessEnabled ? "Server-side service access is enabled." : "Server-side service access is off."} GitHub {services?.github.configured ? "ready" : "not configured"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
           </div>
-          <div className="mt-3 rounded-xl border border-slate-800 bg-[#111d28] p-3">
-            <div className="mb-1 text-xs font-semibold text-slate-300">Debate mode</div>
-            <p className="mb-2 text-[11px] leading-5 text-slate-500">Agents receive earlier replies and can address one another directly.</p>
-            <button type="button" role="switch" aria-checked={debate} disabled={sending || participants.length < 2} onClick={() => setDebate((value) => !value)} className={"relative h-6 w-11 rounded-full " + (debate ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable agent debate"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (debate ? "left-6" : "left-1")} /></button>
-          </div>
           <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani remains a separate Gateway relay and is not represented as a direct provider connection.</div>
         </aside>
 
