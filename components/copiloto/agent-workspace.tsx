@@ -50,6 +50,8 @@ function timeLabel() {
   return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
 }
 
+const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
+
 function localKey(threadId: string) {
   return "copiloto_agent_thread_v1_" + threadId
 }
@@ -137,6 +139,7 @@ export function AgentWorkspace() {
   const saveLocal = useCallback((id: string, next: ChatMessage[]) => {
     try {
       localStorage.setItem(localKey(id), JSON.stringify(next.slice(-80)))
+      localStorage.setItem(LOCAL_ACTIVE_THREAD, id)
     } catch {}
   }, [])
 
@@ -408,6 +411,7 @@ export function AgentWorkspace() {
 
   const newConversation = () => {
     const nextId = crypto.randomUUID()
+    try { localStorage.setItem(LOCAL_ACTIVE_THREAD, nextId) } catch {}
     setThreadId(nextId)
     persistLocalThread(nextId, participants)
     setMessages([])
