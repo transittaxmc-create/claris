@@ -69,7 +69,15 @@ export async function POST(req: Request) {
     thread = created
   }
   if (!(thread.participant_ids || []).includes(agentId)) {
-    return NextResponse.json({ error: "agent_not_a_thread_participant" }, { status: 403 })
+    const updatedParticipants = [...new Set([...(thread.participant_ids || []), agentId, "openai"])]
+    const { data: updatedThread, error: updateThreadError } = await auth.supabase.from("agent_threads")
+      .update({ participant_ids: updatedParticipants, updated_at: new Date().toISOString() })
+      .eq("id", threadId).eq("user_id", auth.userId)
+      .select("id,participant_ids").single()
+    if (updateThreadError || !updatedThread) {
+      return NextResponse.json({ error: "agent_not_a_thread_participant" }, { status: 403 })
+    }
+    thread = updatedThread
   }
 
   const { data, error } = await auth.supabase.from("agent_tool_permissions").upsert({
