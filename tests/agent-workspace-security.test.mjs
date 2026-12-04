@@ -6,6 +6,8 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 const threads = read("app/api/agent-threads/route.ts")
 const permissions = read("app/api/agent-tool-permissions/route.ts")
 const chat = read("app/api/ai-chat/route.ts")
+const status = read("app/api/agents/status/route.ts")
+const agentKeys = read("lib/crm/agent-keys.ts")
 const migration = read("supabase/migrations/20261204200000_agent_threads.sql")
 const workspace = read("components/copiloto/agent-workspace.tsx")
 
@@ -49,4 +51,14 @@ test("local-only browser fallback is explicitly labeled unencrypted and non-arch
 test("final archive uses the coordinator's actual summary and has an honest fallback", () => {
   assert.match(workspace, /if \(coordinatorCall\) archiveSummary = result\.reply/)
   assert.match(workspace, /archiveSummary = archiveSummary \|\| "The assigned report owner did not return a summary/)
+})
+
+test("agent status is owner-authenticated and returns only configured booleans, never key values", () => {
+  assert.match(status, /supabase\.auth\.getClaims\(\)/)
+  assert.match(status, /authentication_required/)
+  assert.match(status, /getAgentsStatus\(\)/)
+  assert.match(agentKeys, /configured: true/)
+  assert.match(agentKeys, /source: "settings"/)
+  assert.match(agentKeys, /source: "env"/)
+  assert.doesNotMatch(status, /apiKey|agentConfig|DEEPSEEK_API_KEY|GEMINI_API_KEY/)
 })
