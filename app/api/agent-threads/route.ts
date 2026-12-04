@@ -41,7 +41,6 @@ export async function POST(req: Request) {
   if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || !body.participantIds.length || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
   const participants = [...new Set(body.participantIds)]
   if (participants.some((x) => typeof x !== "string" || !ALLOWED.has(x))) return NextResponse.json({ error: "invalid_participant" }, { status: 400 })
-  if (!participants.includes("openai")) return NextResponse.json({ error: "chatgpt_coordinator_required" }, { status: 400 })
   if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) return NextResponse.json({ error: "invalid_messages" }, { status: 400 })
   let total = 0
   const messages = []
