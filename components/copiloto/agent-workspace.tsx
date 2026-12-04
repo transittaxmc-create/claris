@@ -417,14 +417,14 @@ export function AgentWorkspace() {
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
-    const selected = agent.id === "openai" || participants.includes(agent.id)
+    const selected = participants.includes(agent.id)
     return (
       <button key={agent.id} type="button" role="switch" aria-checked={selected}
         aria-label={"Include " + agent.name + " in this conversation"}
-        disabled={agent.id === "openai" || !ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
+        disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
         className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition " +
           (selected ? "bg-[#26394b] text-white ring-1 ring-slate-600" : "text-slate-300 hover:bg-slate-800/70") +
-          (agent.id === "openai" || !ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}>
+          (!ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}>
         <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " + (selected ? "bg-[#3a5269]" : "bg-slate-800")}><Bot size={17} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{agent.name}</span>
@@ -481,12 +481,12 @@ export function AgentWorkspace() {
           <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-[#0d151e] px-3 py-2 md:hidden">
             <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{"ChatGPT · Coordinator"}</span>
             {AGENTS.map((agent) => (
-              <button key={agent.id} type="button" role="switch" aria-checked={agent.id === "openai" || participants.includes(agent.id)}
-                disabled={agent.id === "openai" || !statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
+              <button key={agent.id} type="button" role="switch" aria-checked={participants.includes(agent.id)}
+                disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
                 className={"shrink-0 rounded-full border px-3 py-2 text-xs font-medium " +
-                  (agent.id === "openai" || participants.includes(agent.id) ? "border-slate-500 bg-[#26394b] text-white" : "border-slate-800 text-slate-400") +
-                  (!statuses[agent.id]?.configured || agent.id === "openai" ? " opacity-40" : "")}>
-                {agent.name} {agent.id === "openai" || participants.includes(agent.id) ? "✓" : "+"}
+                  (participants.includes(agent.id) ? "border-slate-500 bg-[#26394b] text-white" : "border-slate-800 text-slate-400") +
+                  (!statuses[agent.id]?.configured ? " opacity-40" : "")}>
+                {agent.name} {participants.includes(agent.id) ? "✓" : "+"}
               </button>
             ))}
             <button type="button" onClick={() => setAccessOpen((value) => !value)} className="shrink-0 rounded-full border border-slate-700 px-3 py-2 text-xs text-slate-300">{accessOpen ? "Close access" : "Access"}</button>
