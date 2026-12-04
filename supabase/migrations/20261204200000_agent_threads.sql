@@ -12,7 +12,6 @@ create table if not exists public.agent_threads (
   updated_at timestamptz not null default now(),
   constraint agent_threads_participants_allowed check (
     participant_ids <@ array['deepseek','openai','anthropic','gemini','xai']::text[]
-    and 'openai' = any(participant_ids)
     and cardinality(participant_ids) between 1 and 5
   )
 );
