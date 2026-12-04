@@ -41,7 +41,7 @@ create table if not exists public.agent_tool_permissions (
   agent_id text not null check (agent_id in ('deepseek','openai','anthropic','gemini','xai')),
   tool_key text not null check (tool_key in (
     'web.search','github.read','github.pr.create','github.file.write',
-    'vercel.preview.deploy','supabase.schema.read','supabase.migration.apply'
+    'vercel.deployments.read','vercel.preview.deploy','supabase.schema.read','supabase.migration.apply'
   )),
   access_level text not null check (access_level in ('read','write','execute')),
   enabled boolean not null default false,
