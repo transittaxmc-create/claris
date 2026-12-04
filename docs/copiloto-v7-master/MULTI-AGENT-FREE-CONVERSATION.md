@@ -14,9 +14,9 @@ Amani remains a separate Agent Gateway relay, not a directly connected provider.
 - Scoped provider requests require a valid thread ID, verify thread ownership, and require the requested provider to be in that thread's participant list.
 - The global project brief and account-wide service context are suppressed by default for scoped provider requests.
 - Each specialist receives only the current topic transcript. ChatGPT receives that transcript plus the specialists' clearly labelled findings for synthesis.
-- The UI saves the user message and participant list to the owner-scoped thread before dispatching any provider request. If the migration is unavailable, the UI blocks provider dispatch rather than creating an apparently shared but device-only conversation.
+- Before provider dispatch, the UI attempts to create or update the authenticated owner's cloud topic. If cloud persistence is unavailable, it explicitly enters local-only test mode and permits provider testing with the signed-in owner's browser transcript only. The UI warns that localStorage is not encrypted and that the transcript will not be archived or synced across devices. Use synthetic prompts only in this mode.
 - Each assigned provider receives only the current thread transcript, including relevant prior participant messages and activity records. Newly assigned participants load the same saved thread before contributing.
-- Browser local storage is a device-local fallback, not an encrypted vault. Cloud-saved threads use authenticated Supabase access and owner-scoped RLS.
+- Browser local storage is a device-local fallback, not an encrypted vault. Cloud-saved threads use authenticated Supabase access and owner-scoped RLS. Local-only fallback does not read cloud history, load external service context, or provide archive/cross-device recovery.
 - Do not combine Transport and Tax context unless Miguel explicitly creates a shared thread and chooses the context.
 
 ## External research and connected tools
@@ -44,7 +44,7 @@ Amani remains a separate Agent Gateway relay, not a directly connected provider.
 2. Fix any further build/test errors from that exact-head build.
 3. Test the coordinated UI and every configured provider on iPhone.
 4. Test that unselected agents are rejected server-side and cannot read another topic's history.
-5. Test read-grant denial and allow behavior for each connected service.
+5. Test read-grant denial and allow behavior for each connected service. The source-level regression suite (`pnpm test:ai-team`) checks that authentication, owner scoping, participant checks, read-only allowlists and RLS guardrails remain present; it is not a substitute for live negative/positive API and RLS tests.
 6. Back up the CRM database manually and obtain Miguel's explicit approval before applying the migration.
 7. Add public-web research only after selecting and configuring an approved provider.
 8. Keep PR Draft until exact-head CI, Preview, provider tests, timeline persistence, and RLS/isolation tests are green and Miguel approves. No production action without separate explicit approval.
