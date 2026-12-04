@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { getAgentsStatus, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
+import { BUILT_IN_AGENT_IDS, getAgentsStatus, getEnvAgentKey, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -58,7 +58,7 @@ function readConfig(vehicle: Record<string, unknown>): AgentConfig {
   const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (raw.keys && typeof raw.keys === "object") {
-    for (const id of ["gemini", "deepseek"] as BuiltInAgentId[]) {
+    for (const id of BUILT_IN_AGENT_IDS) {
       const v = raw.keys[id]
       if (typeof v === "string" && v.trim()) keys[id] = v.trim()
     }
@@ -87,18 +87,37 @@ const validKeyShape = (key: string) => key.length >= 10 && key.length <= 512 && 
 /** Validación EN VIVO de la llave contra el proveedor antes de
  *  guardarla (patrón TomTom): rechazo del proveedor (401/403, y 400 en
  *  Gemini) = no se guarda; red caída = se guarda sin verificar. */
+const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
+  gemini: (key) =>
+    fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+      headers: { "x-goog-api-key": key },
+      signal: AbortSignal.timeout(8000),
+    }),
+  deepseek: (key) =>
+    fetch("https://api.deepseek.com/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  anthropic: (key) =>
+    fetch("https://api.anthropic.com/v1/models", {
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      signal: AbortSignal.timeout(8000),
+    }),
+  openai: (key) =>
+    fetch("https://api.openai.com/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  xai: (key) =>
+    fetch("https://api.x.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+}
+
 async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {
   try {
-    const res =
-      id === "deepseek"
-        ? await fetch("https://api.deepseek.com/models", {
-            headers: { Authorization: `Bearer ${key}` },
-            signal: AbortSignal.timeout(8000),
-          })
-        : await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
-            headers: { "x-goog-api-key": key },
-            signal: AbortSignal.timeout(8000),
-          })
+    const res = await KEY_PROBES[id](key)
     if (res.ok) return "ok"
     if (res.status === 401 || res.status === 403) return "rejected"
     if (id === "gemini" && res.status === 400) return "rejected"
@@ -108,28 +127,87 @@ async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" |
   }
 }
 
+/** SIEMBRA (§77, orden de Miguel): las llaves que ya existen como
+ *  variable del servidor se copian DIRECTAMENTE a Settings, en el
+ *  servidor, sin que el valor pase por el navegador ni por ningún
+ *  chat: campo vacío + variable presente → se escribe la variable
+ *  en el campo. Lo ya guardado en Settings nunca se sobrescribe. */
+async function seedFromEnv(
+  supabase: Awaited<ReturnType<typeof crmSupabaseServer>>,
+  userId: string,
+): Promise<BuiltInAgentId[]> {
+  const vehicle = await readVehicle(supabase, userId)
+  const cfg = readConfig(vehicle)
+  const seeded: BuiltInAgentId[] = []
+  for (const id of BUILT_IN_AGENT_IDS) {
+    if (!cfg.keys[id]) {
+      const envKey = getEnvAgentKey(id)
+      if (envKey) {
+        cfg.keys[id] = envKey
+        seeded.push(id)
+      }
+    }
+  }
+  if (seeded.length) {
+    await writeConfig(supabase, userId, vehicle, cfg)
+  }
+  return seeded
+}
+
 export async function GET() {
   const s = await session()
   if ("error" in s) return s.error
-  return NextResponse.json(await getAgentsStatus())
+  const seeded = await seedFromEnv(s.supabase, s.userId)
+  const vehicle = await readVehicle(s.supabase, s.userId)
+  const rawBrief = vehicle.agentBrief as { text?: unknown; updatedAt?: unknown } | undefined
+  const brief =
+    rawBrief && typeof rawBrief.text === "string" && rawBrief.text.trim()
+      ? {
+          present: true,
+          updatedAt: typeof rawBrief.updatedAt === "string" ? rawBrief.updatedAt : "",
+          chars: rawBrief.text.length,
+        }
+      : { present: false, updatedAt: "", chars: 0 }
+  return NextResponse.json({ ...(await getAgentsStatus()), seeded, brief })
 }
 
 export async function POST(request: Request) {
   const s = await session()
   if ("error" in s) return s.error
-  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown> } = {}
+  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown>; seed?: unknown; brief?: unknown } = {}
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 })
   }
+  // Siembra explícita (§77): la misma que corre sola en el GET.
+  if (body.seed === true) {
+    const seeded = await seedFromEnv(s.supabase, s.userId)
+    return NextResponse.json({ ...(await getAgentsStatus()), seeded })
+  }
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)
+  // El BRIEF del proyecto (§78): documento editable que Amani
+  // mantiene al día sin redesplegar; /api/ai-chat lo inyecta a los
+  // agentes del panel. Vive en el campo reservado agentBrief.
+  if (typeof body.brief === "string") {
+    const text = body.brief.trim()
+    if (text.length < 50 || text.length > 20000) {
+      return NextResponse.json({ error: "invalid_brief" }, { status: 400 })
+    }
+    vehicle.agentBrief = { text, updatedAt: new Date().toISOString() }
+    const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+    if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+    return NextResponse.json({
+      ...(await getAgentsStatus()),
+      brief: { present: true, updatedAt: (vehicle.agentBrief as { updatedAt: string }).updatedAt, chars: text.length },
+    })
+  }
 
-  // ── Llave de un agente integrado (gemini / deepseek) ──────────────
+  // ── Llave de un agente integrado (§75–§76) ────────────────────────
   if (typeof body.provider === "string") {
     const id = body.provider as BuiltInAgentId
-    if (id !== "gemini" && id !== "deepseek") {
+    if (!BUILT_IN_AGENT_IDS.includes(id)) {
       return NextResponse.json({ error: "unknown_provider" }, { status: 400 })
     }
     const key = typeof body.key === "string" ? body.key.trim() : ""
@@ -197,7 +275,7 @@ export async function DELETE(request: Request) {
   }
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)
-  if (typeof body.provider === "string" && (body.provider === "gemini" || body.provider === "deepseek")) {
+  if (typeof body.provider === "string" && BUILT_IN_AGENT_IDS.includes(body.provider as BuiltInAgentId)) {
     delete cfg.keys[body.provider as BuiltInAgentId]
   } else if (typeof body.customId === "string") {
     cfg.custom = cfg.custom.filter((a) => a.id !== body.customId)

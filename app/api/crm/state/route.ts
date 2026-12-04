@@ -94,12 +94,23 @@ export async function GET() {
     // La llave de TomTom (Settings → TomTom, §67) vive en el campo
     // reservado tomtomApiKey y NUNCA baja al cliente: se quita aquí
     // y el POST la preserva cuando el vehículo llega sin ella. Lo
-    // mismo aplica a agentConfig (Settings → AGENTS — API KEYS, §75):
-    // las llaves de los agentes jamás bajan al navegador.
-    if (vehicle && ("tomtomApiKey" in vehicle || "agentConfig" in vehicle)) {
+    // mismo aplica a agentConfig (Settings → AGENTS — API KEYS, §75)
+    // y a serviceKeys / serviceAccess (Settings → SERVICE KEYS,
+    // §77): ninguna clave baja jamás al navegador.
+    if (
+      vehicle &&
+      ("tomtomApiKey" in vehicle ||
+        "agentConfig" in vehicle ||
+        "serviceKeys" in vehicle ||
+        "serviceAccess" in vehicle ||
+        "agentBrief" in vehicle)
+    ) {
       vehicle = { ...vehicle }
       delete vehicle.tomtomApiKey
       delete vehicle.agentConfig
+      delete vehicle.serviceKeys
+      delete vehicle.serviceAccess
+      delete vehicle.agentBrief
     }
   }
   return NextResponse.json({
@@ -343,11 +354,17 @@ export async function POST(req: Request) {
       if (error) throw error
     }
     if (body.vehicle && typeof body.vehicle === "object") {
-      // Preserva los campos reservados (§67 y §75): el cliente nunca
-      // los recibe (el GET los quita), así que un guardado del
+      // Preserva los campos reservados (§67, §75 y §77): el cliente
+      // nunca los recibe (el GET los quita), así que un guardado del
       // vehículo sin ellos no debe borrarlos de la fila.
       let vehicleToSave: Record<string, unknown> = body.vehicle as Record<string, unknown>
-      if (!("tomtomApiKey" in vehicleToSave) || !("agentConfig" in vehicleToSave)) {
+      if (
+        !("tomtomApiKey" in vehicleToSave) ||
+        !("agentConfig" in vehicleToSave) ||
+        !("serviceKeys" in vehicleToSave) ||
+        !("serviceAccess" in vehicleToSave) ||
+        !("agentBrief" in vehicleToSave)
+      ) {
         const cur = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
         const curVehicle = (cur.data as { vehicle?: Record<string, unknown> } | null)?.vehicle
         if (curVehicle) {
@@ -356,6 +373,15 @@ export async function POST(req: Request) {
           }
           if (!("agentConfig" in vehicleToSave) && curVehicle.agentConfig && typeof curVehicle.agentConfig === "object") {
             vehicleToSave = { ...vehicleToSave, agentConfig: curVehicle.agentConfig }
+          }
+          if (!("serviceKeys" in vehicleToSave) && curVehicle.serviceKeys && typeof curVehicle.serviceKeys === "object") {
+            vehicleToSave = { ...vehicleToSave, serviceKeys: curVehicle.serviceKeys }
+          }
+          if (!("serviceAccess" in vehicleToSave) && curVehicle.serviceAccess && typeof curVehicle.serviceAccess === "object") {
+            vehicleToSave = { ...vehicleToSave, serviceAccess: curVehicle.serviceAccess }
+          }
+          if (!("agentBrief" in vehicleToSave) && curVehicle.agentBrief && typeof curVehicle.agentBrief === "object") {
+            vehicleToSave = { ...vehicleToSave, agentBrief: curVehicle.agentBrief }
           }
         }
       }

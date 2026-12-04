@@ -22,7 +22,7 @@
  * UNA sola línea, repartidos parejo, seleccionado en dorado. La
  * memoria del chat es claris_crm_amani_chat_v2 (la v1 guardaba la
  * conversación de ejemplo en el teléfono y se descarta). Los mensajes
- * se guardan SOLO en este teléfono — enviar cierra el panel.
+ * se guardan SOLO en este teléfono.
  *
  * §75 (2026-12-04): DeepSeek (Dixie) y los agentes personalizados de
  * Settings → AGENTS — API KEYS SÍ responden en vivo en este panel:
@@ -32,6 +32,14 @@
  * ruta aparece como mensaje del agente — nunca silencio. La puerta
  * "Asistente contable (Gemini)" (.am-door) apunta a More → Copiloto
  * AI: esa pantalla de producción no se toca ni se absorbe.
+ *
+ * §76 (2026-12-04): Claude (Anthropic), ChatGPT (OpenAI), Gemini (la
+ * ruta por defecto) y Grok (xAI) también responden en vivo, cada uno
+ * con su llave de la misma sección de Settings. Y enviar NUNCA cierra
+ * el panel, con ningún agente: antes, con un chip sin proveedor el
+ * envío guardaba y cerraba (setOpen(false)) — Miguel escribía, pul-
+ * saba Enter y "se salía a la página anterior" sin ver respuesta. Con
+ * Amani la confirmación ahora es una burbuja dentro del panel.
  */
 import { useEffect, useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
@@ -40,7 +48,7 @@ import { tx } from "./i18n"
 
 const CHAT_KEY = "claris_crm_amani_chat_v2"
 const AGENT_KEY = "claris_crm_amani_agent_v1"
-const AGENTS = ["Amani", "Claude", "ChatGPT", "Gemini", "DeepSeek"]
+const AGENTS = ["Amani", "Claude", "ChatGPT", "Gemini", "DeepSeek", "Grok"]
 
 type ChatMsg = { from: "miguel" | "agent"; agent?: string; text: string; at: string; example?: boolean }
 
@@ -67,6 +75,9 @@ function loadChat(): ChatMsg[] {
 type PanelAgentStatus = {
   gemini: { configured: boolean }
   deepseek: { configured: boolean }
+  anthropic: { configured: boolean }
+  openai: { configured: boolean }
+  xai: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -74,6 +85,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [agentStatus, setAgentStatus] = useState<PanelAgentStatus | null>(null)
+  const [svcAccess, setSvcAccess] = useState<boolean | null>(null)
   const [tab, setTab] = useState<"chat" | "seg">("chat")
   const [agent, setAgent] = useState(() => {
     try { return localStorage.getItem(AGENT_KEY) || "Amani" } catch { return "Amani" }
@@ -101,10 +113,41 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         if (alive && res.ok) setAgentStatus((await res.json()) as PanelAgentStatus)
       })
       .catch(() => {})
+    // §77: estado del switch de claves de servicio (vive en el
+    // servidor; este panel solo lo muestra y lo mueve).
+    fetch("/api/crm/settings/service-keys")
+      .then(async (res) => {
+        if (alive && res.ok) {
+          const d = (await res.json()) as { accessEnabled?: boolean }
+          setSvcAccess(d.accessEnabled === true)
+        }
+      })
+      .catch(() => {})
     return () => {
       alive = false
     }
   }, [open ])
+
+  const toggleSvcAccess = async () => {
+    if (svcAccess === null) return
+    const next = !svcAccess
+    setSvcAccess(next)
+    try {
+      const res = await fetch("/api/crm/settings/service-keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ access: next }),
+      })
+      if (res.ok) {
+        const d = (await res.json()) as { accessEnabled?: boolean }
+        setSvcAccess(d.accessEnabled === true)
+      } else {
+        setSvcAccess(!next)
+      }
+    } catch {
+      setSvcAccess(!next)
+    }
+  }
 
   // P2-18: PENDING y TEAM ACTIVITY se calculan de los datos vivos del
   // CRM (antes eran listas escritas a mano en el código, con entradas
@@ -147,29 +190,51 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   }
 
   const customSel = (agentStatus?.custom || []).find((a) => agent === `custom:${a.id}`)
-  const liveLabel = agent === "DeepSeek" ? "DeepSeek" : customSel?.name
-  const liveConfigured =
-    agent === "DeepSeek"
-      ? agentStatus?.deepseek.configured
-      : customSel
-        ? customSel.configured
-        : undefined
+  // §75–§76: qué proveedor responde en vivo por cada chip. Gemini
+  // responde por la ruta por defecto de /api/ai-chat (sin campo
+  // provider: es el asistente contable). "Amani" no tiene proveedor:
+  // sus mensajes se guardan en este teléfono.
+  const LIVE: Record<string, { provider?: string; statusKey?: "gemini" | "deepseek" | "anthropic" | "openai" | "xai"; label: string }> = {
+    Claude: { provider: "anthropic", statusKey: "anthropic", label: "Claude" },
+    ChatGPT: { provider: "openai", statusKey: "openai", label: "ChatGPT" },
+    Gemini: { statusKey: "gemini", label: "Gemini" },
+    DeepSeek: { provider: "deepseek", statusKey: "deepseek", label: "DeepSeek" },
+    Grok: { provider: "xai", statusKey: "xai", label: "Grok" },
+  }
+  const liveCfg = customSel ? undefined : LIVE[agent]
+  const liveLabel = customSel ? customSel.name : liveCfg?.label
+  const liveConfigured = customSel
+    ? customSel.configured
+    : liveCfg?.statusKey
+      ? agentStatus?.[liveCfg.statusKey].configured
+      : undefined
 
   async function send() {
     const t = text.trim()
     if (!t || sending) return
     const mine: ChatMsg = { from: "miguel", text: t, at: new Date().toISOString() }
-    if (agent !== "DeepSeek" && !customSel) {
-      setMsgs((m) => [...m, mine])
+    if (!customSel && !liveCfg) {
+      // Amani: el mensaje se guarda en este teléfono y el panel SE
+      // QUEDA ABIERTO (§76 — defecto 2026-12-04: Enter/Enviar cerraba
+      // el panel y Miguel "se salía a la página anterior" sin ver
+      // respuesta; la confirmación ahora es una burbuja en el panel).
+      setMsgs((m) => [
+        ...m,
+        mine,
+        {
+          from: "agent",
+          agent: "Amani",
+          text: tx("Saved here — I'll pick it up from this phone's mirror."),
+          at: new Date().toISOString(),
+        },
+      ])
       setText("")
-      setOpen(false)
-      ctx.toast(tx("Saved here — Amani picks it up from this phone's mirror."))
       return
     }
-    // §75: Dixie (DeepSeek) y los agentes personalizados responden en
-    // vivo en este mismo panel vía /api/ai-chat. La historia sigue
-    // guardándose solo en este teléfono.
-    const label = liveLabel || "DeepSeek"
+    // §75–§76: los agentes con proveedor responden en vivo en este
+    // mismo panel vía /api/ai-chat. La historia sigue guardándose
+    // solo en este teléfono.
+    const label = liveLabel || agent
     const history = [...msgs, mine]
     setMsgs(history)
     setText("")
@@ -179,7 +244,11 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(agent === "DeepSeek" ? { provider: "deepseek" } : { provider: "custom", agentId: customSel!.id }),
+          ...(customSel
+            ? { provider: "custom", agentId: customSel.id }
+            : liveCfg?.provider
+              ? { provider: liveCfg.provider }
+              : {}),
           messages: history.map((m) => ({ role: m.from === "miguel" ? "user" : "assistant", content: m.text })),
         }),
       })
@@ -253,8 +322,34 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
               ? liveConfigured === false
                 ? `${liveLabel} ${tx("is not configured yet — add the key in Settings → AGENTS — API KEYS.")}`
                 : `${liveLabel} ${tx("answers live in this panel — replies appear right here.")}`
-              : tx("Only Amani answers in this panel for now. Everything you write here is saved for Amani.")}
+              : tx("Messages to Amani are saved on this phone — she picks them up from here. The other agents answer live in this panel.")}
           </p>
+          {/* §77: switch de acceso a las claves de servicio. El estado
+              vive en el servidor (crm_settings) y la ruta de consulta
+              lo verifica en cada llamada — esto solo lo mueve. */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "8px 12px 0", gap: 8 }}>
+            <span className="am-note" style={{ margin: 0 }}>
+              {tx("Service-key access")} — {svcAccess ? tx("agents may consult GitHub, Vercel and Supabase (read-only)") : tx("off: no agent can use the service keys")}
+            </span>
+            <button
+              type="button"
+              aria-pressed={svcAccess === true}
+              onClick={() => void toggleSvcAccess()}
+              disabled={svcAccess === null}
+              style={{
+                flexShrink: 0,
+                borderRadius: 999,
+                padding: "4px 14px",
+                fontWeight: 700,
+                border: "1px solid currentColor",
+                background: svcAccess ? "#B98A1C" : "transparent",
+                color: svcAccess ? "#111" : "inherit",
+                cursor: "pointer",
+              }}
+            >
+              {svcAccess ? tx("ON") : tx("OFF")}
+            </button>
+          </div>
           <div className="am-tabs">
             <button type="button" className="am-tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
               {tx("Chat")}
@@ -274,7 +369,11 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                     </div>
                   </div>
                 ))}
-                <p className="am-note">{tx("Saved only on this phone. For the accounting assistant, use More → Copiloto AI.")}</p>
+                <p className="am-note">
+                  {liveLabel
+                    ? `${liveLabel} ${tx("answers here — replies appear in this thread. The history stays on this phone.")}`
+                    : tx("Saved only on this phone. For the accounting assistant, use More → Copiloto AI.")}
+                </p>
               </div>
               <div className="am-composer">
                 <textarea
