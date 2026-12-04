@@ -398,11 +398,13 @@ export function AgentWorkspace() {
     await addEvent(localOnly ? "Cloud storage is unavailable. Starting a local-only test; the transcript will not be archived to the CRM." : "Topic storage is connected. Team activity is beginning in this shared conversation.", "info", "workspace", !localOnly)
     const successful: ProviderId[] = []
     const failures: string[] = []
+    let archiveSummary = ""
     const runOne = async (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => {
       await addEvent(AGENT_NAMES[id] + " started working.", "started", AGENT_NAMES[id], true)
       try {
         const result = await callAgent(id, items, coordinatorCall)
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true)
+        if (coordinatorCall) archiveSummary = result.reply
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id }]
         successful.push(id); setMessages(finalMessages); saveLocal(threadId, finalMessages)
         await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
@@ -427,9 +429,9 @@ export function AgentWorkspace() {
       for (const id of order) await runOne(id, finalMessages)
       reportOwner = coordinator === "none" ? activeIds[0] : coordinator
       await addEvent(AGENT_NAMES[reportOwner] + " is preparing the required end-of-session summary.", "started", AGENT_NAMES[reportOwner], true)
-      await runOne(reportOwner, [...finalMessages, { id: crypto.randomUUID(), role: "user", content: "[FINAL ARCHIVE SUMMARY — REQUIRED]\\nWrite the concise but complete final session summary for Copilot storage. Include objective, decisions, each specialist's contribution, evidence-backed actions and results, unresolved issues, external research performed, approvals still required, and exact next steps. Clearly label unverified claims. Do not invent actions or results.", time: timeLabel() }], true)
+      await runOne(reportOwner, [...finalMessages, { id: crypto.randomUUID(), role: "user", content: "[FINAL ARCHIVE SUMMARY — REQUIRED]\nWrite the concise but complete final session summary for Copilot storage. Include objective, decisions, each specialist's contribution, evidence-backed actions and results, unresolved issues, external research performed, approvals still required, and exact next steps. Clearly label unverified claims. Do not invent actions or results.", time: timeLabel() }], true)
     }
-    const archiveSummary = [...finalMessages].reverse().find((message) => message.role === "assistant" && message.agentId === reportOwner)?.content || "The assigned report owner did not return a summary; this system-generated audit record preserves the session metadata and status."
+    archiveSummary = archiveSummary || "The assigned report owner did not return a summary; this system-generated audit record preserves the session metadata and status."
     const report = [
       "FINAL SESSION REPORT — " + new Date().toLocaleString(),
       "Summary prepared by: " + AGENT_NAMES[reportOwner],
@@ -449,9 +451,9 @@ export function AgentWorkspace() {
     const archived = await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator, report)
     const archiveNotice = archived ? "Archive: final summary and session transcript uploaded to Copilot storage." : "Archive: upload failed; the full session remains in this device local storage and must be retried."
     const reportIndex = finalMessages.findIndex((message) => message.role === "event" && message.eventSource === "mandatory final report")
-    if (reportIndex >= 0) finalMessages[reportIndex] = { ...finalMessages[reportIndex], content: report + "\\n" + archiveNotice }
+    if (reportIndex >= 0) finalMessages[reportIndex] = { ...finalMessages[reportIndex], content: report + "\n" + archiveNotice }
     setMessages(finalMessages); saveLocal(threadId, finalMessages)
-    if (archived) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator, report + "\\n" + archiveNotice)
+    if (archived) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator, report + "\n" + archiveNotice)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
     setResearch(false); setSending(false)
