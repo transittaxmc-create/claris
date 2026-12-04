@@ -432,7 +432,7 @@ export function AgentWorkspace() {
     setNotice("")
   }
 
-  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : "ChatGPT coordinates this topic."
+  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : mode === "coordinated" ? (AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates this topic.") : (coordinatorId === "none" ? "You direct the free conversation." : AGENT_NAMES[coordinatorId] + " moderates the free conversation.")
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
@@ -472,10 +472,16 @@ export function AgentWorkspace() {
             <span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">AI TEAM</span>
             <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{participants.length} selected</span>
           </div>
-          <div className="mb-3 rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-3">
-            <div className="text-xs font-semibold text-emerald-200">COORDINATED MODE</div>
-            <p className="mt-1 text-[11px] leading-5 text-slate-400">ChatGPT is the fixed coordinator. Selected specialists analyze in parallel; ChatGPT synthesizes their findings.</p>
+          <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">WORKING MODE</div>
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
+            <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
           </div>
+          <label className="mb-1 block text-[10px] font-semibold tracking-[0.16em] text-slate-500">ASSIGN COORDINATOR</label>
+          <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="mb-3 w-full rounded-lg border border-slate-700 bg-[#111d28] px-3 py-2 text-xs text-slate-200">
+            {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
+            {AGENTS.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#111d28] p-3">
@@ -498,7 +504,7 @@ export function AgentWorkspace() {
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-[#0d151e] px-3 py-2 md:hidden">
-            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{"ChatGPT · Coordinator"}</span>
+            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : "You · Team lead"}</span>
             {AGENTS.map((agent) => (
               <button key={agent.id} type="button" role="switch" aria-checked={participants.includes(agent.id)}
                 disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
@@ -512,8 +518,10 @@ export function AgentWorkspace() {
           </div>
           {accessOpen && <div className="space-y-3 border-b border-slate-800 bg-[#101b26] p-3 md:hidden">
             <div className="rounded-xl border border-slate-800 bg-[#111d28] p-3">
-              <div className="mb-2 text-xs font-semibold text-emerald-200">Coordinated mode · ChatGPT leads</div>
-              <p className="text-[11px] leading-5 text-slate-400">Specialists analyze in parallel. ChatGPT reviews their findings and writes the final response.</p>
+              <div className="mb-2 text-xs font-semibold text-slate-300">Working mode</div>
+              <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button><button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Free conversation</button></div>
+              <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">ASSIGN COORDINATOR</label>
+              <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0d1721] px-3 py-2 text-xs text-slate-200">{mode === "free" && <option value="none">No coordinator — I direct the team</option>}{AGENTS.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select>
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">MEMORY FOR THIS TOPIC ONLY</label>
               <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={4} placeholder="Notes and decisions for this topic only." className="w-full resize-y rounded-lg border border-slate-700 bg-[#0d1721] p-2 text-xs text-slate-200 outline-none" />
               <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
@@ -534,7 +542,7 @@ export function AgentWorkspace() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-sm font-semibold">AI Team · Shared topic</h1>
-                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">ChatGPT coordinates this topic</span>
+                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : "Free conversation"}</span>
               </div>
               <p className="text-xs text-slate-500">{statusText}</p>
             </div>
@@ -548,14 +556,14 @@ export function AgentWorkspace() {
                 {notice && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-3xl items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>}
-                {!coordinatorReady && statusLoaded && !statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">Configure the OpenAI key in Settings → AGENTS — API KEYS to enable ChatGPT coordination.</div>}
+                
                 {messages.length === 0 && (
                   <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-slate-800 bg-[#111d28] p-6 sm:p-8">
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#26394b]"><Sparkles size={22} /></div>
                     <h2 className="text-xl font-semibold">One topic. One conversation. Coordinated agents.</h2>
                     <p className="mt-2 text-sm leading-6 text-slate-400">Write once. The selected specialists analyze the same request, then ChatGPT compares their findings and returns one organized conclusion. Every agent receives only this topic's transcript.</p>
                     <div className="mt-4 flex flex-wrap gap-2">
-                      <span className="rounded-full border border-emerald-800/60 px-2 py-1 text-[11px] text-emerald-200">ChatGPT · Coordinator</span>
+                      <span className="rounded-full border border-emerald-800/60 px-2 py-1 text-[11px] text-emerald-200">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : "You · Team lead"}</span>
                       {selectedNames.map((name) => <span key={name} className="rounded-full border border-slate-700 px-2 py-1 text-[11px] text-slate-300">{name}</span>)}
                     </div>
                   </div>
@@ -585,7 +593,7 @@ export function AgentWorkspace() {
                     </button>
                     <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={participants.length ? "Message the coordinated team…" : "ChatGPT can answer alone; add specialists with the switches"} disabled={sending} className="max-h-36 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + (voiceReply ? "bg-emerald-900/60 text-emerald-300" : "text-slate-500 hover:bg-slate-800")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
-                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || !coordinatorReady} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
+                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || !participants.length} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
                   </div>
                   <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500">
                     <span>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : "Mic starts only when you tap it. The selected team replies in this topic.")}</span>
