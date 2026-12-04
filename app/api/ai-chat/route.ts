@@ -161,7 +161,7 @@ async function answerWithOpenAICompatible(opts: {
 export async function POST(req: Request) {
   const start = Date.now()
   try {
-    const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator } = await req.json()
+    const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly, topicMemory } = await req.json()
 
     // Agent-workspace requests must be authenticated. Keep the legacy
     // accounting assistant (which sends no provider field) unchanged.
@@ -199,20 +199,26 @@ export async function POST(req: Request) {
         if (typeof threadId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(threadId)) {
           return NextResponse.json({ error: "A valid topic thread is required" }, { status: 400 })
         }
-        const { data: thread, error: threadError } = await supabase
-          .from("agent_threads")
-          .select("id, participant_ids, topic_memory")
-          .eq("id", threadId)
-          .eq("user_id", userId)
-          .maybeSingle()
-        if (threadError || !thread) {
-          return NextResponse.json({ error: "Topic thread not found" }, { status: 404 })
+        if (localOnly === true) {
+          // No cloud thread is read in local-only mode. The signed-in owner
+          // sends only the transcript and notes from this browser topic.
+          if (typeof topicMemory === "string") topicMemoryText = topicMemory.slice(0, 8000)
+        } else {
+          const { data: thread, error: threadError } = await supabase
+            .from("agent_threads")
+            .select("id, participant_ids, topic_memory")
+            .eq("id", threadId)
+            .eq("user_id", userId)
+            .maybeSingle()
+          if (threadError || !thread) {
+            return NextResponse.json({ error: "Topic thread not found" }, { status: 404 })
+          }
+          if (!Array.isArray(thread.participant_ids) || !thread.participant_ids.includes(provider)) {
+            return NextResponse.json({ error: "This agent is not included in the topic" }, { status: 403 })
+          }
+          const notes = thread.topic_memory && typeof thread.topic_memory === "object" ? (thread.topic_memory as Record<string, unknown>).notes : null
+          if (typeof notes === "string") topicMemoryText = notes.slice(0, 8000)
         }
-        if (!Array.isArray(thread.participant_ids) || !thread.participant_ids.includes(provider)) {
-          return NextResponse.json({ error: "This agent is not included in the topic" }, { status: 403 })
-        }
-        const notes = thread.topic_memory && typeof thread.topic_memory === "object" ? (thread.topic_memory as Record<string, unknown>).notes : null
-        if (typeof notes === "string") topicMemoryText = notes.slice(0, 8000)
       }
     }
 
@@ -243,7 +249,7 @@ export async function POST(req: Request) {
       // (despliegues, tablas, un archivo del repo); si no, "" y el
       // chat sigue exactamente igual.
       const lastUser = [...messages].reverse().find((m) => m.role !== "assistant")
-      const svcCtx = scopedThread === true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
+      const svcCtx = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
       // §78: el BRIEF del proyecto va SIEMPRE, del lado del servidor:
       // el agente del panel nace sabiendo qué es Copiloto, el estado
       // verificado y las reglas de Miguel — nunca le pide a Miguel
@@ -361,7 +367,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Gemini is not configured — add the Gemini key in Settings → AGENTS — API KEYS" }, { status: 503 })
       }
       const geminiLastUser = [...messages].reverse().find((m: any) => m.role !== "assistant")
-      const geminiServiceContext = scopedThread === true && research === true && typeof threadId === "string"
+      const geminiServiceContext = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string"
         ? await buildServiceContext(String(geminiLastUser?.content || ""), "gemini", threadId)
         : ""
       const geminiMessages = messages.map((m: any) => ({
