@@ -2,14 +2,14 @@
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  AlertCircle, ArrowLeft, Bot, Check, Clock3, Loader2, Mic, MicOff,
+  Activity, AlertCircle, ArrowLeft, Bot, Check, Clock3, Loader2, Mic, MicOff,
   PanelRightClose, PanelRightOpen, Plus, Send, ShieldCheck, Sparkles,
   Volume2, VolumeX, Wifi,
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 
 type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai"
-type SpecialistId = Exclude<ProviderId, "openai">
+type SpecialistId = ProviderId
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
   id: string
@@ -22,9 +22,12 @@ type Conversation = {
 }
 type AgentStatus = { configured: boolean; source?: "settings" | "env" | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
+type GatewayFeedItem = { id: string; from: string; to: string; subject: string; type: string; preview: string; time: string }
+type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "deepseek", name: "Dixie", description: "Engineering, debugging and tests" },
+  { id: "openai", name: "ChatGPT", description: "Coordination, synthesis and the shared record" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
   { id: "xai", name: "Grok", description: "Adversarial review, security and edge cases" },
@@ -65,7 +68,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "deepseek" || value === "anthropic" || value === "gemini" || value === "xai"
+      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai"
     )
   } catch { return [] }
 }
@@ -107,6 +110,9 @@ export function AgentWorkspace() {
   const [voiceReply, setVoiceReply] = useState(false)
   const [voiceError, setVoiceError] = useState("")
   const [rightOpen, setRightOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
+  const [gatewayFeed, setGatewayFeed] = useState<GatewayFeed | null>(null)
+  const sendingRef = useRef(false)
   const [notice, setNotice] = useState("")
   const recognitionRef = useRef<any>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -251,6 +257,66 @@ export function AgentWorkspace() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
   }, [messages, sending])
 
+  useEffect(() => { sendingRef.current = sending }, [sending])
+
+  const agentActivity = useMemo(() => {
+    const byAgent = new Map<ProviderId, { status: string; text: string; time: string }>()
+    for (const message of messages) {
+      if (message.role === "assistant" && message.agentId) {
+        byAgent.set(message.agentId, { status: "completed", text: "Posted a response in this conversation.", time: message.time })
+      }
+      if (message.role === "event" && message.eventSource) {
+        const match = (Object.entries(AGENT_NAMES) as Array<[ProviderId, string]>).find(([, name]) => name === message.eventSource)
+        if (match) byAgent.set(match[0], { status: message.eventStatus || "info", text: message.content, time: message.time })
+      }
+    }
+    return byAgent
+  }, [messages])
+
+  const recentEvents = useMemo(() => messages.filter((message) => message.role === "event").slice(-8).reverse(), [messages])
+
+  // Live refresh: while a topic is open, re-read it (and the Gateway lane)
+  // every 10 seconds so new messages and agent activity appear on their
+  // own — no send, no reopen — on phone and desktop alike. Paused while
+  // the tab is hidden or a turn is sending, so a poll can never overwrite
+  // an in-progress turn.
+  useEffect(() => {
+    if (!threadId) return
+    let alive = true
+    const tick = async () => {
+      if (document.hidden || sendingRef.current) return
+      try {
+        const feedResponse = await fetch("/api/agents/gateway-feed", { cache: "no-store" }).catch(() => null)
+        if (feedResponse && feedResponse.ok && alive) {
+          const feed = await feedResponse.json().catch(() => null)
+          if (feed && alive) setGatewayFeed(feed as GatewayFeed)
+        }
+      } catch {}
+      if (!alive || sendingRef.current) return
+      try {
+        const response = await fetch("/api/agent-threads", { cache: "no-store" })
+        if (!response.ok) return
+        const data = await response.json()
+        if (!alive || sendingRef.current) return
+        const list = (Array.isArray(data.threads) ? data.threads : []) as Conversation[]
+        setHistory(list)
+        const active = list.find((item) => item.id === threadId)
+        if (active && Array.isArray(active.messages)) {
+          setMessages((current) => {
+            const lastCurrent = current[current.length - 1]
+            const lastRemote = active.messages[active.messages.length - 1]
+            if (current.length === active.messages.length && lastCurrent?.id === lastRemote?.id) return current
+            saveLocal(active.id, active.messages)
+            return active.messages
+          })
+        }
+      } catch {}
+    }
+    void tick()
+    const interval = setInterval(() => { void tick() }, 10000)
+    return () => { alive = false; clearInterval(interval) }
+  }, [threadId, saveLocal])
+
   useEffect(() => () => {
     try { recognitionRef.current?.stop() } catch {}
     if (typeof window !== "undefined") window.speechSynthesis?.cancel()
@@ -303,7 +369,7 @@ export function AgentWorkspace() {
     }
   }
 
-  const permissionAgents: ProviderId[] = ["openai", ...participants]
+  const permissionAgents: ProviderId[] = Array.from(new Set<ProviderId>(["openai", ...participants]))
   const permissionTools = [
     { key: "github.read", label: "GitHub files", configured: services?.github.configured === true },
     { key: "vercel.deployments.read", label: "Vercel deployments", configured: services?.vercel.configured === true },
@@ -328,6 +394,55 @@ export function AgentWorkspace() {
           })}
         </div>
       ))}
+    </div>
+  )
+
+  const renderLiveActivity = () => (
+    <div className="space-y-4">
+      <div>
+        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">AGENT ACTIVITY · LIVE</div>
+        <div className="space-y-1">
+          {(Object.entries(AGENT_NAMES) as Array<[ProviderId, string]>).map(([id, name]) => {
+            const act = agentActivity.get(id)
+            const configured = statuses[id]?.configured
+            const inTopic = participants.includes(id) || coordinatorId === id
+            return (
+              <div key={id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-800 bg-[#0a1b13] px-2 py-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-slate-200">{name}{inTopic ? "" : " · not in this topic"}</div>
+                  <div className="text-[10px] leading-4 text-slate-500">{!configured ? "Not configured — add the API key in Settings." : act ? act.text : "No activity yet in this topic."}</div>
+                  {act && <div className="text-[10px] text-slate-600">{act.time}</div>}
+                </div>
+                <span className={"shrink-0 text-[10px] font-semibold " + (!configured ? "text-amber-300" : act?.status === "failed" ? "text-rose-300" : act?.status === "started" ? "text-sky-300" : act ? "text-emerald-300" : "text-slate-500")}>{!configured ? "unavailable" : act ? act.status : "idle"}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      <div>
+        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">LATEST MOVEMENTS</div>
+        {recentEvents.length === 0 && <p className="text-[11px] text-slate-600">No activity recorded yet.</p>}
+        {recentEvents.map((event) => (
+          <div key={event.id} className="mb-1 rounded-lg border border-slate-800 px-2 py-1.5">
+            <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-slate-400">{event.eventSource || "Workspace"}</span><span className="text-[10px] text-slate-600">{event.time}</span></div>
+            <p className="text-[10px] leading-4 text-slate-400">{event.content}</p>
+          </div>
+        ))}
+      </div>
+      <div>
+        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">GATEWAY · AMANI ↔ CHATGPT</div>
+        {gatewayFeed === null && <p className="text-[11px] text-slate-600">Checking Gateway traffic…</p>}
+        {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[11px] leading-4 text-amber-300/80">Gateway traffic is not readable from this workspace yet ({gatewayFeed.reason || "owner read not enabled"}). Amani ↔ ChatGPT exchanges keep flowing through the Gateway itself.</p>}
+        {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[11px] text-slate-600">No Gateway exchanges yet.</p>}
+        {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.map((item) => (
+          <div key={item.id} className="mb-1 rounded-lg border border-slate-800 px-2 py-1.5">
+            <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-slate-400">{item.from} → {item.to}</span><span className="text-[10px] text-slate-600">{item.time}</span></div>
+            <p className="text-[10px] font-medium leading-4 text-slate-300">{item.subject}</p>
+            {item.preview && <p className="text-[10px] leading-4 text-slate-500">{item.preview}</p>}
+          </div>
+        ))}
+      </div>
+      <p className="text-[10px] leading-4 text-slate-600">This panel refreshes automatically every 10 seconds while the topic is open.</p>
     </div>
   )
 
@@ -614,7 +729,6 @@ export function AgentWorkspace() {
               <p className="mb-3 text-[11px] leading-5 text-slate-400">Add a missing provider key in CRM Settings → AGENTS — API KEYS. Keys stay private on the server; reopen this workspace to refresh connection status.</p>
               <div className="grid grid-cols-2 gap-2">
                 {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? "Connected" : "Needs key"}</span></div>)}
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">ChatGPT · Coordinator</span><span className={"text-[10px] " + (statuses.openai?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses.openai?.configured ? "Connected" : "Needs key"}</span></div>
               </div>
               <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is a separate Gateway bridge, not a provider API key. It must be coordinated through the Gateway relay.</p>
             </div>
@@ -655,9 +769,11 @@ export function AgentWorkspace() {
               <p className={"mt-1 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : cloudState === "local" ? "text-amber-300" : "text-slate-500")}>{cloudState === "saved" ? "Topic archive connected" : cloudState === "local" ? "Local-only / archive pending" : "Checking topic storage…"}</p>
             </div>
             <button type="button" onClick={newConversation} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800"><Plus size={14} /> <span className="hidden sm:inline">New topic</span></button>
+            <button type="button" onClick={() => setActivityOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 xl:hidden" aria-label={activityOpen ? "Hide live activity" : "Show live activity"}><Activity size={14} /> <span className="hidden sm:inline">Activity</span></button>
             <button type="button" onClick={() => setRightOpen((v) => !v)} className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:flex" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
           </div>
 
+          {activityOpen && <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-slate-800 bg-[#0b1b14] p-3 xl:hidden">{renderLiveActivity()}</div>}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
               <div ref={scrollRef} className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-10 sm:py-8 xl:px-14">
@@ -756,6 +872,9 @@ export function AgentWorkspace() {
                 <div className="mt-3 border-t border-slate-800 pt-3 text-[10px] leading-5 text-slate-600">Only your authenticated account can read its saved topics. Each provider receives only the current topic's transcript.</div>
               </aside>
             )}
+            <aside className="hidden w-[300px] shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-[#0b1b14] p-4 xl:flex">
+              {renderLiveActivity()}
+            </aside>
           </div>
         </section>
       </main>

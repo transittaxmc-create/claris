@@ -61,6 +61,23 @@ test("agent status is owner-authenticated and returns only configured booleans, 
   assert.match(agentKeys, /source: "settings"/)
   assert.match(agentKeys, /source: "env"/)
   assert.doesNotMatch(status, /apiKey|agentConfig|DEEPSEEK_API_KEY|GEMINI_API_KEY/)
-  assert.match(workspace, /ChatGPT · Coordinator/)
-  assert.match(workspace, /statuses\.openai\?\.configured/)
+  assert.match(workspace, /id: "openai", name: "ChatGPT"/)
+  assert.match(workspace, /statuses\[id\]\?\.configured/)
+})
+
+test("gateway feed is owner-authenticated, read-only and returns previews only", () => {
+  const gatewayFeed = read("app/api/agents/gateway-feed/route.ts")
+  assert.match(gatewayFeed, /supabase\.auth\.getClaims\(\)/)
+  assert.match(gatewayFeed, /authentication_required/)
+  assert.match(gatewayFeed, /from\("agent_messages"\)/)
+  assert.match(gatewayFeed, /\.slice\(0, 240\)/)
+  assert.doesNotMatch(gatewayFeed, /\.insert\(|\.update\(|\.delete\(|\.upsert\(|service_role|SERVICE_ROLE/)
+})
+
+test("workspace shows a live activity panel and refreshes the open thread every 10 seconds", () => {
+  assert.match(workspace, /AGENT ACTIVITY · LIVE/)
+  assert.match(workspace, /GATEWAY · AMANI ↔ CHATGPT/)
+  assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
+  assert.match(workspace, /document\.hidden/)
+  assert.match(workspace, /sendingRef\.current/)
 })
