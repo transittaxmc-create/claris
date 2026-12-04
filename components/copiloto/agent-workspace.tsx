@@ -599,6 +599,14 @@ export function AgentWorkspace() {
             <button type="button" onClick={() => setAccessOpen((value) => !value)} className="shrink-0 rounded-full border border-slate-700 px-3 py-2 text-xs text-slate-300">{accessOpen ? "Close access" : "Access"}</button>
           </div>
           {accessOpen && <div className="space-y-3 border-b border-slate-800 bg-[#0d2017] p-3 md:hidden">
+            <div className="rounded-xl border border-emerald-800/60 bg-[#10251b] p-3">
+              <div className="mb-1 text-xs font-semibold text-emerald-200">Connect your agents</div>
+              <p className="mb-3 text-[11px] leading-5 text-slate-400">Add a missing provider key in CRM Settings → AGENTS — API KEYS. Keys stay private on the server; reopen this workspace to refresh connection status.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? "Connected" : "Needs key"}</span></div>)}
+              </div>
+              <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is a separate Gateway bridge, not a provider API key. It must be coordinated through the Gateway relay.</p>
+            </div>
             <div className="rounded-xl border border-slate-800 bg-[#10251b] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Working mode</div>
               <div className="grid grid-cols-2 gap-2">
