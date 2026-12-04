@@ -237,7 +237,7 @@ export function AgentWorkspace() {
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold"><Search size={14} /> Investigación externa</div>
             <div className="mb-3 text-[11px] leading-5 text-slate-400">Consulta de solo lectura a GitHub, Vercel y Supabase cuando lo activas. El acceso de servicio también debe estar habilitado en el servidor.</div>
             <button type="button" role="switch" aria-checked={research} onClick={() => setResearch((v) => !v)} disabled={sending} className={`relative h-6 w-11 rounded-full ${research ? "bg-emerald-600" : "bg-slate-700"} disabled:opacity-40`} aria-label="Activar investigación externa"><span className={`absolute top-1 h-4 w-4 rounded-full bg-white ${research ? "left-6" : "left-1"}`} /></button>
-            <div className="mt-2 text-[10px] ${services?.accessEnabled ? "text-emerald-400" : "text-amber-300"}">{services?.accessEnabled ? "Acceso de servicio habilitado" : "Acceso de servicio apagado en servidor"}</div>
+            <div className={`mt-2 text-[10px] ${services?.accessEnabled ? "text-emerald-400" : "text-amber-300"}`}>{services?.accessEnabled ? "Acceso de servicio habilitado" : "Acceso de servicio apagado en servidor"}</div>
             <div className="mt-1 text-[10px] text-slate-500">GitHub: {services?.github.configured ? "configurado" : "sin clave"} · Vercel: {services?.vercel.configured ? "configurado" : "sin clave"} · Supabase: {services?.supabase.configured ? "configurado" : "sin clave"}</div>
           </div>
           <div className="mt-auto rounded-xl border border-slate-800 bg-[#111d28] p-3">
