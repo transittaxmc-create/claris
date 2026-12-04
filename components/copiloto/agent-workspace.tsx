@@ -26,14 +26,14 @@ type GatewayFeedItem = { id: string; from: string; to: string; subject: string; 
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
-  { id: "deepseek", name: "Dixie", description: "Engineering, debugging and tests" },
+  { id: "deepseek", name: "DeepSeek", description: "Engineering, debugging and tests" },
   { id: "openai", name: "ChatGPT", description: "Coordination, synthesis and the shared record" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
   { id: "xai", name: "Grok", description: "Adversarial review, security and edge cases" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
-  deepseek: "Dixie",
+  deepseek: "DeepSeek",
   openai: "ChatGPT",
   anthropic: "Claude",
   gemini: "Gemini",

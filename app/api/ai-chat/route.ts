@@ -15,7 +15,7 @@ export const maxDuration = 30
  * proveedor = error JSON controlado, nunca un 500 vacío.
  */
 const DIXIE_SYSTEM_PROMPT =
-  "You are Dixie, the DeepSeek assistant inside Copiloto V7, Island City Transit's operations app. " +
+  "You are DeepSeek, the AI assistant inside Copiloto V7, Island City Transit's operations app. " +
   "Your specialty is reviewing code, logic and accounting reasoning, and answering Miguel's questions directly and briefly, in his language. " +
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
@@ -301,7 +301,7 @@ export async function POST(req: Request) {
             endpoint: "https://api.deepseek.com",
             model: "deepseek-chat",
             systemPrompt: DIXIE_SYSTEM_PROMPT,
-            notConfigured: "Dixie (DeepSeek) is not configured — add the DeepSeek key in Settings → AGENTS — API KEYS",
+            notConfigured: "DeepSeek is not configured — add the DeepSeek key in Settings → AGENTS — API KEYS",
           },
           openai: {
             keyId: "openai" as const,
