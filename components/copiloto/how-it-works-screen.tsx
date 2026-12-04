@@ -3578,6 +3578,12 @@ export function HowItWorksScreen() {
         <P><B>Where it lives:</B> the brief is an editable document in the reserved <B>agentBrief</B> field of crm_settings — Amani keeps it current there (or through POST /api/crm/settings/agents with a brief body) <B>without any code redeploy</B>; the copy bundled in lib/crm/agent-keys.ts is only the fallback for when no edited copy exists yet. The state route strips and preserves the field like the other reserved ones, so a vehicle save can never clobber it. The accounting assistant (Gemini&apos;s default route) keeps its own context and modes, untouched.</P>
         <P><B>Verified in this lot:</B> after deploy, a production conversation with DeepSeek answers from the brief — naming the app, its state and its blocks — with Miguel pasting nothing.</P>
       </Section>
+      <Section title="79. AGENT LOG — MIGUEL WATCHES THE RELAY WORK, LIVE, IN THE PANEL (2026-12-04)">
+        <P><B>What Miguel ordered:</B> not just answers in the panel — he wants to SEE the work as it happens, the way he sees it on his PC: where the agent is in the code, the inventory it is walking, every correction, suggestion and reply. The full process, live, on the panel screen.</P>
+        <P><B>The record:</B> a server-side activity log in the reserved <B>agentActivity</B> field of crm_settings. Amani publishes every relay step there through her direct write path to the CRM (the same one that seeded the DeepSeek key): each entry is <B>{`{ at, agent, kind, text }`}</B> — kind is one of review / verdict / suggestion / fix / step / note — file or route under review, the verdict, the suggestion, the correction applied, the next step. The list keeps the last 80 entries in order. The state route strips and preserves the field like the other reserved ones, so no client save can clobber the log.</P>
+        <P><B>The view:</B> the chat panel&apos;s Follow-up tab gains an <B>AGENT LOG — LIVE RELAY</B> section after TEAM ACTIVITY — nothing already in the panel moved. It reads GET /api/crm/agent-activity (owner session required; 401 without one) when the panel opens and refreshes every 30 seconds while it stays open, so Miguel watches the log advance with the team&apos;s real work instead of an empty chat. An empty log says so plainly — it never invents activity.</P>
+        <P><B>Verified in this lot:</B> the route answers 401 without a session; the panel renders entries in order with agent, kind and time; typecheck identical to main (zero new errors).</P>
+      </Section>
       </>
       )}
 

@@ -86,6 +86,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   const [sending, setSending] = useState(false)
   const [agentStatus, setAgentStatus] = useState<PanelAgentStatus | null>(null)
   const [svcAccess, setSvcAccess] = useState<boolean | null>(null)
+  const [agentLog, setAgentLog] = useState<Array<{ at: string; agent: string; kind: string; text: string }>>([])
   const [tab, setTab] = useState<"chat" | "seg">("chat")
   const [agent, setAgent] = useState(() => {
     try { return localStorage.getItem(AGENT_KEY) || "Amani" } catch { return "Amani" }
@@ -125,6 +126,31 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
       .catch(() => {})
     return () => {
       alive = false
+    }
+  }, [open ])
+
+  // §79: la bitácora de los agentes se lee al abrir y se refresca
+  // cada 30 s con el panel abierto — Miguel ve el relevo avanzar.
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    const loadLog = () => {
+      fetch("/api/crm/agent-activity")
+        .then(async (res) => {
+          if (alive && res.ok) {
+            const d = (await res.json()) as { entries?: unknown }
+            if (Array.isArray(d.entries)) {
+              setAgentLog(d.entries as Array<{ at: string; agent: string; kind: string; text: string }>)
+            }
+          }
+        })
+        .catch(() => {})
+    }
+    loadLog()
+    const iv = setInterval(loadLog, 30000)
+    return () => {
+      alive = false
+      clearInterval(iv)
     }
   }, [open ])
 
@@ -444,6 +470,19 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                   <span className="am-actdot" />
                   <span className="am-acttxt">
                     <b>{a.who}:</b> {a.text}
+                  </span>
+                </div>
+              ))}
+              <div className="am-shead2">{tx("AGENT LOG — LIVE RELAY")}</div>
+              {agentLog.length === 0 && (
+                <p className="am-note">{tx("No relay steps published yet — Amani posts each step of the agents' work here: file under review, verdict, suggestion, fix, next step.")}</p>
+              )}
+              {agentLog.map((e, i) => (
+                <div key={i} className="am-act">
+                  <span className="am-actdot" />
+                  <span className="am-acttxt">
+                    <b>{e.agent}</b> · {e.kind}
+                    {e.at ? ` · ${fmtDateTime(e.at, ctx.lang === "es" ? "es-ES" : "en-US")}` : ""}: {e.text}
                   </span>
                 </div>
               ))}
