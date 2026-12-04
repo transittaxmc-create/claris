@@ -103,7 +103,6 @@ export function AgentWorkspace() {
   const recognitionRef = useRef<any>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const coordinatorReady = statuses.openai?.configured === true
   const selectedNames = useMemo(() => participants.map((id) => AGENT_NAMES[id]), [participants])
 
   const saveLocal = useCallback((id: string, next: ChatMessage[]) => {
@@ -391,10 +390,11 @@ export function AgentWorkspace() {
     persistLocalThread(nextId, participants)
     setThreadId(nextId)
     setMessages([])
+    setTopicNotes("")
     setCloudState("local")
     setNotice("")
     saveLocal(nextId, [])
-    void saveCloud(nextId, participants, [])
+    void saveCloud(nextId, participants, [], "", mode, coordinatorId)
   }
 
   const openConversation = (item: Conversation) => {
@@ -473,7 +473,7 @@ export function AgentWorkspace() {
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-[#0d151e] px-3 py-2 md:hidden">
-            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">ChatGPT · Lead</span>
+            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Lead" : "You · Team lead"}</span>
             {AGENTS.map((agent) => (
               <button key={agent.id} type="button" role="switch" aria-checked={participants.includes(agent.id)}
                 disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
@@ -486,6 +486,21 @@ export function AgentWorkspace() {
             <button type="button" onClick={() => setAccessOpen((value) => !value)} className="shrink-0 rounded-full border border-slate-700 px-3 py-2 text-xs text-slate-300">{accessOpen ? "Close access" : "Access"}</button>
           </div>
           {accessOpen && <div className="space-y-3 border-b border-slate-800 bg-[#101b26] p-3 md:hidden">
+            <div className="rounded-xl border border-slate-800 bg-[#111d28] p-3">
+              <div className="mb-2 text-xs font-semibold text-slate-300">Working mode</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
+                <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
+              </div>
+              <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">ASSIGN COORDINATOR</label>
+              <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0d1721] px-3 py-2 text-xs text-slate-200">
+                {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
+                {AGENTS.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+              </select>
+              <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">MEMORY FOR THIS TOPIC ONLY</label>
+              <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={4} placeholder="Notes and decisions for this topic only." className="w-full resize-y rounded-lg border border-slate-700 bg-[#0d1721] p-2 text-xs text-slate-200 outline-none" />
+              <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
+            </div>
             <div className="rounded-xl border border-slate-800 bg-[#111d28] p-3">
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
               <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only lookups. Requires server access and a per-agent read grant.</p>
