@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { BUILT_IN_AGENT_IDS, getAgentsStatus, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
+import { BUILT_IN_AGENT_IDS, getAgentsStatus, getEnvAgentKey, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -127,20 +127,53 @@ async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" |
   }
 }
 
+/** SIEMBRA (§77, orden de Miguel): las llaves que ya existen como
+ *  variable del servidor se copian DIRECTAMENTE a Settings, en el
+ *  servidor, sin que el valor pase por el navegador ni por ningún
+ *  chat: campo vacío + variable presente → se escribe la variable
+ *  en el campo. Lo ya guardado en Settings nunca se sobrescribe. */
+async function seedFromEnv(
+  supabase: Awaited<ReturnType<typeof crmSupabaseServer>>,
+  userId: string,
+): Promise<BuiltInAgentId[]> {
+  const vehicle = await readVehicle(supabase, userId)
+  const cfg = readConfig(vehicle)
+  const seeded: BuiltInAgentId[] = []
+  for (const id of BUILT_IN_AGENT_IDS) {
+    if (!cfg.keys[id]) {
+      const envKey = getEnvAgentKey(id)
+      if (envKey) {
+        cfg.keys[id] = envKey
+        seeded.push(id)
+      }
+    }
+  }
+  if (seeded.length) {
+    await writeConfig(supabase, userId, vehicle, cfg)
+  }
+  return seeded
+}
+
 export async function GET() {
   const s = await session()
   if ("error" in s) return s.error
-  return NextResponse.json(await getAgentsStatus())
+  const seeded = await seedFromEnv(s.supabase, s.userId)
+  return NextResponse.json({ ...(await getAgentsStatus()), seeded })
 }
 
 export async function POST(request: Request) {
   const s = await session()
   if ("error" in s) return s.error
-  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown> } = {}
+  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown>; seed?: unknown } = {}
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 })
+  }
+  // Siembra explícita (§77): la misma que corre sola en el GET.
+  if (body.seed === true) {
+    const seeded = await seedFromEnv(s.supabase, s.userId)
+    return NextResponse.json({ ...(await getAgentsStatus()), seeded })
   }
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)

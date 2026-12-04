@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getBuiltInAgentKey, getCustomAgent } from "@/lib/crm/agent-keys"
+import { buildServiceContext } from "@/lib/crm/service-keys"
 
 export const runtime = "nodejs"
 export const maxDuration = 30
@@ -40,6 +41,7 @@ const GROK_SYSTEM_PROMPT =
  *  OpenAI): system aparte y bloques de contenido en la respuesta. */
 async function answerWithAnthropic(opts: {
   apiKey: string
+  systemPrompt: string
   messages: Array<{ role?: string; content?: unknown }>
   start: number
 }) {
@@ -58,7 +60,7 @@ async function answerWithAnthropic(opts: {
       body: JSON.stringify({
         model: "claude-sonnet-4-5",
         max_tokens: 1800,
-        system: CLAUDE_SYSTEM_PROMPT,
+        system: opts.systemPrompt,
         messages: opts.messages.map((m) => ({
           role: m.role === "assistant" ? "assistant" : "user",
           content: String(m.content || ""),
@@ -181,6 +183,12 @@ export async function POST(req: Request) {
           { status: 400 },
         )
       }
+      // §77: contexto de consulta con claves de servicio — solo con
+      // el switch del servidor encendido y cuando el mensaje lo pide
+      // (despliegues, tablas, un archivo del repo); si no, "" y el
+      // chat sigue exactamente igual.
+      const lastUser = [...messages].reverse().find((m) => m.role !== "assistant")
+      const svcCtx = await buildServiceContext(String(lastUser?.content || ""))
       if (provider === "anthropic") {
         const aKey = await getBuiltInAgentKey("anthropic")
         if (!aKey) {
@@ -189,7 +197,12 @@ export async function POST(req: Request) {
             { status: 503 },
           )
         }
-        return await answerWithAnthropic({ apiKey: aKey, messages, start })
+        return await answerWithAnthropic({
+          apiKey: aKey,
+          systemPrompt: CLAUDE_SYSTEM_PROMPT + svcCtx,
+          messages,
+          start,
+        })
       }
       if (provider === "deepseek" || provider === "openai" || provider === "xai") {
         const cfg = {
@@ -228,7 +241,7 @@ export async function POST(req: Request) {
           endpoint: cfg.endpoint,
           model: cfg.model,
           apiKey: pKey,
-          systemPrompt: cfg.systemPrompt,
+          systemPrompt: cfg.systemPrompt + svcCtx,
           messages,
           start,
         })
@@ -253,7 +266,8 @@ export async function POST(req: Request) {
           `You are ${agent.name}, an assistant inside Copiloto V7, Island City Transit's operations app. ` +
           "Answer Miguel's questions directly and briefly, in his language. " +
           "You see only the messages of this conversation — you have no access to the app's data unless it appears in them. " +
-          "Never claim that you saved, sent or completed anything: the app alone confirms what it does.",
+          "Never claim that you saved, sent or completed anything: the app alone confirms what it does." +
+          svcCtx,
         messages,
         start,
       })

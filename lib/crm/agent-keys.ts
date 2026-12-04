@@ -108,30 +108,43 @@ export async function getBuiltInAgentKey(id: BuiltInAgentId): Promise<string> {
   return cfg.keys[id] || ENV_FALLBACK[id]()
 }
 
+/** Solo la variable de entorno (para la siembra §77: copiarla a
+ *  Settings server-side sin que el valor pase por ningún cliente). */
+export function getEnvAgentKey(id: BuiltInAgentId): string {
+  return ENV_FALLBACK[id]()
+}
+
 export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
   const cfg = await readAgentConfig()
   return cfg.custom.find((a) => a.id === id) || null
 }
 
 export type AgentsStatus = {
-  gemini: { configured: boolean }
-  deepseek: { configured: boolean }
-  anthropic: { configured: boolean }
-  openai: { configured: boolean }
-  xai: { configured: boolean }
+  gemini: { configured: boolean; source: "settings" | "env" | null }
+  deepseek: { configured: boolean; source: "settings" | "env" | null }
+  anthropic: { configured: boolean; source: "settings" | "env" | null }
+  openai: { configured: boolean; source: "settings" | "env" | null }
+  xai: { configured: boolean; source: "settings" | "env" | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
 /** Estado público para Settings y para el panel del chat: qué agentes
- *  tienen llave — JAMÁS las llaves. */
+ *  tienen llave y DE DÓNDE sale (Settings o variable del servidor) —
+ *  JAMÁS las llaves. */
 export async function getAgentsStatus(): Promise<AgentsStatus> {
   const cfg = await readAgentConfig()
+  const st = (id: BuiltInAgentId) =>
+    cfg.keys[id]
+      ? { configured: true, source: "settings" as const }
+      : ENV_FALLBACK[id]()
+        ? { configured: true, source: "env" as const }
+        : { configured: false, source: null }
   return {
-    gemini: { configured: !!(cfg.keys.gemini || ENV_FALLBACK.gemini()) },
-    deepseek: { configured: !!(cfg.keys.deepseek || ENV_FALLBACK.deepseek()) },
-    anthropic: { configured: !!(cfg.keys.anthropic || ENV_FALLBACK.anthropic()) },
-    openai: { configured: !!(cfg.keys.openai || ENV_FALLBACK.openai()) },
-    xai: { configured: !!(cfg.keys.xai || ENV_FALLBACK.xai()) },
+    gemini: st("gemini"),
+    deepseek: st("deepseek"),
+    anthropic: st("anthropic"),
+    openai: st("openai"),
+    xai: st("xai"),
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,

@@ -85,6 +85,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [agentStatus, setAgentStatus] = useState<PanelAgentStatus | null>(null)
+  const [svcAccess, setSvcAccess] = useState<boolean | null>(null)
   const [tab, setTab] = useState<"chat" | "seg">("chat")
   const [agent, setAgent] = useState(() => {
     try { return localStorage.getItem(AGENT_KEY) || "Amani" } catch { return "Amani" }
@@ -112,10 +113,41 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         if (alive && res.ok) setAgentStatus((await res.json()) as PanelAgentStatus)
       })
       .catch(() => {})
+    // §77: estado del switch de claves de servicio (vive en el
+    // servidor; este panel solo lo muestra y lo mueve).
+    fetch("/api/crm/settings/service-keys")
+      .then(async (res) => {
+        if (alive && res.ok) {
+          const d = (await res.json()) as { accessEnabled?: boolean }
+          setSvcAccess(d.accessEnabled === true)
+        }
+      })
+      .catch(() => {})
     return () => {
       alive = false
     }
   }, [open ])
+
+  const toggleSvcAccess = async () => {
+    if (svcAccess === null) return
+    const next = !svcAccess
+    setSvcAccess(next)
+    try {
+      const res = await fetch("/api/crm/settings/service-keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ access: next }),
+      })
+      if (res.ok) {
+        const d = (await res.json()) as { accessEnabled?: boolean }
+        setSvcAccess(d.accessEnabled === true)
+      } else {
+        setSvcAccess(!next)
+      }
+    } catch {
+      setSvcAccess(!next)
+    }
+  }
 
   // P2-18: PENDING y TEAM ACTIVITY se calculan de los datos vivos del
   // CRM (antes eran listas escritas a mano en el código, con entradas
@@ -292,6 +324,32 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                 : `${liveLabel} ${tx("answers live in this panel — replies appear right here.")}`
               : tx("Messages to Amani are saved on this phone — she picks them up from here. The other agents answer live in this panel.")}
           </p>
+          {/* §77: switch de acceso a las claves de servicio. El estado
+              vive en el servidor (crm_settings) y la ruta de consulta
+              lo verifica en cada llamada — esto solo lo mueve. */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "8px 12px 0", gap: 8 }}>
+            <span className="am-note" style={{ margin: 0 }}>
+              {tx("Service-key access")} — {svcAccess ? tx("agents may consult GitHub, Vercel and Supabase (read-only)") : tx("off: no agent can use the service keys")}
+            </span>
+            <button
+              type="button"
+              aria-pressed={svcAccess === true}
+              onClick={() => void toggleSvcAccess()}
+              disabled={svcAccess === null}
+              style={{
+                flexShrink: 0,
+                borderRadius: 999,
+                padding: "4px 14px",
+                fontWeight: 700,
+                border: "1px solid currentColor",
+                background: svcAccess ? "#B98A1C" : "transparent",
+                color: svcAccess ? "#111" : "inherit",
+                cursor: "pointer",
+              }}
+            >
+              {svcAccess ? tx("ON") : tx("OFF")}
+            </button>
+          </div>
           <div className="am-tabs">
             <button type="button" className="am-tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
               {tx("Chat")}
@@ -311,7 +369,11 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                     </div>
                   </div>
                 ))}
-                <p className="am-note">{tx("Saved only on this phone. For the accounting assistant, use More → Copiloto AI.")}</p>
+                <p className="am-note">
+                  {liveLabel
+                    ? `${liveLabel} ${tx("answers here — replies appear in this thread. The history stays on this phone.")}`
+                    : tx("Saved only on this phone. For the accounting assistant, use More → Copiloto AI.")}
+                </p>
               </div>
               <div className="am-composer">
                 <textarea
