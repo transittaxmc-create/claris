@@ -63,7 +63,7 @@ create policy agent_tool_permissions_select_own on public.agent_tool_permissions
 drop policy if exists agent_tool_permissions_insert_own on public.agent_tool_permissions;
 create policy agent_tool_permissions_insert_own on public.agent_tool_permissions
   for insert to authenticated with check (auth.uid() = user_id and exists (
-    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid()
+    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid() and agent_id = any(t.participant_ids)
   ));
 drop policy if exists agent_tool_permissions_update_own on public.agent_tool_permissions;
 create policy agent_tool_permissions_update_own on public.agent_tool_permissions
