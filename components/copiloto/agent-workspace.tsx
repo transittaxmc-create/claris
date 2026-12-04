@@ -290,10 +290,10 @@ export function AgentWorkspace() {
   )
 
   const toggleParticipant = async (id: SpecialistId) => {
-    if (id === "openai" || !statuses[id]?.configured || sending || participantSaving || !threadId) return
+    if (!statuses[id]?.configured || sending || participantSaving || !threadId) return
     const next = participants.includes(id)
-      ? participants.filter((item) => item !== id && item !== "openai")
-      : [...participants.filter((item) => item !== "openai"), id]
+      ? participants.filter((item) => item !== id)
+      : [...participants, id]
     setParticipants(next)
     persistLocalThread(threadId, next)
     setNotice("")
