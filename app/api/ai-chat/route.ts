@@ -45,6 +45,7 @@ async function answerWithAnthropic(opts: {
   systemPrompt: string
   messages: Array<{ role?: string; content?: unknown }>
   start: number
+  activity?: Array<{ source: string; summary: string }>
 }) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 25000)
@@ -95,7 +96,7 @@ async function answerWithAnthropic(opts: {
           .join("")
       : "") || "Could not generate a response."
   console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
-  return NextResponse.json({ success: true, provider: "anthropic", reply })
+  return NextResponse.json({ success: true, provider: "anthropic", reply, activity: opts.activity || [] })
 }
 
 async function answerWithOpenAICompatible(opts: {
@@ -107,6 +108,7 @@ async function answerWithOpenAICompatible(opts: {
   systemPrompt: string
   messages: Array<{ role?: string; content?: unknown }>
   start: number
+  activity?: Array<{ source: string; summary: string }>
 }) {
   const chatMessages = [
     { role: "system", content: opts.systemPrompt },
@@ -155,7 +157,7 @@ async function answerWithOpenAICompatible(opts: {
   const data = await response.json()
   const reply = data?.choices?.[0]?.message?.content || "Could not generate a response."
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
-  return NextResponse.json({ success: true, provider: opts.providerTag, reply })
+  return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
 }
 
 export async function POST(req: Request) {
@@ -250,6 +252,10 @@ export async function POST(req: Request) {
       // chat sigue exactamente igual.
       const lastUser = [...messages].reverse().find((m) => m.role !== "assistant")
       const svcCtx = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
+      const workspaceActivity: Array<{ source: string; summary: string }> = []
+      if (svcCtx.includes("GitHub file ")) workspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to this agent's context." })
+      if (svcCtx.includes("Vercel deployments ")) workspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to this agent's context." })
+      if (svcCtx.includes("Supabase tables ")) workspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to this agent's context." })
       // §78: el BRIEF del proyecto va SIEMPRE, del lado del servidor:
       // el agente del panel nace sabiendo qué es Copiloto, el estado
       // verificado y las reglas de Miguel — nunca le pide a Miguel
@@ -284,6 +290,7 @@ export async function POST(req: Request) {
           systemPrompt: brief + "\n\n" + CLAUDE_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
           messages,
           start,
+          activity: workspaceActivity,
         })
       }
       if (provider === "deepseek" || provider === "openai" || provider === "xai") {
@@ -326,6 +333,7 @@ export async function POST(req: Request) {
           systemPrompt: brief + "\n\n" + cfg.systemPrompt + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
           messages,
           start,
+          activity: workspaceActivity,
         })
       }
       const agent = typeof agentId === "string" ? await getCustomAgent(agentId) : null
@@ -398,7 +406,7 @@ export async function POST(req: Request) {
       }
       const geminiData = await geminiResponse.json()
       const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
-      return NextResponse.json({ success: true, provider: "gemini", reply })
+      return NextResponse.json({ success: true, provider: "gemini", reply, activity: workspaceActivity })
     }
 
     const apiKey = await getBuiltInAgentKey("gemini")
