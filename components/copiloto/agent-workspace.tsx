@@ -337,11 +337,11 @@ export function AgentWorkspace() {
     window.speechSynthesis.speak(utterance)
   }
 
-  const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false, agentMode: "coordinated" | "free" = mode, isCoordinator = false) => {
+  const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false, agentMode: "coordinated" | "free" = mode, isCoordinator = false, localOnly = false) => {
     const response = await fetch("/api/ai-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ provider, scopedThread: true, research: allowResearch, threadId, messages: transcript, agentMode, isCoordinator }),
+      body: JSON.stringify({ provider, scopedThread: true, research: allowResearch && !localOnly, threadId, messages: transcript, agentMode, isCoordinator, localOnly, topicMemory: topicNotes }),
     })
     const data = await response.json()
     if (!response.ok || typeof data.reply !== "string") {
@@ -354,7 +354,8 @@ export function AgentWorkspace() {
     const content = input.trim()
     if (!content || sending || !threadId) return
     const coordinator: ProviderId = "openai"
-    const activeIds = Array.from(new Set(["openai", ...participants]))
+    const selected = Array.from(new Set(participants))
+    const activeIds = Array.from(new Set(["openai", ...selected]))
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     const next = [...messages, userMessage]
@@ -368,7 +369,7 @@ export function AgentWorkspace() {
       ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\\n" + topicNotes.trim() }] : []),
       ...items.map(({ role, content: text, agentId }) => ({ role, content: role === "assistant" && agentId ? "[" + AGENT_NAMES[agentId] + "]: " + text : text })),
     ]
-    const callAgent = (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => requestAgent(id, transcriptFor(items), research, mode, coordinatorCall)
+    const callAgent = (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => requestAgent(id, transcriptFor(items), research, mode, coordinatorCall, !topicReady)
     if (mode === "coordinated") {
       const specialists = activeIds.filter((id) => id !== coordinator)
       const results = await Promise.all(specialists.map(async (id) => {
@@ -390,6 +391,7 @@ export function AgentWorkspace() {
     await saveCloud(threadId, selected, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
+    setResearch(false)
     setSending(false)
   }
 
