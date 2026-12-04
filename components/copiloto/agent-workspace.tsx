@@ -497,7 +497,7 @@ export function AgentWorkspace() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#0b1118] text-slate-100">
-      <header className="flex h-[64px] shrink-0 items-center gap-3 border-b border-slate-800 bg-[#0e1721] px-3 sm:px-5">
+      <header className="flex h-[68px] shrink-0 items-center gap-3 border-b border-slate-800 bg-[#0e1721] px-3 sm:px-6">
         <a href="/" className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800" aria-label="Back to Copiloto"><ArrowLeft size={17} /></a>
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#26394b] text-slate-100"><Bot size={20} /></div>
         <div className="min-w-0 flex-1">
@@ -630,7 +630,7 @@ export function AgentWorkspace() {
                   return (
                     <div key={message.id} className={"mx-auto flex max-w-3xl gap-3 " + (message.role === "user" ? "justify-end" : "justify-start")}>
                       {message.role === "assistant" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#26394b]"><Bot size={16} /></div>}
-                      <div className={"max-w-[88%] rounded-2xl px-4 py-3 " + (message.role === "user" ? "bg-[#29445c] text-white" : "border border-slate-800 bg-[#111d28] text-slate-200")}>
+                      <div className={"max-w-[94%] rounded-2xl px-5 py-4 lg:max-w-[86%] "} + (message.role === "user" ? "bg-[#29445c] text-white" : "border border-slate-800 bg-[#111d28] text-slate-200")}>
                         <div className="mb-2 text-[10px] font-semibold tracking-wide text-slate-400">{label}</div>
                         <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.content}</p>
                         <div className="mt-2 text-right text-[10px] text-slate-500">{message.time}</div>
