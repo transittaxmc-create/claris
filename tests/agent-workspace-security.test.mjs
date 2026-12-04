@@ -61,4 +61,6 @@ test("agent status is owner-authenticated and returns only configured booleans, 
   assert.match(agentKeys, /source: "settings"/)
   assert.match(agentKeys, /source: "env"/)
   assert.doesNotMatch(status, /apiKey|agentConfig|DEEPSEEK_API_KEY|GEMINI_API_KEY/)
+  assert.match(workspace, /ChatGPT · Coordinator/)
+  assert.match(workspace, /statuses\.openai\?\.configured/)
 })
