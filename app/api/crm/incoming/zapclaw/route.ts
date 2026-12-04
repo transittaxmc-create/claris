@@ -108,7 +108,7 @@ async function finishEvent(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin
 
 export async function POST(req: Request) {
   const secret = process.env.ZAPCLAW_WEBHOOK_SIGNING_SECRET || ""
-  const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || ""
+  const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || process.env.CRM_OWNER_USER_ID || ""
   const expectedPhoneId = process.env.ZAPCLAW_PHONE_NUMBER_ID || ""
   const admin = crmSupabaseAdmin()
   if (!secret || !UUID.test(ownerId) || !expectedPhoneId || !admin) {

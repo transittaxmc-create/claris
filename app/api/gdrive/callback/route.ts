@@ -20,11 +20,11 @@ export async function GET(request: Request) {
   const error = url.searchParams.get("error")
 
   if (error) {
-    return NextResponse.redirect(`/?gdrive_error=${encodeURIComponent(error)}`)
+    return NextResponse.redirect(new URL(`/?gdrive_error=${encodeURIComponent(error)}`, request.url))
   }
 
   if (!code) {
-    return NextResponse.redirect("/?gdrive_error=no_code")
+    return NextResponse.redirect(new URL("/?gdrive_error=no_code", request.url))
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID!
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     if (!tokenRes.ok) {
       const err = await tokenRes.text()
       console.error("[gdrive callback] token error:", err)
-      return NextResponse.redirect("/?gdrive_error=token_failed")
+      return NextResponse.redirect(new URL("/?gdrive_error=token_failed", request.url))
     }
     const tokenData = (await tokenRes.json()) as {
       access_token: string
@@ -81,6 +81,6 @@ export async function GET(request: Request) {
     )
   } catch (e) {
     console.error("[gdrive callback]", e)
-    return NextResponse.redirect("/?gdrive_error=server_error")
+    return NextResponse.redirect(new URL("/?gdrive_error=server_error", request.url))
   }
 }
