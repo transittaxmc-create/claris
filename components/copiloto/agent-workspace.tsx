@@ -353,11 +353,8 @@ export function AgentWorkspace() {
     const content = input.trim()
     if (!content || sending || !threadId) return
     const selected = [...new Set(participants)]
-    const coordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const activeIds = mode === "coordinated" || coordinator !== "none"
-      ? Array.from(new Set([...selected, coordinator as ProviderId]))
-      : selected
-    if (!activeIds.length) { setNotice("Include at least one agent or choose a coordinator for this topic."); return }
+    const coordinator: ProviderId = "openai"
+    const activeIds = Array.from(new Set(["openai", ...selected]))
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
 
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
@@ -365,8 +362,10 @@ export function AgentWorkspace() {
     setMessages(next); setInput(""); setSending(true); setNotice("")
     const topicReady = await saveCloud(threadId, activeIds, next, topicNotes, mode, coordinator)
     if (!topicReady) {
-      setNotice("Cloud sync is unavailable until the approved topic-memory migration is applied. Continuing in local-only mode for this topic; external research is disabled.")
+      setNotice("Topic memory is not ready in Supabase. No agent received this message; the database migration remains pending approval.")
       setResearch(false)
+      setSending(false)
+      return
     }
     let finalMessages = [...next]
     const transcriptFor = (items: ChatMessage[]) => [
