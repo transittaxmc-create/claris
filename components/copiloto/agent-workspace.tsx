@@ -353,23 +353,26 @@ export function AgentWorkspace() {
   const send = async () => {
     const content = input.trim()
     if (!content || sending || !threadId) return
-    const coordinator: ProviderId = "openai"
-    const selected = Array.from(new Set(participants))
-    const activeIds = Array.from(new Set(["openai", ...selected]))
+    const selected = [...new Set(participants)]
+    const coordinator = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
+    const activeIds = mode === "coordinated" && !selected.includes(coordinator as ProviderId) ? [...selected, coordinator as ProviderId] : selected
+    if (!activeIds.length) { setNotice("Include at least one configured agent in this topic."); return }
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
+    if (mode === "free" && coordinator !== "none" && !activeIds.includes(coordinator as ProviderId)) { setNotice("Include the assigned coordinator in this topic or select No coordinator."); return }
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     const next = [...messages, userMessage]
     setMessages(next); setInput(""); setSending(true); setNotice("")
-    const topicReady = await saveCloud(threadId, selected, next, topicNotes, mode, coordinator)
+    const topicReady = await saveCloud(threadId, activeIds, next, topicNotes, mode, coordinator)
     if (!topicReady) {
-      setNotice("Cloud sync is unavailable until the approved topic-memory migration is applied. Continuing with this topic local device copy; external research stays unavailable without saved grants.")
+      setNotice("Topic memory is not ready in Supabase. No agent received this message; the database migration remains pending approval.")
+      setSending(false); return
     }
     let finalMessages = [...next]
     const transcriptFor = (items: ChatMessage[]) => [
-      ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\\n" + topicNotes.trim() }] : []),
+      ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\n" + topicNotes.trim() }] : []),
       ...items.map(({ role, content: text, agentId }) => ({ role, content: role === "assistant" && agentId ? "[" + AGENT_NAMES[agentId] + "]: " + text : text })),
     ]
-    const callAgent = (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => requestAgent(id, transcriptFor(items), research, mode, coordinatorCall, !topicReady)
+    const callAgent = (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => requestAgent(id, transcriptFor(items), research, mode, coordinatorCall)
     if (mode === "coordinated") {
       const specialists = activeIds.filter((id) => id !== coordinator)
       const results = await Promise.all(specialists.map(async (id) => {
@@ -385,13 +388,23 @@ export function AgentWorkspace() {
       } catch (error) {
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[coordinator as ProviderId] + " coordinator response failed: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: coordinator as ProviderId }]
       }
+    } else {
+      const order = coordinator === "none" ? activeIds : [...activeIds.filter((id) => id !== coordinator), coordinator as ProviderId]
+      for (const id of order) {
+        try {
+          const reply = await callAgent(id, finalMessages, coordinator !== "none" && id === coordinator)
+          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: id }]
+        } catch (error) {
+          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[id] + " could not respond: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: id }]
+        }
+        setMessages(finalMessages)
+      }
     }
     setMessages(finalMessages)
     saveLocal(threadId, finalMessages)
-    await saveCloud(threadId, selected, finalMessages, topicNotes, mode, coordinator)
+    await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
-    setResearch(false)
     setSending(false)
   }
 
