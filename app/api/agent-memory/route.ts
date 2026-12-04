@@ -99,6 +99,7 @@ export async function POST(req: Request) {
       role: item.role,
       content: item.content,
       ...(typeof item.time === "string" ? { time: item.time.slice(0, 40) } : {}),
+      ...(typeof item.agentId === "string" && ALLOWED_PARTICIPANTS.has(item.agentId) ? { agentId: item.agentId } : {}),
     })
   }
 
@@ -114,7 +115,7 @@ export async function POST(req: Request) {
 
   const result = id
     ? await auth.supabase.from("agent_conversations").upsert(row, { onConflict: "id" }).select("id, agent_id, participants, title, messages, updated_at").single()
-    : await auth.supabase.from("agent_conversations").insert(row).select("id, agent_id, title, messages, updated_at").single()
+    : await auth.supabase.from("agent_conversations").insert(row).select("id, agent_id, participants, title, messages, updated_at").single()
   const { data, error } = result
 
   if (error || !data) {
