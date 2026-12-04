@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 
 type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai"
-type SpecialistId = Exclude<ProviderId, "openai">
+type SpecialistId = ProviderId
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; time: string; agentId?: ProviderId }
 type Conversation = {
   id: string
@@ -23,6 +23,7 @@ type AgentStatus = { configured: boolean; source?: "settings" | "env" | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
+  { id: "openai", name: "ChatGPT", description: "Accounting and finance reasoning, product architecture and coordination" },
   { id: "deepseek", name: "Dixie", description: "Engineering, debugging and tests" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
@@ -64,7 +65,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "deepseek" || value === "anthropic" || value === "gemini" || value === "xai"
+      value === "openai" || value === "deepseek" || value === "anthropic" || value === "gemini" || value === "xai"
     )
   } catch { return [] }
 }
@@ -83,8 +84,8 @@ export function AgentWorkspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
   const [participants, setParticipants] = useState<SpecialistId[]>(["deepseek"])
-  const mode = "coordinated" as const
-  const coordinatorId: ProviderId = "openai"
+  const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
+  const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
   const [topicNotes, setTopicNotes] = useState("")
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -123,7 +124,7 @@ export function AgentWorkspace() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory: { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator },
-          participantIds: Array.from(new Set(["openai", ...selected])),
+          participantIds: Array.from(new Set(selected)),
           messages: next.slice(-80),
         }),
       })
@@ -186,6 +187,8 @@ export function AgentWorkspace() {
           setMessages(active.messages)
           setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
+          setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
+          setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
@@ -411,6 +414,8 @@ export function AgentWorkspace() {
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
     setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
+    setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
+    setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setMessages(item.messages || [])
