@@ -55,6 +55,9 @@ function localKey(threadId: string) {
 function localParticipantsKey(threadId: string) {
   return "copiloto_agent_thread_participants_v1_" + threadId
 }
+function localMemoryKey(threadId: string) {
+  return "copiloto_agent_thread_memory_v1_" + threadId
+}
 
 function getLastLocalThreadId(): string | null {
   try {
@@ -104,6 +107,7 @@ function readLocal(threadId: string): ChatMessage[] {
 export function AgentWorkspace() {
   const [threadId, setThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [topicMemory, setTopicMemory] = useState("")
   const [history, setHistory] = useState<Conversation[]>([])
   const [participants, setParticipants] = useState<ProviderId[]>([])
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
@@ -130,7 +134,7 @@ export function AgentWorkspace() {
     } catch {}
   }, [])
 
-  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[]) => {
+  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], memory: string) => {
     try {
       const title = next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic"
       const response = await fetch("/api/agent-threads", {
@@ -140,7 +144,7 @@ export function AgentWorkspace() {
           id,
           title,
           topicKey: id,
-          topicMemory: {},
+          topicMemory: { notes: memory.slice(0, 8000) },
           participantIds: selected,
           messages: next.slice(-80),
         }),
@@ -191,6 +195,7 @@ export function AgentWorkspace() {
     persistLocalThread(localThreadId)
     setThreadId(localThreadId)
     setMessages(readLocal(localThreadId))
+    try { setTopicMemory(localStorage.getItem(localMemoryKey(localThreadId)) || "") } catch { setTopicMemory("") }
     setParticipants(readLocalParticipants(localThreadId))
     setHistoryLoading(true)
     fetch("/api/agent-threads", { cache: "no-store" })
@@ -208,6 +213,7 @@ export function AgentWorkspace() {
           setThreadId(active.id)
           persistLocalThread(active.id)
           setMessages(active.messages)
+          setTopicMemory(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : "")
           setParticipants((active.participant_ids || []).filter((id): id is ProviderId => id !== "openai"))
           saveLocal(active.id, active.messages)
           setCloudState("saved")
@@ -224,7 +230,8 @@ export function AgentWorkspace() {
     if (!threadId) return
     persistLocalThread(threadId, participants)
     if (messages.length) saveLocal(threadId, messages)
-  }, [threadId, messages, participants, saveLocal])
+    try { localStorage.setItem(localMemoryKey(threadId), topicMemory.slice(0, 8000)) } catch {}
+  }, [threadId, messages, participants, topicMemory, saveLocal])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
@@ -291,6 +298,7 @@ export function AgentWorkspace() {
         scopedThread: true,
         research: false,
         threadId,
+        topicMemory: topicMemory.slice(0, 8000),
         messages: transcript,
       }),
     })
@@ -347,7 +355,7 @@ export function AgentWorkspace() {
     const finalMessages = working
     setMessages(finalMessages)
     saveLocal(threadId, finalMessages)
-    await saveCloud(threadId, participants, finalMessages)
+    await saveCloud(threadId, participants, finalMessages, topicMemory)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
     setSending(false)
@@ -358,6 +366,7 @@ export function AgentWorkspace() {
     persistLocalThread(nextId, participants)
     setThreadId(nextId)
     setMessages([])
+    setTopicMemory("")
     setCloudState("local")
     setNotice("")
     saveLocal(nextId, [])
@@ -367,6 +376,7 @@ export function AgentWorkspace() {
     setThreadId(item.id)
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is ProviderId => id !== "openai"))
     setMessages(item.messages || [])
+    setTopicMemory(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : "")
     setParticipants((item.participant_ids || []).filter((id): id is ProviderId => id !== "openai"))
     setCloudState("saved")
     setNotice("")
@@ -533,6 +543,8 @@ export function AgentWorkspace() {
                   <p className="text-xs text-slate-400">{cloudState === "saved" ? "This topic is saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "This topic has a local device copy. Cloud sync requires the approved database migration."}</p>
                   <div className="mt-2 flex items-center gap-1 text-[10px] text-slate-500">{cloudState === "saved" ? <Check size={11} className="text-emerald-400" /> : <AlertCircle size={11} />} {cloudState === "saved" ? "Synced" : "Local fallback"}</div>
                 </div>
+                <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">NOTES FOR THIS TOPIC</div>
+                <textarea value={topicMemory} onChange={(event) => setTopicMemory(event.target.value.slice(0, 8000))} rows={5} placeholder="Add notes that belong only to this topic. Included agents can use them." className="mb-4 w-full resize-y rounded-xl border border-slate-700 bg-[#111d28] p-3 text-xs leading-5 text-slate-200 outline-none placeholder:text-slate-600" />
                 <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">RECENT TOPICS</div>
                 <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
                   {history.length === 0 && <p className="py-3 text-xs text-slate-600">No cloud topics yet.</p>}
