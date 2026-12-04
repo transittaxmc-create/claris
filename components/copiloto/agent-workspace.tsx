@@ -372,10 +372,16 @@ export function AgentWorkspace() {
       saveLocal(threadId, finalMessages); setResearch(false); setSending(false); return
     }
     setCloudState("local") // Only the topic shell is synced; the rolling transcript stays on this device.
+    let cloudWriteQueue: Promise<boolean> = Promise.resolve(true)
     const addEvent = async (summary: string, status: ChatMessage["eventStatus"], source: string, verified = false) => {
       const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: summary, time: timeLabel(), eventStatus: status, eventSource: source, eventVerified: verified }
       finalMessages = [...finalMessages, event]
       setMessages(finalMessages); saveLocal(threadId, finalMessages)
+      // Serialize cloud writes so parallel specialists cannot overwrite a newer timeline.
+      if (!localOnly) {
+        cloudWriteQueue = cloudWriteQueue.then(() => saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator))
+        await cloudWriteQueue
+      }
     }
     const transcriptFor = (items: ChatMessage[]) => [
       ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\n" + topicNotes.trim() }] : []),
