@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertCircle, ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Clock3,
   Loader2, Mic, MicOff, PanelRightClose, PanelRightOpen, Plus, Send,
-  ShieldCheck, Sparkles, Volume2, VolumeX, Wifi, X,
+  ShieldCheck, Sparkles, Volume2, VolumeX, Wifi,
 } from "lucide-react"
 
 type AgentId = "amani" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai"
@@ -293,7 +293,7 @@ export function AgentWorkspace() {
           <div className="text-[11px] text-slate-400">Independent providers · private conversation history</div>
         </div>
         <div className="hidden items-center gap-2 rounded-full border border-slate-700 px-3 py-1.5 text-xs text-slate-300 sm:flex">
-          <ShieldCheck size={14} className="text-emerald-400" /> Authenticated workspace
+          <ShieldCheck size={14} className="text-emerald-400" /> Private agent workspace
         </div>
       </header>
 
