@@ -51,6 +51,7 @@ export function HowItWorksScreen() {
           <li>§71 NAVIGATION APP CHOICE — GOOGLE MAPS OR TOMTOM ON TODAY &amp; TRIP DETAIL (2026-12-03)</li>
           <li>§72 CAMERA RECORDING — REAL RECORDING ON TODAY &amp; TRIP DETAIL, STORED ONLY ON THE PHONE (2026-12-03)</li>
           <li>§73 SYNC BUTTON — THE MARK MOVES TO BANK_STATE (CRM), OWNER SESSION REQUIRED (2026-12-03)</li>
+          <li>§81 PANEL CHAT — FRESH THREAD: THE PRE-FIX HISTORY NO LONGER TRAVELS (2026-12-04)</li>
         </ul>
         <P><B>CRM</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
@@ -3590,6 +3591,12 @@ export function HowItWorksScreen() {
         <P><B>The default brief carries the live audit:</B> the DEFAULT_BRIEF fallback in lib/crm/agent-keys now holds the exact text of the live brief stored in crm_settings — the closed-loop audit in progress (routes 01–06 verified, route 07 next) — so any call that cannot read the stored brief still answers from the real state, never that the audit “has not started”.</P>
         <P><B>The wording:</B> the four provider prompts (DeepSeek, Claude, ChatGPT, Grok) and the custom-agent prompt in /api/ai-chat no longer say the agent has no access to the app&apos;s data. They state the real channels — the standing brief, the live service consultation the app attaches when Miguel&apos;s service-key switch is on (§77), and Amani&apos;s relay channel — and forbid telling Miguel there is no access or asking him for code or material.</P>
         <P><B>Verified in this lot:</B> CI green on the PR; after the merge, /api/version serves the new commit; a session-less DeepSeek POST answers from the new default brief (audit in progress, routes 01–06, route 07 next) and GET /api/crm/agent-activity still answers 401 without a session.</P>
+      </Section>
+      <Section title="81. PANEL CHAT — FRESH THREAD: THE PRE-FIX HISTORY NO LONGER TRAVELS (2026-12-04)">
+        <P><B>What Miguel ordered:</B> he found the cause was not his to fix — “if you know that is the problem, why don't you fix it”. No steps on his phone: the fix ships from the team side.</P>
+        <P><B>The cause:</B> the chat panel stores its thread on the phone (localStorage, key <B>claris_crm_amani_chat_v2</B>) and resends the <B>whole history</B> with every message. That thread carried a full day of Dixie's pre-fix replies (“no access”, “paste me the code”), and the model kept answering in that same vein even after the brief (§78) and the prompts (§80) were corrected server-side — the server answers right on a clean thread, verified by direct POST.</P>
+        <P><B>The fix:</B> the storage key rises to <B>claris_crm_amani_chat_v3</B> in components/copiloto/crm/amani.tsx. On the next open the panel finds nothing under v3 and starts from its seed: the old thread stays on the phone under the old key, untouched, but is never loaded or sent again. Miguel does nothing — no new conversation to open by hand, no cache to clear.</P>
+        <P><B>Verified in this lot:</B> after the deploy, /api/version serves the new commit and a session-less DeepSeek POST to /api/ai-chat still answers from the live brief (audit in progress, routes 01–06, route 07 next).</P>
       </Section>
       </>
       )}

@@ -46,7 +46,11 @@ import type { CrmCtx } from "./ctx"
 import { fmtDateTime } from "./helpers"
 import { tx } from "./i18n"
 
-const CHAT_KEY = "claris_crm_amani_chat_v2"
+// §81 (2026-12-04): la clave sube a v3 — el hilo guardado bajo v2 trae las
+// respuestas de Dixie de antes del arreglo (§80) y el panel lo reenvía
+// entero en cada mensaje; con v3 el panel arranca de la semilla y ese
+// historial viejo nunca se carga ni se envía otra vez.
+const CHAT_KEY = "claris_crm_amani_chat_v3"
 const AGENT_KEY = "claris_crm_amani_agent_v1"
 const AGENTS = ["Amani", "Claude", "ChatGPT", "Gemini", "DeepSeek", "Grok"]
 
