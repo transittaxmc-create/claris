@@ -43,6 +43,10 @@ function timeLabel() {
 }
 function localKey(id: string) { return "copiloto_agent_thread_v1_" + id }
 function localParticipantsKey(id: string) { return "copiloto_agent_thread_participants_v1_" + id }
+function localTopicNotesKey(id: string) { return "copiloto_agent_thread_notes_v1_" + id }
+function readLocalTopicNotes(id: string): string {
+  try { return (localStorage.getItem(localTopicNotesKey(id)) || "").slice(0, 8000) } catch { return "" }
+}
 function getLastLocalThreadId(): string | null {
   try {
     const value = localStorage.getItem(LOCAL_ACTIVE_THREAD)
@@ -182,7 +186,7 @@ export function AgentWorkspace() {
           persistLocalThread(active.id)
           setMessages(active.messages)
           setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => id !== "openai" && AGENTS.some((agent) => agent.id === id)))
-          setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : "")
+          setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
@@ -196,9 +200,10 @@ export function AgentWorkspace() {
 
   useEffect(() => {
     if (!threadId) return
-    persistLocalThread(threadId, participants)
+    persistLocalThread(threadId, participants.filter((id) => id !== "openai"))
+    try { localStorage.setItem(localTopicNotesKey(threadId), topicNotes.slice(0, 8000)) } catch {}
     if (messages.length) saveLocal(threadId, messages)
-  }, [threadId, messages, participants, saveLocal])
+  }, [threadId, messages, participants, topicNotes, saveLocal])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
@@ -359,7 +364,10 @@ export function AgentWorkspace() {
       setSending(false); return
     }
     let finalMessages = [...next]
-    const transcriptFor = (items: ChatMessage[]) => items.map(({ role, content: text, agentId }) => ({ role, content: role === "assistant" && agentId ? "[" + AGENT_NAMES[agentId] + "]: " + text : text }))
+    const transcriptFor = (items: ChatMessage[]) => [
+      ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\\n" + topicNotes.trim() }] : []),
+      ...items.map(({ role, content: text, agentId }) => ({ role, content: role === "assistant" && agentId ? "[" + AGENT_NAMES[agentId] + "]: " + text : text })),
+    ]
     const callAgent = (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => requestAgent(id, transcriptFor(items), research, mode, coordinatorCall)
     if (mode === "coordinated") {
       const specialists = activeIds.filter((id) => id !== coordinator)
@@ -400,7 +408,7 @@ export function AgentWorkspace() {
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
     setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => id !== "openai" && AGENTS.some((agent) => agent.id === id)))
-    setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : "")
+    setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setMessages(item.messages || [])
     setCloudState("saved")
@@ -473,30 +481,22 @@ export function AgentWorkspace() {
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-[#0d151e] px-3 py-2 md:hidden">
-            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Lead" : "You · Team lead"}</span>
+            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{"ChatGPT · Coordinator"}</span>
             {AGENTS.map((agent) => (
-              <button key={agent.id} type="button" role="switch" aria-checked={participants.includes(agent.id)}
-                disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
+              <button key={agent.id} type="button" role="switch" aria-checked={agent.id === "openai" || participants.includes(agent.id)}
+                disabled={agent.id === "openai" || !statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
                 className={"shrink-0 rounded-full border px-3 py-2 text-xs font-medium " +
-                  (participants.includes(agent.id) ? "border-slate-500 bg-[#26394b] text-white" : "border-slate-800 text-slate-400") +
-                  (!statuses[agent.id]?.configured ? " opacity-40" : "")}>
-                {agent.name} {participants.includes(agent.id) ? "✓" : "+"}
+                  (agent.id === "openai" || participants.includes(agent.id) ? "border-slate-500 bg-[#26394b] text-white" : "border-slate-800 text-slate-400") +
+                  (!statuses[agent.id]?.configured || agent.id === "openai" ? " opacity-40" : "")}>
+                {agent.name} {agent.id === "openai" || participants.includes(agent.id) ? "✓" : "+"}
               </button>
             ))}
             <button type="button" onClick={() => setAccessOpen((value) => !value)} className="shrink-0 rounded-full border border-slate-700 px-3 py-2 text-xs text-slate-300">{accessOpen ? "Close access" : "Access"}</button>
           </div>
           {accessOpen && <div className="space-y-3 border-b border-slate-800 bg-[#101b26] p-3 md:hidden">
             <div className="rounded-xl border border-slate-800 bg-[#111d28] p-3">
-              <div className="mb-2 text-xs font-semibold text-slate-300">Working mode</div>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
-                <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
-              </div>
-              <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">ASSIGN COORDINATOR</label>
-              <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0d1721] px-3 py-2 text-xs text-slate-200">
-                {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
-                {AGENTS.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-              </select>
+              <div className="mb-2 text-xs font-semibold text-emerald-200">Coordinated mode · ChatGPT leads</div>
+              <p className="text-[11px] leading-5 text-slate-400">Specialists analyze in parallel. ChatGPT reviews their findings and writes the final response.</p>
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">MEMORY FOR THIS TOPIC ONLY</label>
               <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={4} placeholder="Notes and decisions for this topic only." className="w-full resize-y rounded-lg border border-slate-700 bg-[#0d1721] p-2 text-xs text-slate-200 outline-none" />
               <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
