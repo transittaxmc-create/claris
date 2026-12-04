@@ -61,8 +61,7 @@ export function AgentWorkspace() {
     try {
       const record: Thread = { id, title: nextTitle, participant_ids: ids, messages: next, updated_at: new Date().toISOString() }
       localStorage.setItem(localKey(id), JSON.stringify(record))
-      setMemoryState("local")
-    } catch { setMemoryState("local") }
+    } catch { /* Browser storage may be unavailable; cloud save is attempted separately. */ }
   }, [])
 
   const saveCloud = useCallback(async (id: string, nextTitle: string, ids: AgentId[], next: ChatMessage[]) => {
@@ -186,13 +185,12 @@ export function AgentWorkspace() {
         }))
         const response = await fetch("/api/ai-chat", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: agent.id, messages: history, research }),
+          body: JSON.stringify({ provider: agent.id, messages: history, research, scopedThread: true }),
         })
         const data = await response.json()
         const reply = response.ok && typeof data.reply === "string" ? data.reply : `${agent.name}: ${data.error || "No se pudo obtener respuesta."}`
         const answer: ChatMessage = { id: newId(), role: "assistant", agentId: agent.id, content: reply, time: clock() }
         working = [...working, answer]; setMessages(working)
-        void saveCloud(threadId, nextTitle, participants, working)
         if (voiceReply && selectedAgents.length === 1) speak(reply)
       }
       await saveCloud(threadId, nextTitle, participants, working)
@@ -253,7 +251,7 @@ export function AgentWorkspace() {
             {AGENTS.map((agent) => <button key={agent.id} type="button" disabled={!statuses[agent.id]?.configured || sending} onClick={() => toggleAgent(agent.id)} className={`shrink-0 rounded-full border px-3 py-2 text-xs ${participants.includes(agent.id) ? "border-emerald-700 bg-emerald-950/40 text-emerald-200" : "border-slate-800 text-slate-400"} disabled:opacity-40`}>{participants.includes(agent.id) ? "✓ " : "+ "}{agent.name}</button>)}
           </div>
           <div className="flex min-h-[64px] items-center gap-3 border-b border-slate-800 px-4 py-3 sm:px-6">
-            <div className="min-w-0 flex-1"><div className="text-sm font-semibold">{title}</div><div className="text-xs text-slate-500">{selectedAgents.map((a) => a.name).join(" · ") || "Selecciona un agente"} · {memoryState === "saved" ? "Memoria sincronizada" : "Memoria local de este dispositivo"}</div></div>
+            <div className="min-w-0 flex-1"><div className="text-sm font-semibold">{title}</div><div className="text-xs text-slate-500">{selectedAgents.map((a) => a.name).join(" · ") || "Selecciona un agente"} · {memoryState === "saved" ? "Memoria sincronizada" : "Copia local del navegador"}</div></div>
             <button type="button" onClick={createThread} disabled={sending} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-40"><Plus size={14} /> Nuevo tema</button>
             <button type="button" onClick={() => setHistoryOpen((v) => !v)} className="hidden h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 lg:flex"><Clock3 size={14} /> Historial</button>
           </div>
@@ -283,7 +281,7 @@ export function AgentWorkspace() {
                     <button type="button" onClick={() => setVoiceReply((v) => !v)} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${voiceReply ? "bg-emerald-900/60 text-emerald-300" : "text-slate-500 hover:bg-slate-800"}`} aria-label="Respuesta hablada">{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
                     <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || loading || !participants.length} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Enviar">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
                   </div>
-                  <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500"><span>{voiceError || (listening ? "Escuchando. El audio no se almacena." : "Micrófono solo cuando lo activas. La memoria local se guarda por tema.")}</span><span className="hidden sm:inline">Enter para enviar · Shift + Enter para nueva línea</span></div>
+                  <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500"><span>{voiceError || (listening ? "Escuchando. El audio no se almacena." : "Micrófono solo cuando lo activas. La copia local del navegador se separa por tema; no está cifrada por sí misma.")}</span><span className="hidden sm:inline">Enter para enviar · Shift + Enter para nueva línea</span></div>
                 </div>
               </div>
             </div>
