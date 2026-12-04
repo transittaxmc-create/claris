@@ -5,7 +5,8 @@ Snapshot date: 2026-12-04
 - Repository: transittaxmc-create/claris
 - PR: https://github.com/transittaxmc-create/claris/pull/119
 - Branch: feat/copiloto-agent-workspace-preview-2026-12-04
-- Exact latest HEAD at handoff: f1a2f4f14593b6afa476a1455b0c4611185d6477
+- Implementation HEAD before documentation-only handoff commits: f1a2f4f14593b6afa476a1455b0c4611185d6477
+- Use the current PR #119 head SHA for any fresh CI/Preview check; documentation commits followed the implementation snapshot.
 - PR state: Draft; not merged.
 - Production: unchanged.
 
