@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertCircle, ArrowLeft, Bot, Check, Clock3, Loader2, Mic, MicOff,
   PanelRightClose, PanelRightOpen, Plus, Send, ShieldCheck, Sparkles,
@@ -140,7 +140,7 @@ export function AgentWorkspace() {
     } catch { setCloudState("local"); return false }
   }, [topicNotes, mode, coordinatorId])
 
-  const signInToWorkspace = async (event: React.FormEvent<HTMLFormElement>) => {
+  const signInToWorkspace = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (loginBusy) return
     setLoginError("")
