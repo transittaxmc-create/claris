@@ -365,6 +365,7 @@ export async function POST(req: Request) {
           svcCtx,
         messages,
         start,
+        activity: workspaceActivity,
       })
     }
 
