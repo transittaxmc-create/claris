@@ -58,7 +58,7 @@ export function AgentWorkspace() {
   const [statusLoaded, setStatusLoaded] = useState(false)
   const [statusError, setStatusError] = useState("")
   const [historyLoading, setHistoryLoading] = useState(true)
-  const [cloudState, setCloudState] = useState<"loading" | "saved" | "local" | "error">("loading")
+  const [cloudState, setCloudState] = useState<"loading" | "saved" | "local">("loading")
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
   const [listening, setListening] = useState(false)
@@ -361,7 +361,8 @@ export function AgentWorkspace() {
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#26394b]"><Sparkles size={22} /></div>
                     <h2 className="text-xl font-semibold">Talk to {current.name}</h2>
                     <p className="mt-2 text-sm leading-6 text-slate-400">{WELCOME[provider]}</p>
-                    {!configured && statusLoaded && <p className="mt-4 flex items-center gap-2 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-xs text-amber-200"><AlertCircle size={14} /> Add this provider's API key in Settings → AGENTS — API KEYS before sending.</p>}
+                    {statusError && <p className="mt-4 flex items-center gap-2 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-xs text-amber-200"><AlertCircle size={14} /> {statusError}</p>}
+                    {!configured && statusLoaded && !statusError && <p className="mt-4 flex items-center gap-2 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-xs text-amber-200"><AlertCircle size={14} /> Add this provider's API key in Settings → AGENTS — API KEYS before sending.</p>}
                   </div>
                 )}
                 {messages.map((message) => (
@@ -403,7 +404,7 @@ export function AgentWorkspace() {
                 </div>
                 <div className="mb-4 rounded-xl border border-slate-800 bg-[#111d28] p-3">
                   <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory status</div>
-                  <p className="text-xs text-slate-400">{cloudState === "saved" ? "Cloud history saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : cloudState === "error" ? "Cloud history unavailable." : "This device has a local copy. Sign in and complete the database migration for cloud history."}</p>
+                  <p className="text-xs text-slate-400">{cloudState === "saved" ? "Cloud history saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "This device has a local copy. Sign in and complete the database migration for cloud history."}</p>
                   <div className="mt-2 flex items-center gap-1 text-[10px] text-slate-500">{cloudState === "saved" ? <Check size={11} className="text-emerald-400" /> : <AlertCircle size={11} />} {cloudState === "saved" ? "Synced" : "Local fallback"}</div>
                 </div>
                 <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">RECENT THREADS</div>
