@@ -84,8 +84,8 @@ export function AgentWorkspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
   const [participants, setParticipants] = useState<SpecialistId[]>(["deepseek"])
-  const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
-  const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
+  const mode = "coordinated" as const
+  const coordinatorId: ProviderId = "openai"
   const [topicNotes, setTopicNotes] = useState("")
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -187,8 +187,6 @@ export function AgentWorkspace() {
           setMessages(active.messages)
           setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
-          setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
-          setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
@@ -393,18 +391,6 @@ export function AgentWorkspace() {
       } catch (error) {
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[coordinator as ProviderId] + " coordinator response failed: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: coordinator as ProviderId }]
       }
-    } else {
-      const order = coordinator === "none" ? activeIds : [...activeIds.filter((id) => id !== coordinator), coordinator as ProviderId]
-      for (const id of order) {
-        try {
-          const reply = await callAgent(id, finalMessages, coordinator !== "none" && id === coordinator)
-          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: id }]
-        } catch (error) {
-          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[id] + " could not respond: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: id }]
-        }
-        setMessages(finalMessages)
-      }
-    }
     setMessages(finalMessages)
     saveLocal(threadId, finalMessages)
     if (topicReady) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
@@ -429,8 +415,6 @@ export function AgentWorkspace() {
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
     setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
-    setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
-    setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setMessages(item.messages || [])
@@ -559,7 +543,7 @@ export function AgentWorkspace() {
                     <h2 className="text-xl font-semibold">One topic. One conversation. Coordinated agents.</h2>
                     <p className="mt-2 text-sm leading-6 text-slate-400">Write once. The selected specialists analyze the same request, then ChatGPT compares their findings and returns one organized conclusion. Every agent receives only this topic's transcript.</p>
                     <div className="mt-4 flex flex-wrap gap-2">
-                      <span className="rounded-full border border-emerald-800/60 px-2 py-1 text-[11px] text-emerald-200">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : "You · Team lead"}</span>
+                      <span className="rounded-full border border-emerald-800/60 px-2 py-1 text-[11px] text-emerald-200">{"ChatGPT · Coordinator"}</span>
                       {selectedNames.map((name) => <span key={name} className="rounded-full border border-slate-700 px-2 py-1 text-[11px] text-slate-300">{name}</span>)}
                     </div>
                   </div>
