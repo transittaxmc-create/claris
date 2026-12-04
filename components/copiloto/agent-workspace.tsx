@@ -375,7 +375,6 @@ export function AgentWorkspace() {
       const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: summary, time: timeLabel(), eventStatus: status, eventSource: source, eventVerified: verified }
       finalMessages = [...finalMessages, event]
       setMessages(finalMessages); saveLocal(threadId, finalMessages)
-      saveLocal(threadId, finalMessages)
     }
     const transcriptFor = (items: ChatMessage[]) => [
       ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\n" + topicNotes.trim() }] : []),
@@ -404,8 +403,10 @@ export function AgentWorkspace() {
         await addEvent(AGENT_NAMES[id] + " failed: " + reason, "failed", AGENT_NAMES[id], true)
       }
     }
+    let reportOwner: ProviderId
     if (mode === "coordinated") {
       const lead = coordinator as ProviderId
+      reportOwner = lead
       const specialists = activeIds.filter((id) => id !== lead)
       await Promise.all(specialists.map((id) => runOne(id, finalMessages.slice(0, messages.length + 1))))
       const findings = finalMessages.filter((item) => item.role === "assistant" && item.agentId && item.agentId !== lead)
@@ -415,9 +416,16 @@ export function AgentWorkspace() {
     } else {
       const order = coordinator === "none" ? activeIds : [...activeIds.filter((id) => id !== coordinator), coordinator as ProviderId]
       for (const id of order) await runOne(id, finalMessages)
+      reportOwner = coordinator === "none" ? activeIds[0] : coordinator
+      await addEvent(AGENT_NAMES[reportOwner] + " is preparing the required end-of-session summary.", "started", AGENT_NAMES[reportOwner], true)
+      await runOne(reportOwner, [...finalMessages, { id: crypto.randomUUID(), role: "user", content: "[FINAL ARCHIVE SUMMARY — REQUIRED]\\nWrite the concise but complete final session summary for Copilot storage. Include objective, decisions, each specialist's contribution, evidence-backed actions and results, unresolved issues, external research performed, approvals still required, and exact next steps. Clearly label unverified claims. Do not invent actions or results.", time: timeLabel() }], true)
     }
+    const archiveSummary = [...finalMessages].reverse().find((message) => message.role === "assistant" && message.agentId === reportOwner)?.content || "The assigned report owner did not return a summary; this system-generated audit record preserves the session metadata and status."
     const report = [
       "FINAL SESSION REPORT — " + new Date().toLocaleString(),
+      "Summary prepared by: " + AGENT_NAMES[reportOwner],
+      "TEAM SUMMARY:",
+      archiveSummary,
       "Mode: " + (mode === "coordinated" ? "Coordinator-led" : "Free conversation"),
       "Coordinator: " + (coordinator === "none" ? "Owner-directed by Miguel" : AGENT_NAMES[coordinator as ProviderId]),
       "Participants: " + activeIds.map((id) => AGENT_NAMES[id]).join(", "),
