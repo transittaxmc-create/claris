@@ -161,7 +161,7 @@ async function answerWithOpenAICompatible(opts: {
 export async function POST(req: Request) {
   const start = Date.now()
   try {
-    const { messages, context, image, provider, agentId, research } = await req.json()
+    const { messages, context, image, provider, agentId, research, scopedThread } = await req.json()
 
     // Agent-workspace requests must be authenticated. Keep the legacy
     // accounting assistant (which sends no provider field) unchanged.
@@ -227,7 +227,7 @@ export async function POST(req: Request) {
       // el agente del panel nace sabiendo qué es Copiloto, el estado
       // verificado y las reglas de Miguel — nunca le pide a Miguel
       // que pegue código ni contexto.
-      const brief = (await readAgentBrief()).text
+      const brief = scopedThread === true ? "" : (await readAgentBrief()).text
       if (provider === "anthropic") {
         const aKey = await getBuiltInAgentKey("anthropic")
         if (!aKey) {
