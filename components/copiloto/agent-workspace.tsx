@@ -64,7 +64,7 @@ export function AgentWorkspace() {
   const [listening, setListening] = useState(false)
   const [voiceReply, setVoiceReply] = useState(false)
   const [voiceError, setVoiceError] = useState("")
-  const [rightOpen, setRightOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(false)
   const [notice, setNotice] = useState("")
   const recognitionRef = useRef<any>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -388,7 +388,7 @@ export function AgentWorkspace() {
                     <button type="button" onClick={() => void send()} disabled={!provider || !input.trim() || sending} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
                   </div>
                   <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500">
-                    <span>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : "Microphone starts only when you tap it.")}</span>
+                    <span>{voiceError || (listening ? "Listening — speak now. Copiloto does not save the audio." : "Microphone starts only when you tap it.")}</span>
                     <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
                   </div>
                 </div>
