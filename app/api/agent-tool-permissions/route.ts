@@ -79,7 +79,8 @@ export async function POST(req: Request) {
     tool_key: toolKey,
     access_level: "read",
     enabled: body.enabled,
-    approval_required: true,
+    // This endpoint is the owner's explicit enable action for a read-only grant.
+    approval_required: false,
     updated_at: new Date().toISOString(),
   }, { onConflict: "thread_id,agent_id,tool_key" })
     .select("agent_id,tool_key,access_level,enabled,approval_required")
