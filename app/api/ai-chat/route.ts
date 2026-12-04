@@ -284,7 +284,7 @@ export async function POST(req: Request) {
           endpoint: cfg.endpoint,
           model: cfg.model,
           apiKey: pKey,
-          systemPrompt: brief + "\n\n" + cfg.systemPrompt + svcCtx,
+          systemPrompt: brief + "\n\n" + cfg.systemPrompt + workspaceCoordinatorPrompt + svcCtx,
           messages,
           start,
         })
