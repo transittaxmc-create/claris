@@ -193,6 +193,24 @@ export async function POST(req: Request) {
       ) {
         return NextResponse.json({ error: "Invalid or oversized conversation" }, { status: 400 })
       }
+
+      if (scopedThread === true) {
+        if (typeof threadId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(threadId)) {
+          return NextResponse.json({ error: "A valid topic thread is required" }, { status: 400 })
+        }
+        const { data: thread, error: threadError } = await supabase
+          .from("agent_threads")
+          .select("id, participant_ids")
+          .eq("id", threadId)
+          .eq("user_id", userId)
+          .maybeSingle()
+        if (threadError || !thread) {
+          return NextResponse.json({ error: "Topic thread not found" }, { status: 404 })
+        }
+        if (!Array.isArray(thread.participant_ids) || !thread.participant_ids.includes(provider)) {
+          return NextResponse.json({ error: "This agent is not included in the topic" }, { status: 403 })
+        }
+      }
     }
 
     if (!Array.isArray(messages) || messages.length === 0) {
