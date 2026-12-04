@@ -1,0 +1,77 @@
+import { NextResponse } from "next/server"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+
+export const runtime = "nodejs"
+
+const ALLOWED = new Set(["deepseek", "openai", "anthropic", "gemini", "xai"])
+const MAX_MESSAGES = 80
+const MAX_CHARS = 120000
+
+async function authClient() {
+  const supabase = await crmSupabaseServer()
+  if (!supabase) return { error: "crm_auth_not_configured" as const }
+  const { data, error } = await supabase.auth.getClaims()
+  const userId = (data?.claims as { sub?: string } | undefined)?.sub
+  if (error || !userId) return { error: "authentication_required" as const }
+  return { supabase, userId }
+}
+
+export async function GET() {
+  const auth = await authClient()
+  if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
+  const { data, error } = await auth.supabase.from("agent_threads")
+    .select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at")
+    .order("updated_at", { ascending: false }).limit(30)
+  if (error) {
+    console.error("[agent-threads] read failed:", error.code || error.message)
+    return NextResponse.json({ error: "thread_memory_unavailable" }, { status: 503 })
+  }
+  return NextResponse.json({ threads: data || [] })
+}
+
+export async function POST(req: Request) {
+  const auth = await authClient()
+  if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
+  let raw: unknown
+  try { raw = await req.json() } catch { return NextResponse.json({ error: "invalid_json" }, { status: 400 }) }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NextResponse.json({ error: "invalid_body" }, { status: 400 })
+  const body = raw as Record<string, unknown>
+  const id = typeof body.id === "string" ? body.id : ""
+  if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
+  if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
+  const participants = [...new Set(body.participantIds)]
+  if (participants.some((x) => typeof x !== "string" || !ALLOWED.has(x))) return NextResponse.json({ error: "invalid_participant" }, { status: 400 })
+  if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) return NextResponse.json({ error: "invalid_messages" }, { status: 400 })
+  let total = 0
+  const messages = []
+  for (const entry of body.messages) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return NextResponse.json({ error: "invalid_message" }, { status: 400 })
+    const m = entry as Record<string, unknown>
+    if (!["user", "assistant", "event"].includes(String(m.role)) || typeof m.content !== "string" || m.content.length > 12000) return NextResponse.json({ error: "invalid_message" }, { status: 400 })
+    total += m.content.length
+    if (total > MAX_CHARS) return NextResponse.json({ error: "thread_too_large" }, { status: 413 })
+    const agentId = typeof m.agentId === "string" && ALLOWED.has(m.agentId) ? m.agentId : null
+    if (m.role === "assistant" && (!agentId || !participants.includes(agentId))) return NextResponse.json({ error: "message_agent_not_in_thread" }, { status: 400 })
+    if (m.role === "user" && m.agentId !== undefined) return NextResponse.json({ error: "user_message_cannot_name_agent" }, { status: 400 })
+    if (m.role === "event" && (typeof m.eventStatus !== "string" || !["started", "completed", "failed", "info"].includes(m.eventStatus) || typeof m.eventSource !== "string" || m.eventSource.length > 80)) return NextResponse.json({ error: "invalid_activity_event" }, { status: 400 })
+    messages.push({
+      id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(),
+      role: m.role, content: m.content,
+      ...(agentId ? { agentId } : {}),
+      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: m.eventVerified === true } : {}),
+      ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}),
+    })
+  }
+  const topicKey = typeof body.topicKey === "string" ? body.topicKey.trim() : (id || crypto.randomUUID())
+  const topicMemory = body.topicMemory === undefined ? {} : body.topicMemory
+  if (!topicMemory || typeof topicMemory !== "object" || Array.isArray(topicMemory) || JSON.stringify(topicMemory).length > 20000) return NextResponse.json({ error: "invalid_topic_memory" }, { status: 400 })
+  const row = { ...(id ? { id } : {}), user_id: auth.userId, title: body.title.trim().slice(0, 120) || "New topic", topic_key: topicKey, participant_ids: participants, topic_memory: topicMemory, messages, updated_at: new Date().toISOString() }
+  const result = id
+    ? await auth.supabase.from("agent_threads").upsert(row, { onConflict: "id" }).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
+    : await auth.supabase.from("agent_threads").insert(row).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
+  if (result.error || !result.data) {
+    console.error("[agent-threads] save failed:", result.error?.code || result.error?.message)
+    return NextResponse.json({ error: "thread_memory_save_failed" }, { status: 503 })
+  }
+  return NextResponse.json({ thread: result.data })
+}

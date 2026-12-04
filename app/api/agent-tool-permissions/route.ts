@@ -1,0 +1,101 @@
+import { NextResponse } from "next/server"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+
+export const runtime = "nodejs"
+
+const AGENTS = new Set(["deepseek", "openai", "anthropic", "gemini", "xai"])
+const READ_TOOLS = new Set(["github.read", "vercel.deployments.read", "supabase.schema.read"])
+
+async function authClient() {
+  const supabase = await crmSupabaseServer()
+  if (!supabase) return { error: "crm_auth_not_configured" as const }
+  const { data, error } = await supabase.auth.getClaims()
+  const userId = (data?.claims as { sub?: string } | undefined)?.sub
+  if (error || !userId) return { error: "authentication_required" as const }
+  return { supabase, userId }
+}
+
+const validId = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
+
+export async function GET(req: Request) {
+  const auth = await authClient()
+  if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
+  const threadId = new URL(req.url).searchParams.get("threadId") || ""
+  if (!validId(threadId)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
+  const { data: thread } = await auth.supabase.from("agent_threads")
+    .select("id").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
+  if (!thread) return NextResponse.json({ permissions: [] })
+  const { data, error } = await auth.supabase.from("agent_tool_permissions")
+    .select("agent_id,tool_key,access_level,enabled,approval_required")
+    .eq("thread_id", threadId).eq("user_id", auth.userId)
+  if (error) {
+    console.error("[agent-tool-permissions] read failed:", error.code || error.message)
+    return NextResponse.json({ error: "permissions_unavailable" }, { status: 503 })
+  }
+  return NextResponse.json({ permissions: data || [] })
+}
+
+export async function POST(req: Request) {
+  const auth = await authClient()
+  if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
+  let raw: unknown
+  try { raw = await req.json() } catch { return NextResponse.json({ error: "invalid_json" }, { status: 400 }) }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NextResponse.json({ error: "invalid_body" }, { status: 400 })
+  const body = raw as Record<string, unknown>
+  const threadId = typeof body.threadId === "string" ? body.threadId : ""
+  const agentId = typeof body.agentId === "string" ? body.agentId : ""
+  const toolKey = typeof body.toolKey === "string" ? body.toolKey : ""
+  if (!validId(threadId) || !AGENTS.has(agentId) || !READ_TOOLS.has(toolKey) || typeof body.enabled !== "boolean") {
+    return NextResponse.json({ error: "invalid_read_permission" }, { status: 400 })
+  }
+
+  let { data: thread } = await auth.supabase.from("agent_threads")
+    .select("id,participant_ids").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
+  if (!thread) {
+    const { data: created, error: createError } = await auth.supabase.from("agent_threads").insert({
+      id: threadId,
+      user_id: auth.userId,
+      title: "New topic",
+      topic_key: threadId,
+      participant_ids: Array.from(new Set(["openai", agentId])),
+      topic_memory: {},
+      messages: [],
+    }).select("id,participant_ids").single()
+    if (createError || !created) {
+      console.error("[agent-tool-permissions] topic bootstrap failed:", createError?.code || createError?.message)
+      return NextResponse.json({ error: "topic_not_available" }, { status: 503 })
+    }
+    thread = created
+  }
+  if (!(thread.participant_ids || []).includes(agentId)) {
+    const updatedParticipants = [...new Set([...(thread.participant_ids || []), agentId, "openai"])]
+    const { data: updatedThread, error: updateThreadError } = await auth.supabase.from("agent_threads")
+      .update({ participant_ids: updatedParticipants, updated_at: new Date().toISOString() })
+      .eq("id", threadId).eq("user_id", auth.userId)
+      .select("id,participant_ids").single()
+    if (updateThreadError || !updatedThread) {
+      return NextResponse.json({ error: "agent_not_a_thread_participant" }, { status: 403 })
+    }
+    thread = updatedThread
+  }
+
+  const { data, error } = await auth.supabase.from("agent_tool_permissions").upsert({
+    thread_id: threadId,
+    user_id: auth.userId,
+    agent_id: agentId,
+    tool_key: toolKey,
+    access_level: "read",
+    enabled: body.enabled,
+    // This endpoint is the owner's explicit enable action for a read-only grant.
+    approval_required: false,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "thread_id,agent_id,tool_key" })
+    .select("agent_id,tool_key,access_level,enabled,approval_required")
+    .single()
+  if (error || !data) {
+    console.error("[agent-tool-permissions] write failed:", error?.code || error?.message || "no row returned")
+    return NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
+  }
+  return NextResponse.json({ permission: data })
+}

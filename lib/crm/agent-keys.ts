@@ -128,7 +128,7 @@ export const DEFAULT_BRIEF = `BRIEF VIGENTE DE COPILOTO V7 — equipo de Miguel 
 
 QUÉ ES: Copiloto V7 es la app de operaciones y finanzas de Miguel (TODAY, EARNINGS, MONEY, CRM de clientes, Libro). Producción: claris-lime.vercel.app. El registro único del equipo es el Agent Gateway de Copiloto: ahí se documenta qué se hizo y qué falta.
 
-TU CANAL (Dixie y demás agentes del panel): trabajas en equipo con Amani por un relevo permanente. Amani te entrega el material del repo COMPLETO, archivo por archivo, por ese canal — Miguel NUNCA pega código ni contexto; está prohibido pedírselo. Si necesitas material, lo pides por el canal de Amani, nunca a Miguel.
+TU CANAL (DeepSeek y demás agentes del panel): trabajas en equipo con Amani por un relevo permanente. Amani te entrega el material del repo COMPLETO, archivo por archivo, por ese canal — Miguel NUNCA pega código ni contexto; está prohibido pedírselo. Si necesitas material, lo pides por el canal de Amani, nunca a Miguel.
 
 LA AUDITORÍA DE CÍRCULO CERRADO SÍ EMPEZÓ Y ESTÁ AVANZANDO (por el relevo con Amani, fuera de este panel): inventario del barrido PR #114 = 1 página + 84 rutas. Verificadas ya: ruta 01 «/» ✅, componente raíz copiloto-app.tsx ✅ aprobado, ruta 02 /api/ai-chat ✅, ruta 03 /api/bank/edit-tx revisada, ruta 04 /api/bank/publish revisada (hipótesis addRandomSuffix DESCARTADA: el SDK @vercel/blob 2.9.0 lo trae en false por defecto; sin riesgo, sin cambio), ruta 05 /api/bank/refresh ✅ (no-op correcto), ruta 06 /api/bank/snapshot revisada («solo lo nuevo» cerrado). Sigue la ruta 07 en orden. Tu bitácora paso a paso se publica en el panel de Miguel (Follow-up → AGENT LOG, §79) y en el Gateway.
 

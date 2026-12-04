@@ -216,22 +216,39 @@ export async function consultSupabase(
  *  y devuelve el bloque de contexto. En cualquier otro caso — switch
  *  apagado, sin clave, sin disparador, fallo — devuelve "" y el chat
  *  sigue normal: la consulta nunca rompe la conversación. */
-export async function buildServiceContext(lastUserText: string): Promise<string> {
+export async function buildServiceContext(lastUserText: string, agentId: string, threadId: string): Promise<string> {
   try {
     const cfg = await readServiceConfig()
-    if (!cfg.accessEnabled) return ""
+    if (!cfg.accessEnabled || !threadId || !/^[0-9a-f-]{36}$/i.test(threadId)) return ""
+    const supabase = await crmSupabaseServer()
+    if (!supabase) return ""
+    const { data: authData, error: authError } = await supabase.auth.getClaims()
+    const userId = (authData?.claims as { sub?: string } | undefined)?.sub
+    if (authError || !userId) return ""
+    const { data: ownedThread } = await supabase.from("agent_threads")
+      .select("id,participant_ids").eq("id", threadId).eq("user_id", userId).maybeSingle()
+    if (!ownedThread || !(ownedThread.participant_ids || []).includes(agentId)) return ""
+    const { data: grants } = await supabase.from("agent_tool_permissions")
+      .select("tool_key")
+      .eq("thread_id", threadId)
+      .eq("user_id", userId)
+      .eq("agent_id", agentId)
+      .eq("enabled", true)
+      .eq("access_level", "read")
+      .eq("approval_required", false)
+    const allowed = new Set((grants || []).map((grant: { tool_key: string }) => grant.tool_key))
     const text = lastUserText || ""
     const blocks: string[] = []
-    if (/vercel|despliegue|deployment|producci[oó]n/i.test(text)) {
+    if (allowed.has("vercel.deployments.read") && /vercel|despliegue|deployment|producci[oó]n/i.test(text)) {
       const r = await consultVercel(cfg.keys)
       if (r.ok) blocks.push(`Vercel deployments (live read): ${JSON.stringify(r.data)}`)
     }
-    if (/supabase|base de datos|tablas?/i.test(text)) {
+    if (allowed.has("supabase.schema.read") && /supabase|base de datos|tablas?/i.test(text)) {
       const r = await consultSupabase(cfg.keys, "tables", "", 0)
       if (r.ok) blocks.push(`Supabase tables (live read): ${JSON.stringify(r.data)}`)
     }
     const pathMatch = text.match(/\b((?:app|components|lib|docs)\/[\w./-]+\.(?:ts|tsx|md|json))\b/)
-    if (pathMatch) {
+    if (allowed.has("github.read") && pathMatch) {
       const r = await consultGithub(cfg.keys, "read_file", pathMatch[1])
       if (r.ok) blocks.push(`GitHub file ${pathMatch[1]} (live read): ${JSON.stringify(r.data)}`)
     }
