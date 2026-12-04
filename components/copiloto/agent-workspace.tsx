@@ -48,6 +48,23 @@ function localKey(threadId: string) {
   return "copiloto_agent_thread_v1_" + threadId
 }
 
+function localParticipantsKey(threadId: string) {
+  return "copiloto_agent_thread_participants_v1_" + threadId
+}
+
+function readLocalParticipants(threadId: string): ProviderId[] {
+  try {
+    const raw = localStorage.getItem(localParticipantsKey(threadId))
+    const parsed = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((id): id is ProviderId =>
+      id === "deepseek" || id === "anthropic" || id === "gemini" || id === "xai"
+    )
+  } catch {
+    return []
+  }
+}
+
 function readLocal(threadId: string): ChatMessage[] {
   try {
     const raw = localStorage.getItem(localKey(threadId))
@@ -152,9 +169,14 @@ export function AgentWorkspace() {
 
   useEffect(() => {
     let alive = true
-    const localThreadId = crypto.randomUUID()
+    const rememberedThreadId = localStorage.getItem("copiloto_agent_last_thread_id_v1")
+    const localThreadId = rememberedThreadId && /^[0-9a-f-]{36}$/i.test(rememberedThreadId)
+      ? rememberedThreadId
+      : crypto.randomUUID()
+    localStorage.setItem("copiloto_agent_last_thread_id_v1", localThreadId)
     setThreadId(localThreadId)
     setMessages(readLocal(localThreadId))
+    setParticipants(readLocalParticipants(localThreadId))
     setHistoryLoading(true)
     fetch("/api/agent-memory?agentId=openai", { cache: "no-store" })
       .then(async (response) => {
@@ -169,6 +191,7 @@ export function AgentWorkspace() {
         const latest = list[0]
         if (latest && Array.isArray(latest.messages)) {
           setThreadId(latest.id)
+          localStorage.setItem("copiloto_agent_last_thread_id_v1", latest.id)
           setMessages(latest.messages)
           setParticipants((latest.participants || []).filter((id) => id !== "openai"))
           saveLocal(latest.id, latest.messages)
@@ -183,8 +206,11 @@ export function AgentWorkspace() {
   }, [saveLocal])
 
   useEffect(() => {
-    if (threadId && messages.length) saveLocal(threadId, messages)
-  }, [threadId, messages, saveLocal])
+    if (!threadId) return
+    localStorage.setItem("copiloto_agent_last_thread_id_v1", threadId)
+    localStorage.setItem(localParticipantsKey(threadId), JSON.stringify(participants))
+    if (messages.length) saveLocal(threadId, messages)
+  }, [threadId, messages, participants, saveLocal])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
@@ -346,6 +372,8 @@ export function AgentWorkspace() {
   const newConversation = () => {
     const nextId = crypto.randomUUID()
     setThreadId(nextId)
+    localStorage.setItem("copiloto_agent_last_thread_id_v1", nextId)
+    localStorage.setItem(localParticipantsKey(nextId), JSON.stringify(participants))
     setMessages([])
     setCloudState("local")
     setNotice("")
@@ -354,6 +382,8 @@ export function AgentWorkspace() {
 
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
+    localStorage.setItem("copiloto_agent_last_thread_id_v1", item.id)
+    localStorage.setItem(localParticipantsKey(item.id), JSON.stringify((item.participants || []).filter((id) => id !== "openai")))
     setMessages(item.messages || [])
     setParticipants((item.participants || []).filter((id) => id !== "openai"))
     setCloudState("saved")
