@@ -63,7 +63,7 @@ function localParticipantsKey(threadId: string) {
 
 function getLastLocalThreadId(): string | null {
   try {
-    const value = localStorage.getItem("copiloto_agent_last_thread_id_v1")
+    const value = localStorage.getItem(LOCAL_ACTIVE_THREAD)
     return value && /^[0-9a-f-]{36}$/i.test(value) ? value : null
   } catch {
     return null
@@ -72,7 +72,7 @@ function getLastLocalThreadId(): string | null {
 
 function persistLocalThread(threadId: string, participants?: ProviderId[]) {
   try {
-    localStorage.setItem("copiloto_agent_last_thread_id_v1", threadId)
+    localStorage.setItem(LOCAL_ACTIVE_THREAD, threadId)
     if (participants) {
       localStorage.setItem(localParticipantsKey(threadId), JSON.stringify(participants))
     }
