@@ -134,11 +134,12 @@ export function AgentWorkspace() {
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "Agent status unavailable")
-        return data.agents
+        return data
       })
       .then((data) => {
         if (!alive) return
-        setStatuses(data || {})
+        setStatuses(data.agents || {})
+        setServices(data.services || null)
         setStatusError("")
         setStatusLoaded(true)
       })
@@ -346,9 +347,7 @@ export function AgentWorkspace() {
     // Create/update the owner-scoped topic before any provider receives the transcript.
     const topicReady = await saveCloud(threadId, participants, next)
     if (!topicReady) {
-      setNotice("Topic memory is not ready in Supabase. No agent received this message; the approved database migration is still pending.")
-      setSending(false)
-      return
+      setNotice("Cloud sync is unavailable until the approved database migration is applied. Continuing with this topic's local device copy; external research stays unavailable without its saved permissions.")
     }
 
     const transcript = next.map(({ role, content: text }) => ({ role, content: text }))
@@ -582,7 +581,7 @@ export function AgentWorkspace() {
                 <div className="mb-4 flex items-center justify-between"><span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">TOPIC MEMORY</span><Clock3 size={14} className="text-slate-500" /></div>
                 <div className="mb-4 rounded-xl border border-slate-800 bg-[#111d28] p-3">
                   <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory status</div>
-                  <p className="text-xs text-slate-400">{cloudState === "saved" ? "This topic is saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "This topic has a local device copy. Cloud sync requires the approved database migration."}</p>
+                  <p className="text-xs text-slate-400">{cloudState === "saved" ? "This topic is saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "This topic has a local browser copy. It is not encrypted by localStorage; cloud sync requires the approved database migration."}</p>
                   <div className="mt-2 flex items-center gap-1 text-[10px] text-slate-500">{cloudState === "saved" ? <Check size={11} className="text-emerald-400" /> : <AlertCircle size={11} />} {cloudState === "saved" ? "Synced" : "Local fallback"}</div>
                 </div>
                 <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">RECENT TOPICS</div>
