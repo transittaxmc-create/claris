@@ -222,6 +222,252 @@ function TomTomKeySection({ ctx }: { ctx: CrmCtx }) {
   )
 }
 
+/** Campo de llave de un agente integrado: espejo del campo de TomTom
+ *  (§67) — la llave nunca se muestra; solo se ve si hay una activa y
+ *  pegar otra la reemplaza. */
+function BuiltInKeyField(props: {
+  label: string
+  configured: boolean | null
+  activeText: string
+  waitingText: string
+  value: string
+  onChange: (v: string) => void
+  onSave: () => void
+  onRemove: () => void
+  busy: boolean
+}) {
+  return (
+    <>
+      <div className="notebox">
+        {props.configured === null ? tx("Checking…") : props.configured ? props.activeText : props.waitingText}
+      </div>
+      <div className="fld">
+        <label>{props.label}</label>
+        <input
+          type="password"
+          autoComplete="off"
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+          placeholder={tx("Paste the API key")}
+        />
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn primary" disabled={props.busy || !props.value.trim()} onClick={() => props.onSave()}>
+          {tx("Save key")}
+        </button>
+        {props.configured ? (
+          <button type="button" className="btn" disabled={props.busy} onClick={() => props.onRemove()}>
+            {tx("Remove key")}
+          </button>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+type AgentsStatus = {
+  gemini: { configured: boolean }
+  deepseek: { configured: boolean }
+  custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
+}
+
+/** SETTINGS → AGENTS — API KEYS (orden de Miguel, 2026-12-04): las
+ *  llaves de los agentes viven aquí, como la de TomTom (§67). Se
+ *  guardan por su ruta server-side (/api/crm/settings/agents) en el
+ *  campo reservado agentConfig de su crm_settings (§75); la llave
+ *  nunca se vuelve a mostrar — solo se ve si cada agente tiene una.
+ *  Los agentes personalizados (nombre + llave + modelo/endpoint
+ *  opcionales, API compatible con OpenAI) aparecen después como
+ *  opciones en el chat del CRM. */
+function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
+  const [status, setStatus] = useState<AgentsStatus | null>(null)
+  const [geminiKey, setGeminiKey] = useState("")
+  const [deepseekKey, setDeepseekKey] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState("")
+  const [cName, setCName] = useState("")
+  const [cKey, setCKey] = useState("")
+  const [cModel, setCModel] = useState("")
+  const [cEndpoint, setCEndpoint] = useState("")
+
+  const load = async () => {
+    try {
+      const res = await fetch("/api/crm/settings/agents")
+      if (res.status === 401) {
+        setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
+        return
+      }
+      if (res.ok) setStatus((await res.json()) as AgentsStatus)
+    } catch {}
+  }
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const saveBuiltIn = async (provider: "gemini" | "deepseek") => {
+    const key = (provider === "gemini" ? geminiKey : deepseekKey).trim()
+    if (!key || busy) return
+    setBusy(true)
+    setMsg("")
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, key }),
+      })
+      const data = (await res.json().catch(() => ({}))) as AgentsStatus & { verified?: boolean; error?: string }
+      if (res.ok && data && (provider === "gemini" ? data.gemini : data.deepseek)) {
+        setStatus(data)
+        if (provider === "gemini") setGeminiKey("")
+        else setDeepseekKey("")
+        setMsg(data.verified ? tx("Key saved and verified with the provider.") : tx("Key saved."))
+        ctx.toast(tx("Key saved."))
+      } else if (data.error === `key_rejected_by_${provider}`) {
+        setMsg(tx("That key was rejected by the provider — check it and try again."))
+      } else if (res.status === 401) {
+        setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
+      } else {
+        setMsg(tx("The key could not be saved. Try again."))
+      }
+    } catch {
+      setMsg(tx("The key could not be saved. Try again."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const removeBuiltIn = async (provider: "gemini" | "deepseek") => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider }),
+      })
+      if (res.ok) setStatus((await res.json()) as AgentsStatus)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const addCustom = async () => {
+    if (busy || !cName.trim() || !cKey.trim()) return
+    setBusy(true)
+    setMsg("")
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ custom: { name: cName.trim(), apiKey: cKey.trim(), model: cModel.trim(), endpoint: cEndpoint.trim() } }),
+      })
+      const data = (await res.json().catch(() => ({}))) as AgentsStatus & { error?: string }
+      if (res.ok && data && Array.isArray(data.custom)) {
+        setStatus(data)
+        setCName("")
+        setCKey("")
+        setCModel("")
+        setCEndpoint("")
+        setMsg(tx("Agent added — it now appears in the CRM chat."))
+        ctx.toast(tx("Agent added."))
+      } else if (data.error === "invalid_endpoint") {
+        setMsg(tx("That endpoint is not a valid https URL."))
+      } else if (data.error === "invalid_key") {
+        setMsg(tx("That key does not look valid — check it and try again."))
+      } else if (res.status === 401) {
+        setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
+      } else {
+        setMsg(tx("The agent could not be added. Try again."))
+      }
+    } catch {
+      setMsg(tx("The agent could not be added. Try again."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const removeCustom = async (id: string) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customId: id }),
+      })
+      if (res.ok) setStatus((await res.json()) as AgentsStatus)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="setsec">{tx("AGENTS — API KEYS")}</div>
+      <div className="notebox">{tx("The agents' keys live here, like the TomTom key: stored privately in your account, used only by the server, never shown again. Paste a key and that agent turns on in the chat — nothing else to set up.")}</div>
+      <BuiltInKeyField
+        label={tx("Gemini API key — accounting assistant")}
+        configured={status ? status.gemini.configured : null}
+        activeText={tx("Gemini key active.")}
+        waitingText={tx("No Gemini key in Settings — the server variable still applies if one exists.")}
+        value={geminiKey}
+        onChange={setGeminiKey}
+        onSave={() => void saveBuiltIn("gemini")}
+        onRemove={() => void removeBuiltIn("gemini")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("DeepSeek API key — Dixie")}
+        configured={status ? status.deepseek.configured : null}
+        activeText={tx("DeepSeek key active — Dixie answers in the CRM chat.")}
+        waitingText={tx("No DeepSeek key yet — Dixie is waiting for it.")}
+        value={deepseekKey}
+        onChange={setDeepseekKey}
+        onSave={() => void saveBuiltIn("deepseek")}
+        onRemove={() => void removeBuiltIn("deepseek")}
+        busy={busy}
+      />
+      {msg ? <div className="notebox">{msg}</div> : null}
+      <div className="setsec">{tx("MORE AGENTS")}</div>
+      <div className="notebox">{tx("Add any other agent whose API is OpenAI-compatible: a name, its key, and optionally its model and endpoint. It appears as an option in the CRM chat and answers there.")}</div>
+      {(status?.custom || []).map((a) => (
+        <div key={a.id} className="notebox" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <span>
+            <b>{a.name}</b>
+            {a.model ? ` · ${a.model}` : ""}
+            {a.endpoint ? ` · ${a.endpoint}` : ""} — {a.configured ? tx("key active") : tx("no key")}
+          </span>
+          <button type="button" className="btn" disabled={busy} onClick={() => void removeCustom(a.id)}>
+            {tx("Remove")}
+          </button>
+        </div>
+      ))}
+      <div className="fld">
+        <label>{tx("Agent name")}</label>
+        <input value={cName} onChange={(e) => setCName(e.target.value)} placeholder={tx("e.g. ChatGPT")} />
+      </div>
+      <div className="fld">
+        <label>{tx("API key")}</label>
+        <input type="password" autoComplete="off" value={cKey} onChange={(e) => setCKey(e.target.value)} placeholder={tx("Paste the API key")} />
+      </div>
+      <div className="fld">
+        <label>{tx("Model (optional)")}</label>
+        <input value={cModel} onChange={(e) => setCModel(e.target.value)} placeholder="gpt-4o-mini" />
+      </div>
+      <div className="fld">
+        <label>{tx("Endpoint (optional)")}</label>
+        <input value={cEndpoint} onChange={(e) => setCEndpoint(e.target.value)} placeholder="https://api.openai.com/v1" />
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn primary" disabled={busy || !cName.trim() || !cKey.trim()} onClick={() => void addCustom()}>
+          {tx("Add agent")}
+        </button>
+      </div>
+    </>
+  )
+}
+
 const DOC_PRESETS = ["Insurance", "DMV Inspection", "TLC Diamonds", "Hack License", "Vehicle Registration"]
 
 export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
@@ -448,6 +694,8 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
         <SquareTerminalSettings />
 
         <TomTomKeySection ctx={ctx} />
+
+        <AgentKeysSection ctx={ctx} />
 
         <div className="setsec">{tx("AUTOMATIC REPLIES")}</div>
         <div className="notebox">{tx("These fill the reply box when a customer writes, or when you tap a chip on the trip. Nothing is sent until you tap Send message or Approve & Queue. Use {name}, {vehicle} and {plate}.")}</div>

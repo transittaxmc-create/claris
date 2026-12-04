@@ -1,22 +1,153 @@
 import { NextResponse } from "next/server"
+import { getBuiltInAgentKey, getCustomAgent } from "@/lib/crm/agent-keys"
 
 export const runtime = "nodejs"
 export const maxDuration = 30
 
+/**
+ * Proveedores tipo OpenAI (manual §75): Dixie (DeepSeek) y los agentes
+ * personalizados que Miguel agrega en Settings → AGENTS — API KEYS.
+ * La llave llega YA resuelta (Settings primero, variable de entorno de
+ * respaldo) desde lib/crm/agent-keys; aquí jamás se lee una llave del
+ * repo ni del cuerpo de la petición. Llave ausente o fallo del
+ * proveedor = error JSON controlado, nunca un 500 vacío.
+ */
+const DIXIE_SYSTEM_PROMPT =
+  "You are Dixie, the DeepSeek assistant inside Copiloto V7, Island City Transit's operations app. " +
+  "Your specialty is reviewing code, logic and accounting reasoning, and answering Miguel's questions directly and briefly, in his language. " +
+  "You see only the messages of this conversation — you have no access to the app's data unless it appears in them. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+async function answerWithOpenAICompatible(opts: {
+  label: string
+  providerTag: string
+  endpoint: string
+  model: string
+  apiKey: string
+  systemPrompt: string
+  messages: Array<{ role?: string; content?: unknown }>
+  start: number
+}) {
+  const chatMessages = [
+    { role: "system", content: opts.systemPrompt },
+    ...opts.messages.map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: String(m.content || ""),
+    })),
+  ]
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 25000)
+  let response: Response
+  try {
+    response = await fetch(`${opts.endpoint}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${opts.apiKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: opts.model,
+        messages: chatMessages,
+        temperature: 0.35,
+        max_tokens: 1800,
+      }),
+    })
+  } catch {
+    return NextResponse.json(
+      { error: `${opts.label} AI service is unreachable right now` },
+      { status: 502 },
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (!response.ok) {
+    const errText = await response.text()
+    console.error(`[ai-chat] ${opts.label} API error:`, response.status, errText)
+    return NextResponse.json(
+      { error: `Error en servicio ${opts.label} AI (${response.status})` },
+      { status: 502 },
+    )
+  }
+
+  const data = await response.json()
+  const reply = data?.choices?.[0]?.message?.content || "Could not generate a response."
+  console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
+  return NextResponse.json({ success: true, provider: opts.providerTag, reply })
+}
+
 export async function POST(req: Request) {
   const start = Date.now()
   try {
-    const apiKey = process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "Gemini API is not configured (GEMINI_API_KEY is missing)" },
-        { status: 503 },
-      )
-    }
-
-    const { messages, context, image } = await req.json()
+    const { messages, context, image, provider, agentId } = await req.json()
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json({ error: "Missing conversation messages" }, { status: 400 })
+    }
+
+    // Agentes del panel del chat (manual §75): Dixie (DeepSeek) y los
+    // agentes personalizados de Settings → AGENTS — API KEYS. Gemini
+    // (más abajo) queda intacto para el asistente contable y todos sus
+    // modos estructurados (foto/banco/gastos/programación).
+    if (provider === "deepseek" || provider === "custom") {
+      if (typeof image === "string" && image.startsWith("data:image/")) {
+        return NextResponse.json(
+          { error: "This agent does not read photos in this chat — use the accounting assistant (Gemini) for photos." },
+          { status: 400 },
+        )
+      }
+      if (provider === "deepseek") {
+        const dsKey = await getBuiltInAgentKey("deepseek")
+        if (!dsKey) {
+          return NextResponse.json(
+            { error: "Dixie (DeepSeek) is not configured — add the DeepSeek key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithOpenAICompatible({
+          label: "DeepSeek",
+          providerTag: "deepseek",
+          endpoint: "https://api.deepseek.com",
+          model: "deepseek-chat",
+          apiKey: dsKey,
+          systemPrompt: DIXIE_SYSTEM_PROMPT,
+          messages,
+          start,
+        })
+      }
+      const agent = typeof agentId === "string" ? await getCustomAgent(agentId) : null
+      if (!agent) {
+        return NextResponse.json({ error: "agent_not_found" }, { status: 404 })
+      }
+      if (!agent.apiKey) {
+        return NextResponse.json(
+          { error: `${agent.name} is not configured — add its key in Settings → AGENTS — API KEYS` },
+          { status: 503 },
+        )
+      }
+      return await answerWithOpenAICompatible({
+        label: agent.name,
+        providerTag: `custom:${agent.id}`,
+        endpoint: (agent.endpoint || "https://api.openai.com/v1").replace(/\/+$/, ""),
+        model: agent.model || "gpt-4o-mini",
+        apiKey: agent.apiKey,
+        systemPrompt:
+          `You are ${agent.name}, an assistant inside Copiloto V7, Island City Transit's operations app. ` +
+          "Answer Miguel's questions directly and briefly, in his language. " +
+          "You see only the messages of this conversation — you have no access to the app's data unless it appears in them. " +
+          "Never claim that you saved, sent or completed anything: the app alone confirms what it does.",
+        messages,
+        start,
+      })
+    }
+
+    const apiKey = await getBuiltInAgentKey("gemini")
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Gemini API is not configured (no key in Settings → AGENTS — API KEYS, and GEMINI_API_KEY is missing)" },
+        { status: 503 },
+      )
     }
 
     let generationConfig: Record<string, unknown> = {
