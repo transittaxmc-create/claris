@@ -115,7 +115,7 @@ export function AgentWorkspace() {
     } catch {}
   }, [])
 
-  const saveCloud = useCallback(async (id: string, selected: SpecialistId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId): Promise<boolean> => {
+  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId): Promise<boolean> => {
     try {
       const title = next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic"
       const response = await fetch("/api/agent-threads", {
