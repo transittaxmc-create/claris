@@ -52,6 +52,8 @@ export async function POST(req: Request) {
     total += m.content.length
     if (total > MAX_CHARS) return NextResponse.json({ error: "thread_too_large" }, { status: 413 })
     const agentId = typeof m.agentId === "string" && ALLOWED.has(m.agentId) ? m.agentId : null
+    if (m.role === "assistant" && (!agentId || !participants.includes(agentId))) return NextResponse.json({ error: "message_agent_not_in_thread" }, { status: 400 })
+    if (m.role === "user" && m.agentId !== undefined) return NextResponse.json({ error: "user_message_cannot_name_agent" }, { status: 400 })
     messages.push({ id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(), role: m.role, content: m.content, ...(agentId ? { agentId } : {}), ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}) })
   }
   const topicKey = typeof body.topicKey === "string" ? body.topicKey.trim() : (id || crypto.randomUUID())
