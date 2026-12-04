@@ -12,6 +12,9 @@ on:
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
       - "tests/crm-push-validation.test.ts"
+      - "app/api/bank/sync-request/route.ts"
+      - "components/copiloto/cash-flow-register.tsx"
+      - "tests/bank-sync-request.test.mjs"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -20,6 +23,9 @@ on:
     paths:
       - "lib/crm/push-validation.ts"
       - "tests/crm-push-validation.test.ts"
+      - "app/api/bank/sync-request/route.ts"
+      - "components/copiloto/cash-flow-register.tsx"
+      - "tests/bank-sync-request.test.mjs"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -39,6 +45,8 @@ jobs:
           node-version: "24"
       - name: Run synthetic validation tests
         run: node --experimental-strip-types --test tests/crm-push-validation.test.ts
+      - name: Run bank sync-request tests
+        run: npm run test:bank-sync
 
   source-build:
     name: Next.js source build (no production credentials)
