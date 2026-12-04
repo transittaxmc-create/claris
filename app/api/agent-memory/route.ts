@@ -75,6 +75,7 @@ export async function POST(req: Request) {
   }
 
   const messages: Array<{ id: string; role: "user" | "assistant"; content: string; time?: string }> = []
+  let totalCharacters = 0
   for (const raw of body.messages) {
     if (!raw || typeof raw !== "object") {
       return NextResponse.json({ error: "invalid_message" }, { status: 400 })
@@ -82,6 +83,10 @@ export async function POST(req: Request) {
     const item = raw as Record<string, unknown>
     if ((item.role !== "user" && item.role !== "assistant") || typeof item.content !== "string" || item.content.length > MAX_MESSAGE_LENGTH) {
       return NextResponse.json({ error: "invalid_message" }, { status: 400 })
+    }
+    totalCharacters += item.content.length
+    if (totalCharacters > 120000) {
+      return NextResponse.json({ error: "conversation_too_large" }, { status: 413 })
     }
     messages.push({
       id: typeof item.id === "string" ? item.id.slice(0, 80) : crypto.randomUUID(),
