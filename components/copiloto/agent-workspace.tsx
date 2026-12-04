@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertCircle, ArrowLeft, Bot, Check, Clock3, Loader2, Mic, MicOff,
   PanelRightClose, PanelRightOpen, Plus, Send, ShieldCheck, Sparkles,
-  Volume2, VolumeX,
+  Volume2, VolumeX, Wifi,
 } from "lucide-react"
 
 type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai"
