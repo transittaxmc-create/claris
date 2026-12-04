@@ -345,6 +345,10 @@ export async function POST(req: Request) {
       if (!geminiKey) {
         return NextResponse.json({ error: "Gemini is not configured — add the Gemini key in Settings → AGENTS — API KEYS" }, { status: 503 })
       }
+      const geminiLastUser = [...messages].reverse().find((m: any) => m.role !== "assistant")
+      const geminiServiceContext = scopedThread === true && research === true && typeof threadId === "string"
+        ? await buildServiceContext(String(geminiLastUser?.content || ""), "gemini", threadId)
+        : ""
       const geminiMessages = messages.map((m: any) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: String(m.content || "") }],
@@ -357,7 +361,7 @@ export async function POST(req: Request) {
           signal: AbortSignal.timeout(25000),
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: "You are Gemini, a participant in Miguel's private Copiloto V7 coordinated conversation. Answer only from the messages in this conversation. Do not claim access to other memories, accounts, repositories, or tools. Give concise findings in the user's language." }],
+              parts: [{ text: "You are Gemini, a participant in Miguel's private Copiloto V7 coordinated conversation. Answer only from the messages in this conversation. Do not claim access to other memories, accounts, repositories, or tools. Give concise findings in the user's language." + geminiServiceContext }],
             },
             contents: geminiMessages,
             generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
