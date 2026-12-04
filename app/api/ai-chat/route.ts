@@ -385,6 +385,11 @@ export async function POST(req: Request) {
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: String(m.content || "") }],
       }))
+      const geminiWorkspaceSpecialtyPrompt = "SPECIALTY: accounting and financial analysis, reconciliation, structured research and evidence comparison. Distinguish verified facts from estimates."
+      const geminiWorkspaceActivity: Array<{ source: string; summary: string }> = []
+      if (geminiServiceContext.includes("GitHub file ")) geminiWorkspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to Gemini's context." })
+      if (geminiServiceContext.includes("Vercel deployments ")) geminiWorkspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to Gemini's context." })
+      if (geminiServiceContext.includes("Supabase tables ")) geminiWorkspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to Gemini's context." })
       const geminiResponse = await fetch(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         {
@@ -393,7 +398,7 @@ export async function POST(req: Request) {
           signal: AbortSignal.timeout(25000),
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Answer only from this topic's messages and owner notes. Do not claim access to other memories, accounts, repositories, or tools. Give concise findings in the user's language." + (workspaceSpecialtyPrompt ? "\n\n" + workspaceSpecialtyPrompt : "") + (isCoordinator === true ? " You are the owner-assigned coordinator: synthesize prior contributions and identify unresolved issues." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext }],
+              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Answer only from this topic's messages and owner notes. Do not claim access to other memories, accounts, repositories, or tools. Give concise findings in the user's language." + (geminiWorkspaceSpecialtyPrompt ? "\n\n" + geminiWorkspaceSpecialtyPrompt : "") + (isCoordinator === true ? " You are the owner-assigned coordinator: synthesize prior contributions and identify unresolved issues." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext }],
             },
             contents: geminiMessages,
             generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
@@ -407,7 +412,7 @@ export async function POST(req: Request) {
       }
       const geminiData = await geminiResponse.json()
       const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
-      return NextResponse.json({ success: true, provider: "gemini", reply, activity: workspaceActivity })
+      return NextResponse.json({ success: true, provider: "gemini", reply, activity: geminiWorkspaceActivity })
     }
 
     const apiKey = await getBuiltInAgentKey("gemini")
@@ -538,7 +543,7 @@ YOUR MISSION:
 7. Explain app workflows (EARNINGS → MONEY, Bill/Receipt, and PDF statements).
 8. Give clear answers in the user's language. Never refuse by saying "I am not programmed".`;
 
-    const contents = [
+    const contents: Array<{ role: "user" | "model"; parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> }> = [
       {
         role: "user",
         parts: [{ text: `[INSTRUCCIONES DE SISTEMA]:\n${systemPrompt}\n\nPlease confirm that you understand your role.` }],
