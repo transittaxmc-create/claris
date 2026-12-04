@@ -18,6 +18,83 @@ const DIXIE_SYSTEM_PROMPT =
   "You see only the messages of this conversation — you have no access to the app's data unless it appears in them. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
+const CLAUDE_SYSTEM_PROMPT =
+  "You are Claude, the Anthropic assistant inside Copiloto V7, Island City Transit's operations app. " +
+  "Your specialty is design critique — screens, layout, wording — and clear, direct answers, in Miguel's language. " +
+  "You see only the messages of this conversation — you have no access to the app's data unless it appears in them. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const CHATGPT_SYSTEM_PROMPT =
+  "You are ChatGPT, the OpenAI assistant inside Copiloto V7, Island City Transit's operations app. " +
+  "Your specialty is organizing records, CRM follow-ups and inventories, and answering Miguel's questions directly and briefly, in his language. " +
+  "You see only the messages of this conversation — you have no access to the app's data unless it appears in them. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const GROK_SYSTEM_PROMPT =
+  "You are Grok, the xAI assistant inside Copiloto V7, Island City Transit's operations app. " +
+  "Your specialty is fast second opinions: short, direct answers and sanity checks, in Miguel's language. " +
+  "You see only the messages of this conversation — you have no access to the app's data unless it appears in them. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+/** Claude habla por la Messages API de Anthropic (no es compatible
+ *  OpenAI): system aparte y bloques de contenido en la respuesta. */
+async function answerWithAnthropic(opts: {
+  apiKey: string
+  messages: Array<{ role?: string; content?: unknown }>
+  start: number
+}) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 25000)
+  let response: Response
+  try {
+    response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": opts.apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: "claude-sonnet-4-5",
+        max_tokens: 1800,
+        system: CLAUDE_SYSTEM_PROMPT,
+        messages: opts.messages.map((m) => ({
+          role: m.role === "assistant" ? "assistant" : "user",
+          content: String(m.content || ""),
+        })),
+      }),
+    })
+  } catch {
+    return NextResponse.json(
+      { error: "Anthropic AI service is unreachable right now" },
+      { status: 502 },
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (!response.ok) {
+    const errText = await response.text()
+    console.error("[ai-chat] Anthropic API error:", response.status, errText)
+    return NextResponse.json(
+      { error: `Error en servicio Anthropic AI (${response.status})` },
+      { status: 502 },
+    )
+  }
+
+  const data = await response.json()
+  const reply =
+    (Array.isArray(data?.content)
+      ? data.content
+          .filter((b: { type?: string }) => b?.type === "text")
+          .map((b: { text?: string }) => b.text || "")
+          .join("")
+      : "") || "Could not generate a response."
+  console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
+  return NextResponse.json({ success: true, provider: "anthropic", reply })
+}
+
 async function answerWithOpenAICompatible(opts: {
   label: string
   providerTag: string
@@ -86,32 +163,72 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing conversation messages" }, { status: 400 })
     }
 
-    // Agentes del panel del chat (manual §75): Dixie (DeepSeek) y los
-    // agentes personalizados de Settings → AGENTS — API KEYS. Gemini
-    // (más abajo) queda intacto para el asistente contable y todos sus
+    // Agentes del panel del chat (manual §75–§76): Dixie (DeepSeek),
+    // Claude (Anthropic), ChatGPT (OpenAI), Grok (xAI) y los agentes
+    // personalizados de Settings → AGENTS — API KEYS. Gemini (más
+    // abajo) queda intacto para el asistente contable y todos sus
     // modos estructurados (foto/banco/gastos/programación).
-    if (provider === "deepseek" || provider === "custom") {
+    if (
+      provider === "deepseek" ||
+      provider === "openai" ||
+      provider === "xai" ||
+      provider === "anthropic" ||
+      provider === "custom"
+    ) {
       if (typeof image === "string" && image.startsWith("data:image/")) {
         return NextResponse.json(
           { error: "This agent does not read photos in this chat — use the accounting assistant (Gemini) for photos." },
           { status: 400 },
         )
       }
-      if (provider === "deepseek") {
-        const dsKey = await getBuiltInAgentKey("deepseek")
-        if (!dsKey) {
+      if (provider === "anthropic") {
+        const aKey = await getBuiltInAgentKey("anthropic")
+        if (!aKey) {
           return NextResponse.json(
-            { error: "Dixie (DeepSeek) is not configured — add the DeepSeek key in Settings → AGENTS — API KEYS" },
+            { error: "Claude (Anthropic) is not configured — add the Anthropic key in Settings → AGENTS — API KEYS" },
             { status: 503 },
           )
         }
+        return await answerWithAnthropic({ apiKey: aKey, messages, start })
+      }
+      if (provider === "deepseek" || provider === "openai" || provider === "xai") {
+        const cfg = {
+          deepseek: {
+            keyId: "deepseek" as const,
+            label: "DeepSeek",
+            endpoint: "https://api.deepseek.com",
+            model: "deepseek-chat",
+            systemPrompt: DIXIE_SYSTEM_PROMPT,
+            notConfigured: "Dixie (DeepSeek) is not configured — add the DeepSeek key in Settings → AGENTS — API KEYS",
+          },
+          openai: {
+            keyId: "openai" as const,
+            label: "OpenAI",
+            endpoint: "https://api.openai.com/v1",
+            model: "gpt-4o-mini",
+            systemPrompt: CHATGPT_SYSTEM_PROMPT,
+            notConfigured: "ChatGPT (OpenAI) is not configured — add the OpenAI key in Settings → AGENTS — API KEYS",
+          },
+          xai: {
+            keyId: "xai" as const,
+            label: "xAI",
+            endpoint: "https://api.x.ai/v1",
+            model: "grok-4",
+            systemPrompt: GROK_SYSTEM_PROMPT,
+            notConfigured: "Grok (xAI) is not configured — add the xAI key in Settings → AGENTS — API KEYS",
+          },
+        }[provider as "deepseek" | "openai" | "xai"]
+        const pKey = await getBuiltInAgentKey(cfg.keyId)
+        if (!pKey) {
+          return NextResponse.json({ error: cfg.notConfigured }, { status: 503 })
+        }
         return await answerWithOpenAICompatible({
-          label: "DeepSeek",
-          providerTag: "deepseek",
-          endpoint: "https://api.deepseek.com",
-          model: "deepseek-chat",
-          apiKey: dsKey,
-          systemPrompt: DIXIE_SYSTEM_PROMPT,
+          label: cfg.label,
+          providerTag: provider,
+          endpoint: cfg.endpoint,
+          model: cfg.model,
+          apiKey: pKey,
+          systemPrompt: cfg.systemPrompt,
           messages,
           start,
         })

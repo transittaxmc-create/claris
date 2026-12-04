@@ -7,7 +7,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * fila de crm_settings, dentro del jsonb del vehículo, en el campo
  * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
  *   agentConfig = {
- *     keys:   { gemini?: string, deepseek?: string },
+ *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai? },
  *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
  *             // extra que Miguel agrega; endpoint compatible OpenAI
  *   }
@@ -15,12 +15,16 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * preserva al guardar el vehículo: el navegador NUNCA recibe una llave.
  * Orden de fuentes para un agente integrado: 1) la llave guardada en
  * Settings; 2) la variable de entorno (GEMINI_API_KEY / OPENAI_API_KEY
- * / DEEPSEEK_API_KEY). Ninguna función de este archivo devuelve una
- * llave a una respuesta: quien llama recibe la respuesta del agente o
- * el estado { configured }.
+ * / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY). Ninguna
+ * función de este archivo devuelve una llave a una respuesta: quien
+ * llama recibe la respuesta del agente o el estado { configured }.
+ * §75: Gemini + DeepSeek (Dixie). §76: + Anthropic (Claude), OpenAI
+ * (ChatGPT) y xAI (Grok), mismo patrón.
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai"
+
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai"]
 
 export type CustomAgent = {
   id: string
@@ -42,7 +46,7 @@ function sanitize(raw: unknown): AgentConfig {
   const cfg = raw as { keys?: unknown; custom?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (cfg.keys && typeof cfg.keys === "object") {
-    for (const id of ["gemini", "deepseek"] as BuiltInAgentId[]) {
+    for (const id of BUILT_IN_AGENT_IDS) {
       const v = (cfg.keys as Record<string, unknown>)[id]
       if (typeof v === "string" && v.trim()) keys[id] = v.trim()
     }
@@ -92,6 +96,9 @@ export async function readAgentConfig(): Promise<AgentConfig> {
 const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   gemini: () => (process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || "").trim(),
   deepseek: () => (process.env.DEEPSEEK_API_KEY || "").trim(),
+  anthropic: () => (process.env.ANTHROPIC_API_KEY || "").trim(),
+  openai: () => (process.env.OPENAI_API_KEY || "").trim(),
+  xai: () => (process.env.XAI_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: Settings primero, env var
@@ -109,6 +116,9 @@ export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
 export type AgentsStatus = {
   gemini: { configured: boolean }
   deepseek: { configured: boolean }
+  anthropic: { configured: boolean }
+  openai: { configured: boolean }
+  xai: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -119,6 +129,9 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
   return {
     gemini: { configured: !!(cfg.keys.gemini || ENV_FALLBACK.gemini()) },
     deepseek: { configured: !!(cfg.keys.deepseek || ENV_FALLBACK.deepseek()) },
+    anthropic: { configured: !!(cfg.keys.anthropic || ENV_FALLBACK.anthropic()) },
+    openai: { configured: !!(cfg.keys.openai || ENV_FALLBACK.openai()) },
+    xai: { configured: !!(cfg.keys.xai || ENV_FALLBACK.xai()) },
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,

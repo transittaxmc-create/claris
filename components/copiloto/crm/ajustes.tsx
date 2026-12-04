@@ -265,9 +265,14 @@ function BuiltInKeyField(props: {
   )
 }
 
+type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai"
+
 type AgentsStatus = {
   gemini: { configured: boolean }
   deepseek: { configured: boolean }
+  anthropic: { configured: boolean }
+  openai: { configured: boolean }
+  xai: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -283,6 +288,16 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [status, setStatus] = useState<AgentsStatus | null>(null)
   const [geminiKey, setGeminiKey] = useState("")
   const [deepseekKey, setDeepseekKey] = useState("")
+  const [anthropicKey, setAnthropicKey] = useState("")
+  const [openaiKey, setOpenaiKey] = useState("")
+  const [xaiKey, setXaiKey] = useState("")
+  const keyFields: Record<BuiltInId, { value: string; set: (v: string) => void }> = {
+    gemini: { value: geminiKey, set: setGeminiKey },
+    deepseek: { value: deepseekKey, set: setDeepseekKey },
+    anthropic: { value: anthropicKey, set: setAnthropicKey },
+    openai: { value: openaiKey, set: setOpenaiKey },
+    xai: { value: xaiKey, set: setXaiKey },
+  }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
   const [cName, setCName] = useState("")
@@ -305,8 +320,8 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const saveBuiltIn = async (provider: "gemini" | "deepseek") => {
-    const key = (provider === "gemini" ? geminiKey : deepseekKey).trim()
+  const saveBuiltIn = async (provider: BuiltInId) => {
+    const key = keyFields[provider].value.trim()
     if (!key || busy) return
     setBusy(true)
     setMsg("")
@@ -317,10 +332,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         body: JSON.stringify({ provider, key }),
       })
       const data = (await res.json().catch(() => ({}))) as AgentsStatus & { verified?: boolean; error?: string }
-      if (res.ok && data && (provider === "gemini" ? data.gemini : data.deepseek)) {
+      if (res.ok && data && data[provider]) {
         setStatus(data)
-        if (provider === "gemini") setGeminiKey("")
-        else setDeepseekKey("")
+        keyFields[provider].set("")
         setMsg(data.verified ? tx("Key saved and verified with the provider.") : tx("Key saved."))
         ctx.toast(tx("Key saved."))
       } else if (data.error === `key_rejected_by_${provider}`) {
@@ -337,7 +351,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     }
   }
 
-  const removeBuiltIn = async (provider: "gemini" | "deepseek") => {
+  const removeBuiltIn = async (provider: BuiltInId) => {
     if (busy) return
     setBusy(true)
     try {
@@ -426,6 +440,39 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onChange={setDeepseekKey}
         onSave={() => void saveBuiltIn("deepseek")}
         onRemove={() => void removeBuiltIn("deepseek")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Anthropic API key — Claude")}
+        configured={status ? status.anthropic.configured : null}
+        activeText={tx("Anthropic key active — Claude answers in the CRM chat.")}
+        waitingText={tx("No Anthropic key yet — Claude is waiting for it.")}
+        value={anthropicKey}
+        onChange={setAnthropicKey}
+        onSave={() => void saveBuiltIn("anthropic")}
+        onRemove={() => void removeBuiltIn("anthropic")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("OpenAI API key — ChatGPT")}
+        configured={status ? status.openai.configured : null}
+        activeText={tx("OpenAI key active — ChatGPT answers in the CRM chat.")}
+        waitingText={tx("No OpenAI key yet — ChatGPT is waiting for it.")}
+        value={openaiKey}
+        onChange={setOpenaiKey}
+        onSave={() => void saveBuiltIn("openai")}
+        onRemove={() => void removeBuiltIn("openai")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("xAI API key — Grok")}
+        configured={status ? status.xai.configured : null}
+        activeText={tx("xAI key active — Grok answers in the CRM chat.")}
+        waitingText={tx("No xAI key yet — Grok is waiting for it.")}
+        value={xaiKey}
+        onChange={setXaiKey}
+        onSave={() => void saveBuiltIn("xai")}
+        onRemove={() => void removeBuiltIn("xai")}
         busy={busy}
       />
       {msg ? <div className="notebox">{msg}</div> : null}

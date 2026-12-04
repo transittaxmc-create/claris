@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { getAgentsStatus, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
+import { BUILT_IN_AGENT_IDS, getAgentsStatus, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -58,7 +58,7 @@ function readConfig(vehicle: Record<string, unknown>): AgentConfig {
   const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (raw.keys && typeof raw.keys === "object") {
-    for (const id of ["gemini", "deepseek"] as BuiltInAgentId[]) {
+    for (const id of BUILT_IN_AGENT_IDS) {
       const v = raw.keys[id]
       if (typeof v === "string" && v.trim()) keys[id] = v.trim()
     }
@@ -87,18 +87,37 @@ const validKeyShape = (key: string) => key.length >= 10 && key.length <= 512 && 
 /** Validación EN VIVO de la llave contra el proveedor antes de
  *  guardarla (patrón TomTom): rechazo del proveedor (401/403, y 400 en
  *  Gemini) = no se guarda; red caída = se guarda sin verificar. */
+const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
+  gemini: (key) =>
+    fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+      headers: { "x-goog-api-key": key },
+      signal: AbortSignal.timeout(8000),
+    }),
+  deepseek: (key) =>
+    fetch("https://api.deepseek.com/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  anthropic: (key) =>
+    fetch("https://api.anthropic.com/v1/models", {
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      signal: AbortSignal.timeout(8000),
+    }),
+  openai: (key) =>
+    fetch("https://api.openai.com/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  xai: (key) =>
+    fetch("https://api.x.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+}
+
 async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {
   try {
-    const res =
-      id === "deepseek"
-        ? await fetch("https://api.deepseek.com/models", {
-            headers: { Authorization: `Bearer ${key}` },
-            signal: AbortSignal.timeout(8000),
-          })
-        : await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
-            headers: { "x-goog-api-key": key },
-            signal: AbortSignal.timeout(8000),
-          })
+    const res = await KEY_PROBES[id](key)
     if (res.ok) return "ok"
     if (res.status === 401 || res.status === 403) return "rejected"
     if (id === "gemini" && res.status === 400) return "rejected"
@@ -126,10 +145,10 @@ export async function POST(request: Request) {
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)
 
-  // ── Llave de un agente integrado (gemini / deepseek) ──────────────
+  // ── Llave de un agente integrado (§75–§76) ────────────────────────
   if (typeof body.provider === "string") {
     const id = body.provider as BuiltInAgentId
-    if (id !== "gemini" && id !== "deepseek") {
+    if (!BUILT_IN_AGENT_IDS.includes(id)) {
       return NextResponse.json({ error: "unknown_provider" }, { status: 400 })
     }
     const key = typeof body.key === "string" ? body.key.trim() : ""
@@ -197,7 +216,7 @@ export async function DELETE(request: Request) {
   }
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)
-  if (typeof body.provider === "string" && (body.provider === "gemini" || body.provider === "deepseek")) {
+  if (typeof body.provider === "string" && BUILT_IN_AGENT_IDS.includes(body.provider as BuiltInAgentId)) {
     delete cfg.keys[body.provider as BuiltInAgentId]
   } else if (typeof body.customId === "string") {
     cfg.custom = cfg.custom.filter((a) => a.id !== body.customId)
