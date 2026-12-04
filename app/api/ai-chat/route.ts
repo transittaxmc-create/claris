@@ -308,10 +308,48 @@ export async function POST(req: Request) {
           "Answer Miguel's questions directly and briefly, in his language. " +
           "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
           "Never claim that you saved, sent or completed anything: the app alone confirms what it does." +
+          workspaceCoordinatorPrompt +
           svcCtx,
         messages,
         start,
       })
+    }
+
+    // Gemini in the AI Team uses a topic-only conversation adapter.
+    // The legacy accounting assistant below remains unchanged when no
+    // provider is supplied by the request.
+    if (provider === "gemini") {
+      const geminiKey = await getBuiltInAgentKey("gemini")
+      if (!geminiKey) {
+        return NextResponse.json({ error: "Gemini is not configured — add the Gemini key in Settings → AGENTS — API KEYS" }, { status: 503 })
+      }
+      const geminiMessages = messages.map((m: any) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: String(m.content || "") }],
+      }))
+      const geminiResponse = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+          signal: AbortSignal.timeout(25000),
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: "You are Gemini, a participant in Miguel's private Copiloto V7 coordinated conversation. Answer only from the messages in this conversation. Do not claim access to other memories, accounts, repositories, or tools. Give concise findings in the user's language." }],
+            },
+            contents: geminiMessages,
+            generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
+          }),
+        },
+      )
+      if (!geminiResponse.ok) {
+        const errText = await geminiResponse.text()
+        console.error("[ai-chat] Gemini agent API error:", geminiResponse.status, errText)
+        return NextResponse.json({ error: `Error en servicio Gemini AI (${geminiResponse.status})` }, { status: 502 })
+      }
+      const geminiData = await geminiResponse.json()
+      const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
+      return NextResponse.json({ success: true, provider: "gemini", reply })
     }
 
     const apiKey = await getBuiltInAgentKey("gemini")
