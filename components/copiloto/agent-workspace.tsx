@@ -762,7 +762,7 @@ export function AgentWorkspace() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#17412c]"><Sparkles size={19} /></div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-sm font-semibold">AI Team · Shared topic</h1>
+                <h1 className="text-base font-semibold sm:text-sm">AI Team · Shared topic</h1>
                 <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : (coordinatorId === "none" ? "Owner-directed" : AGENT_NAMES[coordinatorId] + " leads")}</span>
               </div>
               <p className="text-xs text-slate-500">{statusText}</p>
@@ -811,7 +811,7 @@ export function AgentWorkspace() {
                         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{message.eventSource || "Workspace activity"}</span>
                         <span className={"text-[10px] font-semibold " + (message.eventStatus === "failed" ? "text-rose-300" : message.eventStatus === "completed" ? "text-emerald-300" : "text-emerald-300")}>{message.eventStatus || "info"}{message.eventVerified ? " · confirmed" : ""}</span>
                       </div>
-                      <p className="whitespace-pre-wrap break-words text-xs leading-5 text-slate-300">{message.content}</p>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-300 sm:text-xs sm:leading-5">{message.content}</p>
                       <div className="mt-1 text-right text-[10px] text-slate-600">{message.time}</div>
                     </div>
                   )
@@ -820,8 +820,8 @@ export function AgentWorkspace() {
                     <div key={message.id} className={"mx-auto flex max-w-[1240px] gap-3 " + (message.role === "user" ? "justify-end" : "justify-start")}>
                       {message.role === "assistant" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#17412c]"><Bot size={16} /></div>}
                       <div className={"max-w-[94%] rounded-2xl px-5 py-4 lg:max-w-[86%] " + (message.role === "user" ? "bg-[#1b5738] text-white" : "border border-slate-800 bg-[#10251b] text-slate-200")}>
-                        <div className="mb-2 text-[10px] font-semibold tracking-wide text-slate-400">{label}</div>
-                        <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.content}</p>
+                        <div className="mb-2 text-xs font-semibold tracking-wide text-slate-400 sm:text-[10px]">{label}</div>
+                        <p className="whitespace-pre-wrap break-words text-base leading-7 sm:text-sm sm:leading-6">{message.content}</p>
                         <div className="mt-2 text-right text-[10px] text-slate-500">{message.time}</div>
                       </div>
                     </div>
