@@ -254,7 +254,17 @@ export async function GET() {
     )
   }
 
-  const items = await listPlaidItems()
+  let items: Awaited<ReturnType<typeof listPlaidItems>>
+  try {
+    items = await listPlaidItems()
+  } catch {
+    // La base de finanzas no respondió (fetch rechazado): error JSON
+    // controlado en vez de un 500 vacío (§74 del manual).
+    return NextResponse.json(
+      { error: "plaid_items_read_failed", hint: "The finance database did not answer; try again later" },
+      { status: 502 },
+    )
+  }
   if (items.length === 0) {
     return NextResponse.json(
       {
