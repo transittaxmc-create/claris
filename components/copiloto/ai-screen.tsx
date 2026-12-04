@@ -17,6 +17,7 @@ import {
   TrendingUp,
   ArrowRight,
   Check,
+  Users,
 } from "lucide-react"
 import { grossOf, tripDateOf, daysUntil, netOf, newExpense, type Trip, type Expense, type ScheduledEntry } from "./types"
 import { reconSummary, reconViewOf, expectedOf, receivedOf } from "./reconciliation"
@@ -1304,6 +1305,15 @@ export function AIScreen({
           <Target size={13} />
           <span>Goal: ${prefs.goal}</span>
         </button>
+        <a
+          href="/agents"
+          className="icon-btn"
+          aria-label="Open AI team workspace"
+          title="AI Team"
+          style={{ width: 32, flexBasis: 32 }}
+        >
+          <Users size={16} color={T.mutedSlate} />
+        </a>
         <button
           type="button"
           className="icon-btn"
