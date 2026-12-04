@@ -1,51 +1,46 @@
-# ÚLTIMO PASO — AI Team / Coordinated conversation
+# Copiloto V7 — AI Team deployment handoff
 
-Snapshot date: 2026-12-04
+**PR:** https://github.com/transittaxmc-create/claris/pull/119  
+**Branch:** `feat/copiloto-agent-workspace-preview-2026-12-04`  
+**Last reviewed HEAD:** `e92337215e54b2ecc8fb94ef32e8eb6461978c0a`  
+**PR state:** Draft — do not merge.
 
-- Repository: transittaxmc-create/claris
-- PR: https://github.com/transittaxmc-create/claris/pull/119
-- Branch: feat/copiloto-agent-workspace-preview-2026-12-04
-- Implementation HEAD before this handoff update: cb98ffe2567cf93ac62ba1746416b31b015f053d
-- This documentation update advances the branch; fetch PR #119 again before any exact-HEAD test.
-- PR state: Draft; not merged.
-- Production: unchanged.
+## Confirmed interaction model
 
-## Confirmed product decision
+Miguel selected **coordinated mode**. ChatGPT is the fixed coordinator and cannot be switched off or replaced. Dixie/DeepSeek, Claude, Gemini, and Grok are optional specialist participants. Specialists receive the same topic transcript independently; ChatGPT receives their findings and returns the coordinated synthesis in the same chat. Free-form agent debate is not part of the selected design.
 
-- Mode is **coordinated only**.
-- ChatGPT/OpenAI is pinned as the fixed coordinator; the UI has no free-conversation mode or coordinator selector.
-- Miguel can include or remove Dixie/DeepSeek, Claude, Gemini, and Grok with participant switches.
-- Selected specialists analyze the same user request in parallel. ChatGPT reconciles their labelled findings and writes the final response in the same thread.
-- Amani remains a separate Agent Gateway relay, not a direct provider connection.
+## Implemented in this workstream
 
-## Implemented in branch
+- Phone-responsive /agents workspace and link from the existing Copiloto AI screen.
+- One thread ID per topic, participant list, topic notes, and message history.
+- CRM-authenticated thread API with owner-scoped RLS migration.
+- Per-agent, per-topic read permission records for GitHub file reads, Vercel deployment status, and Supabase schema inspection.
+- One-request external research switch. Research requires the global server-side service switch plus a read grant for the requesting agent in this topic.
+- Provider requests are scoped to the active topic. Cloud mode checks owner and participant membership. Local-only mode sends only the transcript and notes supplied by the signed-in browser and does not load cloud memory or external tool context.
+- Browser speech input/output is opt-in; audio is not stored.
+- Amani is represented as a Gateway relay only, not a fabricated direct provider.
 
-- Phone-responsive `/agents` workspace linked from Copiloto AI.
-- Topic-scoped thread API, local device fallback, topic notes, participant list, and bounded chronological message history.
-- Before provider dispatch, the user message and participant list must be saved to the owner-scoped thread. If Supabase persistence or membership verification fails, no agent receives the message.
-- CRM session authentication, owner-scoped RLS, per-topic provider membership checks, and topic-memory context retrieval.
-- Scoped provider requests suppress the global Copiloto project brief and account-wide service context.
-- Per-agent/per-topic read grants for GitHub file reads, Vercel deployment reads, and Supabase schema reads; server checks owner, thread, participant, grant, enabled state, and explicit read approval.
-- External research is off by default, opt-in for the next request, and resets when the topic changes.
-- Write/execute operations and general public-web search are not enabled.
-- Browser localStorage is a fallback, not encrypted storage.
+## Security boundaries
 
-## Blockers and evidence
+- The migration is included but **not applied**. Manual backup and explicit approval are required before applying it.
+- Local fallback uses browser localStorage and is not encrypted by localStorage itself. Do not use real tax/client records or secrets in local-only mode.
+- Current external research is read-only and limited to GitHub file reads, Vercel deployment status, and Supabase schema/table listing. General public-web search is not connected.
+- Permission API exposes read grants only. File writes, PR creation, merges, Preview/Production deployment actions, migrations, customer messages, and payment actions are not enabled.
+- Provider APIs receive only the current topic transcript/notes supplied for that turn. Providers may have their own data retention policies; Copiloto cannot guarantee their independent retention behavior.
 
-1. Supabase migration `20261204200000_agent_threads.sql` is included but **not applied**. Manual database backup and Miguel's explicit approval are required first.
-2. Exact current PR HEAD at handoff preparation: `cb98ffe2567cf93ac62ba1746416b31b015f053d`. Re-read the PR for the newest HEAD after this doc commit.
-3. GitHub combined status for that HEAD reports Vercel failure due to `upgradeToPro=build-rate-limit`. No GitHub Actions workflow runs or check-runs were returned for that exact HEAD.
-4. The last observed Preview was an older commit and failed on escaped-newline syntax in the thread API and workspace component. Those source defects were corrected later, but Vercel has not produced a Preview for the current exact HEAD.
-5. Provider adapters, read-grant allow/deny cases, cross-topic isolation, RLS, and iPhone layout still require exact-head end-to-end verification.
+## Verification state
+
+- GitHub PR remains Draft.
+- The previous Vercel Preview failed on an older commit with malformed escaped newline syntax. The affected source locations were corrected afterward.
+- Vercel now reports the team's build-rate limit for Preview builds. No Preview READY deployment has been verified for the reviewed HEAD.
+- GitHub workflow runs were not returned for the reviewed HEAD; exact-head CI/build remains unverified.
+- The Supabase migration has not been run.
+- No production branch, production deployment, live customer message, real payment, or real customer data was changed.
 
 ## Next actions
 
-- After Vercel build quota reset or plan resolution, create Preview for the latest PR HEAD and inspect logs.
-- Fix all exact-head build/type/test errors before considering the Preview ready.
-- Back up Supabase manually, obtain Miguel's explicit approval, apply the migration, then verify RLS.
-- Test ChatGPT coordination with each configured specialist on iPhone.
-- Test that excluded agents cannot call the scoped API and cannot read other topic histories.
-- Test each connected-service read grant with no grant, disabled grant, and approved grant.
-- Keep PR #119 Draft. Do not merge, deploy Production, modify live data, send customer messages, or initiate payments without separate explicit approval.
-
-Do not claim Preview readiness, migration completion, or production completion without fresh evidence.
+1. Wait for Vercel build quota to reset or resolve the plan-level build limit; then obtain a Preview for the exact latest HEAD.
+2. Confirm exact-head build and CI are green.
+3. Test /agents on iPhone: coordinator always present, participant switches, independent specialist results, ChatGPT synthesis, topic history isolation, local-only fallback, per-agent read grant denial/allow behavior, and research reset after one turn.
+4. Review the SQL migration and RLS policies. Only after manual backup and Miguel's explicit approval, apply the migration.
+5. Keep PR #119 Draft until Miguel reviews the Preview and approves any next release gate.
