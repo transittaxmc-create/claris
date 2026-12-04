@@ -20,6 +20,7 @@ type Conversation = {
   updated_at: string
 }
 type AgentStatus = { configured: boolean; source?: "settings" | "env" | null }
+type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "deepseek", name: "Dixie", description: "Code and logic" },
@@ -80,6 +81,10 @@ export function AgentWorkspace() {
   const [participants, setParticipants] = useState<SpecialistId[]>([])
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
+  const [services, setServices] = useState<ServiceStatus | null>(null)
+  const [research, setResearch] = useState(false)
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({})
+  const [accessOpen, setAccessOpen] = useState(false)
   const [statusError, setStatusError] = useState("")
   const [historyLoading, setHistoryLoading] = useState(true)
   const [cloudState, setCloudState] = useState<"loading" | "saved" | "local">("loading")
@@ -198,6 +203,80 @@ export function AgentWorkspace() {
     if (typeof window !== "undefined") window.speechSynthesis?.cancel()
   }, [])
 
+
+  useEffect(() => {
+    if (!threadId) return
+    let alive = true
+    setPermissions({})
+    fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(threadId)}`, { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || "permissions_unavailable")
+        return Array.isArray(data.permissions) ? data.permissions : []
+      })
+      .then((items) => {
+        if (!alive) return
+        const next: Record<string, boolean> = {}
+        for (const item of items) {
+          if (item && typeof item.agent_id === "string" && typeof item.tool_key === "string") {
+            next[`${item.agent_id}:${item.tool_key}`] = item.enabled === true && item.access_level === "read"
+          }
+        }
+        setPermissions(next)
+      })
+      .catch(() => { if (alive) setPermissions({}) })
+    return () => { alive = false }
+  }, [threadId])
+
+  const hasReadGrant = Object.values(permissions).some(Boolean)
+
+  const setToolPermission = async (agentId: ProviderId, toolKey: string, enabled: boolean) => {
+    if (!threadId || sending) return
+    const key = `${agentId}:${toolKey}`
+    const previous = permissions[key] === true
+    setPermissions((current) => ({ ...current, [key]: enabled }))
+    try {
+      const response = await fetch("/api/agent-tool-permissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ threadId, agentId, toolKey, enabled }),
+      })
+      const data = await response.json()
+      if (!response.ok || !data.permission) throw new Error(data.error || "permission_save_failed")
+    } catch {
+      setPermissions((current) => ({ ...current, [key]: previous }))
+      setNotice("Could not update this agent's read permission. No external access was granted.")
+    }
+  }
+
+  const permissionAgents: ProviderId[] = ["openai", ...participants]
+  const permissionTools = [
+    { key: "github.read", label: "GitHub files", configured: services?.github.configured === true },
+    { key: "vercel.deployments.read", label: "Vercel deployments", configured: services?.vercel.configured === true },
+    { key: "supabase.schema.read", label: "Supabase schema", configured: services?.supabase.configured === true },
+  ]
+  const renderToolPermissions = () => (
+    <div className="space-y-3">
+      {permissionAgents.map((agentId) => (
+        <div key={agentId} className="rounded-lg border border-slate-800 bg-[#0d1721] p-2">
+          <div className="mb-2 text-[11px] font-semibold text-slate-300">{AGENT_NAMES[agentId]}</div>
+          {permissionTools.map((tool) => {
+            const key = `${agentId}:${tool.key}`
+            const enabled = permissions[key] === true
+            return (
+              <div key={key} className="flex items-center justify-between gap-2 py-1">
+                <span className="text-[10px] text-slate-400">{tool.label}</span>
+                <button type="button" role="switch" aria-checked={enabled} disabled={!tool.configured || sending} onClick={() => void setToolPermission(agentId, tool.key, !enabled)} className={"relative h-5 w-9 rounded-full " + (enabled ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label={`Allow ${AGENT_NAMES[agentId]} to read ${tool.label}`}>
+                  <span className={"absolute top-0.5 h-4 w-4 rounded-full bg-white " + (enabled ? "left-4" : "left-0.5")} />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+
   const toggleParticipant = (id: SpecialistId) => {
     if (!statuses[id]?.configured || sending) return
     setParticipants((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id])
@@ -237,11 +316,11 @@ export function AgentWorkspace() {
     window.speechSynthesis.speak(utterance)
   }
 
-  const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>) => {
+  const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false) => {
     const response = await fetch("/api/ai-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ provider, scopedThread: true, research: false, threadId, messages: transcript }),
+      body: JSON.stringify({ provider, scopedThread: true, research: allowResearch, threadId, messages: transcript }),
     })
     const data = await response.json()
     if (!response.ok || typeof data.reply !== "string") {
@@ -275,7 +354,7 @@ export function AgentWorkspace() {
     const transcript = next.map(({ role, content: text }) => ({ role, content: text }))
     const agentResults = await Promise.all(participants.map(async (agentId) => {
       try {
-        const reply = await requestAgent(agentId, transcript)
+        const reply = await requestAgent(agentId, transcript, research)
         return { id: crypto.randomUUID(), role: "assistant" as const, content: reply, time: timeLabel(), agentId }
       } catch (error) {
         return {
@@ -298,7 +377,7 @@ export function AgentWorkspace() {
 
     let coordinatorMessage: ChatMessage
     try {
-      const reply = await requestAgent("openai", [...transcript, coordinationMessage])
+      const reply = await requestAgent("openai", [...transcript, coordinationMessage], research)
       coordinatorMessage = { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: "openai" }
     } catch (error) {
       coordinatorMessage = {
@@ -393,8 +472,15 @@ export function AgentWorkspace() {
             <p className="text-[11px] leading-5 text-slate-500">Each provider receives only this topic's transcript. Other topic histories and global service context are not injected.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#111d28] p-3">
-            <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External tools</div>
-            <p className="text-[11px] leading-5 text-slate-500">External research remains disabled until per-agent, per-topic read grants and server-side permission checks are surfaced in the UI.</p>
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
+            <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only GitHub, Vercel and Supabase lookups. Requires the server switch and a grant for each agent.</p>
+            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is enabled." : "Server access is off."} GitHub {services?.github.configured ? "ready" : "not configured"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
+          </div>
+          <div className="mt-3 rounded-xl border border-slate-800 bg-[#111d28] p-3">
+            <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
+            {renderToolPermissions()}
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">Read only. No writes, merges, deployments or database changes.</p>
           </div>
           <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani remains a separate Gateway relay and is not represented as a direct provider connection.</div>
         </aside>
@@ -411,7 +497,19 @@ export function AgentWorkspace() {
                 {agent.name} {participants.includes(agent.id) ? "✓" : "+"}
               </button>
             ))}
+            <button type="button" onClick={() => setAccessOpen((value) => !value)} className="shrink-0 rounded-full border border-slate-700 px-3 py-2 text-xs text-slate-300">{accessOpen ? "Close access" : "Access"}</button>
           </div>
+          {accessOpen && <div className="space-y-3 border-b border-slate-800 bg-[#101b26] p-3 md:hidden">
+            <div className="rounded-xl border border-slate-800 bg-[#111d28] p-3">
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
+              <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only lookups. Requires server access and a per-agent read grant.</p>
+              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-[#111d28] p-3">
+              <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
+              {renderToolPermissions()}
+            </div>
+          </div>}
 
           <div className="flex min-h-[64px] shrink-0 items-center gap-3 border-b border-slate-800 px-4 py-3 sm:px-6">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#26394b]"><Sparkles size={19} /></div>
