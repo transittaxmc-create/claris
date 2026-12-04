@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getBuiltInAgentKey, getCustomAgent, readAgentBrief } from "@/lib/crm/agent-keys"
 import { buildServiceContext } from "@/lib/crm/service-keys"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
 export const maxDuration = 30
@@ -161,6 +162,39 @@ export async function POST(req: Request) {
   const start = Date.now()
   try {
     const { messages, context, image, provider, agentId } = await req.json()
+
+    // Agent-workspace requests must be authenticated. Keep the legacy
+    // accounting assistant (which sends no provider field) unchanged.
+    if (provider !== undefined && provider !== null) {
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini"]
+      if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
+        return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
+      }
+      const supabase = await crmSupabaseServer()
+      if (!supabase) {
+        return NextResponse.json({ error: "CRM authentication is not configured" }, { status: 503 })
+      }
+      const { data: authData, error: authError } = await supabase.auth.getClaims()
+      const userId = (authData?.claims as { sub?: string } | undefined)?.sub
+      if (authError || !userId) {
+        return NextResponse.json({ error: "Sign in to use the AI Team workspace" }, { status: 401 })
+      }
+      if (
+        !Array.isArray(messages) ||
+        messages.length === 0 ||
+        messages.length > 80 ||
+        messages.some((m: any) =>
+          !m ||
+          (m.role !== "user" && m.role !== "assistant") ||
+          typeof m.content !== "string" ||
+          m.content.length > 12000
+        ) ||
+        messages.reduce((total: number, m: any) => total + (typeof m?.content === "string" ? m.content.length : 0), 0) > 120000
+      ) {
+        return NextResponse.json({ error: "Invalid or oversized conversation" }, { status: 400 })
+      }
+    }
+
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json({ error: "Missing conversation messages" }, { status: 400 })
     }
