@@ -115,14 +115,14 @@ export function AgentWorkspace() {
     } catch {}
   }, [])
 
-  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId): Promise<boolean> => {
+  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId, summary = ""): Promise<boolean> => {
     try {
       const title = next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic"
       const response = await fetch("/api/agent-threads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id, title, topicKey: id, topicMemory: { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator },
+          id, title, topicKey: id, topicMemory: { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator, ...(summary ? { summary: summary.slice(0, 12000), archivedAt: new Date().toISOString() } : {}) },
           participantIds: Array.from(new Set(selected)),
           messages: next.slice(-80),
         }),
@@ -364,21 +364,18 @@ export function AgentWorkspace() {
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     let finalMessages: ChatMessage[] = [...messages, userMessage]
     setMessages(finalMessages); setInput(""); setSending(true); setNotice("")
-    const topicReady = await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
+    // The rolling transcript stays on this device. Create only the owner-scoped
+    // topic shell first so server-side read permissions can be checked.
+    const topicReady = await saveCloud(threadId, activeIds, [], topicNotes, mode, coordinator)
     if (!topicReady) {
-      setNotice("Cloud sync is unavailable. This topic is not yet shared across participants; no agent was called. Apply the reviewed topic-storage migration only after backup and explicit approval.")
-      setResearch(false); setSending(false); return
-    }
-    let persistenceQueue: Promise<unknown> = Promise.resolve()
-    const persistTimeline = (snapshot: ChatMessage[]) => {
-      persistenceQueue = persistenceQueue.then(() => saveCloud(threadId, activeIds, snapshot, topicNotes, mode, coordinator))
-      return persistenceQueue
+      setNotice("Copilot topic storage is unavailable. The conversation remains local and no agents were called.")
+      saveLocal(threadId, finalMessages); setResearch(false); setSending(false); return
     }
     const addEvent = async (summary: string, status: ChatMessage["eventStatus"], source: string, verified = false) => {
       const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: summary, time: timeLabel(), eventStatus: status, eventSource: source, eventVerified: verified }
       finalMessages = [...finalMessages, event]
       setMessages(finalMessages); saveLocal(threadId, finalMessages)
-      await persistTimeline(finalMessages)
+      saveLocal(threadId, finalMessages)
     }
     const transcriptFor = (items: ChatMessage[]) => [
       ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\n" + topicNotes.trim() }] : []),
@@ -399,7 +396,7 @@ export function AgentWorkspace() {
         const result = await callAgent(id, items, coordinatorCall)
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true)
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id }]
-        successful.push(id); setMessages(finalMessages); saveLocal(threadId, finalMessages); await persistTimeline(finalMessages)
+        successful.push(id); setMessages(finalMessages); saveLocal(threadId, finalMessages)
         await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Connection error"
@@ -431,7 +428,13 @@ export function AgentWorkspace() {
       "Release gate: this chat does not authorize writes, merges, deployments, migrations, customer messages, payments or production changes.",
     ].join("\n")
     await addEvent(report, "info", "mandatory final report", true)
-    setMessages(finalMessages); saveLocal(threadId, finalMessages); await persistTimeline(finalMessages)
+    setMessages(finalMessages); saveLocal(threadId, finalMessages)
+    const archived = await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator, report)
+    const archiveNotice = archived ? "Archive: final summary and session transcript uploaded to Copilot storage." : "Archive: upload failed; the full session remains in this device local storage and must be retried."
+    const reportIndex = finalMessages.findIndex((message) => message.role === "event" && message.eventSource === "mandatory final report")
+    if (reportIndex >= 0) finalMessages[reportIndex] = { ...finalMessages[reportIndex], content: report + "\\n" + archiveNotice }
+    setMessages(finalMessages); saveLocal(threadId, finalMessages)
+    if (archived) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator, report + "\\n" + archiveNotice)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
     setResearch(false); setSending(false)
