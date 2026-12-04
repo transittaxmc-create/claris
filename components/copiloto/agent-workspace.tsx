@@ -389,6 +389,7 @@ export function AgentWorkspace() {
       } catch (error) {
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[coordinator as ProviderId] + " coordinator response failed: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: coordinator as ProviderId }]
       }
+    }
     setMessages(finalMessages)
     saveLocal(threadId, finalMessages)
     if (topicReady) await saveCloud(threadId, selected, finalMessages, topicNotes, mode, coordinator)
