@@ -72,7 +72,7 @@ jobs:
       - name: Run bank sync-request tests
         run: npm run test:bank-sync
       - name: Run AI Team security boundary regression tests
-        run: pnpm run test:ai-team
+        run: npm run test:ai-team
 
   source-build:
     name: Next.js source build (no production credentials)
