@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 
 type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai"
-type SpecialistId = ProviderId
+type SpecialistId = Exclude<ProviderId, "openai">
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; time: string; agentId?: ProviderId }
 type Conversation = {
   id: string
@@ -23,7 +23,6 @@ type AgentStatus = { configured: boolean; source?: "settings" | "env" | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
-  { id: "openai", name: "ChatGPT", description: "Coordinator, reasoning and synthesis" },
   { id: "deepseek", name: "Dixie", description: "Engineering, debugging and tests" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
@@ -65,7 +64,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "openai" || value === "deepseek" || value === "anthropic" || value === "gemini" || value === "xai"
+      value === "deepseek" || value === "anthropic" || value === "gemini" || value === "xai"
     )
   } catch { return [] }
 }
@@ -358,10 +357,9 @@ export function AgentWorkspace() {
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     const next = [...messages, userMessage]
     setMessages(next); setInput(""); setSending(true); setNotice("")
-    const topicReady = await saveCloud(threadId, activeIds, next, topicNotes, mode, coordinator)
+    const topicReady = await saveCloud(threadId, selected, next, topicNotes, mode, coordinator)
     if (!topicReady) {
-      setNotice("Topic memory is not ready in Supabase. No agent received this message; the database migration remains pending approval.")
-      setSending(false); return
+      setNotice("Cloud sync is unavailable until the approved topic-memory migration is applied. Continuing with this topic local device copy; external research stays unavailable without saved grants.")
     }
     let finalMessages = [...next]
     const transcriptFor = (items: ChatMessage[]) => [
@@ -387,7 +385,7 @@ export function AgentWorkspace() {
     }
     setMessages(finalMessages)
     saveLocal(threadId, finalMessages)
-    await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
+    await saveCloud(threadId, selected, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
     setSending(false)
@@ -517,7 +515,7 @@ export function AgentWorkspace() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-sm font-semibold">AI Team · Shared topic</h1>
-                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? "Selected coordinator leads the team" : "You lead the team"}</span>
+                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">ChatGPT coordinates this topic</span>
               </div>
               <p className="text-xs text-slate-500">{statusText}</p>
             </div>
@@ -531,7 +529,7 @@ export function AgentWorkspace() {
                 {notice && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-3xl items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>}
-                {mode === "coordinated" && !statuses[coordinatorId === "none" ? "openai" : coordinatorId]?.configured && statusLoaded && !statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">Configure the OpenAI key in Settings → AGENTS — API KEYS to enable ChatGPT coordination.</div>}
+                {!coordinatorReady && statusLoaded && !statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">Configure the OpenAI key in Settings → AGENTS — API KEYS to enable ChatGPT coordination.</div>}
                 {messages.length === 0 && (
                   <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-slate-800 bg-[#111d28] p-6 sm:p-8">
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#26394b]"><Sparkles size={22} /></div>
@@ -556,7 +554,7 @@ export function AgentWorkspace() {
                     </div>
                   )
                 })}
-                {sending && <div className="mx-auto flex max-w-3xl items-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> {mode === "coordinated" ? "Agents are analyzing; the coordinator is reviewing their findings…" : "Team members are responding in the shared conversation…"}</div>}
+                {sending && <div className="mx-auto flex max-w-3xl items-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> "Specialists are analyzing independently; ChatGPT is coordinating…"</div>}
               </div>
 
               <div className="border-t border-slate-800 bg-[#0e1721] px-3 py-3 sm:px-6 sm:py-4">
@@ -566,9 +564,9 @@ export function AgentWorkspace() {
                       {listening ? <MicOff size={18} /> : <Mic size={18} />}
                       {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#111d28]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={participants.length ? "Message this shared topic…" : "Include at least one configured agent"} disabled={sending} className="max-h-36 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={participants.length ? "Message the coordinated team…" : "ChatGPT can answer alone; add specialists with the switches"} disabled={sending} className="max-h-36 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + (voiceReply ? "bg-emerald-900/60 text-emerald-300" : "text-slate-500 hover:bg-slate-800")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
-                    <button type="button" onClick={() => void send()} disabled={!participants.length || !input.trim() || sending || !threadId} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
+                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || !coordinatorReady} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
                   </div>
                   <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500">
                     <span>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : "Mic starts only when you tap it. The selected team replies in this topic.")}</span>
