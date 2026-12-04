@@ -208,6 +208,7 @@ export function AgentWorkspace() {
   useEffect(() => {
     if (!threadId) return
     let alive = true
+    setResearch(false)
     setPermissions({})
     fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(threadId)}`, { cache: "no-store" })
       .then(async (response) => {
@@ -220,7 +221,7 @@ export function AgentWorkspace() {
         const next: Record<string, boolean> = {}
         for (const item of items) {
           if (item && typeof item.agent_id === "string" && typeof item.tool_key === "string") {
-            next[`${item.agent_id}:${item.tool_key}`] = item.enabled === true && item.access_level === "read"
+            next[`${item.agent_id}:${item.tool_key}`] = item.enabled === true && item.access_level === "read" && item.approval_required === false
           }
         }
         setPermissions(next)
