@@ -41,7 +41,7 @@ const AGENTS: Array<{ id: ProviderId; name: string; model: string; description: 
 
 const AGENT_NAMES: Record<ProviderId, string> = {
   deepseek: "Dixie",
-  openai: "ChatGPT · Coordinator",
+  openai: "ChatGPT",
   anthropic: "Claude",
   gemini: "Gemini",
   xai: "Grok",
@@ -130,7 +130,7 @@ export function AgentWorkspace() {
   const recognitionRef = useRef<any>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const coordinatorReady = statuses.openai?.configured === true
+  const anyAgentReady = participants.some((id) => statuses[id]?.configured === true)
   const selectedNames = useMemo(
     () => participants.map((id) => AGENT_NAMES[id]),
     [participants],
@@ -385,13 +385,7 @@ export function AgentWorkspace() {
     setNotice("")
   }
 
-  const statusText = !statusLoaded
-    ? "Checking provider connections…"
-    : statusError
-      ? statusError
-      : coordinatorReady
-        ? "ChatGPT coordinates the selected agents in one topic-scoped thread."
-        : "Configure the OpenAI key to enable the coordinator."
+  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : (participants.length + " agents selected for this topic.")
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
@@ -525,7 +519,7 @@ export function AgentWorkspace() {
                       {listening ? <MicOff size={18} /> : <Mic size={18} />}
                       {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#111d28]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={coordinatorReady ? "Message the coordinated conversation…" : "Configure the ChatGPT coordinator to begin"} disabled={sending} className="max-h-36 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={participants.length ? "Message the free conversation…" : "Include at least one agent to begin"} disabled={!participants.length || sending} className="max-h-36 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + (voiceReply ? "bg-emerald-900/60 text-emerald-300" : "text-slate-500 hover:bg-slate-800")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
                     <button type="button" onClick={() => void send()} disabled={!participants.length || !input.trim() || sending || !threadId} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
                   </div>
