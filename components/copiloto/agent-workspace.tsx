@@ -435,7 +435,7 @@ export function AgentWorkspace() {
     setNotice("")
   }
 
-  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : "ChatGPT coordinates " + participants.length + " selected specialist(s) in this topic."
+  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : mode === "coordinated" ? (AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates this topic.") : (coordinatorId === "none" ? "You direct the free conversation." : AGENT_NAMES[coordinatorId] + " moderates the free conversation.")
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
@@ -476,7 +476,16 @@ export function AgentWorkspace() {
             <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{participants.length} selected</span>
           </div>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">WORKING MODE</div>
-          <div className="rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-3 text-xs text-emerald-200">ChatGPT is the fixed coordinator for this topic.</div>
+          <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
+                <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
+              </div>
+              <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">ASSIGN COORDINATOR</label>
+              <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0d1721] px-3 py-2 text-xs text-slate-200">
+                {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
+                <option value="openai">ChatGPT</option>
+                {AGENTS.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+              </select>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#111d28] p-3">
@@ -535,7 +544,7 @@ export function AgentWorkspace() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-sm font-semibold">AI Team · Shared topic</h1>
-                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">ChatGPT coordinates</span>
+                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : "Free conversation"}</span>
               </div>
               <p className="text-xs text-slate-500">{statusText}</p>
             </div>
