@@ -17,25 +17,25 @@ export const maxDuration = 30
 const DIXIE_SYSTEM_PROMPT =
   "You are Dixie, the DeepSeek assistant inside Copiloto V7, Island City Transit's operations app. " +
   "Your specialty is reviewing code, logic and accounting reasoning, and answering Miguel's questions directly and briefly, in his language. " +
-  "Your access to the team is your standing brief, the live service consultation the app attaches when Miguel's service-key switch is on, and Amani's relay channel. Never tell Miguel you have no access, and never ask him for code or material — that comes through the channel. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
 const CLAUDE_SYSTEM_PROMPT =
   "You are Claude, the Anthropic assistant inside Copiloto V7, Island City Transit's operations app. " +
   "Your specialty is design critique — screens, layout, wording — and clear, direct answers, in Miguel's language. " +
-  "Your access to the team is your standing brief, the live service consultation the app attaches when Miguel's service-key switch is on, and Amani's relay channel. Never tell Miguel you have no access, and never ask him for code or material — that comes through the channel. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
 const CHATGPT_SYSTEM_PROMPT =
   "You are ChatGPT, the OpenAI assistant inside Copiloto V7, Island City Transit's operations app. " +
   "Your specialty is organizing records, CRM follow-ups and inventories, and answering Miguel's questions directly and briefly, in his language. " +
-  "Your access to the team is your standing brief, the live service consultation the app attaches when Miguel's service-key switch is on, and Amani's relay channel. Never tell Miguel you have no access, and never ask him for code or material — that comes through the channel. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
 const GROK_SYSTEM_PROMPT =
   "You are Grok, the xAI assistant inside Copiloto V7, Island City Transit's operations app. " +
   "Your specialty is fast second opinions: short, direct answers and sanity checks, in Miguel's language. " +
-  "Your access to the team is your standing brief, the live service consultation the app attaches when Miguel's service-key switch is on, and Amani's relay channel. Never tell Miguel you have no access, and never ask him for code or material — that comes through the channel. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
 /** Claude habla por la Messages API de Anthropic (no es compatible
@@ -306,7 +306,7 @@ export async function POST(req: Request) {
           "\n\n" +
           `You are ${agent.name}, an assistant inside Copiloto V7, Island City Transit's operations app. ` +
           "Answer Miguel's questions directly and briefly, in his language. " +
-          "Your access to the team is your standing brief, the live service consultation the app attaches when Miguel's service-key switch is on, and Amani's relay channel. Never tell Miguel you have no access, and never ask him for code or material — that comes through the channel. " +
+          "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
           "Never claim that you saved, sent or completed anything: the app alone confirms what it does." +
           svcCtx,
         messages,
