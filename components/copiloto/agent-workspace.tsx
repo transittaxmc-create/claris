@@ -391,6 +391,7 @@ export function AgentWorkspace() {
     saveLocal(threadId, finalMessages)
     await saveCloud(threadId, participants, finalMessages)
     speak(coordinatorMessage.content)
+    setResearch(false)
     setSending(false)
   }
 
