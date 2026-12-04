@@ -83,8 +83,8 @@ export function AgentWorkspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
   const [participants, setParticipants] = useState<SpecialistId[]>(["deepseek"])
-  const mode = "coordinated" as const
-  const coordinatorId: ProviderId = "openai"
+  const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
+  const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
   const [topicNotes, setTopicNotes] = useState("")
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -123,7 +123,7 @@ export function AgentWorkspace() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory: { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator },
-          participantIds: Array.from(new Set(["openai", ...selected])),
+          participantIds: Array.from(new Set(selected)),
           messages: next.slice(-80),
         }),
       })
@@ -186,6 +186,8 @@ export function AgentWorkspace() {
           setMessages(active.messages)
           setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
+          setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
+          setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
@@ -352,19 +354,19 @@ export function AgentWorkspace() {
     const content = input.trim()
     if (!content || sending || !threadId) return
     const selected = [...new Set(participants)]
-    const coordinator: ProviderId = "openai"
-    const activeIds = Array.from(new Set(["openai", ...selected]))
+    const coordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
+    const activeIds = mode === "coordinated" || coordinator !== "none"
+      ? Array.from(new Set([...selected, coordinator as ProviderId]))
+      : selected
+    if (!activeIds.length) { setNotice("Include at least one agent or choose a coordinator for this topic."); return }
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
-
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     const next = [...messages, userMessage]
     setMessages(next); setInput(""); setSending(true); setNotice("")
-    const topicReady = await saveCloud(threadId, selected, next, topicNotes, mode, coordinator)
+    const topicReady = await saveCloud(threadId, activeIds, next, topicNotes, mode, coordinator)
     if (!topicReady) {
-      setNotice("Topic memory is not ready in Supabase. No agent received this message; the database migration remains pending approval.")
+      setNotice("Cloud sync is unavailable until the approved topic-memory migration is applied. Continuing in local-only mode for this topic; external research is disabled.")
       setResearch(false)
-      setSending(false)
-      return
     }
     let finalMessages = [...next]
     const transcriptFor = (items: ChatMessage[]) => [
@@ -373,7 +375,6 @@ export function AgentWorkspace() {
     ]
     const callAgent = (id: ProviderId, items: ChatMessage[], coordinatorCall = false) =>
       requestAgent(id, transcriptFor(items), research && topicReady, mode, coordinatorCall, !topicReady)
-
     if (mode === "coordinated") {
       const specialists = activeIds.filter((id) => id !== coordinator)
       const results = await Promise.all(specialists.map(async (id) => {
@@ -389,10 +390,21 @@ export function AgentWorkspace() {
       } catch (error) {
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[coordinator as ProviderId] + " coordinator response failed: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: coordinator as ProviderId }]
       }
+    } else {
+      const order = coordinator === "none" ? activeIds : [...activeIds.filter((id) => id !== coordinator), coordinator as ProviderId]
+      for (const id of order) {
+        try {
+          const reply = await callAgent(id, finalMessages, coordinator !== "none" && id === coordinator)
+          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: id }]
+        } catch (error) {
+          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[id] + " could not respond: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: id }]
+        }
+        setMessages(finalMessages)
+      }
     }
     setMessages(finalMessages)
     saveLocal(threadId, finalMessages)
-    if (topicReady) await saveCloud(threadId, selected, finalMessages, topicNotes, mode, coordinator)
+    if (topicReady) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
     setResearch(false)
@@ -415,6 +427,8 @@ export function AgentWorkspace() {
     setThreadId(item.id)
     setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
+    setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
+    setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setMessages(item.messages || [])
     setCloudState("saved")
