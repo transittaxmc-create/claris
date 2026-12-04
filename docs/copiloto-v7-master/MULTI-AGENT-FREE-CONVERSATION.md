@@ -1,39 +1,40 @@
-# Copiloto V7 — multi-agent conversation design
+# Copiloto V7 — hybrid multi-agent conversation
 
 ## Product decision
 
-**Interaction mode: free conversation.** This supersedes the earlier coordinated-mode selection.
+**Interaction mode: hybrid.** One topic thread is the shared room. ChatGPT is the fixed coordinator; Miguel can include or remove specialist agents with switches. Specialists respond to the same request, and ChatGPT reviews their findings and organizes the conclusion. An optional debate switch runs one additional peer-review round so specialists can critique the other selected agents' findings before ChatGPT synthesizes the result.
 
-A single topic thread is the shared room. The owner can include or remove provider agents from that thread. Included agents may answer the owner and reply to other agents directly in the same chronological timeline. There is no mandatory coordinator that rewrites, filters, or serializes the discussion. The UI must label every entry with its speaker and provider.
+Amani remains a separate Agent Gateway relay, not a directly connected provider.
 
 ## Thread and topic isolation
 
-- Each thread has its own `topic_key`, participant list, messages, and `topic_memory`.
-- A provider request receives only the current thread's messages and that thread's memory, plus the provider's own system instructions.
-- The server must verify the signed-in CRM owner and thread ownership before reading or writing thread data.
-- An agent must not be able to enumerate or retrieve another thread, even when the same user owns both threads.
-- Do not merge Transport and Tax memories or histories unless the owner explicitly creates a shared thread and chooses those participants/context.
-- Local-only memory and cloud-synced thread memory must be distinct, clearly labeled choices. Browser local storage is not a secure vault; do not describe it as encryption or as protection against a compromised device/browser.
+- Each thread has its own UUID, topic key, participant list, topic-memory field, and chronological message history.
+- The signed-in CRM owner is verified server-side; Supabase RLS limits thread rows and permission records to that owner.
+- Provider requests marked as scoped threads do not receive the global project brief.
+- Each provider receives only the current thread transcript and its own fixed provider instructions.
+- Browser local storage is a device-local fallback, not an encrypted vault. Cloud-saved threads use authenticated Supabase access and owner-scoped RLS.
+- Do not combine Transport and Tax context unless Miguel explicitly creates a shared thread and chooses the context.
 
 ## External research and connected tools
 
-- External research is opt-in per request; no silent browsing or repository/app inspection.
-- Tool permissions are scoped to a thread and agent, with a deny-by-default setting.
-- Initial permission keys are limited to web search, GitHub read/create-PR/write-file, Vercel Preview deployment, and Supabase schema read/apply-migration.
-- Read permission may be enabled independently. Write and execute permissions must always require a separate owner approval for each action; the schema prevents disabling that approval requirement.
-- Provider prompts are not authorization. All tool calls must pass through a server-side broker that checks user, thread, agent, tool, enabled permission, and action-specific approval. Never expose provider keys, GitHub tokens, Vercel tokens, Supabase service-role credentials, or other secrets to browser code or model context.
-- Production deployment, merge, live customer messaging, real payments, and production database changes remain blocked without explicit owner approval and the existing release gates.
+- Research is opt-in per request; it is off by default.
+- The first phase supports server-side read-only context from the configured GitHub repository, Vercel deployment list, and Supabase schema inventory.
+- Both the per-request research switch and the server-side service-access setting must be enabled. Missing keys or disabled access must not be represented as successful research.
+- General public-web search is not yet connected to the app runtime.
+- This phase does not permit GitHub writes, PR creation, Vercel deployment, Supabase data changes, migrations, merges, production release, customer messages, or payments.
+- The migration includes a deny-by-default per-agent/per-thread permission table as a foundation. A server-side permission broker and per-action owner approval flow are not yet implemented; do not expose write/execute actions until they are.
+- Never expose provider keys, GitHub tokens, Vercel tokens, Supabase service-role credentials, or other secrets to browser code or model context.
 
 ## Delivery sequence
 
-1. Keep PR #119 Draft and preserve the existing provider workspace.
-2. Add thread/message/permission schema with owner RLS; migration remains unapplied pending manual backup and explicit DB approval.
-3. Implement thread APIs with owner checks and bounded payloads.
-4. Implement the free-conversation timeline, participant switches, per-thread memory controls, and explicit external-research toggle.
-5. Implement the server-side tool broker and approval/audit path before exposing any write or execute action.
-6. Test thread isolation, participant exclusion, permission denial, approval enforcement, secret redaction, and mobile layout.
-7. Verify exact-head CI and Vercel Preview. No merge or production release without explicit approval.
+1. Keep PR #119 Draft and production untouched.
+2. Add the owner-scoped thread and permission schema; migration remains unapplied pending manual backup and explicit DB approval.
+3. Deliver the shared hybrid conversation UI, participant switches, topic memory API, and optional debate round.
+4. Verify thread isolation, participant exclusion, research opt-in, and service-key denial behavior.
+5. Add general public-web research only after selecting and configuring an approved provider.
+6. Build the write/execute permission broker and action-specific approvals before offering modifications.
+7. Verify exact-head Vercel Preview and CI; no merge or production release without Miguel's explicit approval.
 
 ## Current implementation boundary
 
-The existing PR #119 workspace is still single-agent and stores history by provider. This migration is foundational only: it does not by itself implement the shared UI, broker, or agent-to-agent dispatch. Do not claim multi-agent free conversation is complete until those pieces and the security tests pass.
+The hybrid shared conversation UI, fixed ChatGPT coordination, optional peer-review round, owner-scoped thread API, per-thread history, and opt-in read-only connected-service context are implemented in the PR branch. The Supabase migration is included but unapplied. General web search and write/execute actions are not implemented. Do not claim production readiness until exact-head build, provider tests, RLS tests, and mobile testing pass.
