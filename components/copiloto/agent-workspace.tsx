@@ -352,8 +352,8 @@ export function AgentWorkspace() {
     const content = input.trim()
     if (!content || sending || !threadId) return
     const selected = [...new Set(participants)]
-    const coordinator = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const activeIds = mode === "coordinated" && !selected.includes(coordinator as ProviderId) ? [...selected, coordinator as ProviderId] : selected
+    const coordinator: ProviderId = "openai"
+    const activeIds = Array.from(new Set(["openai", ...selected]))
     if (!activeIds.length) { setNotice("ChatGPT can answer alone; add specialists with the switches in this topic."); return }
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
 
@@ -385,17 +385,6 @@ export function AgentWorkspace() {
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: coordinator as ProviderId }]
       } catch (error) {
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[coordinator as ProviderId] + " coordinator response failed: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: coordinator as ProviderId }]
-      }
-    } else {
-      const order = coordinator === "none" ? activeIds : [...activeIds.filter((id) => id !== coordinator), coordinator as ProviderId]
-      for (const id of order) {
-        try {
-          const reply = await callAgent(id, finalMessages, coordinator !== "none" && id === coordinator)
-          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: id }]
-        } catch (error) {
-          finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: AGENT_NAMES[id] + " could not respond: " + (error instanceof Error ? error.message : "Connection error"), time: timeLabel(), agentId: id }]
-        }
-        setMessages(finalMessages)
       }
     }
     setMessages(finalMessages)
@@ -493,7 +482,7 @@ export function AgentWorkspace() {
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-[#0d151e] px-3 py-2 md:hidden">
-            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : "You · Team lead"}</span>
+            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{"ChatGPT · Coordinator"}</span>
             {AGENTS.map((agent) => (
               <button key={agent.id} type="button" role="switch" aria-checked={participants.includes(agent.id)}
                 disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
