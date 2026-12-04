@@ -35,9 +35,10 @@ Both modes are supported. In **coordinated mode**, Miguel can assign ChatGPT or 
 - GitHub PR remains Draft.
 - The previous Vercel Preview failed on an older commit with malformed escaped newline syntax. The affected source locations were corrected afterward.
 - The latest checked commit status reports Vercel `failure` with the build-rate-limit upgrade link. No exact-head Preview READY deployment has been verified.
-- GitHub Actions returned no workflow runs for the previously checked HEAD; exact-head CI/build remains unverified and must be rechecked after the latest commits.
-- The Vercel deployments listing returned HTTP 403 forbidden for this connection; deployment state cannot be independently verified through that endpoint at present.
-- The Supabase migration has not been run. Cloud history/archive remains blocked until the migration is approved, backed up and applied.
+- Vercel deployment history is accessible with the correct team/project scope. The most recent deployment available at review time was for an earlier commit (`0716333`) and failed at `agent-workspace.tsx:633` with a JSX expression syntax error. The later branch commit `e177ab0` corrected that expression, but no deployment exists for the corrected HEAD yet.
+- A manual Preview deployment request for the corrected HEAD was blocked by Vercel HTTP 402: the Hobby team exceeded 100 API deployments in the daily window; Vercel specified a 24-hour retry period. The CLI fallback could not be used because the previous sandbox snapshot was unavailable.
+- GitHub Actions returned no workflow runs for the exact checked HEAD; exact-head CI/build remains unverified.
+- The Supabase migration has not been run. Cloud history/archive remains blocked until the migration is reviewed, manually backed up and separately approved.
 - No production branch, production deployment, live customer message, real payment, or real customer data was changed.
 
 ## Next actions
