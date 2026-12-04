@@ -361,8 +361,10 @@ export function AgentWorkspace() {
     setMessages(next); setInput(""); setSending(true); setNotice("")
     const topicReady = await saveCloud(threadId, selected, next, topicNotes, mode, coordinator)
     if (!topicReady) {
-      setNotice("Cloud sync is unavailable until the approved topic-memory migration is applied. Continuing in local-only mode for this topic; external research is disabled.")
+      setNotice("Topic memory is not ready in Supabase. No agent received this message; the database migration remains pending approval.")
       setResearch(false)
+      setSending(false)
+      return
     }
     let finalMessages = [...next]
     const transcriptFor = (items: ChatMessage[]) => [
