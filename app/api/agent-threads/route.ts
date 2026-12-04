@@ -38,23 +38,29 @@ export async function POST(req: Request) {
   const body = raw as Record<string, unknown>
   const id = typeof body.id === "string" ? body.id : ""
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
-  if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || !body.participantIds.length || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
+  if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
   const participants = [...new Set(body.participantIds)]
   if (participants.some((x) => typeof x !== "string" || !ALLOWED.has(x))) return NextResponse.json({ error: "invalid_participant" }, { status: 400 })
-  if (!participants.includes("openai")) return NextResponse.json({ error: "chatgpt_coordinator_required" }, { status: 400 })
   if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) return NextResponse.json({ error: "invalid_messages" }, { status: 400 })
   let total = 0
   const messages = []
   for (const entry of body.messages) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return NextResponse.json({ error: "invalid_message" }, { status: 400 })
     const m = entry as Record<string, unknown>
-    if (!["user", "assistant"].includes(String(m.role)) || typeof m.content !== "string" || m.content.length > 12000) return NextResponse.json({ error: "invalid_message" }, { status: 400 })
+    if (!["user", "assistant", "event"].includes(String(m.role)) || typeof m.content !== "string" || m.content.length > 12000) return NextResponse.json({ error: "invalid_message" }, { status: 400 })
     total += m.content.length
     if (total > MAX_CHARS) return NextResponse.json({ error: "thread_too_large" }, { status: 413 })
     const agentId = typeof m.agentId === "string" && ALLOWED.has(m.agentId) ? m.agentId : null
     if (m.role === "assistant" && (!agentId || !participants.includes(agentId))) return NextResponse.json({ error: "message_agent_not_in_thread" }, { status: 400 })
     if (m.role === "user" && m.agentId !== undefined) return NextResponse.json({ error: "user_message_cannot_name_agent" }, { status: 400 })
-    messages.push({ id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(), role: m.role, content: m.content, ...(agentId ? { agentId } : {}), ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}) })
+    if (m.role === "event" && (typeof m.eventStatus !== "string" || !["started", "completed", "failed", "info"].includes(m.eventStatus) || typeof m.eventSource !== "string" || m.eventSource.length > 80)) return NextResponse.json({ error: "invalid_activity_event" }, { status: 400 })
+    messages.push({
+      id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(),
+      role: m.role, content: m.content,
+      ...(agentId ? { agentId } : {}),
+      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: m.eventVerified === true } : {}),
+      ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}),
+    })
   }
   const topicKey = typeof body.topicKey === "string" ? body.topicKey.trim() : (id || crypto.randomUUID())
   const topicMemory = body.topicMemory === undefined ? {} : body.topicMemory
