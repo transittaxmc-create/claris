@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 
 type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai"
-type SpecialistId = ProviderId
+type SpecialistId = Exclude<ProviderId, "openai">
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; time: string; agentId?: ProviderId }
 type Conversation = {
   id: string
@@ -23,7 +23,6 @@ type AgentStatus = { configured: boolean; source?: "settings" | "env" | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
-  { id: "openai", name: "ChatGPT", description: "Accounting and finance reasoning, product architecture and coordination" },
   { id: "deepseek", name: "Dixie", description: "Engineering, debugging and tests" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
@@ -65,7 +64,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "openai" || value === "deepseek" || value === "anthropic" || value === "gemini" || value === "xai"
+      value === "deepseek" || value === "anthropic" || value === "gemini" || value === "xai"
     )
   } catch { return [] }
 }
@@ -362,10 +361,8 @@ export function AgentWorkspace() {
     setMessages(next); setInput(""); setSending(true); setNotice("")
     const topicReady = await saveCloud(threadId, selected, next, topicNotes, mode, coordinator)
     if (!topicReady) {
-      setNotice("Topic memory is not ready in Supabase. No agent received this message; the database migration remains pending approval.")
+      setNotice("Cloud sync is unavailable until the approved topic-memory migration is applied. Continuing in local-only mode for this topic; external research is disabled.")
       setResearch(false)
-      setSending(false)
-      return
     }
     let finalMessages = [...next]
     const transcriptFor = (items: ChatMessage[]) => [
