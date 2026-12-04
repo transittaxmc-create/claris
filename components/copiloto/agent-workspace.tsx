@@ -65,19 +65,19 @@ function getLastLocalThreadId(): string | null {
   }
 }
 
-function persistLocalThread(threadId: string, participants?: SpecialistId[]) {
+function persistLocalThread(threadId: string, participants?: ProviderId[]) {
   try {
     localStorage.setItem(LOCAL_ACTIVE_THREAD, threadId)
     if (participants) localStorage.setItem(localParticipantsKey(threadId), JSON.stringify(participants))
   } catch {}
 }
 
-function readLocalParticipants(threadId: string): SpecialistId[] {
+function readLocalParticipants(threadId: string): ProviderId[] {
   try {
     const raw = localStorage.getItem(localParticipantsKey(threadId))
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
-    return parsed.filter((id): id is SpecialistId =>
+    return parsed.filter((id): id is ProviderId =>
       id === "deepseek" || id === "anthropic" || id === "gemini" || id === "xai"
     )
   } catch {
@@ -130,7 +130,7 @@ export function AgentWorkspace() {
     } catch {}
   }, [])
 
-  const saveCloud = useCallback(async (id: string, selected: SpecialistId[], next: ChatMessage[]) => {
+  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[]) => {
     try {
       const title = next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic"
       const response = await fetch("/api/agent-threads", {
@@ -208,7 +208,7 @@ export function AgentWorkspace() {
           setThreadId(active.id)
           persistLocalThread(active.id)
           setMessages(active.messages)
-          setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => id !== "openai"))
+          setParticipants((active.participant_ids || []).filter((id): id is ProviderId => id !== "openai"))
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
@@ -365,9 +365,9 @@ export function AgentWorkspace() {
 
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
-    persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => id !== "openai"))
+    persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is ProviderId => id !== "openai"))
     setMessages(item.messages || [])
-    setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => id !== "openai"))
+    setParticipants((item.participant_ids || []).filter((id): id is ProviderId => id !== "openai"))
     setCloudState("saved")
     setNotice("")
   }
@@ -429,7 +429,7 @@ export function AgentWorkspace() {
           <div className="mb-2 rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-emerald-200"><Sparkles size={15} /> ChatGPT</div>
             <p className="mt-1 text-[11px] leading-5 text-slate-400">Always included. Reviews the selected agents' findings and prepares one conclusion.</p>
-            <p className="mt-1 text-[10px] text-slate-500">{coordinatorReady ? "OpenAI configured" : "OpenAI key required"}</p>
+            <p className="mt-1 text-[10px] text-slate-500">{participants.length ? "Participants selected" : "No agent selected"}</p>
           </div>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">ADD SPECIALISTS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
@@ -461,7 +461,7 @@ export function AgentWorkspace() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-sm font-semibold">Free conversation</h1>
-                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">ChatGPT coordinates all selected agents</span>
+                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">Agents reply directly in this topic</span>
               </div>
               <p className="text-xs text-slate-500">{statusText}</p>
             </div>
@@ -476,11 +476,7 @@ export function AgentWorkspace() {
               <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7">
                 {notice && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-3xl items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
-                {statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>}
-                {!coordinatorReady && statusLoaded && !statusError && (
-                  <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">Include at least one configured agent to start the conversation.</div>
-                )}
-                {messages.length === 0 && (
+                {statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>}                {messages.length === 0 && (
                   <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-slate-800 bg-[#111d28] p-6 sm:p-8">
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#26394b]"><Sparkles size={22} /></div>
                     <h2 className="text-xl font-semibold">One topic. One conversation. Coordinated agents.</h2>
