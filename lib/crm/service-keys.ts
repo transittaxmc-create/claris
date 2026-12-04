@@ -235,6 +235,7 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
       .eq("agent_id", agentId)
       .eq("enabled", true)
       .eq("access_level", "read")
+      .eq("approval_required", false)
     const allowed = new Set((grants || []).map((grant: { tool_key: string }) => grant.tool_key))
     const text = lastUserText || ""
     const blocks: string[] = []
