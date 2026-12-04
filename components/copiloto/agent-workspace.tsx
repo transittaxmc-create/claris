@@ -24,10 +24,10 @@ type ServiceStatus = { github: { configured: boolean }; vercel: { configured: bo
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "openai", name: "ChatGPT", description: "Coordinator, reasoning and synthesis" },
-  { id: "deepseek", name: "Dixie", description: "Code and logic" },
-  { id: "anthropic", name: "Claude", description: "Design and analysis" },
-  { id: "gemini", name: "Gemini", description: "Research and synthesis" },
-  { id: "xai", name: "Grok", description: "Second opinions" },
+  { id: "deepseek", name: "Dixie", description: "Engineering, debugging and tests" },
+  { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
+  { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
+  { id: "xai", name: "Grok", description: "Adversarial review, security and edge cases" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
   deepseek: "Dixie",
