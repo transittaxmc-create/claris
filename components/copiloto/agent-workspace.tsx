@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  AlertCircle, ArrowLeft, Bot, Check, ChevronDown, ChevronRight, Clock3,
+  AlertCircle, ArrowLeft, Bot, Check, Clock3,
   Loader2, Mic, MicOff, PanelRightClose, PanelRightOpen, Plus, Send,
   ShieldCheck, Sparkles, Volume2, VolumeX, Wifi,
 } from "lucide-react"
@@ -49,10 +49,6 @@ function readLocal(agent: ProviderId): ChatMessage[] {
   }
 }
 
-function isProvider(value: string): value is ProviderId {
-  return ["deepseek", "openai", "anthropic", "gemini", "xai"].includes(value)
-}
-
 export function AgentWorkspace() {
   const [activeAgent, setActiveAgent] = useState<AgentId>("deepseek")
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -60,6 +56,7 @@ export function AgentWorkspace() {
   const [history, setHistory] = useState<Conversation[]>([])
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
+  const [statusError, setStatusError] = useState("")
   const [historyLoading, setHistoryLoading] = useState(true)
   const [cloudState, setCloudState] = useState<"loading" | "saved" | "local" | "error">("loading")
   const [input, setInput] = useState("")
@@ -68,7 +65,6 @@ export function AgentWorkspace() {
   const [voiceReply, setVoiceReply] = useState(false)
   const [voiceError, setVoiceError] = useState("")
   const [rightOpen, setRightOpen] = useState(true)
-  const [mobileAgentsOpen, setMobileAgentsOpen] = useState(false)
   const [notice, setNotice] = useState("")
   const recognitionRef = useRef<any>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -115,9 +111,15 @@ export function AgentWorkspace() {
       .then((data) => {
         if (!alive) return
         setStatuses(data || {})
+        setStatusError("")
         setStatusLoaded(true)
       })
-      .catch(() => { if (alive) setStatusLoaded(true) })
+      .catch((error) => {
+        if (!alive) return
+        const message = error instanceof Error ? error.message : ""
+        setStatusError(message.includes("authentication_required") ? "Sign in to the CRM to use provider agents." : "Could not verify provider configuration.")
+        setStatusLoaded(true)
+      })
     return () => { alive = false }
   }, [])
 
@@ -174,11 +176,9 @@ export function AgentWorkspace() {
   const chooseAgent = (id: AgentId) => {
     if (id === "amani") {
       setNotice("Amani uses the separate Agent Gateway relay. This page does not pretend to connect directly to Amani.")
-      setMobileAgentsOpen(false)
       return
     }
     setActiveAgent(id)
-    setMobileAgentsOpen(false)
     setNotice("")
   }
 
@@ -268,7 +268,6 @@ export function AgentWorkspace() {
     setConversationId(item.id)
     setMessages(item.messages || [])
     setCloudState("saved")
-    setMobileAgentsOpen(false)
   }
 
   const visibleHistory = useMemo(() => history.filter((item) => item.agent_id === provider), [history, provider])
@@ -277,9 +276,11 @@ export function AgentWorkspace() {
     ? "Gateway relay"
     : !statusLoaded
       ? "Checking connection…"
-      : configured
-        ? "API key configured"
-        : "API key not configured"
+      : statusError
+        ? statusError
+        : configured
+          ? "API key configured"
+          : "API key not configured"
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#0b1118] text-slate-100">
