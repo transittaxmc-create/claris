@@ -107,7 +107,7 @@ function readLocal(threadId: string): ChatMessage[] {
 
 export function AgentWorkspace() {
   const [threadId, setThreadId] = useState<string | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>([])\n  const [topicMemory, setTopicMemory] = useState("")
   const [history, setHistory] = useState<Conversation[]>([])
   const [participants, setParticipants] = useState<ProviderId[]>([])
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
