@@ -22,7 +22,14 @@
  * UNA sola línea, repartidos parejo, seleccionado en dorado. La
  * memoria del chat es claris_crm_amani_chat_v2 (la v1 guardaba la
  * conversación de ejemplo en el teléfono y se descarta). Los mensajes
- * se guardan SOLO en este teléfono — enviar cierra el panel. La puerta
+ * se guardan SOLO en este teléfono — enviar cierra el panel.
+ *
+ * §75 (2026-12-04): DeepSeek (Dixie) y los agentes personalizados de
+ * Settings → AGENTS — API KEYS SÍ responden en vivo en este panel:
+ * enviar con uno de ellos seleccionado manda la conversación a
+ * /api/ai-chat con su proveedor y pinta la respuesta aquí mismo; el
+ * panel no se cierra. Sin llave guardada, el error controlado de la
+ * ruta aparece como mensaje del agente — nunca silencio. La puerta
  * "Asistente contable (Gemini)" (.am-door) apunta a More → Copiloto
  * AI: esa pantalla de producción no se toca ni se absorbe.
  */
@@ -57,8 +64,16 @@ function loadChat(): ChatMsg[] {
   return SEED
 }
 
+type PanelAgentStatus = {
+  gemini: { configured: boolean }
+  deepseek: { configured: boolean }
+  custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
+}
+
 export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   const [open, setOpen] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [agentStatus, setAgentStatus] = useState<PanelAgentStatus | null>(null)
   const [tab, setTab] = useState<"chat" | "seg">("chat")
   const [agent, setAgent] = useState(() => {
     try { return localStorage.getItem(AGENT_KEY) || "Amani" } catch { return "Amani" }
@@ -73,6 +88,23 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   useEffect(() => {
     if (open && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
   }, [open, msgs, tab])
+
+  // §75: al abrir, el panel lee qué agentes tienen llave (Settings →
+  // AGENTS — API KEYS) y qué agentes personalizados existen. Sin
+  // sesión o sin respuesta, la lista queda como estaba y la ruta
+  // responde su error controlado al enviar.
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    fetch("/api/crm/settings/agents")
+      .then(async (res) => {
+        if (alive && res.ok) setAgentStatus((await res.json()) as PanelAgentStatus)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [open ])
 
   // P2-18: PENDING y TEAM ACTIVITY se calculan de los datos vivos del
   // CRM (antes eran listas escritas a mano en el código, con entradas
@@ -109,13 +141,59 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         (x.updatedAt ? " · " + fmtDateTime(x.updatedAt, ctx.lang === "es" ? "es-ES" : "en-US") : ""),
     }))
 
-  function send() {
+  function selectAgent(v: string) {
+    setAgent(v)
+    try { localStorage.setItem(AGENT_KEY, v) } catch {}
+  }
+
+  const customSel = (agentStatus?.custom || []).find((a) => agent === `custom:${a.id}`)
+  const liveLabel = agent === "DeepSeek" ? "DeepSeek" : customSel?.name
+  const liveConfigured =
+    agent === "DeepSeek"
+      ? agentStatus?.deepseek.configured
+      : customSel
+        ? customSel.configured
+        : undefined
+
+  async function send() {
     const t = text.trim()
-    if (!t) return
-    setMsgs((m) => [...m, { from: "miguel", text: t, at: new Date().toISOString() }])
+    if (!t || sending) return
+    const mine: ChatMsg = { from: "miguel", text: t, at: new Date().toISOString() }
+    if (agent !== "DeepSeek" && !customSel) {
+      setMsgs((m) => [...m, mine])
+      setText("")
+      setOpen(false)
+      ctx.toast(tx("Saved here — Amani picks it up from this phone's mirror."))
+      return
+    }
+    // §75: Dixie (DeepSeek) y los agentes personalizados responden en
+    // vivo en este mismo panel vía /api/ai-chat. La historia sigue
+    // guardándose solo en este teléfono.
+    const label = liveLabel || "DeepSeek"
+    const history = [...msgs, mine]
+    setMsgs(history)
     setText("")
-    setOpen(false)
-    ctx.toast(tx("Saved here — Amani picks it up from this phone's mirror."))
+    setSending(true)
+    try {
+      const res = await fetch("/api/ai-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(agent === "DeepSeek" ? { provider: "deepseek" } : { provider: "custom", agentId: customSel!.id }),
+          messages: history.map((m) => ({ role: m.from === "miguel" ? "user" : "assistant", content: m.text })),
+        }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { reply?: unknown; error?: unknown }
+      const replyText =
+        res.ok && typeof data.reply === "string" && data.reply
+          ? data.reply
+          : `⚠️ ${typeof data.error === "string" && data.error ? data.error : `${label} could not answer right now.`}`
+      setMsgs((m) => [...m, { from: "agent", agent: label, text: replyText, at: new Date().toISOString() }])
+    } catch {
+      setMsgs((m) => [...m, { from: "agent", agent: label, text: `⚠️ Connection error talking to ${label}.`, at: new Date().toISOString() }])
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -153,17 +231,29 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                 type="button"
                 className="am-achip"
                 aria-pressed={agent === a}
-                onClick={() => {
-                  setAgent(a)
-                  try { localStorage.setItem(AGENT_KEY, a) } catch {}
-                }}
+                onClick={() => selectAgent(a)}
               >
                 {a}
               </button>
             ))}
+            {(agentStatus?.custom || []).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className="am-achip"
+                aria-pressed={agent === `custom:${a.id}`}
+                onClick={() => selectAgent(`custom:${a.id}`)}
+              >
+                {a.name}
+              </button>
+            ))}
           </div>
           <p className="am-note" style={{ margin: "8px 12px 0" }}>
-            {tx("Only Amani answers in this panel for now. Everything you write here is saved for Amani.")}
+            {liveLabel
+              ? liveConfigured === false
+                ? `${liveLabel} ${tx("is not configured yet — add the key in Settings → AGENTS — API KEYS.")}`
+                : `${liveLabel} ${tx("answers live in this panel — replies appear right here.")}`
+              : tx("Only Amani answers in this panel for now. Everything you write here is saved for Amani.")}
           </p>
           <div className="am-tabs">
             <button type="button" className="am-tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
@@ -197,9 +287,9 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
                       send()
                     }
                   }}
-                  placeholder={tx("Write to") + " Amani…"}
+                  placeholder={tx("Write to") + " " + (liveLabel || agent) + "…"}
                 />
-                <button type="button" className="am-send" onClick={send}>
+                <button type="button" className="am-send" onClick={() => void send()} disabled={sending}>
                   {tx("Send")}
                 </button>
               </div>

@@ -93,10 +93,13 @@ export async function GET() {
     vehicle = (settingsRes.data as { vehicle?: Record<string, unknown> }).vehicle || null
     // La llave de TomTom (Settings → TomTom, §67) vive en el campo
     // reservado tomtomApiKey y NUNCA baja al cliente: se quita aquí
-    // y el POST la preserva cuando el vehículo llega sin ella.
-    if (vehicle && "tomtomApiKey" in vehicle) {
+    // y el POST la preserva cuando el vehículo llega sin ella. Lo
+    // mismo aplica a agentConfig (Settings → AGENTS — API KEYS, §75):
+    // las llaves de los agentes jamás bajan al navegador.
+    if (vehicle && ("tomtomApiKey" in vehicle || "agentConfig" in vehicle)) {
       vehicle = { ...vehicle }
       delete vehicle.tomtomApiKey
+      delete vehicle.agentConfig
     }
   }
   return NextResponse.json({
@@ -340,15 +343,20 @@ export async function POST(req: Request) {
       if (error) throw error
     }
     if (body.vehicle && typeof body.vehicle === "object") {
-      // Preserva la llave de TomTom (§67): el cliente nunca la
-      // recibe (el GET la quita), así que un guardado del vehículo
-      // sin ella no debe borrarla de la fila.
+      // Preserva los campos reservados (§67 y §75): el cliente nunca
+      // los recibe (el GET los quita), así que un guardado del
+      // vehículo sin ellos no debe borrarlos de la fila.
       let vehicleToSave: Record<string, unknown> = body.vehicle as Record<string, unknown>
-      if (!("tomtomApiKey" in vehicleToSave)) {
+      if (!("tomtomApiKey" in vehicleToSave) || !("agentConfig" in vehicleToSave)) {
         const cur = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
         const curVehicle = (cur.data as { vehicle?: Record<string, unknown> } | null)?.vehicle
-        if (curVehicle && typeof curVehicle.tomtomApiKey === "string" && curVehicle.tomtomApiKey) {
-          vehicleToSave = { ...vehicleToSave, tomtomApiKey: curVehicle.tomtomApiKey }
+        if (curVehicle) {
+          if (!("tomtomApiKey" in vehicleToSave) && typeof curVehicle.tomtomApiKey === "string" && curVehicle.tomtomApiKey) {
+            vehicleToSave = { ...vehicleToSave, tomtomApiKey: curVehicle.tomtomApiKey }
+          }
+          if (!("agentConfig" in vehicleToSave) && curVehicle.agentConfig && typeof curVehicle.agentConfig === "object") {
+            vehicleToSave = { ...vehicleToSave, agentConfig: curVehicle.agentConfig }
+          }
         }
       }
       const { error } = await supabase.from("crm_settings").upsert(

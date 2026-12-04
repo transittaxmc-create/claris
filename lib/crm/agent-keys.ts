@@ -1,0 +1,130 @@
+import "server-only"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+
+/**
+ * LAS LLAVES DE LOS AGENTES — lectura SOLO server-side (manual §75).
+ * Miguel pega las llaves en Settings → AGENTS — API KEYS; viven en su
+ * fila de crm_settings, dentro del jsonb del vehículo, en el campo
+ * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
+ *   agentConfig = {
+ *     keys:   { gemini?: string, deepseek?: string },
+ *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
+ *             // extra que Miguel agrega; endpoint compatible OpenAI
+ *   }
+ * La ruta de estado quita `agentConfig` de la bajada al cliente y lo
+ * preserva al guardar el vehículo: el navegador NUNCA recibe una llave.
+ * Orden de fuentes para un agente integrado: 1) la llave guardada en
+ * Settings; 2) la variable de entorno (GEMINI_API_KEY / OPENAI_API_KEY
+ * / DEEPSEEK_API_KEY). Ninguna función de este archivo devuelve una
+ * llave a una respuesta: quien llama recibe la respuesta del agente o
+ * el estado { configured }.
+ */
+
+export type BuiltInAgentId = "gemini" | "deepseek"
+
+export type CustomAgent = {
+  id: string
+  name: string
+  apiKey: string
+  model?: string
+  endpoint?: string
+}
+
+export type AgentConfig = {
+  keys: Partial<Record<BuiltInAgentId, string>>
+  custom: CustomAgent[]
+}
+
+const EMPTY: AgentConfig = { keys: {}, custom: [] }
+
+function sanitize(raw: unknown): AgentConfig {
+  if (!raw || typeof raw !== "object") return EMPTY
+  const cfg = raw as { keys?: unknown; custom?: unknown }
+  const keys: AgentConfig["keys"] = {}
+  if (cfg.keys && typeof cfg.keys === "object") {
+    for (const id of ["gemini", "deepseek"] as BuiltInAgentId[]) {
+      const v = (cfg.keys as Record<string, unknown>)[id]
+      if (typeof v === "string" && v.trim()) keys[id] = v.trim()
+    }
+  }
+  const custom: CustomAgent[] = []
+  if (Array.isArray(cfg.custom)) {
+    for (const c of cfg.custom as Array<Record<string, unknown>>) {
+      if (!c || typeof c !== "object") continue
+      const id = typeof c.id === "string" ? c.id : ""
+      const name = typeof c.name === "string" ? c.name.trim() : ""
+      const apiKey = typeof c.apiKey === "string" ? c.apiKey.trim() : ""
+      if (!id || !name) continue
+      custom.push({
+        id,
+        name,
+        apiKey,
+        ...(typeof c.model === "string" && c.model.trim() ? { model: c.model.trim() } : {}),
+        ...(typeof c.endpoint === "string" && c.endpoint.trim() ? { endpoint: c.endpoint.trim() } : {}),
+      })
+    }
+  }
+  return { keys, custom }
+}
+
+/** Lee el agentConfig del dueño de la sesión actual. Sin sesión o ante
+ *  cualquier fallo devuelve vacío: el llamador cae a las variables de
+ *  entorno. Nunca lanza. */
+export async function readAgentConfig(): Promise<AgentConfig> {
+  try {
+    const supabase = await crmSupabaseServer()
+    if (!supabase) return EMPTY
+    const { data, error } = await supabase.auth.getClaims()
+    const userId = (data?.claims as { sub?: string } | undefined)?.sub
+    if (error || !userId) return EMPTY
+    const { data: row } = await supabase
+      .from("crm_settings")
+      .select("vehicle")
+      .eq("user_id", userId)
+      .maybeSingle()
+    const vehicle = (row as { vehicle?: Record<string, unknown> } | null)?.vehicle
+    return sanitize(vehicle?.agentConfig)
+  } catch {
+    return EMPTY
+  }
+}
+
+const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
+  gemini: () => (process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || "").trim(),
+  deepseek: () => (process.env.DEEPSEEK_API_KEY || "").trim(),
+}
+
+/** La llave vigente de un agente integrado: Settings primero, env var
+ *  de respaldo. "" si no hay ninguna. */
+export async function getBuiltInAgentKey(id: BuiltInAgentId): Promise<string> {
+  const cfg = await readAgentConfig()
+  return cfg.keys[id] || ENV_FALLBACK[id]()
+}
+
+export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
+  const cfg = await readAgentConfig()
+  return cfg.custom.find((a) => a.id === id) || null
+}
+
+export type AgentsStatus = {
+  gemini: { configured: boolean }
+  deepseek: { configured: boolean }
+  custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
+}
+
+/** Estado público para Settings y para el panel del chat: qué agentes
+ *  tienen llave — JAMÁS las llaves. */
+export async function getAgentsStatus(): Promise<AgentsStatus> {
+  const cfg = await readAgentConfig()
+  return {
+    gemini: { configured: !!(cfg.keys.gemini || ENV_FALLBACK.gemini()) },
+    deepseek: { configured: !!(cfg.keys.deepseek || ENV_FALLBACK.deepseek()) },
+    custom: cfg.custom.map((a) => ({
+      id: a.id,
+      name: a.name,
+      ...(a.model ? { model: a.model } : {}),
+      ...(a.endpoint ? { endpoint: a.endpoint } : {}),
+      configured: !!a.apiKey,
+    })),
+  }
+}

@@ -1,0 +1,210 @@
+import { NextResponse } from "next/server"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { getAgentsStatus, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
+
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+
+/**
+ * SETTINGS → AGENTS — API KEYS (manual §75): Miguel pega las llaves de
+ * los agentes en Settings, igual que la de TomTom (§67). Viven en su
+ * fila de crm_settings, campo reservado `agentConfig` dentro del
+ * jsonb del vehículo; la ruta de estado lo quita de la bajada y lo
+ * preserva al guardar, así que el navegador nunca recibe una llave.
+ * - GET devuelve SOLO el estado { configured } por agente y la lista
+ *   pública de agentes personalizados (sin llaves).
+ * - POST guarda la llave de un agente integrado (validándola contra
+ *   el proveedor antes de guardarla, como TomTom) o agrega/edita un
+ *   agente personalizado (nombre + llave + modelo/endpoint opcionales,
+ *   endpoint compatible con OpenAI).
+ * - DELETE quita la llave de un agente integrado o borra un agente
+ *   personalizado, según el cuerpo.
+ */
+
+async function session() {
+  const supabase = await crmSupabaseServer()
+  if (!supabase) return { error: NextResponse.json({ error: "crm_cloud_not_configured" }, { status: 503 }) }
+  const { data, error } = await supabase.auth.getClaims()
+  const userId = (data?.claims as { sub?: string } | undefined)?.sub
+  if (error || !userId) return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) }
+  return { supabase, userId }
+}
+
+async function readVehicle(
+  supabase: Awaited<ReturnType<typeof crmSupabaseServer>>,
+  userId: string,
+): Promise<Record<string, unknown>> {
+  if (!supabase) return {}
+  const { data } = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+  const vehicle = (data as { vehicle?: Record<string, unknown> } | null)?.vehicle
+  return vehicle && typeof vehicle === "object" ? vehicle : {}
+}
+
+async function writeConfig(
+  supabase: Awaited<ReturnType<typeof crmSupabaseServer>>,
+  userId: string,
+  vehicle: Record<string, unknown>,
+  cfg: AgentConfig,
+) {
+  vehicle.agentConfig = { keys: cfg.keys, custom: cfg.custom }
+  const { error } = await supabase!.from("crm_settings").upsert(
+    { user_id: userId, vehicle, updated_at: new Date().toISOString() },
+    { onConflict: "user_id" },
+  )
+  return error
+}
+
+function readConfig(vehicle: Record<string, unknown>): AgentConfig {
+  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown }
+  const keys: AgentConfig["keys"] = {}
+  if (raw.keys && typeof raw.keys === "object") {
+    for (const id of ["gemini", "deepseek"] as BuiltInAgentId[]) {
+      const v = raw.keys[id]
+      if (typeof v === "string" && v.trim()) keys[id] = v.trim()
+    }
+  }
+  const custom: CustomAgent[] = []
+  if (Array.isArray(raw.custom)) {
+    for (const c of raw.custom as Array<Record<string, unknown>>) {
+      if (!c || typeof c !== "object") continue
+      const id = typeof c.id === "string" ? c.id : ""
+      const name = typeof c.name === "string" ? c.name.trim() : ""
+      if (!id || !name) continue
+      custom.push({
+        id,
+        name,
+        apiKey: typeof c.apiKey === "string" ? c.apiKey.trim() : "",
+        ...(typeof c.model === "string" && c.model.trim() ? { model: c.model.trim() } : {}),
+        ...(typeof c.endpoint === "string" && c.endpoint.trim() ? { endpoint: c.endpoint.trim() } : {}),
+      })
+    }
+  }
+  return { keys, custom }
+}
+
+const validKeyShape = (key: string) => key.length >= 10 && key.length <= 512 && !/\s/.test(key)
+
+/** Validación EN VIVO de la llave contra el proveedor antes de
+ *  guardarla (patrón TomTom): rechazo del proveedor (401/403, y 400 en
+ *  Gemini) = no se guarda; red caída = se guarda sin verificar. */
+async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {
+  try {
+    const res =
+      id === "deepseek"
+        ? await fetch("https://api.deepseek.com/models", {
+            headers: { Authorization: `Bearer ${key}` },
+            signal: AbortSignal.timeout(8000),
+          })
+        : await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+            headers: { "x-goog-api-key": key },
+            signal: AbortSignal.timeout(8000),
+          })
+    if (res.ok) return "ok"
+    if (res.status === 401 || res.status === 403) return "rejected"
+    if (id === "gemini" && res.status === 400) return "rejected"
+    return "unknown"
+  } catch {
+    return "unknown"
+  }
+}
+
+export async function GET() {
+  const s = await session()
+  if ("error" in s) return s.error
+  return NextResponse.json(await getAgentsStatus())
+}
+
+export async function POST(request: Request) {
+  const s = await session()
+  if ("error" in s) return s.error
+  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown> } = {}
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 })
+  }
+  const vehicle = await readVehicle(s.supabase, s.userId)
+  const cfg = readConfig(vehicle)
+
+  // ── Llave de un agente integrado (gemini / deepseek) ──────────────
+  if (typeof body.provider === "string") {
+    const id = body.provider as BuiltInAgentId
+    if (id !== "gemini" && id !== "deepseek") {
+      return NextResponse.json({ error: "unknown_provider" }, { status: 400 })
+    }
+    const key = typeof body.key === "string" ? body.key.trim() : ""
+    if (!validKeyShape(key)) return NextResponse.json({ error: "invalid_key" }, { status: 400 })
+    const verdict = await verifyBuiltInKey(id, key)
+    if (verdict === "rejected") {
+      return NextResponse.json({ error: `key_rejected_by_${id}` }, { status: 422 })
+    }
+    cfg.keys[id] = key
+    const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+    if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+    return NextResponse.json({ ...(await getAgentsStatus()), verified: verdict === "ok" })
+  }
+
+  // ── Agente personalizado (agregar o editar) ───────────────────────
+  if (body.custom && typeof body.custom === "object") {
+    const c = body.custom
+    const name = typeof c.name === "string" ? c.name.trim() : ""
+    if (!name || name.length > 60) return NextResponse.json({ error: "invalid_name" }, { status: 400 })
+    const model = typeof c.model === "string" ? c.model.trim().slice(0, 80) : ""
+    const endpoint = typeof c.endpoint === "string" ? c.endpoint.trim() : ""
+    if (endpoint) {
+      try {
+        const u = new URL(endpoint)
+        if (u.protocol !== "https:") throw new Error("https only")
+      } catch {
+        return NextResponse.json({ error: "invalid_endpoint" }, { status: 400 })
+      }
+    }
+    const idIn = typeof c.id === "string" ? c.id : ""
+    const existing = idIn ? cfg.custom.find((a) => a.id === idIn) : undefined
+    let apiKey = existing?.apiKey || ""
+    if (typeof c.apiKey === "string" && c.apiKey.trim()) {
+      const k = c.apiKey.trim()
+      if (!validKeyShape(k)) return NextResponse.json({ error: "invalid_key" }, { status: 400 })
+      apiKey = k
+    }
+    if (!existing && !apiKey) return NextResponse.json({ error: "invalid_key" }, { status: 400 })
+    const agent: CustomAgent = {
+      id: existing ? existing.id : `agt_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
+      name,
+      apiKey,
+      ...(model ? { model } : {}),
+      ...(endpoint ? { endpoint } : {}),
+    }
+    cfg.custom = existing
+      ? cfg.custom.map((a) => (a.id === existing.id ? agent : a))
+      : [...cfg.custom, agent].slice(0, 12)
+    const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+    if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+    return NextResponse.json(await getAgentsStatus())
+  }
+
+  return NextResponse.json({ error: "nothing_to_save" }, { status: 400 })
+}
+
+export async function DELETE(request: Request) {
+  const s = await session()
+  if ("error" in s) return s.error
+  let body: { provider?: unknown; customId?: unknown } = {}
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 })
+  }
+  const vehicle = await readVehicle(s.supabase, s.userId)
+  const cfg = readConfig(vehicle)
+  if (typeof body.provider === "string" && (body.provider === "gemini" || body.provider === "deepseek")) {
+    delete cfg.keys[body.provider as BuiltInAgentId]
+  } else if (typeof body.customId === "string") {
+    cfg.custom = cfg.custom.filter((a) => a.id !== body.customId)
+  } else {
+    return NextResponse.json({ error: "nothing_to_delete" }, { status: 400 })
+  }
+  const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+  if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+  return NextResponse.json(await getAgentsStatus())
+}
