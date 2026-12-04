@@ -83,8 +83,8 @@ export function AgentWorkspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
   const [participants, setParticipants] = useState<SpecialistId[]>(["deepseek"])
-  const mode = "coordinated" as const
-  const coordinatorId: ProviderId = "openai"
+  const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
+  const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
   const [topicNotes, setTopicNotes] = useState("")
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -123,7 +123,7 @@ export function AgentWorkspace() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory: { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator },
-          participantIds: Array.from(new Set(["openai", ...selected.filter((id) => id !== "openai")])),
+          participantIds: Array.from(new Set(selected)),
           messages: next.slice(-80),
         }),
       })
@@ -184,8 +184,10 @@ export function AgentWorkspace() {
           setThreadId(active.id)
           persistLocalThread(active.id)
           setMessages(active.messages)
-          setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => id !== "openai" && AGENTS.some((agent) => agent.id === id)))
+          setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
+          setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
+          setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
@@ -199,7 +201,7 @@ export function AgentWorkspace() {
 
   useEffect(() => {
     if (!threadId) return
-    persistLocalThread(threadId, participants.filter((id) => id !== "openai"))
+    persistLocalThread(threadId, participants)
     try { localStorage.setItem(localTopicNotesKey(threadId), topicNotes.slice(0, 8000)) } catch {}
     if (messages.length) saveLocal(threadId, messages)
   }, [threadId, messages, participants, topicNotes, saveLocal])
@@ -405,7 +407,9 @@ export function AgentWorkspace() {
 
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
-    setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => id !== "openai" && AGENTS.some((agent) => agent.id === id)))
+    setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
+    setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
+    setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setMessages(item.messages || [])
