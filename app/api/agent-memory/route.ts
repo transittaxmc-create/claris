@@ -50,12 +50,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: auth.error }, { status })
   }
 
-  let body: Record<string, unknown>
+  let parsed: unknown
   try {
-    body = await req.json()
+    parsed = await req.json()
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 })
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return NextResponse.json({ error: "invalid_request_body" }, { status: 400 })
+  }
+  const body = parsed as Record<string, unknown>
 
   const agentId = typeof body.agentId === "string" ? body.agentId : ""
   const id = typeof body.id === "string" ? body.id : ""
@@ -96,13 +100,10 @@ export async function POST(req: Request) {
     updated_at: new Date().toISOString(),
   }
 
-  const query = id
-    ? auth.supabase.from("agent_conversations").upsert(row, { onConflict: "id" })
-    : auth.supabase.from("agent_conversations").insert(row)
-
-  const { data, error } = await query
-    .select("id, agent_id, title, messages, updated_at")
-    .single()
+  const result = id
+    ? await auth.supabase.from("agent_conversations").upsert(row, { onConflict: "id" }).select("id, agent_id, title, messages, updated_at").single()
+    : await auth.supabase.from("agent_conversations").insert(row).select("id, agent_id, title, messages, updated_at").single()
+  const { data, error } = result
 
   if (error || !data) {
     console.error("[agent-memory] write failed:", error?.code || error?.message || "no row returned")
