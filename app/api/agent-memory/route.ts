@@ -3,7 +3,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
 
-const ALLOWED_AGENTS = new Set(["deepseek", "openai", "anthropic", "gemini", "xai"])
+const ALLOWED_PARTICIPANTS = new Set(["openai", "deepseek", "anthropic", "gemini", "xai"])
 const MAX_MESSAGES = 80
 const MAX_MESSAGE_LENGTH = 12000
 
@@ -23,14 +23,15 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: auth.error }, { status })
   }
 
-  const agentId = new URL(req.url).searchParams.get("agentId") || ""
-  if (!ALLOWED_AGENTS.has(agentId)) {
-    return NextResponse.json({ error: "invalid_agent" }, { status: 400 })
+  // Threads are stored once under the fixed OpenAI coordinator identity.
+  const agentId = new URL(req.url).searchParams.get("agentId") || "openai"
+  if (agentId !== "openai") {
+    return NextResponse.json({ error: "invalid_thread_scope" }, { status: 400 })
   }
 
   const { data, error } = await auth.supabase
     .from("agent_conversations")
-    .select("id, agent_id, title, messages, updated_at")
+    .select("id, agent_id, participants, title, messages, updated_at")
     .eq("agent_id", agentId)
     .order("updated_at", { ascending: false })
     .limit(20)
@@ -61,11 +62,16 @@ export async function POST(req: Request) {
   }
   const body = parsed as Record<string, unknown>
 
-  const agentId = typeof body.agentId === "string" ? body.agentId : ""
+  const agentId = typeof body.agentId === "string" ? body.agentId : "openai"
   const id = typeof body.id === "string" ? body.id : ""
   const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "Conversation"
-  if (!ALLOWED_AGENTS.has(agentId)) {
-    return NextResponse.json({ error: "invalid_agent" }, { status: 400 })
+  if (agentId !== "openai") {
+    return NextResponse.json({ error: "invalid_thread_scope" }, { status: 400 })
+  }
+  const rawParticipants = Array.isArray(body.participants) ? body.participants : ["openai"]
+  const participants = [...new Set(rawParticipants.filter((value): value is string => typeof value === "string"))]
+  if (!participants.includes("openai") || participants.some((value) => !ALLOWED_PARTICIPANTS.has(value))) {
+    return NextResponse.json({ error: "invalid_participants" }, { status: 400 })
   }
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
     return NextResponse.json({ error: "invalid_conversation_id" }, { status: 400 })
@@ -100,13 +106,14 @@ export async function POST(req: Request) {
     ...(id ? { id } : {}),
     user_id: auth.userId,
     agent_id: agentId,
+    participants,
     title: title || "Conversation",
     messages,
     updated_at: new Date().toISOString(),
   }
 
   const result = id
-    ? await auth.supabase.from("agent_conversations").upsert(row, { onConflict: "id" }).select("id, agent_id, title, messages, updated_at").single()
+    ? await auth.supabase.from("agent_conversations").upsert(row, { onConflict: "id" }).select("id, agent_id, participants, title, messages, updated_at").single()
     : await auth.supabase.from("agent_conversations").insert(row).select("id, agent_id, title, messages, updated_at").single()
   const { data, error } = result
 
