@@ -1,4 +1,4 @@
--- Shared free-conversation threads. Each thread is an isolated topic-memory boundary.
+-- Coordinated multi-agent threads. Each thread is an isolated topic-memory boundary.
 -- Migration is included for review only; do not apply without owner approval and backup.
 create table if not exists public.agent_threads (
   id uuid primary key default gen_random_uuid(),
