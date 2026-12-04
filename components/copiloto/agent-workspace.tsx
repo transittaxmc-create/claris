@@ -371,6 +371,7 @@ export function AgentWorkspace() {
       setNotice("Copilot topic storage is unavailable. The conversation remains local and no agents were called.")
       saveLocal(threadId, finalMessages); setResearch(false); setSending(false); return
     }
+    setCloudState("local") // Only the topic shell is synced; the rolling transcript stays on this device.
     const addEvent = async (summary: string, status: ChatMessage["eventStatus"], source: string, verified = false) => {
       const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: summary, time: timeLabel(), eventStatus: status, eventSource: source, eventVerified: verified }
       finalMessages = [...finalMessages, event]
@@ -666,7 +667,7 @@ export function AgentWorkspace() {
                 <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mb-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic memory</button>
                 <div className="mb-4 rounded-xl border border-slate-800 bg-[#111d28] p-3">
                   <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory status</div>
-                  <p className="text-xs text-slate-400">{cloudState === "saved" ? "This topic is saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "This topic has a local browser copy. It is not encrypted by localStorage; cloud sync requires the approved database migration."}</p>
+                  <p className="text-xs text-slate-400">{cloudState === "saved" ? "This topic is saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "The live transcript stays in this browser until the final report is archived to your CRM. Browser localStorage is not encrypted; cloud archiving requires the approved database migration."}</p>
                   <div className="mt-2 flex items-center gap-1 text-[10px] text-slate-500">{cloudState === "saved" ? <Check size={11} className="text-emerald-400" /> : <AlertCircle size={11} />} {cloudState === "saved" ? "Synced" : "Local fallback"}</div>
                 </div>
                 <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">RECENT TOPICS</div>
