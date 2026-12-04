@@ -103,7 +103,8 @@ export async function GET() {
         "agentConfig" in vehicle ||
         "serviceKeys" in vehicle ||
         "serviceAccess" in vehicle ||
-        "agentBrief" in vehicle)
+        "agentBrief" in vehicle ||
+        "agentActivity" in vehicle)
     ) {
       vehicle = { ...vehicle }
       delete vehicle.tomtomApiKey
@@ -111,6 +112,7 @@ export async function GET() {
       delete vehicle.serviceKeys
       delete vehicle.serviceAccess
       delete vehicle.agentBrief
+      delete vehicle.agentActivity
     }
   }
   return NextResponse.json({
@@ -363,7 +365,8 @@ export async function POST(req: Request) {
         !("agentConfig" in vehicleToSave) ||
         !("serviceKeys" in vehicleToSave) ||
         !("serviceAccess" in vehicleToSave) ||
-        !("agentBrief" in vehicleToSave)
+        !("agentBrief" in vehicleToSave) ||
+        !("agentActivity" in vehicleToSave)
       ) {
         const cur = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
         const curVehicle = (cur.data as { vehicle?: Record<string, unknown> } | null)?.vehicle
@@ -382,6 +385,9 @@ export async function POST(req: Request) {
           }
           if (!("agentBrief" in vehicleToSave) && curVehicle.agentBrief && typeof curVehicle.agentBrief === "object") {
             vehicleToSave = { ...vehicleToSave, agentBrief: curVehicle.agentBrief }
+          }
+          if (!("agentActivity" in vehicleToSave) && Array.isArray(curVehicle.agentActivity)) {
+            vehicleToSave = { ...vehicleToSave, agentActivity: curVehicle.agentActivity }
           }
         }
       }
