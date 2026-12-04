@@ -100,7 +100,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   }, [msgs])
   useEffect(() => {
     if (open && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
-  }, [open, msgs, tab])
+  }, [open, msgs, tab, agentLog])
 
   // §75: al abrir, el panel lee qué agentes tienen llave (Settings →
   // AGENTS — API KEYS) y qué agentes personalizados existen. Sin
@@ -215,6 +215,19 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
     try { localStorage.setItem(AGENT_KEY, v) } catch {}
   }
 
+  // §80: con DeepSeek (Dixie) seleccionada, las entradas de SU
+  // bitácora (§79 — el mismo estado agentLog que alimenta Follow-up,
+  // sin una segunda llamada) aparecen dentro del hilo del chat como
+  // mensajes de ella, mezcladas por fecha con los del teléfono.
+  const threadMsgs: ChatMsg[] =
+    agent === "DeepSeek"
+      ? [
+          ...msgs,
+          ...agentLog
+            .filter((e) => e.agent === "Dixie")
+            .map((e) => ({ from: "agent" as const, agent: "Dixie", text: e.text, at: e.at })),
+        ].sort((a, b) => (a.at || "").localeCompare(b.at || ""))
+      : msgs
   const customSel = (agentStatus?.custom || []).find((a) => agent === `custom:${a.id}`)
   // §75–§76: qué proveedor responde en vivo por cada chip. Gemini
   // responde por la ruta por defecto de /api/ai-chat (sin campo
@@ -387,7 +400,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
           {tab === "chat" ? (
             <>
               <div className="am-body" ref={bodyRef}>
-                {msgs.map((m, i) => (
+                {threadMsgs.map((m, i) => (
                   <div key={i} className={"am-msg " + (m.from === "miguel" ? "me" : "am")}>
                     <div className="am-bub">
                       {m.from === "agent" && m.agent && <div className="am-meta">{m.agent}</div>}
