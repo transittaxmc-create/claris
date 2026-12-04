@@ -347,7 +347,10 @@ export function AgentWorkspace() {
     if (!response.ok || typeof data.reply !== "string") {
       throw new Error(data.error || (AGENT_NAMES[provider] + " did not return a response"))
     }
-    return data.reply as string
+    return {
+      reply: data.reply as string,
+      activity: Array.isArray(data.activity) ? data.activity.filter((item: any) => item && typeof item.source === "string" && typeof item.summary === "string").slice(0, 10) : [],
+    }
   }
 
   const send = async () => {
@@ -393,8 +396,9 @@ export function AgentWorkspace() {
     const runOne = async (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => {
       await addEvent(AGENT_NAMES[id] + " started working.", "started", AGENT_NAMES[id], true)
       try {
-        const reply = await callAgent(id, items, coordinatorCall)
-        finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: reply, time: timeLabel(), agentId: id }]
+        const result = await callAgent(id, items, coordinatorCall)
+        for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true)
+        finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id }]
         successful.push(id); setMessages(finalMessages); saveLocal(threadId, finalMessages); await persistTimeline(finalMessages)
         await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
       } catch (error) {
