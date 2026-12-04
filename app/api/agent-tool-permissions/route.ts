@@ -58,7 +58,7 @@ export async function POST(req: Request) {
       user_id: auth.userId,
       title: "New topic",
       topic_key: threadId,
-      participant_ids: ["openai", agentId],
+      participant_ids: Array.from(new Set(["openai", agentId])),
       topic_memory: {},
       messages: [],
     }).select("id,participant_ids").single()
