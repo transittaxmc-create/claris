@@ -110,6 +110,7 @@ export function AgentWorkspace() {
   const [notice, setNotice] = useState("")
   const recognitionRef = useRef<any>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const participantsInitializedRef = useRef(false)
 
   const selectedNames = useMemo(() => participants.map((id) => AGENT_NAMES[id]), [participants])
 
@@ -229,6 +230,15 @@ export function AgentWorkspace() {
       .finally(() => { if (alive) setHistoryLoading(false) })
     return () => { alive = false }
   }, [saveLocal])
+
+  useEffect(() => {
+    if (!statusLoaded || historyLoading || statusError || participantsInitializedRef.current) return
+    participantsInitializedRef.current = true
+    const ready = AGENTS.filter((agent) => statuses[agent.id]?.configured).map((agent) => agent.id)
+    setParticipants(ready)
+    const activeId = getLastLocalThreadId()
+    if (activeId) persistLocalThread(activeId, ready)
+  }, [statusLoaded, historyLoading, statusError, statuses])
 
   useEffect(() => {
     if (!threadId) return
