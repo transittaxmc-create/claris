@@ -103,7 +103,7 @@ export function AgentWorkspace() {
     } catch {}
   }, [])
 
-  const saveCloud = useCallback(async (id: string, selected: SpecialistId[], next: ChatMessage[]) => {
+  const saveCloud = useCallback(async (id: string, selected: SpecialistId[], next: ChatMessage[]): Promise<boolean> => {
     try {
       const title = next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic"
       const response = await fetch("/api/agent-threads", {
@@ -116,10 +116,11 @@ export function AgentWorkspace() {
         }),
       })
       const data = await response.json()
-      if (!response.ok || !data.thread?.id) { setCloudState("local"); return }
+      if (!response.ok || !data.thread?.id) { setCloudState("local"); return false }
       setCloudState("saved")
       setHistory((prev) => [data.thread, ...prev.filter((item) => item.id !== data.thread.id)].slice(0, 30))
-    } catch { setCloudState("local") }
+      return true
+    } catch { setCloudState("local"); return false }
   }, [])
 
   useEffect(() => {
@@ -262,6 +263,14 @@ export function AgentWorkspace() {
     setInput("")
     setSending(true)
     setNotice("")
+
+    // Create/update the owner-scoped topic before any provider receives the transcript.
+    const topicReady = await saveCloud(threadId, participants, next)
+    if (!topicReady) {
+      setNotice("Topic memory is not ready in Supabase. No agent received this message; the approved database migration is still pending.")
+      setSending(false)
+      return
+    }
 
     const transcript = next.map(({ role, content: text }) => ({ role, content: text }))
     const agentResults = await Promise.all(participants.map(async (agentId) => {
