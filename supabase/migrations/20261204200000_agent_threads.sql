@@ -5,13 +5,14 @@ create table if not exists public.agent_threads (
   user_id uuid not null references auth.users(id) on delete cascade,
   title text not null default 'New topic',
   topic_key text not null check (char_length(topic_key) between 1 and 80),
-  participant_ids text[] not null default array['deepseek']::text[],
+  participant_ids text[] not null default array['openai']::text[],
   topic_memory jsonb not null default '{}'::jsonb check (jsonb_typeof(topic_memory) = 'object'),
   messages jsonb not null default '[]'::jsonb check (jsonb_typeof(messages) = 'array'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint agent_threads_participants_allowed check (
     participant_ids <@ array['deepseek','openai','anthropic','gemini','xai']::text[]
+    and 'openai' = any(participant_ids)
     and cardinality(participant_ids) between 1 and 5
   )
 );
@@ -57,7 +58,7 @@ alter table public.agent_tool_permissions enable row level security;
 drop policy if exists agent_tool_permissions_select_own on public.agent_tool_permissions;
 create policy agent_tool_permissions_select_own on public.agent_tool_permissions
   for select to authenticated using (auth.uid() = user_id and exists (
-    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid()
+    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid() and agent_id = any(t.participant_ids)
   ));
 drop policy if exists agent_tool_permissions_insert_own on public.agent_tool_permissions;
 create policy agent_tool_permissions_insert_own on public.agent_tool_permissions
@@ -67,9 +68,9 @@ create policy agent_tool_permissions_insert_own on public.agent_tool_permissions
 drop policy if exists agent_tool_permissions_update_own on public.agent_tool_permissions;
 create policy agent_tool_permissions_update_own on public.agent_tool_permissions
   for update to authenticated using (auth.uid() = user_id and exists (
-    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid()
+    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid() and agent_id = any(t.participant_ids)
   )) with check (auth.uid() = user_id and (approval_required or access_level = 'read') and exists (
-    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid()
+    select 1 from public.agent_threads t where t.id = thread_id and t.user_id = auth.uid() and agent_id = any(t.participant_ids)
   ));
 drop policy if exists agent_tool_permissions_delete_own on public.agent_tool_permissions;
 create policy agent_tool_permissions_delete_own on public.agent_tool_permissions
