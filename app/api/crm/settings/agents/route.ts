@@ -158,13 +158,23 @@ export async function GET() {
   const s = await session()
   if ("error" in s) return s.error
   const seeded = await seedFromEnv(s.supabase, s.userId)
-  return NextResponse.json({ ...(await getAgentsStatus()), seeded })
+  const vehicle = await readVehicle(s.supabase, s.userId)
+  const rawBrief = vehicle.agentBrief as { text?: unknown; updatedAt?: unknown } | undefined
+  const brief =
+    rawBrief && typeof rawBrief.text === "string" && rawBrief.text.trim()
+      ? {
+          present: true,
+          updatedAt: typeof rawBrief.updatedAt === "string" ? rawBrief.updatedAt : "",
+          chars: rawBrief.text.length,
+        }
+      : { present: false, updatedAt: "", chars: 0 }
+  return NextResponse.json({ ...(await getAgentsStatus()), seeded, brief })
 }
 
 export async function POST(request: Request) {
   const s = await session()
   if ("error" in s) return s.error
-  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown>; seed?: unknown } = {}
+  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown>; seed?: unknown; brief?: unknown } = {}
   try {
     body = await request.json()
   } catch {
@@ -177,6 +187,22 @@ export async function POST(request: Request) {
   }
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)
+  // El BRIEF del proyecto (§78): documento editable que Amani
+  // mantiene al día sin redesplegar; /api/ai-chat lo inyecta a los
+  // agentes del panel. Vive en el campo reservado agentBrief.
+  if (typeof body.brief === "string") {
+    const text = body.brief.trim()
+    if (text.length < 50 || text.length > 20000) {
+      return NextResponse.json({ error: "invalid_brief" }, { status: 400 })
+    }
+    vehicle.agentBrief = { text, updatedAt: new Date().toISOString() }
+    const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+    if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+    return NextResponse.json({
+      ...(await getAgentsStatus()),
+      brief: { present: true, updatedAt: (vehicle.agentBrief as { updatedAt: string }).updatedAt, chars: text.length },
+    })
+  }
 
   // ── Llave de un agente integrado (§75–§76) ────────────────────────
   if (typeof body.provider === "string") {

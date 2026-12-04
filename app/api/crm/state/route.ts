@@ -99,13 +99,18 @@ export async function GET() {
     // §77): ninguna clave baja jamás al navegador.
     if (
       vehicle &&
-      ("tomtomApiKey" in vehicle || "agentConfig" in vehicle || "serviceKeys" in vehicle || "serviceAccess" in vehicle)
+      ("tomtomApiKey" in vehicle ||
+        "agentConfig" in vehicle ||
+        "serviceKeys" in vehicle ||
+        "serviceAccess" in vehicle ||
+        "agentBrief" in vehicle)
     ) {
       vehicle = { ...vehicle }
       delete vehicle.tomtomApiKey
       delete vehicle.agentConfig
       delete vehicle.serviceKeys
       delete vehicle.serviceAccess
+      delete vehicle.agentBrief
     }
   }
   return NextResponse.json({
@@ -357,7 +362,8 @@ export async function POST(req: Request) {
         !("tomtomApiKey" in vehicleToSave) ||
         !("agentConfig" in vehicleToSave) ||
         !("serviceKeys" in vehicleToSave) ||
-        !("serviceAccess" in vehicleToSave)
+        !("serviceAccess" in vehicleToSave) ||
+        !("agentBrief" in vehicleToSave)
       ) {
         const cur = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
         const curVehicle = (cur.data as { vehicle?: Record<string, unknown> } | null)?.vehicle
@@ -373,6 +379,9 @@ export async function POST(req: Request) {
           }
           if (!("serviceAccess" in vehicleToSave) && curVehicle.serviceAccess && typeof curVehicle.serviceAccess === "object") {
             vehicleToSave = { ...vehicleToSave, serviceAccess: curVehicle.serviceAccess }
+          }
+          if (!("agentBrief" in vehicleToSave) && curVehicle.agentBrief && typeof curVehicle.agentBrief === "object") {
+            vehicleToSave = { ...vehicleToSave, agentBrief: curVehicle.agentBrief }
           }
         }
       }
