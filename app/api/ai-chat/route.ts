@@ -222,7 +222,7 @@ export async function POST(req: Request) {
       // (despliegues, tablas, un archivo del repo); si no, "" y el
       // chat sigue exactamente igual.
       const lastUser = [...messages].reverse().find((m) => m.role !== "assistant")
-      const svcCtx = research === true ? await buildServiceContext(String(lastUser?.content || "")) : ""
+      const svcCtx = scopedThread === true ? "" : research === true ? await buildServiceContext(String(lastUser?.content || "")) : ""
       // §78: el BRIEF del proyecto va SIEMPRE, del lado del servidor:
       // el agente del panel nace sabiendo qué es Copiloto, el estado
       // verificado y las reglas de Miguel — nunca le pide a Miguel
