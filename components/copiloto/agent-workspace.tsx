@@ -79,7 +79,7 @@ export function AgentWorkspace() {
   const [threadId, setThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
-  const [participants, setParticipants] = useState<SpecialistId[]>(["openai", "deepseek"])
+  const [participants, setParticipants] = useState<SpecialistId[]>(["deepseek"])
   const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
   const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
   const [topicNotes, setTopicNotes] = useState("")
@@ -131,7 +131,7 @@ export function AgentWorkspace() {
       setHistory((prev) => [data.thread, ...prev.filter((item) => item.id !== data.thread.id)].slice(0, 30))
       return true
     } catch { setCloudState("local"); return false }
-  }, [])
+  }, [topicNotes, mode, coordinatorId])
 
   useEffect(() => {
     let alive = true
@@ -165,7 +165,7 @@ export function AgentWorkspace() {
     persistLocalThread(localId)
     setThreadId(localId)
     setMessages(readLocal(localId))
-    setParticipants(readLocalParticipants(localId))
+    setParticipants(readLocalParticipants(localId).length ? readLocalParticipants(localId) : ["deepseek"])
     setHistoryLoading(true)
     fetch("/api/agent-threads", { cache: "no-store" })
       .then(async (response) => {
@@ -419,7 +419,7 @@ export function AgentWorkspace() {
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : "")
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
-    persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => id !== "openai"))
+    persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setMessages(item.messages || [])
     setCloudState("saved")
     setNotice("")
@@ -454,7 +454,7 @@ export function AgentWorkspace() {
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#26394b] text-slate-100"><Bot size={20} /></div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold tracking-wide">COPILOTO V7 <span className="font-normal text-slate-500">/ AI TEAM</span></div>
-          <div className="text-[11px] text-slate-400">Coordinated conversation · isolated topic memory</div>
+          <div className="text-[11px] text-slate-400">Shared topic · isolated memory · owner-controlled modes</div>
         </div>
         <div className="hidden items-center gap-2 rounded-full border border-slate-700 px-3 py-1.5 text-xs text-slate-300 sm:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
       </header>
@@ -462,8 +462,8 @@ export function AgentWorkspace() {
       <main className="mx-auto flex min-h-0 w-full max-w-[1680px] flex-1">
         <aside className="hidden w-[250px] shrink-0 flex-col border-r border-slate-800 bg-[#0e1721] p-3 md:flex">
           <div className="mb-3 flex items-center justify-between px-2">
-            <span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">COORDINATION</span>
-            <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{participants.length + 1} in thread</span>
+            <span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">AI TEAM</span>
+            <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{participants.length} selected</span>
           </div>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">WORKING MODE</div>
           <div className="mb-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>ChatGPT coordinates</button><button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-sky-600 bg-sky-950/40 text-sky-200" : "border-slate-700 text-slate-400")}>Free conversation</button></div>
@@ -519,7 +519,7 @@ export function AgentWorkspace() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-sm font-semibold">AI Team · Shared topic</h1>
-                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">ChatGPT coordinates all selected agents</span>
+                <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? "Selected coordinator leads the team" : "You lead the team"}</span>
               </div>
               <p className="text-xs text-slate-500">{statusText}</p>
             </div>
@@ -533,7 +533,7 @@ export function AgentWorkspace() {
                 {notice && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-3xl items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>}
-                {!coordinatorReady && statusLoaded && !statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">Configure the OpenAI key in Settings → AGENTS — API KEYS to enable ChatGPT coordination.</div>}
+                {mode === "coordinated" && !statuses[coordinatorId === "none" ? "openai" : coordinatorId]?.configured && statusLoaded && !statusError && <div className="mx-auto max-w-3xl rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">Configure the OpenAI key in Settings → AGENTS — API KEYS to enable ChatGPT coordination.</div>}
                 {messages.length === 0 && (
                   <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-slate-800 bg-[#111d28] p-6 sm:p-8">
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#26394b]"><Sparkles size={22} /></div>
@@ -568,7 +568,7 @@ export function AgentWorkspace() {
                       {listening ? <MicOff size={18} /> : <Mic size={18} />}
                       {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#111d28]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={participants.length ? "Message this shared topic…" : "Include at least one configured agent"} disabled={!coordinatorReady || sending} className="max-h-36 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={participants.length ? "Message this shared topic…" : "Include at least one configured agent"} disabled={sending} className="max-h-36 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + (voiceReply ? "bg-emerald-900/60 text-emerald-300" : "text-slate-500 hover:bg-slate-800")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
                     <button type="button" onClick={() => void send()} disabled={!participants.length || !input.trim() || sending || !threadId} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#36536d] text-white hover:bg-[#456985] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
                   </div>
