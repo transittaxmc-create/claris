@@ -94,6 +94,7 @@ export function AgentWorkspace() {
   const [cloudState, setCloudState] = useState<"loading" | "saved" | "local">("loading")
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
+  const [participantSaving, setParticipantSaving] = useState(false)
   const [listening, setListening] = useState(false)
   const [voiceReply, setVoiceReply] = useState(false)
   const [voiceError, setVoiceError] = useState("")
@@ -240,7 +241,7 @@ export function AgentWorkspace() {
   const hasReadGrant = Object.values(permissions).some(Boolean)
 
   const setToolPermission = async (agentId: ProviderId, toolKey: string, enabled: boolean) => {
-    if (!threadId || sending) return
+    if (!threadId || sending || participantSaving) return
     const key = `${agentId}:${toolKey}`
     const previous = permissions[key] === true
     setPermissions((current) => ({ ...current, [key]: enabled }))
@@ -275,7 +276,7 @@ export function AgentWorkspace() {
             return (
               <div key={key} className="flex items-center justify-between gap-2 py-1">
                 <span className="text-[10px] text-slate-400">{tool.label}</span>
-                <button type="button" role="switch" aria-checked={enabled} disabled={!tool.configured || sending} onClick={() => void setToolPermission(agentId, tool.key, !enabled)} className={"relative h-5 w-9 rounded-full " + (enabled ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label={`Allow ${AGENT_NAMES[agentId]} to read ${tool.label}`}>
+                <button type="button" role="switch" aria-checked={enabled} disabled={!tool.configured || sending || participantSaving} onClick={() => void setToolPermission(agentId, tool.key, !enabled)} className={"relative h-5 w-9 rounded-full " + (enabled ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label={`Allow ${AGENT_NAMES[agentId]} to read ${tool.label}`}>
                   <span className={"absolute top-0.5 h-4 w-4 rounded-full bg-white " + (enabled ? "left-4" : "left-0.5")} />
                 </button>
               </div>
@@ -286,10 +287,18 @@ export function AgentWorkspace() {
     </div>
   )
 
-  const toggleParticipant = (id: SpecialistId) => {
-    if (!statuses[id]?.configured || sending) return
-    setParticipants((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id])
+  const toggleParticipant = async (id: SpecialistId) => {
+    if (!statuses[id]?.configured || sending || participantSaving || !threadId) return
+    const next = participants.includes(id)
+      ? participants.filter((item) => item !== id)
+      : [...participants, id]
+    setParticipants(next)
+    persistLocalThread(threadId, next)
     setNotice("")
+    setParticipantSaving(true)
+    const saved = await saveCloud(threadId, next, messages)
+    setParticipantSaving(false)
+    if (!saved) setNotice("Participant selection is saved on this device only. The approved topic-memory migration is required before agents can be invited.")
   }
 
   const startVoice = () => {
@@ -401,6 +410,7 @@ export function AgentWorkspace() {
     setCloudState("local")
     setNotice("")
     saveLocal(nextId, [])
+    void saveCloud(nextId, participants, [])
   }
 
   const openConversation = (item: Conversation) => {
@@ -423,10 +433,10 @@ export function AgentWorkspace() {
     return (
       <button key={agent.id} type="button" role="switch" aria-checked={selected}
         aria-label={"Include " + agent.name + " in this conversation"}
-        disabled={!ready || sending} onClick={() => toggleParticipant(agent.id)}
+        disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
         className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition " +
           (selected ? "bg-[#26394b] text-white ring-1 ring-slate-600" : "text-slate-300 hover:bg-slate-800/70") +
-          (!ready || sending ? " cursor-not-allowed opacity-50" : "")}>
+          (!ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}>
         <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " + (selected ? "bg-[#3a5269]" : "bg-slate-800")}><Bot size={17} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{agent.name}</span>
@@ -483,7 +493,7 @@ export function AgentWorkspace() {
             <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">ChatGPT · Lead</span>
             {AGENTS.map((agent) => (
               <button key={agent.id} type="button" role="switch" aria-checked={participants.includes(agent.id)}
-                disabled={!statuses[agent.id]?.configured || sending} onClick={() => toggleParticipant(agent.id)}
+                disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
                 className={"shrink-0 rounded-full border px-3 py-2 text-xs font-medium " +
                   (participants.includes(agent.id) ? "border-slate-500 bg-[#26394b] text-white" : "border-slate-800 text-slate-400") +
                   (!statuses[agent.id]?.configured ? " opacity-40" : "")}>
