@@ -226,8 +226,8 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
     const userId = (authData?.claims as { sub?: string } | undefined)?.sub
     if (authError || !userId) return ""
     const { data: ownedThread } = await supabase.from("agent_threads")
-      .select("id").eq("id", threadId).eq("user_id", userId).maybeSingle()
-    if (!ownedThread) return ""
+      .select("id,participant_ids").eq("id", threadId).eq("user_id", userId).maybeSingle()
+    if (!ownedThread || !(ownedThread.participant_ids || []).includes(agentId)) return ""
     const { data: grants } = await supabase.from("agent_tool_permissions")
       .select("tool_key")
       .eq("thread_id", threadId)
