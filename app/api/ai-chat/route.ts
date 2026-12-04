@@ -376,7 +376,7 @@ export async function POST(req: Request) {
           signal: AbortSignal.timeout(25000),
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Answer only from this topic's messages and owner notes. Do not claim access to other memories, accounts, repositories, or tools. Give concise findings in the user's language." + (isCoordinator === true ? " You are the owner-assigned coordinator: synthesize prior contributions and identify unresolved issues." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext }],
+              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Answer only from this topic's messages and owner notes. Do not claim access to other memories, accounts, repositories, or tools. Give concise findings in the user's language." + (workspaceSpecialtyPrompt ? "\n\n" + workspaceSpecialtyPrompt : "") + (isCoordinator === true ? " You are the owner-assigned coordinator: synthesize prior contributions and identify unresolved issues." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext }],
             },
             contents: geminiMessages,
             generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
