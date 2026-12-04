@@ -37,13 +37,13 @@ Both modes are supported. In **coordinated mode**, Miguel can assign ChatGPT or 
 - The latest checked commit status reports Vercel `failure` with the build-rate-limit upgrade link. No exact-head Preview READY deployment has been verified.
 - Vercel deployment history is accessible with the correct team/project scope. The most recent deployment available at review time was for an earlier commit (`0716333`) and failed at `agent-workspace.tsx:633` with a JSX expression syntax error. The later branch commit `e177ab0` corrected that expression, but no deployment exists for the corrected HEAD yet.
 - A manual Preview deployment request for the corrected HEAD was blocked by Vercel HTTP 402: the Hobby team exceeded 100 API deployments in the daily window; Vercel specified a 24-hour retry period. The CLI fallback could not be used because the previous sandbox snapshot was unavailable.
-- GitHub Actions returned no workflow runs for the exact checked HEAD; exact-head CI/build remains unverified.
+- The existing GitHub Actions workflow now includes the AI Team page, APIs, service broker, migration, docs and regression-test paths. It runs the AI Team source-level security regression suite plus the Next.js source build. The first new run exposed and fixed a missing-pnpm invocation in the Node-only test job. The test job passed on the intermediate HEAD; the latest HEAD run is queued/in progress and must finish green before this handoff is closed.
 - The Supabase migration has not been run. Cloud history/archive remains blocked until the migration is reviewed, manually backed up and separately approved.
 - No production branch, production deployment, live customer message, real payment, or real customer data was changed.
 
 ## Next actions
 
-1. Recheck exact-head status and workflow runs after the latest page commits.
+1. Finish the exact-current-HEAD GitHub Actions run, including the AI Team regression suite and Next.js source build; repair any failure and repeat on the new exact HEAD.
 2. Resolve the Vercel build-rate limit and obtain a Preview for the exact latest HEAD; verify the deployment is READY before calling the UI tested.
 3. Test /agents on iPhone and desktop: coordinated mode with a swappable coordinator, free mode with and without a coordinator, one-agent tests, agent response attribution, timeline ordering, archive recovery, topic isolation, and read-grant denial/allow behavior.
 4. Review the SQL migration and RLS policies. Only after manual backup and Miguel's separate explicit approval, apply the migration and verify cloud history/archive.
