@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getAgentsStatus } from "@/lib/crm/agent-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { readServiceConfig, serviceStatus } from "@/lib/crm/service-keys"
 
 export const runtime = "nodejs"
 
@@ -16,5 +17,5 @@ export async function GET() {
   }
 
   // Public status only: provider names and configured booleans, never key values.
-  return NextResponse.json({ agents: await getAgentsStatus() })
+  return NextResponse.json({ agents: await getAgentsStatus(), services: serviceStatus(await readServiceConfig()) })
 }
