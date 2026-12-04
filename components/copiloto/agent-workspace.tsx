@@ -614,6 +614,7 @@ export function AgentWorkspace() {
               <p className="mb-3 text-[11px] leading-5 text-slate-400">Add a missing provider key in CRM Settings → AGENTS — API KEYS. Keys stay private on the server; reopen this workspace to refresh connection status.</p>
               <div className="grid grid-cols-2 gap-2">
                 {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? "Connected" : "Needs key"}</span></div>)}
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">ChatGPT · Coordinator</span><span className={"text-[10px] " + (statuses.openai?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses.openai?.configured ? "Connected" : "Needs key"}</span></div>
               </div>
               <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is a separate Gateway bridge, not a provider API key. It must be coordinated through the Gateway relay.</p>
             </div>
