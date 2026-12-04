@@ -53,7 +53,8 @@ export async function POST(req: Request) {
     const agentId = typeof m.agentId === "string" && ALLOWED.has(m.agentId) ? m.agentId : null
     messages.push({ id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(), role: m.role, content: m.content, ...(agentId ? { agentId } : {}), ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}) })
   }
-  const topicKey = typeof body.topicKey === "string" ? body.topicKey.trim() : (id || crypto.randomUUID())\n  const topicMemory = body.topicMemory === undefined ? {} : body.topicMemory
+  const topicKey = typeof body.topicKey === "string" ? body.topicKey.trim() : (id || crypto.randomUUID())
+  const topicMemory = body.topicMemory === undefined ? {} : body.topicMemory
   if (!topicMemory || typeof topicMemory !== "object" || Array.isArray(topicMemory) || JSON.stringify(topicMemory).length > 20000) return NextResponse.json({ error: "invalid_topic_memory" }, { status: 400 })
   const row = { ...(id ? { id } : {}), user_id: auth.userId, title: body.title.trim().slice(0, 120) || "New topic", topic_key: topicKey, participant_ids: participants, topic_memory: topicMemory, messages, updated_at: new Date().toISOString() }
   const result = id
