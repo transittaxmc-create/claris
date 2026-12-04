@@ -20,7 +20,7 @@ export async function GET() {
   const auth = await authClient()
   if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
   const { data, error } = await auth.supabase.from("agent_threads")
-    .select("id, title, participant_ids, messages, updated_at")
+    .select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at")
     .order("updated_at", { ascending: false }).limit(30)
   if (error) {
     console.error("[agent-threads] read failed:", error.code || error.message)
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   const body = raw as Record<string, unknown>
   const id = typeof body.id === "string" ? body.id : ""
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
-  if (typeof body.title !== "string" || !Array.isArray(body.participantIds) || !body.participantIds.length || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
+  if (typeof body.title !== "string" || typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80 || !Array.isArray(body.participantIds) || !body.participantIds.length || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
   const participants = [...new Set(body.participantIds)]
   if (participants.some((x) => typeof x !== "string" || !ALLOWED.has(x))) return NextResponse.json({ error: "invalid_participant" }, { status: 400 })
   if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) return NextResponse.json({ error: "invalid_messages" }, { status: 400 })
@@ -53,9 +53,11 @@ export async function POST(req: Request) {
     const agentId = typeof m.agentId === "string" && ALLOWED.has(m.agentId) ? m.agentId : null
     messages.push({ id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(), role: m.role, content: m.content, ...(agentId ? { agentId } : {}), ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}) })
   }
-  const row = { ...(id ? { id } : {}), user_id: auth.userId, title: body.title.trim().slice(0, 120) || "New topic", participant_ids: participants, messages, updated_at: new Date().toISOString() }
+  const topicMemory = body.topicMemory === undefined ? {} : body.topicMemory
+  if (!topicMemory || typeof topicMemory !== "object" || Array.isArray(topicMemory) || JSON.stringify(topicMemory).length > 20000) return NextResponse.json({ error: "invalid_topic_memory" }, { status: 400 })
+  const row = { ...(id ? { id } : {}), user_id: auth.userId, title: body.title.trim().slice(0, 120) || "New topic", topic_key: body.topicKey.trim(), participant_ids: participants, topic_memory: topicMemory, messages, updated_at: new Date().toISOString() }
   const result = id
-    ? await auth.supabase.from("agent_threads").upsert(row, { onConflict: "id" }).select("id, title, participant_ids, messages, updated_at").single()
+    ? await auth.supabase.from("agent_threads").upsert(row, { onConflict: "id" }).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
     : await auth.supabase.from("agent_threads").insert(row).select("id, title, participant_ids, messages, updated_at").single()
   if (result.error || !result.data) {
     console.error("[agent-threads] save failed:", result.error?.code || result.error?.message)
