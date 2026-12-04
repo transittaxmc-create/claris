@@ -314,7 +314,7 @@ YOUR MISSION:
             s && (s.kind === "income" || s.kind === "expense") && typeof s.description === "string" && Number.isFinite(Number(s.amount)) && Number(s.amount) > 0 &&
             ["once", "daily", "weekly", "monthly", "annual"].includes(s.frequency) && /^\d{4}-\d{2}-\d{2}$/.test(s.startDate) && /^\d{4}-\d{2}-\d{2}$/.test(s.nextDate)
           ).map((s: any) => ({
-            kind: s.kind, description: s.description.trim(), category: typeof s.category === "string" ? s.category : "Varios", amount: Number(s.amount),
+            kind: s.kind, description: s.description.trim(), category: typeof s.category === "string" ? s.category : "Other", amount: Number(s.amount),
             startDate: s.startDate, frequency: s.frequency, nextDate: s.nextDate, active: s.active !== false,
           }))
           structured.needsConfirmation = parsed.needsConfirmation === true
