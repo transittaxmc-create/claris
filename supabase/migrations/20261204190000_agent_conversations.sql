@@ -4,7 +4,11 @@
 create table if not exists public.agent_conversations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  agent_id text not null check (agent_id in ('deepseek', 'openai', 'anthropic', 'gemini', 'xai')),
+  -- One row is one topic/thread. OpenAI is the fixed coordinator; the
+  -- participant list records which additional agents were invited.
+  agent_id text not null default 'openai' check (agent_id = 'openai'),
+  participants text[] not null default array['openai']::text[]
+    check (participants <@ array['openai', 'deepseek', 'anthropic', 'gemini', 'xai']::text[]),
   title text not null default '',
   messages jsonb not null default '[]'::jsonb check (jsonb_typeof(messages) = 'array'),
   created_at timestamptz not null default now(),
@@ -12,7 +16,7 @@ create table if not exists public.agent_conversations (
 );
 
 create index if not exists agent_conversations_owner_agent_updated_idx
-  on public.agent_conversations (user_id, agent_id, updated_at desc);
+  on public.agent_conversations (user_id, updated_at desc);
 
 alter table public.agent_conversations enable row level security;
 
