@@ -142,8 +142,10 @@ export function mergeCloudList<T extends { id: string }>(input: MergeInput<T>): 
  * el dispositivo: las tablas de la nube no los tienen todavía y los
  * mapeos de crm-cloud.ts no los transportan. Al fusionar, la versión de
  * la nube gana en los campos compartidos; los extras se re-enganchan
- * desde la copia local anterior con el mismo id, para que un pull no se
- * los lleve por delante.
+ * desde la copia local anterior con el mismo id SOLO donde la nube
+ * no trae el campo (relleno, nunca pisada — regla 2026-12-05 dentro
+ * de la función), para que un pull no se los lleve por delante ni
+ * revierta en pantalla lo que la nube ya confirmó.
  */
 export function preserveExtras<T extends { id: string }>(
   merged: readonly T[],
@@ -158,7 +160,18 @@ export function preserveExtras<T extends { id: string }>(
     const out: Record<string, unknown> = { ...(item as Record<string, unknown>) }
     const src = prev as Record<string, unknown>
     for (const f of fields) {
-      if (src[f] !== undefined) out[f] = src[f]
+      // REGLA 2026-12-05 (defecto reportado por Miguel: reservas
+      // completadas/pagadas "volvían a salir"): un extra SOLO rellena
+      // el hueco cuando la copia de la nube NO trae el campo. Varios
+      // campos de la lista de extras (stage, paid, paidAt, fare,
+      // tipAmount, paymentMethod…) SÍ viven ya en la nube y vuelven
+      // mapeados; pisarlos con la copia local anterior en cada pull
+      // revertía en pantalla lo ya hecho (un viaje completado o
+      // pagado reaparecía como activo o como "OWES"). Si la nube trae
+      // el campo — aunque sea false, 0 o "" — manda la nube; el extra
+      // local solo cubre los campos que la nube no transporta
+      // (stageProofs, mercado…), como siempre.
+      if (src[f] !== undefined && (out[f] === undefined || out[f] === null || out[f] === "")) out[f] = src[f]
     }
     return out as T
   })

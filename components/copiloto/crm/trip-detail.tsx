@@ -660,15 +660,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     <div className="tdscreen">
       <div className="tdwrap">
         <RecordingIndicator />
-        {/* Header — FULL ROUTE siempre visible arriba a la derecha */}
+        {/* Header — FULL ROUTE arriba a la derecha, EN la fila del
+            header como en el diseño original de ChatGPT */}
         <div className="td-head">
           <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
           <div className="td-title">{tx("Trip Detail")}</div>
-          <span className="td-headspace" aria-hidden="true" />
+          <button type="button" className="td-routebar" onClick={openFullRoute}>
+            {tx("FULL ROUTE")} {I.pin}
+          </button>
         </div>
-        <button type="button" className="td-routebar" onClick={openFullRoute}>
-          {tx("FULL ROUTE")} {I.pin}
-        </button>
 
         {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
         <div className="tdcard">
@@ -742,6 +742,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           )}
         </div>
 
+        {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
+            entre la tarjeta principal y las tarjetas de direcciones */}
+        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={setNavApp} />
+
+        {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
+        {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
+        {!!r.stopAddress && addrCard("stop", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
+        {addrCard("destination", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
+
         <div className="tdcard">
           <div className="tdsteps">
             {STEP_LABELS.map((label, i) => (
@@ -762,15 +771,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </div>
           )}
         </div>
-
-        {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
-            entre la tarjeta principal y las tarjetas de direcciones */}
-        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={setNavApp} />
-
-        {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
-        {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
-        {!!r.stopAddress && addrCard("stop", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
-        {addrCard("destination", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
 
         {/* PRUEBA GPS DE ETAPAS (decisión de Miguel, 2026-12-01
             ~20:29 EST): cada etapa presionada selló lugar y hora
