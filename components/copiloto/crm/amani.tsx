@@ -102,6 +102,19 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   useEffect(() => {
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(msgs)) } catch {}
   }, [msgs])
+  // §102 (2026-12-05): exclusión mutua de capas — al abrir el panel se
+  // avisa al shell para que cierre cualquier hoja abierta (Settings y
+  // demás), y cuando una hoja se abre el shell avisa y el panel se
+  // cierra. Nunca dos capas encimadas en la misma pantalla.
+  useEffect(() => {
+    if (!open) return
+    try { window.dispatchEvent(new CustomEvent("copiloto:amani-panel-open")) } catch {}
+  }, [open ])
+  useEffect(() => {
+    const close = () => setOpen(false)
+    window.addEventListener("copiloto:close-amani-panel", close)
+    return () => window.removeEventListener("copiloto:close-amani-panel", close)
+  }, [])
   useEffect(() => {
     if (open && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
   }, [open, msgs, tab, agentLog])

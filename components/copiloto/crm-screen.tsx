@@ -183,6 +183,21 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const ownerId = session?.user?.id || ""
 
   const patchUi = useCallback((p: Partial<UiState>) => setUi((u) => ({ ...u, ...p })), [])
+  // §102 (2026-12-05): exclusión mutua de capas con el panel de Amani
+  // (amani.tsx) — si el panel se abre, se cierra cualquier hoja; si una
+  // hoja se abre, se le avisa al panel que se cierre. Una sola capa a
+  // la vez: nada se pinta encima de otra cosa en la misma pantalla.
+  useEffect(() => {
+    const onPanelOpen = () =>
+      patchUi({ settings: false, clientSel: null, clientForm: null, resSel: null, receiptSel: null, resForm: null, msgSel: null, laneSheet: false, intake: false, broadcast: false, blockForm: false, paySel: null })
+    window.addEventListener("copiloto:amani-panel-open", onPanelOpen)
+    return () => window.removeEventListener("copiloto:amani-panel-open", onPanelOpen)
+  }, [patchUi])
+  useEffect(() => {
+    if (ui.settings || ui.clientSel || ui.clientForm || ui.resSel || ui.receiptSel || ui.resForm || ui.msgSel || ui.laneSheet || ui.intake || ui.broadcast || ui.blockForm || ui.paySel) {
+      try { window.dispatchEvent(new CustomEvent("copiloto:close-amani-panel")) } catch {}
+    }
+  }, [ui])
   const toast = useCallback((msg: string) => setToastState({ id: Date.now(), msg }), [])
   useEffect(() => {
     if (!toastState) return
