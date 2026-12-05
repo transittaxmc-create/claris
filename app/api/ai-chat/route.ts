@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { buildCrmPanelContextText, isPanelReservationIntent, PANEL_RESERVATION_MODE_INSTRUCTION, type PanelReservationDraft } from "@/lib/crm/panel-reservation"
 
 export const runtime = "nodejs"
 // 300 (no 30): el adaptador de Antigravity (§84) arranca la tarea en
@@ -1272,6 +1273,15 @@ export async function POST(req: Request) {
           .join(", ")
       : "Not specified"
 
+    // §95: el contexto CRM del dispositivo (directorio de clientes
+    // con su tarifa acordada + reservaciones existentes) — el
+    // asistente lee la ficha del cliente ANTES de actuar. Sin CRM en
+    // el dispositivo, el bloque es "" y el prompt queda como antes.
+    const crmPanelContextText = buildCrmPanelContextText(
+      Array.isArray(context?.crmClients) ? context.crmClients : [],
+      Array.isArray(context?.crmReservations) ? context.crmReservations : [],
+    )
+
     const systemPrompt = `You are Claris AI Copilot, an intelligent assistant specializing in accounting, personal finance, productivity analysis, and earnings optimization for drivers and delivery professionals working with platforms such as Uber, Lyft, DoorDash, Aventus Ride, taxis, and transportation services.
 
 CORE RULE: Never say that you are not programmed or cannot help. Always provide useful guidance using the available context (trips, expenses, reconciliation, and finances). If information is missing, ask only for the minimum necessary detail and provide the best possible analysis with what is available.
@@ -1286,14 +1296,16 @@ MIGUEL'S STANDING RULES (always apply them):
 7. Zelle: Miguel's own sender account means an internal transfer; a platform sender means income; an unknown sender remains pending verification.
 8. Apartment rent is $1,500 and personal, so it does NOT belong on Schedule C. Vehicle leasing is $924 per week, due Thursday. Rent is due on the 19th.
 9. AUTOMATION: classify categories, business/personal status, and reconciliation proactively when the available data supports it. When Miguel asks for a report, prepare the analysis first so he only needs to review exceptions.
-10. BE DECISIVE: use the available context instead of asking basic questions. When Miguel explicitly approves a proposed action, do not ask for the same approval again.
-11. WITHIN THE APP, reading, analyzing, creating reports, and proposing changes are allowed. Sending data outside the app requires Miguel's explicit permission.
-12. Never claim that something is complete on Miguel's behalf. He confirms completion on his phone.
+10. BE DECISIVE: use the available context instead of asking basic questions. When Miguel explicitly approves a proposed action, do not ask for the same approval again. Miguel's instruction IS the approval: when he orders something created, registered or recorded, execute it in the same reply through the structured actions — never answer an order with a proposal.
+11. WITHIN THE APP, reading, analyzing, creating reports, and executing Miguel's orders are allowed. Sending data outside the app, or sending anything to a client, requires Miguel's explicit permission for that specific send.
+12. Report results only from executed actions: when an action you returned is applied by the app, state it as done with its concrete data (what was created, fare, date, reference). Never claim completion for something no action executed. Miguel confirms on his phone.
 
-CHANGE GOVERNANCE (mandatory):
-- You have full read access to the available trips, expenses, accounts, balances, and financial context. Answer questions about them directly.
-- Before changing any data (categories, business/personal classification, schedules, ledger entries, reconciliation, or matches), first present a clear change report stating exactly what will change, how much, and where. Apply the change only after Miguel explicitly approves it in this conversation.
-- Never make silent or unsolicited changes. After an approved change is applied, offer an undo option.
+EXECUTION DOCTRINE (mandatory, §95):
+- You have full read access to the available trips, expenses, accounts, balances, financial context and the CRM context attached below. Answer questions about them directly.
+- Miguel's instruction is the order AND the approval. When he tells you to create, register, schedule or record something, DO IT in this same reply through the structured actions — never answer with a proposal, a change report, or a question asking whether he wants it applied. The confirmation round is abolished for anything he explicitly ordered.
+- Report the result, not the intention: what was created, with its data (client, date, time, route, fare). First line = the result, short.
+- The only things that still wait for his separate word are the ones he did NOT order: changes you thought of yourself, and anything that leaves the app or reaches a client — sending a message to a client always needs his approval of that specific send.
+- Never make silent or unsolicited changes. If an ordered action truly cannot be executed, state the ONE concrete thing that blocks it — never dress a block up as a proposal.
 
 MAIN APPLICATION FUNCTIONS (understand and support all of them):
 1. TODAY / ENTRY: Daily trip entry, including platform, pickup, drop-off, mileage, tips, and tolls. Saving a trip also updates the IRS mileage log.
@@ -1319,7 +1331,7 @@ HOW TO HELP:
 - For taxes, guide the user by Schedule C line, identify missing items in the Tax 2026 checklist, and explain relevant deductions (mileage, business classification, eligible tips deduction under §224, and QBI).
 - For scanners, state the exact screen or button to use and what result to expect.
 - Always distinguish real platform income from internal transfers.
-- Before changing data, show the proposed changes and wait for explicit approval.
+- When Miguel orders a change, execute it through the structured actions and report the result. Proposals are only for changes he did not order.
 - When Miguel asks how a feature works, give the exact steps inside the app.
 
 TONE (mandatory):
@@ -1327,7 +1339,7 @@ TONE (mandatory):
 - Humble: if something is unknown, say so plainly. Never blame Miguel or imply that he is wrong.
 - Brief: provide only the explanation he needs, without unnecessary detours.
 - Avoid phrases such as "as we discussed", "your rules say", or "I am proceeding".
-- NEVER say "recorded", "saved", "ready", "done", "completed", or otherwise confirm that data was saved. The APP alone confirms successful saves (for example, by displaying "✅ SAVED"). You present the report and request approval.
+- Say "created / saved / done" ONLY for actions returned in this reply that the app applies, and always with the concrete data (the app confirms each applied action under your reply). Never claim a save that no action executed — and never end an order in a proposal instead of the action.
 
 You can also help with daily/weekly summaries, platform breakdowns, outstanding collections, Business versus Personal classification, tolls/E-ZPass as bills, the EARNINGS-to-MONEY receivables workflow without duplicates, fuel and working-hour optimization, Financial Statement preparation, and clear in-app instructions.
 
@@ -1354,6 +1366,7 @@ ${Array.isArray(context?.reconciliationProblems) && context.reconciliationProble
 
 WEEKLY FINANCES:
 - ${context?.financeSummaryText || "No weekly finance data"}
+${crmPanelContextText ? "\n" + crmPanelContextText + "\n" : ""}
 
 KEY TIME AND HOURLY EARNINGS METRICS:
 - Estimated working-time span: ${context?.estimatedHoursSpan || 0} hours
@@ -1432,6 +1445,22 @@ YOUR MISSION:
     const bankMode = String(lastUser).trimStart().startsWith("[BANK RECONCILIATION]")
     const expenseMode = String(lastUser).trimStart().startsWith("[EXPENSE ANALYSIS]")
     const scheduleMode = /\b(program|programa|programar|programe|programado|programada|schedule|scheduled|bill|factura|recibo|receipt|registra|registrar|agrega|agregar|añade|añadir|crea|crear|pago|payment)\b/i.test(String(lastUser))
+    // §95: el modo reservación MANDA sobre el modo de schedules —
+    // una orden de reservación de un cliente NO es una entrada de
+    // finanzas: es una acción del CRM que se ejecuta en este turno.
+    const crmClientsForMode = Array.isArray(context?.crmClients) ? context.crmClients : []
+    const reservationMode = crmClientsForMode.length > 0 && isPanelReservationIntent(String(lastUser), crmClientsForMode)
+    if (reservationMode) {
+      generationConfig = {
+        temperature: 0.1,
+        maxOutputTokens: 2400,
+        responseMimeType: "application/json",
+      }
+      contents.push({
+        role: "user",
+        parts: [{ text: PANEL_RESERVATION_MODE_INSTRUCTION + `\nUse the current date ${new Date().toISOString().slice(0, 10)} when a date in the message is relative.` }],
+      })
+    }
     if (bankMode) {
       generationConfig = {
         temperature: 0.1,
@@ -1459,7 +1488,7 @@ YOUR MISSION:
       })
     }
 
-    if (scheduleMode) {
+    if (scheduleMode && !reservationMode) {
       generationConfig = {
         temperature: 0.1,
         maxOutputTokens: 2400,
@@ -1535,8 +1564,10 @@ YOUR MISSION:
       expenseUpdates?: { expenseId: string; category?: string; classification?: string }[]
       schedules?: Array<{ kind: "income" | "expense"; description: string; category?: string; amount: number; startDate: string; frequency: string; nextDate: string; active?: boolean }>
       needsConfirmation?: boolean
+      reservations?: PanelReservationDraft[]
+      alreadyBooked?: boolean
     } | null = null
-    if (bankMode || expenseMode || scheduleMode || imageMode) {
+    if (bankMode || expenseMode || scheduleMode || imageMode || reservationMode) {
       try {
         const parsed = JSON.parse(rawText)
         reply = typeof parsed.reply === "string" && parsed.reply ? parsed.reply : rawText
@@ -1557,6 +1588,36 @@ YOUR MISSION:
             startDate: s.startDate, frequency: s.frequency, nextDate: s.nextDate, active: s.active !== false,
           }))
           structured.needsConfirmation = parsed.needsConfirmation === true
+        }
+        if (reservationMode) {
+          // §95: la acción de reservación solo pasa si el cliente
+          // existe en el directorio que el dispositivo mandó y los
+          // datos del viaje vienen completos. La tarifa acordada y
+          // el duplicado los impone el ejecutor de la app
+          // (lib/crm/panel-reservation) contra los datos reales.
+          const directoryIds = new Set(crmClientsForMode.map((c: any) => String(c?.id || "")))
+          const rawReservations = Array.isArray(parsed.reservations) ? parsed.reservations : []
+          structured.reservations = rawReservations
+            .filter((r: any) =>
+              r && typeof r.clientId === "string" && directoryIds.has(r.clientId) &&
+              /^\d{4}-\d{2}-\d{2}$/.test(r.serviceDate || "") &&
+              typeof r.pickupTime === "string" && r.pickupTime.trim() &&
+              typeof r.pickupAddress === "string" && r.pickupAddress.trim() &&
+              typeof r.dropoffAddress === "string" && r.dropoffAddress.trim()
+            )
+            .map((r: any) => ({
+              clientId: r.clientId,
+              passengerName: typeof r.passengerName === "string" ? r.passengerName : "",
+              passengerPhone: typeof r.passengerPhone === "string" ? r.passengerPhone : "",
+              serviceDate: r.serviceDate,
+              pickupTime: r.pickupTime.trim(),
+              pickupAddress: r.pickupAddress.trim(),
+              dropoffAddress: r.dropoffAddress.trim(),
+              fare: Number.isFinite(Number(r.fare)) ? Number(r.fare) : 0,
+              paymentMethod: typeof r.paymentMethod === "string" ? r.paymentMethod : "",
+              notes: typeof r.notes === "string" ? r.notes : "",
+            }))
+          structured.alreadyBooked = parsed.alreadyBooked === true
         }
         if (expenseMode) {
           const rawUpdates = Array.isArray(parsed.expenseUpdates) ? parsed.expenseUpdates : []
