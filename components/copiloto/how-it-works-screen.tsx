@@ -63,6 +63,7 @@ export function HowItWorksScreen() {
           <li>§90 THE ROOM'S SCREEN & THE APP ON A COMPUTER — AGENT DROPDOWN, QUOTA LIGHTS, AGENT COLORS, TEMPORARY LOCAL RECORD, CLOSING SUMMARY & THE DESKTOP LAYOUT (2026-12-04)</li>
           <li>§91 SETTINGS ALWAYS HAS A WAY BACK — FIXED HEADER, BACK + CLOSE ALWAYS VISIBLE (2026-12-04)</li>
           <li>§92 THE ROOM ANSWERS FAST — PINNED BRIEF, ROLLING SUMMARY, ONE PARALLEL ROUND, DIRECT ANSWERS (2026-12-04)</li>
+          <li>§93 EVERY KEY SHOWS ITS LIGHT — GREEN WHEN THE KEY CHECKS OUT (2026-12-04)</li>
         </ul>
         <P><B>CRM</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
@@ -3689,6 +3690,13 @@ export function HowItWorksScreen() {
         <P><B>Five — the form of the answer:</B> the pinned brief and every server-side room prompt now order the same shape: <B>answer directly — the answer or the result FIRST</B>, then only the detail that is needed, short, with code formatted as code (§90). Process narration — "reading the history…", "verifying my role…", "preparing my report…" — is <B>banned from visible replies</B>. And every task arrives <B>complete</B>: the agent delivers it in <B>one pass</B> and asks no follow-up questions — the only exception is a decision only Miguel can make.</P>
         <P><B>Antigravity keeps its one-shot nature (§84):</B> its compiled brief now carries the pinned brief + the rolling summary + the single task, instead of the whole transcript — the same fast context as everyone else, still in one run with no questions back.</P>
         <P><B>Unchanged, honestly:</B> the adapters and their fallback order (§82–§89) are untouched; the room still refreshes every 10 seconds; token-by-token streaming remains NOT built (§90). This package is stacked on top of §91 (which sits on §90, PR #128) and merges after both.</P>
+      </Section>
+
+      <Section title="93. EVERY KEY SHOWS ITS LIGHT — GREEN WHEN THE KEY CHECKS OUT (2026-12-04)">
+        <P><B>What Miguel asked, live:</B> he pasted a key into one of the agents and wanted to SEE that it is good — "verify the key is good, it's valid, show green" — right where the key goes, without opening anything else or reading a paragraph.</P>
+        <P><B>The light:</B> every key field in <B>Settings</B> now opens with a <B>dot</B> beside its status line, driven by the <B>same status check the sheet already runs when it opens</B> (§91) — no second system, no extra call. <B>Green</B> = the check found that agent's key saved and active. <B>Red</B> = the check itself could not be completed (the line beside it says so, per §91). <B>Gray</B> = no key saved yet, or the check is still running — and per §91 it always lands on a definite state, never parked on "Checking…".</P>
+        <P><B>Honest limit:</B> the check confirms the key is <B>saved in his account</B> (or present in the server environment) — it does not place a test call to the provider. A key pasted with a typo still turns green here; the first time the agent is used in the room, the provider itself answers and its error shows in the open, in the thread.</P>
+        <P><B>Coverage:</B> the dot rides inside the shared key-field component, so it covers <B>every built-in agent</B> (§75–§89), the <B>service keys</B> (§77), and each <B>custom agent</B> row shows the same dot beside its name.</P>
       </Section>
       </>
       )}

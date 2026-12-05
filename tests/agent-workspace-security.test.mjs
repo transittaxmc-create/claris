@@ -788,3 +788,22 @@ test("manual index and section record the fast room (§92)", () => {
   assert.match(manual, /in parallel/)
   assert.match(manual, /never re-sent/)
 })
+test("every key field shows its light — green when the status check confirms the key (§93)", () => {
+  // The dot rides in the shared key-field component and is driven by the
+  // SAME configured state as the status text (§91) — no parallel system.
+  assert.match(ajustes, /className="notebox keystat"/)
+  assert.match(ajustes, /props\.configured === true \? "keydot ok" : props\.configured === "failed" \? "keydot bad" : "keydot"/)
+  // Custom-agent rows show the same dot beside each name.
+  assert.match(ajustes, /a\.configured \? "keydot ok" : "keydot"/)
+  // The colors: green is the app's positive green, red is the due/danger tone.
+  assert.match(crmStyles, /\.crmx \.keydot\{display:inline-block;width:10px;height:10px;border-radius:50%/)
+  assert.match(crmStyles, /\.crmx \.keydot\.ok\{background:var\(--n1-pos-7\)\}/)
+  assert.match(crmStyles, /\.crmx \.keydot\.bad\{background:var\(--due\)\}/)
+  assert.match(crmStyles, /\.crmx \.notebox\.keystat\{display:flex;align-items:center;gap:8px\}/)
+})
+
+test("manual index and section record the key light (§93)", () => {
+  assert.match(manual, /§93 EVERY KEY SHOWS ITS LIGHT/)
+  assert.match(manual, /title="93\. EVERY KEY SHOWS ITS LIGHT/)
+  assert.match(manual, /does not place a test call to the provider/)
+})

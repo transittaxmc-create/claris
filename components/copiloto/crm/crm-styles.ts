@@ -105,6 +105,11 @@ export const CRM_CSS = `
 .crmx .sheet.setsheet::before{flex:none}
 .crmx .setsheet-head{flex:none;position:relative;z-index:100;background:var(--bg)}
 .crmx .setsheet-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+/* §93: el punto de estado de cada llave (orden de Miguel, 2026-12-04: "show green" — ver de un vistazo si la llave está buena). Lo pinta el MISMO chequeo de estado que ya corre al abrir Settings (§91): verde = el chequeo confirmó la llave guardada y activa; rojo = el chequeo no pudo completarse; gris = sin llave todavía o chequeo en curso (nunca se queda pegado, §91). */
+.crmx .notebox.keystat{display:flex;align-items:center;gap:8px}
+.crmx .keydot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.crmx .keydot.ok{background:var(--n1-pos-7)}
+.crmx .keydot.bad{background:var(--due)}
 /* Ítem 1 (2026-11-30, foto de Margaret): la primera línea del texto
    del SUGGESTED REPLY se veía recortada arriba dentro del textarea.
    Causa: el textarea heredaba el line-height del shorthand de .crmx
