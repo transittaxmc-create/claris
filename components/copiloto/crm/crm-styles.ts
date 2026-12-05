@@ -139,10 +139,10 @@ export const CRM_CSS = `
 .crmx .td-back{display:inline-flex;align-items:center;gap:1px;background:none;border:none;color:var(--td-link);font:600 16.5px var(--body);cursor:pointer;padding:6px 4px;min-width:86px}
 .crmx .td-title{flex:1;text-align:center;font:700 19px var(--body);color:#fff}
 .crmx .td-headspace{min-width:86px}
-.crmx .td-routebar{display:flex;width:fit-content;margin:-4px 2px 12px auto;align-items:center;gap:4px;background:none;border:none;padding:0;cursor:pointer;color:var(--signal);font:800 13px var(--body);letter-spacing:.04em;text-decoration:none}
+.crmx .td-routebar{display:flex;width:fit-content;margin:0 0 0 auto;align-items:center;gap:4px;background:none;border:none;padding:0;cursor:pointer;color:var(--signal);font:800 13px var(--body);letter-spacing:.04em;text-decoration:none}
 .crmx .td-fullroute{display:inline-flex;align-items:center;gap:4px;color:var(--signal);font:800 13px var(--body);letter-spacing:.05em;text-decoration:none;min-width:86px;justify-content:flex-end}
 .crmx .td-share{display:inline-flex;align-items:center;gap:5px;background:none;border:none;color:var(--td-link);font:600 16.5px var(--body);cursor:pointer;padding:6px 4px;min-width:86px;justify-content:flex-end}
-.crmx .tdcard{background:linear-gradient(180deg,var(--td-card-0),var(--td-card-1));border:1px solid var(--td-line-2);border-radius:18px;padding:16px;margin-bottom:12px}
+.crmx .tdcard{background:linear-gradient(180deg,var(--td-card-0),var(--td-card-1));border:1px solid var(--td-line-2);border-radius:18px;padding:14px 16px;margin-bottom:10px}
 .crmx .td-mapcard{padding:0;overflow:visible}
 .crmx .td-maphead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 10px}
 .crmx .td-maphead strong{font-size:15px;font-weight:800;color:var(--td-ink)}
@@ -185,14 +185,16 @@ export const CRM_CSS = `
 .crmx .td-fpill{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--td-ok-fill);color:var(--td-ok-text);background:var(--td-ok-wash);border-radius:8px;padding:6px 13px;font:700 14.5px var(--body)}
 .crmx .td-fpill.yellow{border-color:var(--td-warn-border);color:var(--td-warn-text);background:rgba(255,193,26,.10)}
 .crmx .td-fpill.red{border-color:var(--td-red-2);color:var(--td-red-2-text);background:rgba(199,62,66,.12)}
-.crmx .tdsteps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 10px}
-.crmx .tdstep{grid-column:span 3;min-width:0;display:flex;flex-direction:row;align-items:center;gap:8px;text-align:left;position:relative}
-.crmx .tdstep:last-child:nth-child(odd){grid-column:2 / span 3}
-.crmx .tdstep::before{display:none}
-.crmx .tdstep .dot{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--td-step-idle);color:var(--td-step-txt);font:700 13px var(--body);z-index:1;border:2px solid var(--td-step-idle)}
+.crmx .tdsteps{display:flex;align-items:flex-start}
+.crmx .tdstep{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative}
+.crmx .tdstep::before{content:"";position:absolute;top:15.5px;left:-50%;width:100%;height:3px;background:var(--td-step-idle)}
+.crmx .tdstep:first-child::before{display:none}
+.crmx .tdstep.segdone::before{background:var(--td-ok-fill)}
+.crmx .tdstep .dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--td-step-idle);color:var(--td-step-txt);font:700 14px var(--body);z-index:1;border:2px solid var(--td-step-idle)}
 .crmx .tdstep.done .dot{background:var(--td-ok-fill);border-color:var(--td-ok-fill);color:#fff}
 .crmx .tdstep.now .dot{background:var(--td-step-now-bg);border-color:var(--td-link);color:var(--td-link-soft)}
-.crmx .tdstep small{display:block;width:auto;max-width:none;padding:0;font:600 13px var(--body);color:var(--td-mut-3);margin-top:0;line-height:1.15;overflow-wrap:anywhere}
+.crmx .tdstep small{font:600 11.5px var(--body);color:var(--td-mut-3);margin-top:6px;line-height:1.2;max-width:100%}
+@media (max-width:370px){.crmx .tdstep small{font-size:10px;letter-spacing:-.01em}}
 .crmx .tdstep.done small{color:var(--td-step-txt)}.crmx .tdstep.now small{color:#fff}
 /* Botón de etapa: nivel secundario, como quedó publicado.
    NOTA (2026-12-01 ~20:20 EST): el relleno azul sólido que trae la
@@ -225,7 +227,7 @@ export const CRM_CSS = `
 .crmx .td-frow{display:flex;justify-content:space-between;align-items:center;padding:6.5px 0;font-size:15.5px}
 .crmx .td-proof{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--td-line)}
 .crmx .td-proof:first-of-type{border-top:none;padding-top:2px}
-.crmx .td-proof .who{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.crmx .td-proof .who{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap;min-width:0;font:600 15px var(--body);margin:0}
 .crmx .td-proof .who span{color:var(--td-ink);font-weight:700;white-space:nowrap}
 .crmx .td-proof .who b{color:var(--yellow);font-weight:700;white-space:nowrap}
 .crmx .td-proof .place{color:var(--td-mut);font-weight:600;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
