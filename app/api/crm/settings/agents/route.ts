@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { BUILT_IN_AGENT_IDS, getAgentsStatus, getEnvAgentKey, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
+import { probeAgentKey, sanitizeAgentKeyHealth, uncheckedHealth, type AgentKeyHealth } from "@/lib/crm/agent-key-health"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -48,6 +49,7 @@ async function writeConfig(
 ) {
   vehicle.agentConfig = {
     keys: cfg.keys,
+    keyHealth: cfg.keyHealth,
     custom: cfg.custom,
     ...(cfg.cloudflareAccountId ? { cloudflareAccountId: cfg.cloudflareAccountId } : {}),
   }
@@ -59,8 +61,15 @@ async function writeConfig(
 }
 
 function readConfig(vehicle: Record<string, unknown>): AgentConfig {
-  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown; cloudflareAccountId?: unknown }
+  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; keyHealth?: Record<string, unknown>; custom?: unknown; cloudflareAccountId?: unknown }
   const keys: AgentConfig["keys"] = {}
+  const keyHealth: AgentConfig["keyHealth"] = {}
+  if (raw.keyHealth && typeof raw.keyHealth === "object") {
+    for (const id of BUILT_IN_AGENT_IDS) {
+      const h = sanitizeAgentKeyHealth(raw.keyHealth[id])
+      if (h) keyHealth[id] = h
+    }
+  }
   if (raw.keys && typeof raw.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
       const v = raw.keys[id]
@@ -85,6 +94,7 @@ function readConfig(vehicle: Record<string, unknown>): AgentConfig {
   }
   return {
     keys,
+    keyHealth,
     custom,
     ...(typeof raw.cloudflareAccountId === "string" && raw.cloudflareAccountId.trim()
       ? { cloudflareAccountId: raw.cloudflareAccountId.trim() }
@@ -94,144 +104,12 @@ function readConfig(vehicle: Record<string, unknown>): AgentConfig {
 
 const validKeyShape = (key: string) => key.length >= 10 && key.length <= 512 && !/\s/.test(key)
 
-/** Validación EN VIVO de la llave contra el proveedor antes de
- *  guardarla (patrón TomTom): rechazo del proveedor (401/403, y 400 en
- *  Gemini) = no se guarda; red caída = se guarda sin verificar. */
-const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
-  gemini: (key) =>
-    fetch("https://generativelanguage.googleapis.com/v1beta/models", {
-      headers: { "x-goog-api-key": key },
-      signal: AbortSignal.timeout(8000),
-    }),
-  deepseek: (key) =>
-    fetch("https://api.deepseek.com/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  anthropic: (key) =>
-    fetch("https://api.anthropic.com/v1/models", {
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
-      signal: AbortSignal.timeout(8000),
-    }),
-  openai: (key) =>
-    fetch("https://api.openai.com/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  xai: (key) =>
-    fetch("https://api.x.ai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  openrouter: (key) =>
-    fetch("https://openrouter.ai/api/v1/auth/key", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  // §83: Z.AI no publica un endpoint de metadatos sin costo; la sonda
-  // es una corrida mínima (1 token) contra su modelo gratis más
-  // ligero — cuesta $0 porque el modelo es gratis.
-  zai: (key) =>
-    fetch("https://api.z.ai/api/paas/v4/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        model: "glm-4.5-flash",
-        messages: [{ role: "user", content: "hi" }],
-        max_tokens: 1,
-      }),
-    }),
-  groq: (key) =>
-    fetch("https://api.groq.com/openai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  // §83: verificación oficial del token contra la API de Cloudflare
-  // (el Account ID se guarda junto al token; ver el caso especial en
-  // el POST).
-  cloudflare: (key) =>
-    fetch("https://api.cloudflare.com/client/v4/user/tokens/verify", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  // §85: los tres proveedores publican su catálogo de modelos sin
-  // costo; la sonda es ese GET con la llave (401/403 = rechazada).
-  siliconflow: (key) =>
-    fetch("https://api.siliconflow.com/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  mistral: (key) =>
-    fetch("https://api.mistral.ai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  cohere: (key) =>
-    fetch("https://api.cohere.com/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  // §86: Pollinations y Scaleway también publican su catálogo de
-  // modelos; la sonda es ese GET con la llave (401/403 = rechazada).
-  pollinations: (key) =>
-    fetch("https://gen.pollinations.ai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  scaleway: (key) =>
-    fetch("https://api.scaleway.ai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  // §87: Alibaba Model Studio (Singapur) publica su catálogo de
-  // modelos en el endpoint compatible con OpenAI; la sonda es ese
-  // GET con la llave (401/403 = rechazada).
-  alibaba: (key) =>
-    fetch("https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  // §88: Requesty y Vercel AI Gateway también publican su catálogo
-  // de modelos; la sonda es ese GET con la llave (401/403 =
-  // rechazada).
-  requesty: (key) =>
-    fetch("https://router.requesty.ai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  vercelGateway: (key) =>
-    fetch("https://ai-gateway.vercel.sh/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-  // §89: NetMind publica su catálogo de modelos en el endpoint
-  // compatible con OpenAI; la sonda es ese GET con la llave
-  // (401/403 = rechazada).
-  netmind: (key) =>
-    fetch("https://api.netmind.ai/inference-api/openai/v1/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(8000),
-    }),
-}
+/** §100: el veredicto de guardar una llave sale de LA SONDA COMPARTIDA
+ *  (lib/crm/agent-key-health): la llave solo se guarda si el proveedor
+ *  la acepta (state "working"); cualquier otro estado NO se guarda y
+ *  la respuesta lleva la CAUSA clasificada (replace_key /
+ *  funds_or_quota / rate_limited / provider_unavailable). */
 
-async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {
-  try {
-    const res = await KEY_PROBES[id](key)
-    if (res.ok) return "ok"
-    if (res.status === 401 || res.status === 403) return "rejected"
-    if (id === "gemini" && res.status === 400) return "rejected"
-    return "unknown"
-  } catch {
-    return "unknown"
-  }
-}
-
-/** SIEMBRA (§77, orden de Miguel): las llaves que ya existen como
- *  variable del servidor se copian DIRECTAMENTE a Settings, en el
- *  servidor, sin que el valor pase por el navegador ni por ningún
- *  chat: campo vacío + variable presente → se escribe la variable
- *  en el campo. Lo ya guardado en Settings nunca se sobrescribe. */
 async function seedFromEnv(
   supabase: Awaited<ReturnType<typeof crmSupabaseServer>>,
   userId: string,
@@ -244,6 +122,7 @@ async function seedFromEnv(
       const envKey = getEnvAgentKey(id)
       if (envKey) {
         cfg.keys[id] = envKey
+        if (!cfg.keyHealth[id]) cfg.keyHealth[id] = uncheckedHealth()
         seeded.push(id)
       }
     }
@@ -293,6 +172,28 @@ export async function POST(request: Request) {
     const seeded = await seedFromEnv(s.supabase, s.userId)
     return NextResponse.json({ ...(await getAgentsStatus()), seeded })
   }
+  // RE-CHEQUEO A DEMANDA (§100): comprueba AHORA contra el proveedor
+  // TODAS las llaves vigentes (Settings primero, variable de entorno
+  // de respaldo) y guarda el veredicto clasificado por causa. Es el
+  // mismo chequeo que el diario programado, disparado a mano.
+  if ((body as { recheck?: unknown }).recheck === true) {
+    const vehicle0 = await readVehicle(s.supabase, s.userId)
+    const cfg0 = readConfig(vehicle0)
+    const rechecked: Array<{ provider: BuiltInAgentId; health: AgentKeyHealth }> = []
+    await Promise.all(
+      BUILT_IN_AGENT_IDS.map(async (id) => {
+        const key = cfg0.keys[id] || getEnvAgentKey(id)
+        if (!key) return
+        if (id === "cloudflare" && !(cfg0.cloudflareAccountId || (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim())) return
+        const health = await probeAgentKey(id, key)
+        cfg0.keyHealth[id] = health
+        rechecked.push({ provider: id, health })
+      }),
+    )
+    const error = await writeConfig(s.supabase, s.userId, vehicle0, cfg0)
+    if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+    return NextResponse.json({ ...(await getAgentsStatus()), rechecked })
+  }
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)
   // El BRIEF del proyecto (§78): documento editable que Amani
@@ -322,15 +223,17 @@ export async function POST(request: Request) {
     if (!validKeyShape(token) || !accountId || accountId.length > 64 || /\s/.test(accountId)) {
       return NextResponse.json({ error: "invalid_key" }, { status: 400 })
     }
-    const verdict = await verifyBuiltInKey("cloudflare", token)
-    if (verdict === "rejected") {
-      return NextResponse.json({ error: "key_rejected_by_cloudflare" }, { status: 422 })
+    const health = await probeAgentKey("cloudflare", token)
+    if (health.state !== "working") {
+      // §100: no responde bien → NO se guarda; la causa va en la respuesta.
+      return NextResponse.json({ error: "key_not_active", provider: "cloudflare", health }, { status: 422 })
     }
     cfg.keys.cloudflare = token
     cfg.cloudflareAccountId = accountId
+    cfg.keyHealth.cloudflare = health
     const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
     if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
-    return NextResponse.json({ ...(await getAgentsStatus()), verified: verdict === "ok" })
+    return NextResponse.json({ ...(await getAgentsStatus()), verified: true, health })
   }
 
   // ── Llave de un agente integrado (§75–§76) ────────────────────────
@@ -341,14 +244,17 @@ export async function POST(request: Request) {
     }
     const key = typeof body.key === "string" ? body.key.trim() : ""
     if (!validKeyShape(key)) return NextResponse.json({ error: "invalid_key" }, { status: 400 })
-    const verdict = await verifyBuiltInKey(id, key)
-    if (verdict === "rejected") {
-      return NextResponse.json({ error: `key_rejected_by_${id}` }, { status: 422 })
+    const health = await probeAgentKey(id, key)
+    if (health.state !== "working") {
+      // §100: no responde bien → NO se guarda ni se da por activa; la
+      // respuesta lleva la causa (fondos/cuota vs llave mala vs temporal).
+      return NextResponse.json({ error: "key_not_active", provider: id, health }, { status: 422 })
     }
     cfg.keys[id] = key
+    cfg.keyHealth[id] = health
     const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
     if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
-    return NextResponse.json({ ...(await getAgentsStatus()), verified: verdict === "ok" })
+    return NextResponse.json({ ...(await getAgentsStatus()), verified: true, health })
   }
 
   // ── Agente personalizado (agregar o editar) ───────────────────────
@@ -406,6 +312,7 @@ export async function DELETE(request: Request) {
   const cfg = readConfig(vehicle)
   if (typeof body.provider === "string" && BUILT_IN_AGENT_IDS.includes(body.provider as BuiltInAgentId)) {
     delete cfg.keys[body.provider as BuiltInAgentId]
+    delete cfg.keyHealth[body.provider as BuiltInAgentId]
     // §83: borrar Cloudflare quita también su Account ID guardado.
     if (body.provider === "cloudflare") delete cfg.cloudflareAccountId
   } else if (typeof body.customId === "string") {
