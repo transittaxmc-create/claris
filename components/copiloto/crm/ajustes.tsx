@@ -243,6 +243,8 @@ function BuiltInKeyField(props: {
   // verde si el chequeo confirma la llave guardada, rojo si el chequeo
   // falló, gris si aún no hay llave o el chequeo va en curso.
   configured: boolean | null | "failed"
+  /** §100: veredicto del último chequeo real; manda sobre el texto genérico. */
+  health?: KeyHealth
   activeText: string
   waitingText: string
   value: string
@@ -255,8 +257,8 @@ function BuiltInKeyField(props: {
   return (
     <>
       <div className="notebox keystat">
-        <span className={props.configured === true ? "keydot ok" : props.configured === "failed" ? "keydot bad" : "keydot"} aria-hidden="true" />
-        <span>{props.configured === null ? tx("Checking…") : props.configured === "failed" ? tx("Could not check this key — close and reopen Settings to try again.") : props.configured ? props.activeText : props.waitingText}</span>
+        <span className={props.configured === true && props.health?.state !== "replace_key" ? "keydot ok" : props.configured === "failed" || props.health?.state === "replace_key" ? "keydot bad" : "keydot"} aria-hidden="true" />
+        <span>{props.configured === null ? tx("Checking…") : props.configured === "failed" ? tx("Could not check this key — close and reopen Settings to try again.") : props.configured ? tx(keyHealthLine(props.health ?? null, props.activeText)) : props.waitingText}</span>
       </div>
       <div className="fld">
         <label>{props.label}</label>
@@ -289,25 +291,49 @@ function BuiltInKeyField(props: {
 
 type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
 
+type KeyHealthState = "working" | "replace_key" | "funds_or_quota" | "rate_limited" | "provider_unavailable" | "unchecked"
+type KeyHealth = { state: KeyHealthState; checkedAt: string; httpStatus?: number; providerCode?: string } | null
+
+/** §100: la línea de estado REAL de una llave: el veredicto del último
+ *  chequeo contra el proveedor, con la causa — nunca un genérico. */
+function keyHealthLine(health: KeyHealth, activeText: string): string {
+  if (!health) return activeText
+  const when = health.checkedAt ? ` (checked ${health.checkedAt.slice(0, 10)})` : ""
+  switch (health.state) {
+    case "working":
+      return `${activeText} Verified with the provider${when}.`
+    case "replace_key":
+      return `This key was REJECTED by the provider (expired or invalid) — replace the key.${when}`
+    case "funds_or_quota":
+      return `The provider reports NO FUNDS or quota left — add funds at the provider; the key itself is fine.${when}`
+    case "rate_limited":
+      return `The provider is rate-limiting this key right now — it is rechecked automatically.${when}`
+    case "provider_unavailable":
+      return `The provider did not answer at the last check — it is rechecked automatically.${when}`
+    default:
+      return "Key saved — not verified with the provider yet."
+  }
+}
+
 type AgentsStatus = {
-  gemini: { configured: boolean }
-  deepseek: { configured: boolean }
-  anthropic: { configured: boolean }
-  openai: { configured: boolean }
-  xai: { configured: boolean }
-  openrouter: { configured: boolean }
-  zai: { configured: boolean }
-  groq: { configured: boolean }
-  cloudflare: { configured: boolean }
-  siliconflow: { configured: boolean }
-  mistral: { configured: boolean }
-  cohere: { configured: boolean }
-  pollinations: { configured: boolean }
-  scaleway: { configured: boolean }
-  alibaba: { configured: boolean }
-  requesty: { configured: boolean }
-  vercelGateway: { configured: boolean }
-  netmind: { configured: boolean }
+  gemini: { configured: boolean; health?: KeyHealth }
+  deepseek: { configured: boolean; health?: KeyHealth }
+  anthropic: { configured: boolean; health?: KeyHealth }
+  openai: { configured: boolean; health?: KeyHealth }
+  xai: { configured: boolean; health?: KeyHealth }
+  openrouter: { configured: boolean; health?: KeyHealth }
+  zai: { configured: boolean; health?: KeyHealth }
+  groq: { configured: boolean; health?: KeyHealth }
+  cloudflare: { configured: boolean; health?: KeyHealth }
+  siliconflow: { configured: boolean; health?: KeyHealth }
+  mistral: { configured: boolean; health?: KeyHealth }
+  cohere: { configured: boolean; health?: KeyHealth }
+  pollinations: { configured: boolean; health?: KeyHealth }
+  scaleway: { configured: boolean; health?: KeyHealth }
+  alibaba: { configured: boolean; health?: KeyHealth }
+  requesty: { configured: boolean; health?: KeyHealth }
+  vercelGateway: { configured: boolean; health?: KeyHealth }
+  netmind: { configured: boolean; health?: KeyHealth }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -409,8 +435,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         keyFields[provider].set("")
         setMsg(data.verified ? tx("Key saved and verified with the provider.") : tx("Key saved."))
         ctx.toast(tx("Key saved."))
-      } else if (data.error === `key_rejected_by_${provider}`) {
-        setMsg(tx("That key was rejected by the provider — check it and try again."))
+      } else if (data.error === "key_not_active" || data.error === `key_rejected_by_${provider}`) {
+        const st = (data as { health?: KeyHealth }).health?.state
+        setMsg(tx(st === "funds_or_quota" ? "The provider reports no funds or quota for that key — add funds at the provider. The key was NOT saved." : st === "provider_unavailable" || st === "rate_limited" ? "The provider could not verify that key right now — the key was NOT saved. Try again in a moment." : "That key was rejected by the provider (expired or invalid) — replace the key. It was NOT saved."))
       } else if (res.status === 401) {
         setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
       } else {
@@ -458,8 +485,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         setCloudflareToken("")
         setMsg(data.verified ? tx("Key saved and verified with the provider.") : tx("Key saved."))
         ctx.toast(tx("Key saved."))
-      } else if (data.error === "key_rejected_by_cloudflare") {
-        setMsg(tx("That key was rejected by the provider — check it and try again."))
+      } else if (data.error === "key_not_active" || data.error === "key_rejected_by_cloudflare") {
+        const st = (data as { health?: KeyHealth }).health?.state
+        setMsg(tx(st === "funds_or_quota" ? "The provider reports no funds or quota for that key — add funds at the provider. The key was NOT saved." : st === "provider_unavailable" || st === "rate_limited" ? "The provider could not verify that key right now — the key was NOT saved. Try again in a moment." : "That key was rejected by the provider (expired or invalid) — replace the key. It was NOT saved."))
       } else if (res.status === 401) {
         setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
       } else {
@@ -537,9 +565,43 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     }
   }
 
+  // §100: re-chequeo a demanda — el mismo que corre a diario solo.
+  const [rechecking, setRechecking] = useState(false)
+  const recheckAll = async () => {
+    if (rechecking) return
+    setRechecking(true)
+    setMsg("")
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recheck: true }),
+      })
+      const data = (await res.json().catch(() => ({}))) as AgentsStatus & { rechecked?: Array<{ provider: string; health: KeyHealth }> }
+      if (res.ok && data) {
+        setStatus(data)
+        const bad = (data.rechecked || []).filter((r) => r.health && r.health.state !== "working")
+        setMsg(tx(bad.length ? `Re-check done: ${bad.length} key(s) need attention — each field above says why.` : "Re-check done: every saved key answered OK at its provider."))
+      } else if (res.status === 401) {
+        setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
+      } else {
+        setMsg(tx("The re-check could not be completed. Try again."))
+      }
+    } catch {
+      setMsg(tx("The re-check could not be completed. Try again."))
+    } finally {
+      setRechecking(false)
+    }
+  }
+
   return (
     <>
       <div className="setsec">{tx("AGENTS — API KEYS")}</div>
+      <div style={{ display: "flex", gap: 8, margin: "0 0 8px" }}>
+        <button type="button" className="btn" disabled={rechecking || busy} onClick={() => void recheckAll()}>
+          {tx(rechecking ? "Re-checking keys…" : "Re-check all keys now")}
+        </button>
+      </div>
       <div className="notebox">{tx("The agents' keys live here, like the TomTom key: stored privately in your account, used only by the server, never shown again. Paste a key and that agent turns on in the chat — nothing else to set up.")}</div>
       <div className="fld">
         <label>{tx("AGENT — pick one to open its key form (only that form opens; the rest stay closed)")}</label>
@@ -569,6 +631,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Gemini API key — accounting assistant")}
         keyUrl="https://aistudio.google.com/apikey"
         configured={status ? status.gemini.configured : loadFailed ? "failed" : null}
+        health={status?.gemini.health ?? null}
         activeText={tx("Gemini key active.")}
         waitingText={tx("No Gemini key in Settings — the server variable still applies if one exists.")}
         value={geminiKey}
@@ -583,6 +646,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("DeepSeek API key — Dixie")}
         keyUrl="https://platform.deepseek.com/api_keys"
         configured={status ? status.deepseek.configured : loadFailed ? "failed" : null}
+        health={status?.deepseek.health ?? null}
         activeText={tx("DeepSeek key active — Dixie answers in the CRM chat.")}
         waitingText={tx("No DeepSeek key yet — Dixie is waiting for it.")}
         value={deepseekKey}
@@ -597,6 +661,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Anthropic API key — Claude")}
         keyUrl="https://console.anthropic.com/settings/keys"
         configured={status ? status.anthropic.configured : loadFailed ? "failed" : null}
+        health={status?.anthropic.health ?? null}
         activeText={tx("Anthropic key active — Claude answers in the CRM chat.")}
         waitingText={tx("No Anthropic key yet — Claude is waiting for it.")}
         value={anthropicKey}
@@ -611,6 +676,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("OpenAI API key — ChatGPT")}
         keyUrl="https://platform.openai.com/api-keys"
         configured={status ? status.openai.configured : loadFailed ? "failed" : null}
+        health={status?.openai.health ?? null}
         activeText={tx("OpenAI key active — ChatGPT answers in the CRM chat.")}
         waitingText={tx("No OpenAI key yet — ChatGPT is waiting for it.")}
         value={openaiKey}
@@ -625,6 +691,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("xAI API key — Grok")}
         keyUrl="https://console.x.ai"
         configured={status ? status.xai.configured : loadFailed ? "failed" : null}
+        health={status?.xai.health ?? null}
         activeText={tx("xAI key active — Grok answers in the CRM chat.")}
         waitingText={tx("No xAI key yet — Grok is waiting for it.")}
         value={xaiKey}
@@ -639,6 +706,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("OpenRouter API key — free package")}
         keyUrl="https://openrouter.ai/keys"
         configured={status ? status.openrouter.configured : loadFailed ? "failed" : null}
+        health={status?.openrouter.health ?? null}
         activeText={tx("OpenRouter key active — the free package (Nemotron 3 Ultra, Nemotron 3.5 Super VL, ERNIE-5.5-Flash-Preview, Gemma 4 31B) answers in the AI Team room.")}
         waitingText={tx("No OpenRouter key yet — the free package is waiting for it.")}
         value={openrouterKey}
@@ -653,6 +721,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Z.AI API key — GLM free models")}
         keyUrl="https://z.ai/manage-apikey/apikey-list"
         configured={status ? status.zai.configured : loadFailed ? "failed" : null}
+        health={status?.zai.health ?? null}
         activeText={tx("Z.AI key active — the free GLM package (GLM-4.7-Flash, GLM-4.6V-Flash, GLM-4.5-Flash) answers in the AI Team room.")}
         waitingText={tx("No Z.AI key yet — the free GLM package is waiting for it.")}
         value={zaiKey}
@@ -667,6 +736,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Groq API key — free tier")}
         keyUrl="https://console.groq.com/keys"
         configured={status ? status.groq.configured : loadFailed ? "failed" : null}
+        health={status?.groq.health ?? null}
         activeText={tx("Groq key active — the free package (GPT-OSS 120B, Qwen3.8 27B, GPT-OSS 20B) answers in the AI Team room.")}
         waitingText={tx("No Groq key yet — the free package is waiting for it.")}
         value={groqKey}
@@ -681,6 +751,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("SiliconFlow API key — free models")}
         keyUrl="https://cloud.siliconflow.com/account/ak"
         configured={status ? status.siliconflow.configured : loadFailed ? "failed" : null}
+        health={status?.siliconflow.health ?? null}
         activeText={tx("SiliconFlow key active — the free package (DeepSeek-R1, Qwen3 8B, GLM-4 9B) answers in the AI Team room.")}
         waitingText={tx("No SiliconFlow key yet — the free package is waiting for it.")}
         value={siliconflowKey}
@@ -695,6 +766,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Mistral API key — free tier")}
         keyUrl="https://console.mistral.ai/api-keys"
         configured={status ? status.mistral.configured : loadFailed ? "failed" : null}
+        health={status?.mistral.health ?? null}
         activeText={tx("Mistral key active — the free Experiment package (Mistral Small, Mistral Medium, Codestral) answers in the AI Team room.")}
         waitingText={tx("No Mistral key yet — the free package is waiting for it.")}
         value={mistralKey}
@@ -709,6 +781,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Cohere API key — free tier")}
         keyUrl="https://dashboard.cohere.com/api-keys"
         configured={status ? status.cohere.configured : loadFailed ? "failed" : null}
+        health={status?.cohere.health ?? null}
         activeText={tx("Cohere key active — the free trial package (Command A, Command R7B) answers in the AI Team room.")}
         waitingText={tx("No Cohere key yet — the free package is waiting for it.")}
         value={cohereKey}
@@ -723,6 +796,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Pollinations API key — free credits")}
         keyUrl="https://enter.pollinations.ai"
         configured={status ? status.pollinations.configured : loadFailed ? "failed" : null}
+        health={status?.pollinations.health ?? null}
         activeText={tx("Pollinations key active — the free package (DeepSeek V4.1 Flash, Qwen3 VL 235B, GLM-5.3, Kimi K3.1 Pro) answers in the AI Team room.")}
         waitingText={tx("No Pollinations key yet — the free package is waiting for it.")}
         value={pollinationsKey}
@@ -737,6 +811,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Scaleway API key — free while in beta")}
         keyUrl="https://console.scaleway.com/iam/api-keys"
         configured={status ? status.scaleway.configured : loadFailed ? "failed" : null}
+        health={status?.scaleway.health ?? null}
         activeText={tx("Scaleway key active — the free-while-in-beta package (GLM-5.3, DeepSeek V4.1 Flash, Qwen3.8 27B, Llama 3.3 70B) answers in the AI Team room.")}
         waitingText={tx("No Scaleway key yet — the free package is waiting for it.")}
         value={scalewayKey}
@@ -751,6 +826,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Alibaba API key — Qwen free quota")}
         keyUrl="https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key"
         configured={status ? status.alibaba.configured : loadFailed ? "failed" : null}
+        health={status?.alibaba.health ?? null}
         activeText={tx("Alibaba key active — the Qwen package (Qwen3.7 Plus, Qwen3.8 Flash, Qwen4 Max) answers in the AI Team room on the 90-day free quota.")}
         waitingText={tx("No Alibaba key yet — the Qwen free-quota package is waiting for it.")}
         value={alibabaKey}
@@ -765,6 +841,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Requesty API key — 200 free requests/day")}
         keyUrl="https://app.requesty.ai"
         configured={status ? status.requesty.configured : loadFailed ? "failed" : null}
+        health={status?.requesty.health ?? null}
         activeText={tx("Requesty key active — the free package (Nemotron 3 Ultra, Gemma 4 31B, Nemotron 3.5 Lightning) answers in the AI Team room within the free tier's 200 requests per day.")}
         waitingText={tx("No Requesty key yet — the free package is waiting for it.")}
         value={requestyKey}
@@ -779,6 +856,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("Vercel AI Gateway API key — $5/mo free credit")}
         keyUrl="https://vercel.com/dashboard"
         configured={status ? status.vercelGateway.configured : loadFailed ? "failed" : null}
+        health={status?.vercelGateway.health ?? null}
         activeText={tx("Vercel AI Gateway key active — the $0 package (Nemotron 3.5 Lightning Free, Flint v1.1, Beam 1.0 Contributor) answers in the AI Team room without consuming the $5/month free credit.")}
         waitingText={tx("No Vercel AI Gateway key yet — the $0 package is waiting for it.")}
         value={vercelGatewayKey}
@@ -793,6 +871,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("NetMind API key — 1,000 free signup credits")}
         keyUrl="https://power.netmind.ai"
         configured={status ? status.netmind.configured : loadFailed ? "failed" : null}
+        health={status?.netmind.health ?? null}
         activeText={tx("NetMind key active — the package (DeepSeek V4 Pro, DeepSeek V4.1 Flash, Qwen3.8 Max) answers in the AI Team room, spending the one-time 1,000 free signup credits.")}
         waitingText={tx("No NetMind key yet — the package is waiting for it.")}
         value={netmindKey}
@@ -810,7 +889,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
             ? tx("Could not check the keys — close and reopen Settings to try again.")
             : tx("Checking…")
           : status.cloudflare.configured
-            ? tx("Cloudflare values active — the free package (Llama 3.3 70B, Qwen3 30B, DeepSeek-R1 Distill) answers in the AI Team room.")
+            ? tx(keyHealthLine(status.cloudflare.health ?? null, "Cloudflare values active — the free package (Llama 3.3 70B, Qwen3 30B, DeepSeek-R1 Distill) answers in the AI Team room."))
             : tx("No Cloudflare values yet — the free package needs BOTH the Account ID and the API Token.")}
       </div>
       <div className="fld">

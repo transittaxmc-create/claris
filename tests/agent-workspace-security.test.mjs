@@ -9,6 +9,8 @@ const chat = read("app/api/ai-chat/route.ts")
 const status = read("app/api/agents/status/route.ts")
 const agentKeys = read("lib/crm/agent-keys.ts")
 const settingsAgents = read("app/api/crm/settings/agents/route.ts")
+const keyHealth = read("lib/crm/agent-key-health.ts")
+const keyRecheck = read("app/api/agent-keys/recheck/route.ts")
 const ajustes = read("components/copiloto/crm/ajustes.tsx")
 const manual = read("components/copiloto/how-it-works-screen.tsx")
 const migration = read("supabase/migrations/20261204200000_agent_threads.sql")
@@ -94,7 +96,7 @@ test("openrouter is a built-in provider with a Settings key, env fallback and pu
   assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"\]/)
   assert.match(agentKeys, /openrouter: \(\) => \(process\.env\.OPENROUTER_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /openrouter: st\("openrouter"\)/)
-  assert.match(settingsAgents, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
+  assert.match(keyHealth, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
   assert.match(ajustes, /OpenRouter API key — free package/)
   assert.match(ajustes, /saveBuiltIn\("openrouter"\)/)
   assert.match(ajustes, /removeBuiltIn\("openrouter"\)/)
@@ -146,9 +148,9 @@ test("zai, groq and cloudflare are built-in providers with Settings keys, env fa
   assert.match(agentKeys, /groq: st\("groq"\)/)
   assert.match(agentKeys, /getCloudflareCredentials/)
   assert.match(agentKeys, /cloudflareAccountId/)
-  assert.match(settingsAgents, /zai: \(key\) =>\s*fetch\("https:\/\/api\.z\.ai\/api\/paas\/v4\/chat\/completions"/)
-  assert.match(settingsAgents, /groq: \(key\) =>\s*fetch\("https:\/\/api\.groq\.com\/openai\/v1\/models"/)
-  assert.match(settingsAgents, /cloudflare: \(key\) =>\s*fetch\("https:\/\/api\.cloudflare\.com\/client\/v4\/user\/tokens\/verify"/)
+  assert.match(keyHealth, /zai: \(key\) =>\s*fetch\("https:\/\/api\.z\.ai\/api\/paas\/v4\/chat\/completions"/)
+  assert.match(keyHealth, /groq: \(key\) =>\s*fetch\("https:\/\/api\.groq\.com\/openai\/v1\/models"/)
+  assert.match(keyHealth, /cloudflare: \(key\) =>\s*fetch\("https:\/\/api\.cloudflare\.com\/client\/v4\/user\/tokens\/verify"/)
   assert.match(settingsAgents, /body\.provider === "cloudflare"/)
   assert.match(settingsAgents, /cfg\.cloudflareAccountId = accountId/)
   assert.match(ajustes, /Z\.AI API key — GLM free models/)
@@ -215,7 +217,7 @@ test("antigravity has no key of its own — its public status mirrors the gemini
   assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
   assert.doesNotMatch(agentKeys, /type BuiltInAgentId = [^\n]*antigravity/)
   // Its AgentsStatus entry mirrors Gemini exactly (same status object)
-  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null \}/)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null; health: AgentKeyHealth \| null \}/)
   assert.match(agentKeys, /antigravity: geminiStatus/)
   // No Settings field, no validation probe and no env fallback for an "antigravity key"
   assert.doesNotMatch(ajustes, /[Aa]ntigravity/)
@@ -254,9 +256,9 @@ test("siliconflow, mistral and cohere are built-in providers with Settings keys,
   assert.match(agentKeys, /siliconflow: st\("siliconflow"\)/)
   assert.match(agentKeys, /mistral: st\("mistral"\)/)
   assert.match(agentKeys, /cohere: st\("cohere"\)/)
-  assert.match(settingsAgents, /siliconflow: \(key\) =>\s*fetch\("https:\/\/api\.siliconflow\.com\/v1\/models"/)
-  assert.match(settingsAgents, /mistral: \(key\) =>\s*fetch\("https:\/\/api\.mistral\.ai\/v1\/models"/)
-  assert.match(settingsAgents, /cohere: \(key\) =>\s*fetch\("https:\/\/api\.cohere\.com\/v1\/models"/)
+  assert.match(keyHealth, /siliconflow: \(key\) =>\s*fetch\("https:\/\/api\.siliconflow\.com\/v1\/models"/)
+  assert.match(keyHealth, /mistral: \(key\) =>\s*fetch\("https:\/\/api\.mistral\.ai\/v1\/models"/)
+  assert.match(keyHealth, /cohere: \(key\) =>\s*fetch\("https:\/\/api\.cohere\.com\/v1\/models"/)
   assert.match(ajustes, /SiliconFlow API key — free models/)
   assert.match(ajustes, /saveBuiltIn\("siliconflow"\)/)
   assert.match(ajustes, /removeBuiltIn\("siliconflow"\)/)
@@ -318,8 +320,8 @@ test("pollinations and scaleway are built-in providers with Settings keys, env f
   assert.match(agentKeys, /scaleway: \(\) => \(process\.env\.SCALEWAY_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /pollinations: st\("pollinations"\)/)
   assert.match(agentKeys, /scaleway: st\("scaleway"\)/)
-  assert.match(settingsAgents, /pollinations: \(key\) =>\s*fetch\("https:\/\/gen\.pollinations\.ai\/v1\/models"/)
-  assert.match(settingsAgents, /scaleway: \(key\) =>\s*fetch\("https:\/\/api\.scaleway\.ai\/v1\/models"/)
+  assert.match(keyHealth, /pollinations: \(key\) =>\s*fetch\("https:\/\/gen\.pollinations\.ai\/v1\/models"/)
+  assert.match(keyHealth, /scaleway: \(key\) =>\s*fetch\("https:\/\/api\.scaleway\.ai\/v1\/models"/)
   assert.match(ajustes, /Pollinations API key — free credits/)
   assert.match(ajustes, /saveBuiltIn\("pollinations"\)/)
   assert.match(ajustes, /removeBuiltIn\("pollinations"\)/)
@@ -376,7 +378,7 @@ test("manual index and section record the two new free agents (§86)", () => {
 test("alibaba is a built-in provider with a Settings key, env fallback and public status (§87)", () => {
   assert.match(agentKeys, /alibaba: \(\) => \(process\.env\.ALIBABA_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /alibaba: st\("alibaba"\)/)
-  assert.match(settingsAgents, /alibaba: \(key\) =>\s*fetch\("https:\/\/dashscope-intl\.aliyuncs\.com\/compatible-mode\/v1\/models"/)
+  assert.match(keyHealth, /alibaba: \(key\) =>\s*fetch\("https:\/\/dashscope-intl\.aliyuncs\.com\/compatible-mode\/v1\/models"/)
   assert.match(ajustes, /Alibaba API key — Qwen free quota/)
   assert.match(ajustes, /saveBuiltIn\("alibaba"\)/)
   assert.match(ajustes, /removeBuiltIn\("alibaba"\)/)
@@ -421,8 +423,8 @@ test("requesty and vercel-gateway are built-in providers with Settings keys, env
   assert.match(agentKeys, /vercelGateway: \(\) => \(process\.env\.VERCEL_AI_GATEWAY_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /requesty: st\("requesty"\)/)
   assert.match(agentKeys, /vercelGateway: st\("vercelGateway"\)/)
-  assert.match(settingsAgents, /requesty: \(key\) =>\s*fetch\("https:\/\/router\.requesty\.ai\/v1\/models"/)
-  assert.match(settingsAgents, /vercelGateway: \(key\) =>\s*fetch\("https:\/\/ai-gateway\.vercel\.sh\/v1\/models"/)
+  assert.match(keyHealth, /requesty: \(key\) =>\s*fetch\("https:\/\/router\.requesty\.ai\/v1\/models"/)
+  assert.match(keyHealth, /vercelGateway: \(key\) =>\s*fetch\("https:\/\/ai-gateway\.vercel\.sh\/v1\/models"/)
   assert.match(ajustes, /Requesty API key — 200 free requests\/day/)
   assert.match(ajustes, /saveBuiltIn\("requesty"\)/)
   assert.match(ajustes, /removeBuiltIn\("requesty"\)/)
@@ -482,7 +484,7 @@ test("manual index and section record requesty + vercel ai gateway (§88)", () =
 test("netmind is a built-in provider with a Settings key, env fallback and public status (§89)", () => {
   assert.match(agentKeys, /netmind: \(\) => \(process\.env\.NETMIND_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /netmind: st\("netmind"\)/)
-  assert.match(settingsAgents, /netmind: \(key\) =>\s*fetch\("https:\/\/api\.netmind\.ai\/inference-api\/openai\/v1\/models"/)
+  assert.match(keyHealth, /netmind: \(key\) =>\s*fetch\("https:\/\/api\.netmind\.ai\/inference-api\/openai\/v1\/models"/)
   assert.match(ajustes, /NetMind API key — 1,000 free signup credits/)
   assert.match(ajustes, /saveBuiltIn\("netmind"\)/)
   assert.match(ajustes, /removeBuiltIn\("netmind"\)/)
@@ -792,7 +794,11 @@ test("every key field shows its light — green when the status check confirms t
   // The dot rides in the shared key-field component and is driven by the
   // SAME configured state as the status text (§91) — no parallel system.
   assert.match(ajustes, /className="notebox keystat"/)
-  assert.match(ajustes, /props\.configured === true \? "keydot ok" : props\.configured === "failed" \? "keydot bad" : "keydot"/)
+  // §100: the dot is health-aware — green only when the last real check
+  // did not reject the key; red when the check failed OR the provider
+  // rejected the key (replace_key).
+  assert.match(ajustes, /props\.configured === true && props\.health\?\.state !== "replace_key" \? "keydot ok"/)
+  assert.match(ajustes, /props\.health\?\.state === "replace_key" \? "keydot bad"/)
   // Custom-agent rows show the same dot beside each name.
   assert.match(ajustes, /a\.configured \? "keydot ok" : "keydot"/)
   // The colors: green is the app's positive green, red is the due/danger tone.
@@ -806,4 +812,43 @@ test("manual index and section record the key light (§93)", () => {
   assert.match(manual, /§93 EVERY KEY SHOWS ITS LIGHT/)
   assert.match(manual, /title="93\. EVERY KEY SHOWS ITS LIGHT/)
   assert.match(manual, /does not place a test call to the provider/)
+})
+
+test("§100 key validation: probes are shared and every failure is classified by cause", () => {
+  // The probes live in ONE shared module used by Settings and the daily recheck.
+  assert.match(keyHealth, /export const AGENT_KEY_PROBES/)
+  assert.match(keyHealth, /export async function probeAgentKey/)
+  assert.match(keyHealth, /export function classifyAgentKeyHttp/)
+  // The cause classification is explicit — funds/quota is NOT a bad key.
+  assert.match(keyHealth, /funds_or_quota/)
+  assert.match(keyHealth, /insufficient/)
+  assert.match(keyHealth, /status === 402/)
+  assert.match(keyHealth, /status === 401 \|\| status === 403/)
+  assert.match(keyHealth, /replace_key/)
+  assert.match(keyHealth, /rate_limited/)
+  assert.match(keyHealth, /provider_unavailable/)
+  // Settings saves a key ONLY when the provider accepts it.
+  assert.match(settingsAgents, /probeAgentKey/)
+  assert.match(settingsAgents, /health\.state !== "working"/)
+  assert.match(settingsAgents, /key_not_active/)
+  // The on-demand recheck runs through the same route.
+  assert.match(settingsAgents, /recheck === true/)
+  // Health is stored with the config and published in the status — never the key.
+  assert.match(agentKeys, /keyHealth/)
+  assert.match(agentKeys, /health: AgentKeyHealth \| null/)
+  // The daily recheck is cron-protected, owner-pinned and alerts with the cause.
+  assert.match(keyRecheck, /CRON_SECRET/)
+  assert.match(keyRecheck, /CRM_OWNER_USER_ID/)
+  assert.match(keyRecheck, /sendCrmPushToUser/)
+  assert.match(keyRecheck, /add funds at the provider/)
+  assert.match(keyRecheck, /replace the key/)
+  // Both surfaces show the classified state, never a generic failure.
+  assert.match(workspace, /No funds \/ quota at the provider/)
+  assert.match(workspace, /Key rejected — replace the key/)
+  assert.match(ajustes, /keyHealthLine/)
+  assert.match(ajustes, /NO FUNDS or quota left/)
+  assert.match(ajustes, /Re-check all keys now/)
+  // Manual index + section (§100).
+  assert.match(manual, /§100 THE KEY VALIDATION SYSTEM/)
+  assert.match(manual, /title="100\. THE KEY VALIDATION SYSTEM/)
 })

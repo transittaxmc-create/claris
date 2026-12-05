@@ -20,7 +20,9 @@ type Conversation = {
   messages: ChatMessage[]
   updated_at: string
 }
-type AgentStatus = { configured: boolean; source?: "settings" | "env" | null }
+type AgentKeyHealthState = "working" | "replace_key" | "funds_or_quota" | "rate_limited" | "provider_unavailable" | "unchecked"
+type AgentKeyHealth = { state: AgentKeyHealthState; checkedAt: string; httpStatus?: number; providerCode?: string }
+type AgentStatus = { configured: boolean; source?: "settings" | "env" | null; health?: AgentKeyHealth | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
 type GatewayFeedItem = { id: string; from: string; to: string; subject: string; type: string; preview: string; time: string }
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
@@ -671,9 +673,19 @@ export function AgentWorkspace() {
   // §90: the quota light for one agent — green while it can work,
   // red when its documented quota is used up, with the moment it can
   // be used again; amber "Needs key" while no key is saved.
-  const quotaFor = (id: ProviderId): { state: "needs-key" | "ready" | "exhausted"; label: string } => {
+  // §100: the light now shows the REAL verified state of the key, with
+  // the cause — a saved key that the provider rejects is NOT "ready":
+  // invalid key → replace it; no funds/quota → add funds at the
+  // provider; never a generic "not working".
+  const quotaFor = (id: ProviderId): { state: "needs-key" | "ready" | "exhausted" | "bad-key" | "funds" | "pending"; label: string } => {
     void usageTick
     if (!statuses[id]?.configured) return { state: "needs-key", label: "Needs key" }
+    const health = statuses[id]?.health
+    if (health && health.state === "replace_key") return { state: "bad-key", label: "Key rejected — replace the key in Settings" }
+    if (health && health.state === "funds_or_quota") return { state: "funds", label: "No funds / quota at the provider — add funds; the key is fine" }
+    if (health && health.state === "rate_limited") return { state: "pending", label: "Rate limited by the provider — rechecked automatically" }
+    if (health && health.state === "provider_unavailable") return { state: "pending", label: "Provider did not answer at the last check" }
+    if (health && health.state === "unchecked") return { state: "pending", label: "Key saved — not verified yet" }
     const rule = AGENT_QUOTA_RULES[id]
     if (rule) {
       const used = readUsageCount(id)
@@ -685,7 +697,7 @@ export function AgentWorkspace() {
 
   const renderQuotaLight = (id: ProviderId) => {
     const quota = quotaFor(id)
-    const color = quota.state === "ready" ? "#34d399" : quota.state === "exhausted" ? "#fb7185" : "#fbbf24"
+    const color = quota.state === "ready" ? "#34d399" : quota.state === "exhausted" || quota.state === "bad-key" ? "#fb7185" : quota.state === "funds" ? "#fb923c" : "#fbbf24"
     return (
       <span className="flex items-center gap-1.5">
         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color, boxShadow: "0 0 6px " + color }} />
@@ -1154,7 +1166,7 @@ export function AgentWorkspace() {
               <div className="mb-1 text-xs font-semibold text-emerald-200">Connect your agents</div>
               <p className="mb-3 text-[11px] leading-5 text-slate-400">Add a missing provider key in CRM Settings → AGENTS — API KEYS. Keys stay private on the server; reopen this workspace to refresh connection status.</p>
               <div className="grid grid-cols-2 gap-2">
-                {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? "Connected" : "Needs key"}</span></div>)}
+                {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (!statuses[agent.id]?.configured ? "text-amber-300" : statuses[agent.id]?.health && statuses[agent.id]?.health?.state !== "working" && statuses[agent.id]?.health?.state !== "unchecked" ? "text-rose-300" : "text-emerald-300")}>{!statuses[agent.id]?.configured ? "Needs key" : quotaFor(agent.id).label}</span></div>)}
               </div>
               <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is a separate Gateway bridge, not a provider API key. It must be coordinated through the Gateway relay.</p>
             </div>

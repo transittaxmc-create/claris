@@ -1,5 +1,8 @@
 import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { sanitizeAgentKeyHealth, uncheckedHealth, type AgentKeyHealth } from "@/lib/crm/agent-key-health"
+
+export type { AgentKeyHealth, AgentKeyHealthState } from "@/lib/crm/agent-key-health"
 
 /**
  * LAS LLAVES DE LOS AGENTES — lectura SOLO server-side (manual §75).
@@ -353,17 +356,27 @@ export type CustomAgent = {
 
 export type AgentConfig = {
   keys: Partial<Record<BuiltInAgentId, string>>
+  /** §100: el veredicto del último chequeo REAL contra el proveedor
+   *  por llave guardada (estado + causa + hora) — jamás la llave. */
+  keyHealth: Partial<Record<BuiltInAgentId, AgentKeyHealth>>
   custom: CustomAgent[]
   /** §83: el Account ID de Cloudflare Workers AI; el API Token va en
    *  keys.cloudflare. Sin los DOS valores el proveedor no se enciende. */
   cloudflareAccountId?: string
 }
 
-const EMPTY: AgentConfig = { keys: {}, custom: [] }
+const EMPTY: AgentConfig = { keys: {}, keyHealth: {}, custom: [] }
 
 function sanitize(raw: unknown): AgentConfig {
   if (!raw || typeof raw !== "object") return EMPTY
-  const cfg = raw as { keys?: unknown; custom?: unknown; cloudflareAccountId?: unknown }
+  const cfg = raw as { keys?: unknown; keyHealth?: unknown; custom?: unknown; cloudflareAccountId?: unknown }
+  const keyHealth: AgentConfig["keyHealth"] = {}
+  if (cfg.keyHealth && typeof cfg.keyHealth === "object") {
+    for (const id of BUILT_IN_AGENT_IDS) {
+      const h = sanitizeAgentKeyHealth((cfg.keyHealth as Record<string, unknown>)[id])
+      if (h) keyHealth[id] = h
+    }
+  }
   const keys: AgentConfig["keys"] = {}
   if (cfg.keys && typeof cfg.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
@@ -390,10 +403,31 @@ function sanitize(raw: unknown): AgentConfig {
   }
   return {
     keys,
+    keyHealth,
     custom,
     ...(typeof cfg.cloudflareAccountId === "string" && cfg.cloudflareAccountId.trim()
       ? { cloudflareAccountId: cfg.cloudflareAccountId.trim() }
       : {}),
+  }
+}
+
+/** §100: lee el agentConfig desde un objeto vehicle cualquiera (la
+ *  ruta de Settings y el re-chequeo diario comparten ESTE parser). */
+export function parseAgentConfig(vehicle: Record<string, unknown> | null | undefined): AgentConfig {
+  return sanitize(vehicle?.agentConfig)
+}
+
+/** §100: escribe el agentConfig dentro del vehicle preservando el
+ *  resto de campos reservados (tomtomApiKey, agentBrief, serviceKeys…). */
+export function applyAgentConfig(vehicle: Record<string, unknown>, cfg: AgentConfig): Record<string, unknown> {
+  return {
+    ...vehicle,
+    agentConfig: {
+      keys: cfg.keys,
+      keyHealth: cfg.keyHealth,
+      custom: cfg.custom,
+      ...(cfg.cloudflareAccountId ? { cloudflareAccountId: cfg.cloudflareAccountId } : {}),
+    },
   }
 }
 
@@ -527,28 +561,28 @@ export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
 }
 
 export type AgentsStatus = {
-  gemini: { configured: boolean; source: "settings" | "env" | null }
+  gemini: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
   /** §84: Antigravity no tiene llave propia — su estado ES el de
    *  Gemini, espejado: configurado si y solo si la llave de Gemini
    *  existe, y de la misma fuente. */
-  antigravity: { configured: boolean; source: "settings" | "env" | null }
-  deepseek: { configured: boolean; source: "settings" | "env" | null }
-  anthropic: { configured: boolean; source: "settings" | "env" | null }
-  openai: { configured: boolean; source: "settings" | "env" | null }
-  xai: { configured: boolean; source: "settings" | "env" | null }
-  openrouter: { configured: boolean; source: "settings" | "env" | null }
-  zai: { configured: boolean; source: "settings" | "env" | null }
-  groq: { configured: boolean; source: "settings" | "env" | null }
-  cloudflare: { configured: boolean; source: "settings" | "env" | null }
-  siliconflow: { configured: boolean; source: "settings" | "env" | null }
-  mistral: { configured: boolean; source: "settings" | "env" | null }
-  cohere: { configured: boolean; source: "settings" | "env" | null }
-  pollinations: { configured: boolean; source: "settings" | "env" | null }
-  scaleway: { configured: boolean; source: "settings" | "env" | null }
-  alibaba: { configured: boolean; source: "settings" | "env" | null }
-  requesty: { configured: boolean; source: "settings" | "env" | null }
-  vercelGateway: { configured: boolean; source: "settings" | "env" | null }
-  netmind: { configured: boolean; source: "settings" | "env" | null }
+  antigravity: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  deepseek: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  anthropic: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  openai: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  xai: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  openrouter: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  zai: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  groq: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  cloudflare: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  siliconflow: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  mistral: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  cohere: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  pollinations: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  scaleway: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  alibaba: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  requesty: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  vercelGateway: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
+  netmind: { configured: boolean; source: "settings" | "env" | null; health: AgentKeyHealth | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -557,19 +591,23 @@ export type AgentsStatus = {
  *  JAMÁS las llaves. */
 export async function getAgentsStatus(): Promise<AgentsStatus> {
   const cfg = await readAgentConfig()
+  // §100: el estado público lleva el veredicto del último chequeo —
+  // "configurada" sin chequeo se reporta como unchecked, NO como activa.
+  const healthFor = (id: BuiltInAgentId, configured: boolean): AgentKeyHealth | null =>
+    !configured ? null : cfg.keyHealth[id] || uncheckedHealth()
   const st = (id: BuiltInAgentId) =>
     cfg.keys[id]
-      ? { configured: true, source: "settings" as const }
+      ? { configured: true, source: "settings" as const, health: healthFor(id, true) }
       : ENV_FALLBACK[id]()
-        ? { configured: true, source: "env" as const }
-        : { configured: false, source: null }
+        ? { configured: true, source: "env" as const, health: healthFor(id, true) }
+        : { configured: false, source: null, health: null }
   // §83: Cloudflare solo cuenta como configurado con LOS DOS valores
   // (token + Account ID), vengan de Settings o de las env vars.
   const cfToken = cfg.keys.cloudflare || ENV_FALLBACK.cloudflare()
   const cfAccount = cfg.cloudflareAccountId || (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim()
   const cloudflare = cfToken && cfAccount
-    ? { configured: true, source: (cfg.keys.cloudflare || cfg.cloudflareAccountId ? "settings" : "env") as "settings" | "env" }
-    : { configured: false, source: null }
+    ? { configured: true, source: (cfg.keys.cloudflare || cfg.cloudflareAccountId ? "settings" : "env") as "settings" | "env", health: healthFor("cloudflare", true) }
+    : { configured: false, source: null, health: null }
   // §84: Antigravity corre con la llave de Gemini — su estado público
   // es exactamente el de Gemini (misma fuente, mismo configurado).
   const geminiStatus = st("gemini")
