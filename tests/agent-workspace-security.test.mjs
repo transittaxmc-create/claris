@@ -13,6 +13,7 @@ const ajustes = read("components/copiloto/crm/ajustes.tsx")
 const manual = read("components/copiloto/how-it-works-screen.tsx")
 const migration = read("supabase/migrations/20261204200000_agent_threads.sql")
 const workspace = read("components/copiloto/agent-workspace.tsx")
+const crmStyles = read("components/copiloto/crm/crm-styles.ts")
 
 test("thread API authenticates and validates the owner-scoped thread payload", () => {
   assert.match(threads, /supabase\.auth\.getClaims\(\)/)
@@ -515,4 +516,149 @@ test("manual index and section record netmind (§89)", () => {
   assert.match(manual, /one-time signup credit, NOT a permanent free tier/)
   assert.match(manual, /no credit card needed/)
   assert.match(manual, /does not publish an expiry date/)
+})
+
+test("every agent carries its own specialty color (§90)", () => {
+  assert.match(workspace, /const AGENT_COLORS: Record<ProviderId, string>/)
+  for (const entry of ['deepseek: "#4D6BFE"', 'openai: "#10A37F"', 'anthropic: "#E0815F"', 'gemini: "#669DF6"', 'xai: "#9CA3AF"', 'openrouter: "#8A8FF8"', 'zai: "#22D3EE"', 'groq: "#F55036"', 'cloudflare: "#EAB308"', 'antigravity: "#B388FF"', 'siliconflow: "#7C4DFF"', 'mistral: "#FF8A00"', 'cohere: "#F472B6"', 'pollinations: "#84CC16"', 'scaleway: "#C026D3"', 'alibaba: "#FF5C1A"', 'requesty: "#FB7185"', '"vercel-gateway": "#FAFAFA"', 'netmind: "#0EA5E9"']) {
+    assert.ok(workspace.includes(entry), "agent color present: " + entry)
+  }
+  // The color paints the name, the avatar and the bubble frame
+  assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "2e", color: AGENT_COLORS\[agent\.id\]/)
+  assert.match(workspace, /borderColor: agentColor \+ "59"/)
+})
+
+test("the team dropdown lists every agent with name, switch and quota light (§90)", () => {
+  assert.match(workspace, /teamMenuOpen/)
+  assert.match(workspace, /ALL AGENTS/)
+  assert.match(workspace, /aria-haspopup="true"/)
+  assert.match(workspace, /renderQuotaLight\(agent\.id\)/)
+  assert.match(workspace, /Flip a switch to bring an agent into the room — several can be on at once/)
+  // Unconfigured agents stay visible as "Needs key" and cannot be switched on
+  assert.match(workspace, /state: "needs-key", label: "Needs key"/)
+})
+
+test("quota lights count only against limits documented in §82–§89 (§90)", () => {
+  assert.match(workspace, /openrouter: \{ limit: 50, period: "day" \}/)
+  assert.match(workspace, /groq: \{ limit: 1000, period: "day" \}/)
+  assert.match(workspace, /siliconflow: \{ limit: 100, period: "day" \}/)
+  assert.match(workspace, /cohere: \{ limit: 1000, period: "month" \}/)
+  assert.match(workspace, /requesty: \{ limit: 200, period: "day" \}/)
+  assert.match(workspace, /"vercel-gateway": \{ limit: 100, period: "day" \}/)
+  // Local per-agent counter, bumped only on a successful reply
+  assert.match(workspace, /USAGE_KEY = "copiloto_agent_usage_v1"/)
+  assert.match(workspace, /bumpUsage\(id\); setUsageTick/)
+  // Red state says when the agent can be used again
+  assert.match(workspace, /Quota used up — usable again " \+ quotaResetLabel\(rule\)/)
+  // Non-request quotas are provider-counted notes, never local counters
+  assert.match(workspace, /cloudflare: "10,000 Neurons\/day — counted by Cloudflare \(§83\)"/)
+  assert.match(workspace, /alibaba: "1M tokens per model · 90 days \(§87\)"/)
+})
+
+test("the local record is automatic, temporary and keeps events for instant catch-up (§90)", () => {
+  assert.match(workspace, /m\.role === "user" \|\| m\.role === "assistant" \|\| m\.role === "event"/)
+  assert.match(workspace, /archivedLocalRef/)
+  // Once the summary is the record, the temporary copy is cleared and never rewritten
+  assert.match(workspace, /if \(archivedLocalRef\.current\.has\(id\)\) return/)
+  assert.match(workspace, /localStorage\.removeItem\(localKey\(threadId\)\)/)
+})
+
+test("make summary sends the thread to the agent Miguel designated and saves only the summary (§90)", () => {
+  assert.match(workspace, /Make summary/)
+  assert.match(workspace, /CLOSING SUMMARY — PERMANENT RECORD/)
+  assert.match(workspace, /SESSION SUMMARY — PERMANENT RECORD/)
+  assert.match(workspace, /summaryAgent/)
+  assert.match(workspace, /the ONLY permanent record of this session/)
+  // A failed cloud save keeps the local copy and says so
+  assert.match(workspace, /The summary was written but could not be saved to Copilot storage\. The temporary local copy was kept/)
+})
+
+test("messages render formatted — code as code — with a dependency-free renderer (§90)", () => {
+  assert.match(workspace, /function renderFormatted\(content: string\)/)
+  assert.match(workspace, /line\.startsWith\("```"\)/)
+  assert.match(workspace, /renderInline/)
+  assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
+})
+
+test("the room opens wide on large screens (§90)", () => {
+  assert.match(workspace, /2xl:max-w-\[1680px\]/)
+  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0b1b14\] p-3 md:flex/)
+})
+
+test("on desktop the app leaves the phone column; on phone it is the same, a little bigger (§90)", () => {
+  // The cap that made the column, still the base rule for phones
+  assert.match(crmStyles, /\.crmx \.crmx-app\{max-width:480px;margin:0 auto/)
+  // Desktop override at the end of the sheet
+  assert.match(crmStyles, /@media \(min-width:1024px\)/)
+  assert.match(crmStyles, /\.crmx \.crmx-app\{max-width:1560px\}/)
+  assert.match(crmStyles, /\.crmx nav\.bottom\{max-width:1560px\}/)
+  assert.match(crmStyles, /\.crmx \.amanipanel\{width:min\(920px,calc\(100vw - 64px\)\);height:min\(80dvh,780px\)\}/)
+  assert.match(crmStyles, /\.crmx \.tdwrap\{max-width:1120px\}/)
+  // Phone: same elements, slightly less margin
+  assert.match(crmStyles, /\.crmx main\{flex:1;padding:12px 8px 88px;overflow:auto\}/)
+  assert.match(crmStyles, /width:min\(460px,calc\(100vw - 10px\)\)/)
+})
+
+test("manual index and section record the screen package and the desktop layout (§90)", () => {
+  assert.match(manual, /§90 THE ROOM'S SCREEN & THE APP ON A COMPUTER/)
+  assert.match(manual, /title="90\. THE ROOM'S SCREEN & THE APP ON A COMPUTER/)
+  assert.match(manual, /token-by-token streaming is NOT part of this package/)
+  assert.match(manual, /480px before → 1560px after/)
+  assert.match(manual, /370px → 380px/)
+  assert.match(manual, /Make summary/)
+})
+
+test("every agent carries the verified link to its key page — room dropdown and Settings (§90)", () => {
+  const links = {
+    deepseek: "https://platform.deepseek.com/api_keys",
+    openai: "https://platform.openai.com/api-keys",
+    anthropic: "https://console.anthropic.com/settings/keys",
+    gemini: "https://aistudio.google.com/apikey",
+    xai: "https://console.x.ai",
+    openrouter: "https://openrouter.ai/keys",
+    zai: "https://z.ai/manage-apikey/apikey-list",
+    groq: "https://console.groq.com/keys",
+    cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
+    siliconflow: "https://cloud.siliconflow.com/account/ak",
+    mistral: "https://console.mistral.ai/api-keys",
+    cohere: "https://dashboard.cohere.com/api-keys",
+    pollinations: "https://enter.pollinations.ai",
+    scaleway: "https://console.scaleway.com/iam/api-keys",
+    alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
+    requesty: "https://app.requesty.ai",
+    netmind: "https://power.netmind.ai",
+  }
+  for (const [id, url] of Object.entries(links)) {
+    assert.ok(workspace.includes(url), "workspace AGENT_KEY_LINKS missing " + id + " " + url)
+    assert.ok(ajustes.includes(url), "ajustes key link missing " + id + " " + url)
+  }
+  // Vercel AI Gateway's key lives in Miguel's Vercel dashboard; Antigravity links to the Gemini key page it runs on
+  assert.ok(workspace.includes("https://vercel.com/dashboard"))
+  assert.ok(ajustes.includes("https://vercel.com/dashboard"))
+  assert.match(workspace, /antigravity: "https:\/\/aistudio\.google\.com\/apikey"/)
+  assert.match(workspace, /AGENT_KEY_LINKS\[agent\.id\]/)
+  assert.match(workspace, /Get key ↗/)
+  assert.match(ajustes, /keyUrl=/)
+  assert.match(ajustes, /Get key ↗/)
+  // NVIDIA is NOT a mounted provider (Miguel's decision, §90): no built-in id, no Settings field
+  assert.doesNotMatch(agentKeys, /\| "nvidia"/)
+  assert.doesNotMatch(ajustes, /saveBuiltIn\("nvidia"\)/)
+})
+
+test("Settings classifies the agent keys behind one dropdown — only the picked agent's form opens (§90)", () => {
+  assert.match(ajustes, /const \[agentPick, setAgentPick\] = useState<string>\("gemini"\)/)
+  assert.match(ajustes, /<select value=\{agentPick\}/)
+  for (const id of ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
+    assert.ok(ajustes.includes('<option value="' + id + '">'), "missing option " + id)
+    assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
+  }
+  const gates = ajustes.match(/agentPick ===/g) || []
+  assert.equal(gates.length, 18)
+})
+
+test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
+  assert.match(manual, /EVERY AGENT CARRIES ITS KEY WEBSITE/)
+  assert.match(manual, /SETTINGS KEYS ARE CLASSIFIED/)
+  assert.match(manual, /NVIDIA — EVALUATED AND NOT MOUNTED/)
+  assert.match(manual, /testing and evaluation only, not production/)
 })

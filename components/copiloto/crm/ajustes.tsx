@@ -235,6 +235,7 @@ function BuiltInKeyField(props: {
   onSave: () => void
   onRemove: () => void
   busy: boolean
+  keyUrl?: string
 }) {
   return (
     <>
@@ -243,6 +244,11 @@ function BuiltInKeyField(props: {
       </div>
       <div className="fld">
         <label>{props.label}</label>
+        {props.keyUrl ? (
+          <a href={props.keyUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12, marginLeft: 8 }}>
+            {tx("Get key ↗")}
+          </a>
+        ) : null}
         <input
           type="password"
           autoComplete="off"
@@ -316,6 +322,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [requestyKey, setRequestyKey] = useState("")
   const [vercelGatewayKey, setVercelGatewayKey] = useState("")
   const [netmindKey, setNetmindKey] = useState("")
+  const [agentPick, setAgentPick] = useState<string>("gemini")
   const [cloudflareAccountId, setCloudflareAccountId] = useState("")
   const [cloudflareToken, setCloudflareToken] = useState("")
   const keyFields: Record<BuiltInId, { value: string; set: (v: string) => void }> = {
@@ -508,8 +515,33 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     <>
       <div className="setsec">{tx("AGENTS — API KEYS")}</div>
       <div className="notebox">{tx("The agents' keys live here, like the TomTom key: stored privately in your account, used only by the server, never shown again. Paste a key and that agent turns on in the chat — nothing else to set up.")}</div>
-      <BuiltInKeyField
+      <div className="fld">
+        <label>{tx("AGENT — pick one to open its key form (only that form opens; the rest stay closed)")}</label>
+        <select value={agentPick} onChange={(e) => setAgentPick(e.target.value)}>
+          <option value="gemini">Gemini — Google</option>
+          <option value="deepseek">DeepSeek — Dixie</option>
+          <option value="anthropic">Anthropic — Claude</option>
+          <option value="openai">OpenAI — ChatGPT</option>
+          <option value="xai">xAI — Grok</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="zai">Z.AI — GLM</option>
+          <option value="groq">Groq</option>
+          <option value="cloudflare">Cloudflare — Workers AI</option>
+          <option value="siliconflow">SiliconFlow</option>
+          <option value="mistral">Mistral</option>
+          <option value="cohere">Cohere</option>
+          <option value="pollinations">Pollinations</option>
+          <option value="scaleway">Scaleway</option>
+          <option value="alibaba">Alibaba — Qwen</option>
+          <option value="requesty">Requesty</option>
+          <option value="vercelGateway">Vercel AI Gateway</option>
+          <option value="netmind">NetMind</option>
+        </select>
+      </div>
+      {agentPick === "gemini" && (
+<BuiltInKeyField
         label={tx("Gemini API key — accounting assistant")}
+        keyUrl="https://aistudio.google.com/apikey"
         configured={status ? status.gemini.configured : null}
         activeText={tx("Gemini key active.")}
         waitingText={tx("No Gemini key in Settings — the server variable still applies if one exists.")}
@@ -519,8 +551,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("gemini")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "deepseek" && (
+<BuiltInKeyField
         label={tx("DeepSeek API key — Dixie")}
+        keyUrl="https://platform.deepseek.com/api_keys"
         configured={status ? status.deepseek.configured : null}
         activeText={tx("DeepSeek key active — Dixie answers in the CRM chat.")}
         waitingText={tx("No DeepSeek key yet — Dixie is waiting for it.")}
@@ -530,8 +565,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("deepseek")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "anthropic" && (
+<BuiltInKeyField
         label={tx("Anthropic API key — Claude")}
+        keyUrl="https://console.anthropic.com/settings/keys"
         configured={status ? status.anthropic.configured : null}
         activeText={tx("Anthropic key active — Claude answers in the CRM chat.")}
         waitingText={tx("No Anthropic key yet — Claude is waiting for it.")}
@@ -541,8 +579,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("anthropic")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "openai" && (
+<BuiltInKeyField
         label={tx("OpenAI API key — ChatGPT")}
+        keyUrl="https://platform.openai.com/api-keys"
         configured={status ? status.openai.configured : null}
         activeText={tx("OpenAI key active — ChatGPT answers in the CRM chat.")}
         waitingText={tx("No OpenAI key yet — ChatGPT is waiting for it.")}
@@ -552,8 +593,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("openai")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "xai" && (
+<BuiltInKeyField
         label={tx("xAI API key — Grok")}
+        keyUrl="https://console.x.ai"
         configured={status ? status.xai.configured : null}
         activeText={tx("xAI key active — Grok answers in the CRM chat.")}
         waitingText={tx("No xAI key yet — Grok is waiting for it.")}
@@ -563,8 +607,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("xai")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "openrouter" && (
+<BuiltInKeyField
         label={tx("OpenRouter API key — free package")}
+        keyUrl="https://openrouter.ai/keys"
         configured={status ? status.openrouter.configured : null}
         activeText={tx("OpenRouter key active — the free package (Nemotron 3 Ultra, Nemotron 3.5 Super VL, ERNIE-5.5-Flash-Preview, Gemma 4 31B) answers in the AI Team room.")}
         waitingText={tx("No OpenRouter key yet — the free package is waiting for it.")}
@@ -574,8 +621,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("openrouter")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "zai" && (
+<BuiltInKeyField
         label={tx("Z.AI API key — GLM free models")}
+        keyUrl="https://z.ai/manage-apikey/apikey-list"
         configured={status ? status.zai.configured : null}
         activeText={tx("Z.AI key active — the free GLM package (GLM-4.7-Flash, GLM-4.6V-Flash, GLM-4.5-Flash) answers in the AI Team room.")}
         waitingText={tx("No Z.AI key yet — the free GLM package is waiting for it.")}
@@ -585,8 +635,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("zai")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "groq" && (
+<BuiltInKeyField
         label={tx("Groq API key — free tier")}
+        keyUrl="https://console.groq.com/keys"
         configured={status ? status.groq.configured : null}
         activeText={tx("Groq key active — the free package (GPT-OSS 120B, Qwen3.8 27B, GPT-OSS 20B) answers in the AI Team room.")}
         waitingText={tx("No Groq key yet — the free package is waiting for it.")}
@@ -596,8 +649,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("groq")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "siliconflow" && (
+<BuiltInKeyField
         label={tx("SiliconFlow API key — free models")}
+        keyUrl="https://cloud.siliconflow.com/account/ak"
         configured={status ? status.siliconflow.configured : null}
         activeText={tx("SiliconFlow key active — the free package (DeepSeek-R1, Qwen3 8B, GLM-4 9B) answers in the AI Team room.")}
         waitingText={tx("No SiliconFlow key yet — the free package is waiting for it.")}
@@ -607,8 +663,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("siliconflow")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "mistral" && (
+<BuiltInKeyField
         label={tx("Mistral API key — free tier")}
+        keyUrl="https://console.mistral.ai/api-keys"
         configured={status ? status.mistral.configured : null}
         activeText={tx("Mistral key active — the free Experiment package (Mistral Small, Mistral Medium, Codestral) answers in the AI Team room.")}
         waitingText={tx("No Mistral key yet — the free package is waiting for it.")}
@@ -618,8 +677,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("mistral")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "cohere" && (
+<BuiltInKeyField
         label={tx("Cohere API key — free tier")}
+        keyUrl="https://dashboard.cohere.com/api-keys"
         configured={status ? status.cohere.configured : null}
         activeText={tx("Cohere key active — the free trial package (Command A, Command R7B) answers in the AI Team room.")}
         waitingText={tx("No Cohere key yet — the free package is waiting for it.")}
@@ -629,8 +691,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("cohere")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "pollinations" && (
+<BuiltInKeyField
         label={tx("Pollinations API key — free credits")}
+        keyUrl="https://enter.pollinations.ai"
         configured={status ? status.pollinations.configured : null}
         activeText={tx("Pollinations key active — the free package (DeepSeek V4.1 Flash, Qwen3 VL 235B, GLM-5.3, Kimi K3.1 Pro) answers in the AI Team room.")}
         waitingText={tx("No Pollinations key yet — the free package is waiting for it.")}
@@ -640,8 +705,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("pollinations")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "scaleway" && (
+<BuiltInKeyField
         label={tx("Scaleway API key — free while in beta")}
+        keyUrl="https://console.scaleway.com/iam/api-keys"
         configured={status ? status.scaleway.configured : null}
         activeText={tx("Scaleway key active — the free-while-in-beta package (GLM-5.3, DeepSeek V4.1 Flash, Qwen3.8 27B, Llama 3.3 70B) answers in the AI Team room.")}
         waitingText={tx("No Scaleway key yet — the free package is waiting for it.")}
@@ -651,8 +719,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("scaleway")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "alibaba" && (
+<BuiltInKeyField
         label={tx("Alibaba API key — Qwen free quota")}
+        keyUrl="https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key"
         configured={status ? status.alibaba.configured : null}
         activeText={tx("Alibaba key active — the Qwen package (Qwen3.7 Plus, Qwen3.8 Flash, Qwen4 Max) answers in the AI Team room on the 90-day free quota.")}
         waitingText={tx("No Alibaba key yet — the Qwen free-quota package is waiting for it.")}
@@ -662,8 +733,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("alibaba")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "requesty" && (
+<BuiltInKeyField
         label={tx("Requesty API key — 200 free requests/day")}
+        keyUrl="https://app.requesty.ai"
         configured={status ? status.requesty.configured : null}
         activeText={tx("Requesty key active — the free package (Nemotron 3 Ultra, Gemma 4 31B, Nemotron 3.5 Lightning) answers in the AI Team room within the free tier's 200 requests per day.")}
         waitingText={tx("No Requesty key yet — the free package is waiting for it.")}
@@ -673,8 +747,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("requesty")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "vercelGateway" && (
+<BuiltInKeyField
         label={tx("Vercel AI Gateway API key — $5/mo free credit")}
+        keyUrl="https://vercel.com/dashboard"
         configured={status ? status.vercelGateway.configured : null}
         activeText={tx("Vercel AI Gateway key active — the $0 package (Nemotron 3.5 Lightning Free, Flint v1.1, Beam 1.0 Contributor) answers in the AI Team room without consuming the $5/month free credit.")}
         waitingText={tx("No Vercel AI Gateway key yet — the $0 package is waiting for it.")}
@@ -684,8 +761,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("vercelGateway")}
         busy={busy}
       />
-      <BuiltInKeyField
+      )}
+      {agentPick === "netmind" && (
+<BuiltInKeyField
         label={tx("NetMind API key — 1,000 free signup credits")}
+        keyUrl="https://power.netmind.ai"
         configured={status ? status.netmind.configured : null}
         activeText={tx("NetMind key active — the package (DeepSeek V4 Pro, DeepSeek V4.1 Flash, Qwen3.8 Max) answers in the AI Team room, spending the one-time 1,000 free signup credits.")}
         waitingText={tx("No NetMind key yet — the package is waiting for it.")}
@@ -695,6 +775,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("netmind")}
         busy={busy}
       />
+      )}
+      {agentPick === "cloudflare" && (
+        <>
       <div className="notebox">
         {status === null
           ? tx("Checking…")
@@ -721,6 +804,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
           placeholder={tx("Paste the API token")}
         />
       </div>
+      <div style={{ margin: "4px 0 8px" }}>
+        <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
+          {tx("Get key ↗")}
+        </a>
+      </div>
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" className="btn primary" disabled={busy || !cloudflareAccountId.trim() || !cloudflareToken.trim()} onClick={() => void saveCloudflare()}>
           {tx("Save key")}
@@ -731,6 +819,8 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
           </button>
         ) : null}
       </div>
+        </>
+      )}
       {msg ? <div className="notebox">{msg}</div> : null}
       <div className="setsec">{tx("MORE AGENTS")}</div>
       <div className="notebox">{tx("Add any other agent whose API is OpenAI-compatible: a name, its key, and optionally its model and endpoint. It appears as an option in the CRM chat and answers there.")}</div>
