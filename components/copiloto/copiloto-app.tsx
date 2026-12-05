@@ -30,6 +30,7 @@ import { DispatchFab } from "./dispatch-fab"
 import { findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
 import { requestOpenAccount } from "./account-flags"
 import { useShift } from "./shift"
+import { resolvePanelReservation, type PanelClientLike, type PanelReservationDraft, type PanelReservationOutcome } from "@/lib/crm/panel-reservation"
 import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { startFinanceCloud } from "./finance-cloud"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
@@ -568,6 +569,45 @@ export function CopilotoApp() {
     return valid.length
   }
 
+  /* §95: ejecutor de reservaciones del panel — la orden de Miguel en
+   * el chat de Copiloto AI crea la reservación en el CRM en el mismo
+   * turno: se resuelve contra las MISMAS llaves locales del CRM
+   * (clientes y reservaciones), la tarifa acordada de la ficha manda
+   * y el duplicado se bloquea con la regla del CRM. La pantalla del
+   * CRM hidrata de esta llave al abrir y su sincronización la sube a
+   * la nube, igual que una reservación creada en el formulario. */
+  function applyPanelReservations(drafts: PanelReservationDraft[]): PanelReservationOutcome[] {
+    let clients: PanelClientLike[] = []
+    let reservations: Array<Record<string, unknown>> = []
+    try {
+      const c = JSON.parse(localStorage.getItem("claris_crm_clients_v1") || "[]")
+      if (Array.isArray(c)) clients = c as PanelClientLike[]
+      const r = JSON.parse(localStorage.getItem("claris_crm_reservations_v1") || "[]")
+      if (Array.isArray(r)) reservations = r as Array<Record<string, unknown>>
+    } catch {
+      return drafts.map(() => ({ kind: "invalid", ref: "", label: "", reason: "The CRM data on this device could not be read — nothing was created." }) as PanelReservationOutcome)
+    }
+    const outcomes: PanelReservationOutcome[] = []
+    const created: Array<Record<string, unknown>> = []
+    for (const draft of drafts) {
+      const outcome = resolvePanelReservation(clients, [...reservations, ...created], draft)
+      outcomes.push(outcome)
+      if (outcome.kind === "created") created.push(outcome.reservation)
+    }
+    if (created.length > 0) {
+      try {
+        localStorage.setItem("claris_crm_reservations_v1", JSON.stringify([...created, ...reservations]))
+      } catch {
+        return outcomes.map((o) =>
+          o.kind === "created"
+            ? ({ kind: "invalid", ref: "", label: "", reason: "The reservation could not be written on this device — nothing was created." } as PanelReservationOutcome)
+            : o,
+        )
+      }
+    }
+    return outcomes
+  }
+
   function deleteTrip(id: string) {
     tombstonesRef.current = addTombstone(id)
     setTrips((prev) => prev.filter((p) => p.id !== id))
@@ -1046,6 +1086,7 @@ export function CopilotoApp() {
               onApplyBankMatches={applyBankMatches}
               onApplyExpenseUpdates={applyExpenseUpdates}
               onApplySchedules={applySchedules}
+              onApplyReservations={applyPanelReservations}
               onSaveExpense={saveExpense}
               onBack={() => setTab("ENTRY")}
             />

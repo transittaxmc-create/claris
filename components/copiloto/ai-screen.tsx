@@ -24,6 +24,7 @@ import { reconSummary, reconViewOf, expectedOf, receivedOf } from "./reconciliat
 import { bankSnapshotUrl, resolveBankSnapshotResponse } from "./bank-snapshot-cache"
 import { parseBankCsv } from "@/lib/bank-csv"
 import { localDateKey } from "@/lib/dates"
+import type { PanelReservationDraft, PanelReservationOutcome } from "@/lib/crm/panel-reservation"
 import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from "./receipts"
 import { buildRegisters, accountIdFor, accountDisplayName, type RegisterAccount } from "./registers-store"
 import { AgenteLoco } from "./agente-loco"
@@ -286,12 +287,62 @@ interface SnapTx {
   amount?: number
 }
 
+/* §95: contexto CRM del dispositivo para el panel — directorio de
+ * clientes (con SU tarifa acordada) y reservaciones vigentes, leídos
+ * de las MISMAS llaves que el CRM usa como caché local en este
+ * teléfono. La ruta lo pega al prompt del asistente: el agente lee la
+ * ficha del cliente antes de actuar. Sin CRM en el dispositivo, no se
+ * manda nada y el chat queda como antes. */
+function readCrmPanelContext(): { crmClients?: unknown[]; crmReservations?: unknown[] } {
+  try {
+    const clientsRaw = JSON.parse(localStorage.getItem("claris_crm_clients_v1") || "[]")
+    if (!Array.isArray(clientsRaw) || clientsRaw.length === 0) return {}
+    const crmClients = clientsRaw
+      .slice(0, 60)
+      .map((c: any) => ({
+        id: String(c?.id || ""),
+        name: String(c?.name || ""),
+        phone: String(c?.phone || ""),
+        accountNumber: String(c?.accountNumber || ""),
+        specialFare: String(c?.specialFare || ""),
+        fareReason: String(c?.fareReason || ""),
+        notes: String(c?.notes || ""),
+        address: String(c?.address || ""),
+        status: String(c?.status || ""),
+      }))
+      .filter((c) => c.id)
+    const resRaw = JSON.parse(localStorage.getItem("claris_crm_reservations_v1") || "[]")
+    const floor = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)
+    const crmReservations = (Array.isArray(resRaw) ? resRaw : [])
+      .filter((r: any) => r && r.status !== "Cancelled" && String(r.serviceDate || "") >= floor)
+      .sort((a: any, b: any) => String((a.serviceDate || "") + (a.pickupTime || "")).localeCompare(String((b.serviceDate || "") + (b.pickupTime || ""))))
+      .slice(0, 40)
+      .map((r: any) => ({
+        id: String(r.id || ""),
+        clientId: String(r.clientId || ""),
+        passengerName: String(r.passengerName || ""),
+        passengerPhone: String(r.passengerPhone || ""),
+        serviceDate: String(r.serviceDate || ""),
+        pickupTime: String(r.pickupTime || ""),
+        pickupAddress: String(r.pickupAddress || ""),
+        dropoffAddress: String(r.dropoffAddress || ""),
+        fare: Number(r.fare) || 0,
+        paymentMethod: String(r.paymentMethod || ""),
+        status: String(r.status || ""),
+      }))
+    return { crmClients, crmReservations }
+  } catch {
+    return {}
+  }
+}
+
 export function AIScreen({
   trips,
   expenses,
   onApplyBankMatches,
   onApplyExpenseUpdates,
   onApplySchedules,
+  onApplyReservations,
   onSaveExpense,
   onBack,
 }: {
@@ -300,6 +351,10 @@ export function AIScreen({
   onApplyBankMatches?: (matches: { tripId: string; amount: number }[]) => number
   onApplyExpenseUpdates?: (updates: { expenseId: string; category?: string; classification?: "business" | "personal" }[]) => number
   onApplySchedules?: (schedules: ScheduledEntry[]) => number
+  /** §95: ejecutor de reservaciones del panel — crea la reservación
+   *  en el CRM en el mismo turno (o detecta el duplicado) y devuelve
+   *  el resultado concreto por borrador. Sin ronda de confirmación. */
+  onApplyReservations?: (drafts: PanelReservationDraft[]) => PanelReservationOutcome[]
   /** Guardado real de un gasto clasificado (registro por cuenta). Si falta,
    *  el escaneo cae al camino histórico de Proyecciones (onApplySchedules). */
   onSaveExpense?: (e: Expense) => void
@@ -1038,7 +1093,7 @@ export function AIScreen({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: [...messages, userMsg].map((m) => ({ role: m.role, content: m.content })),
-          context: metrics,
+          context: { ...metrics, ...readCrmPanelContext() },
         }),
       })
 
@@ -1067,6 +1122,25 @@ export function AIScreen({
           const applied = onApplyExpenseUpdates(expenseUpdates)
           if (applied > 0) algoSeGuardo = true
           appliedNote += `\n\n🏷️ EXPENSES: ${applied} correction${applied === 1 ? "" : "s"} (category / Business-Personal).`
+        }
+        // §95: la reservación del panel se EJECUTA en este turno —
+        // creada en el CRM con su referencia, o detectada como ya
+        // registrada. Nunca queda como propuesta pendiente.
+        const reservationDrafts = data.structured?.reservations
+        if (Array.isArray(reservationDrafts) && reservationDrafts.length > 0 && onApplyReservations) {
+          const outcomes = onApplyReservations(reservationDrafts)
+          for (const o of outcomes) {
+            if (o.kind === "created") {
+              algoSeGuardo = true
+              appliedNote += `\n\n✅ CRM: Reservation created — ${o.label} · ${o.ref}`
+            } else if (o.kind === "duplicate") {
+              appliedNote += `\n\nℹ️ CRM: That trip is already registered — not duplicated. ${o.label}`
+            } else {
+              appliedNote += `\n\n⚠️ CRM: ${o.reason}`
+            }
+          }
+        } else if (data.structured?.alreadyBooked) {
+          appliedNote += `\n\nℹ️ CRM: That trip is already registered — not duplicated.`
         }
         let replyText = data.reply
         const aiDiceGuardado = /registrad[oa]|guardad[oa]|listo|hecho/i.test(replyText)
