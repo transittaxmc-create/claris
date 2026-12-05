@@ -217,11 +217,9 @@ export function TripMapBlock({
     <section className="tdcard td-mapcard" data-map-ready={configured === true && view ? "1" : "0"}>
       <div className="td-maphead">
         <strong>{tx("Live map")}</strong>
-        <span className={gpsReady && configured !== false ? "td-mapshare on" : "td-mapshare"}>
+        <span className={gpsReady ? "td-mapshare on" : "td-mapshare"}>
           <i />
-          {configured === false
-            ? tx(gpsReady ? "GPS on · map needs the TomTom key" : "Waiting for GPS · map needs the TomTom key")
-            : tx(gpsReady ? "GPS on" : "Waiting for GPS")}
+          {tx(gpsReady ? "GPS on" : "Waiting for GPS")}
         </span>
       </div>
       {/* EL SITIO PROPIO DEL SELECTOR (orden de Miguel, 2026-12-03
@@ -239,7 +237,10 @@ export function TripMapBlock({
         </div>
       )}
       {configured === false ? (
-        <p className="td-mapmsg">{tx("Live map not configured — the TomTom key is missing.")}</p>
+        <div className="td-mapoff">
+          <p>{tx("TomTom map is off. The key is missing.")}</p>
+          <p className="sub">{tx("Navigate still opens Google Maps.")}</p>
+        </div>
       ) : !view ? (
         <p className="td-mapmsg">{tx("Map unavailable — the map needs GPS or the trip addresses")}</p>
       ) : (

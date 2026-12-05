@@ -143,10 +143,10 @@ export const CRM_CSS = `
 .crmx .td-fullroute{display:inline-flex;align-items:center;gap:4px;color:var(--signal);font:800 13px var(--body);letter-spacing:.05em;text-decoration:none;min-width:86px;justify-content:flex-end}
 .crmx .td-share{display:inline-flex;align-items:center;gap:5px;background:none;border:none;color:var(--td-link);font:600 16.5px var(--body);cursor:pointer;padding:6px 4px;min-width:86px;justify-content:flex-end}
 .crmx .tdcard{background:linear-gradient(180deg,var(--td-card-0),var(--td-card-1));border:1px solid var(--td-line-2);border-radius:18px;padding:16px;margin-bottom:12px}
-.crmx .td-mapcard{padding:0;overflow:hidden}
+.crmx .td-mapcard{padding:0;overflow:visible}
 .crmx .td-maphead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 10px}
 .crmx .td-maphead strong{font-size:15px;font-weight:800;color:var(--td-ink)}
-.crmx .td-mapshare{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--td-mut);border:1px solid var(--td-line-2);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.crmx .td-mapshare{display:inline-flex;align-items:center;gap:6px;max-width:46%;font-size:11.5px;font-weight:700;color:var(--td-mut);border:1px solid var(--td-line-2);border-radius:999px;padding:4px 9px;line-height:1.2;text-align:right}
 .crmx .td-mapshare i{width:8px;height:8px;border-radius:50%;background:#64748B;flex:none}
 .crmx .td-mapshare.on{color:#4ADE80}
 .crmx .td-mapshare.on i{background:#22C55E;box-shadow:0 0 6px #22C55E}
@@ -157,10 +157,13 @@ export const CRM_CSS = `
 .crmx .td-mapmarklabel{margin-top:1px;background:rgba(6,14,27,.88);color:#fff;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px;white-space:nowrap}
 .crmx .td-mapme{position:absolute;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;background:#2563EB;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:4;pointer-events:none}
 .crmx .td-mapattr{position:absolute;right:6px;bottom:5px;font-size:10px;font-weight:600;color:rgba(255,255,255,.85);background:rgba(6,14,27,.65);border-radius:5px;padding:1px 5px;z-index:5;pointer-events:none}
-.crmx .td-mapeta{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px 12px}
-.crmx .td-mapeta span{font-size:14.5px;font-weight:800;color:var(--td-ink)}
+.crmx .td-mapeta{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px 12px;flex-wrap:wrap}
+.crmx .td-mapeta span{min-width:0;font-size:14.5px;font-weight:800;color:var(--td-ink);line-height:1.25}
 .crmx .td-mapeta small{font-size:12px;font-weight:700;color:var(--td-mut);white-space:nowrap}
-.crmx .td-mapmsg{margin:0;padding:0 14px 14px;font-size:13px;font-weight:600;color:var(--td-mut)}
+.crmx .td-mapmsg{margin:0;padding:0 14px 14px;font-size:13px;font-weight:600;color:var(--td-mut);line-height:1.35}
+.crmx .td-mapoff{padding:2px 14px 14px}
+.crmx .td-mapoff p{margin:0;font-size:14px;font-weight:700;color:var(--td-ink);line-height:1.3}
+.crmx .td-mapoff .sub{margin-top:4px;font-size:13px;font-weight:600;color:var(--td-mut)}
 .crmx .td-toprow{display:flex;align-items:center;gap:12px}
 .crmx .td-avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(180deg,var(--td-avatar-0),var(--td-avatar-1));display:grid;place-items:center;flex:none;overflow:hidden}
 .crmx .td-name{font:700 19px var(--body);color:var(--td-ink);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
