@@ -185,8 +185,9 @@ export const CRM_CSS = `
 .crmx .td-fpill{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--td-ok-fill);color:var(--td-ok-text);background:var(--td-ok-wash);border-radius:8px;padding:6px 13px;font:700 14.5px var(--body)}
 .crmx .td-fpill.yellow{border-color:var(--td-warn-border);color:var(--td-warn-text);background:rgba(255,193,26,.10)}
 .crmx .td-fpill.red{border-color:var(--td-red-2);color:var(--td-red-2-text);background:rgba(199,62,66,.12)}
-.crmx .tdsteps{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
-.crmx .tdstep{min-width:0;display:flex;flex-direction:row;align-items:center;gap:8px;text-align:left;position:relative}
+.crmx .tdsteps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 10px}
+.crmx .tdstep{grid-column:span 3;min-width:0;display:flex;flex-direction:row;align-items:center;gap:8px;text-align:left;position:relative}
+.crmx .tdstep:last-child:nth-child(odd){grid-column:2 / span 3}
 .crmx .tdstep::before{display:none}
 .crmx .tdstep .dot{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--td-step-idle);color:var(--td-step-txt);font:700 13px var(--body);z-index:1;border:2px solid var(--td-step-idle)}
 .crmx .tdstep.done .dot{background:var(--td-ok-fill);border-color:var(--td-ok-fill);color:#fff}
@@ -200,7 +201,7 @@ export const CRM_CSS = `
    como base, descartó la clara y dejó "I'm On My Way" MARCADO como
    decisión suya pendiente (ni se suma ni se descarta). El botón
    queda exactamente como está en producción hasta que él diga. */
-.crmx .td-stagebtn{flex:1;min-width:0;background:var(--td-btn-2);border:1.5px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 8px;font:700 14px var(--body);display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:normal;text-align:center;line-height:1.15}
+.crmx .td-stagebtn{flex:1;min-width:0;min-height:48px;background:var(--td-btn-2);border:1.5px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 8px;font:700 14px var(--body);display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:normal;text-align:center;line-height:1.15;text-wrap:balance}
 .crmx .td-stagebtn.live{background:var(--yellow);color:var(--on-signal);border-color:var(--yellow)}
 .crmx .td-stagebtn.done{background:var(--td-act-1);color:var(--td-ok-text);cursor:default}
 .crmx .td-fare4{display:flex;align-items:stretch}
@@ -215,9 +216,11 @@ export const CRM_CSS = `
 .crmx .td-eta{margin-left:auto;text-align:right;flex:none}
 .crmx .td-eta b{font:700 15px var(--body);color:#fff}
 .crmx .td-eta span{display:block;color:var(--signal);font:700 13px var(--body);margin-top:1px}
-.crmx .td-addr{font:500 15.5px var(--body);color:var(--td-ink-3);margin:7px 0 13px 0;line-height:1.35;overflow-wrap:anywhere}
+.crmx .td-addr{font:500 15.5px var(--body);color:var(--td-ink-3);margin:7px 0 13px 0;line-height:1.35;overflow-wrap:anywhere;text-wrap:pretty}
 .crmx .td-navrow{display:flex;gap:8px;align-items:stretch}
-.crmx .td-nav{flex:1;min-width:0;background:var(--td-btn-2);border:1px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 8px;font:600 13.5px var(--body);display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;cursor:pointer;white-space:normal;text-align:center;line-height:1.2}
+.crmx .td-nav{flex:1;min-width:0;min-height:48px;background:var(--td-btn-2);border:1px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 8px;font:600 13.5px var(--body);display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;cursor:pointer;white-space:normal;text-align:center;line-height:1.2;text-wrap:balance}
+.crmx .td-nav:focus-visible,.crmx .td-stagebtn:focus-visible,.crmx .td-act:focus-visible,.crmx .td-call:focus-visible,.crmx .td-routebar:focus-visible,.crmx .td-edit:focus-visible,.crmx .td-del:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+.crmx .td-eta b,.crmx .td-fcol b,.crmx .td-proof .who b,.crmx .td-mapeta span{font-variant-numeric:tabular-nums}
 .crmx .td-navtile{width:47px;height:47px;border-radius:8px;display:grid;place-items:center;flex:none;border:1px solid var(--td-line-3);text-decoration:none}
 .crmx .td-frow{display:flex;justify-content:space-between;align-items:center;padding:6.5px 0;font-size:15.5px}
 .crmx .td-proof{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--td-line)}
