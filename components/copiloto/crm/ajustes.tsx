@@ -265,7 +265,7 @@ function BuiltInKeyField(props: {
   )
 }
 
-type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai"
+type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere"
 
 type AgentsStatus = {
   gemini: { configured: boolean }
@@ -273,6 +273,13 @@ type AgentsStatus = {
   anthropic: { configured: boolean }
   openai: { configured: boolean }
   xai: { configured: boolean }
+  openrouter: { configured: boolean }
+  zai: { configured: boolean }
+  groq: { configured: boolean }
+  cloudflare: { configured: boolean }
+  siliconflow: { configured: boolean }
+  mistral: { configured: boolean }
+  cohere: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -291,12 +298,26 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [anthropicKey, setAnthropicKey] = useState("")
   const [openaiKey, setOpenaiKey] = useState("")
   const [xaiKey, setXaiKey] = useState("")
+  const [openrouterKey, setOpenrouterKey] = useState("")
+  const [zaiKey, setZaiKey] = useState("")
+  const [groqKey, setGroqKey] = useState("")
+  const [siliconflowKey, setSiliconflowKey] = useState("")
+  const [mistralKey, setMistralKey] = useState("")
+  const [cohereKey, setCohereKey] = useState("")
+  const [cloudflareAccountId, setCloudflareAccountId] = useState("")
+  const [cloudflareToken, setCloudflareToken] = useState("")
   const keyFields: Record<BuiltInId, { value: string; set: (v: string) => void }> = {
     gemini: { value: geminiKey, set: setGeminiKey },
     deepseek: { value: deepseekKey, set: setDeepseekKey },
     anthropic: { value: anthropicKey, set: setAnthropicKey },
     openai: { value: openaiKey, set: setOpenaiKey },
     xai: { value: xaiKey, set: setXaiKey },
+    openrouter: { value: openrouterKey, set: setOpenrouterKey },
+    zai: { value: zaiKey, set: setZaiKey },
+    groq: { value: groqKey, set: setGroqKey },
+    siliconflow: { value: siliconflowKey, set: setSiliconflowKey },
+    mistral: { value: mistralKey, set: setMistralKey },
+    cohere: { value: cohereKey, set: setCohereKey },
   }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -359,6 +380,55 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider }),
+      })
+      if (res.ok) setStatus((await res.json()) as AgentsStatus)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Cloudflare (§83) guarda DOS valores juntos: Account ID + API Token.
+  const saveCloudflare = async () => {
+    const accountId = cloudflareAccountId.trim()
+    const key = cloudflareToken.trim()
+    if (!accountId || !key || busy) return
+    setBusy(true)
+    setMsg("")
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "cloudflare", key, accountId }),
+      })
+      const data = (await res.json().catch(() => ({}))) as AgentsStatus & { verified?: boolean; error?: string }
+      if (res.ok && data && data.cloudflare) {
+        setStatus(data)
+        setCloudflareAccountId("")
+        setCloudflareToken("")
+        setMsg(data.verified ? tx("Key saved and verified with the provider.") : tx("Key saved."))
+        ctx.toast(tx("Key saved."))
+      } else if (data.error === "key_rejected_by_cloudflare") {
+        setMsg(tx("That key was rejected by the provider — check it and try again."))
+      } else if (res.status === 401) {
+        setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
+      } else {
+        setMsg(tx("The key could not be saved. Try again."))
+      }
+    } catch {
+      setMsg(tx("The key could not be saved. Try again."))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const removeCloudflare = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "cloudflare" }),
       })
       if (res.ok) setStatus((await res.json()) as AgentsStatus)
     } finally {
@@ -475,6 +545,108 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("xai")}
         busy={busy}
       />
+      <BuiltInKeyField
+        label={tx("OpenRouter API key — free package")}
+        configured={status ? status.openrouter.configured : null}
+        activeText={tx("OpenRouter key active — the free package (Nemotron 3 Ultra, Nemotron 3.5 Super VL, ERNIE-5.5-Flash-Preview, Gemma 4 31B) answers in the AI Team room.")}
+        waitingText={tx("No OpenRouter key yet — the free package is waiting for it.")}
+        value={openrouterKey}
+        onChange={setOpenrouterKey}
+        onSave={() => void saveBuiltIn("openrouter")}
+        onRemove={() => void removeBuiltIn("openrouter")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Z.AI API key — GLM free models")}
+        configured={status ? status.zai.configured : null}
+        activeText={tx("Z.AI key active — the free GLM package (GLM-4.7-Flash, GLM-4.6V-Flash, GLM-4.5-Flash) answers in the AI Team room.")}
+        waitingText={tx("No Z.AI key yet — the free GLM package is waiting for it.")}
+        value={zaiKey}
+        onChange={setZaiKey}
+        onSave={() => void saveBuiltIn("zai")}
+        onRemove={() => void removeBuiltIn("zai")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Groq API key — free tier")}
+        configured={status ? status.groq.configured : null}
+        activeText={tx("Groq key active — the free package (GPT-OSS 120B, Qwen3.8 27B, GPT-OSS 20B) answers in the AI Team room.")}
+        waitingText={tx("No Groq key yet — the free package is waiting for it.")}
+        value={groqKey}
+        onChange={setGroqKey}
+        onSave={() => void saveBuiltIn("groq")}
+        onRemove={() => void removeBuiltIn("groq")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("SiliconFlow API key — free models")}
+        configured={status ? status.siliconflow.configured : null}
+        activeText={tx("SiliconFlow key active — the free package (DeepSeek-R1, Qwen3 8B, GLM-4 9B) answers in the AI Team room.")}
+        waitingText={tx("No SiliconFlow key yet — the free package is waiting for it.")}
+        value={siliconflowKey}
+        onChange={setSiliconflowKey}
+        onSave={() => void saveBuiltIn("siliconflow")}
+        onRemove={() => void removeBuiltIn("siliconflow")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Mistral API key — free tier")}
+        configured={status ? status.mistral.configured : null}
+        activeText={tx("Mistral key active — the free Experiment package (Mistral Small, Mistral Medium, Codestral) answers in the AI Team room.")}
+        waitingText={tx("No Mistral key yet — the free package is waiting for it.")}
+        value={mistralKey}
+        onChange={setMistralKey}
+        onSave={() => void saveBuiltIn("mistral")}
+        onRemove={() => void removeBuiltIn("mistral")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Cohere API key — free tier")}
+        configured={status ? status.cohere.configured : null}
+        activeText={tx("Cohere key active — the free trial package (Command A, Command R7B) answers in the AI Team room.")}
+        waitingText={tx("No Cohere key yet — the free package is waiting for it.")}
+        value={cohereKey}
+        onChange={setCohereKey}
+        onSave={() => void saveBuiltIn("cohere")}
+        onRemove={() => void removeBuiltIn("cohere")}
+        busy={busy}
+      />
+      <div className="notebox">
+        {status === null
+          ? tx("Checking…")
+          : status.cloudflare.configured
+            ? tx("Cloudflare values active — the free package (Llama 3.3 70B, Qwen3 30B, DeepSeek-R1 Distill) answers in the AI Team room.")
+            : tx("No Cloudflare values yet — the free package needs BOTH the Account ID and the API Token.")}
+      </div>
+      <div className="fld">
+        <label>{tx("Cloudflare Account ID — Workers AI free package")}</label>
+        <input
+          autoComplete="off"
+          value={cloudflareAccountId}
+          onChange={(e) => setCloudflareAccountId(e.target.value)}
+          placeholder={tx("Paste the Cloudflare Account ID")}
+        />
+      </div>
+      <div className="fld">
+        <label>{tx("Cloudflare API Token — Workers AI free package")}</label>
+        <input
+          type="password"
+          autoComplete="off"
+          value={cloudflareToken}
+          onChange={(e) => setCloudflareToken(e.target.value)}
+          placeholder={tx("Paste the API token")}
+        />
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="btn primary" disabled={busy || !cloudflareAccountId.trim() || !cloudflareToken.trim()} onClick={() => void saveCloudflare()}>
+          {tx("Save key")}
+        </button>
+        {status?.cloudflare.configured ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => void removeCloudflare()}>
+            {tx("Remove key")}
+          </button>
+        ) : null}
+      </div>
       {msg ? <div className="notebox">{msg}</div> : null}
       <div className="setsec">{tx("MORE AGENTS")}</div>
       <div className="notebox">{tx("Add any other agent whose API is OpenAI-compatible: a name, its key, and optionally its model and endpoint. It appears as an option in the CRM chat and answers there.")}</div>
