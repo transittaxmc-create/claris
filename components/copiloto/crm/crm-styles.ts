@@ -309,4 +309,21 @@ export const CRM_CSS = `
 .crmx .td-confirm-card{max-width:760px}
 .crmx .amanipanel{width:min(920px,calc(100vw - 64px));height:min(80dvh,780px)}
 }
+
+/* ── TRIP DETAIL compacto (Claude, ojo de diseño → orden de Miguel 2026-12-05): MISMO orden de secciones del §97, mismos colores y tipografías; solo menos aire, acciones en fila y barra fija. Acotado a .tdscreen: Receipt no se toca. ── */
+.crmx .tdscreen .tdcard{padding:12px 14px;margin-bottom:8px}
+.crmx .tdscreen .td-hr{margin:10px 0}
+.crmx .tdscreen .td-meta{margin-top:6px}
+.crmx .tdscreen .td-checkrow{margin-top:10px}
+.crmx .tdscreen .td-grid{grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:9px}
+.crmx .tdscreen .td-act{flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:3px;padding:10px 4px 9px}
+.crmx .tdscreen .td-act>span{display:block;text-align:center}
+.crmx .tdscreen .td-act .t1{font-size:13px;line-height:1.15}
+.crmx .tdscreen .td-act .t2{font-size:11px;line-height:1.15;margin-top:2px}
+.crmx .tdscreen .td-act.wide{flex-direction:row;gap:10px;padding:12px}
+.crmx .tdscreen .td-act.wide>span{text-align:left}
+.crmx .tdwrap.hasbar{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}
+.crmx .tdscreen .td-bar{position:sticky;bottom:0;z-index:6;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 10px);background:linear-gradient(180deg,rgba(8,17,31,0),var(--td-bg-1,#08111F) 32%)}
+.crmx .tdscreen .td-bar-in{max-width:480px;margin:0 auto;display:flex}
+@media (min-width:1024px){.crmx .tdscreen .td-bar-in{max-width:1120px}}
 `
