@@ -40,6 +40,17 @@
  * envío guardaba y cerraba (setOpen(false)) — Miguel escribía, pul-
  * saba Enter y "se salía a la página anterior" sin ver respuesta. Con
  * Amani la confirmación ahora es una burbuja dentro del panel.
+ *
+ * §109 (2026-12-05): LA PUERTA DE AGENTES ABRE LA SALA. La Sala de
+ * Agentes del plan de Miguel (AgentWorkspace) ya vivía en producción
+ * en la ruta /agents, pero NINGÚN botón de la app llevaba a ella: la
+ * única puerta de agentes era este botón robot del encabezado, que
+ * abría este panel de chat uno a uno — Miguel abría Agents y veía la
+ * página vieja ("Estás hablando con ChatGPT"), nunca la Sala. Desde
+ * §109 el botón NAVEGA a /agents: lo primero que se ve al abrir
+ * Agents es la Sala (tarjetas de colores, Brief Común fijo, CREAR
+ * SALA / INICIAR DEBATE / FINALIZAR PROYECTO, burbujas por color).
+ * El código de este panel queda intacto y cerrado; nada más se movió.
  */
 import { useEffect, useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
@@ -326,9 +337,13 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
       <button
         type="button"
         className="amanibtn"
-        aria-label={tx("Chat with Amani")}
-        title={tx("Chat with Amani")}
-        onClick={() => setOpen((o) => !o)}
+        aria-label={tx("Agents Room")}
+        title={tx("Agents Room")}
+        onClick={() => {
+          // §109: la puerta de agentes abre LA SALA (/agents) — la
+          // vista vieja de este panel ya no es lo primero que se ve.
+          try { window.location.assign("/agents") } catch {}
+        }}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 8V4M8 4h8" />

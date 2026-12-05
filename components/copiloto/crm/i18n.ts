@@ -496,6 +496,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['nombre','name'],
 ['fecha','date'],
 ['Chat con Amani','Chat with Amani'],
+['Sala de Agentes','Agents Room'],
 ['Amani responde aquí · Prototipo: sin conexión todavía','Amani replies here · Prototype: not connected yet'],
 ['Prototipo: los mensajes se guardan en este teléfono. Amani los recibe cuando se conecte el puente.','Prototype: messages are saved on this phone. Amani receives them when the bridge is connected.'],
 ['Escribe o dicta tu mensaje…','Type or dictate your message…'],
