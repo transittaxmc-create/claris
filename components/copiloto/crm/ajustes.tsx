@@ -115,6 +115,9 @@ function DocRow({ doc, onChange, onRemove, toast }: { doc: VehicleDocument; onCh
  *  navegador — aquí solo se ve si hay una activa. */
 function TomTomKeySection({ ctx }: { ctx: CrmCtx }) {
   const [configured, setConfigured] = useState<boolean | null>(null)
+  // §91: si el chequeo de estado falla, la sección NO se queda en
+  // "Checking…" para siempre — cae en un estado definido que lo dice.
+  const [loadFailed, setLoadFailed] = useState(false)
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -126,14 +129,19 @@ function TomTomKeySection({ ctx }: { ctx: CrmCtx }) {
         if (!alive) return
         if (res.status === 401) {
           setConfigured(null)
+          setLoadFailed(true)
           setMsg(tx("Sign in to the CRM cloud first — the key is saved in your account."))
           return
         }
         const data = (await res.json()) as { configured?: boolean }
         setConfigured(!!data.configured)
+        setLoadFailed(false)
       })
       .catch(() => {
-        if (alive) setConfigured(null)
+        if (alive) {
+          setConfigured(null)
+          setLoadFailed(true)
+        }
       })
     return () => {
       alive = false
@@ -192,7 +200,9 @@ function TomTomKeySection({ ctx }: { ctx: CrmCtx }) {
       <div className="notebox">{tx("The key is stored privately in your account and used only by the server for the live map. It is never shown again.")}</div>
       <div className="notebox">
         {configured === null
-          ? tx("Checking the TomTom key…")
+          ? loadFailed
+            ? tx("Could not check the TomTom key — close and reopen Settings to try again.")
+            : tx("Checking the TomTom key…")
           : configured
             ? tx("TomTom key active — the live map is on.")
             : tx("No TomTom key yet — the live map is waiting for it.")}
@@ -227,7 +237,9 @@ function TomTomKeySection({ ctx }: { ctx: CrmCtx }) {
  *  pegar otra la reemplaza. */
 function BuiltInKeyField(props: {
   label: string
-  configured: boolean | null
+  // §91: "failed" = el chequeo de estado no pudo completarse; el campo
+  // lo dice tal cual en vez de quedarse en "Checking…" para siempre.
+  configured: boolean | null | "failed"
   activeText: string
   waitingText: string
   value: string
@@ -240,7 +252,7 @@ function BuiltInKeyField(props: {
   return (
     <>
       <div className="notebox">
-        {props.configured === null ? tx("Checking…") : props.configured ? props.activeText : props.waitingText}
+        {props.configured === null ? tx("Checking…") : props.configured === "failed" ? tx("Could not check this key — close and reopen Settings to try again.") : props.configured ? props.activeText : props.waitingText}
       </div>
       <div className="fld">
         <label>{props.label}</label>
@@ -261,7 +273,7 @@ function BuiltInKeyField(props: {
         <button type="button" className="btn primary" disabled={props.busy || !props.value.trim()} onClick={() => props.onSave()}>
           {tx("Save key")}
         </button>
-        {props.configured ? (
+        {props.configured === true ? (
           <button type="button" className="btn" disabled={props.busy} onClick={() => props.onRemove()}>
             {tx("Remove key")}
           </button>
@@ -305,6 +317,8 @@ type AgentsStatus = {
  *  opciones en el chat del CRM. */
 function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [status, setStatus] = useState<AgentsStatus | null>(null)
+  // §91: un chequeo fallido no deja los campos en "Checking…" eterno.
+  const [loadFailed, setLoadFailed] = useState(false)
   const [geminiKey, setGeminiKey] = useState("")
   const [deepseekKey, setDeepseekKey] = useState("")
   const [anthropicKey, setAnthropicKey] = useState("")
@@ -356,10 +370,18 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       const res = await fetch("/api/crm/settings/agents")
       if (res.status === 401) {
         setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
+        setLoadFailed(true)
         return
       }
-      if (res.ok) setStatus((await res.json()) as AgentsStatus)
-    } catch {}
+      if (res.ok) {
+        setStatus((await res.json()) as AgentsStatus)
+        setLoadFailed(false)
+      } else {
+        setLoadFailed(true)
+      }
+    } catch {
+      setLoadFailed(true)
+    }
   }
   useEffect(() => {
     void load()
@@ -542,7 +564,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Gemini API key — accounting assistant")}
         keyUrl="https://aistudio.google.com/apikey"
-        configured={status ? status.gemini.configured : null}
+        configured={status ? status.gemini.configured : loadFailed ? "failed" : null}
         activeText={tx("Gemini key active.")}
         waitingText={tx("No Gemini key in Settings — the server variable still applies if one exists.")}
         value={geminiKey}
@@ -556,7 +578,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("DeepSeek API key — Dixie")}
         keyUrl="https://platform.deepseek.com/api_keys"
-        configured={status ? status.deepseek.configured : null}
+        configured={status ? status.deepseek.configured : loadFailed ? "failed" : null}
         activeText={tx("DeepSeek key active — Dixie answers in the CRM chat.")}
         waitingText={tx("No DeepSeek key yet — Dixie is waiting for it.")}
         value={deepseekKey}
@@ -570,7 +592,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Anthropic API key — Claude")}
         keyUrl="https://console.anthropic.com/settings/keys"
-        configured={status ? status.anthropic.configured : null}
+        configured={status ? status.anthropic.configured : loadFailed ? "failed" : null}
         activeText={tx("Anthropic key active — Claude answers in the CRM chat.")}
         waitingText={tx("No Anthropic key yet — Claude is waiting for it.")}
         value={anthropicKey}
@@ -584,7 +606,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("OpenAI API key — ChatGPT")}
         keyUrl="https://platform.openai.com/api-keys"
-        configured={status ? status.openai.configured : null}
+        configured={status ? status.openai.configured : loadFailed ? "failed" : null}
         activeText={tx("OpenAI key active — ChatGPT answers in the CRM chat.")}
         waitingText={tx("No OpenAI key yet — ChatGPT is waiting for it.")}
         value={openaiKey}
@@ -598,7 +620,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("xAI API key — Grok")}
         keyUrl="https://console.x.ai"
-        configured={status ? status.xai.configured : null}
+        configured={status ? status.xai.configured : loadFailed ? "failed" : null}
         activeText={tx("xAI key active — Grok answers in the CRM chat.")}
         waitingText={tx("No xAI key yet — Grok is waiting for it.")}
         value={xaiKey}
@@ -612,7 +634,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("OpenRouter API key — free package")}
         keyUrl="https://openrouter.ai/keys"
-        configured={status ? status.openrouter.configured : null}
+        configured={status ? status.openrouter.configured : loadFailed ? "failed" : null}
         activeText={tx("OpenRouter key active — the free package (Nemotron 3 Ultra, Nemotron 3.5 Super VL, ERNIE-5.5-Flash-Preview, Gemma 4 31B) answers in the AI Team room.")}
         waitingText={tx("No OpenRouter key yet — the free package is waiting for it.")}
         value={openrouterKey}
@@ -626,7 +648,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Z.AI API key — GLM free models")}
         keyUrl="https://z.ai/manage-apikey/apikey-list"
-        configured={status ? status.zai.configured : null}
+        configured={status ? status.zai.configured : loadFailed ? "failed" : null}
         activeText={tx("Z.AI key active — the free GLM package (GLM-4.7-Flash, GLM-4.6V-Flash, GLM-4.5-Flash) answers in the AI Team room.")}
         waitingText={tx("No Z.AI key yet — the free GLM package is waiting for it.")}
         value={zaiKey}
@@ -640,7 +662,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Groq API key — free tier")}
         keyUrl="https://console.groq.com/keys"
-        configured={status ? status.groq.configured : null}
+        configured={status ? status.groq.configured : loadFailed ? "failed" : null}
         activeText={tx("Groq key active — the free package (GPT-OSS 120B, Qwen3.8 27B, GPT-OSS 20B) answers in the AI Team room.")}
         waitingText={tx("No Groq key yet — the free package is waiting for it.")}
         value={groqKey}
@@ -654,7 +676,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("SiliconFlow API key — free models")}
         keyUrl="https://cloud.siliconflow.com/account/ak"
-        configured={status ? status.siliconflow.configured : null}
+        configured={status ? status.siliconflow.configured : loadFailed ? "failed" : null}
         activeText={tx("SiliconFlow key active — the free package (DeepSeek-R1, Qwen3 8B, GLM-4 9B) answers in the AI Team room.")}
         waitingText={tx("No SiliconFlow key yet — the free package is waiting for it.")}
         value={siliconflowKey}
@@ -668,7 +690,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Mistral API key — free tier")}
         keyUrl="https://console.mistral.ai/api-keys"
-        configured={status ? status.mistral.configured : null}
+        configured={status ? status.mistral.configured : loadFailed ? "failed" : null}
         activeText={tx("Mistral key active — the free Experiment package (Mistral Small, Mistral Medium, Codestral) answers in the AI Team room.")}
         waitingText={tx("No Mistral key yet — the free package is waiting for it.")}
         value={mistralKey}
@@ -682,7 +704,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Cohere API key — free tier")}
         keyUrl="https://dashboard.cohere.com/api-keys"
-        configured={status ? status.cohere.configured : null}
+        configured={status ? status.cohere.configured : loadFailed ? "failed" : null}
         activeText={tx("Cohere key active — the free trial package (Command A, Command R7B) answers in the AI Team room.")}
         waitingText={tx("No Cohere key yet — the free package is waiting for it.")}
         value={cohereKey}
@@ -696,7 +718,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Pollinations API key — free credits")}
         keyUrl="https://enter.pollinations.ai"
-        configured={status ? status.pollinations.configured : null}
+        configured={status ? status.pollinations.configured : loadFailed ? "failed" : null}
         activeText={tx("Pollinations key active — the free package (DeepSeek V4.1 Flash, Qwen3 VL 235B, GLM-5.3, Kimi K3.1 Pro) answers in the AI Team room.")}
         waitingText={tx("No Pollinations key yet — the free package is waiting for it.")}
         value={pollinationsKey}
@@ -710,7 +732,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Scaleway API key — free while in beta")}
         keyUrl="https://console.scaleway.com/iam/api-keys"
-        configured={status ? status.scaleway.configured : null}
+        configured={status ? status.scaleway.configured : loadFailed ? "failed" : null}
         activeText={tx("Scaleway key active — the free-while-in-beta package (GLM-5.3, DeepSeek V4.1 Flash, Qwen3.8 27B, Llama 3.3 70B) answers in the AI Team room.")}
         waitingText={tx("No Scaleway key yet — the free package is waiting for it.")}
         value={scalewayKey}
@@ -724,7 +746,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Alibaba API key — Qwen free quota")}
         keyUrl="https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key"
-        configured={status ? status.alibaba.configured : null}
+        configured={status ? status.alibaba.configured : loadFailed ? "failed" : null}
         activeText={tx("Alibaba key active — the Qwen package (Qwen3.7 Plus, Qwen3.8 Flash, Qwen4 Max) answers in the AI Team room on the 90-day free quota.")}
         waitingText={tx("No Alibaba key yet — the Qwen free-quota package is waiting for it.")}
         value={alibabaKey}
@@ -738,7 +760,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Requesty API key — 200 free requests/day")}
         keyUrl="https://app.requesty.ai"
-        configured={status ? status.requesty.configured : null}
+        configured={status ? status.requesty.configured : loadFailed ? "failed" : null}
         activeText={tx("Requesty key active — the free package (Nemotron 3 Ultra, Gemma 4 31B, Nemotron 3.5 Lightning) answers in the AI Team room within the free tier's 200 requests per day.")}
         waitingText={tx("No Requesty key yet — the free package is waiting for it.")}
         value={requestyKey}
@@ -752,7 +774,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("Vercel AI Gateway API key — $5/mo free credit")}
         keyUrl="https://vercel.com/dashboard"
-        configured={status ? status.vercelGateway.configured : null}
+        configured={status ? status.vercelGateway.configured : loadFailed ? "failed" : null}
         activeText={tx("Vercel AI Gateway key active — the $0 package (Nemotron 3.5 Lightning Free, Flint v1.1, Beam 1.0 Contributor) answers in the AI Team room without consuming the $5/month free credit.")}
         waitingText={tx("No Vercel AI Gateway key yet — the $0 package is waiting for it.")}
         value={vercelGatewayKey}
@@ -766,7 +788,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
 <BuiltInKeyField
         label={tx("NetMind API key — 1,000 free signup credits")}
         keyUrl="https://power.netmind.ai"
-        configured={status ? status.netmind.configured : null}
+        configured={status ? status.netmind.configured : loadFailed ? "failed" : null}
         activeText={tx("NetMind key active — the package (DeepSeek V4 Pro, DeepSeek V4.1 Flash, Qwen3.8 Max) answers in the AI Team room, spending the one-time 1,000 free signup credits.")}
         waitingText={tx("No NetMind key yet — the package is waiting for it.")}
         value={netmindKey}
@@ -780,7 +802,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         <>
       <div className="notebox">
         {status === null
-          ? tx("Checking…")
+          ? loadFailed
+            ? tx("Could not check the keys — close and reopen Settings to try again.")
+            : tx("Checking…")
           : status.cloudflare.configured
             ? tx("Cloudflare values active — the free package (Llama 3.3 70B, Qwen3 30B, DeepSeek-R1 Distill) answers in the AI Team room.")
             : tx("No Cloudflare values yet — the free package needs BOTH the Account ID and the API Token.")}
@@ -879,6 +903,8 @@ type ServiceField = "githubToken" | "vercelToken" | "supabaseUrl" | "supabaseSer
  *  del chat; el servidor verifica ese switch en cada consulta. */
 function ServiceKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [status, setStatus] = useState<ServiceStatus | null>(null)
+  // §91: un chequeo fallido no deja los campos en "Checking…" eterno.
+  const [loadFailed, setLoadFailed] = useState(false)
   const [values, setValues] = useState<Record<ServiceField, string>>({
     githubToken: "",
     vercelToken: "",
@@ -893,10 +919,18 @@ function ServiceKeysSection({ ctx }: { ctx: CrmCtx }) {
       const res = await fetch("/api/crm/settings/service-keys")
       if (res.status === 401) {
         setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
+        setLoadFailed(true)
         return
       }
-      if (res.ok) setStatus((await res.json()) as ServiceStatus)
-    } catch {}
+      if (res.ok) {
+        setStatus((await res.json()) as ServiceStatus)
+        setLoadFailed(false)
+      } else {
+        setLoadFailed(true)
+      }
+    } catch {
+      setLoadFailed(true)
+    }
   }
   useEffect(() => {
     void load()
@@ -954,7 +988,7 @@ function ServiceKeysSection({ ctx }: { ctx: CrmCtx }) {
   const secretField = (
     field: ServiceField,
     label: string,
-    configured: boolean | null,
+    configured: boolean | null | "failed",
     activeText: string,
     waitingText: string,
   ) => (
@@ -975,11 +1009,13 @@ function ServiceKeysSection({ ctx }: { ctx: CrmCtx }) {
     <>
       <div className="setsec">{tx("SERVICE KEYS — GITHUB · VERCEL · SUPABASE")}</div>
       <div className="notebox">{tx("These keys live only on the server, like the TomTom and agent keys — never shown again. They power READ-ONLY consults for the chat agents (repo files, Vercel deployments, Supabase state), and only while the Service-key access switch in the chat panel is ON. Nothing can commit or deploy from the chat.")}</div>
-      {secretField("githubToken", "GitHub token", status ? status.github.configured : null, "GitHub token active.", "No GitHub token yet.")}
-      {secretField("vercelToken", "Vercel token", status ? status.vercel.configured : null, "Vercel token active.", "No Vercel token yet.")}
+      {secretField("githubToken", "GitHub token", status ? status.github.configured : loadFailed ? "failed" : null, "GitHub token active.", "No GitHub token yet.")}
+      {secretField("vercelToken", "Vercel token", status ? status.vercel.configured : loadFailed ? "failed" : null, "Vercel token active.", "No Vercel token yet.")}
       <div className="notebox">
         {status === null
-          ? tx("Checking…")
+          ? loadFailed
+            ? tx("Could not check the keys — close and reopen Settings to try again.")
+            : tx("Checking…")
           : status.supabase.configured
             ? tx("Supabase URL and service-role key active.")
             : tx("Supabase needs both its URL and its service-role key.")}
@@ -998,11 +1034,13 @@ function ServiceKeysSection({ ctx }: { ctx: CrmCtx }) {
           {tx("Save URL")}
         </button>
       </div>
-      {secretField("supabaseServiceKey", "Supabase service-role key", status ? status.supabase.configured : null, "Supabase service-role key active.", "No Supabase service-role key yet.")}
+      {secretField("supabaseServiceKey", "Supabase service-role key", status ? status.supabase.configured : loadFailed ? "failed" : null, "Supabase service-role key active.", "No Supabase service-role key yet.")}
       {msg ? <div className="notebox">{msg}</div> : null}
       <div className="notebox">
         {status === null
-          ? tx("Checking the access switch…")
+          ? loadFailed
+            ? tx("Could not check the access switch — close and reopen Settings to try again.")
+            : tx("Checking the access switch…")
           : status.accessEnabled
             ? tx("Service-key access is ON (switch in the chat panel).")
             : tx("Service-key access is OFF — turn it on from the switch in the chat panel when you want the agents to consult.")}
@@ -1041,11 +1079,21 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
   return (
     <div className="sheetwrap">
-      <div className="sheet">
-        <div className="sheet-h">
-          <b>{tx("Settings")}</b>
-          <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
+      <div className="sheet setsheet">
+        {/* §91 (Miguel, 2026-12-04): el encabezado queda FIJO fuera del
+            scroll — Back + ✕ siempre visibles, baje lo que baje el
+            contenido. Antes la ✕ scrolleaba con la hoja y no había
+            forma de regresar. */}
+        <div className="setsheet-head">
+          <div className="sheet-h">
+            <b>{tx("Settings")}</b>
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button type="button" className="btn" style={{ width: "auto", padding: "8px 14px" }} onClick={close}>← {tx("Back")}</button>
+              <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
+            </span>
+          </div>
         </div>
+        <div className="setsheet-scroll">
 
         <div className="setsec" style={{ marginTop: 0 }}>{tx("VEHICLE & DRIVER")}</div>
         <div className="fld">
@@ -1294,6 +1342,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         <div style={{ marginTop: 12 }}>
           <CRMNotifications />
+        </div>
         </div>
       </div>
     </div>
