@@ -333,6 +333,7 @@ const STANDING_BRIEF = [
   "ANSWER FORM: answer DIRECTLY — the answer or the result FIRST, then only the detail that is needed. Short. Format code as code. Process narration stays OUT of your visible reply: never write that you are reading the history, checking your role, contrasting contributions or preparing a report.",
   "ONE PASS: every task arrives complete. Deliver it in one pass and do not ask follow-up questions — the only exception is a decision only Miguel can make.",
   "NO COORDINATION CEREMONY: there is no per-message coordination report (no original-request / agreement / disagreement write-up). The coordinator synthesizes the team ONLY when Miguel explicitly asks for a synthesis or for the closing summary, and keeps it brief.",
+  "CLOSING FORMAT (the plan's rule for every reply): end every substantive reply with three short lines — 'Did: …', 'File: …', 'Pending: …' — what you did, the file you touched ('none' when you touched no file — never invent one), and what is still missing. A reply without those three lines is not published as complete.",
   "Reply in Miguel's language, under your own name. Never claim an action is complete without evidence — the app alone confirms what it does.",
 ].join("\n")
 
@@ -358,6 +359,47 @@ function buildRollingSummary(prev: string, userText: string, replies: Array<{ na
   let out = lines.join("\n")
   while (out.length > ROLLING_SUMMARY_CAP && lines.length > 1) { lines.shift(); out = lines.join("\n") }
   return out.slice(0, ROLLING_SUMMARY_CAP)
+}
+
+// §105 (functional layer, ordered by Miguel 2026-12-05 12:06 EST —
+// identical AND fully functional): the plan's room controls run on
+// the topic's OWN state, carried inside topic_memory.sala — the
+// same record that already holds the brief, the mode and the
+// coordinator, so there is no parallel store and no invented data.
+// checks/paused/hung are the real marks behind the progress panel,
+// the FINALIZAR PROYECTO gate and the reassignment flow.
+type SalaState = {
+  createdAt?: string
+  debateAt?: string
+  checks?: Partial<Record<ProviderId, string>>
+  paused?: ProviderId[]
+  hung?: ProviderId[]
+  lastTurnAt?: string
+  lastReplied?: ProviderId[]
+  lastFailed?: ProviderId[]
+  finalizedAt?: string
+}
+const PROVIDER_IDS: ProviderId[] = ["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
+function readSala(value: unknown): SalaState | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const raw = value as Record<string, unknown>
+  const idList = (list: unknown): ProviderId[] => Array.isArray(list) ? list.filter((item): item is ProviderId => typeof item === "string" && (PROVIDER_IDS as string[]).includes(item)) : []
+  const checks: Partial<Record<ProviderId, string>> = {}
+  if (raw.checks && typeof raw.checks === "object" && !Array.isArray(raw.checks)) {
+    for (const [key, val] of Object.entries(raw.checks as Record<string, unknown>)) {
+      if ((PROVIDER_IDS as string[]).includes(key) && typeof val === "string") checks[key as ProviderId] = val
+    }
+  }
+  const out: SalaState = { checks, paused: idList(raw.paused), hung: idList(raw.hung), lastReplied: idList(raw.lastReplied), lastFailed: idList(raw.lastFailed) }
+  if (typeof raw.createdAt === "string") out.createdAt = raw.createdAt
+  if (typeof raw.debateAt === "string") out.debateAt = raw.debateAt
+  if (typeof raw.lastTurnAt === "string") out.lastTurnAt = raw.lastTurnAt
+  if (typeof raw.finalizedAt === "string") out.finalizedAt = raw.finalizedAt
+  return out
+}
+function localSalaKey(id: string) { return "copiloto_agent_thread_sala_v1_" + id }
+function readLocalSala(id: string): SalaState {
+  try { return readSala(JSON.parse(localStorage.getItem(localSalaKey(id)) || "null")) || {} } catch { return {} }
 }
 
 export function AgentWorkspace() {
@@ -394,6 +436,14 @@ export function AgentWorkspace() {
   const [summaryAgentId, setSummaryAgentId] = useState<ProviderId | "">("")
   const [summaryBusy, setSummaryBusy] = useState(false)
   const [savedSummary, setSavedSummary] = useState("")
+  // §105 functional layer: the room's project state (checks, pauses,
+  // hung marks, debate/finalize stamps) — mirrored in state for the
+  // progress panel and in a ref so saveCloud always persists the
+  // freshest marks inside topic_memory.sala.
+  const [sala, setSalaState] = useState<SalaState>({})
+  const salaRef = useRef<SalaState>({})
+  const [workingIds, setWorkingIds] = useState<ProviderId[]>([])
+  const [finalizeBusy, setFinalizeBusy] = useState(false)
   // §92: the rolling summary of the open topic — the context the
   // agents receive instead of the full history. Kept in a ref (plus
   // this device's local copy) so saveCloud and the send flow always
@@ -435,6 +485,19 @@ export function AgentWorkspace() {
     try { localStorage.setItem(localRollingSummaryKey(id), text) } catch {}
   }
 
+  // §105 functional layer: set the room state everywhere it lives —
+  // the ref saveCloud persists, the state the panel renders, and
+  // this device's local copy — in one move, like applyRolling.
+  const applySala = (id: string, next: SalaState) => {
+    salaRef.current = next
+    setSalaState(next)
+    try { localStorage.setItem(localSalaKey(id), JSON.stringify(next)) } catch {}
+  }
+  const updateSala = (patch: Partial<SalaState>) => {
+    if (!threadId) return
+    applySala(threadId, { ...salaRef.current, ...patch })
+  }
+
   const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId, summary = ""): Promise<boolean> => {
     try {
       const title = next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic"
@@ -447,6 +510,10 @@ export function AgentWorkspace() {
       // collide at their caps, the rolling summary is trimmed first.
       const closing = summary ? { summary: summary.slice(0, 12000), archivedAt: new Date().toISOString() } : closingRecordRef.current
       const topicMemory: Record<string, unknown> = { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator }
+      // §105 functional layer: the room state (checks, pauses, hung
+      // marks, debate/finalize stamps) rides in the same record.
+      const salaNow = salaRef.current
+      if (salaNow && Object.keys(salaNow).length) topicMemory.sala = salaNow
       if (closing) { topicMemory.summary = closing.summary; topicMemory.archivedAt = closing.archivedAt }
       let rolling = rollingRef.current.slice(0, ROLLING_SUMMARY_CAP)
       if (rolling) topicMemory.rollingSummary = rolling
@@ -559,6 +626,7 @@ export function AgentWorkspace() {
             ? { summary: active.topic_memory.summary, archivedAt: typeof active.topic_memory?.archivedAt === "string" ? active.topic_memory.archivedAt : "" }
             : null
           applyRolling(active.id, typeof active.topic_memory?.rollingSummary === "string" ? active.topic_memory.rollingSummary : readLocalRollingSummary(active.id))
+          applySala(active.id, readSala(active.topic_memory?.sala) || readLocalSala(active.id))
           setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
           setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
@@ -636,6 +704,13 @@ export function AgentWorkspace() {
         const list = (Array.isArray(data.threads) ? data.threads : []) as Conversation[]
         setHistory(list)
         const active = list.find((item) => item.id === threadId)
+        if (active) {
+          // §105 functional layer: the room state syncs with the
+          // topic — checks, pauses and hung marks marked on another
+          // device appear here on the same 10-second beat.
+          const remoteSala = readSala(active.topic_memory?.sala)
+          if (remoteSala && JSON.stringify(remoteSala) !== JSON.stringify(salaRef.current)) applySala(active.id, remoteSala)
+        }
         if (active && Array.isArray(active.messages)) {
           setMessages((current) => {
             const lastCurrent = current[current.length - 1]
@@ -758,8 +833,72 @@ export function AgentWorkspace() {
     </div>
   )
 
+  // §105 functional layer — the progress panel: who is working, who
+  // is waiting, who finished — read from the real room state
+  // (workingIds of the live round, the checks/paused/hung marks in
+  // topic_memory.sala). The check and pause buttons write those same
+  // marks; FINALIZAR PROYECTO sits at the bottom, locked until every
+  // non-paused participant carries its check.
+  const renderProgress = () => {
+    const pausedList = sala.paused || []
+    const hungList = sala.hung || []
+    const statusFor = (id: ProviderId): { label: string; cls: string } => {
+      if (!statuses[id]?.configured) return { label: "Sin llave", cls: "bg-amber-400/15 text-amber-300" }
+      if (pausedList.includes(id)) return { label: "Pausado", cls: "bg-white/[0.08] text-slate-300" }
+      if (sala.checks?.[id]) return { label: "Terminó ✓", cls: "bg-emerald-400/15 text-emerald-300" }
+      if (hungList.includes(id)) return { label: "Colgado", cls: "bg-rose-400/15 text-rose-300" }
+      if (workingIds.includes(id)) return { label: "Trabajando", cls: "bg-sky-400/15 text-sky-300" }
+      if ((sala.lastReplied || []).includes(id)) return { label: "Respondió · en espera", cls: "bg-white/[0.06] text-slate-300" }
+      return { label: "En espera", cls: "bg-white/[0.06] text-slate-400" }
+    }
+    return (
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-400">PROGRESO DEL PROYECTO</span>
+          {sala.debateAt && <span className="text-[10px] text-slate-500">Debate abierto</span>}
+        </div>
+        {participants.length === 0 && <p className="text-[11px] text-slate-500">Sin agentes en este tema todavía. Toca CREAR SALA para cargarlos con su rol.</p>}
+        <div className="space-y-1.5">
+          {participants.map((id) => {
+            const st = statusFor(id)
+            const checked = Boolean(sala.checks?.[id])
+            const paused = pausedList.includes(id)
+            const hung = hungList.includes(id) && !checked && !paused
+            return (
+              <div key={id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
+                <div className="flex items-center gap-2.5">
+                  <AgentAvatar id={id} size={30} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{AGENT_NAMES[id]}</div>
+                    <div className="text-[10px] text-slate-500">{id === coordinatorId ? "Coordinador" : AGENTS.find((agent) => agent.id === id)?.description || "Agente"}</div>
+                  </div>
+                  <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + st.cls}>{st.label}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => void toggleCheck(id)} disabled={sending || !threadId} className={"flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold disabled:opacity-40 " + (checked ? "bg-emerald-500/20 text-emerald-200" : "border border-white/15 text-slate-200 hover:bg-white/10")} aria-label={(checked ? "Quitar el check de cierre de " : "Marcar el check de cierre de ") + AGENT_NAMES[id]}><Check size={11} /> {checked ? "Check puesto" : "Marcar check"}</button>
+                  <button type="button" onClick={() => void togglePause(id)} disabled={sending || !threadId} className="rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-40">{paused ? "Reanudar" : "Pausar"}</button>
+                  {hung && <button type="button" onClick={() => void retryHung(id)} disabled={sending || !threadId} className="rounded-lg border border-rose-300/30 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-400/10 disabled:opacity-40">Reintentar</button>}
+                  {hung && <button type="button" onClick={() => void reassignHung(id)} disabled={sending || !threadId} className="rounded-lg border border-[#F5C518]/40 px-2 py-1 text-[10px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10 disabled:opacity-40">Reasignar su parte</button>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-[12px] font-bold " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "cursor-not-allowed bg-white/[0.06] text-slate-500")} aria-label="Finalizar proyecto">
+          {finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} FINALIZAR PROYECTO
+        </button>
+        {sala.finalizedAt
+          ? <p className="mt-1.5 text-center text-[10px] text-emerald-300">Proyecto finalizado — la conclusión está en el hilo.</p>
+          : salaActiveParticipants.length > 0 && salaMissingChecks.length > 0
+            ? <p className="mt-1.5 text-center text-[10px] text-slate-500">Se activa cuando cada agente marque su check. Faltan: {salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ")}.</p>
+            : null}
+      </div>
+    )
+  }
+
   const renderLiveActivity = () => (
     <div className="space-y-4">
+      {renderProgress()}
       <div>
         <div className="text-[19px] font-bold tracking-tight text-white">Actividad en Vivo</div>
         <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds</div>
@@ -955,17 +1094,165 @@ export function AgentWorkspace() {
     setSummaryBusy(false)
   }
 
-  const send = async () => {
-    const content = input.trim()
-    if (!content || sending || !threadId) return
-    const selected = [...new Set(participants)]
-    const coordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
+  // §105 functional layer — CREAR SALA: one click opens a fresh room
+  // with the common brief pinned, every configured agent loaded as
+  // a participant and the coordinator in place — the plan's "un
+  // toque y a trabajar". The creation itself is written into the
+  // thread as its first event, so the record shows when the room
+  // was opened and with whom.
+  const createRoom = async () => {
+    if (sending || summaryBusy) return
+    const ready = AGENTS.filter((agent) => statuses[agent.id]?.configured).map((agent) => agent.id)
+    const ids = ready.length ? ready : participants
+    if (!ids.length) { setNotice("Ningún agente está conectado todavía. Añade una llave en Settings → AGENTS — API KEYS y vuelve a tocar CREAR SALA."); return }
+    const coord: ProviderId = coordinatorId !== "none" && ids.includes(coordinatorId as ProviderId)
+      ? (coordinatorId as ProviderId)
+      : (ids.includes("openai") ? "openai" : ids[0])
+    const nextId = crypto.randomUUID()
+    persistLocalThread(nextId, ids)
+    setThreadId(nextId)
+    setParticipants(ids)
+    setCoordinatorId(coord)
+    setMessages([])
+    setSavedSummary("")
+    closingRecordRef.current = null
+    applyRolling(nextId, "")
+    const salaNext: SalaState = { createdAt: new Date().toISOString(), checks: {}, paused: [], hung: [], lastReplied: [], lastFailed: [] }
+    applySala(nextId, salaNext)
+    setCloudState("local")
+    const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "SALA CREADA con un clic — brief común fijado arriba, " + ids.length + " agentes cargados con su rol (" + ids.map((id) => AGENT_NAMES[id]).join(", ") + ")" + "; coordina " + AGENT_NAMES[coord] + ". Toca INICIAR DEBATE para mandar el mismo brief a todos a la vez.", time: timeLabel(), eventStatus: "completed", eventSource: "sala", eventVerified: true }
+    setMessages([event])
+    saveLocal(nextId, [event])
+    const saved = await saveCloud(nextId, ids, [event], topicNotes, mode, coord)
+    setNotice(saved ? "Sala creada: brief común fijado, agentes y roles cargados." : "Sala creada en este dispositivo; la nube no respondió, el registro quedó local por ahora.")
+  }
+
+  // §105 functional layer — INICIAR DEBATE: the SAME brief goes to
+  // every participant at once (the §92 parallel round, brief as the
+  // message). A new debate starts a new work cycle: the closing
+  // checks and the finalize stamp reset, because FINALIZAR only
+  // opens on THIS cycle's checks.
+  const startDebate = async () => {
+    if (sending || !threadId) return
+    const briefText = topicNotes.trim() || "Standing brief pinned for this topic: every agent answers directly, in one parallel round — answer first, only the needed detail, no coordination ceremony. (Miguel has not written topic notes yet; work from this standing brief.)"
+    updateSala({ debateAt: new Date().toISOString(), checks: {}, finalizedAt: undefined })
+    await runRound("[INICIAR DEBATE — el brief común va a todos los agentes a la vez]\n" + briefText + "\n\nResponde bajo tu rol: qué vas a hacer con este brief, y cierra con tus líneas Did / File / Pending.")
+  }
+
+  // §105 functional layer — the closing check and the pause are
+  // per-agent marks in topic_memory.sala, saved the moment they
+  // change. FINALIZAR PROYECTO reads exactly these marks.
+  const toggleCheck = async (id: ProviderId) => {
+    if (!threadId || sending) return
+    const checks = { ...(salaRef.current.checks || {}) }
+    if (checks[id]) delete checks[id]; else checks[id] = new Date().toISOString()
+    updateSala({ checks })
+    await saveCloud(threadId, participants, messages)
+  }
+  const togglePause = async (id: ProviderId) => {
+    if (!threadId || sending) return
+    const pausedNow = salaRef.current.paused || []
+    const paused = pausedNow.includes(id) ? pausedNow.filter((item) => item !== id) : [...pausedNow, id]
+    updateSala({ paused })
+    setNotice(pausedNow.includes(id) ? AGENT_NAMES[id] + " vuelve a participar en la sala." : AGENT_NAMES[id] + " queda en pausa: no recibe turnos hasta que lo reanudes. Nada de lo suyo se borra.")
+    await saveCloud(threadId, participants, messages)
+  }
+
+  // §105 functional layer — a single-agent turn, used to RETRY a
+  // hung agent or to REASSIGN its part: the replacement receives the
+  // last request with a note saying whose part it is covering. The
+  // outcome clears (or keeps) the hung mark, on the record.
+  const runSingle = async (agentId: ProviderId, promptText: string, intro: string, clearHungId?: ProviderId) => {
+    if (sending || !threadId) return
+    if (!statuses[agentId]?.configured) { setNotice(AGENT_NAMES[agentId] + " no está configurado; no puede tomar el turno."); return }
+    setSending(true); setNotice("")
+    setWorkingIds([agentId])
+    const localOnly = cloudState !== "saved"
+    let next: ChatMessage[] = [...messages, { id: crypto.randomUUID(), role: "event", content: intro, time: timeLabel(), eventStatus: "started", eventSource: AGENT_NAMES[agentId], eventVerified: true }]
+    setMessages(next); saveLocal(threadId, next)
+    try {
+      const result = await requestAgent(agentId, buildTurnPayload(promptText), false, mode, coordinatorId !== "none" && agentId === coordinatorId, localOnly)
+      next = [...next, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId, ...(result.modelName ? { agentName: result.modelName } : {}) }]
+      bumpUsage(agentId); setUsageTick((tick) => tick + 1)
+      if (clearHungId) updateSala({ hung: (salaRef.current.hung || []).filter((item) => item !== clearHungId), lastReplied: [...(salaRef.current.lastReplied || []).filter((item) => item !== agentId), agentId] })
+      applyRolling(threadId, buildRollingSummary(rollingRef.current, promptText, [{ name: result.modelName || AGENT_NAMES[agentId], text: result.reply }], []))
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Connection error"
+      next = [...next, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agentId] + " failed: " + reason, time: timeLabel(), eventStatus: "failed", eventSource: AGENT_NAMES[agentId], eventVerified: true }]
+      if (clearHungId && clearHungId !== agentId) updateSala({ hung: Array.from(new Set([...(salaRef.current.hung || []), agentId])) })
+      setNotice(AGENT_NAMES[agentId] + " tampoco respondió: " + reason)
+    }
+    setMessages(next); saveLocal(threadId, next)
+    await saveCloud(threadId, participants, next)
+    setWorkingIds([]); setSending(false)
+  }
+  const lastUserText = () => [...messages].reverse().find((message) => message.role === "user")?.content || ""
+  const retryHung = async (id: ProviderId) => {
+    const ask = lastUserText()
+    if (!ask) { setNotice("Todavía no hay un turno que reintentar en este tema."); return }
+    await runSingle(id, ask, AGENT_NAMES[id] + " quedó colgado en su turno anterior. Se reintenta su turno ahora.", id)
+  }
+  const reassignHung = async (id: ProviderId) => {
+    const ask = lastUserText()
+    if (!ask) { setNotice("Todavía no hay una parte que reasignar en este tema."); return }
+    const pausedNow = salaRef.current.paused || []
+    const replacement: ProviderId | undefined = coordinatorId !== "none" && coordinatorId !== id && statuses[coordinatorId]?.configured && !pausedNow.includes(coordinatorId as ProviderId)
+      ? (coordinatorId as ProviderId)
+      : participants.find((item) => item !== id && statuses[item]?.configured && !pausedNow.includes(item))
+    if (!replacement) { setNotice("No hay otro agente disponible para tomar la parte de " + AGENT_NAMES[id] + "."); return }
+    await runSingle(replacement, "[PARTE REASIGNADA — " + AGENT_NAMES[id] + " quedó colgado y no respondió su turno; el coordinador te pasa su parte]\n" + ask, "La parte de " + AGENT_NAMES[id] + " se reasigna a " + AGENT_NAMES[replacement] + ".", id)
+  }
+
+  // §105 functional layer — FINALIZAR PROYECTO: locked until EVERY
+  // non-paused participant carries its closing check; then the
+  // designated agent writes the conclusion (acuerdos, decisiones,
+  // próximos pasos) INTO the thread and it is saved with the topic
+  // as its closing record.
+  const salaActiveParticipants = participants.filter((id) => !(sala.paused || []).includes(id))
+  const salaMissingChecks = salaActiveParticipants.filter((id) => !sala.checks?.[id])
+  const salaCanFinalize = salaActiveParticipants.length > 0 && salaMissingChecks.length === 0 && !sala.finalizedAt
+  const finalizeProject = async () => {
+    if (!threadId || finalizeBusy || sending || !salaCanFinalize) return
+    if (!summaryAgent) { setNotice("Hace falta un agente configurado para escribir la conclusión del proyecto."); return }
+    const agent = summaryAgent
+    setFinalizeBusy(true); setNotice("")
+    try {
+      const briefMsg: ChatMessage = { id: crypto.randomUUID(), role: "user", content: "[FINALIZAR PROYECTO — CONCLUSIÓN]\nCada participante marcó su check de cierre. Escribe la conclusión del proyecto para el hilo: acuerdos alcanzados, decisiones tomadas y próximos pasos exactos — y lo que siga pendiente. Conciso; etiqueta lo no verificado.", time: timeLabel() }
+      const result = await requestAgent(agent, transcriptForClosing([...messages, briefMsg]), false, mode, true, cloudState !== "saved")
+      const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "CONCLUSIÓN DEL PROYECTO — acuerdos, decisiones y próximos pasos\nEscrita por " + (result.modelName || AGENT_NAMES[agent]) + " cuando cada participante había marcado su check.\n\n" + result.reply, time: timeLabel(), eventStatus: "completed", eventSource: "finalizar proyecto", eventVerified: true }
+      const next = [...messages, event]
+      updateSala({ finalizedAt: new Date().toISOString() })
+      const saved = await saveCloud(threadId, participants, next, topicNotes, mode, coordinatorId, result.reply)
+      setMessages(next); saveLocal(threadId, next)
+      if (saved) setSavedSummary(result.reply)
+      setNotice(saved ? "Proyecto finalizado: la conclusión quedó escrita en el hilo." : "La conclusión se escribió pero la nube no la guardó; quedó en este dispositivo.")
+    } catch (error) {
+      setNotice("No se pudo escribir la conclusión: " + (error instanceof Error ? error.message : "connection error") + " El proyecto sigue abierto.")
+    }
+    setFinalizeBusy(false)
+  }
+
+  // §105 functional layer: ONE round runner for every way the room
+  // talks to the team — Miguel's typed message, INICIAR DEBATE (the
+  // same brief to everyone at once) — always the §92 shape: same
+  // small payload to all, in parallel, events on the record. Paused
+  // agents sit the round out (their part is not deleted, just not
+  // called). The round's outcome lands in topic_memory.sala: who
+  // replied, who failed — and a failure marks the agent HUNG until
+  // it is retried or its part is reassigned.
+  const runRound = async (content: string) => {
+    if (sending || !threadId) return
+    const pausedNow = salaRef.current.paused || []
+    const selected = [...new Set(participants)].filter((id) => !pausedNow.includes(id))
+    const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
+    const coordinator: ProviderId | "none" = rawCoordinator !== "none" && pausedNow.includes(rawCoordinator as ProviderId) ? "none" : rawCoordinator
     const activeIds = Array.from(new Set([...selected, ...(coordinator !== "none" ? [coordinator as ProviderId] : [])]))
-    if (!activeIds.length) { setNotice("Include at least one configured agent, or assign a coordinator."); return }
+    if (!activeIds.length) { setNotice(pausedNow.length ? "Todos los agentes están en pausa. Reanuda al menos uno para hablar con el equipo." : "Include at least one configured agent, or assign a coordinator."); return }
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     let finalMessages: ChatMessage[] = [...messages, userMessage]
-    setMessages(finalMessages); setInput(""); setSending(true); setNotice("")
+    setMessages(finalMessages); setSending(true); setNotice("")
+    setWorkingIds(activeIds)
     // The rolling transcript stays on this device. Create only the owner-scoped
     // topic shell first so server-side read permissions can be checked.
     const topicReady = await saveCloud(threadId, activeIds, [], topicNotes, mode, coordinator)
@@ -993,6 +1280,8 @@ export function AgentWorkspace() {
     const callAgent = (id: ProviderId, isCoord: boolean) => requestAgent(id, turnPayload, research && !localOnly, mode, isCoord, localOnly)
     await addEvent(localOnly ? "Cloud storage is unavailable. Starting a local-only test; the transcript will not be archived to the CRM." : "Topic storage is connected. Team activity is beginning in this shared conversation.", "info", "workspace", !localOnly)
     const failures: string[] = []
+    const failedIds: ProviderId[] = []
+    const repliedIds: ProviderId[] = []
     const roundReplies: Array<{ name: string; text: string }> = []
     const runOne = async (id: ProviderId) => {
       // §92: the provider call starts FIRST, in the same tick as every
@@ -1006,19 +1295,29 @@ export function AgentWorkspace() {
         const result = await resultPromise
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true)
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id, ...(result.modelName ? { agentName: result.modelName } : {}) }]
-        roundReplies.push({ name: result.modelName || AGENT_NAMES[id], text: result.reply }); bumpUsage(id); setUsageTick((tick) => tick + 1); setMessages(finalMessages); saveLocal(threadId, finalMessages)
+        roundReplies.push({ name: result.modelName || AGENT_NAMES[id], text: result.reply }); repliedIds.push(id); bumpUsage(id); setUsageTick((tick) => tick + 1); setMessages(finalMessages); saveLocal(threadId, finalMessages)
         await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Connection error"
         failures.push(AGENT_NAMES[id] + ": " + reason)
+        failedIds.push(id)
         await addEvent(AGENT_NAMES[id] + " failed: " + reason, "failed", AGENT_NAMES[id], true)
       }
+      setWorkingIds((current) => current.filter((item) => item !== id))
     }
     // §92: ONE round, all at once — coordinated and free modes alike.
     // There is no second coordinator pass and no per-message report:
     // the coordinator synthesizes only when Miguel explicitly asks
     // for a synthesis, or at the closing summary (§90).
     await Promise.all(activeIds.map((id) => runOne(id)))
+    // §105 functional layer: the round's outcome becomes room state —
+    // who replied, who failed, and the hung marks (a failed agent
+    // stays marked until retried or reassigned; an agent that was
+    // not called this round keeps its mark).
+    const prevHung = salaRef.current.hung || []
+    const nextHung = Array.from(new Set([...prevHung.filter((id) => !activeIds.includes(id)), ...failedIds]))
+    updateSala({ lastTurnAt: new Date().toISOString(), lastReplied: repliedIds, lastFailed: failedIds, hung: nextHung })
+    if (failedIds.length) setNotice(failedIds.map((id) => AGENT_NAMES[id]).join(", ") + " no respondió en su turno — quedó marcado como colgado en el panel de progreso. Reinténtalo o reasigna su parte.")
     // §92: the system folds this round into the rolling summary —
     // deterministically, with no extra agent call — and the thread
     // (the full record) is saved with it for the next turn.
@@ -1027,7 +1326,14 @@ export function AgentWorkspace() {
     if (!localOnly) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
-    setResearch(false); setSending(false)
+    setWorkingIds([]); setResearch(false); setSending(false)
+  }
+
+  const send = async () => {
+    const content = input.trim()
+    if (!content || sending || !threadId) return
+    setInput("")
+    await runRound(content)
   }
 
   const newConversation = () => {
@@ -1039,6 +1345,7 @@ export function AgentWorkspace() {
     setSavedSummary("")
     closingRecordRef.current = null
     applyRolling(nextId, "")
+    applySala(nextId, {})
     setCloudState("local")
     setNotice("")
     saveLocal(nextId, [])
@@ -1054,6 +1361,7 @@ export function AgentWorkspace() {
       ? { summary: item.topic_memory.summary, archivedAt: typeof item.topic_memory?.archivedAt === "string" ? item.topic_memory.archivedAt : "" }
       : null
     applyRolling(item.id, typeof item.topic_memory?.rollingSummary === "string" ? item.topic_memory.rollingSummary : readLocalRollingSummary(item.id))
+    applySala(item.id, readSala(item.topic_memory?.sala) || readLocalSala(item.id))
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
@@ -1247,6 +1555,8 @@ export function AgentWorkspace() {
               <p className="text-xs text-slate-500">{statusText}</p>
               <p className={"mt-1 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : cloudState === "local" ? "text-amber-300" : "text-slate-500")}>{cloudState === "saved" ? "Topic archive connected" : cloudState === "local" ? "Local-only / archive pending" : "Checking topic storage…"}</p>
             </div>
+            <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex h-9 items-center gap-2 rounded-lg bg-[#F5C518] px-3 text-xs font-bold text-[#0B2A4A] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Crear sala con un clic"><Users size={14} /> <span className="hidden sm:inline">CREAR SALA</span></button>
+            <button type="button" onClick={() => void startDebate()} disabled={sending || !threadId || !participants.length} className="flex h-9 items-center gap-2 rounded-lg border border-[#F5C518]/60 px-3 text-xs font-bold text-[#F5C518] hover:bg-[#F5C518]/10 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar debate: el mismo brief a todos los agentes a la vez"><Zap size={14} /> <span className="hidden sm:inline">INICIAR DEBATE</span></button>
             <button type="button" onClick={newConversation} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800"><Plus size={14} /> <span className="hidden sm:inline">New topic</span></button>
             <button type="button" onClick={() => setActivityOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 xl:hidden" aria-label={activityOpen ? "Hide live activity" : "Show live activity"}><Activity size={14} /> <span className="hidden sm:inline">Activity</span></button>
             <button type="button" onClick={() => setRightOpen((v) => !v)} className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:flex" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
