@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 
-type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare"
+type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity"
 type SpecialistId = ProviderId
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
@@ -35,6 +35,7 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "zai", name: "Z.AI", description: "Free GLM package — GLM-4.7-Flash, vision and GLM-4.5-Flash" },
   { id: "groq", name: "Groq", description: "Free tier — GPT-OSS 120B and Qwen3.8, very fast" },
   { id: "cloudflare", name: "Cloudflare", description: "Free package — Llama 3.3 70B, Qwen3 and DeepSeek-R1 Distill" },
+  { id: "antigravity", name: "Antigravity", description: "Google's autonomous agent — one complete task per run, executed in its own sandbox (runs on the Gemini key)" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
   deepseek: "DeepSeek",
@@ -46,6 +47,7 @@ const AGENT_NAMES: Record<ProviderId, string> = {
   zai: "Z.AI",
   groq: "Groq",
   cloudflare: "Cloudflare",
+  antigravity: "Antigravity",
 }
 const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
 
@@ -76,7 +78,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare"
+      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity"
     )
   } catch { return [] }
 }
@@ -663,7 +665,7 @@ export function AgentWorkspace() {
         <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " + (selected ? "bg-[#23613f]" : "bg-slate-800")}><Bot size={17} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{agent.name}</span>
-          <span className="block truncate text-[11px] text-slate-400">{ready ? agent.description : "Not connected · add provider key in Settings → AGENTS — API KEYS"}</span>
+          <span className="block truncate text-[11px] text-slate-400">{ready ? agent.description : agent.id === "antigravity" ? "Not connected · runs on the Gemini key — add it in Settings → AGENTS — API KEYS" : "Not connected · add provider key in Settings → AGENTS — API KEYS"}</span>
         </span>
         <span className={"flex h-6 w-10 items-center rounded-full p-1 transition " + (selected ? "justify-end bg-emerald-700" : "justify-start bg-slate-700")}><span className="h-4 w-4 rounded-full bg-white" /></span>
       </button>
