@@ -279,10 +279,44 @@ export async function POST(req: Request) {
       if (scannerRows.length) {
         const safeScannerRows = scannerRows.map((row) => withoutDispatchState(row))
         const { error } = await supabase.from("crm_messages").upsert(safeScannerRows, { onConflict: "id" })
-        if (error) throw error
+        if (error) {
+          // Degradación pre-migración (defecto del 2026-12-05): las columnas
+          // de procedencia del escáner (source_type y compañeras) viven solo
+          // en la propuesta de migración del 2026-11-29, NUNCA aplicada a la
+          // tabla viva — PostgREST rechaza el upsert entero con PGRST204 y,
+          // como este bloque compartía try con los borrados, UN mensaje de
+          // escáner en la lista del teléfono dejaba SIN EJECUTAR todo
+          // borrado de mensajes para siempre. Reintento sin las columnas de
+          // procedencia: el mensaje del escáner sincroniza como mensaje
+          // ordinario (su procedencia queda en el dispositivo, igual que el
+          // comportamiento pre-migración documentado) y la sync no se cae.
+          const baseScannerRows = safeScannerRows.map((row) => {
+            const {
+              source_type: _st, source_platform: _sp, source_reference: _sr,
+              source_metadata: _sm, extraction_original: _eo, extraction_reviewed: _er,
+              evidence: _ev, evidence_hashes: _eh, dedupe_key: _dk,
+              source_review_state: _srs, scan_attempt_key: _sak,
+              ...rest
+            } = row as Record<string, unknown>
+            return rest
+          })
+          const retry = await supabase.from("crm_messages").upsert(baseScannerRows, { onConflict: "id" })
+          if (retry.error) throw retry.error
+        }
         written.messages.push(...scannerRows.map((row) => row.id))
       }
     }
+  } catch {
+    messagesPending = true
+  }
+  // Borrados de mensajes: try PROPIO, separado de las subidas (2026-12-05).
+  // Antes compartían el try de los upserts: cualquier fallo de subida (p.
+  // ej. el PGRST204 del escáner de arriba) abortaba el bloque entero y el
+  // DELETE jamás corría — el mensaje "no se iba" ni del teléfono (el pull
+  // lo resucitaba) ni de la nube. Un fallo aquí marca messagesPending pero
+  // NUNCA arrastra los ids que sí se borraron: van en deleted.messages y
+  // la pantalla solo retira de sus pendientes los confirmados.
+  try {
     if (Array.isArray(body.deleteMessageIds) && body.deleteMessageIds.length) {
       const ids = [...new Set(body.deleteMessageIds.filter((id): id is string => typeof id === "string" && !!id))]
       if (ids.length) {

@@ -57,6 +57,20 @@ export type MergeInput<T> = {
    *  se confirmó. El llamador los retira del conjunto solo cuando la
    *  respuesta del POST confirma la subida por conteo. */
   dirtyIds?: ReadonlySet<string>
+  /** Ids cuyo BORRADO el usuario ya ordenó en este dispositivo y que la
+   *  nube aún no confirma (conjunto de borrados pendientes del llamador,
+   *  persistido entre sesiones). La copia de la nube de esos ids es una
+   *  copia VIEJA por definición — el borrado va en camino — así que la
+   *  fusión la excluye: sin esta guarda, el pull de los 15 s RESUCITABA
+   *  en pantalla todo mensaje/reserva/cliente recién borrado mientras
+   *  su borrado no se confirmaba, y si la confirmación se perdía (app
+   *  cerrada, push fallido) el récord "no se iba" nunca (defecto
+   *  reportado por Miguel el 2026-12-05). El llamador retira el id del
+   *  conjunto SOLO cuando el POST confirma el borrado por id; la nube
+   *  sigue mandando en todo lo demás (reglas (a) y (b) intactas: la
+   *  fusión jamás EMITE un borrado, solo deja de resucitar el que el
+   *  usuario ya ordenó por la vía explícita de Delete). */
+  tombstoneIds?: ReadonlySet<string>
 }
 
 export type MergeResult<T> = {
@@ -69,11 +83,18 @@ export type MergeResult<T> = {
 }
 
 export function mergeCloudList<T extends { id: string }>(input: MergeInput<T>): MergeResult<T> {
-  const { cloud, local, syncedBefore, hydrated, pullOk } = input
+  const { local, syncedBefore, hydrated, pullOk } = input
   // Regla (c): sin hidratación o sin lectura íntegra no se toca nada.
   if (!hydrated || !pullOk) {
     return { merged: [...local], upsertLocalOnly: [], applied: false }
   }
+  // Tumbas: la copia de la nube de un id con borrado local pendiente de
+  // confirmación NO entra a la fusión (ver MergeInput.tombstoneIds). Se
+  // filtra ANTES de la regla (d): si el único récord de la nube está
+  // tumbado y la lista local ya va vacía, el resultado correcto es la
+  // lista vacía, no bloquear la fusión por "nube vacía sospechosa".
+  const tombstones = input.tombstoneIds
+  const cloud = tombstones && tombstones.size ? input.cloud.filter((x) => !tombstones.has(x.id)) : input.cloud
   // Regla (d): nube vacía con memoria previa = sospechosa hasta confirmarla.
   if (cloud.length === 0 && !input.honorEmptyCloud && (local.length > 0 || syncedBefore.size > 0)) {
     return { merged: [...local], upsertLocalOnly: [], applied: false }
