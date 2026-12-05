@@ -225,9 +225,10 @@ export function TripMapBlock({
       {/* EL SITIO PROPIO DEL SELECTOR (orden de Miguel, 2026-12-03
           ~15:11 EST, manual §68): la elección de app de navegación
           vive AQUÍ, en su fila rotulada dentro de la tarjeta del
-          mapa — ya no pegada al botón Navigate. La tarjeta recorta
-          (overflow:hidden), así que el menú de la pastilla abre
-          HACIA ABAJO y queda dentro de la tarjeta. */}
+          mapa — ya no pegada al botón Navigate. Su menú abre EN
+          FLUJO bajo la fila (§103, 2026-12-05): empuja el contenido
+          en vez de encimarse sobre el texto del ETA, y se cierra
+          con Escape o tocando el disparador otra vez. */}
       {onNavAppChange && (
         <div style={{ padding: "0 14px 12px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>

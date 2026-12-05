@@ -15,10 +15,14 @@
  *
  * - Google Maps: los enlaces de siempre (navGoogleLink /
  *   googleRouteLink) — nada cambia.
- * - TomTom: el mapa en vivo interno YA es TomTom (§66), así que en
- *   el Trip Detail el botón Navigate lleva a ese bloque
- *   (scrollToLiveMap) y en TODAY — que no tiene mapa propio — el
- *   botón abre el detalle del viaje, donde el mapa vive.
+ * - TomTom: hasta §103 el botón Navigate solo llevaba al mapa en
+ *   vivo interno (§66) y NUNCA navegaba — el defecto que Miguel
+ *   reportó el 2026-12-05 ~11:03 EST. Desde §103, Navigate abre la
+ *   app TomTom GO con el destino geocodificado (ver
+ *   openTomTomDirections en trip-detail.tsx y launchTomTomGo en
+ *   helpers.ts); el mapa en vivo queda como vista de la ruta. En
+ *   TODAY — que no tiene mapa propio — el botón abre el detalle del
+ *   viaje, donde Navigate ya trabaja así.
  *
  * REUBICACIÓN (orden de Miguel, 2026-12-03 ~15:11 EST, manual §68):
  * el segmento YA NO vive pegado al botón Navigate — Miguel no lo
@@ -31,11 +35,14 @@
  * Navigate (las tarjetas de dirección y el FULL ROUTE del detalle,
  * y el hero de TODAY, que ya no lleva segmento propio).
  *   TomTom NO publica en su documentación oficial de desarrollador
- *   un enlace web de rutas reutilizable ni el formato de deep link
- *   de su app (plan.tomtom.com no documenta parámetros de ruta;
- *   verificado 2026-12-03): no se inventa ninguno. El esquema
- *   tomtomgo:// circula en fuentes de terceros y exige coordenadas
- *   del destino — queda como decisión abierta de Miguel (§71).
+ *   un enlace web de rutas reutilizable (plan.tomtom.com no
+ *   documenta parámetros de ruta; verificado 2026-12-03). El
+ *   esquema tomtomgo://x-callback-url/navigate?destination=lat,lng
+ *   está confirmado por fuentes independientes y por el foro de
+ *   TomTom en versiones actuales de TomTom GO, y exige coordenadas
+ *   del destino: era la «decisión abierta» del §71 y Miguel la
+ *   cerró con su orden directa del 2026-12-05 ~11:03 EST («escoge
+ *   TomTom y no navega» — arréglalo). Implementado en §103.
  */
 import { useEffect, useState } from "react"
 import { readNavApp, saveNavApp, type NavApp } from "./helpers"
@@ -81,8 +88,25 @@ export function NavAppSegment({
   const [open, setOpen] = useState(false)
   const td = variant === "td"
   const solo = variant === "solo"
+  /* Cierre con Escape (§103, 2026-12-05 — hallazgo de la pasada
+     autenticada: el menú solo se cerraba eligiendo una opción).
+     El segundo toque sobre el disparador también cierra: el
+     disparador queda POR ENCIMA del telón mientras está abierto
+     (zIndex 72), así que el toque cae en él y el toggle actúa. */
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false) }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [open ])
   return (
-    <span style={{ position: "relative", display: "inline-flex", flex: "none" }}>
+    <span
+      style={
+        solo
+          ? { position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-end", flex: "none" }
+          : { position: "relative", display: "inline-flex", flex: "none" }
+      }
+    >
       <button
         type="button"
         aria-haspopup="menu"
@@ -93,6 +117,8 @@ export function NavAppSegment({
         style={
           solo
             ? {
+                position: "relative",
+                zIndex: open ? 72 : undefined,
                 background: "var(--surface-2)",
                 border: "1px solid var(--line)",
                 color: "var(--ink)",
@@ -104,6 +130,8 @@ export function NavAppSegment({
               }
             : td
             ? {
+                position: "relative",
+                zIndex: open ? 72 : undefined,
                 background: "var(--td-btn-2)",
                 border: "1px solid var(--td-line-3)",
                 borderLeft: "none",
@@ -116,6 +144,8 @@ export function NavAppSegment({
                 whiteSpace: "nowrap",
               }
             : {
+                position: "relative",
+                zIndex: open ? 72 : undefined,
                 background: "var(--surface-2)",
                 border: "none",
                 borderLeft: "1px solid var(--line)",
@@ -148,9 +178,14 @@ export function NavAppSegment({
             role="menu"
             onClick={(e) => e.stopPropagation()}
             style={{
-              position: "absolute",
-              ...(solo ? { top: "calc(100% + 6px)" } : { bottom: "calc(100% + 6px)" }),
-              right: 0,
+              /* Variante «solo» (§103, 2026-12-05): el menú va EN
+                 FLUJO, debajo de su fila — empuja el contenido de la
+                 tarjeta en vez de encimarse sobre el texto del ETA,
+                 como lo vio la pasada autenticada. Las demás
+                 variantes conservan el menú absoluto de siempre. */
+              ...(solo
+                ? { position: "static" as const, marginTop: 6 }
+                : { position: "absolute" as const, bottom: "calc(100% + 6px)", right: 0 }),
               zIndex: 71,
               background: "var(--surface)",
               border: "1px solid var(--line)",

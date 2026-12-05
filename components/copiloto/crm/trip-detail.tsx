@@ -51,6 +51,28 @@
  * cuadrito de mensaje se abre solo con la sugerencia precargada —
  * la apertura es automática, el envío sigue 100% manual.
  *
+ * TARJETA ÚNICA DE RUTA (2026-12-05, §103): Miguel vio el
+ * compacto del §99 en su teléfono y lo rechazó — "No se ve como
+ * está en la foto" — porque la maqueta de Claude (su foto) trae
+ * etapas + Pickup/Stop/Destination en UNA tarjeta con la línea de
+ * ruta A-B-C, y el §99 la había dejado fuera. La foto manda: las
+ * etapas (las 5 del §97) viven ahora DENTRO de la tarjeta de ruta,
+ * las paradas llevan insignia A/B/C unidas por la línea punteada,
+ * la hora de cada parada va en negrita con los minutos en
+ * amarillo, y Receipt entra a la fila de 4 acciones de la foto
+ * (Message queda a ancho completo abriendo la rejilla — nada se
+ * quita). El mapa en vivo sigue entre la tarjeta principal y la
+ * de ruta, como se ordenó el 2026-12-01.
+ *
+ * NAVEGACIÓN TOMTOM (§103, mismo día): Miguel reportó ~11:03 EST
+ * que al darle Navigate y escoger TomTom la navegación NO trabaja.
+ * Causa: la rama TomTom solo hacía scroll al mapa en vivo — la
+ * llave activa hacía funcionar el MAPA, pero ningún botón abría
+ * navegación TomTom. Ahora Navigate geocodifica la dirección con
+ * el endpoint del mapa y abre la app TomTom GO con el destino
+ * (openTomTomDirections aquí; launchTomTomGo en helpers), con
+ * respaldo a Google Maps si la app no está instalada.
+ *
  * MAPA EN VIVO (orden de Miguel, 2026-12-01 ~21:18 EST — "Yo lo
  * quiero"; proveedor fijado por él ~21:23 EST: "Pero pon TomTom"):
  * entre la tarjeta principal y las tarjetas de direcciones va el
@@ -73,7 +95,7 @@ import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
-import { digitsOf, directionsAction, fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
+import { digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
@@ -579,23 +601,78 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   function mapReady() {
     return document.querySelector(".td-mapcard")?.getAttribute("data-map-ready") === "1"
   }
+  /* §103 — DEFECTO TOMTOM (Miguel, 2026-12-05 ~11:03 EST): con
+   * TomTom elegido, Navigate SOLO hacía scroll al mapa en vivo y
+   * nunca abría navegación («escoge TomTom y no navega»). La llave
+   * TomTom SÍ estaba activa: el mapa y la NAVEGACIÓN son cosas
+   * distintas y la rama TomTom de openDirections jamás construía un
+   * destino. Arreglo en el origen: la dirección se geocodifica con
+   * el endpoint del mapa en vivo (/api/crm/tomtom/route — la misma
+   * llave server-side que ya dibuja la ruta) y se abre la app
+   * TomTom GO con ese destino (launchTomTomGo en helpers). Si la
+   * app no responde en ~2 s, abre Google Maps y lo dice; si la
+   * dirección no se pudo geocodificar, muestra el mapa en vivo. */
+  async function openTomTomDirections(addr: string) {
+    const target = String(addr || "").trim()
+    if (!target) { ctx.toast(tx("This stop has no address.")); return }
+    let point: { lat: number; lng: number } | null = null
+    try {
+      const origin = gps ? { lat: gps.lat, lng: gps.lng } : { address: r?.pickupAddress || target }
+      const res = await fetch("/api/crm/tomtom/route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ waypoints: [origin, { address: target }] }),
+      })
+      const data = (await res.json().catch(() => null)) as { points?: Array<{ lat: number; lng: number }> } | null
+      const pts = data?.points
+      if (Array.isArray(pts) && pts.length >= 2) point = pts[pts.length - 1]
+    } catch { /* sin red o sin llave: cae al respaldo de abajo */ }
+    if (!point) {
+      if (mapReady()) {
+        scrollToLiveMap()
+        ctx.toast(tx("TomTom couldn't resolve that address — showing the live map."))
+      } else {
+        window.open(navGoogleLink(target, gps), "_blank", "noopener,noreferrer")
+      }
+      return
+    }
+    launchTomTomGo(point, () => {
+      ctx.toast(tx("TomTom GO app not detected — opening Google Maps."))
+      window.open(navGoogleLink(target, gps), "_blank", "noopener,noreferrer")
+    })
+  }
   function openDirections(addr: string) {
-    const action = directionsAction(navApp, mapReady(), addr)
-    if (action === "map") { scrollToLiveMap(); return }
-    if (action === "missing") { ctx.toast(tx("This stop has no address.")); return }
-    if (navApp === "tomtom") ctx.toast(tx("Live map isn't ready — opening Google Maps."))
+    if (!String(addr || "").trim()) { ctx.toast(tx("This stop has no address.")); return }
+    if (navApp === "tomtom") { void openTomTomDirections(addr); return }
     window.open(navGoogleLink(addr, gps), "_blank", "noopener,noreferrer")
   }
   function openFullRoute() {
-    const action = directionsAction(navApp, mapReady(), r.dropoffAddress || r.pickupAddress || "route")
-    if (action === "map") { scrollToLiveMap(); return }
+    if (!r) return
     if (!(r.pickupAddress || r.dropoffAddress)) { ctx.toast(tx("This stop has no address.")); return }
-    if (navApp === "tomtom") ctx.toast(tx("Live map isn't ready — opening Google Maps."))
+    if (navApp === "tomtom") {
+      /* El enlace de TomTom GO lleva UN destino: el botón Route
+       * navega a la próxima parada pendiente según la etapa (antes
+       * de recoger, el Pickup; con el pasajero a bordo, la parada
+       * intermedia si la hay y si no el destino). La ruta completa
+       * con todas las piernas queda en el mapa en vivo (§66) y, en
+       * modo Google, en el enlace de ruta completa de siempre. */
+      const next = r.stage === "onboard" ? (r.stopAddress || r.dropoffAddress || "") : (r.pickupAddress || "")
+      void openTomTomDirections(next)
+      return
+    }
     window.open(googleRouteLink(r, gps), "_blank", "noopener,noreferrer")
   }
 
-  const addrCard = (
+  /* Parada de la TARJETA ÚNICA DE RUTA (§103, 2026-12-05 — la
+     maqueta de Claude que Miguel aprobó por foto): la insignia con
+     la letra de la parada (A/B/C) la une a las demás la línea
+     vertical punteada de la tarjeta; la hora va en negrita y los
+     minutos en amarillo a la derecha del título, como en la foto.
+     Cada parada conserva su Navigate + su botón de etapa (o los
+     iconos de mapas cuando la parada no lleva botón de etapa). */
+  const routeStop = (
     kind: "pickup" | "stop" | "destination",
+    letter: string,
     label: string,
     addr: string,
     eta: string,
@@ -603,30 +680,32 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     navLabel: string,
     stageBtn?: ReactNode,
   ) => (
-    <div className="tdcard" key={kind}>
-      <div className="td-addr-lab">
-        <span className="ic">{kind === "destination" ? I.flag : I.pinBlue}</span>
-        <span className="lb">{tx(label)}</span>
-        {!!eta && (
-          <span className="td-eta">
-            <b>ETA: {eta}</b>
-            {etaSub && <span>({etaSub})</span>}
+    <div className="td-stop" key={kind}>
+      <span className="td-stop-badge">{letter}</span>
+      <div className="td-stop-main">
+        <div className="td-addr-lab">
+          <span className="lb">{tx(label)}</span>
+          {!!eta && (
+            <span className="td-eta">
+              <b>{eta}</b>
+              {etaSub && <span>{etaSub}</span>}
+            </span>
+          )}
+        </div>
+        <div className="td-addr">{addr || "—"}</div>
+        <div className="td-navrow">
+          {/* El botón Navigate ENTERO, como estaba antes del selector
+              (orden de Miguel, 2026-12-03 ~15:11 EST, manual §68): la
+              elección Google/TomTom YA NO va pegada a este botón —
+              tiene su sitio propio en la tarjeta del mapa en vivo
+              (TripMapBlock) y manda sobre este botón igual que antes. */}
+          <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
+            <button type="button" className="td-nav" onClick={() => openDirections(addr || "")}>
+              {I.nav} {tx(navLabel)}
+            </button>
           </span>
-        )}
-      </div>
-      <div className="td-addr">{addr || "—"}</div>
-      <div className="td-navrow">
-        {/* El botón Navigate ENTERO, como estaba antes del selector
-            (orden de Miguel, 2026-12-03 ~15:11 EST, manual §68): la
-            elección Google/TomTom YA NO va pegada a este botón —
-            tiene su sitio propio en la tarjeta del mapa en vivo
-            (TripMapBlock) y manda sobre este botón igual que antes. */}
-        <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
-          <button type="button" className="td-nav" onClick={() => openDirections(addr || "")}>
-            {I.nav} {tx(navLabel)}
-          </button>
-        </span>
-        {stageBtn ?? <NavTiles address={addr || ""} gps={gps} />}
+          {stageBtn ?? <NavTiles address={addr || ""} gps={gps} />}
+        </div>
       </div>
     </div>
   )
@@ -656,23 +735,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     </button>
   )
 
-  /* Barra fija abajo (propuesta de Claude, ojo de diseño, 2026-12-05): repite,
-     siempre a la vista, la acción que toca ahora. NO tiene lógica propia —
-     llama a las MISMAS funciones que los botones de cada tarjeta
-     (pressPickup / pressDropoff / cobro), así no se puede desincronizar. */
-  const barAction: { label: string; icon: ReactNode; run: () => void } | null = closed
-    ? r.status === "Completed" && !r.paid
-      ? { label: `${tx("CHARGE")} ${money(total)}`, icon: null, run: () => ctx.patchUi({ paySel: r.id }) }
-      : null
-    : stageNow === ""
-      ? { label: tx("I'm On My Way"), icon: I.carFill, run: pressPickup }
-      : stageNow === "enroute"
-        ? { label: tx("Arrived at Pickup"), icon: I.check, run: pressPickup }
-        : { label: tx("Complete Trip"), icon: I.check, run: pressDropoff }
+  /* SIN barra fija (§103, 2026-12-05): la barra del §99 repetía
+     la acción de la etapa y el botón salía DOS VECES a la vez (la
+     tarjeta y la barra). La maqueta de Claude lo muestra UNA sola
+     vez — dentro de la tarjeta de ruta — y la foto manda: la
+     acción de la etapa vive solo en su parada. */
 
   return (
     <div className="tdscreen">
-      <div className={`tdwrap${barAction ? " hasbar" : ""}`}>
+      <div className="tdwrap">
         <RecordingIndicator />
         {/* Header — FULL ROUTE arriba a la derecha, EN la fila del
             header como en el diseño original de ChatGPT */}
@@ -760,11 +831,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             entre la tarjeta principal y las tarjetas de direcciones */}
         <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={setNavApp} />
 
-        {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
-        {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
-        {!!r.stopAddress && addrCard("stop", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
-        {addrCard("destination", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
-
+        {/* TARJETA ÚNICA DE RUTA (§103, 2026-12-05): etapas +
+            Pickup/Stop/Destination en UNA tarjeta con la línea de
+            ruta A-B-C de la maqueta de Claude (punto 2 de su foto).
+            Las etapas son las CINCO del §97 (línea con círculos),
+            mudadas aquí arriba; cada parada conserva su Navigate +
+            su botón de etapa, como en la foto. */}
         <div className="tdcard">
           <div className="tdsteps">
             {STEP_LABELS.map((label, i) => (
@@ -784,6 +856,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <span className="td-pill">{I.check} {tx("PAID")} · {payLabel(r.paymentMethod)}</span>
             </div>
           )}
+          <div className="td-hr" />
+          <div className="td-route-stops">
+            {routeStop("pickup", "A", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
+            {!!r.stopAddress && routeStop("stop", "B", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
+            {routeStop("destination", r.stopAddress ? "C" : "B", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
+          </div>
         </div>
 
         {/* PRUEBA GPS DE ETAPAS (decisión de Miguel, 2026-12-01
@@ -880,20 +958,26 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           )}
         </div>
 
-        {/* Rejilla de acciones — reorganizada (decisión de Miguel,
-            ~20:23 EST): Message abre la rejilla y Receipt cierra a
-            ancho completo; las mismas funciones, organizadas. */}
+        {/* Rejilla de acciones (§103, 2026-12-05 — como la maqueta):
+            Message a ancho completo ABRE la rejilla (su sitio del
+            2026-12-01, ~20:23 EST; la maqueta dice "NADA SE QUITA" y
+            Message es función ordenada por Miguel) y la fila de 4
+            de la foto cierra: I've arrived / Photos / Notes /
+            Receipt, cada tile con su icono y sus dos textos. */}
+        <button type="button" className="td-act wide" onClick={openMessage}>
+          {I.mail}
+          <span>
+            <span className="t1">{tx("Message")}</span>
+            <span className="t2" style={{ display: "block" }}>{tx("Text this client")}</span>
+          </span>
+        </button>
         <div className="td-grid">
-          <button type="button" className="td-act" onClick={openMessage}>
-            {I.mail}
-            <span>
-              <span className="t1">{tx("Message")}</span>
-              <span className="t2" style={{ display: "block" }}>{tx("Text this client")}</span>
-            </span>
-          </button>
           <button type="button" className="td-act" onClick={openArrivedMessage}>
             {I.chat}
-            <span><span className="t1">{tx("I've arrived")}</span></span>
+            <span>
+              <span className="t1">{tx("I've arrived")}</span>
+              <span className="t2" style={{ display: "block" }}>{tx("Notify client")}</span>
+            </span>
           </button>
           <button type="button" className="td-act" onClick={() => setPhotosOpen((o) => !o)} aria-expanded={photosOpen}>
             {I.photo}
@@ -909,7 +993,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <span className="t2" style={{ display: "block" }}>{r.notes ? tx("View note") : tx("Add Note")}</span>
             </span>
           </button>
-          <button type="button" className="td-act wide" onClick={() => ctx.patchUi({ receiptSel: r.id })}>
+          <button type="button" className="td-act" onClick={() => ctx.patchUi({ receiptSel: r.id })}>
             {I.receipt}
             <span>
               <span className="t1">{tx("Receipt")}</span>
@@ -1027,15 +1111,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
       </div>
-      {barAction && (
-        <div className="td-bar">
-          <div className="td-bar-in">
-            <button type="button" className="td-stagebtn live" onClick={barAction.run}>
-              {barAction.icon} {barAction.label}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
