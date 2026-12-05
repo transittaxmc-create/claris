@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
@@ -99,6 +99,24 @@ const SCALEWAY_SYSTEM_PROMPT =
 
 const ALIBABA_SYSTEM_PROMPT =
   "You are one of the Qwen models in Miguel's Alibaba package, answering inside Copiloto V7, Island City Transit's operations app. You run on Alibaba Cloud Model Studio (Singapore region) on its new-account free quota — 1,000,000 tokens per model for 90 days, not a permanent free tier. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const REQUESTY_SYSTEM_PROMPT =
+  "You are one of the free models in Miguel's Requesty package, answering inside Copiloto V7, Island City Transit's operations app. Requesty's free tier gives 200 requests per day at no cost and only runs its free-marked models. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const VERCEL_GATEWAY_SYSTEM_PROMPT =
+  "You are one of the $0 models in Miguel's Vercel AI Gateway package, answering inside Copiloto V7, Island City Transit's operations app. You run through Vercel's own model gateway — the platform Copiloto itself is hosted on — on models its catalog prices at $0, which do not consume the gateway's small $5/month free credit. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const NETMIND_SYSTEM_PROMPT =
+  "You are one of the models in Miguel's NetMind package, answering inside Copiloto V7, Island City Transit's operations app. You run on NetMind AI — one key for 100+ models — spending the one-time 1,000 free credits his account received at signup, not a permanent free tier. " +
   "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
@@ -646,7 +664,7 @@ export async function POST(req: Request) {
     // accounting assistant (which sends no provider field) unchanged.
     let topicMemoryText = ""
     if (provider !== undefined && provider !== null) {
-      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"]
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
         return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
       }
@@ -712,7 +730,9 @@ export async function POST(req: Request) {
     // Gemini), los tres proveedores gratis de §85 (SiliconFlow,
     // Mistral, Cohere), los dos proveedores gratis de §86
     // (Pollinations, Scaleway), Alibaba (§87, cuota gratis de
-    // Qwen por 90 días) y los agentes personalizados de
+    // Qwen por 90 días), las dos puertas gratis de §88 (Requesty,
+    // 200 peticiones/día solo con sus modelos gratis, y Vercel AI
+    // Gateway, modelos a $0 de su catálogo) y los agentes personalizados de
     // Settings → AGENTS — API KEYS. Gemini (más abajo) queda intacto
     // para el asistente contable y todos sus modos estructurados
     // (foto/banco/gastos/programación).
@@ -732,6 +752,9 @@ export async function POST(req: Request) {
       provider === "pollinations" ||
       provider === "scaleway" ||
       provider === "alibaba" ||
+      provider === "requesty" ||
+      provider === "vercel-gateway" ||
+      provider === "netmind" ||
       provider === "custom"
     ) {
       if (typeof image === "string" && image.startsWith("data:image/")) {
@@ -780,6 +803,9 @@ export async function POST(req: Request) {
         pollinations: "SPECIALTY: general reasoning, drafting and analysis with the models on Pollinations, paid from the free Quest-earned credit balance — DeepSeek V4.1 Flash first, the 235B Qwen vision model as the package's eye. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         scaleway: "SPECIALTY: general reasoning, drafting and analysis with the Scaleway models, free while the service is in beta — GLM-5.3 first. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         alibaba: "SPECIALTY: general reasoning, drafting and analysis with Alibaba's Qwen models on the 90-day free quota — Qwen3.7 Plus first, Qwen3.8 Flash next, Qwen4 Max as the heavyweight fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        requesty: "SPECIALTY: general reasoning, drafting and analysis with the free models on Requesty — NVIDIA's Nemotron 3 Ultra first, Gemma 4 31B as the package's eye, Nemotron 3.5 Lightning as the fast fallback, all inside the free tier's 200 requests per day. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        "vercel-gateway": "SPECIALTY: general reasoning, drafting and analysis with the $0 models on Vercel AI Gateway — Nemotron 3.5 Lightning Free first, Flint v1.1 for code, Beam 1.0 Contributor as the fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        netmind: "SPECIALTY: general reasoning, drafting and analysis with the models on NetMind, spending the one-time 1,000 free signup credits — DeepSeek V4 Pro first, DeepSeek V4.1 Flash next, Qwen3.8 Max as the fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         antigravity: "SPECIALTY: autonomous execution. Take the ONE complete task in this brief and carry it out end to end in your own sandbox — research, code, files, web — then report the finished result with the evidence you gathered. You cannot ask questions back; state your assumptions and deliver."
       } as Record<string, string>)[String(provider)] || "" : ""
       if (provider === "openrouter") {
@@ -977,6 +1003,69 @@ export async function POST(req: Request) {
           endpointFor: () => "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
           apiKey: alKey,
           systemPrompt: brief + "\n\n" + ALIBABA_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "requesty") {
+        const rqKey = await getBuiltInAgentKey("requesty")
+        if (!rqKey) {
+          return NextResponse.json(
+            { error: "Requesty is not configured — add the Requesty key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "Requesty",
+          providerTag: "requesty",
+          signSuffix: "Requesty",
+          pkg: REQUESTY_FREE_PACKAGE,
+          endpointFor: () => "https://router.requesty.ai/v1/chat/completions",
+          apiKey: rqKey,
+          systemPrompt: brief + "\n\n" + REQUESTY_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "vercel-gateway") {
+        const vgKey = await getBuiltInAgentKey("vercelGateway")
+        if (!vgKey) {
+          return NextResponse.json(
+            { error: "Vercel AI Gateway is not configured — add the Vercel AI Gateway key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "Vercel AI Gateway",
+          providerTag: "vercel-gateway",
+          signSuffix: "Vercel AI Gateway",
+          pkg: VERCEL_GATEWAY_FREE_PACKAGE,
+          endpointFor: () => "https://ai-gateway.vercel.sh/v1/chat/completions",
+          apiKey: vgKey,
+          systemPrompt: brief + "\n\n" + VERCEL_GATEWAY_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "netmind") {
+        const nmKey = await getBuiltInAgentKey("netmind")
+        if (!nmKey) {
+          return NextResponse.json(
+            { error: "NetMind is not configured — add the NetMind key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "NetMind",
+          providerTag: "netmind",
+          signSuffix: "NetMind",
+          pkg: NETMIND_PACKAGE,
+          endpointFor: () => "https://api.netmind.ai/inference-api/openai/v1/chat/completions",
+          apiKey: nmKey,
+          systemPrompt: brief + "\n\n" + NETMIND_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
           messages,
           start,
           activity: workspaceActivity,

@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 
-type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba"
+type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
@@ -42,6 +42,9 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "pollinations", name: "Pollinations", description: "Free Quest credits — DeepSeek V4.1 Flash, Qwen3 VL 235B, GLM-5.3 and Kimi K3.1 Pro" },
   { id: "scaleway", name: "Scaleway", description: "Free while in beta — GLM-5.3, DeepSeek V4.1 Flash, Qwen3.8 27B and Llama 3.3 70B" },
   { id: "alibaba", name: "Alibaba", description: "Qwen free quota, 90 days — Qwen3.7 Plus, Qwen3.8 Flash and Qwen4 Max" },
+  { id: "requesty", name: "Requesty", description: "Free tier, 200 requests/day — Nemotron 3 Ultra, Gemma 4 31B and Nemotron 3.5 Lightning" },
+  { id: "vercel-gateway", name: "Vercel AI Gateway", description: "$0 catalog models — Nemotron 3.5 Lightning Free, Flint v1.1 and Beam 1.0 Contributor" },
+  { id: "netmind", name: "NetMind", description: "1,000 free signup credits — DeepSeek V4 Pro, DeepSeek V4.1 Flash and Qwen3.8 Max" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
   deepseek: "DeepSeek",
@@ -60,6 +63,9 @@ const AGENT_NAMES: Record<ProviderId, string> = {
   pollinations: "Pollinations",
   scaleway: "Scaleway",
   alibaba: "Alibaba",
+  requesty: "Requesty",
+  "vercel-gateway": "Vercel AI Gateway",
+  netmind: "NetMind",
 }
 const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
 
@@ -90,7 +96,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba"
+      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba" || value === "requesty" || value === "vercel-gateway" || value === "netmind"
     )
   } catch { return [] }
 }
@@ -199,6 +205,13 @@ export function AgentWorkspace() {
       .then((data) => {
         if (!alive) return
         const nextStatuses = (data.agents || {}) as Partial<Record<ProviderId, AgentStatus>>
+        // §88: el estado público de Vercel AI Gateway llega bajo su
+        // id de llave en Settings ("vercelGateway"); en la sala el
+        // participante se llama "vercel-gateway" — mismo estado,
+        // espejado aquí una sola vez para que todo el panel lo lea
+        // por el id del participante.
+        const gatewayStatus = (data.agents as Record<string, AgentStatus> | undefined)?.vercelGateway
+        if (gatewayStatus) nextStatuses["vercel-gateway"] = gatewayStatus
         setStatuses(nextStatuses)
         setServices(data.services || null)
         setStatusError("")
@@ -207,7 +220,7 @@ export function AgentWorkspace() {
           ? AGENTS.filter((agent) => nextStatuses[agent.id]?.configured).map((agent) => agent.id)
           : current.filter((id) => nextStatuses[id]?.configured))
         setCoordinatorId((current) => current === "openai" && !nextStatuses.openai?.configured
-          ? (["deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
+          ? (["deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
           : current)
       })
       .catch((error) => {
