@@ -656,9 +656,23 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     </button>
   )
 
+  /* Barra fija abajo (propuesta de Claude, ojo de diseño, 2026-12-05): repite,
+     siempre a la vista, la acción que toca ahora. NO tiene lógica propia —
+     llama a las MISMAS funciones que los botones de cada tarjeta
+     (pressPickup / pressDropoff / cobro), así no se puede desincronizar. */
+  const barAction: { label: string; icon: ReactNode; run: () => void } | null = closed
+    ? r.status === "Completed" && !r.paid
+      ? { label: `${tx("CHARGE")} ${money(total)}`, icon: null, run: () => ctx.patchUi({ paySel: r.id }) }
+      : null
+    : stageNow === ""
+      ? { label: tx("I'm On My Way"), icon: I.carFill, run: pressPickup }
+      : stageNow === "enroute"
+        ? { label: tx("Arrived at Pickup"), icon: I.check, run: pressPickup }
+        : { label: tx("Complete Trip"), icon: I.check, run: pressDropoff }
+
   return (
     <div className="tdscreen">
-      <div className="tdwrap">
+      <div className={`tdwrap${barAction ? " hasbar" : ""}`}>
         <RecordingIndicator />
         {/* Header — FULL ROUTE arriba a la derecha, EN la fila del
             header como en el diseño original de ChatGPT */}
@@ -1013,6 +1027,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
       </div>
+      {barAction && (
+        <div className="td-bar">
+          <div className="td-bar-in">
+            <button type="button" className="td-stagebtn live" onClick={barAction.run}>
+              {barAction.icon} {barAction.label}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
