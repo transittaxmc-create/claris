@@ -172,6 +172,26 @@ const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8000),
     }),
+  // §86: Pollinations y Scaleway también publican su catálogo de
+  // modelos; la sonda es ese GET con la llave (401/403 = rechazada).
+  pollinations: (key) =>
+    fetch("https://gen.pollinations.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  scaleway: (key) =>
+    fetch("https://api.scaleway.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  // §87: Alibaba Model Studio (Singapur) publica su catálogo de
+  // modelos en el endpoint compatible con OpenAI; la sonda es ese
+  // GET con la llave (401/403 = rechazada).
+  alibaba: (key) =>
+    fetch("https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
 }
 
 async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {

@@ -7,7 +7,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * fila de crm_settings, dentro del jsonb del vehículo, en el campo
  * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
  *   agentConfig = {
- *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere? },
+ *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere?, pollinations?, scaleway?, alibaba? },
  *     cloudflareAccountId?: string  // §83: la cuenta de Cloudflare
  *             // acompaña al token guardado en keys.cloudflare
  *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
@@ -20,7 +20,8 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY /
  * OPENROUTER_API_KEY / ZAI_API_KEY / GROQ_API_KEY /
  * CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID / SILICONFLOW_API_KEY /
- * MISTRAL_API_KEY / COHERE_API_KEY). Ninguna función de este archivo devuelve una
+ * MISTRAL_API_KEY / COHERE_API_KEY / POLLINATIONS_API_KEY /
+ * SCALEWAY_API_KEY / ALIBABA_API_KEY). Ninguna función de este archivo devuelve una
  * llave a una respuesta: quien llama recibe la respuesta del agente o
  * el estado { configured }.
  * §75: Gemini + DeepSeek (Dixie). §76: + Anthropic (Claude), OpenAI
@@ -49,11 +50,27 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * oficiales) y Cohere (llave trial gratis, sin tarjeta, 1,000
  * llamadas/mes en total, solo uso de evaluación; su API v2 NO es
  * formato OpenAI y lleva adaptador propio en /api/ai-chat).
+ * §86: + DOS proveedores gratis más, mismo patrón — Pollinations
+ * (gratis permanente: los créditos se GANAN completando Quests, sin
+ * tarjeta; las cantidades de recompensa NO están publicadas) y
+ * Scaleway Generative APIs (proveedor francés/europeo; gratis SOLO
+ * mientras dure su beta — su FAQ oficial dice que al pasar a
+ * disponibilidad general será pago por uso — más 1M de tokens de
+ * bienvenida para clientes nuevos).
+ * §87: + Alibaba (Qwen) como participante INDIVIDUAL, en su propio
+ * paquete — Model Studio internacional (Singapur), API compatible
+ * con OpenAI. Su cuota gratis NO es permanente: cada modelo del
+ * paquete trae SU PROPIA cuota de 1,000,000 de tokens por 90 días
+ * para cuentas nuevas (página oficial de precios, Singapur); las
+ * cuotas de los modelos clásicos (qwen-plus, qwen-turbo, qwen-max,
+ * qwen3-max) fueron RETIRADAS para usuarios nuevos. Pasada la
+ * cuota, los precios de Qwen están entre los más baratos del
+ * mercado (cifras oficiales en ALIBABA_FREE_PACKAGE, abajo).
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba"
 
-export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere"]
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"]
 
 /**
  * EL PAQUETE GRATIS DE OPENROUTER (manual §82, elección de Miguel,
@@ -166,6 +183,70 @@ export const COHERE_PACKAGE: Array<{ id: string; name: string }> = [
 ]
 
 /**
+ * EL PAQUETE GRATIS DE POLLINATIONS (manual §86, 2026-12-04):
+ * gratis PERMANENTE sin tarjeta — el saldo se gana completando
+ * Quests en pollinations.ai (la primera llave ya gana una
+ * recompensa); las cantidades de recompensa NO están publicadas en
+ * su documentación, así que no se promete ninguna cifra. API
+ * compatible con OpenAI en https://gen.pollinations.ai/v1. IDs
+ * EXACTOS verificados en su lista oficial de modelos
+ * (GET /v1/models, 2026-12-04), todos con entrada utilizable sin
+ * plan de pago (paid_only: false) y saludables: la familia DeepSeek
+ * vigente en su lista es la V4 (ya no lista un V3.2), el Qwen grande
+ * es el VL 235B (ve imágenes, como el ojo de los paquetes §83/§85),
+ * GLM-5.3 y Kimi K3.1 Pro cierran el paquete.
+ */
+export const POLLINATIONS_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+  { id: "qwen/qwen3-vl-235b-a22b-thinking", name: "Qwen3 VL 235B" },
+  { id: "z-ai/glm-5.3", name: "GLM-5.3" },
+  { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE SCALEWAY (manual §86, 2026-12-04): Scaleway
+ * es un proveedor FRANCÉS/europeo y sus Generative APIs son gratis
+ * SOLO mientras dure el beta — su FAQ oficial dice que al pasar a
+ * disponibilidad general el servicio será pago por uso — más un
+ * nivel de bienvenida de 1,000,000 de tokens para clientes nuevos.
+ * API compatible con OpenAI (reemplazo directo, según su doc) en
+ * https://api.scaleway.ai/v1; la llave es la Secret Key de IAM de
+ * Scaleway. IDs EXACTOS de su catálogo oficial serverless
+ * (verificados 2026-12-04): GLM-5.3 primero, DeepSeek V4.1 Flash
+ * después, Qwen3.8 27B y Llama 3.3 70B como respaldos.
+ */
+export const SCALEWAY_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "glm-5.3", name: "GLM-5.3" },
+  { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+  { id: "qwen3.8-27b", name: "Qwen3.8 27B" },
+  { id: "llama-3.3-70b-instruct", name: "Llama 3.3 70B" },
+]
+
+/**
+ * EL PAQUETE DE ALIBABA / QWEN (manual §87, 2026-12-04): Alibaba
+ * Cloud Model Studio, región internacional (Singapur) — la ÚNICA
+ * región con cuota gratis — con API compatible con OpenAI en
+ * https://dashscope-intl.aliyuncs.com/compatible-mode/v1 (doc
+ * oficial de URLs base). La cuota NO es permanente: según la
+ * página oficial de precios (Singapur) y la doc oficial de cuota
+ * gratis, cada modelo trae SU PROPIA cuota independiente de
+ * 1,000,000 de tokens, válida 90 días desde la activación de
+ * Model Studio; las cuotas de qwen-plus, qwen-turbo, qwen-max y
+ * qwen3-max fueron RETIRADAS para usuarios nuevos, así que el
+ * paquete usa SOLO modelos con la cuota viva hoy: el Plus vigente
+ * primero, el Flash vigente después y el Max vigente (también con
+ * cuota) como respaldo. Pasada la cuota, los precios oficiales de
+ * Singapur por millón de tokens son de los más baratos del
+ * mercado: Qwen3.7 Plus $0.4 entrada / $1.6 salida, Qwen3.8 Flash
+ * $0.15 / $0.47 y Qwen4 Max $1.5 / $4.5.
+ */
+export const ALIBABA_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "qwen3.7-plus", name: "Qwen3.7 Plus" },
+  { id: "qwen3.8-flash", name: "Qwen3.8 Flash" },
+  { id: "qwen4-max", name: "Qwen4 Max" },
+]
+
+/**
  * ANTIGRAVITY (manual §84, 2026-12-04): el agente gestionado de
  * Google en la API de Gemini (Interactions API, en preview) — el
  * mismo harness del IDE de Antigravity, invocable desde el servidor
@@ -268,6 +349,9 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   siliconflow: () => (process.env.SILICONFLOW_API_KEY || "").trim(),
   mistral: () => (process.env.MISTRAL_API_KEY || "").trim(),
   cohere: () => (process.env.COHERE_API_KEY || "").trim(),
+  pollinations: () => (process.env.POLLINATIONS_API_KEY || "").trim(),
+  scaleway: () => (process.env.SCALEWAY_API_KEY || "").trim(),
+  alibaba: () => (process.env.ALIBABA_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: Settings primero, env var
@@ -373,6 +457,9 @@ export type AgentsStatus = {
   siliconflow: { configured: boolean; source: "settings" | "env" | null }
   mistral: { configured: boolean; source: "settings" | "env" | null }
   cohere: { configured: boolean; source: "settings" | "env" | null }
+  pollinations: { configured: boolean; source: "settings" | "env" | null }
+  scaleway: { configured: boolean; source: "settings" | "env" | null }
+  alibaba: { configured: boolean; source: "settings" | "env" | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -411,6 +498,9 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
     siliconflow: st("siliconflow"),
     mistral: st("mistral"),
     cohere: st("cohere"),
+    pollinations: st("pollinations"),
+    scaleway: st("scaleway"),
+    alibaba: st("alibaba"),
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,
