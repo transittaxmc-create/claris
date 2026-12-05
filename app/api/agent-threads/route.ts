@@ -3,7 +3,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
 
-const ALLOWED = new Set(["deepseek", "openai", "anthropic", "gemini", "xai"])
+const ALLOWED = new Set(["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare"])
 const MAX_MESSAGES = 80
 const MAX_CHARS = 120000
 
@@ -58,6 +58,7 @@ export async function POST(req: Request) {
       id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(),
       role: m.role, content: m.content,
       ...(agentId ? { agentId } : {}),
+      ...(typeof m.agentName === "string" && m.agentName.trim() ? { agentName: m.agentName.trim().slice(0, 80) } : {}),
       ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: m.eventVerified === true } : {}),
       ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}),
     })
