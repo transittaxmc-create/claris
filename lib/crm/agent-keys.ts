@@ -7,7 +7,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * fila de crm_settings, dentro del jsonb del vehículo, en el campo
  * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
  *   agentConfig = {
- *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai? },
+ *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter? },
  *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
  *             // extra que Miguel agrega; endpoint compatible OpenAI
  *   }
@@ -15,16 +15,38 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * preserva al guardar el vehículo: el navegador NUNCA recibe una llave.
  * Orden de fuentes para un agente integrado: 1) la llave guardada en
  * Settings; 2) la variable de entorno (GEMINI_API_KEY / OPENAI_API_KEY
- * / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY). Ninguna
- * función de este archivo devuelve una llave a una respuesta: quien
- * llama recibe la respuesta del agente o el estado { configured }.
+ * / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY /
+ * OPENROUTER_API_KEY). Ninguna función de este archivo devuelve una
+ * llave a una respuesta: quien llama recibe la respuesta del agente o
+ * el estado { configured }.
  * §75: Gemini + DeepSeek (Dixie). §76: + Anthropic (Claude), OpenAI
- * (ChatGPT) y xAI (Grok), mismo patrón.
+ * (ChatGPT) y xAI (Grok), mismo patrón. §82: + OpenRouter — UNA llave
+ * para el PAQUETE GRATIS de modelos (OPENROUTER_FREE_PACKAGE, abajo):
+ * sin llave guardada el proveedor nace apagado en la sala (switch
+ * deshabilitado, "Needs key"), igual que los demás.
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter"
 
-export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai"]
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter"]
+
+/**
+ * EL PAQUETE GRATIS DE OPENROUTER (manual §82, elección de Miguel,
+ * 2026-12-04): los modelos `:free` más fuertes del catálogo real de
+ * OpenRouter, EN ORDEN de intento — /api/ai-chat prueba el primero y
+ * cae al siguiente solo si el proveedor falla o limita (429). Todos
+ * cuestan $0; el nivel gratis de la cuenta permite 20 peticiones por
+ * minuto y 50 al día (1,000 al día tras $10 acumulados en créditos).
+ * `name` es la firma visible en el hilo: se ve QUÉ modelo respondió.
+ */
+export const OPENROUTER_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "nvidia/nemotron-3-ultra-550b-a55b:free", name: "Nemotron 3 Ultra" },
+  { id: "nvidia/nemotron-3.5-super-vl:free", name: "Nemotron 3.5 Super VL" },
+  { id: "baidu/ernie-5.5-flash-preview:free", name: "ERNIE-5.5-Flash-Preview" },
+  { id: "google/gemma-4-31b-it:free", name: "Gemma 4 31B" },
+  { id: "particle-ai/particle-1:free", name: "Particle-1" },
+  { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning" },
+]
 
 export type CustomAgent = {
   id: string
@@ -99,6 +121,7 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   anthropic: () => (process.env.ANTHROPIC_API_KEY || "").trim(),
   openai: () => (process.env.OPENAI_API_KEY || "").trim(),
   xai: () => (process.env.XAI_API_KEY || "").trim(),
+  openrouter: () => (process.env.OPENROUTER_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: Settings primero, env var
@@ -181,6 +204,7 @@ export type AgentsStatus = {
   anthropic: { configured: boolean; source: "settings" | "env" | null }
   openai: { configured: boolean; source: "settings" | "env" | null }
   xai: { configured: boolean; source: "settings" | "env" | null }
+  openrouter: { configured: boolean; source: "settings" | "env" | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -201,6 +225,7 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
     anthropic: st("anthropic"),
     openai: st("openai"),
     xai: st("xai"),
+    openrouter: st("openrouter"),
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,
