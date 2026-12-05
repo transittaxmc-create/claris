@@ -265,7 +265,7 @@ function BuiltInKeyField(props: {
   )
 }
 
-type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai"
+type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter"
 
 type AgentsStatus = {
   gemini: { configured: boolean }
@@ -273,6 +273,7 @@ type AgentsStatus = {
   anthropic: { configured: boolean }
   openai: { configured: boolean }
   xai: { configured: boolean }
+  openrouter: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -291,12 +292,14 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [anthropicKey, setAnthropicKey] = useState("")
   const [openaiKey, setOpenaiKey] = useState("")
   const [xaiKey, setXaiKey] = useState("")
+  const [openrouterKey, setOpenrouterKey] = useState("")
   const keyFields: Record<BuiltInId, { value: string; set: (v: string) => void }> = {
     gemini: { value: geminiKey, set: setGeminiKey },
     deepseek: { value: deepseekKey, set: setDeepseekKey },
     anthropic: { value: anthropicKey, set: setAnthropicKey },
     openai: { value: openaiKey, set: setOpenaiKey },
     xai: { value: xaiKey, set: setXaiKey },
+    openrouter: { value: openrouterKey, set: setOpenrouterKey },
   }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -473,6 +476,17 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onChange={setXaiKey}
         onSave={() => void saveBuiltIn("xai")}
         onRemove={() => void removeBuiltIn("xai")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("OpenRouter API key — free package")}
+        configured={status ? status.openrouter.configured : null}
+        activeText={tx("OpenRouter key active — the free package (Nemotron 3 Ultra, Nemotron 3.5 Super VL, ERNIE-5.5-Flash-Preview, Gemma 4 31B) answers in the AI Team room.")}
+        waitingText={tx("No OpenRouter key yet — the free package is waiting for it.")}
+        value={openrouterKey}
+        onChange={setOpenrouterKey}
+        onSave={() => void saveBuiltIn("openrouter")}
+        onRemove={() => void removeBuiltIn("openrouter")}
         busy={busy}
       />
       {msg ? <div className="notebox">{msg}</div> : null}

@@ -113,6 +113,11 @@ const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8000),
     }),
+  openrouter: (key) =>
+    fetch("https://openrouter.ai/api/v1/auth/key", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
 }
 
 async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {

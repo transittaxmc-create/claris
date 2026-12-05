@@ -52,6 +52,7 @@ export function HowItWorksScreen() {
           <li>§72 CAMERA RECORDING — REAL RECORDING ON TODAY &amp; TRIP DETAIL, STORED ONLY ON THE PHONE (2026-12-03)</li>
           <li>§73 SYNC BUTTON — THE MARK MOVES TO BANK_STATE (CRM), OWNER SESSION REQUIRED (2026-12-03)</li>
           <li>§81 PANEL CHAT — FRESH THREAD: THE PRE-FIX HISTORY NO LONGER TRAVELS (2026-12-04)</li>
+          <li>§82 OPENROUTER — THE FREE PACKAGE JOINS THE AI TEAM ROOM (2026-12-04)</li>
         </ul>
         <P><B>CRM</B></P>
         <ul className="mb-3 list-disc space-y-1.5 pl-4 text-[12px] text-[var(--ink)]/75 [overflow-wrap:anywhere]">
@@ -3597,6 +3598,11 @@ export function HowItWorksScreen() {
         <P><B>The cause:</B> the chat panel stores its thread on the phone (localStorage, key <B>claris_crm_amani_chat_v2</B>) and resends the <B>whole history</B> with every message. That thread carried a full day of Dixie's pre-fix replies (“no access”, “paste me the code”), and the model kept answering in that same vein even after the brief (§78) and the prompts (§80) were corrected server-side — the server answers right on a clean thread, verified by direct POST.</P>
         <P><B>The fix:</B> the storage key rises to <B>claris_crm_amani_chat_v3</B> in components/copiloto/crm/amani.tsx. On the next open the panel finds nothing under v3 and starts from its seed: the old thread stays on the phone under the old key, untouched, but is never loaded or sent again. Miguel does nothing — no new conversation to open by hand, no cache to clear.</P>
         <P><B>Verified in this lot:</B> after the deploy, /api/version serves the new commit and a session-less DeepSeek POST to /api/ai-chat still answers from the live brief (audit in progress, routes 01–06, route 07 next).</P>
+      </Section>
+      <Section title="82. OPENROUTER — THE FREE PACKAGE JOINS THE AI TEAM ROOM (2026-12-04)">
+        <P><B>What Miguel ordered:</B> one key that reaches many agents without paying per provider — OpenRouter is that door. He created his own OpenRouter key ("Copiloto Gratis") and pastes it himself, once, in Settings → AGENTS — API KEYS → <B>OpenRouter API key — free package</B>. Until that paste, the OpenRouter switch in the AI Team room is born OFF: it shows "Needs key" and cannot be selected, exactly like every other provider (§75–§76 pattern; the key is validated live against OpenRouter before it saves and is never shown again).</P>
+        <P><B>The free package:</B> with that one key the room calls the strongest free models of the real OpenRouter catalog, in this fixed order — <B>1) Nemotron 3 Ultra</B> (NVIDIA, the all-rounder), <B>2) Nemotron 3.5 Super VL</B> (NVIDIA, sees images — the package's design eye), <B>3) ERNIE-5.5-Flash-Preview</B> (Baidu, strong at code), <B>4) Gemma 4 31B</B> (Google). /api/ai-chat tries the first and falls to the next ONLY when a model fails or is rate-limited; every reply enters the thread signed with the name of the model that actually answered (for example "Nemotron 3 Ultra (OpenRouter)"), so it is always visible who is speaking. There is no free DeepSeek or Qwen on OpenRouter today — the package is the verified free list, not a wish list.</P>
+        <P><B>The limits, plain:</B> free models cost $0. The account's free tier allows <B>20 requests per minute and 50 per day</B>; after $10 of credits purchased in total (ever), the daily ceiling rises to 1,000. No credits were bought and no payment method was added — if the package runs dry for the day, the room says so and the other agents keep working. The 9Router plan for the PC stays separate (§82 note in the team record): that key lives on the computer; this OpenRouter key lives in Settings and serves the room from the cloud.</P>
       </Section>
       </>
       )}

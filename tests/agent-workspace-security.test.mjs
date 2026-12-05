@@ -8,6 +8,9 @@ const permissions = read("app/api/agent-tool-permissions/route.ts")
 const chat = read("app/api/ai-chat/route.ts")
 const status = read("app/api/agents/status/route.ts")
 const agentKeys = read("lib/crm/agent-keys.ts")
+const settingsAgents = read("app/api/crm/settings/agents/route.ts")
+const ajustes = read("components/copiloto/crm/ajustes.tsx")
+const manual = read("components/copiloto/how-it-works-screen.tsx")
 const migration = read("supabase/migrations/20261204200000_agent_threads.sql")
 const workspace = read("components/copiloto/agent-workspace.tsx")
 
@@ -80,4 +83,51 @@ test("workspace shows a live activity panel and refreshes the open thread every 
   assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
   assert.match(workspace, /document\.hidden/)
   assert.match(workspace, /sendingRef\.current/)
+})
+
+test("openrouter is a built-in provider with a Settings key, env fallback and public status", () => {
+  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter"/)
+  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter"\]/)
+  assert.match(agentKeys, /openrouter: \(\) => \(process\.env\.OPENROUTER_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /openrouter: st\("openrouter"\)/)
+  assert.match(settingsAgents, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
+  assert.match(ajustes, /OpenRouter API key — free package/)
+  assert.match(ajustes, /saveBuiltIn\("openrouter"\)/)
+  assert.match(ajustes, /removeBuiltIn\("openrouter"\)/)
+})
+
+test("the openrouter free package keeps Miguel's exact model order", () => {
+  const order = [
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "google/gemma-4-31b-it:free",
+  ]
+  const positions = order.map((id) => agentKeys.indexOf(id))
+  assert.ok(positions.every((p) => p >= 0), "every package model id is present in agent-keys")
+  assert.ok(positions.every((p, i) => i === 0 || p > positions[i - 1]), "package models appear in the declared fallback order")
+  assert.match(agentKeys, /OPENROUTER_FREE_PACKAGE/)
+})
+
+test("ai-chat dispatches openrouter through the package fallback and signs the answering model", () => {
+  assert.match(chat, /"openrouter"/)
+  assert.match(chat, /for \(const model of OPENROUTER_FREE_PACKAGE\)/)
+  assert.match(chat, /fetch\("https:\/\/openrouter\.ai\/api\/v1\/chat\/completions"/)
+  assert.match(chat, /modelName: `\$\{model\.name\} \(OpenRouter\)`/)
+  assert.match(chat, /OpenRouter is not configured — add the OpenRouter key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("openrouter"\)/)
+  assert.match(workspace, /id: "openrouter", name: "OpenRouter"/)
+  assert.match(workspace, /agentName: result\.modelName/)
+  assert.match(workspace, /message\.agentName \|\| AGENT_NAMES\[message\.agentId \|\| "openai"\]/)
+})
+
+test("threads accept openrouter participants and preserve the answering model's signature", () => {
+  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter"\]\)/)
+  assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
+})
+
+test("manual index and sections record the openrouter free package (§82)", () => {
+  assert.match(manual, /§82 OPENROUTER — THE FREE PACKAGE JOINS THE AI TEAM ROOM \(2026-12-04\)/)
+  assert.match(manual, /title="82\. OPENROUTER — THE FREE PACKAGE JOINS THE AI TEAM ROOM \(2026-12-04\)"/)
+  assert.match(manual, /20 requests per minute and 50 per day/)
 })

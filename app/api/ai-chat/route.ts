@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, getCustomAgent, readAgentBrief } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE } from "@/lib/crm/agent-keys"
 import { buildServiceContext } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
@@ -35,6 +35,12 @@ const CHATGPT_SYSTEM_PROMPT =
 const GROK_SYSTEM_PROMPT =
   "You are Grok, the xAI assistant inside Copiloto V7, Island City Transit's operations app. " +
   "Your specialty is fast second opinions: short, direct answers and sanity checks, in Miguel's language. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const OPENROUTER_SYSTEM_PROMPT =
+  "You are one of the free models in Miguel's OpenRouter package, answering inside Copiloto V7, Island City Transit's operations app. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
@@ -160,6 +166,82 @@ async function answerWithOpenAICompatible(opts: {
   return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
 }
 
+/**
+ * OpenRouter (manual §82): UNA llave, el PAQUETE GRATIS en orden. Se
+ * prueba cada modelo de OPENROUTER_FREE_PACKAGE y se cae al siguiente
+ * SOLO si el proveedor falla (red, error HTTP — incluido el 429 del
+ * límite gratis — o respuesta vacía). La respuesta lleva `modelName`
+ * con el nombre del modelo que SÍ respondió, para que el hilo lo
+ * firme con ese nombre: se ve quién habla.
+ */
+async function answerWithOpenRouter(opts: {
+  apiKey: string
+  systemPrompt: string
+  messages: Array<{ role?: string; content?: unknown }>
+  start: number
+  activity?: Array<{ source: string; summary: string }>
+}) {
+  const chatMessages = [
+    { role: "system", content: opts.systemPrompt },
+    ...opts.messages.map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: String(m.content || ""),
+    })),
+  ]
+  let lastStatus = 0
+  for (const model of OPENROUTER_FREE_PACKAGE) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 25000)
+    let response: Response
+    try {
+      response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${opts.apiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: model.id,
+          messages: chatMessages,
+          temperature: 0.35,
+          max_tokens: 1800,
+        }),
+      })
+    } catch {
+      clearTimeout(timer)
+      console.error(`[ai-chat] OpenRouter model ${model.id} unreachable — falling to the next package model`)
+      continue
+    }
+    clearTimeout(timer)
+    if (!response.ok) {
+      lastStatus = response.status
+      const errText = await response.text()
+      console.error(`[ai-chat] OpenRouter model ${model.id} error:`, response.status, errText)
+      continue
+    }
+    const data = await response.json()
+    const reply = data?.choices?.[0]?.message?.content
+    if (typeof reply !== "string" || !reply.trim()) {
+      console.error(`[ai-chat] OpenRouter model ${model.id} returned an empty reply — falling to the next package model`)
+      continue
+    }
+    console.log(`[ai-chat] OpenRouter (${model.id}) response generated in ${Date.now() - opts.start}ms`)
+    return NextResponse.json({
+      success: true,
+      provider: "openrouter",
+      model: model.id,
+      modelName: `${model.name} (OpenRouter)`,
+      reply,
+      activity: opts.activity || [],
+    })
+  }
+  return NextResponse.json(
+    { error: `Error en servicio OpenRouter AI (${lastStatus || "sin conexión"}) — every model in the free package failed` },
+    { status: 502 },
+  )
+}
+
 export async function POST(req: Request) {
   const start = Date.now()
   try {
@@ -169,7 +251,7 @@ export async function POST(req: Request) {
     // accounting assistant (which sends no provider field) unchanged.
     let topicMemoryText = ""
     if (provider !== undefined && provider !== null) {
-      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini"]
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
         return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
       }
@@ -229,15 +311,17 @@ export async function POST(req: Request) {
     }
 
     // Agentes del panel del chat (manual §75–§76): Dixie (DeepSeek),
-    // Claude (Anthropic), ChatGPT (OpenAI), Grok (xAI) y los agentes
-    // personalizados de Settings → AGENTS — API KEYS. Gemini (más
-    // abajo) queda intacto para el asistente contable y todos sus
-    // modos estructurados (foto/banco/gastos/programación).
+    // Claude (Anthropic), ChatGPT (OpenAI), Grok (xAI), el paquete
+    // gratis de OpenRouter (§82) y los agentes personalizados de
+    // Settings → AGENTS — API KEYS. Gemini (más abajo) queda intacto
+    // para el asistente contable y todos sus modos estructurados
+    // (foto/banco/gastos/programación).
     if (
       provider === "deepseek" ||
       provider === "openai" ||
       provider === "xai" ||
       provider === "anthropic" ||
+      provider === "openrouter" ||
       provider === "custom"
     ) {
       if (typeof image === "string" && image.startsWith("data:image/")) {
@@ -275,8 +359,25 @@ export async function POST(req: Request) {
         deepseek: "SPECIALTY: application engineering, debugging, root-cause analysis, safe minimal code changes and automated tests. Never claim a fix is verified without test evidence.",
         anthropic: "SPECIALTY: product design, visual systems, UI/UX, accessibility, interaction quality and professional presentation. Give precise design critiques and implementation-ready guidance.",
         gemini: "SPECIALTY: accounting and financial analysis, reconciliation, structured research and evidence comparison. Distinguish verified facts from estimates.",
-        xai: "SPECIALTY: adversarial quality assurance, security review, edge cases, regression risks and independent second opinions. Challenge weak assumptions constructively."
+        xai: "SPECIALTY: adversarial quality assurance, security review, edge cases, regression risks and independent second opinions. Challenge weak assumptions constructively.",
+        openrouter: "SPECIALTY: general reasoning, drafting and analysis with the strongest free models available. Distinguish verified facts from estimates and say plainly when a model in the package could not answer."
       } as Record<string, string>)[String(provider)] || "" : ""
+      if (provider === "openrouter") {
+        const orKey = await getBuiltInAgentKey("openrouter")
+        if (!orKey) {
+          return NextResponse.json(
+            { error: "OpenRouter is not configured — add the OpenRouter key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithOpenRouter({
+          apiKey: orKey,
+          systemPrompt: brief + "\n\n" + OPENROUTER_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
       if (provider === "anthropic") {
         const aKey = await getBuiltInAgentKey("anthropic")
         if (!aKey) {
