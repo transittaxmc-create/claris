@@ -833,6 +833,13 @@ export function AgentWorkspace() {
     </div>
   )
 
+  // §110 (2026-12-05): on phone and tablet the progress panel is
+  // ALWAYS visible under the pinned brief (plan: "panel de progreso
+  // siempre visible") — it no longer waits behind the Activity
+  // toggle; when the Activity view is open it carries the same panel
+  // inside, so it is never duplicated. Desktop keeps it in the Live
+  // Activity column, as designed.
+  //
   // §105 functional layer — the progress panel: who is working, who
   // is waiting, who finished — read from the real room state
   // (workingIds of the live round, the checks/paused/hung marks in
@@ -1575,6 +1582,13 @@ export function AgentWorkspace() {
               <p className={"mt-1.5 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : "text-amber-300/90")}>{cloudState === "saved" ? "Topic archive connected — this brief and the rolling summary are saved with the topic." : "Local record — the brief still travels pinned with every message."}</p>
             </div>
           </div>
+          {!activityOpen && (
+            <div className="shrink-0 px-3 pt-3 sm:px-6 xl:hidden">
+              <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-white/[0.06] bg-[#0B2440] p-3">
+                {renderProgress()}
+              </div>
+            </div>
+          )}
           {activityOpen && <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-white/[0.06] bg-[#0B2440] p-3 xl:hidden">{renderLiveActivity()}</div>}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
