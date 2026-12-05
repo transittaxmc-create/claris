@@ -139,7 +139,7 @@ export const CRM_CSS = `
 .crmx .td-back{display:inline-flex;align-items:center;gap:1px;background:none;border:none;color:var(--td-link);font:600 16.5px var(--body);cursor:pointer;padding:6px 4px;min-width:86px}
 .crmx .td-title{flex:1;text-align:center;font:700 19px var(--body);color:#fff}
 .crmx .td-headspace{min-width:86px}
-.crmx .td-routebar{display:flex;justify-content:flex-end;align-items:center;gap:4px;margin:-4px 2px 12px;background:none;border:none;padding:0;cursor:pointer;color:var(--signal);font:800 13px var(--body);letter-spacing:.04em;text-decoration:none}
+.crmx .td-routebar{display:flex;width:fit-content;margin:-4px 2px 12px auto;align-items:center;gap:4px;background:none;border:none;padding:0;cursor:pointer;color:var(--signal);font:800 13px var(--body);letter-spacing:.04em;text-decoration:none}
 .crmx .td-fullroute{display:inline-flex;align-items:center;gap:4px;color:var(--signal);font:800 13px var(--body);letter-spacing:.05em;text-decoration:none;min-width:86px;justify-content:flex-end}
 .crmx .td-share{display:inline-flex;align-items:center;gap:5px;background:none;border:none;color:var(--td-link);font:600 16.5px var(--body);cursor:pointer;padding:6px 4px;min-width:86px;justify-content:flex-end}
 .crmx .tdcard{background:linear-gradient(180deg,var(--td-card-0),var(--td-card-1));border:1px solid var(--td-line-2);border-radius:18px;padding:16px;margin-bottom:12px}
@@ -171,7 +171,7 @@ export const CRM_CSS = `
 .crmx .td-hr{height:1px;background:var(--td-line);margin:14px 0}
 .crmx .td-vehrow{display:flex;gap:12px;align-items:center}
 .crmx .td-veh{display:flex;gap:10px;align-items:center;flex:1.55;min-width:0}
-.crmx .td-veh .vn{font:700 15.5px var(--body);color:var(--td-ink);line-height:1.2}
+.crmx .td-veh .vn{font:700 15.5px var(--body);color:var(--td-ink);line-height:1.2;overflow-wrap:anywhere}
 .crmx .td-veh .vp{font:600 14.5px var(--body);color:var(--td-mut);margin-top:2px}
 .crmx .td-flight{flex:1;border-left:1px solid var(--td-line);padding-left:12px;display:flex;gap:9px;align-items:center;min-width:0}
 .crmx .td-flight .fn{font:700 16.5px var(--body);color:var(--td-ink)}
@@ -182,15 +182,13 @@ export const CRM_CSS = `
 .crmx .td-fpill{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--td-ok-fill);color:var(--td-ok-text);background:var(--td-ok-wash);border-radius:8px;padding:6px 13px;font:700 14.5px var(--body)}
 .crmx .td-fpill.yellow{border-color:var(--td-warn-border);color:var(--td-warn-text);background:rgba(255,193,26,.10)}
 .crmx .td-fpill.red{border-color:var(--td-red-2);color:var(--td-red-2-text);background:rgba(199,62,66,.12)}
-.crmx .tdsteps{display:flex;align-items:flex-start}
-.crmx .tdstep{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative}
-.crmx .tdstep::before{content:"";position:absolute;top:15.5px;left:-50%;width:100%;height:3px;background:var(--td-step-idle)}
-.crmx .tdstep:first-child::before{display:none}
-.crmx .tdstep.segdone::before{background:var(--td-ok-fill)}
-.crmx .tdstep .dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--td-step-idle);color:var(--td-step-txt);font:700 14px var(--body);z-index:1;border:2px solid var(--td-step-idle)}
+.crmx .tdsteps{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.crmx .tdstep{min-width:0;display:flex;flex-direction:row;align-items:center;gap:8px;text-align:left;position:relative}
+.crmx .tdstep::before{display:none}
+.crmx .tdstep .dot{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--td-step-idle);color:var(--td-step-txt);font:700 13px var(--body);z-index:1;border:2px solid var(--td-step-idle)}
 .crmx .tdstep.done .dot{background:var(--td-ok-fill);border-color:var(--td-ok-fill);color:#fff}
 .crmx .tdstep.now .dot{background:var(--td-step-now-bg);border-color:var(--td-link);color:var(--td-link-soft)}
-.crmx .tdstep small{display:block;max-width:68px;font:600 11px var(--body);color:var(--td-mut-3);margin-top:6px;line-height:1.15}
+.crmx .tdstep small{display:block;width:auto;max-width:none;padding:0;font:600 13px var(--body);color:var(--td-mut-3);margin-top:0;line-height:1.15;overflow-wrap:anywhere}
 .crmx .tdstep.done small{color:var(--td-step-txt)}.crmx .tdstep.now small{color:#fff}
 /* Botón de etapa: nivel secundario, como quedó publicado.
    NOTA (2026-12-01 ~20:20 EST): el relleno azul sólido que trae la
@@ -199,7 +197,7 @@ export const CRM_CSS = `
    como base, descartó la clara y dejó "I'm On My Way" MARCADO como
    decisión suya pendiente (ni se suma ni se descarta). El botón
    queda exactamente como está en producción hasta que él diga. */
-.crmx .td-stagebtn{flex:1;background:var(--td-btn-2);border:1.5px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 6px;font:700 14.5px var(--body);display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:nowrap}
+.crmx .td-stagebtn{flex:1;min-width:0;background:var(--td-btn-2);border:1.5px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 8px;font:700 14px var(--body);display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:normal;text-align:center;line-height:1.15}
 .crmx .td-stagebtn.live{background:var(--yellow);color:var(--on-signal);border-color:var(--yellow)}
 .crmx .td-stagebtn.done{background:var(--td-act-1);color:var(--td-ok-text);cursor:default}
 .crmx .td-fare4{display:flex;align-items:stretch}
@@ -214,9 +212,9 @@ export const CRM_CSS = `
 .crmx .td-eta{margin-left:auto;text-align:right;flex:none}
 .crmx .td-eta b{font:700 15px var(--body);color:#fff}
 .crmx .td-eta span{display:block;color:var(--signal);font:700 13px var(--body);margin-top:1px}
-.crmx .td-addr{font:500 15.5px var(--body);color:var(--td-ink-3);margin:7px 0 13px 33px;line-height:1.35}
-.crmx .td-navrow{display:flex;gap:8px}
-.crmx .td-nav{flex:1;background:var(--td-btn-2);border:1px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 6px;font:600 13.5px var(--body);display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.crmx .td-addr{font:500 15.5px var(--body);color:var(--td-ink-3);margin:7px 0 13px 0;line-height:1.35;overflow-wrap:anywhere}
+.crmx .td-navrow{display:flex;gap:8px;align-items:stretch}
+.crmx .td-nav{flex:1;min-width:0;background:var(--td-btn-2);border:1px solid var(--td-line-3);color:var(--td-ink-2);border-radius:8px;padding:12px 8px;font:600 13.5px var(--body);display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;cursor:pointer;white-space:normal;text-align:center;line-height:1.2}
 .crmx .td-navtile{width:47px;height:47px;border-radius:8px;display:grid;place-items:center;flex:none;border:1px solid var(--td-line-3);text-decoration:none}
 .crmx .td-frow{display:flex;justify-content:space-between;align-items:center;padding:6.5px 0;font-size:15.5px}
 .crmx .td-proof{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--td-line)}
@@ -224,7 +222,7 @@ export const CRM_CSS = `
 .crmx .td-proof .who{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .crmx .td-proof .who span{color:var(--td-ink);font-weight:700;white-space:nowrap}
 .crmx .td-proof .who b{color:var(--yellow);font-weight:700;white-space:nowrap}
-.crmx .td-proof .place{color:var(--td-mut);font-weight:600;font-size:14px;line-height:1.35}
+.crmx .td-proof .place{color:var(--td-mut);font-weight:600;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 .crmx .td-frow span{color:var(--td-mut);font-weight:600}
 .crmx .td-frow b{color:#fff;font-weight:700}
 .crmx .td-frow b.green{color:var(--td-ok-text)}
