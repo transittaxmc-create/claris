@@ -52,9 +52,12 @@ test("local-only browser fallback is explicitly labeled unencrypted and non-arch
   assert.match(workspace, /will not be archived to the CRM/)
 })
 
-test("final archive uses the coordinator's actual summary and has an honest fallback", () => {
-  assert.match(workspace, /if \(coordinatorCall\) archiveSummary = result\.reply/)
-  assert.match(workspace, /archiveSummary = archiveSummary \|\| "The assigned report owner did not return a summary/)
+test("per-turn ceremony is gone — no coordinator archive summary is written on a normal send (§92, supersedes the old final-archive behavior)", () => {
+  assert.doesNotMatch(workspace, /archiveSummary/)
+  assert.doesNotMatch(workspace, /FINAL SESSION REPORT/)
+  assert.doesNotMatch(workspace, /mandatory final report/)
+  // The thread still saves at the end of the turn — folded into the rolling summary, never a per-message summary
+  assert.match(workspace, /applyRolling\(threadId, buildRollingSummary\(/)
 })
 
 test("agent status is owner-authenticated and returns only configured booleans, never key values", () => {
@@ -709,4 +712,79 @@ test("settings key checks never park on Checking… — a failed load lands on a
   // The TomTom line and the section-level status lines have their own definite failure text
   assert.match(ajustes, /Could not check the TomTom key — close and reopen Settings to try again\./)
   assert.match(ajustes, /Could not check the access switch — close and reopen Settings to try again\./)
+})
+
+test("the per-turn payload is pinned brief + rolling summary + the new message — never the full history (§92)", () => {
+  assert.match(workspace, /const STANDING_BRIEF = \[/)
+  assert.match(workspace, /\[STANDING BRIEF — PINNED FOR THIS TOPIC\]/)
+  assert.match(workspace, /\[ROLLING SUMMARY — WHERE THIS TOPIC STANDS\]/)
+  assert.match(workspace, /const buildTurnPayload = \(userText: string\)/)
+  // The payload is built ONCE per turn and shared by every agent called in it
+  assert.match(workspace, /const turnPayload = buildTurnPayload\(content\)/)
+  assert.match(workspace, /requestAgent\(id, turnPayload,/)
+  // The full-transcript builder survives ONLY for the §90 closing summary
+  assert.match(workspace, /const transcriptForClosing = /)
+  assert.match(workspace, /transcriptForClosing\(\[\.\.\.messages, brief\]\)/)
+  assert.doesNotMatch(workspace, /transcriptFor\(/)
+  assert.doesNotMatch(workspace, /transcriptFor\(items\)/)
+})
+
+test("all agents are called in parallel in one round — the call starts before any bookkeeping (§92)", () => {
+  assert.match(workspace, /await Promise\.all\(activeIds\.map\(\(id\) => runOne\(id\)\)\)/)
+  // The provider call starts FIRST, in the same tick; the "started" event never delays it
+  assert.match(workspace, /const resultPromise = callAgent\(id,/)
+  assert.ok(workspace.indexOf("const resultPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " started working."'), "the provider call starts before the started event is recorded")
+  // No sequential per-agent loop survives in the send flow
+  assert.doesNotMatch(workspace, /for \(const id of order\) await runOne/)
+})
+
+test("no prompt or brief instructs a per-message coordination report (§92)", () => {
+  assert.doesNotMatch(workspace, /\[COORDINATOR BRIEF\]/)
+  assert.doesNotMatch(workspace, /FINAL ARCHIVE SUMMARY/)
+  assert.doesNotMatch(chat, /provide the final report/)
+  assert.doesNotMatch(chat, /Reconcile agreement and disagreement/)
+  assert.doesNotMatch(chat, /Respond in sequence to the conversation so far/)
+  assert.doesNotMatch(chat, /synthesize prior contributions/)
+  // Synthesis exists ONLY on the owner's explicit request or at the closing summary
+  assert.match(chat, /Synthesize the team ONLY when the owner explicitly asks/)
+  assert.match(chat, /synthesize the team only when the owner explicitly asks/)
+  assert.match(workspace, /The coordinator synthesizes the team ONLY when Miguel explicitly asks/)
+})
+
+test("the direct answer form is instructed in the pinned brief and in every server room prompt (§92)", () => {
+  assert.match(workspace, /ANSWER FORM: answer DIRECTLY — the answer or the result FIRST/)
+  assert.match(workspace, /ONE PASS: every task arrives complete/)
+  assert.match(workspace, /Process narration stays OUT of your visible reply/)
+  assert.match(chat, /const FAST_RESPONSE_FORM =/)
+  assert.match(chat, /FAST RESPONSE FORM \(§92\): Answer the owner's latest message DIRECTLY/)
+  assert.match(chat, /No process narration/)
+  // The form is appended at every workspace prompt composition (16 inline sites + the custom-agent site)
+  assert.ok((chat.match(/FAST_RESPONSE_FORM \+ svcCtx/g) || []).length >= 16, "FAST_RESPONSE_FORM reaches every provider dispatch")
+  assert.match(chat, /workspaceCoordinatorPrompt \+ FAST_RESPONSE_FORM/)
+})
+
+test("the rolling summary is system-built, capped, persisted with the topic and read back (§92)", () => {
+  assert.match(workspace, /function buildRollingSummary\(/)
+  assert.match(workspace, /ROLLING_SUMMARY_CAP = 2500/)
+  assert.match(workspace, /topicMemory\.rollingSummary = rolling/)
+  assert.match(workspace, /topic_memory\?\.rollingSummary/)
+  assert.match(workspace, /readLocalRollingSummary/)
+  // A plain save preserves the §90 closing record instead of wiping it
+  assert.match(workspace, /closingRecordRef/)
+  assert.match(workspace, /topicMemory\.summary = closing\.summary/)
+})
+
+test("antigravity's one-shot brief carries the pinned brief and rolling summary, not the transcript (§92)", () => {
+  assert.match(chat, /content\.startsWith\("\[STANDING BRIEF"\)/)
+  assert.match(chat, /!content\.startsWith\("\[ROLLING SUMMARY"\)/)
+  assert.match(chat, /SHARED ROOM CONTEXT/)
+  assert.doesNotMatch(chat, /SHARED ROOM TRANSCRIPT/)
+})
+
+test("manual index and section record the fast room (§92)", () => {
+  assert.match(manual, /§92 THE ROOM ANSWERS FAST/)
+  assert.match(manual, /title="92\. THE ROOM ANSWERS FAST/)
+  assert.match(manual, /rolling summary/)
+  assert.match(manual, /in parallel/)
+  assert.match(manual, /never re-sent/)
 })
