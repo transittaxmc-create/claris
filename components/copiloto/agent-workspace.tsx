@@ -3,7 +3,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity, AlertCircle, ArrowLeft, Check, ChevronDown, Clock3, FileText, FolderOpen, Loader2, Mic, MicOff,
-  PanelRightClose, PanelRightOpen, Pin, Plus, Send, Settings, ShieldCheck, Sparkles, Users,
+  PanelRightClose, PanelRightOpen, Pin, Plus, Quote, Send, Settings, ShieldCheck, Sparkles, Users,
   Volume2, VolumeX, Wifi, Zap,
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -333,6 +333,7 @@ const STANDING_BRIEF = [
   "ANSWER FORM: answer DIRECTLY — the answer or the result FIRST, then only the detail that is needed. Short. Format code as code. Process narration stays OUT of your visible reply: never write that you are reading the history, checking your role, contrasting contributions or preparing a report.",
   "ONE PASS: every task arrives complete. Deliver it in one pass and do not ask follow-up questions — the only exception is a decision only Miguel can make.",
   "NO COORDINATION CEREMONY: there is no per-message coordination report (no original-request / agreement / disagreement write-up). The coordinator synthesizes the team ONLY when Miguel explicitly asks for a synthesis or for the closing summary, and keeps it brief.",
+  "REFERENCE THE RECORD (§113): when you build on a point already made in this topic — by Miguel or by another agent — say so and name it ('Como dijo Claude…', 'Retomando lo que pidió Miguel…') instead of presenting it as new. The rolling summary is the record you carry; quote it when it matters, so the thread keeps its context.",
   "CLOSING FORMAT (the plan's rule for every reply): end every substantive reply with three short lines — 'Did: …', 'File: …', 'Pending: …' — what you did, the file you touched ('none' when you touched no file — never invent one), and what is still missing. A reply without those three lines is not published as complete.",
   "Reply in Miguel's language, under your own name. Never claim an action is complete without evidence — the app alone confirms what it does.",
 ].join("\n")
@@ -361,6 +362,49 @@ function buildRollingSummary(prev: string, userText: string, replies: Array<{ na
   return out.slice(0, ROLLING_SUMMARY_CAP)
 }
 
+// §112 (2026-12-05): the file-work layer of Live Activity — Mera's
+// flow, point 6, ordered expressly by Miguel in the call after she
+// explained it. The panel's file map, tags, timeline and VS
+// Code-style viewer are fed ONLY by what the room itself produces:
+// every agent reply closes (by the pinned brief, §105) with its
+// Did / File / Pending lines, so the file an agent reports is a
+// REAL event of this thread — parsed here, never painted by hand.
+// An agent that has reported no file simply has no row in the map.
+type WorkTag = "Editando" | "Leyendo" | "Ejecutando test" | "Comentando"
+type FileTouch = { file: string; agentId: ProviderId; tag: WorkTag; time: string; messageId: string; lineNo: number }
+const FILE_LINE_RE = /^\s*(?:[-*•>]+\s*)?(?:\*\*)?(File|Archivo)(?:\*\*)?\s*[:：—–-]\s*(.+?)\s*$/i
+const DID_LINE_RE = /^\s*(?:[-*•>]+\s*)?(?:\*\*)?(Did|Hizo)(?:\*\*)?\s*[:：—–-]\s*(.+?)\s*$/i
+function cleanFileName(raw: string): string {
+  return raw.replace(/`/g, "").replace(/^["'«]+|["'»]+$/g, "").replace(/\s*[.;]\s*$/, "").trim()
+}
+function isNoFile(value: string): boolean {
+  return /^(none|ninguno|ningún archivo|no|n\/?a|sin archivo|ninguna|-+)$/i.test(value.trim())
+}
+function workTagFor(text: string): WorkTag {
+  // Accents are stripped first so the Spanish verb stems (revisé,
+  // ejecuté, modifiqué, leí) match the same way as the English ones.
+  const plain = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  if (/(ejecut\w*\s+(?:un\s+|el\s+|los\s+|las\s+)?tests?|running\s+tests?|tests?\s+(?:passed|pasaron|aprobados))/.test(plain)) return "Ejecutando test"
+  if (/(edit\w*|modific\w*|actualiz\w*|cambi\w*|implement\w*|correg\w*|corrig\w*|reescrib\w*|agreg\w*|anad\w*|escrib\w*\s+(?:el|la|un)\s)/.test(plain)) return "Editando"
+  if (/(revis\w*|leyendo|lei\b|leyo\b|reading|read\s+the|inspeccion\w*|analiz\w*|examin\w*)/.test(plain)) return "Leyendo"
+  return "Comentando"
+}
+function parseFileTouch(message: ChatMessage): FileTouch | null {
+  if (message.role !== "assistant" || !message.agentId) return null
+  const lines = message.content.split("\n")
+  let file = ""
+  let lineNo = 0
+  let didText = ""
+  lines.forEach((line, index) => {
+    const fm = line.match(FILE_LINE_RE)
+    if (fm && !file) { const value = cleanFileName(fm[2]); if (value && !isNoFile(value)) { file = value; lineNo = index + 1 } }
+    const dm = line.match(DID_LINE_RE)
+    if (dm && !didText) didText = dm[2]
+  })
+  if (!file) return null
+  return { file, agentId: message.agentId, tag: workTagFor(didText || message.content), time: message.time, messageId: message.id, lineNo }
+}
+
 // §105 (functional layer, ordered by Miguel 2026-12-05 12:06 EST —
 // identical AND fully functional): the plan's room controls run on
 // the topic's OWN state, carried inside topic_memory.sala — the
@@ -378,6 +422,14 @@ type SalaState = {
   lastReplied?: ProviderId[]
   lastFailed?: ProviderId[]
   finalizedAt?: string
+  // §113 (2026-12-05): Miguel's eight chat concepts ride in the
+  // same record — his emoji reactions per message, the pinned
+  // (fijados) message ids, and the last automatic summary the
+  // system built. No parallel store, no invented data.
+  reactions?: Record<string, string[]>
+  pinned?: string[]
+  autoSummary?: string
+  autoSummaryAt?: string
 }
 const PROVIDER_IDS: ProviderId[] = ["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
 function readSala(value: unknown): SalaState | null {
@@ -395,11 +447,74 @@ function readSala(value: unknown): SalaState | null {
   if (typeof raw.debateAt === "string") out.debateAt = raw.debateAt
   if (typeof raw.lastTurnAt === "string") out.lastTurnAt = raw.lastTurnAt
   if (typeof raw.finalizedAt === "string") out.finalizedAt = raw.finalizedAt
+  // §113: reactions keep only known emojis on real message ids,
+  // capped so the topic record stays well under its size limit;
+  // pinned keeps message ids in pin order; the automatic summary
+  // is a plain string with its stamp.
+  if (raw.reactions && typeof raw.reactions === "object" && !Array.isArray(raw.reactions)) {
+    const reactions: Record<string, string[]> = {}
+    for (const [key, val] of Object.entries(raw.reactions as Record<string, unknown>)) {
+      if (typeof key === "string" && key && Array.isArray(val)) {
+        const emojis = val.filter((item): item is string => typeof item === "string" && (REACTION_EMOJIS as string[]).includes(item))
+        if (emojis.length) reactions[key] = Array.from(new Set(emojis)).slice(0, REACTION_EMOJIS.length)
+      }
+      if (Object.keys(reactions).length >= 60) break
+    }
+    if (Object.keys(reactions).length) out.reactions = reactions
+  }
+  if (Array.isArray(raw.pinned)) {
+    const pinned = raw.pinned.filter((item): item is string => typeof item === "string" && item.length > 0)
+    if (pinned.length) out.pinned = Array.from(new Set(pinned)).slice(0, 20)
+  }
+  if (typeof raw.autoSummary === "string" && raw.autoSummary) out.autoSummary = raw.autoSummary.slice(0, 4000)
+  if (typeof raw.autoSummaryAt === "string") out.autoSummaryAt = raw.autoSummaryAt
   return out
 }
 function localSalaKey(id: string) { return "copiloto_agent_thread_sala_v1_" + id }
 function readLocalSala(id: string): SalaState {
   try { return readSala(JSON.parse(localStorage.getItem(localSalaKey(id)) || "null")) || {} } catch { return {} }
+}
+
+// §113 (2026-12-05, Miguel's two "Sugerencias para que el chat sea
+// más interesante" images, added to the project at 15:16 EST): the
+// eight concepts, built INSIDE the room Mera's flow defines —
+// nothing moves, nothing is added outside the plan's screens. The
+// pure pieces live here: the quick-reaction set (Parte 2.1) and the
+// AUTOMATIC SUMMARY builder (Parte 1.3's /resumen and Parte 2.3's
+// resumen automático al final share it). The digest is built by the
+// SYSTEM from the thread itself — brief, turn counts, the files the
+// agents reported, the pinned messages, the checks and each agent's
+// last word — deterministically, with no extra agent call, so it is
+// instant and never invents a point the thread does not carry.
+const REACTION_EMOJIS = ["👍", "❤️", "😄", "🎉"]
+type SalaDigestData = {
+  brief: string
+  turns: Array<{ name: string; count: number }>
+  files: Array<{ file: string; agentName: string; tag: string }>
+  pinned: Array<{ label: string; text: string }>
+  checksDone: number
+  checksTotal: number
+  lastWords: Array<{ name: string; text: string }>
+}
+function clipDigest(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, " ").trim()
+  return clean.length > max ? clean.slice(0, max - 1) + "…" : clean
+}
+function buildSalaDigest(data: SalaDigestData): string {
+  const lines: string[] = ["RESUMEN AUTOMÁTICO — puntos importantes"]
+  lines.push("• Brief común: " + clipDigest(data.brief || "sin brief escrito todavía", 220))
+  if (data.turns.length) lines.push("• Turnos por agente: " + data.turns.map((turn) => turn.name + " ×" + turn.count).join(" · "))
+  if (data.files.length) lines.push("• Archivos trabajados: " + data.files.map((item) => item.file + " — " + item.agentName + " (" + item.tag + ")").join(" · "))
+  if (data.pinned.length) {
+    lines.push("• Mensajes fijados (" + data.pinned.length + "):")
+    for (const pin of data.pinned) lines.push("  📌 " + pin.label + ": " + clipDigest(pin.text, 140))
+  }
+  if (data.checksTotal > 0) lines.push("• Checks de cierre: " + data.checksDone + " de " + data.checksTotal + " agentes con su check puesto.")
+  if (data.lastWords.length) {
+    lines.push("• Última palabra de cada agente:")
+    for (const word of data.lastWords) lines.push("  — " + word.name + ": " + clipDigest(word.text, 200))
+  }
+  return lines.join("\n")
 }
 
 export function AgentWorkspace() {
@@ -437,6 +552,10 @@ export function AgentWorkspace() {
   // the view is a full screen of its own with a visible back button,
   // so every view Miguel enters has its way out on it.
   const [liveFocus, setLiveFocus] = useState<ProviderId | null>(null)
+  // §112: the document open in the VS Code-style viewer — the file
+  // an agent reported (its own reply is the document), opened from
+  // the agent's name or from the file map. Null = no file open.
+  const [openDoc, setOpenDoc] = useState<{ agentId: ProviderId; file: string; messageId: string } | null>(null)
   const [gatewayFeed, setGatewayFeed] = useState<GatewayFeed | null>(null)
   const [teamMenuOpen, setTeamMenuOpen] = useState(false)
   const [summaryAgentId, setSummaryAgentId] = useState<ProviderId | "">("")
@@ -638,10 +757,24 @@ export function AgentWorkspace() {
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
+          // §113 (Parte 1.2): with no cloud topic to open, this
+          // phone's own record IS the history — restore the local
+          // thread's brief, rolling summary and room state as well,
+          // so a reopened sala comes back whole (checks, pins and
+          // reactions included), not just its messages.
+          setTopicNotes(readLocalTopicNotes(localId))
+          applyRolling(localId, readLocalRollingSummary(localId))
+          applySala(localId, readLocalSala(localId))
           setCloudState("local")
         }
       })
-      .catch(() => { if (alive) setCloudState("local") })
+      .catch(() => {
+        if (!alive) return
+        setTopicNotes(readLocalTopicNotes(localId))
+        applyRolling(localId, readLocalRollingSummary(localId))
+        applySala(localId, readLocalSala(localId))
+        setCloudState("local")
+      })
       .finally(() => { if (alive) setHistoryLoading(false) })
     return () => { alive = false }
   }, [saveLocal])
@@ -658,9 +791,14 @@ export function AgentWorkspace() {
   useEffect(() => {
     if (!threadId) return
     persistLocalThread(threadId, participants)
-    try { localStorage.setItem(localTopicNotesKey(threadId), topicNotes.slice(0, 8000)) } catch {}
+    // §113 (Parte 1.2): while the opening load is still running, the
+    // notes state is empty but the phone's record may already hold
+    // this thread's brief — writing now would erase it before the
+    // hydration reads it. The brief is written only once the load
+    // has settled and the state is the thread's real one.
+    if (!historyLoading) { try { localStorage.setItem(localTopicNotesKey(threadId), topicNotes.slice(0, 8000)) } catch {} }
     if (messages.length) saveLocal(threadId, messages)
-  }, [threadId, messages, participants, topicNotes, saveLocal])
+  }, [threadId, messages, participants, topicNotes, saveLocal, historyLoading])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
@@ -683,6 +821,122 @@ export function AgentWorkspace() {
   }, [messages])
 
   const recentEvents = useMemo(() => messages.filter((message) => message.role === "event").slice(-8).reverse(), [messages])
+
+  // §112: the file-work layer, derived from the thread itself —
+  // every File line an agent reported, the latest touch per file
+  // (who has it open) and per agent, and the short timeline of real
+  // actions for the top of the Live Activity panel.
+  const fileTouches = useMemo(() => messages.map(parseFileTouch).filter((touch): touch is FileTouch => touch !== null), [messages])
+  const fileMap = useMemo(() => {
+    const byFile = new Map<string, FileTouch>()
+    for (const touch of fileTouches) byFile.set(touch.file, touch)
+    return Array.from(byFile.values()).reverse()
+  }, [fileTouches])
+  const touchByAgent = useMemo(() => {
+    const byAgent = new Map<ProviderId, FileTouch>()
+    for (const touch of fileTouches) byAgent.set(touch.agentId, touch)
+    return byAgent
+  }, [fileTouches])
+  const salaTimeline = useMemo(() => {
+    const items: Array<{ id: string; time: string; agentId?: ProviderId; label: string; text: string }> = []
+    for (const message of messages) {
+      if (message.role === "assistant" && message.agentId) {
+        const touch = parseFileTouch(message)
+        items.push({ id: message.id, time: message.time, agentId: message.agentId, label: AGENT_NAMES[message.agentId], text: touch ? "trabajó en " + touch.file + " (" + touch.tag + ")" : "respondió en el hilo" })
+      } else if (message.role === "event") {
+        items.push({ id: message.id, time: message.time, label: message.eventSource || "Sala", text: message.content })
+      } else if (message.role === "user") {
+        items.push({ id: message.id, time: message.time, label: "Miguel", text: message.content.split("\n")[0] })
+      }
+    }
+    return items.slice(-6).reverse()
+  }, [messages])
+
+  // §113: the turn counter per agent (Parte 1.4) — counted from the
+  // thread itself: every assistant message is one turn of its agent,
+  // so the count can never disagree with the conversation.
+  const turnCounts = useMemo(() => {
+    const counts = new Map<ProviderId, number>()
+    for (const message of messages) {
+      if (message.role === "assistant" && message.agentId) counts.set(message.agentId, (counts.get(message.agentId) || 0) + 1)
+    }
+    return counts
+  }, [messages])
+
+  // §113: the automatic summary over a given state of the thread —
+  // shared by the /resumen slash command (Parte 1.3) and by
+  // FINALIZAR PROYECTO, which appends it automatically at the end
+  // (Parte 2.3). Everything in it is read from the thread and the
+  // room state; nothing is written by hand.
+  const digestFor = (items: ChatMessage[]): string => {
+    const counts = new Map<ProviderId, number>()
+    const lastByAgent = new Map<ProviderId, string>()
+    for (const message of items) {
+      if (message.role === "assistant" && message.agentId) {
+        counts.set(message.agentId, (counts.get(message.agentId) || 0) + 1)
+        lastByAgent.set(message.agentId, message.content)
+      }
+    }
+    const latestFiles = new Map<string, FileTouch>()
+    for (const touch of items.map(parseFileTouch)) if (touch) latestFiles.set(touch.file, touch)
+    const pinnedData = (salaRef.current.pinned || [])
+      .map((id) => items.find((message) => message.id === id))
+      .filter((message): message is ChatMessage => Boolean(message))
+      .map((message) => ({
+        label: message.role === "user" ? "Miguel" : (message.agentName || AGENT_NAMES[message.agentId || "openai"]),
+        text: message.content,
+      }))
+    const active = participants.filter((id) => !(salaRef.current.paused || []).includes(id))
+    return buildSalaDigest({
+      brief: topicNotes.trim(),
+      turns: Array.from(counts.entries()).map(([id, count]) => ({ name: AGENT_NAMES[id], count })),
+      files: Array.from(latestFiles.values()).map((touch) => ({ file: touch.file, agentName: AGENT_NAMES[touch.agentId], tag: touch.tag })),
+      pinned: pinnedData,
+      checksDone: active.filter((id) => salaRef.current.checks?.[id]).length,
+      checksTotal: active.length,
+      lastWords: Array.from(lastByAgent.entries()).map(([id, text]) => ({ name: AGENT_NAMES[id], text })),
+    })
+  }
+
+  // §113 (Parte 1.2): the room's history survives closing — the
+  // strip lists the cloud topics AND the rooms saved only in this
+  // phone's local record, so a closed sala reopens with its
+  // messages either way. Cloud wins when a topic lives in both.
+  const historyTopics = useMemo(() => {
+    const items: Array<{ id: string; title: string; localOnly: boolean }> = []
+    const seen = new Set<string>()
+    for (const item of history) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      items.push({ id: item.id, title: item.title || "Conversation", localOnly: false })
+    }
+    try {
+      if (typeof localStorage !== "undefined") {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i) || ""
+          if (!key.startsWith("copiloto_agent_thread_v1_")) continue
+          const id = key.slice("copiloto_agent_thread_v1_".length)
+          if (!/^[0-9a-f-]{36}$/i.test(id) || seen.has(id)) continue
+          const saved = readLocal(id)
+          if (!saved.length) continue
+          seen.add(id)
+          const firstUser = saved.find((message) => message.role === "user")
+          items.push({ id, title: (firstUser?.content || "Sala guardada en este teléfono").slice(0, 60), localOnly: true })
+        }
+      }
+    } catch {}
+    return items.slice(0, 14)
+    // messages.length is a dependency so a room saved this session
+    // joins the strip without reopening the page.
+  }, [history, threadId, messages.length])
+
+  // §113 (Parte 2.2): the pinned messages of this room, in pin
+  // order, resolved against the thread — a pin whose message left
+  // the kept window simply drops out of the strip.
+  const pinnedMessages = useMemo(() => {
+    const byId = new Map(messages.map((message) => [message.id, message]))
+    return (sala.pinned || []).map((id) => byId.get(id)).filter((message): message is ChatMessage => Boolean(message))
+  }, [messages, sala.pinned])
 
   // Live refresh: while a topic is open, re-read it (and the Gateway lane)
   // every 10 seconds so new messages and agent activity appear on their
@@ -885,7 +1139,7 @@ export function AgentWorkspace() {
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{AGENT_NAMES[id]}</div>
-                    <div className="text-[10px] text-slate-500">{id === coordinatorId ? "Coordinador" : AGENTS.find((agent) => agent.id === id)?.description || "Agente"}</div>
+                    <div className="text-[10px] text-slate-500">{id === coordinatorId ? "Coordinador" : AGENTS.find((agent) => agent.id === id)?.description || "Agente"}{(turnCounts.get(id) || 0) > 0 ? " · " + (turnCounts.get(id) || 0) + " turno" + ((turnCounts.get(id) || 0) === 1 ? "" : "s") : ""}</div>
                   </div>
                   <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + st.cls}>{st.label}</span>
                 </div>
@@ -911,17 +1165,131 @@ export function AgentWorkspace() {
     )
   }
 
+  // §112: an agent's live-work state for the panel — its tag and the
+  // file it has open, read from its own reported File line; while a
+  // round is in flight the agent is at work on its last file (or
+  // reading the common brief it just received); an agent that only
+  // answered in the thread is Comentando. No tag is invented for an
+  // agent with no real activity.
+  const workFor = (id: ProviderId): { tag: WorkTag; file: string | null; time: string } | null => {
+    const touch = touchByAgent.get(id)
+    if (workingIds.includes(id)) return { tag: touch ? "Editando" : "Leyendo", file: touch ? touch.file : "Brief común", time: "ahora" }
+    if (touch) return { tag: touch.tag, file: touch.file, time: touch.time }
+    const act = agentActivity.get(id)
+    if (act && act.status !== "failed") return { tag: "Comentando", file: null, time: act.time }
+    return null
+  }
+  const renderWorkTag = (tag: WorkTag) => (
+    <span className={"inline-block shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (tag === "Editando" ? "bg-[#F5C518] text-[#0B2A4A]" : tag === "Ejecutando test" ? "bg-emerald-400 text-emerald-950" : tag === "Leyendo" ? "bg-sky-400 text-sky-950" : "bg-violet-400 text-violet-950")}>{tag}</span>
+  )
+  // §112: tapping an agent's name opens its file in the viewer —
+  // the reply where it reported the file IS the document. An agent
+  // that answered without a File line opens its latest reply.
+  const openAgentDoc = (id: ProviderId) => {
+    const touch = touchByAgent.get(id)
+    if (touch) { setOpenDoc({ agentId: id, file: touch.file, messageId: touch.messageId }); setActivityOpen(true); return }
+    const lastReply = [...messages].reverse().find((message) => message.role === "assistant" && message.agentId === id)
+    if (lastReply) { setOpenDoc({ agentId: id, file: "Respuesta en el hilo", messageId: lastReply.id }); setActivityOpen(true) }
+  }
+
+  // §112: the VS Code-style viewer of foto 5 — tabs of the files the
+  // room's agents have reported, line numbers, the reported change
+  // lines highlighted in the agent's own color, the agent's flag on
+  // the line, and its cursor blinking in its color (large, with a
+  // glow, so it is never lost). The document is the agent's real
+  // reply — nothing is re-typed or invented.
+  const renderDocEditor = () => {
+    if (!openDoc) return null
+    const docAgent = openDoc.agentId
+    const color = AGENT_COLORS[docAgent]
+    const docMessage = messages.find((message) => message.id === openDoc.messageId)
+    const lines = (docMessage?.content || "").split("\n")
+    const fileLineIdx = lines.findIndex((line) => FILE_LINE_RE.test(line))
+    const didLineIdx = lines.findIndex((line) => DID_LINE_RE.test(line))
+    const cursorIdx = fileLineIdx >= 0 ? fileLineIdx : didLineIdx >= 0 ? didLineIdx : lines.length - 1
+    const colNo = (lines[cursorIdx] || "").length + 1
+    const roomAgentIds = Array.from(new Set([...participants, ...(coordinatorId !== "none" ? [coordinatorId as ProviderId] : [])]))
+    const connectedCount = roomAgentIds.filter((id) => statuses[id]?.configured).length
+    const tabs = fileMap.some((touch) => touch.file === openDoc.file) ? fileMap : [{ file: openDoc.file, agentId: docAgent, tag: "Comentando" as WorkTag, time: docMessage?.time || "", messageId: openDoc.messageId, lineNo: cursorIdx + 1 }, ...fileMap]
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#081E33]">
+        <style>{"@keyframes salaBlink{0%,49%{opacity:1}50%,100%{opacity:0}}.sala-live-cursor{display:inline-block;width:3px;height:1.1em;margin-left:3px;vertical-align:text-bottom;border-radius:1px;animation:salaBlink 1s step-end infinite}"}</style>
+        <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#0C2748] px-3 py-2">
+          <span className="text-[13px] font-bold text-white">Live Share</span>
+          <span className="rounded-full bg-[#F55036] px-2 py-0.5 text-[9px] font-bold text-white">ACTIVIDAD EN VIVO</span>
+          <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-400"><Users size={12} /> {connectedCount} conectado{connectedCount === 1 ? "" : "s"}</span>
+          <button type="button" onClick={() => setOpenDoc(null)} className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-100 hover:bg-white/10" aria-label="Cerrar el archivo y volver"><ArrowLeft size={13} /> Volver</button>
+        </div>
+        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] bg-[#0A2038] px-2 pt-1.5">
+          {tabs.map((touch) => (
+            <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className={"flex shrink-0 items-center gap-1.5 rounded-t-lg px-2.5 py-1.5 text-[11px] font-medium " + (touch.file === openDoc.file ? "bg-[#081E33] text-white" : "text-slate-400 hover:text-slate-200")} aria-label={"Abrir " + touch.file}>
+              <FileText size={12} style={{ color: AGENT_COLORS[touch.agentId] }} />
+              <span className="max-w-[180px] truncate">{touch.file}</span>
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: AGENT_COLORS[touch.agentId] }} />
+            </button>
+          ))}
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto py-2">
+          {lines.map((line, index) => {
+            const isChange = index === fileLineIdx || index === didLineIdx
+            return (
+              <div key={index} className="flex items-start gap-3 px-3" style={isChange ? { background: color + "2E", boxShadow: "inset 3px 0 0 " + color } : undefined}>
+                <span className="w-7 shrink-0 select-none text-right text-[11px] leading-5 text-slate-600">{index + 1}</span>
+                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[12px] leading-5 text-slate-200">
+                  {line || " "}
+                  {index === cursorIdx && <span aria-hidden="true" className="sala-live-cursor" style={{ backgroundColor: color, boxShadow: "0 0 10px " + color }} />}
+                  {index === cursorIdx && <span className="ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[9px] font-bold" style={{ background: color + "33", color }}>{AGENT_NAMES[docAgent]} · {docMessage?.time || ""} · cambio</span>}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-white/[0.08] bg-[#0C2748] px-3 py-1.5 text-[10px] text-slate-400">
+          <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Línea {cursorIdx + 1}, Col {colNo}</span>
+          <span style={{ color }}>{AGENT_NAMES[docAgent]}</span>
+          <span>Live Share · {connectedCount} conectado{connectedCount === 1 ? "" : "s"} · Sin problemas</span>
+        </div>
+      </div>
+    )
+  }
+
   const renderLiveActivity = () => {
     // §111: with an agent focused, the panel shows that agent alone —
     // its connected row and only its movements in the file map.
     const shownEvents = liveFocus ? recentEvents.filter((event) => event.eventSource === AGENT_NAMES[liveFocus]) : recentEvents
-    const agentEntries = (Object.entries(AGENT_NAMES) as Array<[ProviderId, string]>).filter(([id]) => !liveFocus || id === liveFocus)
+    // §112: the panel lists the agents OF THIS ROOM (participants +
+    // the coordinator), as in foto 5's "N conectados" — not every
+    // provider in the catalog.
+    const roomAgentIds = Array.from(new Set([...participants, ...(coordinatorId !== "none" ? [coordinatorId as ProviderId] : [])]))
+    const agentEntries = (Object.entries(AGENT_NAMES) as Array<[ProviderId, string]>).filter(([id]) => roomAgentIds.includes(id) && (!liveFocus || id === liveFocus))
+    const connectedCount = roomAgentIds.filter((id) => statuses[id]?.configured).length
+    // §112: the Resumen counts the room's agents by their live-work
+    // tag, as in foto 4 — counted from the same derived states.
+    const tagCounts: Record<WorkTag, number> = { Editando: 0, Leyendo: 0, "Ejecutando test": 0, Comentando: 0 }
+    for (const id of roomAgentIds) { const w = statuses[id]?.configured ? workFor(id) : null; if (w) tagCounts[w.tag]++ }
     return (
     <div className="space-y-4">
       {renderProgress()}
       <div>
         <div className="text-[19px] font-bold tracking-tight text-white">Actividad en Vivo</div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds · {connectedCount} conectado{connectedCount === 1 ? "" : "s"}</div>
+      </div>
+      {/* §112: the short timeline at the top of the panel (Mera's
+          point 6): the latest real action as the banner, then the
+          last actions with their hour — all read from the thread. */}
+      <div className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-3 py-2.5">
+        <div className="flex items-center gap-2 text-[12px] font-bold text-white"><Clock3 size={14} className="text-[#F5C518]" /> Actividad en vivo{salaTimeline.length > 0 ? <span className="min-w-0 truncate font-semibold text-slate-300">· {salaTimeline[0].time} — {salaTimeline[0].label} {salaTimeline[0].text.length > 90 ? salaTimeline[0].text.slice(0, 90) + "…" : salaTimeline[0].text}</span> : <span className="font-semibold text-slate-400">· sin movimientos todavía</span>}</div>
+        {salaTimeline.length > 0 && (
+          <div className="mt-2 space-y-1">
+            {salaTimeline.map((item) => (
+              <div key={item.id} className="flex items-baseline gap-2 text-[11px] leading-4">
+                <span className="shrink-0 font-semibold text-slate-500">{item.time}</span>
+                <span className="shrink-0 font-bold" style={item.agentId ? { color: AGENT_COLORS[item.agentId] } : { color: "#F5C518" }}>{item.label}</span>
+                <span className="min-w-0 truncate text-slate-400">{item.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {liveFocus && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-[#F5C518]/40 bg-[#F5C518]/10 px-3 py-2">
@@ -929,24 +1297,43 @@ export function AgentWorkspace() {
           <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>
         </div>
       )}
+      {/* §112: on phone/tablet the open file shows inside this view;
+          on wide screens it opens in the center panel instead. */}
+      {openDoc && <div className="flex min-h-[50vh] xl:hidden">{renderDocEditor()}</div>}
       <div>
         <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">AGENTES CONECTADOS</div>
         <div className="space-y-1.5">
           {agentEntries.map(([id, name]) => {
             const act = agentActivity.get(id)
             const configured = statuses[id]?.configured
-            const inTopic = participants.includes(id) || coordinatorId === id
+            // §112: the name opens the agent's file in the viewer;
+            // under the name, its live-work tag (Mera's point 6).
+            const work = configured ? workFor(id) : null
+            const touch = touchByAgent.get(id)
+            const hasDoc = Boolean(touch) || messages.some((message) => message.role === "assistant" && message.agentId === id)
+            const statusLine = !configured
+              ? "Not configured — add the API key in Settings."
+              : work && work.file
+                ? work.file + (touch && work.file === touch.file ? " · línea " + touch.lineNo : "") + " · " + work.time
+                : work
+                  ? (act ? act.text : "Comentó en el hilo") + " · " + work.time
+                  : act ? act.text : "No activity yet in this topic."
             return (
               <div key={id} className="flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
                 <button type="button" onClick={() => setLiveFocus(id)} className="shrink-0 rounded-full" aria-label={"Ver solo la actividad de " + name} title={"Ver solo la actividad de " + name}>
                   <AgentAvatar id={id} size={30} />
                 </button>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{name}{inTopic ? "" : " · not in this topic"}</div>
-                  <div className="text-[10px] leading-4 text-slate-400">{!configured ? "Not configured — add the API key in Settings." : act ? act.text : "No activity yet in this topic."}</div>
-                  {act && <div className="text-[10px] text-slate-500">{act.time}</div>}
+                  {hasDoc ? (
+                    <button type="button" onClick={() => openAgentDoc(id)} className="text-left text-[11px] font-bold underline-offset-2 hover:underline" style={{ color: AGENT_COLORS[id] }} aria-label={"Abrir el archivo de " + name} title={"Abrir el archivo de " + name}>{name}</button>
+                  ) : (
+                    <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{name}</div>
+                  )}
+                  {work && <div className="mt-1">{renderWorkTag(work.tag)}</div>}
+                  <div className="mt-0.5 text-[10px] leading-4 text-slate-400">{statusLine}</div>
+                  {act && !work && <div className="text-[10px] text-slate-500">{act.time}</div>}
                 </div>
-                <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (!configured ? "bg-amber-400/15 text-amber-300" : act?.status === "failed" ? "bg-rose-400/15 text-rose-300" : act?.status === "started" ? "bg-sky-400/15 text-sky-300" : act ? "bg-emerald-400/15 text-emerald-300" : "bg-white/[0.06] text-slate-400")}>{!configured ? "unavailable" : act ? act.status : "idle"}</span>
+                {!configured && <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[9px] font-bold text-amber-300">unavailable</span>}
               </div>
             )
           })}
@@ -954,7 +1341,23 @@ export function AgentWorkspace() {
       </div>
       <div>
         <div className="mb-2 flex items-center gap-2 text-[13px] font-bold text-white"><FolderOpen size={15} className="text-[#F5C518]" /> Mapa de Archivos</div>
-        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">LATEST MOVEMENTS</div>
+        {/* §112: the project's files — the ones the agents themselves
+            reported in their File lines, each with the colored dot of
+            the agent who has it open and its tag. A file nobody has
+            reported does not appear; the map is never painted. */}
+        {fileMap.filter((touch) => !liveFocus || touch.agentId === liveFocus).length === 0 && <p className="mb-2 text-[11px] leading-4 text-slate-500">{liveFocus ? "Este agente todavía no ha reportado un archivo." : "Ningún agente ha reportado un archivo todavía. Cuando un agente responda con su línea File, su archivo aparece aquí con su color."}</p>}
+        {fileMap.filter((touch) => !liveFocus || touch.agentId === liveFocus).map((touch) => (
+          <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className="mb-1.5 flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left hover:bg-white/[0.05]" aria-label={"Abrir " + touch.file + " — lo tiene " + AGENT_NAMES[touch.agentId]}>
+            <FileText size={15} className="shrink-0 text-slate-400" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[11px] font-semibold text-slate-100">{touch.file}</span>
+              <span className="block text-[10px] text-slate-500">por {AGENT_NAMES[touch.agentId]} · {touch.time}</span>
+            </span>
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: AGENT_COLORS[touch.agentId], boxShadow: "0 0 6px " + AGENT_COLORS[touch.agentId] }} />
+            {renderWorkTag(touch.tag)}
+          </button>
+        ))}
+        <div className="mb-2 mt-3 text-[10px] font-semibold tracking-[0.16em] text-slate-400">LATEST MOVEMENTS</div>
         {shownEvents.length === 0 && <p className="text-[11px] text-slate-500">{liveFocus ? "Sin movimientos de este agente todavía." : "No activity recorded yet."}</p>}
         {shownEvents.map((event) => (
           <div key={event.id} className="mb-1.5 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
@@ -982,7 +1385,11 @@ export function AgentWorkspace() {
       </div>
       <div className="rounded-2xl p-3" style={{ border: "1.5px solid #F5C518", background: "rgba(245,197,24,0.05)" }}>
         <div className="mb-0.5 flex items-center gap-1.5 text-[13px] font-bold text-white"><Zap size={14} className="text-[#F5C518]" /> Resumen</div>
+        <p className="text-[11px] leading-5 text-slate-300">{tagCounts.Editando} editando · {tagCounts.Leyendo} leyendo · {tagCounts["Ejecutando test"]} ejecutando test · {tagCounts.Comentando} comentando</p>
         <p className="text-[11px] leading-5 text-slate-300">{participants.length} in this topic · {recentEvents.length} recent movement{recentEvents.length === 1 ? "" : "s"} · {gatewayFeed?.available ? gatewayFeed.items.length : 0} Gateway exchange{(gatewayFeed?.items.length || 0) === 1 ? "" : "s"}</p>
+        {/* §113 (Parte 1.4): the turn counter, in the Resumen too —
+            who has spoken and how much, so no agent talks alone. */}
+        <p className="text-[11px] leading-5 text-slate-300">Turnos por agente: {participants.filter((id) => (turnCounts.get(id) || 0) > 0).length ? participants.filter((id) => (turnCounts.get(id) || 0) > 0).map((id) => AGENT_NAMES[id] + " ×" + (turnCounts.get(id) || 0)).join(" · ") : "sin turnos todavía"}</p>
       </div>
     </div>
     )
@@ -1076,7 +1483,7 @@ export function AgentWorkspace() {
       { role: "user", content: "[STANDING BRIEF — PINNED FOR THIS TOPIC]\n" + STANDING_BRIEF + (topicNotes.trim() ? "\n\nOWNER NOTES FOR THIS TOPIC:\n" + topicNotes.trim() : "") },
     ]
     const rolling = rollingRef.current.trim()
-    if (rolling) payload.push({ role: "user", content: "[ROLLING SUMMARY — WHERE THIS TOPIC STANDS]\n" + rolling + "\n(The full transcript is kept as the record and is NOT re-sent — this summary is your context.)" })
+    if (rolling) payload.push({ role: "user", content: "[ROLLING SUMMARY — WHERE THIS TOPIC STANDS]\n" + rolling + "\n(The full transcript is kept as the record and is NOT re-sent — this summary is your context. When you build on an earlier point, reference it by name — who said it and what it decided.)" })
     payload.push({ role: "user", content: userText })
     return payload
   }
@@ -1249,8 +1656,16 @@ export function AgentWorkspace() {
       const briefMsg: ChatMessage = { id: crypto.randomUUID(), role: "user", content: "[FINALIZAR PROYECTO — CONCLUSIÓN]\nCada participante marcó su check de cierre. Escribe la conclusión del proyecto para el hilo: acuerdos alcanzados, decisiones tomadas y próximos pasos exactos — y lo que siga pendiente. Conciso; etiqueta lo no verificado.", time: timeLabel() }
       const result = await requestAgent(agent, transcriptForClosing([...messages, briefMsg]), false, mode, true, cloudState !== "saved")
       const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "CONCLUSIÓN DEL PROYECTO — acuerdos, decisiones y próximos pasos\nEscrita por " + (result.modelName || AGENT_NAMES[agent]) + " cuando cada participante había marcado su check.\n\n" + result.reply, time: timeLabel(), eventStatus: "completed", eventSource: "finalizar proyecto", eventVerified: true }
-      const next = [...messages, event]
-      updateSala({ finalizedAt: new Date().toISOString() })
+      const withConclusion = [...messages, event]
+      // §113 (Parte 2.3): the automatic summary at the end — the
+      // system appends its own digest of the important points
+      // (brief, turns, files, pins, checks, last words) right after
+      // the agent-written conclusion, every time, with no extra
+      // call and nothing invented.
+      const digest = digestFor(withConclusion)
+      const digestEvent: ChatMessage = { id: crypto.randomUUID(), role: "event", content: digest, time: timeLabel(), eventStatus: "completed", eventSource: "resumen automático", eventVerified: true }
+      const next = [...withConclusion, digestEvent]
+      updateSala({ finalizedAt: new Date().toISOString(), autoSummary: digest, autoSummaryAt: new Date().toISOString() })
       const saved = await saveCloud(threadId, participants, next, topicNotes, mode, coordinatorId, result.reply)
       setMessages(next); saveLocal(threadId, next)
       if (saved) setSavedSummary(result.reply)
@@ -1259,6 +1674,92 @@ export function AgentWorkspace() {
       setNotice("No se pudo escribir la conclusión: " + (error instanceof Error ? error.message : "connection error") + " El proyecto sigue abierto.")
     }
     setFinalizeBusy(false)
+  }
+
+  // §113 (Parte 2.1): quick emoji reactions — Miguel taps an emoji
+  // under any message of the room; his reaction is his mark, saved
+  // in topic_memory.sala with the topic, and tapping it again takes
+  // it off. One tap per emoji: the chip lights when his mark is on.
+  const toggleReaction = async (messageId: string, emoji: string) => {
+    if (!threadId || sending) return
+    const reactions: Record<string, string[]> = { ...(salaRef.current.reactions || {}) }
+    const current = reactions[messageId] || []
+    const nextList = current.includes(emoji) ? current.filter((item) => item !== emoji) : [...current, emoji]
+    if (nextList.length) reactions[messageId] = nextList; else delete reactions[messageId]
+    updateSala({ reactions })
+    await saveCloud(threadId, participants, messages)
+  }
+
+  // §113 (Parte 2.2): pin a key message — the pinned set lives in
+  // topic_memory.sala and renders as the MENSAJES FIJADOS strip
+  // under the brief, so the essential information is one tap away.
+  const togglePin = async (messageId: string) => {
+    if (!threadId || sending) return
+    const pinnedNow = salaRef.current.pinned || []
+    const pinned = pinnedNow.includes(messageId) ? pinnedNow.filter((item) => item !== messageId) : [...pinnedNow, messageId]
+    updateSala({ pinned })
+    setNotice(pinnedNow.includes(messageId) ? "Mensaje desfijado." : "Mensaje fijado — queda arriba, en MENSAJES FIJADOS.")
+    await saveCloud(threadId, participants, messages)
+  }
+
+  // §113 (Parte 2.4): quoting a past message into the composer —
+  // the thread's own reference gesture. The quote renders as a
+  // blockquote in the formatted view, and the brief instructs the
+  // agents to reference earlier points by name the same way.
+  const quoteMessage = (message: ChatMessage) => {
+    const label = message.role === "user" ? "Miguel" : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
+    const firstLine = message.content.split("\n").find((line) => line.trim()) || message.content
+    setInput((old) => (old ? old + "\n" : "") + "> " + label + ": " + clipDigest(firstLine, 160) + "\n")
+  }
+
+  const scrollToMessage = (messageId: string) => {
+    if (typeof document === "undefined") return
+    document.getElementById("sala-msg-" + messageId)?.scrollIntoView({ behavior: "smooth", block: "center" })
+  }
+
+  // §113 (Parte 1.3): /resumen — the automatic summary on demand:
+  // the system builds the digest from the thread and posts it into
+  // the conversation as its own event, instantly, no agent call.
+  const postAutoSummary = async () => {
+    if (!threadId || sending) return
+    const digest = digestFor(messages)
+    const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: digest, time: timeLabel(), eventStatus: "completed", eventSource: "resumen automático", eventVerified: true }
+    const next = [...messages, event]
+    updateSala({ autoSummary: digest, autoSummaryAt: new Date().toISOString() })
+    setMessages(next); saveLocal(threadId, next)
+    await saveCloud(threadId, participants, next)
+    setNotice("Resumen automático puesto en el hilo — construido del hilo mismo, al instante.")
+  }
+
+  // §113 (Parte 1.3): /ideas — proposals on the spot: ONE agent
+  // (the summary designee, else the coordinator, else the first
+  // configured participant) answers with concrete proposals over
+  // the common brief, in a single turn.
+  const runIdeas = async () => {
+    if (!threadId || sending) return
+    const agent: ProviderId | "" = summaryAgent || participants.find((id) => statuses[id]?.configured) || ""
+    if (!agent) { setNotice("Ningún agente está configurado todavía; /ideas necesita al menos un agente con llave."); return }
+    await runSingle(agent, "[SLASH /ideas — propuestas al instante]\nMiguel pide propuestas sobre el brief común de esta sala. Da de 3 a 5 propuestas concretas y accionables, cortas, cada una en su línea; referencia por nombre cualquier punto anterior del hilo que uses, y cierra con tus líneas Did / File / Pending.", "/ideas — " + AGENT_NAMES[agent] + " genera propuestas al instante.")
+  }
+
+  // §113 (Parte 1.2): reopen a room that only lives in this phone's
+  // saved history — the local record IS its history: messages,
+  // participants, brief notes, rolling summary and room state all
+  // come back exactly as they were left.
+  const openLocalTopic = (id: string) => {
+    if (sending) return
+    setThreadId(id)
+    persistLocalThread(id)
+    setMessages(readLocal(id))
+    const parts = readLocalParticipants(id)
+    if (parts.length) setParticipants(parts)
+    setTopicNotes(readLocalTopicNotes(id))
+    setSavedSummary("")
+    closingRecordRef.current = null
+    applyRolling(id, readLocalRollingSummary(id))
+    applySala(id, readLocalSala(id))
+    setCloudState("local")
+    setNotice("Sala reabierta desde el historial guardado en este teléfono — con sus mensajes, tal como quedó.")
   }
 
   // §105 functional layer: ONE round runner for every way the room
@@ -1361,6 +1862,16 @@ export function AgentWorkspace() {
   const send = async () => {
     const content = input.trim()
     if (!content || sending || !threadId) return
+    // §113 (Parte 1.3): the slash commands are the room's own quick
+    // shortcuts — they never go out as a message to the team.
+    if (content.startsWith("/")) {
+      const command = content.split(/\s+/)[0].toLowerCase()
+      setInput("")
+      if (command === "/resumen") { await postAutoSummary(); return }
+      if (command === "/ideas") { await runIdeas(); return }
+      setNotice("Comandos de la sala: /resumen — el resumen automático con los puntos importantes, al instante · /ideas — propuestas de los agentes sobre el brief.")
+      return
+    }
     setInput("")
     await runRound(content)
   }
@@ -1524,12 +2035,12 @@ export function AgentWorkspace() {
                   <button key={agent.id} type="button" role="switch" aria-checked={selected}
                     aria-label={"Include " + agent.name + " in this conversation"}
                     disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
-                    className={"flex w-[92px] shrink-0 flex-col items-center gap-1.5 rounded-[24px] px-2 py-3.5 text-center transition " + (!ready || sending || participantSaving ? "cursor-not-allowed opacity-45" : "")}
+                    className={"flex w-[104px] shrink-0 flex-col items-center gap-1.5 rounded-[24px] px-2 py-3.5 text-center transition " + (!ready || sending || participantSaving ? "cursor-not-allowed opacity-45" : "")}
                     style={selected
                       ? { background: "linear-gradient(160deg, " + AGENT_COLORS[agent.id] + ", " + AGENT_COLORS[agent.id] + "B8)", boxShadow: "0 8px 20px " + AGENT_COLORS[agent.id] + "45" }
                       : { background: "rgba(255,255,255,0.045)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.09)" }}>
-                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/25 text-[15px] font-bold text-white" style={{ textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>{agentInitials(agent.name)}</span>
-                    <span className="w-full truncate text-[13px] font-bold text-white">{agent.name}</span>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/25 text-base font-bold text-white" style={{ textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>{agentInitials(agent.name)}</span>
+                    <span className="w-full truncate text-sm font-bold text-white">{agent.name}</span>
                     <span className={"flex items-center gap-1 text-[9px] font-semibold " + (selected ? "text-white/90" : quota.state === "needs-key" ? "text-amber-300" : quota.state === "exhausted" ? "text-rose-300" : "text-slate-400")}>
                       <span className={"h-1.5 w-1.5 rounded-full " + (quota.state === "needs-key" ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : "bg-emerald-400")} />
                       {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "In topic" : "Ready"}
@@ -1574,9 +2085,9 @@ export function AgentWorkspace() {
             </div>
           </div>}
 
-          <div className="flex min-h-[64px] shrink-0 items-center gap-3 border-b border-slate-800 px-4 py-3 sm:px-6">
+          <div className="flex min-h-[64px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3 sm:px-6">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl text-[#0A2540]" style={{ background: "linear-gradient(135deg, #FFC82E, #F5C518)" }}><Sparkles size={19} /></div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-[190px] flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-base font-bold sm:text-[15px]">Team chat · Shared topic</h1>
                 <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : (coordinatorId === "none" ? "Owner-directed" : AGENT_NAMES[coordinatorId] + " leads")}</span>
@@ -1586,11 +2097,54 @@ export function AgentWorkspace() {
             </div>
             <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex h-9 items-center gap-2 rounded-lg bg-[#F5C518] px-3 text-xs font-bold text-[#0B2A4A] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Crear sala con un clic"><Users size={14} /> <span className="hidden sm:inline">CREAR SALA</span></button>
             <button type="button" onClick={() => void startDebate()} disabled={sending || !threadId || !participants.length} className="flex h-9 items-center gap-2 rounded-lg border border-[#F5C518]/60 px-3 text-xs font-bold text-[#F5C518] hover:bg-[#F5C518]/10 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar debate: el mismo brief a todos los agentes a la vez"><Zap size={14} /> <span className="hidden sm:inline">INICIAR DEBATE</span></button>
+            {/* §112 (Mera's flow, point 5): INICIAR and FINALIZAR sit
+                together above the chat. FINALIZAR carries the same
+                gate as the progress panel's — every agent's check —
+                and writes the summary of agreements into the thread. */}
+            <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "border border-slate-700 text-slate-400")} aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" title={salaCanFinalize ? "Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" : "Se activa cuando cada agente marque su check" + (salaMissingChecks.length ? ". Faltan: " + salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ") : "")}>{finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} <span className="hidden sm:inline">FINALIZAR PROYECTO</span></button>
             <button type="button" onClick={newConversation} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800"><Plus size={14} /> <span className="hidden sm:inline">New topic</span></button>
             <button type="button" onClick={() => setActivityOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 xl:hidden" aria-label={activityOpen ? "Hide live activity" : "Show live activity"}><Activity size={14} /> <span className="hidden sm:inline">Activity</span></button>
             <button type="button" onClick={() => setRightOpen((v) => !v)} className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:flex" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
           </div>
 
+
+          {/* §112 (Mera's flow, point 1): the one-click door of the
+              room — a big button that creates the project, opens
+              the Sala and loads the agents Miguel has connected,
+              with the common brief pinned. No extra configuration. */}
+          <div className="shrink-0 px-3 pt-3 sm:px-6">
+            <div className="mx-auto w-full max-w-[1400px]">
+              <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#F5C518] px-4 py-4 text-base font-extrabold tracking-wide text-[#0B2A4A] shadow-[0_6px_20px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar sala de agentes con un clic"><Users size={20} /> INICIAR SALA DE AGENTES</button>
+              <p className="mt-1.5 text-center text-[11px] text-slate-400">Un clic: crea el proyecto, abre la Sala y carga los agentes con su rol — brief común fijado, sin configuración extra.</p>
+            </div>
+          </div>
+
+          {/* §113 (Parte 1.2): the history strip — every sala is
+              saved even when it is closed; tapping one reopens it
+              with its previous messages, cloud or this phone's
+              record alike. Visible on phone and desktop alike. */}
+          {historyTopics.length > 0 && (
+            <div className="shrink-0 px-3 pt-3 sm:px-6">
+              <div className="mx-auto w-full max-w-[1400px]">
+                <div className="mb-1.5 flex items-center gap-2 px-1">
+                  <Clock3 size={12} className="text-slate-500" />
+                  <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-500">HISTORIAL DE SALAS — SE GUARDA AUNQUE SE CIERRE</span>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {historyTopics.map((topic) => (
+                    <button key={topic.id} type="button" disabled={sending || topic.id === threadId}
+                      onClick={() => { const cloud = history.find((item) => item.id === topic.id); if (cloud) openConversation(cloud); else openLocalTopic(topic.id) }}
+                      className={"flex max-w-[240px] shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-left text-[11px] font-semibold " + (topic.id === threadId ? "border-[#F5C518]/60 bg-[#F5C518]/10 text-[#F5C518]" : "border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/10") + " disabled:opacity-60"}
+                      aria-label={"Reabrir la sala: " + topic.title}>
+                      <span className="min-w-0 truncate">{topic.title}</span>
+                      {topic.localOnly && <span className="shrink-0 rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">este teléfono</span>}
+                      {topic.id === threadId && <span className="shrink-0 text-[9px] font-bold">ABIERTA</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="shrink-0 px-3 pt-3 sm:px-6">
             <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
@@ -1604,6 +2158,32 @@ export function AgentWorkspace() {
               <p className={"mt-1.5 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : "text-amber-300/90")}>{cloudState === "saved" ? "Topic archive connected — this brief and the rolling summary are saved with the topic." : "Local record — the brief still travels pinned with every message."}</p>
             </div>
           </div>
+          {/* §113 (Parte 2.2): the pinned strip — the key messages
+              Miguel fijó, always at hand under the brief. Tapping
+              one takes the thread to that message; the × takes the
+              pin off. */}
+          {pinnedMessages.length > 0 && (
+            <div className="shrink-0 px-3 pt-3 sm:px-6">
+              <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-[#F5C518]/35 bg-[#F5C518]/[0.06] p-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <Pin size={13} className="text-[#F5C518]" />
+                  <span className="text-[10px] font-semibold tracking-[0.16em] text-[#F5C518]">MENSAJES FIJADOS</span>
+                  <span className="text-[10px] text-slate-400">{pinnedMessages.length} fijado{pinnedMessages.length === 1 ? "" : "s"}</span>
+                </div>
+                <div className="space-y-1.5">
+                  {pinnedMessages.map((message) => (
+                    <div key={message.id} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2.5 py-2">
+                      <button type="button" onClick={() => scrollToMessage(message.id)} className="min-w-0 flex-1 text-left" aria-label="Ir al mensaje fijado">
+                        <span className="text-[11px] font-bold" style={{ color: message.role === "user" ? "#F5C518" : AGENT_COLORS[message.agentId || "openai"] }}>{message.role === "user" ? "Miguel" : (message.agentName || AGENT_NAMES[message.agentId || "openai"])}</span>
+                        <span className="block truncate text-[11px] text-slate-300">{clipDigest(message.content, 110)}</span>
+                      </button>
+                      <button type="button" onClick={() => void togglePin(message.id)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-white/10" aria-label="Desfijar este mensaje">×</button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
           {!activityOpen && (
             <div className="shrink-0 px-3 pt-3 sm:px-6 xl:hidden">
               <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-white/[0.06] bg-[#0B2440] p-3">
@@ -1628,7 +2208,12 @@ export function AgentWorkspace() {
           )}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
-              <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
+              {/* §112: on wide screens the open file takes the CENTER
+                  panel (Mera's point 6); the chat returns with the
+                  viewer's own Volver. Below xl the viewer lives
+                  inside the Live Activity full screen instead. */}
+              {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
+              <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5" + (openDoc ? " xl:hidden" : "")}>
                 {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
@@ -1659,7 +2244,7 @@ export function AgentWorkspace() {
                 <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-4 2xl:max-w-[1680px] lg:grid-cols-2">
                 {messages.map((message) => {
                   if (message.role === "event") return (
-                    <div key={message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 lg:col-span-2">
+                    <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 lg:col-span-2">
                       <div className="mb-1 flex items-center justify-between gap-3">
                         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{message.eventSource || "Workspace activity"}</span>
                         <span className={"text-[10px] font-semibold " + (message.eventStatus === "failed" ? "text-rose-300" : message.eventStatus === "completed" ? "text-emerald-300" : "text-emerald-300")}>{message.eventStatus || "info"}{message.eventVerified ? " · confirmed" : ""}</span>
@@ -1671,7 +2256,7 @@ export function AgentWorkspace() {
                   const label = message.role === "user" ? "You" : message.agentName || AGENT_NAMES[message.agentId || "openai"]
                   const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
                   return (
-                    <div key={message.id} className={message.role === "user" ? "flex justify-end lg:col-span-2" : "flex items-start gap-2.5"}>
+                    <div key={message.id} id={"sala-msg-" + message.id} className={message.role === "user" ? "flex justify-end lg:col-span-2" : "flex items-start gap-2.5"}>
                       {message.role === "assistant" && (
                         <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Actividad en vivo de este agente">
                           <AgentAvatar id={message.agentId || "openai"} size={34} />
@@ -1683,9 +2268,25 @@ export function AgentWorkspace() {
                           : { background: "linear-gradient(150deg, " + (agentColor || "#14365E") + "47, " + (agentColor || "#14365E") + "1A)", boxShadow: "inset 0 0 0 1px " + (agentColor || "#14365E") + "40" }}>
                         <div className="mb-1 flex items-baseline justify-between gap-3">
                           <span className="text-xs font-bold sm:text-[11px]" style={message.role === "user" ? { color: "#0B2A4A" } : { color: agentColor }}>{label}</span>
+                          {(sala.pinned || []).includes(message.id) && <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (message.role === "user" ? "bg-[#0B2A4A] text-[#F5C518]" : "bg-[#F5C518] text-[#0B2A4A]")}>📌 Fijado</span>}
                           <span className={"shrink-0 text-[10px] " + (message.role === "user" ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
                         </div>
                         <div className={"break-words text-[15px] leading-6 sm:text-sm sm:leading-6 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
+                        {/* §113: the message toolbar — quick emoji
+                            reactions (Parte 2.1), quote (Parte 2.4)
+                            and pin (Parte 2.2), on every message of
+                            the room, Miguel's and the agents' alike. */}
+                        <div className="mt-2 flex items-center gap-1 border-t pt-2" style={{ borderColor: message.role === "user" ? "rgba(11,42,74,0.18)" : "rgba(255,255,255,0.10)" }}>
+                          {REACTION_EMOJIS.map((emoji) => {
+                            const active = (sala.reactions?.[message.id] || []).includes(emoji)
+                            return (
+                              <button key={emoji} type="button" onClick={() => void toggleReaction(message.id, emoji)} aria-label={"Reaccionar con " + emoji + " a este mensaje"} aria-pressed={active} className={"flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-[13px] leading-none " + (active ? (message.role === "user" ? "bg-[#0B2A4A]/15" : "bg-white/20") : "opacity-50 hover:bg-white/10 hover:opacity-100")}>{emoji}</button>
+                            )
+                          })}
+                          <span className="flex-1" />
+                          <button type="button" onClick={() => quoteMessage(message)} aria-label="Citar este mensaje en la caja de escribir" title="Citar" className={"flex h-7 w-7 items-center justify-center rounded-full opacity-60 hover:opacity-100 " + (message.role === "user" ? "text-[#0B2A4A] hover:bg-[#0B2A4A]/10" : "text-slate-200 hover:bg-white/10")}><Quote size={13} /></button>
+                          <button type="button" onClick={() => void togglePin(message.id)} aria-label={(sala.pinned || []).includes(message.id) ? "Desfijar este mensaje" : "Fijar este mensaje"} aria-pressed={(sala.pinned || []).includes(message.id)} title={(sala.pinned || []).includes(message.id) ? "Desfijar" : "Fijar"} className={"flex h-7 w-7 items-center justify-center rounded-full " + ((sala.pinned || []).includes(message.id) ? (message.role === "user" ? "bg-[#0B2A4A] text-[#F5C518]" : "bg-[#F5C518] text-[#0B2A4A]") : "opacity-60 hover:opacity-100 " + (message.role === "user" ? "text-[#0B2A4A] hover:bg-[#0B2A4A]/10" : "text-slate-200 hover:bg-white/10"))}><Pin size={13} /></button>
+                        </div>
                       </div>
                       {message.role === "user" && <span aria-hidden="true" className="flex h-[34px] w-[34px] shrink-0 select-none items-center justify-center rounded-full text-[11px] font-bold text-[#0B2A4A]" style={{ background: "linear-gradient(135deg, #FFD84D, #F5C518)" }}>MG</span>}
                     </div>
@@ -1697,6 +2298,30 @@ export function AgentWorkspace() {
 
               <div className="border-t border-white/[0.06] bg-[#0B2440]/70 px-3 py-3 sm:px-6 sm:py-4">
                 <div className="mx-auto w-full max-w-[1400px]">
+                  {/* §113 (Parte 1.1): the typing indicator — while a
+                      round runs, the bar names exactly who is writing
+                      right now, with its dots, so the conversation
+                      reads alive instead of silent. */}
+                  {sending && workingIds.length > 0 && (
+                    <div className="mb-2 flex items-center gap-2 px-1 text-[11px] font-semibold text-slate-200" role="status" aria-live="polite">
+                      <span className="flex items-end gap-1" aria-hidden="true">
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "0ms" }} />
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "150ms" }} />
+                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "300ms" }} />
+                      </span>
+                      <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "está escribiendo…" : "están escribiendo…"}</span>
+                    </div>
+                  )}
+                  {/* §113 (Parte 1.3): while Miguel types a slash, the
+                      room's commands show themselves — tapping one
+                      fills the box; sending runs it. */}
+                  {input.trimStart().startsWith("/") && !sending && (
+                    <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+                      <span className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">COMANDOS</span>
+                      <button type="button" onClick={() => setInput("/resumen")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/resumen — resumen automático al instante</button>
+                      <button type="button" onClick={() => setInput("/ideas")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/ideas — propuestas de los agentes</button>
+                    </div>
+                  )}
                   <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
                     <span className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">CLOSE CONVERSATION</span>
                     <select value={summaryAgent} onChange={(event) => setSummaryAgentId(event.target.value as ProviderId)} disabled={sending || summaryBusy} className="rounded-lg border border-slate-700 bg-[#0E2C4E] px-2 py-1.5 text-[11px] text-slate-200" aria-label="Agent who writes the closing summary">
@@ -1748,7 +2373,7 @@ export function AgentWorkspace() {
                 <div className="mt-3 border-t border-slate-800 pt-3 text-[10px] leading-5 text-slate-600">Only your authenticated account can read its saved topics. Each provider receives the pinned brief, the rolling summary and your new message — not the full transcript.</div>
               </aside>
             )}
-            <aside className="hidden w-[330px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#0B2440]/60 p-4 xl:flex">
+            <aside className="hidden w-[400px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#0B2440]/60 p-4 xl:flex">
               {renderLiveActivity()}
             </aside>
           </div>

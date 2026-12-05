@@ -122,6 +122,149 @@ test("cableado en la fuente: botones, panel y persistencia", () => {
 //  3. Tocar un avatar — del mensaje, del panel de progreso o de la
 //     propia actividad — abre la actividad de ESE agente (liveFocus),
 //     y el foco filtra su fila y sus movimientos, con "Ver todos".
+// §112 (2026-12-05, flujo de Mera dictado en la llamada y ordenado
+// por Miguel ~15:05 EST): la capa de trabajo-sobre-archivos de la
+// Actividad en Vivo — mapa de archivos, tags, línea de tiempo y el
+// visor estilo VS Code — se alimenta SOLO de las líneas Did / File
+// que los propios agentes reportan en el hilo. Esta suite extrae el
+// bloque puro §112 y prueba el parseo real, y fija el cableado.
+const workStart = workspace.indexOf("type WorkTag = ")
+const workEnd = workspace.indexOf("// §105 (functional layer")
+assert.ok(workStart > 0 && workEnd > workStart, "§112 work-layer block present in agent-workspace.tsx")
+const workBlock = workspace.slice(workStart, workEnd)
+const workJs = ts.transpileModule(
+  'type ProviderId = string\ntype ChatMessage = any\n' + workBlock + "\nmodule.exports = { parseFileTouch, workTagFor }\n",
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } },
+).outputText
+const workModule = { exports: {} }
+new Function("module", "exports", workJs)(workModule, workModule.exports)
+const { parseFileTouch, workTagFor } = workModule.exports
+assert.equal(typeof parseFileTouch, "function", "parseFileTouch extracted")
+
+test("§112 parseFileTouch: el archivo sale de la línea File del propio agente", () => {
+  const base = { role: "assistant", agentId: "anthropic", id: "m1", time: "10:03 AM" }
+  const t1 = parseFileTouch({ ...base, content: "Revisé el brief.\nDid: revisé el archivo de la sala\nFile: plano.dwg\nPending: nada" })
+  assert.equal(t1.file, "plano.dwg")
+  assert.equal(t1.tag, "Leyendo")
+  assert.equal(t1.lineNo, 3)
+  assert.equal(t1.agentId, "anthropic")
+  const t2 = parseFileTouch({ ...base, id: "m2", content: "Did: ejecuté los tests de la suite\nFile: tests/sala-state.test.mjs\nPending: —" })
+  assert.equal(t2.tag, "Ejecutando test")
+  const t3 = parseFileTouch({ ...base, id: "m3", content: "Did: modifiqué la línea 32 y añadí la validación de token\nFile: `src/utils/auth.ts`\nPending: revisar en staging" })
+  assert.equal(t3.file, "src/utils/auth.ts")
+  assert.equal(t3.tag, "Editando")
+  // Sin archivo reportado, no hay toque: el mapa no pinta nada.
+  assert.equal(parseFileTouch({ ...base, id: "m4", content: "Did: comenté el plan\nFile: none\nPending: —" }), null)
+  assert.equal(parseFileTouch({ ...base, id: "m5", content: "Solo una respuesta en el hilo, sin líneas de cierre." }), null)
+  assert.equal(parseFileTouch({ role: "user", id: "m6", time: "10:04 AM", content: "File: plano.dwg" }), null)
+  assert.equal(workTagFor("leí el brief completo"), "Leyendo")
+  assert.equal(workTagFor("comenté el plan en el hilo"), "Comentando")
+})
+
+test("§112 cableado: botón grande, FINALIZAR arriba, mapa, tags, línea de tiempo y visor con cursor", () => {
+  for (const needle of [
+    "INICIAR SALA DE AGENTES",
+    'aria-label="Iniciar sala de agentes con un clic"',
+    'aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto"',
+    "const [openDoc, setOpenDoc] = useState",
+    "function parseFileTouch",
+    'type WorkTag = "Editando" | "Leyendo" | "Ejecutando test" | "Comentando"',
+    "Ningún agente ha reportado un archivo todavía",
+    "trabajó en ",
+    "sala-live-cursor",
+    "@keyframes salaBlink",
+    "width:3px",
+    "Línea {cursorIdx + 1}, Col {colNo}",
+    "ACTIVIDAD EN VIVO",
+    "w-[400px]",
+    "editando · ",
+    "ejecutando test · ",
+  ]) {
+    assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§112): " + needle)
+  }
+})
+
+// §113 (2026-12-05, imágenes de Miguel de las 15:16 EST —
+// "Sugerencias para que el chat sea más interesante", Partes 1 y
+// 2): los ocho conceptos viven DENTRO de la Sala del flujo de Mera.
+// Esta suite fija: (a) readSala sanea las marcas nuevas
+// (reacciones, fijados, resumen automático) que viajan en el mismo
+// topic_memory.sala; (b) el resumen automático se construye del
+// hilo, con sus puntos; (c) el cableado de los ocho en la fuente.
+test("§113 readSala sanea reacciones, fijados y resumen automático", () => {
+  const s = readSala({
+    reactions: { m1: ["👍", "🔥", "👍"], m2: "nope", m3: [], m4: ["❤️"] },
+    pinned: ["m1", "m1", "m9", 7, ""],
+    autoSummary: "RESUMEN AUTOMÁTICO — puntos importantes",
+    autoSummaryAt: "2026-12-05T20:00:00Z",
+  })
+  assert.deepEqual(s.reactions, { m1: ["👍"], m4: ["❤️"] })
+  assert.deepEqual(s.pinned, ["m1", "m9"])
+  assert.equal(s.autoSummary, "RESUMEN AUTOMÁTICO — puntos importantes")
+  assert.equal(s.autoSummaryAt, "2026-12-05T20:00:00Z")
+  const empty = readSala({ reactions: { m1: ["🔥"] }, pinned: [] })
+  assert.equal("reactions" in empty, false)
+  assert.equal("pinned" in empty, false)
+})
+
+const digestStart = workspace.indexOf("const REACTION_EMOJIS")
+const digestEnd = workspace.indexOf("export function AgentWorkspace()")
+assert.ok(digestStart > 0 && digestEnd > digestStart, "§113 digest block present in agent-workspace.tsx")
+const digestBlock = workspace.slice(digestStart, digestEnd)
+const digestJs = ts.transpileModule(
+  digestBlock + "\nmodule.exports = { buildSalaDigest, REACTION_EMOJIS }\n",
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } },
+).outputText
+const digestModule = { exports: {} }
+new Function("module", "exports", digestJs)(digestModule, digestModule.exports)
+const { buildSalaDigest, REACTION_EMOJIS } = digestModule.exports
+assert.equal(typeof buildSalaDigest, "function", "buildSalaDigest extracted")
+
+test("§113 el resumen automático sale del hilo: brief, turnos, archivos, fijados, checks", () => {
+  assert.deepEqual(REACTION_EMOJIS, ["👍", "❤️", "😄", "🎉"])
+  const digest = buildSalaDigest({
+    brief: "Revisar el plano de la sala",
+    turns: [{ name: "Claude", count: 2 }, { name: "DeepSeek", count: 1 }],
+    files: [{ file: "plano.dwg", agentName: "Claude", tag: "Leyendo" }],
+    pinned: [{ label: "Claude", text: "El precio queda en $90" }],
+    checksDone: 1,
+    checksTotal: 2,
+    lastWords: [{ name: "Claude", text: "Did: revisé el plano" }],
+  })
+  assert.ok(digest.startsWith("RESUMEN AUTOMÁTICO — puntos importantes"))
+  assert.ok(digest.includes("Brief común: Revisar el plano de la sala"))
+  assert.ok(digest.includes("Turnos por agente: Claude ×2 · DeepSeek ×1"))
+  assert.ok(digest.includes("plano.dwg — Claude (Leyendo)"))
+  assert.ok(digest.includes("📌 Claude: El precio queda en $90"))
+  assert.ok(digest.includes("Checks de cierre: 1 de 2"))
+  assert.ok(digest.includes("— Claude: Did: revisé el plano"))
+  const bare = buildSalaDigest({ brief: "", turns: [], files: [], pinned: [], checksDone: 0, checksTotal: 0, lastWords: [] })
+  assert.ok(bare.includes("sin brief escrito todavía"))
+})
+
+test("§113 cableado: los ocho conceptos en la fuente", () => {
+  for (const needle of [
+    // Parte 1.1 — indicador de quién escribe
+    "está escribiendo…", "están escribiendo…", "animate-bounce",
+    // Parte 1.2 — historial que sobrevive al cierre
+    "HISTORIAL DE SALAS — SE GUARDA AUNQUE SE CIERRE", "const openLocalTopic", "const historyTopics", "applySala(localId, readLocalSala(localId))", "if (!historyLoading) { try { localStorage.setItem(localTopicNotesKey(threadId)",
+    // Parte 1.3 — slash commands
+    'command === "/resumen"', 'command === "/ideas"', "const postAutoSummary", "const runIdeas",
+    // Parte 1.4 — contador de turnos
+    "const turnCounts", "Turnos por agente:",
+    // Parte 2.1 — reacciones rápidas con emojis
+    "const REACTION_EMOJIS", "const toggleReaction", "sala.reactions?.[message.id]",
+    // Parte 2.2 — fijar mensajes clave
+    "MENSAJES FIJADOS", "const togglePin", "📌 Fijado", "sala-msg-",
+    // Parte 2.3 — resumen automático al final
+    "const digestFor", "buildSalaDigest", "resumen automático", "autoSummary: digest",
+    // Parte 2.4 — referencias a mensajes pasados
+    "REFERENCE THE RECORD (§113)", "const quoteMessage", "reference it by name",
+  ]) {
+    assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§113): " + needle)
+  }
+})
+
 test("§111 cableado: cada vista con su salida y avatar → actividad de ese agente", () => {
   for (const needle of [
     'aria-label="Back to Copiloto"',
