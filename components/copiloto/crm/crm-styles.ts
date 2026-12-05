@@ -322,8 +322,17 @@ export const CRM_CSS = `
 .crmx .tdscreen .td-act .t2{font-size:11px;line-height:1.15;margin-top:2px}
 .crmx .tdscreen .td-act.wide{flex-direction:row;gap:10px;padding:12px}
 .crmx .tdscreen .td-act.wide>span{text-align:left}
-.crmx .tdwrap.hasbar{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}
-.crmx .tdscreen .td-bar{position:sticky;bottom:0;z-index:6;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 10px);background:linear-gradient(180deg,rgba(8,17,31,0),var(--td-bg-1,#08111F) 32%)}
-.crmx .tdscreen .td-bar-in{max-width:480px;margin:0 auto;display:flex}
-@media (min-width:1024px){.crmx .tdscreen .td-bar-in{max-width:1120px}}
+/* ── TRIP DETAIL tarjeta única de ruta (§103, 2026-12-05): la maqueta de Claude manda — etapas + Pickup/Stop/Destination en UNA tarjeta con la línea de ruta A-B-C; la hora de cada parada en negrita con los minutos en amarillo; Message a ancho completo abre la rejilla y Receipt entra a la fila de 4. La barra fija del §99 SALE: repetía el botón de etapa (salía dos veces) y la foto lo muestra una sola vez, en su parada. Acotado a .tdscreen. ── */
+.crmx .tdscreen .td-route-stops{position:relative}
+.crmx .tdscreen .td-route-stops::before{content:"";position:absolute;left:12px;top:18px;bottom:18px;border-left:2px dotted var(--td-line-3)}
+.crmx .tdscreen .td-stop{display:flex;gap:11px;position:relative;padding:8px 0}
+.crmx .tdscreen .td-stop:first-child{padding-top:0}
+.crmx .tdscreen .td-stop:last-child{padding-bottom:0}
+.crmx .tdscreen .td-stop-badge{width:26px;height:26px;border-radius:50%;border:1.5px solid #5EA9FF;color:#5EA9FF;background:var(--td-card-0);display:grid;place-items:center;font:800 13px var(--body);flex:none;z-index:1;margin-top:1px}
+.crmx .tdscreen .td-stop-main{flex:1;min-width:0}
+.crmx .tdscreen .td-stop .td-addr{margin:3px 0 9px}
+.crmx .tdscreen .td-stop .td-eta{display:flex;flex-direction:column;align-items:flex-end}
+.crmx .tdscreen .td-stop .td-eta b{font:700 15px var(--body);color:var(--td-ink)}
+.crmx .tdscreen .td-stop .td-eta span{color:var(--signal);font:700 12px var(--body)}
+.crmx .tdscreen .td-act.wide{margin-bottom:7px}
 `
