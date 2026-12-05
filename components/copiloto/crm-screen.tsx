@@ -93,6 +93,9 @@ const MESSAGES_KEY = "claris_crm_messages_v1"
 const SYNCED_CLIENTS_KEY = "claris_crm_synced_clients_v1"
 const SYNCED_RESERVATIONS_KEY = "claris_crm_synced_reservations_v1"
 const SYNCED_MESSAGES_KEY = "claris_crm_synced_messages_v1"
+const PENDING_DELETES_CLIENTS_KEY = "claris_crm_pending_deletes_clients_v1"
+const PENDING_DELETES_RESERVATIONS_KEY = "claris_crm_pending_deletes_reservations_v1"
+const PENDING_DELETES_MESSAGES_KEY = "claris_crm_pending_deletes_messages_v1"
 const GROUPS_KEY = "claris_crm_groups_v1"
 const BLOCKS_KEY = "claris_crm_blocks_v1"
 const VEHICLE_KEY = "claris_crm_vehicle_v1"
@@ -161,6 +164,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const hydrated = useRef({ clients: false, reservations: false, messages: false })
   const synced = useRef({ clients: new Set<string>(), reservations: new Set<string>(), messages: new Set<string>() })
   const pendingDeletes = useRef({ clients: new Set<string>(), reservations: new Set<string>(), messages: new Set<string>() })
+  const persistPendingDeletes = useCallback((kind: "clients" | "reservations" | "messages") => {
+    writeJSON(
+      kind === "clients" ? PENDING_DELETES_CLIENTS_KEY : kind === "reservations" ? PENDING_DELETES_RESERVATIONS_KEY : PENDING_DELETES_MESSAGES_KEY,
+      [...pendingDeletes.current[kind]],
+    )
+  }, [])
   const pulledOk = useRef({ clients: false, reservations: false, messages: false })
   const emptyStreak = useRef({ clients: 0, reservations: 0, messages: 0 })
   // P0-04: ids con edición local aún no confirmada por la nube.
@@ -195,6 +204,13 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     synced.current.clients = readSynced(SYNCED_CLIENTS_KEY)
     synced.current.reservations = readSynced(SYNCED_RESERVATIONS_KEY)
     synced.current.messages = readSynced(SYNCED_MESSAGES_KEY)
+    // Borrados pendientes PERSISTIDOS (2026-12-05): antes vivían solo en
+    // memoria — si la app se cerraba antes de que la nube confirmara un
+    // borrado, el pendiente se perdía y el pull resucitaba el récord
+    // como si nunca se hubiera ordenado borrarlo.
+    pendingDeletes.current.clients = readSynced(PENDING_DELETES_CLIENTS_KEY)
+    pendingDeletes.current.reservations = readSynced(PENDING_DELETES_RESERVATIONS_KEY)
+    pendingDeletes.current.messages = readSynced(PENDING_DELETES_MESSAGES_KEY)
     setGroups(readJSON<CrmGroup[]>(GROUPS_KEY, []))
     setBlocks(readJSON<CrmBlock[]>(BLOCKS_KEY, []))
     setVehicle(vehicleWithDefaults(readJSON<Partial<Vehicle>>(VEHICLE_KEY, {})))
@@ -260,6 +276,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             pullOk: true,
             honorEmptyCloud: honor,
             dirtyIds: dirty.current[kind],
+            // Tumbas: lo que el usuario ya borró en este dispositivo y
+            // la nube aún no confirma NO resucita con este pull.
+            tombstoneIds: pendingDeletes.current[kind],
           })
           if (!r.applied) {
             if (cloud.length === 0 && prev.length > 0) emptyStreak.current[kind] += 1
@@ -370,9 +389,20 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           tipPending?: boolean
           messagesPending?: boolean
         }
-        if (!res.ok || !data.ok || (kind === "messages" && data.messagesPending)) throw new Error("push failed")
+        if (!res.ok || !data.ok) throw new Error("push failed")
         const writtenIds = data.written?.[kind]
         const deletedIds = data.deleted?.[kind]
+        // Borrados confirmados: se retiran de los pendientes SIEMPRE,
+        // incluso si las subidas de mensajes quedaron pendientes
+        // (messagesPending) — un borrado que la ruta SÍ ejecutó y
+        // confirmó por id es final; descartarlo junto con el resto de
+        // la respuesta era la otra mitad del defecto del 2026-12-05
+        // (la pantalla lanzaba "push failed" antes de mirar deleted).
+        if (Array.isArray(deletedIds)) {
+          for (const id of deletedIds) pendingDeletes.current[kind].delete(id)
+          if (deletedIds.length) persistPendingDeletes(kind)
+        }
+        if (kind === "messages" && data.messagesPending) throw new Error("push failed")
         // Sin confirmación por ids (ruta vieja) NO se marca nada: la
         // próxima lectura de la nube manda.
         if (Array.isArray(writtenIds)) {
@@ -384,9 +414,6 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             if (current && JSON.stringify(current) === snapshotJson.get(id)) dirty.current[kind].delete(id)
           }
           writeJSON(kind === "clients" ? SYNCED_CLIENTS_KEY : kind === "reservations" ? SYNCED_RESERVATIONS_KEY : SYNCED_MESSAGES_KEY, [...synced.current[kind]])
-        }
-        if (Array.isArray(deletedIds)) {
-          for (const id of deletedIds) pendingDeletes.current[kind].delete(id)
         }
         const missingWrites = snapshot.some((item) => !writtenIds?.includes(item.id))
         const missingDeletes = deletes.some((id) => !deletedIds?.includes(id))
@@ -693,7 +720,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     [reservations, messages, toast],
   )
   const removeClient = useCallback((id: string) => {
-    if (synced.current.clients.has(id)) pendingDeletes.current.clients.add(id)
+    if (synced.current.clients.has(id)) { pendingDeletes.current.clients.add(id); persistPendingDeletes("clients") }
     dirty.current.clients.delete(id)
     setClients((prev) => prev.filter((c) => c.id !== id))
     // P2-20a: el confirm promete dejar reservas/mensajes "unlinked":
@@ -703,7 +730,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   }, [])
   const removeReservation = useCallback((id: string) => {
     dirty.current.reservations.delete(id)
-    if (synced.current.reservations.has(id)) pendingDeletes.current.reservations.add(id)
+    if (synced.current.reservations.has(id)) { pendingDeletes.current.reservations.add(id); persistPendingDeletes("reservations") }
     setReservations((prev) => prev.filter((r) => r.id !== id))
   }, [])
   const removeMessage = useCallback((id: string) => {
@@ -715,9 +742,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       return
     }
     dirty.current.messages.delete(id)
-    if (synced.current.messages.has(id)) pendingDeletes.current.messages.add(id)
+    if (synced.current.messages.has(id)) { pendingDeletes.current.messages.add(id); persistPendingDeletes("messages") }
     setMessages((prev) => prev.filter((m) => m.id !== id))
-  }, [messages, toast])
+  }, [messages, toast, persistPendingDeletes])
 
   const findOrCreateClient = useCallback(
     (name: string, phone: string): Client | null => {
