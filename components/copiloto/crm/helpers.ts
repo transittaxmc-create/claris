@@ -52,31 +52,6 @@ export function fmtDateTime(iso: string, locale: string): string {
   if (Number.isNaN(d.getTime())) return iso || "—"
   return d.toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 }
-
-/** Hora de recogida TAL COMO SE PINTA (lote CRM 2026-12-05): los
- *  valores guardados llegaron con un cero de más ("010:30 AM",
- *  "011:30 AM", "012:30 AM") y BOOKINGS/AGENDA los pintaban crudos.
- *  Esta es la ÚNICA forma de pintarla: normaliza cualquier variante
- *  guardada ("010:30 AM", "09:05", "14:30") a "h:MM AM/PM" sin cero
- *  inicial. Lo que no se puede interpretar vuelve tal cual, sin
- *  inventar. No cambia el dato guardado — solo su presentación. */
-export function fmtPickupTime(t: string): string {
-  const raw = String(t || "").trim()
-  if (!raw) return ""
-  const m = raw.match(/^0*(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
-  if (!m) return raw
-  let h = parseInt(m[1], 10)
-  const mm = m[2]
-  const suffix = (m[3] || "").toUpperCase()
-  if (suffix) {
-    if (h === 0) h = 12
-    return `${h}:${mm} ${suffix}`
-  }
-  const ap = h >= 12 ? "PM" : "AM"
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${h12}:${mm} ${ap}`
-}
-
 export function fmtClock(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ""
@@ -274,31 +249,6 @@ export function isPlaceholderPayId(value: string): boolean {
   if (v.includes("555") && v.includes("010")) return true
   return false
 }
-
-/** Datos de cobro DEMO guardados de antes del arreglo E2-4 (lote CRM
- *  2026-12-05): los defaults ya nacen vacíos, pero el registro guardado
- *  de Miguel traía los valores ficticios (demo@islandcity.example,
- *  (555) 010-1234, @IslandCityDemo, $IslandCityDemo) y Settings los
- *  mostraba como si fueran suyos mientras el resumen decía "Not set".
- *  Al cargar el vehículo, cualquier campo de cobro que sea un valor
- *  demo conocido (el mismo detector isPlaceholderPayId que ya bloquea
- *  el cobro) se limpia a "": la pantalla enseña "Not set" de verdad y
- *  ningún dato falso queda para copiar. No inventa valores reales. */
-const PAY_ID_FIELDS = ["zelle", "venmo", "cashapp", "paypal"] as const
-const PAY_PHONE_FIELDS = ["zellePhone", "venmoPhone", "cashappPhone", "paypalPhone"] as const
-export function sanitizeVehiclePayments(vehicle: Vehicle): Vehicle {
-  let changed = false
-  const out = { ...vehicle }
-  for (const k of [...PAY_ID_FIELDS, ...PAY_PHONE_FIELDS]) {
-    const v = String(out[k] || "")
-    if (v && isPlaceholderPayId(v)) {
-      out[k] = ""
-      changed = true
-    }
-  }
-  return changed ? out : vehicle
-}
-
 
 /** Datos de cobro DEMO guardados de antes del arreglo E2-4 (lote CRM
  *  2026-12-05): los defaults ya nacen vacíos, pero el registro guardado
