@@ -214,7 +214,7 @@ export function TripMapBlock({
   }
 
   return (
-    <section className="tdcard td-mapcard">
+    <section className="tdcard td-mapcard" data-map-ready={configured === true && view ? "1" : "0"}>
       <div className="td-maphead">
         <strong>{tx("Live map")}</strong>
         <span className={gpsReady && configured !== false ? "td-mapshare on" : "td-mapshare"}>

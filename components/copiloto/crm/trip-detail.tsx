@@ -73,7 +73,7 @@ import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
-import { fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
+import { digitsOf, directionsAction, fmtDateTime, googleRouteLink, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
@@ -576,6 +576,24 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     dismissMessage()
   }
 
+  function mapReady() {
+    return document.querySelector(".td-mapcard")?.getAttribute("data-map-ready") === "1"
+  }
+  function openDirections(addr: string) {
+    const action = directionsAction(navApp, mapReady(), addr)
+    if (action === "map") { scrollToLiveMap(); return }
+    if (action === "missing") { ctx.toast(tx("This stop has no address.")); return }
+    if (navApp === "tomtom") ctx.toast(tx("Live map isn't ready — opening Google Maps."))
+    window.open(navGoogleLink(addr, gps), "_blank", "noopener,noreferrer")
+  }
+  function openFullRoute() {
+    const action = directionsAction(navApp, mapReady(), r.dropoffAddress || r.pickupAddress || "route")
+    if (action === "map") { scrollToLiveMap(); return }
+    if (!(r.pickupAddress || r.dropoffAddress)) { ctx.toast(tx("This stop has no address.")); return }
+    if (navApp === "tomtom") ctx.toast(tx("Live map isn't ready — opening Google Maps."))
+    window.open(googleRouteLink(r, gps), "_blank", "noopener,noreferrer")
+  }
+
   const addrCard = (
     kind: "pickup" | "stop" | "destination",
     label: string,
@@ -604,19 +622,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             tiene su sitio propio en la tarjeta del mapa en vivo
             (TripMapBlock) y manda sobre este botón igual que antes. */}
         <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
-          {navApp === "tomtom" ? (
-            /* TomTom (§68): la navegación de TomTom es el mapa en
-               vivo interno de esta misma pantalla (§66) — el botón
-               lleva a ese bloque. Sin deep link inventado: TomTom
-               no lo documenta oficialmente (decisión abierta §68). */
-            <button type="button" className="td-nav" onClick={scrollToLiveMap}>
-              {I.nav} {tx(navLabel)}
-            </button>
-          ) : (
-            <a className="td-nav" href={navGoogleLink(addr || "", gps)} target="_blank" rel="noreferrer">
-              {I.nav} {tx(navLabel)}
-            </a>
-          )}
+          <button type="button" className="td-nav" onClick={() => openDirections(addr || "")}>
+            {I.nav} {tx(navLabel)}
+          </button>
         </span>
         {stageBtn ?? <NavTiles address={addr || ""} gps={gps} />}
       </div>
@@ -658,15 +666,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div className="td-title">{tx("Trip Detail")}</div>
           <span className="td-headspace" aria-hidden="true" />
         </div>
-        {navApp === "tomtom" ? (
-          <button type="button" className="td-routebar" onClick={scrollToLiveMap}>
-            {tx("FULL ROUTE")} {I.pin}
-          </button>
-        ) : (
-          <a className="td-routebar" href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
-            {tx("FULL ROUTE")} {I.pin}
-          </a>
-        )}
+        <button type="button" className="td-routebar" onClick={openFullRoute}>
+          {tx("FULL ROUTE")} {I.pin}
+        </button>
 
         {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
         <div className="tdcard">
@@ -686,8 +688,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div className="td-meta">
             <span>{I.people} {r.passengers}</span>
             {(Number(r.luggage) || 0) > 0 && <span>{I.suitcase} {r.luggage}</span>}
-            {!!clientPhone && (
-              <a className="td-call" href={`tel:${clientPhone.replace(/[^+\d]/g, "")}`}>{I.phone} {tx("Call")}</a>
+            {digitsOf(clientPhone).length >= 7 && (
+              <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`}>{I.phone} {tx("Call")}</a>
             )}
           </div>
           <div className="td-hr" />

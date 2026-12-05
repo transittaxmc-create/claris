@@ -156,6 +156,14 @@ export function readNavApp(): NavApp {
 export function saveNavApp(app: NavApp) {
   try { localStorage.setItem(NAV_APP_KEY, app) } catch {}
 }
+/** Qué hace Navigate. TomTom solo se queda en el mapa de la página
+ *  cuando ese mapa ya está dibujado. Si falta la clave, o no hay
+ *  mapa, el botón abre Google Maps. Sin dirección no abre nada. */
+export function directionsAction(app: NavApp, mapReady: boolean, address: string): "map" | "google" | "missing" {
+  if (app === "tomtom" && mapReady) return "map"
+  if (!String(address || "").trim()) return "missing"
+  return "google"
+}
 /** Ruta completa recogida → parada (si hay) → destino en UNA visita. */
 export function googleRouteLink(r: CRMReservation, from: LatLng | null): string {
   let u =
