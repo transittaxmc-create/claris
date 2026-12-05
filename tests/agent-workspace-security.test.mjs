@@ -102,6 +102,8 @@ test("the openrouter free package keeps Miguel's exact model order", () => {
     "nvidia/nemotron-3.5-super-vl:free",
     "baidu/ernie-5.5-flash-preview:free",
     "google/gemma-4-31b-it:free",
+    "particle-ai/particle-1:free",
+    "nvidia/nemotron-3.5-lightning:free",
   ]
   const positions = order.map((id) => agentKeys.indexOf(id))
   assert.ok(positions.every((p) => p >= 0), "every package model id is present in agent-keys")

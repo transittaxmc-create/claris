@@ -44,6 +44,8 @@ export const OPENROUTER_FREE_PACKAGE: Array<{ id: string; name: string }> = [
   { id: "nvidia/nemotron-3.5-super-vl:free", name: "Nemotron 3.5 Super VL" },
   { id: "baidu/ernie-5.5-flash-preview:free", name: "ERNIE-5.5-Flash-Preview" },
   { id: "google/gemma-4-31b-it:free", name: "Gemma 4 31B" },
+  { id: "particle-ai/particle-1:free", name: "Particle-1" },
+  { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning" },
 ]
 
 export type CustomAgent = {
