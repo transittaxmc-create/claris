@@ -100,6 +100,11 @@ export const CRM_CSS = `
 .crmx .msgbar{flex:none;position:relative;z-index:101;background:var(--surface);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 .crmx .msgbar-main .btn{white-space:nowrap}
 .crmx .msgbar-row{display:flex;flex-wrap:nowrap;gap:6px;overflow:visible}
+/* Hoja de Settings (SettingsSheet) — el MISMO arreglo de la hoja de mensajes (orden de Miguel, 2026-12-04, §91: entró a Settings, bajó por Document Information / Payment Info y NO había forma de regresar — la ✕ vive en el encabezado y el encabezado scrolleaba con todo el contenido). La hoja pasa a columna flex: el encabezado queda FIJO fuera del scroll (Back + ✕ siempre visibles, en teléfono y en escritorio) y SOLO el contenido scrollea en el medio. Ningún otro elemento se mueve. */
+.crmx .sheet.setsheet{display:flex;flex-direction:column;overflow:hidden}
+.crmx .sheet.setsheet::before{flex:none}
+.crmx .setsheet-head{flex:none;position:relative;z-index:100;background:var(--bg)}
+.crmx .setsheet-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 /* Ítem 1 (2026-11-30, foto de Margaret): la primera línea del texto
    del SUGGESTED REPLY se veía recortada arriba dentro del textarea.
    Causa: el textarea heredaba el line-height del shorthand de .crmx

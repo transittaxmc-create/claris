@@ -662,3 +662,51 @@ test("manual §90 records the key websites, the Settings dropdown and the NVIDIA
   assert.match(manual, /NVIDIA — EVALUATED AND NOT MOUNTED/)
   assert.match(manual, /testing and evaluation only, not production/)
 })
+
+test("settings sheet always shows its way back — fixed header with Back and close (§91)", () => {
+  // The sheet opts into the fixed-header architecture (same pattern as the message sheet)
+  assert.match(ajustes, /className="sheet setsheet"/)
+  assert.match(ajustes, /className="setsheet-head"/)
+  assert.match(ajustes, /className="setsheet-scroll"/)
+  // In the fixed header: title, a Back button and the ✕ — BOTH close without saving
+  const head = ajustes.slice(ajustes.indexOf('className="setsheet-head"'), ajustes.indexOf('className="setsheet-scroll"'))
+  assert.match(head, /tx\("Settings"\)/)
+  assert.match(head, /tx\("Back"\)/)
+  assert.match(head, /aria-label=\{tx\("Close"\)\}/)
+  assert.equal((head.match(/onClick=\{close\}/g) || []).length, 2)
+  // The header is rendered OUTSIDE (before) the scrolling content, so it can never scroll away
+  assert.ok(ajustes.indexOf('className="setsheet-head"') < ajustes.indexOf('className="setsheet-scroll"'))
+  // Document Information and Payment Info live INSIDE the scroll — covered by the same fixed exit
+  const scroll = ajustes.slice(ajustes.indexOf('className="setsheet-scroll"'))
+  assert.match(scroll, /DOCUMENT INFORMATION/)
+  assert.match(scroll, /PAYMENT INFO/)
+  // CSS: flex column, header fixed outside the scroll, only the middle scrolls (mirrors .msgsheet)
+  assert.match(crmStyles, /\.crmx \.sheet\.setsheet\{display:flex;flex-direction:column;overflow:hidden\}/)
+  assert.match(crmStyles, /\.crmx \.sheet\.setsheet::before\{flex:none\}/)
+  assert.match(crmStyles, /\.crmx \.setsheet-head\{flex:none;position:relative;z-index:100;background:var\(--bg\)\}/)
+  assert.match(crmStyles, /\.crmx \.setsheet-scroll\{flex:1;min-height:0;overflow-y:auto/)
+})
+
+test("manual index and section record the settings way-back fix (§91)", () => {
+  assert.match(manual, /§91 SETTINGS ALWAYS HAS A WAY BACK/)
+  assert.match(manual, /title="91\. SETTINGS ALWAYS HAS A WAY BACK/)
+  assert.match(manual, /NO way to go back/)
+  assert.match(manual, /FIXED outside the scroll/)
+  assert.match(manual, /the key checks land somewhere/)
+})
+
+test("settings key checks never park on Checking… — a failed load lands on a definite state (§91)", () => {
+  // All three checking sections (TomTom, agent keys, service keys) carry the failure state
+  assert.equal((ajustes.match(/const \[loadFailed, setLoadFailed\] = useState\(false\)/g) || []).length, 3)
+  // A failed/exception load sets it; a successful one clears it
+  assert.ok((ajustes.match(/setLoadFailed\(true\)/g) || []).length >= 5)
+  assert.ok((ajustes.match(/setLoadFailed\(false\)/g) || []).length >= 3)
+  // Every key field receives the definite "failed" state instead of eternal null (17 agent fields + 3 service fields)
+  assert.equal((ajustes.match(/loadFailed \? "failed" : null/g) || []).length, 20)
+  // The field renders the failure honestly, and Remove appears only for a CONFIRMED active key
+  assert.match(ajustes, /props\.configured === "failed" \? tx\("Could not check this key — close and reopen Settings to try again\."\)/)
+  assert.match(ajustes, /props\.configured === true/)
+  // The TomTom line and the section-level status lines have their own definite failure text
+  assert.match(ajustes, /Could not check the TomTom key — close and reopen Settings to try again\./)
+  assert.match(ajustes, /Could not check the access switch — close and reopen Settings to try again\./)
+})
