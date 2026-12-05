@@ -107,7 +107,6 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
           {r.paymentMethod === "Square" && r.payRef && <SquareReceiptButton paymentId={r.payRef} />}
         </div>
       ))}
-      <SquareInvoicesPanel signedIn={ctx.signedIn} reservations={ctx.reservations} clients={ctx.clients} />
     </>
   )
 }

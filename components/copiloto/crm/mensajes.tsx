@@ -31,7 +31,7 @@ import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
-import { fmtClock, fmtDateTime, initials, phoneKey } from "./helpers"
+import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey } from "./helpers"
 import { tx } from "./i18n"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { emptyMessage, type CRMMessage } from "./types"
@@ -130,6 +130,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const [zapAuditBusy, setZapAuditBusy] = useState(false)
   const [zapRedeliveringId, setZapRedeliveringId] = useState("")
   const [zapAuditError, setZapAuditError] = useState("")
+  const [zapAuditCheckedAt, setZapAuditCheckedAt] = useState("")
   const refreshZapDeliveries = useCallback(async () => {
     setZapAuditBusy(true)
     setZapAuditError("")
@@ -139,9 +140,18 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       if (!response.ok || !data.ok) throw new Error(data.error || "ZapClaw webhook audit is unavailable.")
       setZapDeliveries(Array.isArray(data.deliveries) ? data.deliveries : [])
     } catch (error) {
-      setZapAuditError(error instanceof Error ? error.message : "ZapClaw webhook audit is unavailable.")
+      // La razón en pantalla, en palabras (lote CRM 2026-12-05): el
+      // REFRESH anterior dejaba el código crudo "mfa_required" sin
+      // explicación y sin ninguna señal de que el chequeo ocurrió.
+      // El arreglo es la respuesta visible — configurar el MFA sigue
+      // siendo paso de Miguel, no de este botón.
+      const raw = error instanceof Error ? error.message : "ZapClaw webhook audit is unavailable."
+      setZapAuditError(raw === "mfa_required"
+        ? "This audit needs your account's extra sign-in verification (MFA). Complete that verification, then refresh — the audit cannot be read until then."
+        : raw)
     } finally {
       setZapAuditBusy(false)
+      setZapAuditCheckedAt(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }))
     }
   }, [])
   useEffect(() => {
@@ -218,6 +228,11 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
               {zapAuditBusy ? "CHECKING…" : "REFRESH"}
             </button>
           </div>
+          {zapAuditCheckedAt && !zapAuditBusy && (
+            <p style={{ fontSize: 11, color: "var(--muted)", margin: "0 0 8px" }}>
+              Last checked {zapAuditCheckedAt}{zapAuditError ? "" : ` · ${zapDeliveries.length} failed or pending deliveries`}
+            </p>
+          )}
           <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px" }}>
             Failed, pending and retrying webhook deliveries from ZapClaw. Retrying a webhook replays an inbound event to this CRM; it does not send a WhatsApp message to a customer.
           </p>
@@ -776,7 +791,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             <span className="ib-ic" aria-hidden="true">⚠</span>
             <span>
               {tx("Reservation was created")}{" — "}
-              {createdRes.serviceDate} · {createdRes.pickupTime} · {createdRes.pickupAddress || "—"} → {createdRes.dropoffAddress || "—"}
+              {createdRes.serviceDate} · {fmtPickupTime(createdRes.pickupTime)} · {createdRes.pickupAddress || "—"} → {createdRes.dropoffAddress || "—"}
             </span>
           </div>
         )}

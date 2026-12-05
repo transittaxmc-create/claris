@@ -10,7 +10,7 @@
  */
 import { useState } from "react"
 import type { CrmCtx } from "./ctx"
-import { addDaysKey, todayKey } from "./helpers"
+import { addDaysKey, fmtPickupTime, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { emptyBlock, type CrmBlock } from "./types"
 
@@ -63,7 +63,7 @@ export function AgendaTab({ ctx }: { ctx: CrmCtx }) {
         .map((r) => (
           <button key={r.id} type="button" className="cal-resrow" onClick={() => ctx.openReservation(r.id, "agenda")}>
             <span className="cal-bar">
-              {r.pickupTime}
+              {fmtPickupTime(r.pickupTime)}
             </span>
             <span className="cal-resmain">
               <b>{r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"}</b>
@@ -135,7 +135,7 @@ export function AgendaTab({ ctx }: { ctx: CrmCtx }) {
                   {rs.slice(0, 1).map((r) => (
                     <span key={r.id} className="cal-bar">
                       <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {r.pickupTime} {(r.passengerName || "").split(" ")[0]}
+                        {fmtPickupTime(r.pickupTime)} {(r.passengerName || "").split(" ")[0]}
                       </span>
                     </span>
                   ))}
@@ -168,7 +168,7 @@ export function AgendaTab({ ctx }: { ctx: CrmCtx }) {
                 <span className="cal-witems">
                   {resOn(key).slice(0, 2).map((r) => (
                     <span key={r.id} className="cal-reschip">
-                      {r.pickupTime} {(r.passengerName || "").split(" ")[0]}
+                      {fmtPickupTime(r.pickupTime)} {(r.passengerName || "").split(" ")[0]}
                     </span>
                   ))}
                   {blocksOn(key).slice(0, 1).map((b) => (

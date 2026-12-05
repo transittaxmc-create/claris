@@ -24,6 +24,7 @@ export function SquareConnectionPanel({ signedIn }: { signedIn: boolean }) {
   const [status, setStatus] = useState<SquareStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [checkedAt, setCheckedAt] = useState("")
 
   const loadStatus = useCallback(async () => {
     if (!signedIn) {
@@ -41,6 +42,10 @@ export function SquareConnectionPanel({ signedIn }: { signedIn: boolean }) {
       setError("Could not load Square connection status.")
     } finally {
       setBusy(false)
+      // Respuesta visible de cada Refresh (lote CRM 2026-12-05): si el
+      // estado no cambia, la hora del chequeo sí — el botón nunca más
+      // parece muerto. Configurar Square sigue siendo paso aparte.
+      setCheckedAt(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }))
     }
   }, [signedIn])
 
@@ -90,9 +95,14 @@ export function SquareConnectionPanel({ signedIn }: { signedIn: boolean }) {
               </button>
             )}
             <button type="button" className="btn" disabled={busy} onClick={() => void loadStatus()}>
-              {tx("Refresh status")}
+              {busy ? tx("Refreshing…") : tx("Refresh status")}
             </button>
           </div>
+          {!busy && checkedAt && (
+            <div className="row-s" style={{ marginTop: 6 }}>
+              {tx("Last checked")} {checkedAt} · {status?.connected ? tx("Square Sandbox connected") : status?.ready ? tx("Ready — not connected") : tx("Not configured on the server")}
+            </div>
+          )}
         </>
       )}
     </div>

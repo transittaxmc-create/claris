@@ -27,15 +27,25 @@ export function SquareInvoicesPanel({ signedIn, reservations, clients }: { signe
   const [creatingDraft, setCreatingDraft] = useState(false)
   const [draftMessage, setDraftMessage] = useState("")
   const [draftError, setDraftError] = useState("")
+  const [checkedAt, setCheckedAt] = useState("")
   const eligibleReservations = reservations.filter((r) => r.status === "Completed" && !r.paid && !!r.clientId)
 
   const load = useCallback(async (nextCursor?: string, append = false) => {
     if (!signedIn) return
     setBusy(true)
     setError("")
+    // Señal visible SIEMPRE (lote CRM 2026-12-05): el Refresh anterior
+    // parecía muerto — sin hora de chequeo ni resultado en pantalla, y
+    // una petición colgada no devolvía nunca el botón. Ahora: la
+    // petición se corta a los 20 s con error visible en el panel, el
+    // botón dice "Refreshing…" mientras trabaja y al terminar queda la
+    // hora del chequeo con el conteo. Un fallo vive SOLO en esta
+    // tarjeta: jamás desmonta el resto de CHARGES.
+    const control = new AbortController()
+    const timer = setTimeout(() => control.abort(), 20000)
     try {
       const query = nextCursor ? "?cursor=" + encodeURIComponent(nextCursor) : ""
-      const response = await fetch("/api/square/invoices" + query, { cache: "no-store" })
+      const response = await fetch("/api/square/invoices" + query, { cache: "no-store", signal: control.signal })
       const result = await response.json() as {
         ok?: boolean
         error?: string
@@ -50,13 +60,18 @@ export function SquareInvoicesPanel({ signedIn, reservations, clients }: { signe
             : "Square invoices could not be loaded."
         throw new Error(message)
       }
-      setInvoices((current) => append ? [...current, ...(result.invoices || [])] : (result.invoices || []))
+      // Filas sin id válido se descartan: un dato roto del proveedor
+      // no puede tumbar el render de toda la pestaña CHARGES.
+      const rows = (result.invoices || []).filter((row) => row && typeof row.id === "string" && row.id)
+      setInvoices((current) => append ? [...current, ...rows] : rows)
       setCursor(result.nextCursor || null)
       setLoaded(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Square invoices could not be loaded.")
+      setError(err instanceof Error && err.name === "AbortError" ? "Square did not answer in 20 seconds. Try Refresh again." : err instanceof Error ? err.message : "Square invoices could not be loaded.")
     } finally {
+      clearTimeout(timer)
       setBusy(false)
+      setCheckedAt(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }))
     }
   }, [signedIn])
 
@@ -103,12 +118,17 @@ export function SquareInvoicesPanel({ signedIn, reservations, clients }: { signe
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <div className="lab" style={{ margin: 0, flex: 1 }}>▤ {tx("SQUARE SANDBOX INVOICES")}</div>
         <button type="button" className="btn" disabled={!signedIn || busy} onClick={() => void load()}>
-          {tx("Refresh")}
+          {busy ? tx("Refreshing…") : tx("Refresh")}
         </button>
       </div>
       {!signedIn && <div className="notebox">{tx("Sign in to the CRM cloud to view Square invoices.")}</div>}
       {busy && <div className="notebox">{tx("Loading Square invoices…")}</div>}
       {error && <div className="err">{tx(error)}</div>}
+      {!busy && checkedAt && (
+        <div className="row-s" style={{ marginTop: 6 }}>
+          {tx("Last checked")} {checkedAt}{loaded ? ` · ${invoices.length} ${tx("invoices")}` : ""}
+        </div>
+      )}
       <div style={{ borderTop: "1px solid var(--line, #ddd)", marginTop: 12, paddingTop: 12 }}>
         <div className="lab" style={{ marginBottom: 8 }}>{tx("CREATE A DRAFT INVOICE")}</div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
