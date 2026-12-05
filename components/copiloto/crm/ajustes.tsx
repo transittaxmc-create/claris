@@ -239,6 +239,9 @@ function BuiltInKeyField(props: {
   label: string
   // §91: "failed" = el chequeo de estado no pudo completarse; el campo
   // lo dice tal cual en vez de quedarse en "Checking…" para siempre.
+  // §93: el mismo estado pinta EL PUNTO junto a la línea de estado —
+  // verde si el chequeo confirma la llave guardada, rojo si el chequeo
+  // falló, gris si aún no hay llave o el chequeo va en curso.
   configured: boolean | null | "failed"
   activeText: string
   waitingText: string
@@ -251,8 +254,9 @@ function BuiltInKeyField(props: {
 }) {
   return (
     <>
-      <div className="notebox">
-        {props.configured === null ? tx("Checking…") : props.configured === "failed" ? tx("Could not check this key — close and reopen Settings to try again.") : props.configured ? props.activeText : props.waitingText}
+      <div className="notebox keystat">
+        <span className={props.configured === true ? "keydot ok" : props.configured === "failed" ? "keydot bad" : "keydot"} aria-hidden="true" />
+        <span>{props.configured === null ? tx("Checking…") : props.configured === "failed" ? tx("Could not check this key — close and reopen Settings to try again.") : props.configured ? props.activeText : props.waitingText}</span>
       </div>
       <div className="fld">
         <label>{props.label}</label>
@@ -851,6 +855,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       {(status?.custom || []).map((a) => (
         <div key={a.id} className="notebox" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <span>
+            <span className={a.configured ? "keydot ok" : "keydot"} aria-hidden="true" style={{ marginRight: 6, verticalAlign: "middle" }} />
             <b>{a.name}</b>
             {a.model ? ` · ${a.model}` : ""}
             {a.endpoint ? ` · ${a.endpoint}` : ""} — {a.configured ? tx("key active") : tx("no key")}
