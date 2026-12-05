@@ -111,3 +111,31 @@ test("cableado en la fuente: botones, panel y persistencia", () => {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains: " + needle)
   }
 })
+
+// §111 (2026-12-05, llamada de Miguel ~14:26 EST): no basta que la
+// Sala se vea — tiene que FUNCIONAR, y cada vista necesita su salida
+// en la misma vista: "si entro al chat tiene que ponerle [un botón]
+// para yo salir del chat". Esta suite fija el cableado de esa pasada:
+//  1. La Sala misma sale por la flecha del encabezado (Back to Copiloto).
+//  2. La Actividad en Vivo en móvil es una vista completa PROPIA con
+//     su botón de volver visible (nada de franja sin salida).
+//  3. Tocar un avatar — del mensaje, del panel de progreso o de la
+//     propia actividad — abre la actividad de ESE agente (liveFocus),
+//     y el foco filtra su fila y sus movimientos, con "Ver todos".
+test("§111 cableado: cada vista con su salida y avatar → actividad de ese agente", () => {
+  for (const needle of [
+    'aria-label="Back to Copiloto"',
+    "const [liveFocus, setLiveFocus] = useState<ProviderId | null>(null)",
+    'aria-label="Volver a la Sala"',
+    "fixed inset-0 z-50",
+    'aria-label={"Ver la actividad en vivo de " + AGENT_NAMES[id]}',
+    "Viendo solo la actividad de",
+    "Sin movimientos de este agente todavía.",
+    "event.eventSource === AGENT_NAMES[liveFocus]",
+    "setLiveFocus(message.agentId || \"openai\"); setActivityOpen(true)",
+  ]) {
+    assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§111): " + needle)
+  }
+  // La franja vieja de actividad sin salida propia ya no existe.
+  assert.ok(!workspace.includes("max-h-[45vh]"), "the old exit-less activity strip is gone")
+})

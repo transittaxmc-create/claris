@@ -431,6 +431,12 @@ export function AgentWorkspace() {
   const [voiceError, setVoiceError] = useState("")
   const [rightOpen, setRightOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
+  // §111 (2026-12-05): the Live Activity view can focus ONE agent —
+  // tapping any avatar (a message's, a progress row's, an activity
+  // row's) opens the view on that agent alone, and on phone/tablet
+  // the view is a full screen of its own with a visible back button,
+  // so every view Miguel enters has its way out on it.
+  const [liveFocus, setLiveFocus] = useState<ProviderId | null>(null)
   const [gatewayFeed, setGatewayFeed] = useState<GatewayFeed | null>(null)
   const [teamMenuOpen, setTeamMenuOpen] = useState(false)
   const [summaryAgentId, setSummaryAgentId] = useState<ProviderId | "">("")
@@ -874,7 +880,9 @@ export function AgentWorkspace() {
             return (
               <div key={id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
                 <div className="flex items-center gap-2.5">
-                  <AgentAvatar id={id} size={30} />
+                  <button type="button" onClick={() => { setLiveFocus(id); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + AGENT_NAMES[id]} title="Actividad en vivo de este agente">
+                    <AgentAvatar id={id} size={30} />
+                  </button>
                   <div className="min-w-0 flex-1">
                     <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{AGENT_NAMES[id]}</div>
                     <div className="text-[10px] text-slate-500">{id === coordinatorId ? "Coordinador" : AGENTS.find((agent) => agent.id === id)?.description || "Agente"}</div>
@@ -903,23 +911,36 @@ export function AgentWorkspace() {
     )
   }
 
-  const renderLiveActivity = () => (
+  const renderLiveActivity = () => {
+    // §111: with an agent focused, the panel shows that agent alone —
+    // its connected row and only its movements in the file map.
+    const shownEvents = liveFocus ? recentEvents.filter((event) => event.eventSource === AGENT_NAMES[liveFocus]) : recentEvents
+    const agentEntries = (Object.entries(AGENT_NAMES) as Array<[ProviderId, string]>).filter(([id]) => !liveFocus || id === liveFocus)
+    return (
     <div className="space-y-4">
       {renderProgress()}
       <div>
         <div className="text-[19px] font-bold tracking-tight text-white">Actividad en Vivo</div>
         <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds</div>
       </div>
+      {liveFocus && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#F5C518]/40 bg-[#F5C518]/10 px-3 py-2">
+          <span className="text-[11px] font-semibold text-slate-100">Viendo solo la actividad de <span style={{ color: AGENT_COLORS[liveFocus] }}>{AGENT_NAMES[liveFocus]}</span></span>
+          <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>
+        </div>
+      )}
       <div>
         <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">AGENTES CONECTADOS</div>
         <div className="space-y-1.5">
-          {(Object.entries(AGENT_NAMES) as Array<[ProviderId, string]>).map(([id, name]) => {
+          {agentEntries.map(([id, name]) => {
             const act = agentActivity.get(id)
             const configured = statuses[id]?.configured
             const inTopic = participants.includes(id) || coordinatorId === id
             return (
               <div key={id} className="flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
-                <AgentAvatar id={id} size={30} />
+                <button type="button" onClick={() => setLiveFocus(id)} className="shrink-0 rounded-full" aria-label={"Ver solo la actividad de " + name} title={"Ver solo la actividad de " + name}>
+                  <AgentAvatar id={id} size={30} />
+                </button>
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{name}{inTopic ? "" : " · not in this topic"}</div>
                   <div className="text-[10px] leading-4 text-slate-400">{!configured ? "Not configured — add the API key in Settings." : act ? act.text : "No activity yet in this topic."}</div>
@@ -934,8 +955,8 @@ export function AgentWorkspace() {
       <div>
         <div className="mb-2 flex items-center gap-2 text-[13px] font-bold text-white"><FolderOpen size={15} className="text-[#F5C518]" /> Mapa de Archivos</div>
         <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">LATEST MOVEMENTS</div>
-        {recentEvents.length === 0 && <p className="text-[11px] text-slate-500">No activity recorded yet.</p>}
-        {recentEvents.map((event) => (
+        {shownEvents.length === 0 && <p className="text-[11px] text-slate-500">{liveFocus ? "Sin movimientos de este agente todavía." : "No activity recorded yet."}</p>}
+        {shownEvents.map((event) => (
           <div key={event.id} className="mb-1.5 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
             <span className={"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg " + (event.eventStatus === "failed" ? "bg-rose-400/15 text-rose-300" : event.eventStatus === "started" ? "bg-sky-400/15 text-sky-300" : "bg-white/[0.06] text-slate-300")}><Zap size={12} /></span>
             <div className="min-w-0 flex-1">
@@ -964,7 +985,8 @@ export function AgentWorkspace() {
         <p className="text-[11px] leading-5 text-slate-300">{participants.length} in this topic · {recentEvents.length} recent movement{recentEvents.length === 1 ? "" : "s"} · {gatewayFeed?.available ? gatewayFeed.items.length : 0} Gateway exchange{(gatewayFeed?.items.length || 0) === 1 ? "" : "s"}</p>
       </div>
     </div>
-  )
+    )
+  }
 
   const toggleParticipant = async (id: SpecialistId) => {
     if (!statuses[id]?.configured || sending || participantSaving || !threadId) return
@@ -1589,7 +1611,21 @@ export function AgentWorkspace() {
               </div>
             </div>
           )}
-          {activityOpen && <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-white/[0.06] bg-[#0B2440] p-3 xl:hidden">{renderLiveActivity()}</div>}
+          {activityOpen && (
+            <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#071A30] xl:hidden" role="dialog" aria-modal="true" aria-label="Actividad en vivo">
+              <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#0C2748] px-3 pb-2" style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
+                <button type="button" onClick={() => setActivityOpen(false)} className="flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-white hover:bg-white/10" aria-label="Volver a la Sala">
+                  <ArrowLeft size={22} /> <span className="text-sm font-semibold">Volver</span>
+                </button>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-base font-bold text-white">{liveFocus ? "Actividad · " + AGENT_NAMES[liveFocus] : "Actividad en Vivo"}</div>
+                  <div className="truncate text-[10px] text-slate-400">Toca otro avatar para cambiar de agente</div>
+                </div>
+                {liveFocus && <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">{renderLiveActivity()}</div>
+            </div>
+          )}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
               <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
@@ -1636,7 +1672,11 @@ export function AgentWorkspace() {
                   const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
                   return (
                     <div key={message.id} className={message.role === "user" ? "flex justify-end lg:col-span-2" : "flex items-start gap-2.5"}>
-                      {message.role === "assistant" && <AgentAvatar id={message.agentId || "openai"} size={34} />}
+                      {message.role === "assistant" && (
+                        <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Actividad en vivo de este agente">
+                          <AgentAvatar id={message.agentId || "openai"} size={34} />
+                        </button>
+                      )}
                       <div className={"min-w-0 rounded-[20px] px-4 py-3 " + (message.role === "user" ? "max-w-[88%] text-[#0B2A4A] lg:max-w-[60%]" : "max-w-[92%] flex-1 text-slate-100")}
                         style={message.role === "user"
                           ? { background: "linear-gradient(135deg, #FFD84D, #F5C518)" }
