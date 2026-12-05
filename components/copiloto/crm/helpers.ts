@@ -52,11 +52,6 @@ export function fmtDateTime(iso: string, locale: string): string {
   if (Number.isNaN(d.getTime())) return iso || "—"
   return d.toLocaleString(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 }
-export function fmtClock(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ""
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-}
 
 /** Hora de recogida TAL COMO SE PINTA (lote CRM 2026-12-05): los
  *  valores guardados llegaron con un cero de más ("010:30 AM",
@@ -80,6 +75,12 @@ export function fmtPickupTime(t: string): string {
   const ap = h >= 12 ? "PM" : "AM"
   const h12 = h % 12 === 0 ? 12 : h % 12
   return `${h12}:${mm} ${ap}`
+}
+
+export function fmtClock(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ""
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
 }
 
 /** Viaje activo para HOY / modo en curso: el de fecha de servicio
@@ -170,12 +171,8 @@ export const navAppleLink = (addr: string, from: LatLng | null): string =>
  * teléfono con el patrón de las demás preferencias del CRM
  * (localStorage + try/catch, como ACT_FLOOR_KEY y LANG_KEY).
  * Defecto: Google Maps — el comportamiento de siempre. Con TomTom,
- * desde §103 el botón Navigate abre la app TomTom GO con el destino
- * del viaje (enlace tomtomgo:// con las coordenadas que geocodifica
- * el endpoint del mapa en vivo); el mapa interno (§66) queda como
- * vista de la ruta completa. Antes de §103, TomTom solo hacía scroll
- * al mapa y NUNCA navegaba — el defecto que Miguel reportó el
- * 2026-12-05 ~11:03 EST. */
+ * la navegación es el mapa en vivo interno (§66): en el Trip Detail
+ * el botón lleva a ese bloque y en TODAY abre el detalle del viaje. */
 export type NavApp = "google" | "tomtom"
 export const NAV_APP_KEY = "claris_crm_nav_app_v1"
 export function readNavApp(): NavApp {
@@ -184,40 +181,13 @@ export function readNavApp(): NavApp {
 export function saveNavApp(app: NavApp) {
   try { localStorage.setItem(NAV_APP_KEY, app) } catch {}
 }
-/** Enlace de navegación de la app TomTom GO (§103, 2026-12-05).
- *  Formato verificado en fuentes independientes (documentación de
- *  Cachly y el foro oficial de TomTom, con usuarios confirmándolo en
- *  TomTom GO 3.9.x): abre la app y COMIENZA la ruta hacia el destino.
- *  Exige COORDENADAS — la dirección se geocodifica antes con el
- *  endpoint del mapa en vivo (/api/crm/tomtom/route, llave TomTom
- *  solo server-side). TomTom no publica parámetros de ruta para
- *  plan.tomtom.com, por eso la vía es la app, no la web. */
-export const tomtomGoLink = (p: LatLng): string =>
-  "tomtomgo://x-callback-url/navigate?destination=" + p.lat + "," + p.lng
-
-/** Abre TomTom GO con el destino (§103). Si la app no toma el
- *  control en ~2 s (la página no se oculta: app no instalada), corre
- *  onFallback UNA vez — el llamador abre Google Maps y lo avisa, para
- *  que el chofer nunca se quede sin navegación. Si la app abre, la
- *  página se oculta y el respaldo se cancela solo. */
-export function launchTomTomGo(p: LatLng, onFallback: () => void): void {
-  let settled = false
-  const onVis = () => {
-    if (document.hidden) {
-      settled = true
-      cleanup()
-    }
-  }
-  const cleanup = () => {
-    window.clearTimeout(timer)
-    document.removeEventListener("visibilitychange", onVis)
-  }
-  const timer = window.setTimeout(() => {
-    cleanup()
-    if (!settled && !document.hidden) onFallback()
-  }, 2000)
-  document.addEventListener("visibilitychange", onVis)
-  window.location.href = tomtomGoLink(p)
+/** Qué hace Navigate. TomTom solo se queda en el mapa de la página
+ *  cuando ese mapa ya está dibujado. Si falta la clave, o no hay
+ *  mapa, el botón abre Google Maps. Sin dirección no abre nada. */
+export function directionsAction(app: NavApp, mapReady: boolean, address: string): "map" | "google" | "missing" {
+  if (app === "tomtom" && mapReady) return "map"
+  if (!String(address || "").trim()) return "missing"
+  return "google"
 }
 /** Ruta completa recogida → parada (si hay) → destino en UNA visita. */
 export function googleRouteLink(r: CRMReservation, from: LatLng | null): string {
@@ -273,6 +243,7 @@ export function sanitizeVehiclePayments(vehicle: Vehicle): Vehicle {
   }
   return changed ? out : vehicle
 }
+
 
 /** True when this method can be used at charge time. Square, cash, on-account
  *  and bank transfer do not store a pay-to id here. */

@@ -12,7 +12,7 @@
  */
 import { useMemo, useState } from "react"
 import type { CrmCtx } from "./ctx"
-import { fmtDateTime, frequentPlaces, initials, money, normalizeAccount, phoneKey } from "./helpers"
+import { fmtDateTime, fmtPickupTime, frequentPlaces, initials, money, normalizeAccount, phoneKey } from "./helpers"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
@@ -287,7 +287,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       {res.map((r) => (
         <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "clients")}>
           <span className="row-main">
-            <span className="row-t">{r.serviceDate} · {r.pickupTime}</span>
+            <span className="row-t">{r.serviceDate} · {fmtPickupTime(r.pickupTime)}</span>
             <span className="row-s">{r.pickupAddress || "—"} → {r.dropoffAddress || "—"}</span>
           </span>
           <span className="chip">{tx(r.status)}</span>

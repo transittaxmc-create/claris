@@ -22,7 +22,7 @@ import { calcPrice, routeEst, specialFareMatch, specialFareProp, streetFare, zon
 import { findDuplicateReservation } from "@/lib/crm/message-info"
 import { stageButtonPress } from "@/lib/crm/stage"
 import type { CrmCtx } from "./ctx"
-import { fmtDateTime, googleRouteLink, money, todayKey, navGoogleLink, navWazeLink } from "./helpers"
+import { fmtDateTime, fmtPickupTime, googleRouteLink, money, todayKey, navGoogleLink, navWazeLink } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
@@ -62,7 +62,7 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
     <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "reservations")}>
       <span className="row-main">
         <span className="row-t">
-          {r.serviceDate} · {r.pickupTime} — {resTitle(ctx, r)}
+          {r.serviceDate} · {fmtPickupTime(r.pickupTime)} — {resTitle(ctx, r)}
         </span>
         <span className="row-s">
           {r.pickupAddress || "—"} → {r.dropoffAddress || "—"}

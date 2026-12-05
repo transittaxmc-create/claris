@@ -61,7 +61,7 @@ import { CobrosTab } from "./crm/cobros"
 import type { CrmCtx, CrmTab, GpsState, UiState } from "./crm/ctx"
 import { initialUi } from "./crm/ctx"
 import { CRM_CSS } from "./crm/crm-styles"
-import { commitActFloor, digitsOf, nextActNumber, normalizeAccount, parseTimeParts, phoneKey, todayKey } from "./crm/helpers"
+import { commitActFloor, digitsOf, nextActNumber, normalizeAccount, parseTimeParts, phoneKey, sanitizeVehiclePayments, todayKey } from "./crm/helpers"
 import { HoyTab, CarView, locLineText } from "./crm/hoy"
 import { getLang, setLang as setLangStore, tx, type CrmLang } from "./crm/i18n"
 import { BroadcastSheet, IntakeSheet, LaneSheet, MessageDetailSheet, MensajesTab, totalPending } from "./crm/mensajes"
@@ -228,7 +228,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     pendingDeletes.current.messages = readSynced(PENDING_DELETES_MESSAGES_KEY)
     setGroups(readJSON<CrmGroup[]>(GROUPS_KEY, []))
     setBlocks(readJSON<CrmBlock[]>(BLOCKS_KEY, []))
-    setVehicle(vehicleWithDefaults(readJSON<Partial<Vehicle>>(VEHICLE_KEY, {})))
+    setVehicle(sanitizeVehiclePayments(vehicleWithDefaults(readJSON<Partial<Vehicle>>(VEHICLE_KEY, {}))))
     setIgnoredMsgIds(new Set(readJSON<string[]>(MSGLIGHT_KEY, [])))
   }, [])
 
@@ -324,7 +324,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         setBlocks(ext.blocks as CrmBlock[])
       }
       if (ext.vehicle && typeof ext.vehicle === "object") {
-        setVehicle(vehicleWithDefaults(ext.vehicle as Partial<Vehicle>))
+        setVehicle(sanitizeVehiclePayments(vehicleWithDefaults(ext.vehicle as Partial<Vehicle>)))
       }
       extrasHydrated.current = true
       setCloudError("")
