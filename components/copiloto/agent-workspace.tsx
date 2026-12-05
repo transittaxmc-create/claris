@@ -2,8 +2,8 @@
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  Activity, AlertCircle, ArrowLeft, Bot, Check, Clock3, Loader2, Mic, MicOff,
-  PanelRightClose, PanelRightOpen, Plus, Send, ShieldCheck, Sparkles,
+  Activity, AlertCircle, ArrowLeft, Bot, Check, ChevronDown, Clock3, FileText, Loader2, Mic, MicOff,
+  PanelRightClose, PanelRightOpen, Plus, Send, ShieldCheck, Sparkles, Users,
   Volume2, VolumeX, Wifi,
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -69,8 +69,199 @@ const AGENT_NAMES: Record<ProviderId, string> = {
 }
 const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
 
+// §90: every agent carries ONE color of its own, by specialty — the
+// same color on its name, its avatar, its message bubble frame and
+// its row in the team list, on phone and laptop alike.
+const AGENT_COLORS: Record<ProviderId, string> = {
+  deepseek: "#4D6BFE",
+  openai: "#10A37F",
+  anthropic: "#E0815F",
+  gemini: "#669DF6",
+  xai: "#9CA3AF",
+  openrouter: "#8A8FF8",
+  zai: "#22D3EE",
+  groq: "#F55036",
+  cloudflare: "#EAB308",
+  antigravity: "#B388FF",
+  siliconflow: "#7C4DFF",
+  mistral: "#FF8A00",
+  cohere: "#F472B6",
+  pollinations: "#84CC16",
+  scaleway: "#C026D3",
+  alibaba: "#FF5C1A",
+  requesty: "#FB7185",
+  "vercel-gateway": "#FAFAFA",
+  netmind: "#0EA5E9",
+}
+
+// §90: quota lights. A rule exists ONLY where a manual section
+// (§82–§89) documents a numeric request limit the room can count
+// locally: OpenRouter 50/day free (§82), Groq 1,000/day per model
+// (§83), SiliconFlow's DeepSeek-R1 cap of 100/day for unverified
+// accounts (§85), Cohere 1,000 calls/month total (§85), Requesty
+// 200/day (§88) and Vercel AI Gateway 100 requests/day (§88). The
+// counter is local (this device), per agent, per period — it never
+// invents a limit the provider did not document.
+type QuotaRule = { limit: number; period: "day" | "month" }
+const AGENT_QUOTA_RULES: Partial<Record<ProviderId, QuotaRule>> = {
+  openrouter: { limit: 50, period: "day" },
+  groq: { limit: 1000, period: "day" },
+  siliconflow: { limit: 100, period: "day" },
+  cohere: { limit: 1000, period: "month" },
+  requesty: { limit: 200, period: "day" },
+  "vercel-gateway": { limit: 100, period: "day" },
+}
+// Documented quotas that are NOT request counts (tokens, Neurons,
+// credits, balances): the provider counts those itself, so the light
+// shows the note instead of a local counter.
+const AGENT_QUOTA_NOTES: Partial<Record<ProviderId, string>> = {
+  zai: "$0 models — no daily cap documented (§83)",
+  cloudflare: "10,000 Neurons/day — counted by Cloudflare (§83)",
+  antigravity: "Billed as Gemini tokens (§84)",
+  mistral: "~1B tokens/month per model — counted by Mistral (§85)",
+  pollinations: "Quest-earned balance (§86)",
+  scaleway: "Free while in beta (§86)",
+  alibaba: "1M tokens per model · 90 days (§87)",
+  netmind: "1,000 one-time signup credits (§89)",
+}
+
+/** §90: cada agente lleva el enlace OFICIAL a la página donde se
+ *  crea su llave — verificado contra la documentación oficial de
+ *  cada proveedor (2026-12-04). Antigravity no tiene llave propia:
+ *  enlaza a la página de la llave de Gemini, con la que corre. */
+export const AGENT_KEY_LINKS: Record<ProviderId, string> = {
+  deepseek: "https://platform.deepseek.com/api_keys",
+  openai: "https://platform.openai.com/api-keys",
+  anthropic: "https://console.anthropic.com/settings/keys",
+  gemini: "https://aistudio.google.com/apikey",
+  xai: "https://console.x.ai",
+  openrouter: "https://openrouter.ai/keys",
+  zai: "https://z.ai/manage-apikey/apikey-list",
+  groq: "https://console.groq.com/keys",
+  cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
+  antigravity: "https://aistudio.google.com/apikey",
+  siliconflow: "https://cloud.siliconflow.com/account/ak",
+  mistral: "https://console.mistral.ai/api-keys",
+  cohere: "https://dashboard.cohere.com/api-keys",
+  pollinations: "https://enter.pollinations.ai",
+  scaleway: "https://console.scaleway.com/iam/api-keys",
+  alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
+  requesty: "https://app.requesty.ai",
+  "vercel-gateway": "https://vercel.com/dashboard",
+  netmind: "https://power.netmind.ai",
+}
+const USAGE_KEY = "copiloto_agent_usage_v1"
+function usagePeriodKey(period: "day" | "month") {
+  const now = new Date()
+  return period === "day" ? now.toISOString().slice(0, 10) : now.toISOString().slice(0, 7)
+}
+function readUsageCount(id: ProviderId): number {
+  const rule = AGENT_QUOTA_RULES[id]
+  if (!rule) return 0
+  try {
+    const raw = localStorage.getItem(USAGE_KEY)
+    const all = raw ? JSON.parse(raw) : {}
+    const entry = all?.[id]
+    return entry && entry.period === usagePeriodKey(rule.period) && typeof entry.count === "number" ? entry.count : 0
+  } catch { return 0 }
+}
+function bumpUsage(id: ProviderId) {
+  const rule = AGENT_QUOTA_RULES[id]
+  if (!rule) return
+  try {
+    const raw = localStorage.getItem(USAGE_KEY)
+    const all = raw ? JSON.parse(raw) : {}
+    const key = usagePeriodKey(rule.period)
+    const current = all?.[id]?.period === key && typeof all[id].count === "number" ? all[id].count : 0
+    all[id] = { period: key, count: current + 1 }
+    localStorage.setItem(USAGE_KEY, JSON.stringify(all))
+  } catch {}
+}
+function quotaResetLabel(rule: QuotaRule): string {
+  const now = new Date()
+  if (rule.period === "day") {
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    return "tomorrow (" + next.toLocaleDateString([], { month: "short", day: "numeric" }) + ") at 12:00 AM"
+  }
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+  return next.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" })
+}
+
 function timeLabel() {
   return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+}
+
+// §90: formatted messages — replies render the way agent chats do:
+// fenced code as code blocks, inline code, bold, italics, headings,
+// lists, quotes and links. A small dependency-free renderer; unknown
+// markup falls back to plain text, never to raw HTML.
+function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g)
+  return parts.map((part, index) => {
+    const key = keyPrefix + "-" + index
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <strong key={key} className="font-semibold text-white">{part.slice(2, -2)}</strong>
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return <em key={key}>{part.slice(1, -1)}</em>
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) return <code key={key} className="rounded bg-black/40 px-1 py-0.5 font-mono text-[0.85em] text-emerald-200">{part.slice(1, -1)}</code>
+    const link = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/)
+    if (link) return <a key={key} href={link[2]} target="_blank" rel="noreferrer" className="text-sky-300 underline">{link[1]}</a>
+    return <span key={key}>{part}</span>
+  })
+}
+function renderFormatted(content: string): React.ReactNode {
+  const lines = content.split("\n")
+  const blocks: React.ReactNode[] = []
+  let paragraph: string[] = []
+  let list: { ordered: boolean; items: string[] } | null = null
+  const flushParagraph = () => {
+    if (!paragraph.length) return
+    const text = paragraph.join("\n")
+    blocks.push(<p key={"p" + blocks.length} className="whitespace-pre-wrap break-words">{renderInline(text, "p" + blocks.length)}</p>)
+    paragraph = []
+  }
+  const flushList = () => {
+    if (!list) return
+    const items = list.items.map((item, i) => <li key={i}>{renderInline(item, "li" + blocks.length + "-" + i)}</li>)
+    blocks.push(list.ordered
+      ? <ol key={"l" + blocks.length} className="list-decimal space-y-1 pl-5">{items}</ol>
+      : <ul key={"l" + blocks.length} className="list-disc space-y-1 pl-5">{items}</ul>)
+    list = null
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (line.startsWith("```")) {
+      flushParagraph(); flushList()
+      const code: string[] = []
+      i++
+      while (i < lines.length && !lines[i].startsWith("```")) { code.push(lines[i]); i++ }
+      blocks.push(<pre key={"c" + blocks.length} className="overflow-x-auto rounded-lg border border-slate-700 bg-black/50 p-3 font-mono text-[12px] leading-5 text-emerald-100"><code>{code.join("\n")}</code></pre>)
+      continue
+    }
+    const heading = line.match(/^(#{1,4})\s+(.*)$/)
+    if (heading) {
+      flushParagraph(); flushList()
+      blocks.push(<div key={"h" + blocks.length} className="font-semibold text-white">{renderInline(heading[2], "h" + blocks.length)}</div>)
+      continue
+    }
+    if (line.startsWith("> ")) {
+      flushParagraph(); flushList()
+      blocks.push(<blockquote key={"q" + blocks.length} className="border-l-2 border-slate-600 pl-3 text-slate-300">{renderInline(line.slice(2), "q" + blocks.length)}</blockquote>)
+      continue
+    }
+    const bullet = line.match(/^[-*]\s+(.*)$/)
+    const numbered = line.match(/^\d+[.)]\s+(.*)$/)
+    if (bullet || numbered) {
+      flushParagraph()
+      const ordered = Boolean(numbered)
+      if (!list || list.ordered !== ordered) { flushList(); list = { ordered, items: [] } }
+      list.items.push((bullet || numbered)![1])
+      continue
+    }
+    if (!line.trim()) { flushParagraph(); flushList(); continue }
+    flushList()
+    paragraph.push(line)
+  }
+  flushParagraph(); flushList()
+  return <div className="space-y-2">{blocks}</div>
 }
 function localKey(id: string) { return "copiloto_agent_thread_v1_" + id }
 function localParticipantsKey(id: string) { return "copiloto_agent_thread_participants_v1_" + id }
@@ -106,7 +297,7 @@ function readLocal(id: string): ChatMessage[] {
     const parsed = raw ? JSON.parse(raw) : null
     if (!Array.isArray(parsed)) return []
     return parsed.filter((m) => m && typeof m.id === "string" &&
-      (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-80)
+      (m.role === "user" || m.role === "assistant" || m.role === "event") && typeof m.content === "string").slice(-80)
   } catch { return [] }
 }
 
@@ -140,15 +331,28 @@ export function AgentWorkspace() {
   const [rightOpen, setRightOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [gatewayFeed, setGatewayFeed] = useState<GatewayFeed | null>(null)
+  const [teamMenuOpen, setTeamMenuOpen] = useState(false)
+  const [summaryAgentId, setSummaryAgentId] = useState<ProviderId | "">("")
+  const [summaryBusy, setSummaryBusy] = useState(false)
+  const [savedSummary, setSavedSummary] = useState("")
+  const [usageTick, setUsageTick] = useState(0)
   const sendingRef = useRef(false)
   const [notice, setNotice] = useState("")
   const recognitionRef = useRef<any>(null)
+  // §90: once Miguel closes a conversation and its summary is saved
+  // as the permanent record, the thread id lands here and the
+  // TEMPORARY local transcript copy is never written again.
+  const archivedLocalRef = useRef<Set<string>>(new Set())
   const scrollRef = useRef<HTMLDivElement>(null)
   const participantsInitializedRef = useRef(false)
 
   const selectedNames = useMemo(() => participants.map((id) => AGENT_NAMES[id]), [participants])
 
   const saveLocal = useCallback((id: string, next: ChatMessage[]) => {
+    // §90: the local copy is a TEMPORARY follow-up record. It is
+    // written automatically as the conversation happens — and stops
+    // being written once the closing summary is the saved record.
+    if (archivedLocalRef.current.has(id)) return
     try {
       localStorage.setItem(localKey(id), JSON.stringify(next.slice(-80)))
       localStorage.setItem(LOCAL_ACTIVE_THREAD, id)
@@ -259,6 +463,7 @@ export function AgentWorkspace() {
           setMessages(active.messages)
           setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
+          setSavedSummary(typeof active.topic_memory?.summary === "string" ? active.topic_memory.summary : "")
           setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
           setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
@@ -385,6 +590,32 @@ export function AgentWorkspace() {
 
   const hasReadGrant = Object.values(permissions).some(Boolean)
 
+  // §90: the quota light for one agent — green while it can work,
+  // red when its documented quota is used up, with the moment it can
+  // be used again; amber "Needs key" while no key is saved.
+  const quotaFor = (id: ProviderId): { state: "needs-key" | "ready" | "exhausted"; label: string } => {
+    void usageTick
+    if (!statuses[id]?.configured) return { state: "needs-key", label: "Needs key" }
+    const rule = AGENT_QUOTA_RULES[id]
+    if (rule) {
+      const used = readUsageCount(id)
+      if (used >= rule.limit) return { state: "exhausted", label: "Quota used up — usable again " + quotaResetLabel(rule) }
+      return { state: "ready", label: (rule.limit - used) + " of " + rule.limit + " left " + (rule.period === "day" ? "today" : "this month") }
+    }
+    return { state: "ready", label: AGENT_QUOTA_NOTES[id] || "Connected" }
+  }
+
+  const renderQuotaLight = (id: ProviderId) => {
+    const quota = quotaFor(id)
+    const color = quota.state === "ready" ? "#34d399" : quota.state === "exhausted" ? "#fb7185" : "#fbbf24"
+    return (
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color, boxShadow: "0 0 6px " + color }} />
+        <span className="text-[10px] leading-4 text-slate-400">{quota.label}</span>
+      </span>
+    )
+  }
+
   const setToolPermission = async (agentId: ProviderId, toolKey: string, enabled: boolean) => {
     if (!threadId || sending || participantSaving) return
     const key = `${agentId}:${toolKey}`
@@ -444,7 +675,7 @@ export function AgentWorkspace() {
             return (
               <div key={id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-800 bg-[#0a1b13] px-2 py-2">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-slate-200">{name}{inTopic ? "" : " · not in this topic"}</div>
+                  <div className="text-[11px] font-semibold" style={{ color: AGENT_COLORS[id] }}>{name}{inTopic ? "" : " · not in this topic"}</div>
                   <div className="text-[10px] leading-4 text-slate-500">{!configured ? "Not configured — add the API key in Settings." : act ? act.text : "No activity yet in this topic."}</div>
                   {act && <div className="text-[10px] text-slate-600">{act.time}</div>}
                 </div>
@@ -545,6 +776,58 @@ export function AgentWorkspace() {
     }
   }
 
+  const transcriptFor = (items: ChatMessage[]) => [
+    ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\n" + topicNotes.trim() }] : []),
+    ...items.map(({ role, content: text, agentId, agentName, eventStatus, eventSource, eventVerified }) => ({
+      role: role === "assistant" ? "assistant" : "user",
+      content: role === "assistant" && agentId ? "[" + (agentName || AGENT_NAMES[agentId]) + "]: " + text
+        : role === "event" ? "[ACTIVITY " + (eventStatus || "info").toUpperCase() + " · " + (eventSource || "workspace") + (eventVerified ? " · WORKSPACE CONFIRMED" : " · REPORTED") + "] " + text
+        : text,
+    })),
+  ]
+
+  // §90: the designated agent for the closing summary — Miguel's pick
+  // when he made one, otherwise the coordinator, otherwise the first
+  // configured participant.
+  const summaryAgent: ProviderId | "" = (summaryAgentId && statuses[summaryAgentId]?.configured)
+    ? summaryAgentId
+    : (coordinatorId !== "none" && statuses[coordinatorId]?.configured)
+      ? coordinatorId
+      : (participants.find((id) => statuses[id]?.configured) || "")
+
+  // §90: "Make summary" — Miguel closes the conversation and names
+  // ONE agent; that agent writes the summary, the summary is saved
+  // to Copilot storage as the ONLY permanent record of the session,
+  // and the temporary local transcript copy is cleared.
+  const makeSummary = async () => {
+    if (!threadId || summaryBusy || sending || !messages.length) return
+    if (!summaryAgent) { setNotice("Choose a configured agent to write the closing summary."); return }
+    const agent = summaryAgent
+    setSummaryBusy(true)
+    setNotice("")
+    try {
+      const brief: ChatMessage = { id: crypto.randomUUID(), role: "user", content: "[CLOSING SUMMARY — PERMANENT RECORD]\nMiguel is closing this conversation. Write the summary that will be kept as the ONLY permanent record of this session — the full transcript will not be kept. Be concise but complete: objective, decisions, each agent's contribution, evidence-backed results, unresolved issues, approvals still required and exact next steps. Label anything unverified. Do not invent actions or results.", time: timeLabel() }
+      const result = await requestAgent(agent, transcriptFor([...messages, brief]), false, mode, true, cloudState !== "saved")
+      const summaryText = result.reply
+      const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "SESSION SUMMARY — PERMANENT RECORD\nPrepared by " + (result.modelName || AGENT_NAMES[agent]) + " at Miguel's request to close this conversation. Only this summary is kept as the record; the temporary local transcript copy was cleared.\n\n" + summaryText, time: timeLabel(), eventStatus: "completed", eventSource: "closing summary", eventVerified: true }
+      const next = [...messages, event]
+      const saved = await saveCloud(threadId, participants.length ? participants : [agent], next, topicNotes, mode, coordinatorId, summaryText)
+      if (!saved) {
+        setNotice("The summary was written but could not be saved to Copilot storage. The temporary local copy was kept — save it before closing this conversation.")
+        setSummaryBusy(false)
+        return
+      }
+      setMessages(next)
+      setSavedSummary(summaryText)
+      archivedLocalRef.current.add(threadId)
+      try { localStorage.removeItem(localKey(threadId)) } catch {}
+      setNotice("Summary saved as the permanent record of this conversation. The temporary local transcript copy was cleared.")
+    } catch (error) {
+      setNotice("The designated agent could not write the summary: " + (error instanceof Error ? error.message : "connection error") + " The conversation is unchanged.")
+    }
+    setSummaryBusy(false)
+  }
+
   const send = async () => {
     const content = input.trim()
     if (!content || sending || !threadId) return
@@ -577,15 +860,6 @@ export function AgentWorkspace() {
         await cloudWriteQueue
       }
     }
-    const transcriptFor = (items: ChatMessage[]) => [
-      ...(topicNotes.trim() ? [{ role: "user", content: "[TOPIC MEMORY NOTES — ONLY THIS THREAD]\n" + topicNotes.trim() }] : []),
-      ...items.map(({ role, content: text, agentId, agentName, eventStatus, eventSource, eventVerified }) => ({
-        role: role === "assistant" ? "assistant" : "user",
-        content: role === "assistant" && agentId ? "[" + (agentName || AGENT_NAMES[agentId]) + "]: " + text
-          : role === "event" ? "[ACTIVITY " + (eventStatus || "info").toUpperCase() + " · " + (eventSource || "workspace") + (eventVerified ? " · WORKSPACE CONFIRMED" : " · REPORTED") + "] " + text
-          : text,
-      })),
-    ]
     const callAgent = (id: ProviderId, items: ChatMessage[], coordinatorCall = false) => requestAgent(id, transcriptFor(items), research && !localOnly, mode, coordinatorCall, localOnly)
     await addEvent(localOnly ? "Cloud storage is unavailable. Starting a local-only test; the transcript will not be archived to the CRM." : "Topic storage is connected. Team activity is beginning in this shared conversation.", "info", "workspace", !localOnly)
     const successful: ProviderId[] = []
@@ -598,7 +872,7 @@ export function AgentWorkspace() {
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true)
         if (coordinatorCall) archiveSummary = result.reply
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id, ...(result.modelName ? { agentName: result.modelName } : {}) }]
-        successful.push(id); setMessages(finalMessages); saveLocal(threadId, finalMessages)
+        successful.push(id); bumpUsage(id); setUsageTick((tick) => tick + 1); setMessages(finalMessages); saveLocal(threadId, finalMessages)
         await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Connection error"
@@ -657,6 +931,7 @@ export function AgentWorkspace() {
     setThreadId(nextId)
     setMessages([])
     setTopicNotes("")
+    setSavedSummary("")
     setCloudState("local")
     setNotice("")
     saveLocal(nextId, [])
@@ -667,6 +942,7 @@ export function AgentWorkspace() {
     setThreadId(item.id)
     setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
+    setSavedSummary(typeof item.topic_memory?.summary === "string" ? item.topic_memory.summary : "")
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
@@ -687,10 +963,11 @@ export function AgentWorkspace() {
         className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition " +
           (selected ? "bg-[#17412c] text-white ring-1 ring-slate-600" : "text-slate-300 hover:bg-slate-800/70") +
           (!ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}>
-        <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " + (selected ? "bg-[#23613f]" : "bg-slate-800")}><Bot size={17} /></span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: AGENT_COLORS[agent.id] + "2e", color: AGENT_COLORS[agent.id] }}><Bot size={17} /></span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">{agent.name}</span>
+          <span className="block text-sm font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
           <span className="block truncate text-[11px] text-slate-400">{ready ? agent.description : agent.id === "antigravity" ? "Not connected · runs on the Gemini key — add it in Settings → AGENTS — API KEYS" : "Not connected · add provider key in Settings → AGENTS — API KEYS"}</span>
+          <span className="mt-1 block">{renderQuotaLight(agent.id)}</span>
         </span>
         <span className={"flex h-6 w-10 items-center rounded-full p-1 transition " + (selected ? "justify-end bg-emerald-700" : "justify-start bg-slate-700")}><span className="h-4 w-4 rounded-full bg-white" /></span>
       </button>
@@ -707,10 +984,41 @@ export function AgentWorkspace() {
           <div className="text-[11px] text-slate-400">Shared topic · isolated memory · owner-controlled participants and read access</div>
         </div>
         <div className="hidden items-center gap-2 rounded-full border border-slate-700 px-3 py-1.5 text-xs text-slate-300 sm:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
+        <div className="relative shrink-0">
+          <button type="button" onClick={() => setTeamMenuOpen((value) => !value)} aria-haspopup="true" aria-expanded={teamMenuOpen} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-200 hover:bg-slate-800"><Users size={14} /> <span className="hidden sm:inline">Team</span><ChevronDown size={13} className={teamMenuOpen ? "rotate-180 transition" : "transition"} /></button>
+          {teamMenuOpen && (
+            <div className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[72vh] w-[320px] overflow-y-auto rounded-2xl border border-slate-700 bg-[#0d2017] p-2 shadow-2xl">
+              <div className="flex items-center justify-between px-2 py-1">
+                <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-500">ALL AGENTS</span>
+                <button type="button" onClick={() => setTeamMenuOpen(false)} className="rounded-md px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800">Close</button>
+              </div>
+              <p className="px-2 pb-2 text-[10px] leading-4 text-slate-500">Flip a switch to bring an agent into the room — several can be on at once. An agent appears here as available when its key is saved in Settings. Green light: ready. Red light: quota used up, with the time it can be used again.</p>
+              <div className="space-y-1">
+                {AGENTS.map((agent) => {
+                  const ready = statuses[agent.id]?.configured === true
+                  const selected = participants.includes(agent.id)
+                  return (
+                    <div key={agent.id} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5" style={selected ? { backgroundColor: AGENT_COLORS[agent.id] + "1f", boxShadow: "inset 0 0 0 1px " + AGENT_COLORS[agent.id] + "59" } : undefined}>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: AGENT_COLORS[agent.id] + "2e", color: AGENT_COLORS[agent.id] }}><Bot size={15} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
+                        {renderQuotaLight(agent.id)}
+                        <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="mt-0.5 block text-[11px] text-sky-300 underline decoration-dotted underline-offset-2">Get key ↗</a>
+                      </span>
+                      <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in this conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-700" : "bg-slate-700") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
+                        <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (selected ? "left-6" : "left-1")} />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </header>
 
       <main className="flex min-h-0 w-full flex-1">
-        <aside className="hidden w-[292px] shrink-0 flex-col border-r border-slate-800 bg-[#0b1b14] p-3 md:flex">
+        <aside className="hidden w-[292px] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0b1b14] p-3 md:flex">
           <div className="mb-3 flex items-center justify-between px-2">
             <span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">AI TEAM</span>
             <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{participants.length} selected</span>
@@ -753,7 +1061,8 @@ export function AgentWorkspace() {
                 disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
                 className={"shrink-0 rounded-full border px-3 py-2 text-xs font-medium " +
                   (participants.includes(agent.id) ? "border-slate-500 bg-[#17412c] text-white" : "border-slate-800 text-slate-400") +
-                  (!statuses[agent.id]?.configured ? " opacity-40" : "")}>
+                  (!statuses[agent.id]?.configured ? " opacity-40" : "")}
+                style={participants.includes(agent.id) ? { borderColor: AGENT_COLORS[agent.id], color: AGENT_COLORS[agent.id] } : undefined}>
                 {agent.name} {participants.includes(agent.id) ? "✓" : "+"}
               </button>
             ))}
@@ -813,8 +1122,8 @@ export function AgentWorkspace() {
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
               <div ref={scrollRef} className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-10 sm:py-8 xl:px-14">
-                {notice && <div className="mx-auto max-w-[1240px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
-                {historyLoading && <div className="mx-auto flex max-w-[1240px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
+                {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
+                {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
                   <form onSubmit={signInToWorkspace} className="mx-auto w-full max-w-[620px] rounded-2xl border border-emerald-800/70 bg-[#10251b] p-5 shadow-xl sm:p-7">
                     <div className="mb-3 flex items-center gap-2 text-emerald-200"><ShieldCheck size={18} /><h2 className="text-base font-semibold">Sign in to Copiloto CRM</h2></div>
@@ -827,7 +1136,7 @@ export function AgentWorkspace() {
                     <button type="submit" disabled={loginBusy || !loginEmail.trim() || !loginPassword} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{loginBusy ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}{loginBusy ? "Signing in…" : "Sign in and connect agents"}</button>
                     {!crmCloudConfigured() && <p className="mt-3 text-xs text-amber-300">CRM authentication environment settings are missing in this Preview. An administrator must configure the public CRM URL and publishable key.</p>}
                   </form>
-                ) : <div className="mx-auto max-w-[1240px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>)}
+                ) : <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>)}
                 
                 {messages.length === 0 && (
                   <div className="mx-auto mt-10 max-w-[1080px] rounded-2xl border border-slate-800 bg-[#10251b] p-6 sm:p-8">
@@ -842,7 +1151,7 @@ export function AgentWorkspace() {
                 )}
                 {messages.map((message) => {
                   if (message.role === "event") return (
-                    <div key={message.id} className="mx-auto w-full max-w-[1240px] rounded-xl border border-slate-800 bg-[#0d2017] px-4 py-3">
+                    <div key={message.id} className="mx-auto w-full max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-slate-800 bg-[#0d2017] px-4 py-3">
                       <div className="mb-1 flex items-center justify-between gap-3">
                         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{message.eventSource || "Workspace activity"}</span>
                         <span className={"text-[10px] font-semibold " + (message.eventStatus === "failed" ? "text-rose-300" : message.eventStatus === "completed" ? "text-emerald-300" : "text-emerald-300")}>{message.eventStatus || "info"}{message.eventVerified ? " · confirmed" : ""}</span>
@@ -852,22 +1161,32 @@ export function AgentWorkspace() {
                     </div>
                   )
                   const label = message.role === "user" ? "You" : message.agentName || AGENT_NAMES[message.agentId || "openai"]
+                  const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
                   return (
-                    <div key={message.id} className={"mx-auto flex max-w-[1240px] gap-3 " + (message.role === "user" ? "justify-end" : "justify-start")}>
-                      {message.role === "assistant" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#17412c]"><Bot size={16} /></div>}
-                      <div className={"max-w-[94%] rounded-2xl px-5 py-4 lg:max-w-[86%] " + (message.role === "user" ? "bg-[#1b5738] text-white" : "border border-slate-800 bg-[#10251b] text-slate-200")}>
-                        <div className="mb-2 text-xs font-semibold tracking-wide text-slate-400 sm:text-[10px]">{label}</div>
-                        <p className="whitespace-pre-wrap break-words text-base leading-7 sm:text-sm sm:leading-6">{message.content}</p>
+                    <div key={message.id} className={"mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] gap-3 2xl:max-w-[1680px] " + (message.role === "user" ? "justify-end" : "justify-start")}>
+                      {message.role === "assistant" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: (agentColor || "#17412c") + "2e", color: agentColor }}><Bot size={16} /></div>}
+                      <div className={"max-w-[94%] rounded-2xl px-5 py-4 lg:max-w-[86%] " + (message.role === "user" ? "bg-[#1b5738] text-white" : "border border-slate-800 bg-[#10251b] text-slate-200")} style={agentColor ? { borderColor: agentColor + "59", borderLeftWidth: 3 } : undefined}>
+                        <div className="mb-2 text-xs font-semibold tracking-wide text-slate-400 sm:text-[10px]" style={agentColor ? { color: agentColor } : undefined}>{label}</div>
+                        <div className="break-words text-base leading-7 sm:text-sm sm:leading-6">{renderFormatted(message.content)}</div>
                         <div className="mt-2 text-right text-[10px] text-slate-500">{message.time}</div>
                       </div>
                     </div>
                   )
                 })}
-                {sending && <div className="mx-auto flex max-w-[1240px] items-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> "Specialists are analyzing independently; ChatGPT is coordinating…"</div>}
+                {sending && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> "Specialists are analyzing independently; ChatGPT is coordinating…"</div>}
               </div>
 
               <div className="border-t border-slate-800 bg-[#0b1b14] px-3 py-3 sm:px-6 sm:py-4">
                 <div className="mx-auto w-full max-w-[1400px]">
+                  <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+                    <span className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">CLOSE CONVERSATION</span>
+                    <select value={summaryAgent} onChange={(event) => setSummaryAgentId(event.target.value as ProviderId)} disabled={sending || summaryBusy} className="rounded-lg border border-slate-700 bg-[#10251b] px-2 py-1.5 text-[11px] text-slate-200" aria-label="Agent who writes the closing summary">
+                      {AGENTS.filter((agent) => statuses[agent.id]?.configured).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+                    </select>
+                    <button type="button" onClick={() => void makeSummary()} disabled={!threadId || !messages.length || !summaryAgent || sending || summaryBusy} className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"><FileText size={12} /> {summaryBusy ? "Writing summary…" : "Make summary"}</button>
+                    {savedSummary && <span className="text-[10px] text-emerald-400">A closing summary is saved as this conversation&apos;s permanent record.</span>}
+                    {!savedSummary && <span className="text-[10px] text-slate-600">The designated agent writes the summary — only the summary is kept as the record.</span>}
+                  </div>
                   <div className="flex items-end gap-2 rounded-2xl border border-slate-700 bg-[#10251b] p-3 focus-within:border-slate-500">
                     <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startVoice} disabled={sending} aria-label={listening ? "Stop voice input" : "Start voice input"} className={"relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + (listening ? "bg-emerald-700 text-white" : "text-slate-400 hover:bg-slate-800 hover:text-white") + " disabled:opacity-40"}>
                       {listening ? <MicOff size={18} /> : <Mic size={18} />}
