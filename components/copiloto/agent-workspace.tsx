@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 
-type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity"
+type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere"
 type SpecialistId = ProviderId
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
@@ -36,6 +36,9 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "groq", name: "Groq", description: "Free tier — GPT-OSS 120B and Qwen3.8, very fast" },
   { id: "cloudflare", name: "Cloudflare", description: "Free package — Llama 3.3 70B, Qwen3 and DeepSeek-R1 Distill" },
   { id: "antigravity", name: "Antigravity", description: "Google's autonomous agent — one complete task per run, executed in its own sandbox (runs on the Gemini key)" },
+  { id: "siliconflow", name: "SiliconFlow", description: "Free tier — full DeepSeek-R1, Qwen3 8B and GLM-4 9B" },
+  { id: "mistral", name: "Mistral", description: "Free Experiment plan — Mistral Small, Medium and Codestral" },
+  { id: "cohere", name: "Cohere", description: "Free trial — Command A and Command R7B" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
   deepseek: "DeepSeek",
@@ -48,6 +51,9 @@ const AGENT_NAMES: Record<ProviderId, string> = {
   groq: "Groq",
   cloudflare: "Cloudflare",
   antigravity: "Antigravity",
+  siliconflow: "SiliconFlow",
+  mistral: "Mistral",
+  cohere: "Cohere",
 }
 const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
 
@@ -78,7 +84,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity"
+      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere"
     )
   } catch { return [] }
 }
@@ -195,7 +201,7 @@ export function AgentWorkspace() {
           ? AGENTS.filter((agent) => nextStatuses[agent.id]?.configured).map((agent) => agent.id)
           : current.filter((id) => nextStatuses[id]?.configured))
         setCoordinatorId((current) => current === "openai" && !nextStatuses.openai?.configured
-          ? (["deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
+          ? (["deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
           : current)
       })
       .catch((error) => {

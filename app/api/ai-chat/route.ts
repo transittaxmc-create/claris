@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
@@ -63,6 +63,24 @@ const GROQ_SYSTEM_PROMPT =
 
 const CLOUDFLARE_SYSTEM_PROMPT =
   "You are one of the free models in Miguel's Cloudflare Workers AI package, answering inside Copiloto V7, Island City Transit's operations app. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const SILICONFLOW_SYSTEM_PROMPT =
+  "You are one of the open models in Miguel's SiliconFlow package, answering inside Copiloto V7, Island City Transit's operations app. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const MISTRAL_SYSTEM_PROMPT =
+  "You are one of the models in Miguel's Mistral free (Experiment) package, answering inside Copiloto V7, Island City Transit's operations app. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const COHERE_SYSTEM_PROMPT =
+  "You are one of the Command models in Miguel's Cohere free trial package, answering inside Copiloto V7, Island City Transit's operations app. " +
   "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
@@ -353,6 +371,89 @@ async function answerWithFreePackage(opts: {
 }
 
 /**
+ * Cohere (manual §85): su API NO es formato OpenAI — adaptador propio
+ * contra su esquema v2 real. El chat va a POST
+ * https://api.cohere.com/v2/chat con { model, messages } (el mensaje
+ * de sistema viaja como un mensaje más con role "system") y el texto
+ * de la respuesta vuelve en message.content[]: los bloques con
+ * type "text" y su campo `text`. Mismo contrato de caída que los
+ * paquetes §82–§83: siguiente modelo SOLO ante fallo de red, error
+ * HTTP (incluido el 429 del nivel trial) o respuesta vacía; la
+ * respuesta se firma "<Modelo> (Cohere)".
+ */
+async function answerWithCohere(opts: {
+  apiKey: string
+  systemPrompt: string
+  messages: Array<{ role?: string; content?: unknown }>
+  start: number
+  activity?: Array<{ source: string; summary: string }>
+}) {
+  const chatMessages = [
+    { role: "system", content: opts.systemPrompt },
+    ...opts.messages.map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: String(m.content || ""),
+    })),
+  ]
+  let lastStatus = 0
+  for (const model of COHERE_PACKAGE) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 25000)
+    let response: Response
+    try {
+      response = await fetch("https://api.cohere.com/v2/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${opts.apiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: model.id,
+          messages: chatMessages,
+          temperature: 0.35,
+          max_tokens: 1800,
+        }),
+      })
+    } catch {
+      clearTimeout(timer)
+      console.error(`[ai-chat] Cohere model ${model.id} unreachable — falling to the next package model`)
+      continue
+    }
+    clearTimeout(timer)
+    if (!response.ok) {
+      lastStatus = response.status
+      const errText = await response.text()
+      console.error(`[ai-chat] Cohere model ${model.id} error:`, response.status, errText)
+      continue
+    }
+    const data = await response.json()
+    const content = Array.isArray(data?.message?.content) ? data.message.content : []
+    const reply = content
+      .filter((b: { type?: string }) => b?.type === "text")
+      .map((b: { text?: string }) => b.text || "")
+      .join("")
+    if (!reply.trim()) {
+      console.error(`[ai-chat] Cohere model ${model.id} returned an empty reply — falling to the next package model`)
+      continue
+    }
+    console.log(`[ai-chat] Cohere (${model.id}) response generated in ${Date.now() - opts.start}ms`)
+    return NextResponse.json({
+      success: true,
+      provider: "cohere",
+      model: model.id,
+      modelName: `${model.name} (Cohere)`,
+      reply,
+      activity: opts.activity || [],
+    })
+  }
+  return NextResponse.json(
+    { error: `Error en servicio Cohere AI (${lastStatus || "sin conexión"}) — every model in the free package failed` },
+    { status: 502 },
+  )
+}
+
+/**
  * Antigravity (manual §84): NO es un chat y NO usa chat completions —
  * es el agente gestionado de Google en la API de Gemini (Interactions
  * API, preview; doc oficial: https://aistudio.google.com/docs/antigravity-agent).
@@ -527,7 +628,7 @@ export async function POST(req: Request) {
     // accounting assistant (which sends no provider field) unchanged.
     let topicMemoryText = ""
     if (provider !== undefined && provider !== null) {
-      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter", "zai", "groq", "cloudflare", "antigravity"]
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
         return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
       }
@@ -590,7 +691,8 @@ export async function POST(req: Request) {
     // Claude (Anthropic), ChatGPT (OpenAI), Grok (xAI), el paquete
     // gratis de OpenRouter (§82), los tres paquetes gratis de §83
     // (Z.AI, Groq, Cloudflare), Antigravity (§84, con la llave de
-    // Gemini) y los agentes personalizados de
+    // Gemini), los tres proveedores gratis de §85 (SiliconFlow,
+    // Mistral, Cohere) y los agentes personalizados de
     // Settings → AGENTS — API KEYS. Gemini (más abajo) queda intacto
     // para el asistente contable y todos sus modos estructurados
     // (foto/banco/gastos/programación).
@@ -604,6 +706,9 @@ export async function POST(req: Request) {
       provider === "groq" ||
       provider === "cloudflare" ||
       provider === "antigravity" ||
+      provider === "siliconflow" ||
+      provider === "mistral" ||
+      provider === "cohere" ||
       provider === "custom"
     ) {
       if (typeof image === "string" && image.startsWith("data:image/")) {
@@ -646,6 +751,9 @@ export async function POST(req: Request) {
         zai: "SPECIALTY: general reasoning, drafting and analysis with the free GLM models. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         groq: "SPECIALTY: fast general reasoning, drafting and analysis with the free Groq models. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         cloudflare: "SPECIALTY: general reasoning, drafting and analysis with the free Cloudflare Workers AI models. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        siliconflow: "SPECIALTY: general reasoning, drafting and analysis with the open models on SiliconFlow — DeepSeek-R1's full reasoning first. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        mistral: "SPECIALTY: general reasoning, drafting and analysis with the Mistral models on the free Experiment plan. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        cohere: "SPECIALTY: general reasoning, drafting, summarization and analysis with the Cohere Command models on the free trial. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         antigravity: "SPECIALTY: autonomous execution. Take the ONE complete task in this brief and carry it out end to end in your own sandbox — research, code, files, web — then report the finished result with the evidence you gathered. You cannot ask questions back; state your assumptions and deliver."
       } as Record<string, string>)[String(provider)] || "" : ""
       if (provider === "openrouter") {
@@ -722,6 +830,64 @@ export async function POST(req: Request) {
           endpointFor: () => `https://api.cloudflare.com/client/v4/accounts/${cf.accountId}/ai/v1/chat/completions`,
           apiKey: cf.apiToken,
           systemPrompt: brief + "\n\n" + CLOUDFLARE_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "siliconflow") {
+        const sfKey = await getBuiltInAgentKey("siliconflow")
+        if (!sfKey) {
+          return NextResponse.json(
+            { error: "SiliconFlow is not configured — add the SiliconFlow key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "SiliconFlow",
+          providerTag: "siliconflow",
+          signSuffix: "SiliconFlow",
+          pkg: SILICONFLOW_FREE_PACKAGE,
+          endpointFor: () => "https://api.siliconflow.com/v1/chat/completions",
+          apiKey: sfKey,
+          systemPrompt: brief + "\n\n" + SILICONFLOW_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "mistral") {
+        const miKey = await getBuiltInAgentKey("mistral")
+        if (!miKey) {
+          return NextResponse.json(
+            { error: "Mistral is not configured — add the Mistral key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "Mistral",
+          providerTag: "mistral",
+          signSuffix: "Mistral",
+          pkg: MISTRAL_FREE_PACKAGE,
+          endpointFor: () => "https://api.mistral.ai/v1/chat/completions",
+          apiKey: miKey,
+          systemPrompt: brief + "\n\n" + MISTRAL_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "cohere") {
+        const coKey = await getBuiltInAgentKey("cohere")
+        if (!coKey) {
+          return NextResponse.json(
+            { error: "Cohere is not configured — add the Cohere key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithCohere({
+          apiKey: coKey,
+          systemPrompt: brief + "\n\n" + COHERE_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
           messages,
           start,
           activity: workspaceActivity,

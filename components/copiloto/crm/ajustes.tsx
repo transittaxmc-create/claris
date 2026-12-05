@@ -265,7 +265,7 @@ function BuiltInKeyField(props: {
   )
 }
 
-type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq"
+type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere"
 
 type AgentsStatus = {
   gemini: { configured: boolean }
@@ -277,6 +277,9 @@ type AgentsStatus = {
   zai: { configured: boolean }
   groq: { configured: boolean }
   cloudflare: { configured: boolean }
+  siliconflow: { configured: boolean }
+  mistral: { configured: boolean }
+  cohere: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -298,6 +301,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [openrouterKey, setOpenrouterKey] = useState("")
   const [zaiKey, setZaiKey] = useState("")
   const [groqKey, setGroqKey] = useState("")
+  const [siliconflowKey, setSiliconflowKey] = useState("")
+  const [mistralKey, setMistralKey] = useState("")
+  const [cohereKey, setCohereKey] = useState("")
   const [cloudflareAccountId, setCloudflareAccountId] = useState("")
   const [cloudflareToken, setCloudflareToken] = useState("")
   const keyFields: Record<BuiltInId, { value: string; set: (v: string) => void }> = {
@@ -309,6 +315,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     openrouter: { value: openrouterKey, set: setOpenrouterKey },
     zai: { value: zaiKey, set: setZaiKey },
     groq: { value: groqKey, set: setGroqKey },
+    siliconflow: { value: siliconflowKey, set: setSiliconflowKey },
+    mistral: { value: mistralKey, set: setMistralKey },
+    cohere: { value: cohereKey, set: setCohereKey },
   }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -567,6 +576,39 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onChange={setGroqKey}
         onSave={() => void saveBuiltIn("groq")}
         onRemove={() => void removeBuiltIn("groq")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("SiliconFlow API key — free models")}
+        configured={status ? status.siliconflow.configured : null}
+        activeText={tx("SiliconFlow key active — the free package (DeepSeek-R1, Qwen3 8B, GLM-4 9B) answers in the AI Team room.")}
+        waitingText={tx("No SiliconFlow key yet — the free package is waiting for it.")}
+        value={siliconflowKey}
+        onChange={setSiliconflowKey}
+        onSave={() => void saveBuiltIn("siliconflow")}
+        onRemove={() => void removeBuiltIn("siliconflow")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Mistral API key — free tier")}
+        configured={status ? status.mistral.configured : null}
+        activeText={tx("Mistral key active — the free Experiment package (Mistral Small, Mistral Medium, Codestral) answers in the AI Team room.")}
+        waitingText={tx("No Mistral key yet — the free package is waiting for it.")}
+        value={mistralKey}
+        onChange={setMistralKey}
+        onSave={() => void saveBuiltIn("mistral")}
+        onRemove={() => void removeBuiltIn("mistral")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Cohere API key — free tier")}
+        configured={status ? status.cohere.configured : null}
+        activeText={tx("Cohere key active — the free trial package (Command A, Command R7B) answers in the AI Team room.")}
+        waitingText={tx("No Cohere key yet — the free package is waiting for it.")}
+        value={cohereKey}
+        onChange={setCohereKey}
+        onSave={() => void saveBuiltIn("cohere")}
+        onRemove={() => void removeBuiltIn("cohere")}
         busy={busy}
       />
       <div className="notebox">

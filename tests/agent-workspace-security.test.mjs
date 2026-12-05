@@ -86,8 +86,8 @@ test("workspace shows a live activity panel and refreshes the open thread every 
 })
 
 test("openrouter is a built-in provider with a Settings key, env fallback and public status", () => {
-  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare"/)
-  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare"\]/)
+  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere"/)
+  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere"\]/)
   assert.match(agentKeys, /openrouter: \(\) => \(process\.env\.OPENROUTER_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /openrouter: st\("openrouter"\)/)
   assert.match(settingsAgents, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
@@ -124,7 +124,7 @@ test("ai-chat dispatches openrouter through the package fallback and signs the a
 })
 
 test("threads accept openrouter participants and preserve the answering model's signature", () => {
-  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity"\]\)/)
+  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere"\]\)/)
   assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
 })
 
@@ -206,8 +206,10 @@ test("antigravity has no key of its own — its public status mirrors the gemini
   // The documented endpoint and agent id of Google's managed agent
   assert.match(agentKeys, /ANTIGRAVITY_INTERACTIONS_ENDPOINT = "https:\/\/generativelanguage\.googleapis\.com\/v1beta\/interactions"/)
   assert.match(agentKeys, /ANTIGRAVITY_AGENT_ID = "antigravity-preview-09-2026"/)
-  // NOT a key-holding built-in: the key-provider union is unchanged (§75–§83)
-  assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare"/)
+  // NOT a key-holding built-in: antigravity itself is absent from the
+  // key-provider union (§75–§85 built-ins only)
+  assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere"/)
+  assert.doesNotMatch(agentKeys, /type BuiltInAgentId = [^\n]*antigravity/)
   // Its AgentsStatus entry mirrors Gemini exactly (same status object)
   assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null \}/)
   assert.match(agentKeys, /antigravity: geminiStatus/)
@@ -239,4 +241,70 @@ test("manual index and section record antigravity (§84)", () => {
   assert.match(manual, /Gemini key Miguel already saved/)
   assert.match(manual, /not billed during the preview period/)
   assert.match(manual, /do NOT come through this door/)
+})
+
+test("siliconflow, mistral and cohere are built-in providers with Settings keys, env fallbacks and public status (§85)", () => {
+  assert.match(agentKeys, /siliconflow: \(\) => \(process\.env\.SILICONFLOW_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /mistral: \(\) => \(process\.env\.MISTRAL_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /cohere: \(\) => \(process\.env\.COHERE_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /siliconflow: st\("siliconflow"\)/)
+  assert.match(agentKeys, /mistral: st\("mistral"\)/)
+  assert.match(agentKeys, /cohere: st\("cohere"\)/)
+  assert.match(settingsAgents, /siliconflow: \(key\) =>\s*fetch\("https:\/\/api\.siliconflow\.com\/v1\/models"/)
+  assert.match(settingsAgents, /mistral: \(key\) =>\s*fetch\("https:\/\/api\.mistral\.ai\/v1\/models"/)
+  assert.match(settingsAgents, /cohere: \(key\) =>\s*fetch\("https:\/\/api\.cohere\.com\/v1\/models"/)
+  assert.match(ajustes, /SiliconFlow API key — free models/)
+  assert.match(ajustes, /saveBuiltIn\("siliconflow"\)/)
+  assert.match(ajustes, /removeBuiltIn\("siliconflow"\)/)
+  assert.match(ajustes, /Mistral API key — free tier/)
+  assert.match(ajustes, /saveBuiltIn\("mistral"\)/)
+  assert.match(ajustes, /removeBuiltIn\("mistral"\)/)
+  assert.match(ajustes, /Cohere API key — free tier/)
+  assert.match(ajustes, /saveBuiltIn\("cohere"\)/)
+  assert.match(ajustes, /removeBuiltIn\("cohere"\)/)
+})
+
+test("the three §85 packages keep their exact verified model order", () => {
+  const packages = [
+    { constant: /SILICONFLOW_FREE_PACKAGE/, order: ["deepseek-ai/DeepSeek-R1", "Qwen/Qwen3-8B", "THUDM/GLM-4-9B-0414"] },
+    { constant: /MISTRAL_FREE_PACKAGE/, order: ["mistral-small-latest", "mistral-medium-latest", "codestral-latest"] },
+    { constant: /COHERE_PACKAGE/, order: ["command-a-03-2025", "command-r7b-12-2024"] },
+  ]
+  for (const { constant, order } of packages) {
+    assert.match(agentKeys, constant)
+    const positions = order.map((id) => agentKeys.indexOf(id))
+    assert.ok(positions.every((p) => p >= 0), "every package model id is present in agent-keys")
+    assert.ok(positions.every((p, i) => i === 0 || p > positions[i - 1]), "package models appear in the declared fallback order")
+  }
+})
+
+test("ai-chat dispatches siliconflow and mistral through the shared fallback and cohere through its own v2 adapter (§85)", () => {
+  assert.match(chat, /"siliconflow", "mistral", "cohere"/)
+  assert.match(chat, /pkg: SILICONFLOW_FREE_PACKAGE/)
+  assert.match(chat, /endpointFor: \(\) => "https:\/\/api\.siliconflow\.com\/v1\/chat\/completions"/)
+  assert.match(chat, /SiliconFlow is not configured — add the SiliconFlow key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("siliconflow"\)/)
+  assert.match(chat, /pkg: MISTRAL_FREE_PACKAGE/)
+  assert.match(chat, /endpointFor: \(\) => "https:\/\/api\.mistral\.ai\/v1\/chat\/completions"/)
+  assert.match(chat, /Mistral is not configured — add the Mistral key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("mistral"\)/)
+  // Cohere is NOT OpenAI-shaped: dedicated adapter against the real v2 schema
+  assert.match(chat, /for \(const model of COHERE_PACKAGE\)/)
+  assert.match(chat, /fetch\("https:\/\/api\.cohere\.com\/v2\/chat"/)
+  assert.match(chat, /data\?\.message\?\.content/)
+  assert.match(chat, /modelName: `\$\{model\.name\} \(Cohere\)`/)
+  assert.match(chat, /Cohere is not configured — add the Cohere key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("cohere"\)/)
+  assert.match(workspace, /id: "siliconflow", name: "SiliconFlow"/)
+  assert.match(workspace, /id: "mistral", name: "Mistral"/)
+  assert.match(workspace, /id: "cohere", name: "Cohere"/)
+})
+
+test("manual index and section record the three new free agents (§85)", () => {
+  assert.match(manual, /§85 THREE MORE FREE AGENTS — SILICONFLOW, MISTRAL, COHERE \(2026-12-04\)/)
+  assert.match(manual, /title="85\. THREE MORE FREE AGENTS — SILICONFLOW, MISTRAL, COHERE \(2026-12-04\)"/)
+  assert.match(manual, /30 requests per hour/)
+  assert.match(manual, /Experiment plan is free, no card/)
+  assert.match(manual, /1,000 API calls per month in total/)
+  assert.match(manual, /evaluation \/ non-commercial use only/)
 })
