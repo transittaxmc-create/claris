@@ -447,7 +447,12 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const groupIds = sel.startsWith("group:") ? sel.slice("group:".length).split(",").filter(Boolean) : null
   const group = groupIds ? ctx.reservations.filter((x) => groupIds.includes(x.id)) : null
   const r = group ? group[0] : ctx.reservations.find((x) => x.id === sel)
-  const [method, setMethod] = useState("")
+  // §108 (2026-12-05): la hoja ABRE con Stripe seleccionado — borde
+  // dorado e insignia ✓ — exactamente como en la foto de referencia
+  // de Miguel. PAY_TILES[0] es Stripe (su valor interno es el flujo
+  // de tarjeta de siempre, "Square"); antes el estado nacía vacío y
+  // ninguna baldosa salía elegida al abrir.
+  const [method, setMethod] = useState(PAY_TILES[0].internal)
   const [popup, setPopup] = useState<null | "square" | "cash" | "app">(null)
   const [done, setDone] = useState(false)
   const [squarePaymentRef, setSquarePaymentRef] = useState("")

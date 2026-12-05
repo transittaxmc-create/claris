@@ -350,9 +350,19 @@ export const CRM_CSS = `
    §107 (Miguel, 2026-12-05 13:14 EST): la hoja se compactó SOLO en
    medidas (paddings, márgenes, alturas de baldosa y del total) para
    que TODO quepa en UNA pantalla sin scroll; ningún elemento, texto,
-   color, logo ni orden cambió. */
+   color, logo ni orden cambió.
+   §108 (Miguel, 2026-12-05 13:26 EST): la hoja es fixed a pantalla
+   completa (viewport-fit: cover) y su padding superior NO sumaba
+   env(safe-area-inset-top): la fila ‹ Back / Trip Detail y la parte
+   alta del total quedaban DENTRO de la zona de la barra de estado /
+   Dynamic Island — en su iPhone el total salía cortado y borroso y
+   la fila superior no se veía. Los previos de escritorio nunca lo
+   mostraron porque ahí el inset vale 0. Ahora el padding superior
+   es calc(env(safe-area-inset-top) + 10px), el mismo patrón que el
+   panel de §102: en escritorio sigue valiendo 10px y en el iPhone
+   TODO el encabezado baja completo bajo la isla. */
 .crmx .sheetwrap.paywrap{align-items:stretch;background:var(--meter-bg)}
-.crmx .sheetwrap.paywrap .sheet.pay{height:100dvh;max-height:100dvh;border-radius:0;max-width:480px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.crmx .sheetwrap.paywrap .sheet.pay{height:100dvh;max-height:100dvh;border-radius:0;max-width:480px;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(10px + env(safe-area-inset-bottom))}
 .crmx .sheetwrap.paywrap .sheet.pay::before{margin:0 auto 5px}
 .crmx .pay2-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 .crmx .pay2-back{justify-self:start;background:none;border:none;color:var(--yellow);font:700 16px var(--body);cursor:pointer;padding:3px 2px}
