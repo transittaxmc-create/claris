@@ -636,14 +636,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     : Math.max(0, Math.floor(Number(r.waitMinutes) || 0)) * 60
   const waitClock = `${String(Math.floor(waitTotalSecs / 3600)).padStart(2, "0")}:${String(Math.floor((waitTotalSecs % 3600) / 60)).padStart(2, "0")}:${String(waitTotalSecs % 60).padStart(2, "0")}`
   const pickupStageBtn = closed ? undefined : stageNow === "" ? (
-    <button type="button" className="td-stagebtn" onClick={pressPickup}>{I.carFill} {tx("I'm On My Way")}</button>
+    <button type="button" className="td-stagebtn live" onClick={pressPickup}>{I.carFill} {tx("I'm On My Way")}</button>
   ) : stageNow === "enroute" ? (
-    <button type="button" className="td-stagebtn" onClick={pressPickup}>{I.check} {tx("Arrived at Pickup")}</button>
+    <button type="button" className="td-stagebtn live" onClick={pressPickup}>{I.check} {tx("Arrived at Pickup")}</button>
   ) : (
     <button type="button" className="td-stagebtn done" disabled>{I.check} {tx("Arrived")}</button>
   )
   const destStageBtn = closed || stageNow === "" || stageNow === "enroute" ? undefined : (
-    <button type="button" className="td-stagebtn" onClick={pressDropoff}>
+    <button type="button" className="td-stagebtn live" onClick={pressDropoff}>
       {I.check} {tx("Complete Trip")}
     </button>
   )
@@ -656,16 +656,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div className="td-head">
           <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
           <div className="td-title">{tx("Trip Detail")}</div>
-          {navApp === "tomtom" ? (
-            <button type="button" className="td-fullroute" style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }} onClick={scrollToLiveMap}>
-              {tx("FULL ROUTE")} {I.pin}
-            </button>
-          ) : (
-            <a className="td-fullroute" href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
-              {tx("FULL ROUTE")} {I.pin}
-            </a>
-          )}
+          <span className="td-headspace" aria-hidden="true" />
         </div>
+        {navApp === "tomtom" ? (
+          <button type="button" className="td-routebar" onClick={scrollToLiveMap}>
+            {tx("FULL ROUTE")} {I.pin}
+          </button>
+        ) : (
+          <a className="td-routebar" href={googleRouteLink(r, gps)} target="_blank" rel="noreferrer">
+            {tx("FULL ROUTE")} {I.pin}
+          </a>
+        )}
 
         {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
         <div className="tdcard">
@@ -739,16 +740,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           )}
         </div>
 
-        {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
-            entre la tarjeta principal y las tarjetas de direcciones */}
-        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={setNavApp} />
-
-        {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
-        {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
-        {!!r.stopAddress && addrCard("stop", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
-        {addrCard("destination", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
-
-        {/* Progreso de etapas (la foto: la barra sola, sin botón único) */}
         <div className="tdcard">
           <div className="tdsteps">
             {STEP_LABELS.map((label, i) => (
@@ -770,6 +761,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           )}
         </div>
 
+        {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
+            entre la tarjeta principal y las tarjetas de direcciones */}
+        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={setNavApp} />
+
+        {/* Pickup / Stop / Destination — botones por tarjeta como en la foto */}
+        {addrCard("pickup", "Pickup", r.pickupAddress || "", fmt12(r.pickupTime), pickupIn != null ? `${pickupIn} min` : null, "Navigate to Pickup", pickupStageBtn)}
+        {!!r.stopAddress && addrCard("stop", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
+        {addrCard("destination", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
+
         {/* PRUEBA GPS DE ETAPAS (decisión de Miguel, 2026-12-01
             ~20:29 EST): cada etapa presionada selló lugar y hora
             automáticamente (stageProofs, escrito en crm-screen al
@@ -782,20 +782,22 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <span className="lb">{tx("Trip proof · GPS")}</span>
             </div>
             {r.stageProofs.map((p) => (
-              <div key={p.stage} className="td-frow" style={{ marginTop: 6 }}>
-                <span>
-                  {p.stage === "enroute"
-                    ? tx("On the way")
-                    : p.stage === "arrived"
-                      ? tx("Arrived")
-                      : p.stage === "onboard"
-                        ? tx("On board")
-                        : tx("Drop Off")}
-                </span>
-                <b>{fmtDateTime(p.at, "en-US")}</b>
-                <span style={{ color: "var(--muted)" }}>
+              <div key={p.stage} className="td-proof">
+                <div className="who">
+                  <span>
+                    {p.stage === "enroute"
+                      ? tx("On the way")
+                      : p.stage === "arrived"
+                        ? tx("Arrived")
+                        : p.stage === "onboard"
+                          ? tx("On board")
+                          : tx("Drop Off")}
+                  </span>
+                  <b>{fmtDateTime(p.at, "en-US")}</b>
+                </div>
+                <div className="place">
                   {p.place || (p.lat != null && p.lng != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : tx("Location unavailable"))}
-                </span>
+                </div>
               </div>
             ))}
           </div>
