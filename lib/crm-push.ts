@@ -254,6 +254,40 @@ export async function sendCrmPushToAll(payload: {
   return { registered: subscriptions.length, sent, failed, removedExpired: subscriptions.length - keep.length }
 }
 
+/**
+ * Instant alert to ONE owner's devices — the server-side notification the
+ * incoming-message routes fire the moment a client message is filed, with
+ * no agent pass in between. Same delivery and stale-cleanup rules as
+ * sendCrmPushToAll, scoped to the message's owner.
+ */
+export async function sendCrmPushToUser(userId: string, payload: {
+  title: string
+  body: string
+  url?: string
+  tag?: string
+}) {
+  const allSubscriptions = await readSubscriptions()
+  const mine = allSubscriptions.filter((item) => item.userId === userId)
+  const others = allSubscriptions.filter((item) => item.userId !== userId)
+  const keep: StoredCrmPushSubscription[] = []
+  let sent = 0
+  let failed = 0
+  for (const subscription of mine) {
+    try {
+      const result = await sendCrmPush(subscription, payload)
+      if (result.stale) continue
+      keep.push(subscription)
+      if (result.ok) sent += 1
+      else failed += 1
+    } catch {
+      keep.push(subscription)
+      failed += 1
+    }
+  }
+  if (keep.length !== mine.length) await writeSubscriptions([...others, ...keep])
+  return { registered: mine.length, sent, failed, removedExpired: mine.length - keep.length }
+}
+
 export function safeCrmPushPayload(value: unknown) {
   const input = value && typeof value === "object" ? value as Record<string, unknown> : {}
   const title = typeof input.title === "string" ? input.title.trim().slice(0, 80) : ""
