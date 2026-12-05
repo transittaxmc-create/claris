@@ -368,3 +368,46 @@ test("manual index and section record the two new free agents (§86)", () => {
   assert.match(manual, /French\/European provider/)
   assert.match(manual, /1,000,000 free tokens/)
 })
+
+test("alibaba is a built-in provider with a Settings key, env fallback and public status (§87)", () => {
+  assert.match(agentKeys, /alibaba: \(\) => \(process\.env\.ALIBABA_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /alibaba: st\("alibaba"\)/)
+  assert.match(settingsAgents, /alibaba: \(key\) =>\s*fetch\("https:\/\/dashscope-intl\.aliyuncs\.com\/compatible-mode\/v1\/models"/)
+  assert.match(ajustes, /Alibaba API key — Qwen free quota/)
+  assert.match(ajustes, /saveBuiltIn\("alibaba"\)/)
+  assert.match(ajustes, /removeBuiltIn\("alibaba"\)/)
+})
+
+test("the §87 alibaba package keeps its exact verified model order", () => {
+  // The search is scoped to the package's own block (same style as
+  // §86): the model ids are verified against Alibaba's official
+  // pricing page (Singapore) — each carries a live free quota.
+  const start = agentKeys.indexOf("export const ALIBABA_FREE_PACKAGE")
+  assert.ok(start >= 0, "package constant is present in agent-keys")
+  const block = agentKeys.slice(start, agentKeys.indexOf("]", start))
+  const order = ["qwen3.7-plus", "qwen3.8-flash", "qwen4-max"]
+  const positions = order.map((id) => block.indexOf(id))
+  assert.ok(positions.every((p) => p >= 0), "every package model id is present in its package block")
+  assert.ok(positions.every((p, i) => i === 0 || p > positions[i - 1]), "package models appear in the declared fallback order")
+})
+
+test("ai-chat dispatches alibaba through the shared fallback and signs the answering model (§87)", () => {
+  assert.match(chat, /"pollinations", "scaleway", "alibaba"/)
+  assert.match(chat, /pkg: ALIBABA_FREE_PACKAGE/)
+  assert.match(chat, /endpointFor: \(\) => "https:\/\/dashscope-intl\.aliyuncs\.com\/compatible-mode\/v1\/chat\/completions"/)
+  assert.match(chat, /Alibaba is not configured — add the Alibaba key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("alibaba"\)/)
+  assert.match(workspace, /id: "alibaba", name: "Alibaba"/)
+  assert.match(workspace, /alibaba: "Alibaba"/)
+})
+
+test("manual index and section record alibaba (§87)", () => {
+  assert.match(manual, /§87 ALIBABA \(QWEN\) JOINS THE ROOM \(2026-12-04\)/)
+  assert.match(manual, /title="87\. ALIBABA \(QWEN\) JOINS THE ROOM \(2026-12-04\)"/)
+  assert.match(manual, /its OWN package/)
+  assert.match(manual, /each model in this package carries its own 1,000,000-token free quota, valid for 90 days/)
+  assert.match(manual, /NOT permanent/)
+  assert.match(manual, /Free Quota Only/)
+  assert.match(manual, /REMOVED the free quotas of qwen-plus, qwen-turbo, qwen-max and qwen3-max/)
+  assert.match(manual, /\$0\.15 \/ \$0\.47/)
+})
