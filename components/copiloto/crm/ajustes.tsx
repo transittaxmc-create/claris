@@ -265,7 +265,7 @@ function BuiltInKeyField(props: {
   )
 }
 
-type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere"
+type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba"
 
 type AgentsStatus = {
   gemini: { configured: boolean }
@@ -280,6 +280,9 @@ type AgentsStatus = {
   siliconflow: { configured: boolean }
   mistral: { configured: boolean }
   cohere: { configured: boolean }
+  pollinations: { configured: boolean }
+  scaleway: { configured: boolean }
+  alibaba: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -304,6 +307,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [siliconflowKey, setSiliconflowKey] = useState("")
   const [mistralKey, setMistralKey] = useState("")
   const [cohereKey, setCohereKey] = useState("")
+  const [pollinationsKey, setPollinationsKey] = useState("")
+  const [scalewayKey, setScalewayKey] = useState("")
+  const [alibabaKey, setAlibabaKey] = useState("")
   const [cloudflareAccountId, setCloudflareAccountId] = useState("")
   const [cloudflareToken, setCloudflareToken] = useState("")
   const keyFields: Record<BuiltInId, { value: string; set: (v: string) => void }> = {
@@ -318,6 +324,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     siliconflow: { value: siliconflowKey, set: setSiliconflowKey },
     mistral: { value: mistralKey, set: setMistralKey },
     cohere: { value: cohereKey, set: setCohereKey },
+    pollinations: { value: pollinationsKey, set: setPollinationsKey },
+    scaleway: { value: scalewayKey, set: setScalewayKey },
+    alibaba: { value: alibabaKey, set: setAlibabaKey },
   }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -609,6 +618,39 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onChange={setCohereKey}
         onSave={() => void saveBuiltIn("cohere")}
         onRemove={() => void removeBuiltIn("cohere")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Pollinations API key — free credits")}
+        configured={status ? status.pollinations.configured : null}
+        activeText={tx("Pollinations key active — the free package (DeepSeek V4.1 Flash, Qwen3 VL 235B, GLM-5.3, Kimi K3.1 Pro) answers in the AI Team room.")}
+        waitingText={tx("No Pollinations key yet — the free package is waiting for it.")}
+        value={pollinationsKey}
+        onChange={setPollinationsKey}
+        onSave={() => void saveBuiltIn("pollinations")}
+        onRemove={() => void removeBuiltIn("pollinations")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Scaleway API key — free while in beta")}
+        configured={status ? status.scaleway.configured : null}
+        activeText={tx("Scaleway key active — the free-while-in-beta package (GLM-5.3, DeepSeek V4.1 Flash, Qwen3.8 27B, Llama 3.3 70B) answers in the AI Team room.")}
+        waitingText={tx("No Scaleway key yet — the free package is waiting for it.")}
+        value={scalewayKey}
+        onChange={setScalewayKey}
+        onSave={() => void saveBuiltIn("scaleway")}
+        onRemove={() => void removeBuiltIn("scaleway")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Alibaba API key — Qwen free quota")}
+        configured={status ? status.alibaba.configured : null}
+        activeText={tx("Alibaba key active — the Qwen package (Qwen3.7 Plus, Qwen3.8 Flash, Qwen4 Max) answers in the AI Team room on the 90-day free quota.")}
+        waitingText={tx("No Alibaba key yet — the Qwen free-quota package is waiting for it.")}
+        value={alibabaKey}
+        onChange={setAlibabaKey}
+        onSave={() => void saveBuiltIn("alibaba")}
+        onRemove={() => void removeBuiltIn("alibaba")}
         busy={busy}
       />
       <div className="notebox">

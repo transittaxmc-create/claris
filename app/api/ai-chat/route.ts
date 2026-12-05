@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
@@ -81,6 +81,24 @@ const MISTRAL_SYSTEM_PROMPT =
 
 const COHERE_SYSTEM_PROMPT =
   "You are one of the Command models in Miguel's Cohere free trial package, answering inside Copiloto V7, Island City Transit's operations app. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const POLLINATIONS_SYSTEM_PROMPT =
+  "You are one of the models in Miguel's Pollinations package, answering inside Copiloto V7, Island City Transit's operations app. Pollinations access is free: the balance is earned through Quests, with no card. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const SCALEWAY_SYSTEM_PROMPT =
+  "You are one of the models in Miguel's Scaleway package, answering inside Copiloto V7, Island City Transit's operations app. Scaleway is a French/European provider; its Generative APIs are free only while the service is in beta. " +
+  "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const ALIBABA_SYSTEM_PROMPT =
+  "You are one of the Qwen models in Miguel's Alibaba package, answering inside Copiloto V7, Island City Transit's operations app. You run on Alibaba Cloud Model Studio (Singapore region) on its new-account free quota — 1,000,000 tokens per model for 90 days, not a permanent free tier. " +
   "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
@@ -628,7 +646,7 @@ export async function POST(req: Request) {
     // accounting assistant (which sends no provider field) unchanged.
     let topicMemoryText = ""
     if (provider !== undefined && provider !== null) {
-      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere"]
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
         return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
       }
@@ -692,7 +710,9 @@ export async function POST(req: Request) {
     // gratis de OpenRouter (§82), los tres paquetes gratis de §83
     // (Z.AI, Groq, Cloudflare), Antigravity (§84, con la llave de
     // Gemini), los tres proveedores gratis de §85 (SiliconFlow,
-    // Mistral, Cohere) y los agentes personalizados de
+    // Mistral, Cohere), los dos proveedores gratis de §86
+    // (Pollinations, Scaleway), Alibaba (§87, cuota gratis de
+    // Qwen por 90 días) y los agentes personalizados de
     // Settings → AGENTS — API KEYS. Gemini (más abajo) queda intacto
     // para el asistente contable y todos sus modos estructurados
     // (foto/banco/gastos/programación).
@@ -709,6 +729,9 @@ export async function POST(req: Request) {
       provider === "siliconflow" ||
       provider === "mistral" ||
       provider === "cohere" ||
+      provider === "pollinations" ||
+      provider === "scaleway" ||
+      provider === "alibaba" ||
       provider === "custom"
     ) {
       if (typeof image === "string" && image.startsWith("data:image/")) {
@@ -754,6 +777,9 @@ export async function POST(req: Request) {
         siliconflow: "SPECIALTY: general reasoning, drafting and analysis with the open models on SiliconFlow — DeepSeek-R1's full reasoning first. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         mistral: "SPECIALTY: general reasoning, drafting and analysis with the Mistral models on the free Experiment plan. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         cohere: "SPECIALTY: general reasoning, drafting, summarization and analysis with the Cohere Command models on the free trial. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        pollinations: "SPECIALTY: general reasoning, drafting and analysis with the models on Pollinations, paid from the free Quest-earned credit balance — DeepSeek V4.1 Flash first, the 235B Qwen vision model as the package's eye. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        scaleway: "SPECIALTY: general reasoning, drafting and analysis with the Scaleway models, free while the service is in beta — GLM-5.3 first. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        alibaba: "SPECIALTY: general reasoning, drafting and analysis with Alibaba's Qwen models on the 90-day free quota — Qwen3.7 Plus first, Qwen3.8 Flash next, Qwen4 Max as the heavyweight fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         antigravity: "SPECIALTY: autonomous execution. Take the ONE complete task in this brief and carry it out end to end in your own sandbox — research, code, files, web — then report the finished result with the evidence you gathered. You cannot ask questions back; state your assumptions and deliver."
       } as Record<string, string>)[String(provider)] || "" : ""
       if (provider === "openrouter") {
@@ -888,6 +914,69 @@ export async function POST(req: Request) {
         return await answerWithCohere({
           apiKey: coKey,
           systemPrompt: brief + "\n\n" + COHERE_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "pollinations") {
+        const poKey = await getBuiltInAgentKey("pollinations")
+        if (!poKey) {
+          return NextResponse.json(
+            { error: "Pollinations is not configured — add the Pollinations key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "Pollinations",
+          providerTag: "pollinations",
+          signSuffix: "Pollinations",
+          pkg: POLLINATIONS_FREE_PACKAGE,
+          endpointFor: () => "https://gen.pollinations.ai/v1/chat/completions",
+          apiKey: poKey,
+          systemPrompt: brief + "\n\n" + POLLINATIONS_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "scaleway") {
+        const scKey = await getBuiltInAgentKey("scaleway")
+        if (!scKey) {
+          return NextResponse.json(
+            { error: "Scaleway is not configured — add the Scaleway key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "Scaleway",
+          providerTag: "scaleway",
+          signSuffix: "Scaleway",
+          pkg: SCALEWAY_FREE_PACKAGE,
+          endpointFor: () => "https://api.scaleway.ai/v1/chat/completions",
+          apiKey: scKey,
+          systemPrompt: brief + "\n\n" + SCALEWAY_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
+      if (provider === "alibaba") {
+        const alKey = await getBuiltInAgentKey("alibaba")
+        if (!alKey) {
+          return NextResponse.json(
+            { error: "Alibaba is not configured — add the Alibaba key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        return await answerWithFreePackage({
+          label: "Alibaba",
+          providerTag: "alibaba",
+          signSuffix: "Alibaba",
+          pkg: ALIBABA_FREE_PACKAGE,
+          endpointFor: () => "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+          apiKey: alKey,
+          systemPrompt: brief + "\n\n" + ALIBABA_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + svcCtx,
           messages,
           start,
           activity: workspaceActivity,
