@@ -192,6 +192,27 @@ const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8000),
     }),
+  // §88: Requesty y Vercel AI Gateway también publican su catálogo
+  // de modelos; la sonda es ese GET con la llave (401/403 =
+  // rechazada).
+  requesty: (key) =>
+    fetch("https://router.requesty.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  vercelGateway: (key) =>
+    fetch("https://ai-gateway.vercel.sh/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  // §89: NetMind publica su catálogo de modelos en el endpoint
+  // compatible con OpenAI; la sonda es ese GET con la llave
+  // (401/403 = rechazada).
+  netmind: (key) =>
+    fetch("https://api.netmind.ai/inference-api/openai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
 }
 
 async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {

@@ -86,8 +86,8 @@ test("workspace shows a live activity panel and refreshes the open thread every 
 })
 
 test("openrouter is a built-in provider with a Settings key, env fallback and public status", () => {
-  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba"/)
-  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"\]/)
+  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
+  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"\]/)
   assert.match(agentKeys, /openrouter: \(\) => \(process\.env\.OPENROUTER_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /openrouter: st\("openrouter"\)/)
   assert.match(settingsAgents, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
@@ -124,7 +124,7 @@ test("ai-chat dispatches openrouter through the package fallback and signs the a
 })
 
 test("threads accept openrouter participants and preserve the answering model's signature", () => {
-  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"\]\)/)
+  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"\]\)/)
   assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
 })
 
@@ -208,7 +208,7 @@ test("antigravity has no key of its own — its public status mirrors the gemini
   assert.match(agentKeys, /ANTIGRAVITY_AGENT_ID = "antigravity-preview-09-2026"/)
   // NOT a key-holding built-in: antigravity itself is absent from the
   // key-provider union (§75–§85 built-ins only)
-  assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba"/)
+  assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
   assert.doesNotMatch(agentKeys, /type BuiltInAgentId = [^\n]*antigravity/)
   // Its AgentsStatus entry mirrors Gemini exactly (same status object)
   assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null \}/)
@@ -410,4 +410,109 @@ test("manual index and section record alibaba (§87)", () => {
   assert.match(manual, /Free Quota Only/)
   assert.match(manual, /REMOVED the free quotas of qwen-plus, qwen-turbo, qwen-max and qwen3-max/)
   assert.match(manual, /\$0\.15 \/ \$0\.47/)
+})
+
+test("requesty and vercel-gateway are built-in providers with Settings keys, env fallbacks and public status (§88)", () => {
+  assert.match(agentKeys, /requesty: \(\) => \(process\.env\.REQUESTY_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /vercelGateway: \(\) => \(process\.env\.VERCEL_AI_GATEWAY_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /requesty: st\("requesty"\)/)
+  assert.match(agentKeys, /vercelGateway: st\("vercelGateway"\)/)
+  assert.match(settingsAgents, /requesty: \(key\) =>\s*fetch\("https:\/\/router\.requesty\.ai\/v1\/models"/)
+  assert.match(settingsAgents, /vercelGateway: \(key\) =>\s*fetch\("https:\/\/ai-gateway\.vercel\.sh\/v1\/models"/)
+  assert.match(ajustes, /Requesty API key — 200 free requests\/day/)
+  assert.match(ajustes, /saveBuiltIn\("requesty"\)/)
+  assert.match(ajustes, /removeBuiltIn\("requesty"\)/)
+  assert.match(ajustes, /Vercel AI Gateway API key — \$5\/mo free credit/)
+  assert.match(ajustes, /saveBuiltIn\("vercelGateway"\)/)
+  assert.match(ajustes, /removeBuiltIn\("vercelGateway"\)/)
+})
+
+test("the two §88 packages keep their exact verified model order", () => {
+  // The search is scoped to each package's own block (same style as
+  // §86/§87): the ids were verified at $0 in each provider's live
+  // official model catalog on 2026-12-04.
+  const blockOf = (name) => {
+    const start = agentKeys.indexOf(name)
+    assert.ok(start >= 0, "package constant is present in agent-keys")
+    return agentKeys.slice(start, agentKeys.indexOf("]", start))
+  }
+  const packages = [
+    { block: blockOf("REQUESTY_FREE_PACKAGE"), order: ["nvidia/nemotron-3-ultra-550b-a55b", "google/gemma-4-31b-it", "nvidia/nemotron-3.5-lightning-30b-a3b"] },
+    { block: blockOf("VERCEL_GATEWAY_FREE_PACKAGE"), order: ["nvidia/nemotron-3.5-lightning-free", "recursive/flint-v1.1", "reflection/beam-contributor"] },
+  ]
+  for (const { block, order } of packages) {
+    const positions = order.map((id) => block.indexOf(id))
+    assert.ok(positions.every((p) => p >= 0), "every package model id is present in its package block")
+    assert.ok(positions.every((p, i) => i === 0 || p > positions[i - 1]), "package models appear in the declared fallback order")
+  }
+})
+
+test("ai-chat dispatches requesty and vercel-gateway through the shared fallback and signs the answering model (§88)", () => {
+  assert.match(chat, /"requesty", "vercel-gateway"/)
+  assert.match(chat, /pkg: REQUESTY_FREE_PACKAGE/)
+  assert.match(chat, /endpointFor: \(\) => "https:\/\/router\.requesty\.ai\/v1\/chat\/completions"/)
+  assert.match(chat, /Requesty is not configured — add the Requesty key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("requesty"\)/)
+  assert.match(chat, /pkg: VERCEL_GATEWAY_FREE_PACKAGE/)
+  assert.match(chat, /endpointFor: \(\) => "https:\/\/ai-gateway\.vercel\.sh\/v1\/chat\/completions"/)
+  assert.match(chat, /Vercel AI Gateway is not configured — add the Vercel AI Gateway key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("vercelGateway"\)/)
+  assert.match(workspace, /id: "requesty", name: "Requesty"/)
+  assert.match(workspace, /id: "vercel-gateway", name: "Vercel AI Gateway"/)
+  assert.match(workspace, /"vercel-gateway": "Vercel AI Gateway"/)
+  // The room reads the gateway's public status under the participant
+  // id: the status payload's "vercelGateway" entry is mirrored once.
+  assert.match(workspace, /nextStatuses\["vercel-gateway"\] = gatewayStatus/)
+})
+
+test("manual index and section record requesty + vercel ai gateway (§88)", () => {
+  assert.match(manual, /§88 REQUESTY \+ VERCEL AI GATEWAY JOIN THE ROOM \(2026-12-04\)/)
+  assert.match(manual, /title="88\. REQUESTY \+ VERCEL AI GATEWAY JOIN THE ROOM \(2026-12-04\)"/)
+  assert.match(manual, /200 requests per day/)
+  assert.match(manual, /ONLY runs the models Requesty marks free/)
+  assert.match(manual, /\$5\/month free credit/)
+  assert.match(manual, /20 requests per minute, 100 requests per day and 1M tokens per day/)
+  assert.match(manual, /do not consume the free credit/)
+})
+
+test("netmind is a built-in provider with a Settings key, env fallback and public status (§89)", () => {
+  assert.match(agentKeys, /netmind: \(\) => \(process\.env\.NETMIND_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(agentKeys, /netmind: st\("netmind"\)/)
+  assert.match(settingsAgents, /netmind: \(key\) =>\s*fetch\("https:\/\/api\.netmind\.ai\/inference-api\/openai\/v1\/models"/)
+  assert.match(ajustes, /NetMind API key — 1,000 free signup credits/)
+  assert.match(ajustes, /saveBuiltIn\("netmind"\)/)
+  assert.match(ajustes, /removeBuiltIn\("netmind"\)/)
+})
+
+test("the §89 netmind package keeps its exact verified model order", () => {
+  // The search is scoped to the package's own block (same style as
+  // §86–§88): the ids are verified against NetMind's current
+  // official model catalog — the most capable DeepSeek first.
+  const start = agentKeys.indexOf("export const NETMIND_PACKAGE")
+  assert.ok(start >= 0, "package constant is present in agent-keys")
+  const block = agentKeys.slice(start, agentKeys.indexOf("]", start))
+  const order = ["deepseek-ai/DeepSeek-V4-Pro", "deepseek-ai/DeepSeek-V4.1-Flash", "Qwen/Qwen3.8-Max"]
+  const positions = order.map((id) => block.indexOf(id))
+  assert.ok(positions.every((p) => p >= 0), "every package model id is present in its package block")
+  assert.ok(positions.every((p, i) => i === 0 || p > positions[i - 1]), "package models appear in the declared fallback order")
+})
+
+test("ai-chat dispatches netmind through the shared fallback and signs the answering model (§89)", () => {
+  assert.match(chat, /"vercel-gateway", "netmind"/)
+  assert.match(chat, /pkg: NETMIND_PACKAGE/)
+  assert.match(chat, /endpointFor: \(\) => "https:\/\/api\.netmind\.ai\/inference-api\/openai\/v1\/chat\/completions"/)
+  assert.match(chat, /NetMind is not configured — add the NetMind key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /getBuiltInAgentKey\("netmind"\)/)
+  assert.match(workspace, /id: "netmind", name: "NetMind"/)
+  assert.match(workspace, /netmind: "NetMind"/)
+})
+
+test("manual index and section record netmind (§89)", () => {
+  assert.match(manual, /§89 NETMIND JOINS THE ROOM \(2026-12-04\)/)
+  assert.match(manual, /title="89\. NETMIND JOINS THE ROOM \(2026-12-04\)"/)
+  assert.match(manual, /its OWN package/)
+  assert.match(manual, /1,000 free credits on signup/)
+  assert.match(manual, /one-time signup credit, NOT a permanent free tier/)
+  assert.match(manual, /no credit card needed/)
+  assert.match(manual, /does not publish an expiry date/)
 })

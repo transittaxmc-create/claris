@@ -7,7 +7,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * fila de crm_settings, dentro del jsonb del vehículo, en el campo
  * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
  *   agentConfig = {
- *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere?, pollinations?, scaleway?, alibaba? },
+ *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere?, pollinations?, scaleway?, alibaba?, requesty?, vercelGateway?, netmind? },
  *     cloudflareAccountId?: string  // §83: la cuenta de Cloudflare
  *             // acompaña al token guardado en keys.cloudflare
  *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
@@ -21,7 +21,9 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * OPENROUTER_API_KEY / ZAI_API_KEY / GROQ_API_KEY /
  * CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID / SILICONFLOW_API_KEY /
  * MISTRAL_API_KEY / COHERE_API_KEY / POLLINATIONS_API_KEY /
- * SCALEWAY_API_KEY / ALIBABA_API_KEY). Ninguna función de este archivo devuelve una
+ * SCALEWAY_API_KEY / ALIBABA_API_KEY / REQUESTY_API_KEY /
+ * VERCEL_AI_GATEWAY_API_KEY / NETMIND_API_KEY). Ninguna función de
+ * este archivo devuelve una
  * llave a una respuesta: quien llama recibe la respuesta del agente o
  * el estado { configured }.
  * §75: Gemini + DeepSeek (Dixie). §76: + Anthropic (Claude), OpenAI
@@ -66,11 +68,30 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * qwen3-max) fueron RETIRADAS para usuarios nuevos. Pasada la
  * cuota, los precios de Qwen están entre los más baratos del
  * mercado (cifras oficiales en ALIBABA_FREE_PACKAGE, abajo).
+ * §88: + DOS puertas gratis más en UN solo paquete, mismo patrón —
+ * Requesty (nivel gratis $0: 200 peticiones al día, sin tarjeta,
+ * SOLO sus modelos marcados gratis; API compatible con OpenAI en
+ * https://router.requesty.ai/v1, doc oficial) y Vercel AI Gateway
+ * (la puerta de la propia casa de Copiloto: $5 de crédito gratis al
+ * mes en el nivel gratis, con topes de 20 peticiones/minuto, 100 al
+ * día y 1M de tokens al día; sus modelos a $0 del catálogo oficial
+ * NO consumen ese crédito). La llave de Vercel se guarda bajo el id
+ * interno `vercelGateway` (el id público del participante es
+ * "vercel-gateway").
+ * §89: + NetMind AI como participante INDIVIDUAL, en su propio
+ * paquete — una sola llave para 100+ modelos, API compatible con
+ * OpenAI en https://api.netmind.ai/inference-api/openai/v1 (blog
+ * oficial de NetMind; el endpoint responde 401 sin llave, verificado
+ * 2026-12-04). Su plan Free ($0, sin tarjeta, página oficial de
+ * precios) arranca con 1,000 créditos de registro: es un crédito
+ * ÚNICO, no un nivel gratis permanente — se gasta por token al
+ * precio publicado de cada modelo y su página de precios NO
+ * publica fecha de vencimiento para esos créditos.
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
 
-export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"]
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]
 
 /**
  * EL PAQUETE GRATIS DE OPENROUTER (manual §82, elección de Miguel,
@@ -247,6 +268,68 @@ export const ALIBABA_FREE_PACKAGE: Array<{ id: string; name: string }> = [
 ]
 
 /**
+ * EL PAQUETE GRATIS DE REQUESTY (manual §88, 2026-12-04): puerta
+ * compatible con OpenAI en https://router.requesty.ai/v1 (doc
+ * oficial de Requesty, Quickstart). Su nivel gratis es $0 de
+ * verdad: 200 peticiones al día y 20 por minuto, sin tarjeta, y
+ * SOLO corre los modelos que Requesty marca gratis — el resto de
+ * su catálogo (600+) es pago por uso con la misma llave. IDs
+ * EXACTOS verificados a precio $0 (entrada y salida) en el
+ * catálogo oficial en vivo (GET /v1/models, 2026-12-04): el
+ * Nemotron 3 Ultra de NVIDIA primero (el más fuerte de la lista
+ * gratis), Gemma 4 31B después (multimodal: es el ojo del paquete)
+ * y Nemotron 3.5 Lightning como respaldo rápido.
+ */
+export const REQUESTY_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "nvidia/nemotron-3-ultra-550b-a55b", name: "Nemotron 3 Ultra" },
+  { id: "google/gemma-4-31b-it", name: "Gemma 4 31B" },
+  { id: "nvidia/nemotron-3.5-lightning-30b-a3b", name: "Nemotron 3.5 Lightning" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE VERCEL AI GATEWAY (manual §88, 2026-12-04):
+ * la puerta de modelos de la propia Vercel — donde ya vive
+ * Copiloto — compatible con OpenAI en https://ai-gateway.vercel.sh/v1
+ * (doc oficial). El nivel gratis incluye $5 de crédito al mes con
+ * topes de 20 peticiones/minuto, 100 al día y 1M de tokens al día;
+ * el crédito es chico, así que el paquete usa SOLO los modelos de
+ * CHAT que su catálogo oficial en vivo lista a $0 (precio de
+ * entrada y salida en cero, verificados 2026-12-04 en
+ * GET /v1/models): esos modelos NO consumen el crédito. Orden:
+ * Nemotron 3.5 Lightning Free primero (el modelo gratis anunciado
+ * por Vercel), Flint v1.1 (código agéntico) después y Beam 1.0
+ * Contributor como respaldo (gratis bajo términos de contribuidor:
+ * Reflection puede usar los prompts para mejorar sus modelos).
+ */
+export const VERCEL_GATEWAY_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "nvidia/nemotron-3.5-lightning-free", name: "Nemotron 3.5 Lightning Free" },
+  { id: "recursive/flint-v1.1", name: "Flint v1.1" },
+  { id: "reflection/beam-contributor", name: "Beam 1.0 Contributor" },
+]
+
+/**
+ * EL PAQUETE DE NETMIND (manual §89, 2026-12-04): NetMind AI —
+ * una sola llave para 100+ modelos, API compatible con OpenAI en
+ * https://api.netmind.ai/inference-api/openai/v1 (blog oficial de
+ * NetMind; GET /models sin llave responde 401, verificado en vivo
+ * 2026-12-04). Su plan Free es $0, sin tarjeta, y arranca con
+ * 1,000 créditos al registrarse (página oficial de precios,
+ * power.netmind.ai/pricing): es un crédito ÚNICO de registro, NO
+ * un nivel gratis permanente — el uso se cobra por token al precio
+ * publicado de cada modelo (entrada/salida por millón de tokens) y
+ * la página de precios NO publica vencimiento para esos créditos.
+ * IDs EXACTOS del catálogo oficial vigente de NetMind (su
+ * manifiesto de modelos publicado por NetMind-AI y su biblioteca
+ * de modelos, verificados 2026-12-04): el DeepSeek más capaz
+ * primero (V4 Pro), su Flash después y Qwen3.8 Max como respaldo.
+ */
+export const NETMIND_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "deepseek-ai/DeepSeek-V4-Pro", name: "DeepSeek V4 Pro" },
+  { id: "deepseek-ai/DeepSeek-V4.1-Flash", name: "DeepSeek V4.1 Flash" },
+  { id: "Qwen/Qwen3.8-Max", name: "Qwen3.8 Max" },
+]
+
+/**
  * ANTIGRAVITY (manual §84, 2026-12-04): el agente gestionado de
  * Google en la API de Gemini (Interactions API, en preview) — el
  * mismo harness del IDE de Antigravity, invocable desde el servidor
@@ -352,6 +435,9 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   pollinations: () => (process.env.POLLINATIONS_API_KEY || "").trim(),
   scaleway: () => (process.env.SCALEWAY_API_KEY || "").trim(),
   alibaba: () => (process.env.ALIBABA_API_KEY || "").trim(),
+  requesty: () => (process.env.REQUESTY_API_KEY || "").trim(),
+  vercelGateway: () => (process.env.VERCEL_AI_GATEWAY_API_KEY || "").trim(),
+  netmind: () => (process.env.NETMIND_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: Settings primero, env var
@@ -460,6 +546,9 @@ export type AgentsStatus = {
   pollinations: { configured: boolean; source: "settings" | "env" | null }
   scaleway: { configured: boolean; source: "settings" | "env" | null }
   alibaba: { configured: boolean; source: "settings" | "env" | null }
+  requesty: { configured: boolean; source: "settings" | "env" | null }
+  vercelGateway: { configured: boolean; source: "settings" | "env" | null }
+  netmind: { configured: boolean; source: "settings" | "env" | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -501,6 +590,9 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
     pollinations: st("pollinations"),
     scaleway: st("scaleway"),
     alibaba: st("alibaba"),
+    requesty: st("requesty"),
+    vercelGateway: st("vercelGateway"),
+    netmind: st("netmind"),
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,

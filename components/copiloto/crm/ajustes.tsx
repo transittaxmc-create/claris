@@ -265,7 +265,7 @@ function BuiltInKeyField(props: {
   )
 }
 
-type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba"
+type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
 
 type AgentsStatus = {
   gemini: { configured: boolean }
@@ -283,6 +283,9 @@ type AgentsStatus = {
   pollinations: { configured: boolean }
   scaleway: { configured: boolean }
   alibaba: { configured: boolean }
+  requesty: { configured: boolean }
+  vercelGateway: { configured: boolean }
+  netmind: { configured: boolean }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -310,6 +313,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [pollinationsKey, setPollinationsKey] = useState("")
   const [scalewayKey, setScalewayKey] = useState("")
   const [alibabaKey, setAlibabaKey] = useState("")
+  const [requestyKey, setRequestyKey] = useState("")
+  const [vercelGatewayKey, setVercelGatewayKey] = useState("")
+  const [netmindKey, setNetmindKey] = useState("")
   const [cloudflareAccountId, setCloudflareAccountId] = useState("")
   const [cloudflareToken, setCloudflareToken] = useState("")
   const keyFields: Record<BuiltInId, { value: string; set: (v: string) => void }> = {
@@ -327,6 +333,9 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     pollinations: { value: pollinationsKey, set: setPollinationsKey },
     scaleway: { value: scalewayKey, set: setScalewayKey },
     alibaba: { value: alibabaKey, set: setAlibabaKey },
+    requesty: { value: requestyKey, set: setRequestyKey },
+    vercelGateway: { value: vercelGatewayKey, set: setVercelGatewayKey },
+    netmind: { value: netmindKey, set: setNetmindKey },
   }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -651,6 +660,39 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onChange={setAlibabaKey}
         onSave={() => void saveBuiltIn("alibaba")}
         onRemove={() => void removeBuiltIn("alibaba")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Requesty API key — 200 free requests/day")}
+        configured={status ? status.requesty.configured : null}
+        activeText={tx("Requesty key active — the free package (Nemotron 3 Ultra, Gemma 4 31B, Nemotron 3.5 Lightning) answers in the AI Team room within the free tier's 200 requests per day.")}
+        waitingText={tx("No Requesty key yet — the free package is waiting for it.")}
+        value={requestyKey}
+        onChange={setRequestyKey}
+        onSave={() => void saveBuiltIn("requesty")}
+        onRemove={() => void removeBuiltIn("requesty")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("Vercel AI Gateway API key — $5/mo free credit")}
+        configured={status ? status.vercelGateway.configured : null}
+        activeText={tx("Vercel AI Gateway key active — the $0 package (Nemotron 3.5 Lightning Free, Flint v1.1, Beam 1.0 Contributor) answers in the AI Team room without consuming the $5/month free credit.")}
+        waitingText={tx("No Vercel AI Gateway key yet — the $0 package is waiting for it.")}
+        value={vercelGatewayKey}
+        onChange={setVercelGatewayKey}
+        onSave={() => void saveBuiltIn("vercelGateway")}
+        onRemove={() => void removeBuiltIn("vercelGateway")}
+        busy={busy}
+      />
+      <BuiltInKeyField
+        label={tx("NetMind API key — 1,000 free signup credits")}
+        configured={status ? status.netmind.configured : null}
+        activeText={tx("NetMind key active — the package (DeepSeek V4 Pro, DeepSeek V4.1 Flash, Qwen3.8 Max) answers in the AI Team room, spending the one-time 1,000 free signup credits.")}
+        waitingText={tx("No NetMind key yet — the package is waiting for it.")}
+        value={netmindKey}
+        onChange={setNetmindKey}
+        onSave={() => void saveBuiltIn("netmind")}
+        onRemove={() => void removeBuiltIn("netmind")}
         busy={busy}
       />
       <div className="notebox">
