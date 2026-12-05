@@ -566,6 +566,21 @@ export function AgentWorkspace() {
   // progress panel and in a ref so saveCloud always persists the
   // freshest marks inside topic_memory.sala.
   const [sala, setSalaState] = useState<SalaState>({})
+  // §114 (2026-12-05): Miguel is INSIDE a room — created with the
+  // one-click door, reopened from the history, or restored on load
+  // because its record carries the creation stamp. While inside,
+  // the door hero leaves the column and, on phone, the progress
+  // strip leaves it too (the same progress lives in Actividad en
+  // Vivo): the fixed 100dvh column only holds what Mera's mobile
+  // flow allows above the chat — chips, the action bar, the pinned
+  // brief — so the chat and the writing box are ALWAYS on screen.
+  // Before §114 every block stacked shrink-0 and, with a real
+  // account's data (3 participants, a history, a written brief),
+  // the column measured ~1,255px in an 844px phone viewport: the
+  // chat region collapsed to height 0 and the box sat ~550px below
+  // the fold — INICIAR SALA ran, the agents loaded, and the view
+  // never changed. Miguel reported it live: "el chat no se abre".
+  const [roomOpen, setRoomOpen] = useState(false)
   const salaRef = useRef<SalaState>({})
   const [workingIds, setWorkingIds] = useState<ProviderId[]>([])
   const [finalizeBusy, setFinalizeBusy] = useState(false)
@@ -588,6 +603,13 @@ export function AgentWorkspace() {
   // TEMPORARY local transcript copy is never written again.
   const archivedLocalRef = useRef<Set<string>>(new Set())
   const scrollRef = useRef<HTMLDivElement>(null)
+  // §114: on the phone, everything from the door down (history,
+  // pinned strip, progress, the chat row itself) lives in ONE
+  // scrolling region, so a tall stack can never again crush the
+  // chat to height 0 inside the fixed 100dvh column. On xl the
+  // wrapper is display:contents and the desktop layout is the
+  // exact three-column layout of §110–§113.
+  const roomScrollRef = useRef<HTMLDivElement>(null)
   const participantsInitializedRef = useRef(false)
 
   const selectedNames = useMemo(() => participants.map((id) => AGENT_NAMES[id]), [participants])
@@ -752,6 +774,7 @@ export function AgentWorkspace() {
             : null
           applyRolling(active.id, typeof active.topic_memory?.rollingSummary === "string" ? active.topic_memory.rollingSummary : readLocalRollingSummary(active.id))
           applySala(active.id, readSala(active.topic_memory?.sala) || readLocalSala(active.id))
+          setRoomOpen(Boolean((readSala(active.topic_memory?.sala) || readLocalSala(active.id))?.createdAt))
           setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
           setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           saveLocal(active.id, active.messages)
@@ -765,6 +788,7 @@ export function AgentWorkspace() {
           setTopicNotes(readLocalTopicNotes(localId))
           applyRolling(localId, readLocalRollingSummary(localId))
           applySala(localId, readLocalSala(localId))
+          setRoomOpen(Boolean(readLocalSala(localId)?.createdAt))
           setCloudState("local")
         }
       })
@@ -773,6 +797,7 @@ export function AgentWorkspace() {
         setTopicNotes(readLocalTopicNotes(localId))
         applyRolling(localId, readLocalRollingSummary(localId))
         applySala(localId, readLocalSala(localId))
+        setRoomOpen(Boolean(readLocalSala(localId)?.createdAt))
         setCloudState("local")
       })
       .finally(() => { if (alive) setHistoryLoading(false) })
@@ -802,6 +827,11 @@ export function AgentWorkspace() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
+    // §114: on the phone the room's lower region scrolls as one
+    // (see roomScrollRef below) — follow the thread there too, so
+    // entering a room lands on its latest message and its box.
+    const wrap = roomScrollRef.current
+    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTo({ top: wrap.scrollHeight, behavior: "smooth" })
   }, [messages, sending])
 
   useEffect(() => { sendingRef.current = sending }, [sending])
@@ -1555,6 +1585,7 @@ export function AgentWorkspace() {
     applyRolling(nextId, "")
     const salaNext: SalaState = { createdAt: new Date().toISOString(), checks: {}, paused: [], hung: [], lastReplied: [], lastFailed: [] }
     applySala(nextId, salaNext)
+    setRoomOpen(true)
     setCloudState("local")
     const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "SALA CREADA con un clic — brief común fijado arriba, " + ids.length + " agentes cargados con su rol (" + ids.map((id) => AGENT_NAMES[id]).join(", ") + ")" + "; coordina " + AGENT_NAMES[coord] + ". Toca INICIAR DEBATE para mandar el mismo brief a todos a la vez.", time: timeLabel(), eventStatus: "completed", eventSource: "sala", eventVerified: true }
     setMessages([event])
@@ -1758,6 +1789,7 @@ export function AgentWorkspace() {
     closingRecordRef.current = null
     applyRolling(id, readLocalRollingSummary(id))
     applySala(id, readLocalSala(id))
+    setRoomOpen(true)
     setCloudState("local")
     setNotice("Sala reabierta desde el historial guardado en este teléfono — con sus mensajes, tal como quedó.")
   }
@@ -1886,6 +1918,7 @@ export function AgentWorkspace() {
     closingRecordRef.current = null
     applyRolling(nextId, "")
     applySala(nextId, {})
+    setRoomOpen(false)
     setCloudState("local")
     setNotice("")
     saveLocal(nextId, [])
@@ -1902,6 +1935,7 @@ export function AgentWorkspace() {
       : null
     applyRolling(item.id, typeof item.topic_memory?.rollingSummary === "string" ? item.topic_memory.rollingSummary : readLocalRollingSummary(item.id))
     applySala(item.id, readSala(item.topic_memory?.sala) || readLocalSala(item.id))
+    setRoomOpen(true)
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
@@ -2108,16 +2142,19 @@ export function AgentWorkspace() {
           </div>
 
 
+          <div ref={roomScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:contents">
           {/* §112 (Mera's flow, point 1): the one-click door of the
               room — a big button that creates the project, opens
               the Sala and loads the agents Miguel has connected,
               with the common brief pinned. No extra configuration. */}
+          {!roomOpen && (
           <div className="shrink-0 px-3 pt-3 sm:px-6">
             <div className="mx-auto w-full max-w-[1400px]">
               <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#F5C518] px-4 py-4 text-base font-extrabold tracking-wide text-[#0B2A4A] shadow-[0_6px_20px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar sala de agentes con un clic"><Users size={20} /> INICIAR SALA DE AGENTES</button>
               <p className="mt-1.5 text-center text-[11px] text-slate-400">Un clic: crea el proyecto, abre la Sala y carga los agentes con su rol — brief común fijado, sin configuración extra.</p>
             </div>
           </div>
+          )}
 
           {/* §113 (Parte 1.2): the history strip — every sala is
               saved even when it is closed; tapping one reopens it
@@ -2154,7 +2191,7 @@ export function AgentWorkspace() {
                 <span className="rounded-full bg-[#F5C518] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">Fijo</span>
                 <span className="ml-auto text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : "Owner-directed"} · {participants.length} agent{participants.length === 1 ? "" : "s"} in this topic</span>
               </div>
-              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-100">{topicNotes.trim() ? topicNotes.trim() : "Standing brief pinned for this topic: every agent answers directly, in one parallel round — answer first, only the needed detail, no coordination ceremony. Add this topic's own notes and decisions from Access (phone) or Topic memory (desktop); they travel pinned with every message."}</p>
+              <p className="max-h-[104px] overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-slate-100 xl:max-h-none xl:overflow-visible">{topicNotes.trim() ? topicNotes.trim() : "Standing brief pinned for this topic: every agent answers directly, in one parallel round — answer first, only the needed detail, no coordination ceremony. Add this topic's own notes and decisions from Access (phone) or Topic memory (desktop); they travel pinned with every message."}</p>
               <p className={"mt-1.5 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : "text-amber-300/90")}>{cloudState === "saved" ? "Topic archive connected — this brief and the rolling summary are saved with the topic." : "Local record — the brief still travels pinned with every message."}</p>
             </div>
           </div>
@@ -2184,7 +2221,7 @@ export function AgentWorkspace() {
               </div>
             </div>
           )}
-          {!activityOpen && (
+          {!activityOpen && !roomOpen && (
             <div className="shrink-0 px-3 pt-3 sm:px-6 xl:hidden">
               <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-white/[0.06] bg-[#0B2440] p-3">
                 {renderProgress()}
@@ -2206,14 +2243,14 @@ export function AgentWorkspace() {
               <div className="min-h-0 flex-1 overflow-y-auto p-3">{renderLiveActivity()}</div>
             </div>
           )}
-          <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1 max-xl:flex-none">
             <div className="flex min-w-0 flex-1 flex-col">
               {/* §112: on wide screens the open file takes the CENTER
                   panel (Mera's point 6); the chat returns with the
                   viewer's own Volver. Below xl the viewer lives
                   inside the Live Activity full screen instead. */}
               {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
-              <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5" + (openDoc ? " xl:hidden" : "")}>
+              <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5 max-xl:flex-none max-xl:overflow-visible" + (openDoc ? " xl:hidden" : "")}>
                 {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
@@ -2376,6 +2413,7 @@ export function AgentWorkspace() {
             <aside className="hidden w-[400px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#0B2440]/60 p-4 xl:flex">
               {renderLiveActivity()}
             </aside>
+          </div>
           </div>
         </section>
       </main>
