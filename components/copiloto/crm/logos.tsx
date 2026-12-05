@@ -47,6 +47,18 @@ export function PayLogo({ method }: { method: string }) {
         <rect x="20.5" y="20.5" width="7" height="7" rx="1.6" fill="#0D1B2E" />
       </svg>
     )
+  if (method === "Apple Pay")
+    return (
+      <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: "100%", background: "#fff", borderRadius: 11, padding: "16%" }}>
+        <img src="/pay/applepay.svg" alt="" style={{ maxWidth: "100%", maxHeight: "100%", display: "block" }} />
+      </span>
+    )
+  if (method === "Google Pay")
+    return (
+      <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: "100%", background: "#fff", borderRadius: 11, padding: "16%" }}>
+        <img src="/pay/googlepay.svg" alt="" style={{ maxWidth: "100%", maxHeight: "100%", display: "block" }} />
+      </span>
+    )
   if (method === "Cuenta")
     return (
       <svg viewBox="0 0 48 48" aria-hidden="true" style={{ width: "100%", height: "100%", display: "block" }}>

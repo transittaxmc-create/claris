@@ -31,8 +31,9 @@ import type { CrmCtx } from "./ctx"
 import { money, payIdOf, payInfoText, payPhoneOf, payQrPayload, payQrPhoto, paySendText, paymentConfigured, roundMoney, todayKey, zelleSendText } from "./helpers"
 import { tx } from "./i18n"
 import { PayLogo } from "./logos"
+import { buildReceiptPng, shareOrDownloadReceiptPng } from "./receipt-png"
 import { SquareCardCheckout } from "./square-card-checkout"
-import { PAYMENT_METHODS, payLabel, type CRMReservation } from "./types"
+import { payLabel, type CRMReservation } from "./types"
 import { T } from "@/lib/theme-tokens"
 
 export function QrSvg({ text, size = 180 }: { text: string; size?: number }) {
@@ -411,6 +412,32 @@ const RECEIPT_LABEL: Record<string, string> = {
   none: "No receipt",
 }
 
+/** Baldosas de método de la hoja de cobro — REFERENCIA ÚNICA: la foto
+ *  de Miguel del 2026-12-05 (Trip Detail con la hoja de cobro). SOLO
+ *  estos 8, en este orden, con los logos tal como se ven en la foto:
+ *  Stripe = glifo "S" oficial con degradado + "Stripe" en itálica
+ *  debajo (stripe-s.svg, derivado del wordmark oficial); Zelle = la
+ *  "Z" oficial dentro del círculo morado de la marca (zelle-z.svg,
+ *  derivado del lockup oficial); Cash App = icono oficial verde;
+ *  Venmo = la "V" oficial en azul (venmo-v.svg, derivada del icono
+ *  oficial); PayPal = monograma oficial (paypal-p.svg, recorte del
+ *  lockup oficial); Apple Pay / Google Pay = la marca oficial sobre
+ *  pastilla blanca, como en la foto; Cash = billete verde.
+ *  `internal` es el valor que ya usa TODA la lógica existente de cobro
+ *  (charge(), popups, markManualPaid, recibos): la baldosa "Stripe"
+ *  (tarjeta) entra por el flujo de tarjeta existente ("Square") SIN
+ *  tocar ningún handler; "Cash" es el "Efectivo" de siempre. */
+const PAY_TILES: { key: string; label: string; internal: string; img: string; light?: boolean; script?: boolean }[] = [
+  { key: "stripe", label: "Stripe", internal: "Square", img: "/pay/stripe-s.svg", script: true },
+  { key: "zelle", label: "Zelle", internal: "Zelle", img: "/pay/zelle-z.svg" },
+  { key: "cashapp", label: "Cash App", internal: "Cash App", img: "/pay/cashapp.svg" },
+  { key: "venmo", label: "Venmo", internal: "Venmo", img: "/pay/venmo-v.svg" },
+  { key: "paypal", label: "PayPal", internal: "PayPal", img: "/pay/paypal-p.svg" },
+  { key: "applepay", label: "Apple Pay", internal: "Apple Pay", img: "/pay/apple.svg", light: true },
+  { key: "googlepay", label: "Google Pay", internal: "Google Pay", img: "/pay/googlepay.svg", light: true },
+  { key: "cash", label: "Cash", internal: "Efectivo", img: "/pay/cash.svg" },
+]
+
 export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   // P2-03: paySel puede traer UN id (cobro simple) o "group:id1,id2,…"
   // (CHARGE ALL de CHARGES): la hoja cobra el GRUPO COMPLETO del
@@ -442,6 +469,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [cashAppInvoiceUrl, setCashAppInvoiceUrl] = useState("")
   const [cashAppInvoiceMessage, setCashAppInvoiceMessage] = useState("")
   const [cashAppInvoiceTextPreview, setCashAppInvoiceTextPreview] = useState("")
+  const [receiptPngBusy, setReceiptPngBusy] = useState(false)
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
   const client = ctx.clients.find((c) => c.id === r!.clientId)
@@ -522,7 +550,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   async function markManualPaid(patch: Partial<CRMReservation>) {
     if (!r) return
     const paymentMethod = String(patch.paymentMethod || method)
-    if (!["Zelle", "Venmo", "Bank Transfer", "Cash App", "PayPal"].includes(paymentMethod)) {
+    if (!["Zelle", "Venmo", "Bank Transfer", "Cash App", "PayPal", "Apple Pay", "Google Pay"].includes(paymentMethod)) {
       ctx.toast(tx("Choose a supported external payment method."))
       return
     }
@@ -669,6 +697,46 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.toast(tx("Left on account — it stays in CHARGES as owed."))
       close()
     } else { setExternalReceivedN(total); setPopup("app") }
+  }
+
+  /** Propina rápida (spec 2026-12-05, punto 4): el % se aplica sobre
+   *  el subtotal del viaje (fare + tolls + waiting, sin la propina) y
+   *  SOLO llena el campo Tip ($) — el mismo tipAmount de siempre. En
+   *  grupo, cada viaje recibe el % de SU subtotal. */
+  function applyQuickTip(pct: number) {
+    for (const t of targets) {
+      const sub = (Number(t.fare) || 0) + (t.fareAllIn ? 0 : (Number(t.tolls) || 0) + waitFeeOf(t))
+      ctx.updateReservation(t.id, { tipAmount: Math.max(0, roundMoney((sub * pct) / 100)), updatedAt: new Date().toISOString() })
+    }
+  }
+
+  /** Recibo como IMAGEN PNG (spec 2026-12-05, punto 7): misma
+   *  información que la tarjeta blanca de PAGADO; se comparte por la
+   *  hoja del sistema (WhatsApp/SMS) o se descarga. */
+  async function shareReceiptPng() {
+    if (!r) return
+    setReceiptPngBusy(true)
+    try {
+      const pm = r.paymentMethod || method
+      const blob = await buildReceiptPng({
+        clientName: r.passengerName || client?.name || "—",
+        dateLine: (r.serviceDate || "—") + (r.pickupTime ? " · " + r.pickupTime : ""),
+        routeLine: (r.pickupAddress || "—") + " → " + (r.dropoffAddress || "—"),
+        fare: money(fareSum),
+        tolls: money(tollsSum),
+        waiting: money(waitSum),
+        tip: money(tipSum),
+        total: money(total),
+        paymentLabel: payLabel(pm),
+        card: pm === "Square",
+      })
+      const how = await shareOrDownloadReceiptPng(blob, "recibo-" + r.id + ".png")
+      ctx.toast(tx(how === "shared" ? "Receipt image shared." : "Receipt image downloaded."))
+    } catch {
+      ctx.toast(tx("The receipt image could not be created."))
+    } finally {
+      setReceiptPngBusy(false)
+    }
   }
 
   async function startSquareCheckout() {
@@ -995,104 +1063,132 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   return (
-    <div className="sheetwrap">
+    <div className="sheetwrap paywrap">
       <div className="sheet pay">
         {!done ? (
           <>
-            <div className="sheet-h">
-              <b>{tx("CHARGE")}</b>
-              <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
+            {/* Encabezado EXACTO de la foto de referencia (2026-12-05):
+                "‹ Back" dorado a la izquierda (= cerrar la hoja) y
+                "Trip Detail" centrado. Sin botón ✕ ni título CHARGE. */}
+            <div className="pay2-top">
+              <button type="button" className="pay2-back" onClick={close}>‹ {tx("Back")}</button>
+              <span className="pay2-title">{tx("Trip Detail")}</span>
+              <span aria-hidden="true" />
             </div>
-            <p
-              className="digits"
-              style={{ textAlign: "center", cursor: group ? "default" : "pointer" }}
-              title={group ? undefined : tx("Tap to adjust the price")}
-              onClick={() => { if (!group) setPriceEdit(true) }}
-            >
-              {money(total)}{group ? "" : " ✎"}
-            </p>
-            {group ? (
-              <>
-                <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{client?.name || r!.passengerName || "—"}</b> · {targets.length} {tx("trips")}
-                </p>
-                {targets.map((t) => (
-                  <p key={t.id} className="kv">
-                    <span>{t.serviceDate} · {t.pickupAddress || "—"} → {t.dropoffAddress || "—"}</span>
-                    <b>{money(chargeTotal(t))}</b>
-                  </p>
-                ))}
-              </>
-            ) : (
-              <>
-                <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{r!.passengerName || client?.name || "—"}</b> · {r!.serviceDate}
-                </p>
-                <p className="kv" style={{ textAlign: "center" }}>
-                  {r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}
-                </p>
-              </>
-            )}
-            <p className="kv">
-              <span>{tx("Fare")}</span>
-              <b>{money(fareSum)}</b>
-            </p>
-            <p className="kv">
-              <span>{tx("Tolls")}</span>
-              <b>{money(tollsSum)}</b>
-            </p>
-            <p className="kv">
-              <span>{tx("Waiting")}</span>
-              <b>{money(waitSum)}</b>
-            </p>
-            {group ? (
-              <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
-                <p className="lab" style={{ margin: 0 }}>{tx("TIP BY TRIP")}</p>
-                {targets.map((t) => (
-                  <div key={t.id} className="fld">
-                    <label>{t.passengerName || ctx.clients.find((c) => c.id === t.clientId)?.name || tx("Trip")} · {t.serviceDate}</label>
-                    <MoneyField
-                      value={Number(t.tipAmount) || 0}
-                      disabled={squareBusy}
-                      onChange={(n) => ctx.updateReservation(t.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
-                    />
+            <div className="pay2-head">
+              <div
+                className="pay2-total"
+                style={{ cursor: group ? "default" : "pointer" }}
+                title={group ? undefined : tx("Tap to adjust the price")}
+                onClick={() => { if (!group) setPriceEdit(true) }}
+              >
+                <span className="pay2-amount">{money(total)}</span>
+                {!group && <span className="pay2-pencil">✎</span>}
+              </div>
+              {group ? (
+                <>
+                  <p className="pay2-client"><b>Cliente {client?.name || r!.passengerName || "—"}</b> <span className="pay2-dim">· {targets.length} {tx("trips")}</span></p>
+                  {targets.map((t) => (
+                    <p key={t.id} className="pay2-route">
+                      {t.serviceDate} · {t.pickupAddress || "—"} → {t.dropoffAddress || "—"} — {money(chargeTotal(t))}
+                    </p>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <p className="pay2-client"><b>Cliente {r!.passengerName || client?.name || "—"}</b> <span className="pay2-dim">· {r!.serviceDate}</span></p>
+                  <p className="pay2-route">{r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}</p>
+                </>
+              )}
+            </div>
+            <div className="pay2-box">
+              <div className="pay2-rows">
+                <div className="pay2-row">
+                  <span>{tx("Fare")}</span>
+                  <b>{money(fareSum)}</b>
+                </div>
+                <div className="pay2-row">
+                  <span>{tx("Tolls")}</span>
+                  <b>{money(tollsSum)}</b>
+                </div>
+                <div className="pay2-row">
+                  <span>{tx("Waiting")}</span>
+                  <b>{money(waitSum)}</b>
+                </div>
+                <div className="pay2-row">
+                  <span>{tx("Tip")}</span>
+                  <b>{money(tipSum)}</b>
+                </div>
+                {group ? (
+                  targets.map((t) => (
+                    <div key={t.id} className="pay2-row">
+                      <span>{tx("Tip ($)")} · {t.serviceDate}</span>
+                      <span className="pay2-tipinput">
+                        <MoneyField
+                          value={Number(t.tipAmount) || 0}
+                          disabled={squareBusy}
+                          onChange={(n) => ctx.updateReservation(t.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
+                        />
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="pay2-row">
+                    <span>{tx("Tip ($)")}</span>
+                    <span className="pay2-tipinput">
+                      <MoneyField
+                        value={Number(r.tipAmount) || 0}
+                        disabled={squareBusy}
+                        onChange={(n) => ctx.updateReservation(r.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
+                      />
+                    </span>
                   </div>
-                ))}
+                )}
               </div>
-            ) : (
-              <div className="fld" style={{ marginTop: 10 }}>
-                <label>{tx("Tip ($)")}</label>
-                <MoneyField
-                  value={Number(r.tipAmount) || 0}
-                  disabled={squareBusy}
-                  onChange={(n) => ctx.updateReservation(r.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
-                />
-              </div>
-            )}
-            <p className="kv">
-              <span>{tx("Tip")}</span>
-              <b>{money(tipSum)}</b>
-            </p>
+            </div>
             {anyAllIn && (
-              <p className="notebox" style={{ margin: "6px 0 0" }}>
+              <p className="notebox" style={{ margin: "10px 0 0" }}>
                 {tx("Preferential rate — all-inclusive: tolls and waiting are not added on top; the tip is added, as on the receipt.")}
               </p>
             )}
-            <p className="lab" style={{ marginTop: 12 }}>{tx("METHOD")}</p>
-            <div className="seg wrap">
-              {PAYMENT_METHODS.map((p) => (
-                <button key={p} type="button" className={method === p ? "on" : ""} onClick={() => setMethod(p)} aria-label={payLabel(p)}>
-                  <span style={{ width: 30, height: 30, display: "inline-block" }}>
-                    <PayLogo method={p} />
-                  </span>
+            <p className="pay2-seclab">Propina rápida</p>
+            <div className="pay2-tipbtns">
+              {[10, 15, 20].map((pct) => (
+                <button key={pct} type="button" className="pay2-tipbtn" onClick={() => applyQuickTip(pct)}>
+                  {pct}%
                 </button>
               ))}
             </div>
-            <p className="lab" style={{ textAlign: "center" }}>{method ? payLabel(method) : tx("Choose a method")}</p>
-            <button type="button" className="btn primary" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={charge}>
+            <p className="pay2-seclab">{tx("METHOD")}</p>
+            <div className="pay2-grid">
+              {PAY_TILES.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={"pay2-tile" + (method === t.internal ? " on" : "")}
+                  onClick={() => setMethod(t.internal)}
+                  aria-label={t.label}
+                  aria-pressed={method === t.internal}
+                >
+                  {method === t.internal && <span className="pay2-badge">✓</span>}
+                  {t.script ? (
+                    <span className="pay2-stripe">
+                      <img src={t.img} alt={t.label} />
+                      <span className="pay2-script">Stripe</span>
+                    </span>
+                  ) : (
+                    <span className={"pay2-zone" + (t.light ? " light" : "")}>
+                      <img src={t.img} alt={t.label} />
+                    </span>
+                  )}
+                  <span className="pay2-name">{t.label}</span>
+                </button>
+              ))}
+            </div>
+            <button type="button" className="pay2-charge" onClick={charge}>
               ✓ {tx("CHARGE")} {money(total)}
             </button>
-            <button type="button" className="btn" style={{ padding: 14, fontSize: 15, marginTop: 8, width: "100%" }} onClick={close}>
+            <button type="button" className="pay2-later" onClick={close}>
               {tx("CHARGE LATER")}
             </button>
           </>
@@ -1110,6 +1206,47 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               <span>{payLabel(r!.paymentMethod || method)}</span>
               {(squarePaymentRef || r!.payRef) ? <b>{squarePaymentRef || r!.payRef}</b> : null}
             </p>
+            {/* Recibo blanco (spec 2026-12-05, punto 7): exactamente la
+                misma información que la imagen PNG que se comparte. */}
+            <div className="pay2-receipt">
+              <p className="pay2-r-title">RECIBO</p>
+              <div className="pay2-r-meta">
+                <span>Cliente</span>
+                <b>{r!.passengerName || client?.name || "—"}</b>
+              </div>
+              <div className="pay2-r-meta">
+                <span>Fecha</span>
+                <b>{r!.serviceDate}{r!.pickupTime ? " · " + r!.pickupTime : ""}</b>
+              </div>
+              <div className="pay2-r-meta">
+                <span>Ruta</span>
+                <b>{r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}</b>
+              </div>
+              <div className="pay2-r-rows">
+                <div><span>Fare</span><b>{money(fareSum)}</b></div>
+                <div><span>Tolls</span><b>{money(tollsSum)}</b></div>
+                <div><span>Waiting</span><b>{money(waitSum)}</b></div>
+                <div><span>Tip</span><b>{money(tipSum)}</b></div>
+              </div>
+              <div className="pay2-r-total">
+                <span>Total</span>
+                <b>{money(total)}</b>
+              </div>
+              <div className="pay2-r-meta">
+                <span>Pago</span>
+                <b>{payLabel(r!.paymentMethod || method)}</b>
+              </div>
+              {(r!.paymentMethod || method) === "Square" && (
+                <>
+                  <div className="pay2-r-stripe"><img src="/pay/stripe.svg" alt="Stripe" /></div>
+                  <p className="pay2-r-secure">✓ Pago seguro con Stripe</p>
+                </>
+              )}
+              <p className="pay2-r-thanks">Gracias por viajar</p>
+            </div>
+            <button type="button" className="btn" style={{ marginTop: 10, width: "100%", minHeight: 48 }} disabled={receiptPngBusy} onClick={() => void shareReceiptPng()}>
+              {receiptPngBusy ? tx("PLEASE WAIT…") : tx("Receipt image (PNG)")}
+            </button>
             {squareReservationUpdated === false && (
               <div className="notebox">{tx("Square completed the payment, but Claris could not update the reservation. Refresh the CRM before attempting another charge.")}</div>
             )}
@@ -1261,7 +1398,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             <p className="zbig">{appId || "—"}</p>
             {appPhone && <p style={{ textAlign: "center", color: "var(--muted)" }}>{tx("Phone linked to the account:")} {appPhone}</p>}
             <p className="digits" style={{ textAlign: "center", fontSize: 26 }}>{money(total)}</p>
-            {method !== "Bank Transfer" && (
+            {method !== "Bank Transfer" && !["Apple Pay", "Google Pay"].includes(method) && (
               <div className="qrbox" style={{ marginTop: 8 }}>
                 <p className="lab" style={{ textAlign: "center" }}>{tx("Show this QR")}</p>
                 {payQrPhoto(ctx.vehicle, method) ? (
@@ -1279,7 +1416,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   : tx("The text message includes the payment link for this same QR.")}</p>
               </div>
             )}
-            {["Zelle", "Venmo", "Bank Transfer", "Cash App", "PayPal"].includes(method) && (
+            {["Zelle", "Venmo", "Bank Transfer", "Cash App", "PayPal", "Apple Pay", "Google Pay"].includes(method) && (
               <div className="fld">
                 <label>{tx("Exact amount received ($)")}</label>
                 <MoneyField value={externalReceivedN} onChange={setExternalReceivedN} placeholder="0.00" />

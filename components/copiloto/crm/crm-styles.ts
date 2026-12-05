@@ -335,4 +335,70 @@ export const CRM_CSS = `
 .crmx .tdscreen .td-stop .td-eta b{font:700 15px var(--body);color:var(--td-ink)}
 .crmx .tdscreen .td-stop .td-eta span{color:var(--signal);font:700 12px var(--body)}
 .crmx .tdscreen .td-act.wide{margin-bottom:7px}
+/* Hoja de cobro — REFERENCIA ÚNICA Y OBLIGATORIA: la foto de Miguel
+   del 2026-12-05 (Trip Detail con la hoja de cobro, idéntica, sin
+   interpretar). La hoja ocupa la pantalla completa sobre el fondo
+   azul oscuro: "‹ Back" dorado + "Trip Detail" centrado; total enorme
+   centrado con el lápiz a la derecha; "Cliente {nombre} · {fecha}" y
+   la ruta centradas DEBAJO, sin prefijos; el desglose en su propia
+   tarjeta azul más clara, filas SIN líneas divisorias y el Tip ($)
+   como una línea más; "Propina rápida" centrada con tres pastillas
+   AZULES de texto azul claro (como la foto, no amarillas); "METHOD"
+   centrado; parrilla 4×2 de baldosas con el logo y el nombre debajo,
+   la elegida con borde dorado y ✓ blanca en la esquina; CHARGE
+   amarillo grande con ✓ y CHARGE LATER azul oscuro. Prefijo pay2-. */
+.crmx .sheetwrap.paywrap{align-items:stretch;background:var(--meter-bg)}
+.crmx .sheetwrap.paywrap .sheet.pay{height:100dvh;max-height:100dvh;border-radius:0;max-width:480px;padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+.crmx .pay2-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.crmx .pay2-back{justify-self:start;background:none;border:none;color:var(--yellow);font:700 16px var(--body);cursor:pointer;padding:6px 2px}
+.crmx .pay2-title{font:700 17px var(--display);letter-spacing:.02em;color:#D9E3F2}
+.crmx .pay2-head{text-align:center;margin-top:12px}
+.crmx .pay2-total{display:inline-flex;align-items:center;gap:12px}
+.crmx .pay2-amount{font:800 48px/1 var(--display);color:#fff;letter-spacing:.01em}
+.crmx .pay2-pencil{font-size:25px;color:#fff;line-height:1}
+.crmx .pay2-client{margin:13px 0 0;font-size:16.5px;color:#fff;overflow-wrap:anywhere}
+.crmx .pay2-client b{font-weight:800}
+.crmx .pay2-dim{color:var(--muted);font-weight:600}
+.crmx .pay2-route{margin:5px 0 0;font-size:15px;font-weight:600;color:#A9BCD9;overflow-wrap:anywhere}
+.crmx .pay2-box{margin-top:16px;background:linear-gradient(180deg,#22426E,var(--s2));border:1px solid #33507F;border-radius:18px;padding:14px 18px 16px}
+.crmx .pay2-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:16.5px;color:#fff;padding:8px 0}
+.crmx .pay2-row span:first-child{font-weight:600}
+.crmx .pay2-row b{font-weight:700;text-align:right}
+.crmx .pay2-tipinput{flex:none}
+.crmx .pay2-tipinput input{background:transparent;border:none;outline:none;text-align:right;color:#fff;font:700 16.5px var(--body);width:112px;padding:2px 0}
+.crmx .pay2-tipinput input::placeholder{color:color-mix(in srgb,#fff 58%,transparent)}
+.crmx .pay2-tipinput input:disabled{opacity:.6}
+.crmx .pay2-seclab{margin:19px 0 10px;text-align:center;font:700 15.5px var(--display);letter-spacing:.05em;color:#fff}
+.crmx .pay2-tipbtns{display:flex;gap:9px}
+.crmx .pay2-tipbtn{flex:1;background:#1E3A5F;border:1px solid #6E8FBC;border-radius:999px;padding:11px 0;font:600 16.5px var(--body);color:#A9C6EE;cursor:pointer}
+.crmx .pay2-tipbtn:active{transform:scale(.98)}
+.crmx .pay2-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.crmx .pay2-tile{position:relative;background:#1B3257;border:1.5px solid #2A4A77;border-radius:16px;padding:10px 4px 9px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;min-height:108px;cursor:pointer;color:#fff}
+.crmx .pay2-tile.on{border-color:var(--yellow);box-shadow:0 0 0 1px var(--yellow)}
+.crmx .pay2-badge{position:absolute;top:-9px;right:-7px;width:22px;height:22px;border-radius:50%;background:#fff;color:#0B1D33;font:800 12.5px/22px var(--body);text-align:center;box-shadow:0 1px 4px color-mix(in srgb,var(--n1-navy-4) 45%,transparent);z-index:1}
+.crmx .pay2-zone{display:flex;align-items:center;justify-content:center;height:54px;max-width:100%}
+.crmx .pay2-zone img{max-height:54px;max-width:100%;width:auto;display:block;border-radius:8px}
+.crmx .pay2-zone.light{background:#fff;border-radius:10px;padding:6px 8px;width:84%;height:48px}
+.crmx .pay2-zone.light img{border-radius:0;max-height:34px}
+.crmx .pay2-stripe{display:flex;flex-direction:column;align-items:center;justify-content:center;height:54px;gap:1px}
+.crmx .pay2-stripe img{height:33px;width:auto;display:block}
+.crmx .pay2-script{font:italic 800 13px/1.1 var(--body);color:#fff}
+.crmx .pay2-name{font-size:12px;font-weight:700;line-height:1.1;text-align:center}
+.crmx .pay2-charge{width:100%;margin-top:16px;background:var(--yellow);color:#0B1D33;border:none;border-radius:14px;padding:17px 0;font:800 17px var(--display);letter-spacing:.02em;cursor:pointer}
+.crmx .pay2-charge:active{transform:scale(.99)}
+.crmx .pay2-later{width:100%;margin-top:9px;background:#1E3A5F;color:#fff;border:1px solid #33507F;border-radius:14px;padding:15px 0;font:700 15.5px var(--display);letter-spacing:.02em;cursor:pointer}
+.crmx .pay2-later:active{transform:scale(.99)}
+/* Recibo blanco de la pantalla de PAGADO (misma información que el PNG). */
+.crmx .pay2-receipt{background:#fff;color:#0D1B2E;border-radius:16px;padding:16px;text-align:left;margin-top:14px}
+.crmx .pay2-r-title{margin:0 0 8px;font:700 17px var(--display);letter-spacing:1px;color:#0D1B2E}
+.crmx .pay2-r-meta{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:3px 0}
+.crmx .pay2-r-meta span{color:#5A6B84;font-weight:600;flex:none}
+.crmx .pay2-r-meta b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.crmx .pay2-r-rows{margin-top:8px;border-top:1px solid #E3E9F2}
+.crmx .pay2-r-rows>div{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-bottom:1px solid #EDF1F7}
+.crmx .pay2-r-total{display:flex;justify-content:space-between;gap:10px;font:700 16.5px var(--display);padding:9px 0 3px}
+.crmx .pay2-r-stripe{margin-top:8px}
+.crmx .pay2-r-stripe img{height:24px;width:auto;display:block}
+.crmx .pay2-r-secure{margin:8px 0 0;color:#1E9E57;font-weight:700;font-size:13.5px}
+.crmx .pay2-r-thanks{margin:12px 0 0;text-align:center;color:#5A6B84;font-size:13px;font-weight:600}
 `
