@@ -2,9 +2,9 @@
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  Activity, AlertCircle, ArrowLeft, Bot, Check, ChevronDown, Clock3, FileText, Loader2, Mic, MicOff,
-  PanelRightClose, PanelRightOpen, Plus, Send, ShieldCheck, Sparkles, Users,
-  Volume2, VolumeX, Wifi,
+  Activity, AlertCircle, ArrowLeft, Check, ChevronDown, Clock3, FileText, FolderOpen, Loader2, Mic, MicOff,
+  PanelRightClose, PanelRightOpen, Pin, Plus, Send, Settings, ShieldCheck, Sparkles, Users,
+  Volume2, VolumeX, Wifi, Zap,
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 
@@ -68,6 +68,23 @@ const AGENT_NAMES: Record<ProviderId, string> = {
   netmind: "NetMind",
 }
 const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
+
+// §105: agent avatars are initial tiles in the agent's own color —
+// the design Miguel approved for the room (mobile cards, desktop
+// list, chat bubbles and the live-activity panel all use the same
+// tile, so an agent reads the same everywhere on the screen).
+function agentInitials(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean)
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase()
+  const letters = name.replace(/[^A-Za-z]/g, "")
+  return (letters.slice(0, 2) || name.slice(0, 2)).toUpperCase()
+}
+function AgentAvatar({ id, size = 40, radius }: { id: ProviderId; size?: number; radius?: number }) {
+  const color = AGENT_COLORS[id]
+  return (
+    <span aria-hidden="true" className="flex shrink-0 select-none items-center justify-center font-bold text-white" style={{ width: size, height: size, borderRadius: radius ?? Math.round(size * 0.32), background: "linear-gradient(135deg, " + color + ", " + color + "A6)", fontSize: Math.max(10, Math.round(size * 0.36)), textShadow: "0 1px 2px rgba(0,0,0,0.35)" }}>{agentInitials(AGENT_NAMES[id])}</span>
+  )
+}
 
 // §90: every agent carries ONE color of its own, by specialty — the
 // same color on its name, its avatar, its message bubble frame and
@@ -722,7 +739,7 @@ export function AgentWorkspace() {
   const renderToolPermissions = () => (
     <div className="space-y-3">
       {permissionAgents.map((agentId) => (
-        <div key={agentId} className="rounded-lg border border-slate-800 bg-[#0a1b13] p-2">
+        <div key={agentId} className="rounded-lg border border-slate-800 bg-[#0A2038] p-2">
           <div className="mb-2 text-[11px] font-semibold text-slate-300">{AGENT_NAMES[agentId]}</div>
           {permissionTools.map((tool) => {
             const key = `${agentId}:${tool.key}`
@@ -744,49 +761,62 @@ export function AgentWorkspace() {
   const renderLiveActivity = () => (
     <div className="space-y-4">
       <div>
-        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">AGENT ACTIVITY · LIVE</div>
-        <div className="space-y-1">
+        <div className="text-[19px] font-bold tracking-tight text-white">Actividad en Vivo</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds</div>
+      </div>
+      <div>
+        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">AGENTES CONECTADOS</div>
+        <div className="space-y-1.5">
           {(Object.entries(AGENT_NAMES) as Array<[ProviderId, string]>).map(([id, name]) => {
             const act = agentActivity.get(id)
             const configured = statuses[id]?.configured
             const inTopic = participants.includes(id) || coordinatorId === id
             return (
-              <div key={id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-800 bg-[#0a1b13] px-2 py-2">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-semibold" style={{ color: AGENT_COLORS[id] }}>{name}{inTopic ? "" : " · not in this topic"}</div>
-                  <div className="text-[10px] leading-4 text-slate-500">{!configured ? "Not configured — add the API key in Settings." : act ? act.text : "No activity yet in this topic."}</div>
-                  {act && <div className="text-[10px] text-slate-600">{act.time}</div>}
+              <div key={id} className="flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
+                <AgentAvatar id={id} size={30} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{name}{inTopic ? "" : " · not in this topic"}</div>
+                  <div className="text-[10px] leading-4 text-slate-400">{!configured ? "Not configured — add the API key in Settings." : act ? act.text : "No activity yet in this topic."}</div>
+                  {act && <div className="text-[10px] text-slate-500">{act.time}</div>}
                 </div>
-                <span className={"shrink-0 text-[10px] font-semibold " + (!configured ? "text-amber-300" : act?.status === "failed" ? "text-rose-300" : act?.status === "started" ? "text-sky-300" : act ? "text-emerald-300" : "text-slate-500")}>{!configured ? "unavailable" : act ? act.status : "idle"}</span>
+                <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (!configured ? "bg-amber-400/15 text-amber-300" : act?.status === "failed" ? "bg-rose-400/15 text-rose-300" : act?.status === "started" ? "bg-sky-400/15 text-sky-300" : act ? "bg-emerald-400/15 text-emerald-300" : "bg-white/[0.06] text-slate-400")}>{!configured ? "unavailable" : act ? act.status : "idle"}</span>
               </div>
             )
           })}
         </div>
       </div>
       <div>
-        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">LATEST MOVEMENTS</div>
-        {recentEvents.length === 0 && <p className="text-[11px] text-slate-600">No activity recorded yet.</p>}
+        <div className="mb-2 flex items-center gap-2 text-[13px] font-bold text-white"><FolderOpen size={15} className="text-[#F5C518]" /> Mapa de Archivos</div>
+        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">LATEST MOVEMENTS</div>
+        {recentEvents.length === 0 && <p className="text-[11px] text-slate-500">No activity recorded yet.</p>}
         {recentEvents.map((event) => (
-          <div key={event.id} className="mb-1 rounded-lg border border-slate-800 px-2 py-1.5">
-            <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-slate-400">{event.eventSource || "Workspace"}</span><span className="text-[10px] text-slate-600">{event.time}</span></div>
-            <p className="text-[10px] leading-4 text-slate-400">{event.content}</p>
+          <div key={event.id} className="mb-1.5 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+            <span className={"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg " + (event.eventStatus === "failed" ? "bg-rose-400/15 text-rose-300" : event.eventStatus === "started" ? "bg-sky-400/15 text-sky-300" : "bg-white/[0.06] text-slate-300")}><Zap size={12} /></span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2"><span className="truncate text-[10px] font-bold text-slate-200">{event.eventSource || "Workspace"}</span><span className="shrink-0 text-[10px] text-slate-500">{event.time}</span></div>
+              <p className="text-[10px] leading-4 text-slate-400">{event.content}</p>
+            </div>
+            <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (event.eventStatus === "failed" ? "bg-rose-400/15 text-rose-300" : event.eventStatus === "completed" ? "bg-emerald-400/15 text-emerald-300" : event.eventStatus === "started" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-300")}>{event.eventStatus || "info"}</span>
           </div>
         ))}
       </div>
       <div>
-        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">GATEWAY · AMANI ↔ CHATGPT</div>
-        {gatewayFeed === null && <p className="text-[11px] text-slate-600">Checking Gateway traffic…</p>}
+        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">GATEWAY · AMANI ↔ CHATGPT</div>
+        {gatewayFeed === null && <p className="text-[11px] text-slate-500">Checking Gateway traffic…</p>}
         {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[11px] leading-4 text-amber-300/80">Gateway traffic is not readable from this workspace yet ({gatewayFeed.reason || "owner read not enabled"}). Amani ↔ ChatGPT exchanges keep flowing through the Gateway itself.</p>}
-        {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[11px] text-slate-600">No Gateway exchanges yet.</p>}
+        {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[11px] text-slate-500">No Gateway exchanges yet.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.map((item) => (
-          <div key={item.id} className="mb-1 rounded-lg border border-slate-800 px-2 py-1.5">
-            <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-slate-400">{item.from} → {item.to}</span><span className="text-[10px] text-slate-600">{item.time}</span></div>
-            <p className="text-[10px] font-medium leading-4 text-slate-300">{item.subject}</p>
+          <div key={item.id} className="mb-1.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold text-slate-300">{item.from} → {item.to}</span><span className="text-[10px] text-slate-500">{item.time}</span></div>
+            <p className="text-[10px] font-medium leading-4 text-slate-200">{item.subject}</p>
             {item.preview && <p className="text-[10px] leading-4 text-slate-500">{item.preview}</p>}
           </div>
         ))}
       </div>
-      <p className="text-[10px] leading-4 text-slate-600">This panel refreshes automatically every 10 seconds while the topic is open.</p>
+      <div className="rounded-2xl p-3" style={{ border: "1.5px solid #F5C518", background: "rgba(245,197,24,0.05)" }}>
+        <div className="mb-0.5 flex items-center gap-1.5 text-[13px] font-bold text-white"><Zap size={14} className="text-[#F5C518]" /> Resumen</div>
+        <p className="text-[11px] leading-5 text-slate-300">{participants.length} in this topic · {recentEvents.length} recent movement{recentEvents.length === 1 ? "" : "s"} · {gatewayFeed?.available ? gatewayFeed.items.length : 0} Gateway exchange{(gatewayFeed?.items.length || 0) === 1 ? "" : "s"}</p>
+      </div>
     </div>
   )
 
@@ -1037,56 +1067,60 @@ export function AgentWorkspace() {
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
     const selected = participants.includes(agent.id)
+    const quota = quotaFor(agent.id)
     return (
       <button key={agent.id} type="button" role="switch" aria-checked={selected}
         aria-label={"Include " + agent.name + " in this conversation"}
         disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
-        className={"flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition " +
-          (selected ? "bg-[#17412c] text-white ring-1 ring-slate-600" : "text-slate-300 hover:bg-slate-800/70") +
-          (!ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: AGENT_COLORS[agent.id] + "2e", color: AGENT_COLORS[agent.id] }}><Bot size={17} /></span>
+        className={"flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition " +
+          (selected ? "text-white" : "border-white/[0.06] bg-white/[0.02] text-slate-300 hover:bg-white/[0.05]") +
+          (!ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}
+        style={selected ? { borderColor: AGENT_COLORS[agent.id] + "73", background: "linear-gradient(135deg, " + AGENT_COLORS[agent.id] + "30, " + AGENT_COLORS[agent.id] + "12)" } : undefined}>
+        <AgentAvatar id={agent.id} size={44} />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
+          <span className="block text-sm font-bold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
           <span className="block truncate text-[11px] text-slate-400">{ready ? agent.description : agent.id === "antigravity" ? "Not connected · runs on the Gemini key — add it in Settings → AGENTS — API KEYS" : "Not connected · add provider key in Settings → AGENTS — API KEYS"}</span>
           <span className="mt-1 block">{renderQuotaLight(agent.id)}</span>
         </span>
-        <span className={"flex h-6 w-10 items-center rounded-full p-1 transition " + (selected ? "justify-end bg-emerald-700" : "justify-start bg-slate-700")}><span className="h-4 w-4 rounded-full bg-white" /></span>
+        <span className={"flex shrink-0 items-center gap-1.5 text-[10px] font-semibold " + (quota.state === "needs-key" ? "text-amber-300" : quota.state === "exhausted" ? "text-rose-300" : selected ? "text-emerald-300" : "text-slate-500")}>
+          <span className={"h-1.5 w-1.5 rounded-full " + (quota.state === "needs-key" ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : selected ? "bg-emerald-400" : "bg-slate-500")} />
+          {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "Active" : "Ready"}
+        </span>
       </button>
     )
   }
 
   return (
-    <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#07130f] text-slate-100">
-      <header className="flex h-[68px] shrink-0 items-center gap-3 border-b border-slate-800 bg-[#0b1b14] px-3 sm:px-6">
-        <a href="/" className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800" aria-label="Back to Copiloto"><ArrowLeft size={17} /></a>
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#17412c] text-slate-100"><Bot size={20} /></div>
+    <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden text-slate-100" style={{ background: "linear-gradient(180deg, #0A2540 0%, #071A30 55%, #06182B 100%)" }}>
+      <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-white/10 bg-[#0C2748]/80 px-3 py-2 sm:px-6">
+        <a href="/" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/10" aria-label="Back to Copiloto"><ArrowLeft size={22} /></a>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold tracking-wide">COPILOTO V7 <span className="font-normal text-slate-500">/ AI TEAM</span></div>
-          <div className="text-[11px] text-slate-400">Shared topic · isolated memory · owner-controlled participants and read access</div>
+          <div className="truncate text-xl font-bold tracking-tight text-white sm:text-2xl">Sala de Agentes</div>
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-300"><span className={"h-2 w-2 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Session active · topic synced" : cloudState === "local" ? "Session active · local record" : "Connecting…"} · {participants.length} agent{participants.length === 1 ? "" : "s"} in this topic</div>
         </div>
-        <div className="hidden items-center gap-2 rounded-full border border-slate-700 px-3 py-1.5 text-xs text-slate-300 sm:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
+        <div className="hidden items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-xs text-slate-200 lg:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
         <div className="relative shrink-0">
-          <button type="button" onClick={() => setTeamMenuOpen((value) => !value)} aria-haspopup="true" aria-expanded={teamMenuOpen} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-200 hover:bg-slate-800"><Users size={14} /> <span className="hidden sm:inline">Team</span><ChevronDown size={13} className={teamMenuOpen ? "rotate-180 transition" : "transition"} /></button>
+          <button type="button" onClick={() => setTeamMenuOpen((value) => !value)} aria-haspopup="true" aria-expanded={teamMenuOpen} className="flex h-10 items-center gap-2 rounded-full border border-white/15 px-3.5 text-xs font-semibold text-slate-100 hover:bg-white/10"><Users size={15} /> <span className="hidden sm:inline">Team</span><ChevronDown size={13} className={teamMenuOpen ? "rotate-180 transition" : "transition"} /></button>
           {teamMenuOpen && (
-            <div className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[72vh] w-[320px] overflow-y-auto rounded-2xl border border-slate-700 bg-[#0d2017] p-2 shadow-2xl">
+            <div className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[72vh] w-[320px] overflow-y-auto rounded-2xl border border-white/15 bg-[#0C2748] p-2 shadow-2xl">
               <div className="flex items-center justify-between px-2 py-1">
-                <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-500">ALL AGENTS</span>
-                <button type="button" onClick={() => setTeamMenuOpen(false)} className="rounded-md px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800">Close</button>
+                <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-400">ALL AGENTS</span>
+                <button type="button" onClick={() => setTeamMenuOpen(false)} className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10">Close</button>
               </div>
-              <p className="px-2 pb-2 text-[10px] leading-4 text-slate-500">Flip a switch to bring an agent into the room — several can be on at once. An agent appears here as available when its key is saved in Settings. Green light: ready. Red light: quota used up, with the time it can be used again.</p>
+              <p className="px-2 pb-2 text-[10px] leading-4 text-slate-400">Flip a switch to bring an agent into the room — several can be on at once. An agent appears here as available when its key is saved in Settings. Green light: ready. Red light: quota used up, with the time it can be used again.</p>
               <div className="space-y-1">
                 {AGENTS.map((agent) => {
                   const ready = statuses[agent.id]?.configured === true
                   const selected = participants.includes(agent.id)
                   return (
                     <div key={agent.id} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5" style={selected ? { backgroundColor: AGENT_COLORS[agent.id] + "1f", boxShadow: "inset 0 0 0 1px " + AGENT_COLORS[agent.id] + "59" } : undefined}>
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: AGENT_COLORS[agent.id] + "2e", color: AGENT_COLORS[agent.id] }}><Bot size={15} /></span>
+                      <AgentAvatar id={agent.id} size={34} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
                         {renderQuotaLight(agent.id)}
                         <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="mt-0.5 block text-[11px] text-sky-300 underline decoration-dotted underline-offset-2">Get key ↗</a>
                       </span>
-                      <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in this conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-700" : "bg-slate-700") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
+                      <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in this conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-600") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
                         <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (selected ? "left-6" : "left-1")} />
                       </button>
                     </div>
@@ -1096,37 +1130,41 @@ export function AgentWorkspace() {
             </div>
           )}
         </div>
+        <button type="button" onClick={() => { setAccessOpen((value) => !value); setRightOpen((value) => !value) }} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/10" aria-label="Room settings and topic memory"><Settings size={21} /></button>
       </header>
 
       <main className="flex min-h-0 w-full flex-1">
-        <aside className="hidden w-[292px] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0b1b14] p-3 md:flex">
-          <div className="mb-3 flex items-center justify-between px-2">
-            <span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">AI TEAM</span>
-            <span className="rounded-full bg-slate-800 px-2 py-1 text-[10px] text-slate-400">{participants.length} selected</span>
+        <aside className="hidden w-[292px] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0B2440] p-3 md:flex">
+          <div className="mb-3 px-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[22px] font-bold tracking-tight text-white">Agentes</span>
+              <span className="rounded-full bg-[#F5C518] px-3 py-1 text-[11px] font-bold text-[#0A2540]">Online</span>
+            </div>
+            <div className="mt-0.5 text-xs text-slate-400">{participants.length} in this topic · {AGENTS.filter((agent) => statuses[agent.id]?.configured).length} connected</div>
           </div>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">WORKING MODE</div>
           <div className="mb-3 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-emerald-600 bg-emerald-950/40 text-emerald-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
-            <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-emerald-600 bg-emerald-950/40 text-emerald-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
+            <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-[#F5C518] bg-[#F5C518]/15 text-amber-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
+            <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-[#F5C518] bg-[#F5C518]/15 text-amber-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
           </div>
           <label className="mb-1 block text-[10px] font-semibold tracking-[0.16em] text-slate-500">ASSIGN COORDINATOR</label>
-          <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="mb-3 w-full rounded-lg border border-slate-700 bg-[#10251b] px-3 py-2 text-xs text-slate-200">
+          <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="mb-3 w-full rounded-lg border border-slate-700 bg-[#0E2C4E] px-3 py-2 text-xs text-slate-200">
             {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
             {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : " · add API key in Settings"}</option>)}
           </select>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
-          <div className="mt-3 rounded-xl border border-slate-800 bg-[#10251b] p-3">
+          <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory isolation</div>
             <p className="text-[11px] leading-5 text-slate-500">Each provider receives this topic&apos;s pinned brief, its rolling summary and your new message — never the full transcript, and never other topics.</p>
           </div>
-          <div className="mt-3 rounded-xl border border-slate-800 bg-[#10251b] p-3">
+          <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
             <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only GitHub, Vercel and Supabase lookups. Requires the server switch and a grant for each agent.</p>
             <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is enabled." : "Server access is off."} GitHub {services?.github.configured ? "ready" : "not configured"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
           </div>
-          <div className="mt-3 rounded-xl border border-slate-800 bg-[#10251b] p-3">
+          <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
             {renderToolPermissions()}
             <p className="mt-2 text-[10px] leading-4 text-slate-500">Read only. No writes, merges, deployments or database changes.</p>
@@ -1135,22 +1173,37 @@ export function AgentWorkspace() {
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-800 bg-[#0a1913] px-3 py-2 md:hidden">
-            <span className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : (coordinatorId === "none" ? "You · Team lead" : AGENT_NAMES[coordinatorId] + " · Coordinator")}</span>
-            {AGENTS.map((agent) => (
-              <button key={agent.id} type="button" role="switch" aria-checked={participants.includes(agent.id)}
-                disabled={!statuses[agent.id]?.configured || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
-                className={"shrink-0 rounded-full border px-3 py-2 text-xs font-medium " +
-                  (participants.includes(agent.id) ? "border-slate-500 bg-[#17412c] text-white" : "border-slate-800 text-slate-400") +
-                  (!statuses[agent.id]?.configured ? " opacity-40" : "")}
-                style={participants.includes(agent.id) ? { borderColor: AGENT_COLORS[agent.id], color: AGENT_COLORS[agent.id] } : undefined}>
-                {agent.name} {participants.includes(agent.id) ? "✓" : "+"}
-              </button>
-            ))}
-            <button type="button" onClick={() => setAccessOpen((value) => !value)} className="shrink-0 rounded-full border border-slate-700 px-3 py-2 text-xs text-slate-300">{accessOpen ? "Close access" : "Access"}</button>
+          <div className="border-b border-white/[0.06] px-3 pb-1 pt-3 md:hidden">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-[11px] font-semibold text-slate-300">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : (coordinatorId === "none" ? "You · Team lead" : AGENT_NAMES[coordinatorId] + " · Coordinator")}</span>
+              <button type="button" onClick={() => setAccessOpen((value) => !value)} className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-slate-200">{accessOpen ? "Close access" : "Access"}</button>
+            </div>
+            <div className="flex gap-2.5 overflow-x-auto pb-3 pt-1">
+              {AGENTS.map((agent) => {
+                const ready = statuses[agent.id]?.configured === true
+                const selected = participants.includes(agent.id)
+                const quota = quotaFor(agent.id)
+                return (
+                  <button key={agent.id} type="button" role="switch" aria-checked={selected}
+                    aria-label={"Include " + agent.name + " in this conversation"}
+                    disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
+                    className={"flex w-[92px] shrink-0 flex-col items-center gap-1.5 rounded-[24px] px-2 py-3.5 text-center transition " + (!ready || sending || participantSaving ? "cursor-not-allowed opacity-45" : "")}
+                    style={selected
+                      ? { background: "linear-gradient(160deg, " + AGENT_COLORS[agent.id] + ", " + AGENT_COLORS[agent.id] + "B8)", boxShadow: "0 8px 20px " + AGENT_COLORS[agent.id] + "45" }
+                      : { background: "rgba(255,255,255,0.045)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.09)" }}>
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/25 text-[15px] font-bold text-white" style={{ textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>{agentInitials(agent.name)}</span>
+                    <span className="w-full truncate text-[13px] font-bold text-white">{agent.name}</span>
+                    <span className={"flex items-center gap-1 text-[9px] font-semibold " + (selected ? "text-white/90" : quota.state === "needs-key" ? "text-amber-300" : quota.state === "exhausted" ? "text-rose-300" : "text-slate-400")}>
+                      <span className={"h-1.5 w-1.5 rounded-full " + (quota.state === "needs-key" ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : "bg-emerald-400")} />
+                      {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "In topic" : "Ready"}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
-          {accessOpen && <div className="space-y-3 border-b border-slate-800 bg-[#0d2017] p-3 md:hidden">
-            <div className="rounded-xl border border-emerald-800/60 bg-[#10251b] p-3">
+          {accessOpen && <div className="space-y-3 border-b border-slate-800 bg-[#0C2748] p-3 md:hidden">
+            <div className="rounded-xl border border-emerald-800/60 bg-[#0E2C4E] p-3">
               <div className="mb-1 text-xs font-semibold text-emerald-200">Connect your agents</div>
               <p className="mb-3 text-[11px] leading-5 text-slate-400">Add a missing provider key in CRM Settings → AGENTS — API KEYS. Keys stay private on the server; reopen this workspace to refresh connection status.</p>
               <div className="grid grid-cols-2 gap-2">
@@ -1158,37 +1211,37 @@ export function AgentWorkspace() {
               </div>
               <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is a separate Gateway bridge, not a provider API key. It must be coordinated through the Gateway relay.</p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#10251b] p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Working mode</div>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-emerald-600 bg-emerald-950/40 text-emerald-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
-                <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-emerald-600 bg-emerald-950/40 text-emerald-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
+                <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-[#F5C518] bg-[#F5C518]/15 text-amber-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
+                <button type="button" onClick={() => setMode("free")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "free" ? "border-[#F5C518] bg-[#F5C518]/15 text-amber-200" : "border-slate-700 text-slate-400")}>Free conversation</button>
               </div>
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">ASSIGN COORDINATOR</label>
-              <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0a1b13] px-3 py-2 text-xs text-slate-200">
+              <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0A2038] px-3 py-2 text-xs text-slate-200">
                 {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
                 {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : " · add API key in Settings"}</option>)}
               </select>
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">MEMORY FOR THIS TOPIC ONLY</label>
-              <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={4} placeholder="Notes and decisions for this topic only." className="w-full resize-y rounded-lg border border-slate-700 bg-[#0a1b13] p-2 text-xs text-slate-200 outline-none" />
+              <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={4} placeholder="Notes and decisions for this topic only." className="w-full resize-y rounded-lg border border-slate-700 bg-[#0A2038] p-2 text-xs text-slate-200 outline-none" />
               <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#10251b] p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
               <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only lookups. Requires server access and a per-agent read grant.</p>
               <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#10251b] p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
               {renderToolPermissions()}
             </div>
           </div>}
 
           <div className="flex min-h-[64px] shrink-0 items-center gap-3 border-b border-slate-800 px-4 py-3 sm:px-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#17412c]"><Sparkles size={19} /></div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl text-[#0A2540]" style={{ background: "linear-gradient(135deg, #FFC82E, #F5C518)" }}><Sparkles size={19} /></div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base font-semibold sm:text-sm">AI Team · Shared topic</h1>
+                <h1 className="text-base font-bold sm:text-[15px]">Team chat · Shared topic</h1>
                 <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : (coordinatorId === "none" ? "Owner-directed" : AGENT_NAMES[coordinatorId] + " leads")}</span>
               </div>
               <p className="text-xs text-slate-500">{statusText}</p>
@@ -1199,29 +1252,42 @@ export function AgentWorkspace() {
             <button type="button" onClick={() => setRightOpen((v) => !v)} className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:flex" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
           </div>
 
-          {activityOpen && <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-slate-800 bg-[#0b1b14] p-3 xl:hidden">{renderLiveActivity()}</div>}
+
+          <div className="shrink-0 px-3 pt-3 sm:px-6">
+            <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
+              <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                <Pin size={15} className="text-[#F5C518]" />
+                <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#F5C518]">Brief Común</span>
+                <span className="rounded-full bg-[#F5C518] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">Fijo</span>
+                <span className="ml-auto text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : "Owner-directed"} · {participants.length} agent{participants.length === 1 ? "" : "s"} in this topic</span>
+              </div>
+              <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-100">{topicNotes.trim() ? topicNotes.trim() : "Standing brief pinned for this topic: every agent answers directly, in one parallel round — answer first, only the needed detail, no coordination ceremony. Add this topic's own notes and decisions from Access (phone) or Topic memory (desktop); they travel pinned with every message."}</p>
+              <p className={"mt-1.5 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : "text-amber-300/90")}>{cloudState === "saved" ? "Topic archive connected — this brief and the rolling summary are saved with the topic." : "Local record — the brief still travels pinned with every message."}</p>
+            </div>
+          </div>
+          {activityOpen && <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b border-white/[0.06] bg-[#0B2440] p-3 xl:hidden">{renderLiveActivity()}</div>}
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
-              <div ref={scrollRef} className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-10 sm:py-8 xl:px-14">
+              <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
                 {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
-                  <form onSubmit={signInToWorkspace} className="mx-auto w-full max-w-[620px] rounded-2xl border border-emerald-800/70 bg-[#10251b] p-5 shadow-xl sm:p-7">
+                  <form onSubmit={signInToWorkspace} className="mx-auto w-full max-w-[620px] rounded-2xl border border-emerald-800/70 bg-[#0E2C4E] p-5 shadow-xl sm:p-7">
                     <div className="mb-3 flex items-center gap-2 text-emerald-200"><ShieldCheck size={18} /><h2 className="text-base font-semibold">Sign in to Copiloto CRM</h2></div>
                     <p className="mb-5 text-sm leading-6 text-slate-400">Use your existing CRM account to connect the AI Team workspace. Your password is sent directly to the CRM authentication service and is never stored in this chat.</p>
                     <label htmlFor="ai-team-email" className="mb-1 block text-xs font-medium text-slate-300">CRM email</label>
-                    <input id="ai-team-email" type="email" autoComplete="username" required value={loginEmail} onChange={(event) => setLoginEmail(event.target.value)} className="mb-3 min-h-12 w-full rounded-xl border border-slate-700 bg-[#081810] px-3 text-base text-white outline-none focus:border-emerald-500" />
+                    <input id="ai-team-email" type="email" autoComplete="username" required value={loginEmail} onChange={(event) => setLoginEmail(event.target.value)} className="mb-3 min-h-12 w-full rounded-xl border border-slate-700 bg-[#081E33] px-3 text-base text-white outline-none focus:border-emerald-500" />
                     <label htmlFor="ai-team-password" className="mb-1 block text-xs font-medium text-slate-300">Password</label>
-                    <input id="ai-team-password" type="password" autoComplete="current-password" required value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} className="mb-3 min-h-12 w-full rounded-xl border border-slate-700 bg-[#081810] px-3 text-base text-white outline-none focus:border-emerald-500" />
+                    <input id="ai-team-password" type="password" autoComplete="current-password" required value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} className="mb-3 min-h-12 w-full rounded-xl border border-slate-700 bg-[#081E33] px-3 text-base text-white outline-none focus:border-emerald-500" />
                     {loginError && <p role="alert" className="mb-3 text-sm text-rose-300">{loginError}</p>}
-                    <button type="submit" disabled={loginBusy || !loginEmail.trim() || !loginPassword} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-50">{loginBusy ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}{loginBusy ? "Signing in…" : "Sign in and connect agents"}</button>
+                    <button type="submit" disabled={loginBusy || !loginEmail.trim() || !loginPassword} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F5C518] px-4 text-sm font-bold text-[#0B2A4A] hover:bg-[#FFD84D] disabled:opacity-50">{loginBusy ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}{loginBusy ? "Signing in…" : "Sign in and connect agents"}</button>
                     {!crmCloudConfigured() && <p className="mt-3 text-xs text-amber-300">CRM authentication environment settings are missing in this Preview. An administrator must configure the public CRM URL and publishable key.</p>}
                   </form>
                 ) : <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>)}
                 
                 {messages.length === 0 && (
-                  <div className="mx-auto mt-10 max-w-[1080px] rounded-2xl border border-slate-800 bg-[#10251b] p-6 sm:p-8">
-                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#17412c]"><Sparkles size={22} /></div>
+                  <div className="mx-auto mt-10 max-w-[1080px] rounded-2xl border border-slate-800 bg-[#0E2C4E] p-6 sm:p-8">
+                    <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#14365E]"><Sparkles size={22} /></div>
                     <h2 className="text-xl font-semibold">One topic. One conversation. Coordinated agents.</h2>
                     <p className="mt-2 text-sm leading-6 text-slate-400">Keep a normal one-to-one chat or bring selected specialists into this same thread. Every agent answers your message at the same time, in one pass — the coordinator synthesizes only when you ask, or for the closing summary. Each provider receives the pinned brief, the rolling summary and your new message; the full transcript is kept as the record and is never re-sent.</p>
                     <div className="mt-4 flex flex-wrap gap-2">
@@ -1230,9 +1296,10 @@ export function AgentWorkspace() {
                     </div>
                   </div>
                 )}
+                <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-4 2xl:max-w-[1680px] lg:grid-cols-2">
                 {messages.map((message) => {
                   if (message.role === "event") return (
-                    <div key={message.id} className="mx-auto w-full max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-slate-800 bg-[#0d2017] px-4 py-3">
+                    <div key={message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 lg:col-span-2">
                       <div className="mb-1 flex items-center justify-between gap-3">
                         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{message.eventSource || "Workspace activity"}</span>
                         <span className={"text-[10px] font-semibold " + (message.eventStatus === "failed" ? "text-rose-300" : message.eventStatus === "completed" ? "text-emerald-300" : "text-emerald-300")}>{message.eventStatus || "info"}{message.eventVerified ? " · confirmed" : ""}</span>
@@ -1244,53 +1311,62 @@ export function AgentWorkspace() {
                   const label = message.role === "user" ? "You" : message.agentName || AGENT_NAMES[message.agentId || "openai"]
                   const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
                   return (
-                    <div key={message.id} className={"mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] gap-3 2xl:max-w-[1680px] " + (message.role === "user" ? "justify-end" : "justify-start")}>
-                      {message.role === "assistant" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: (agentColor || "#17412c") + "2e", color: agentColor }}><Bot size={16} /></div>}
-                      <div className={"max-w-[94%] rounded-2xl px-5 py-4 lg:max-w-[86%] " + (message.role === "user" ? "bg-[#1b5738] text-white" : "border border-slate-800 bg-[#10251b] text-slate-200")} style={agentColor ? { borderColor: agentColor + "59", borderLeftWidth: 3 } : undefined}>
-                        <div className="mb-2 text-xs font-semibold tracking-wide text-slate-400 sm:text-[10px]" style={agentColor ? { color: agentColor } : undefined}>{label}</div>
-                        <div className="break-words text-base leading-7 sm:text-sm sm:leading-6">{renderFormatted(message.content)}</div>
-                        <div className="mt-2 text-right text-[10px] text-slate-500">{message.time}</div>
+                    <div key={message.id} className={message.role === "user" ? "flex justify-end lg:col-span-2" : "flex items-start gap-2.5"}>
+                      {message.role === "assistant" && <AgentAvatar id={message.agentId || "openai"} size={34} />}
+                      <div className={"min-w-0 rounded-[20px] px-4 py-3 " + (message.role === "user" ? "max-w-[88%] text-[#0B2A4A] lg:max-w-[60%]" : "max-w-[92%] flex-1 text-slate-100")}
+                        style={message.role === "user"
+                          ? { background: "linear-gradient(135deg, #FFD84D, #F5C518)" }
+                          : { background: "linear-gradient(150deg, " + (agentColor || "#14365E") + "47, " + (agentColor || "#14365E") + "1A)", boxShadow: "inset 0 0 0 1px " + (agentColor || "#14365E") + "40" }}>
+                        <div className="mb-1 flex items-baseline justify-between gap-3">
+                          <span className="text-xs font-bold sm:text-[11px]" style={message.role === "user" ? { color: "#0B2A4A" } : { color: agentColor }}>{label}</span>
+                          <span className={"shrink-0 text-[10px] " + (message.role === "user" ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
+                        </div>
+                        <div className={"break-words text-[15px] leading-6 sm:text-sm sm:leading-6 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
                       </div>
+                      {message.role === "user" && <span aria-hidden="true" className="flex h-[34px] w-[34px] shrink-0 select-none items-center justify-center rounded-full text-[11px] font-bold text-[#0B2A4A]" style={{ background: "linear-gradient(135deg, #FFD84D, #F5C518)" }}>MG</span>}
                     </div>
                   )
                 })}
-                {sending && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> "The team is answering — all at once, in one pass…"</div>}
+                {sending && <div className="flex items-center gap-2 text-xs text-slate-400 lg:col-span-2"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
+                </div>
               </div>
 
-              <div className="border-t border-slate-800 bg-[#0b1b14] px-3 py-3 sm:px-6 sm:py-4">
+              <div className="border-t border-white/[0.06] bg-[#0B2440]/70 px-3 py-3 sm:px-6 sm:py-4">
                 <div className="mx-auto w-full max-w-[1400px]">
                   <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
                     <span className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">CLOSE CONVERSATION</span>
-                    <select value={summaryAgent} onChange={(event) => setSummaryAgentId(event.target.value as ProviderId)} disabled={sending || summaryBusy} className="rounded-lg border border-slate-700 bg-[#10251b] px-2 py-1.5 text-[11px] text-slate-200" aria-label="Agent who writes the closing summary">
+                    <select value={summaryAgent} onChange={(event) => setSummaryAgentId(event.target.value as ProviderId)} disabled={sending || summaryBusy} className="rounded-lg border border-slate-700 bg-[#0E2C4E] px-2 py-1.5 text-[11px] text-slate-200" aria-label="Agent who writes the closing summary">
                       {AGENTS.filter((agent) => statuses[agent.id]?.configured).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
                     </select>
                     <button type="button" onClick={() => void makeSummary()} disabled={!threadId || !messages.length || !summaryAgent || sending || summaryBusy} className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"><FileText size={12} /> {summaryBusy ? "Writing summary…" : "Make summary"}</button>
                     {savedSummary && <span className="text-[10px] text-emerald-400">A closing summary is saved as this conversation&apos;s permanent record.</span>}
                     {!savedSummary && <span className="text-[10px] text-slate-600">The designated agent writes the summary — only the summary is kept as the record.</span>}
                   </div>
-                  <div className="flex items-end gap-2 rounded-2xl border border-slate-700 bg-[#10251b] p-3 focus-within:border-slate-500">
-                    <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startVoice} disabled={sending} aria-label={listening ? "Stop voice input" : "Start voice input"} className={"relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + (listening ? "bg-emerald-700 text-white" : "text-slate-400 hover:bg-slate-800 hover:text-white") + " disabled:opacity-40"}>
-                      {listening ? <MicOff size={18} /> : <Mic size={18} />}
-                      {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#111d28]" />}
+                  <div className="flex items-center gap-1.5 rounded-[30px] border-2 border-[#F5C518]/80 bg-[#0C2748] py-1.5 pl-1.5 pr-1.5 focus-within:border-[#F5C518]">
+                    <button type="button" onClick={newConversation} aria-label="New topic" title="New topic" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#F5C518] hover:bg-white/10"><Plus size={22} /></button>
+                    <button type="button" onClick={listening ? () => recognitionRef.current?.stop() : startVoice} disabled={sending} aria-label={listening ? "Stop voice input" : "Start voice input"} className={"relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full " + (listening ? "bg-[#F5C518] text-[#0B2A4A]" : "text-slate-300 hover:bg-white/10 hover:text-white") + " disabled:opacity-40"}>
+                      {listening ? <MicOff size={19} /> : <Mic size={19} />}
+                      {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#0C2748]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={mode === "coordinated" ? "Message the team — everyone answers at once, in one pass…" : "Message the team — you direct the conversation…"} disabled={sending} className="max-h-40 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-base text-white outline-none placeholder:text-slate-600 disabled:opacity-50" />
-                    <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + (voiceReply ? "bg-emerald-900/60 text-emerald-300" : "text-slate-500 hover:bg-slate-800")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
-                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || (!participants.length && coordinatorId === "none" && mode === "free")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#237447] text-white hover:bg-[#2c8a55] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message">{sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}</button>
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder="Escribe un mensaje para todos…" disabled={sending} className="max-h-40 min-h-11 flex-1 resize-y bg-transparent px-2 py-2.5 text-base text-white outline-none placeholder:text-slate-400 disabled:opacity-50" />
+                    <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"hidden h-10 w-10 shrink-0 items-center justify-center rounded-full sm:flex " + (voiceReply ? "bg-[#F5C518]/20 text-[#F5C518]" : "text-slate-500 hover:bg-white/10")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || (!participants.length && coordinatorId === "none" && mode === "free")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F5C518] text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message to all agents">{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
                   </div>
                   <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500">
                     <span>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : "Mic starts only when you tap it. The selected team replies in this topic.")}</span>
                     <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
                   </div>
+                  <button type="button" onClick={() => setActivityOpen((value) => !value)} className="mt-1.5 w-full text-center text-[11px] font-semibold text-[#F5C518] xl:hidden">Toca un avatar para ver la actividad en vivo del agente</button>
                 </div>
               </div>
             </div>
 
             {rightOpen && (
-              <aside className="hidden w-[330px] shrink-0 flex-col border-l border-slate-800 bg-[#0b1b14] p-4 lg:flex">
+              <aside className="hidden w-[330px] shrink-0 flex-col border-l border-slate-800 bg-[#0B2440] p-4 lg:flex">
                 <div className="mb-4 flex items-center justify-between"><span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">MEMORY FOR THIS TOPIC ONLY</span><Clock3 size={14} className="text-slate-500" /></div>
-                <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={5} placeholder="Notes and decisions for this topic. Only included agents receive these notes." className="mb-3 w-full resize-y rounded-lg border border-slate-700 bg-[#0a1b13] p-2 text-xs text-slate-200 outline-none" />
+                <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={5} placeholder="Notes and decisions for this topic. Only included agents receive these notes." className="mb-3 w-full resize-y rounded-lg border border-slate-700 bg-[#0A2038] p-2 text-xs text-slate-200 outline-none" />
                 <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mb-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic memory</button>
-                <div className="mb-4 rounded-xl border border-slate-800 bg-[#10251b] p-3">
+                <div className="mb-4 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
                   <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory status</div>
                   <p className="text-xs text-slate-400">{cloudState === "saved" ? "This topic is saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "The live transcript stays in this browser until the final report is archived to your CRM. Browser localStorage is not encrypted; cloud archiving requires the approved database migration."}</p>
                   <div className="mt-2 flex items-center gap-1 text-[10px] text-slate-500">{cloudState === "saved" ? <Check size={11} className="text-emerald-400" /> : <AlertCircle size={11} />} {cloudState === "saved" ? "Synced" : "Local fallback"}</div>
@@ -1308,7 +1384,7 @@ export function AgentWorkspace() {
                 <div className="mt-3 border-t border-slate-800 pt-3 text-[10px] leading-5 text-slate-600">Only your authenticated account can read its saved topics. Each provider receives the pinned brief, the rolling summary and your new message — not the full transcript.</div>
               </aside>
             )}
-            <aside className="hidden w-[300px] shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-[#0b1b14] p-4 xl:flex">
+            <aside className="hidden w-[330px] shrink-0 flex-col overflow-y-auto border-l border-white/[0.06] bg-[#0B2440]/60 p-4 xl:flex">
               {renderLiveActivity()}
             </aside>
           </div>
