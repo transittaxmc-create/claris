@@ -23,8 +23,8 @@ export async function GET() {
   }
   const { data: rows, error: readError } = await supabase
     .from("agent_messages")
-    .select("id, sender_agent_id, recipient_agent_id, subject, message_type, body, created_at")
-    .order("created_at", { ascending: false })
+    .select("id, sender_agent_id, recipient_agent_id, subject, message_type, body, sent_at")
+    .order("sent_at", { ascending: false })
     .limit(20)
   if (readError) {
     return NextResponse.json({ available: false, reason: "gateway_read_failed", items: [] })
@@ -43,7 +43,7 @@ export async function GET() {
       subject: typeof row.subject === "string" && row.subject ? row.subject : "(no subject)",
       type: typeof row.message_type === "string" ? row.message_type : "message",
       preview: text.replace(/\s+/g, " ").slice(0, 240),
-      time: typeof row.created_at === "string" ? new Date(row.created_at).toLocaleString() : "",
+      time: typeof row.sent_at === "string" ? new Date(row.sent_at).toLocaleString() : "",
     }
   })
   return NextResponse.json({ available: true, items })
