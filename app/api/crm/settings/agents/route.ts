@@ -46,7 +46,11 @@ async function writeConfig(
   vehicle: Record<string, unknown>,
   cfg: AgentConfig,
 ) {
-  vehicle.agentConfig = { keys: cfg.keys, custom: cfg.custom }
+  vehicle.agentConfig = {
+    keys: cfg.keys,
+    custom: cfg.custom,
+    ...(cfg.cloudflareAccountId ? { cloudflareAccountId: cfg.cloudflareAccountId } : {}),
+  }
   const { error } = await supabase!.from("crm_settings").upsert(
     { user_id: userId, vehicle, updated_at: new Date().toISOString() },
     { onConflict: "user_id" },
@@ -55,7 +59,7 @@ async function writeConfig(
 }
 
 function readConfig(vehicle: Record<string, unknown>): AgentConfig {
-  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown }
+  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown; cloudflareAccountId?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (raw.keys && typeof raw.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
@@ -79,7 +83,13 @@ function readConfig(vehicle: Record<string, unknown>): AgentConfig {
       })
     }
   }
-  return { keys, custom }
+  return {
+    keys,
+    custom,
+    ...(typeof raw.cloudflareAccountId === "string" && raw.cloudflareAccountId.trim()
+      ? { cloudflareAccountId: raw.cloudflareAccountId.trim() }
+      : {}),
+  }
 }
 
 const validKeyShape = (key: string) => key.length >= 10 && key.length <= 512 && !/\s/.test(key)
@@ -110,6 +120,38 @@ const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
     }),
   xai: (key) =>
     fetch("https://api.x.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  openrouter: (key) =>
+    fetch("https://openrouter.ai/api/v1/auth/key", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  // §83: Z.AI no publica un endpoint de metadatos sin costo; la sonda
+  // es una corrida mínima (1 token) contra su modelo gratis más
+  // ligero — cuesta $0 porque el modelo es gratis.
+  zai: (key) =>
+    fetch("https://api.z.ai/api/paas/v4/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({
+        model: "glm-4.5-flash",
+        messages: [{ role: "user", content: "hi" }],
+        max_tokens: 1,
+      }),
+    }),
+  groq: (key) =>
+    fetch("https://api.groq.com/openai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  // §83: verificación oficial del token contra la API de Cloudflare
+  // (el Account ID se guarda junto al token; ver el caso especial en
+  // el POST).
+  cloudflare: (key) =>
+    fetch("https://api.cloudflare.com/client/v4/user/tokens/verify", {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8000),
     }),
@@ -148,6 +190,14 @@ async function seedFromEnv(
       }
     }
   }
+  // §83: el Account ID de Cloudflare acompaña al token sembrado.
+  if (cfg.keys.cloudflare && !cfg.cloudflareAccountId) {
+    const envAccount = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim()
+    if (envAccount) {
+      cfg.cloudflareAccountId = envAccount
+      if (!seeded.includes("cloudflare")) seeded.push("cloudflare")
+    }
+  }
   if (seeded.length) {
     await writeConfig(supabase, userId, vehicle, cfg)
   }
@@ -174,7 +224,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const s = await session()
   if ("error" in s) return s.error
-  let body: { provider?: unknown; key?: unknown; custom?: Record<string, unknown>; seed?: unknown; brief?: unknown } = {}
+  let body: { provider?: unknown; key?: unknown; accountId?: unknown; custom?: Record<string, unknown>; seed?: unknown; brief?: unknown } = {}
   try {
     body = await request.json()
   } catch {
@@ -202,6 +252,27 @@ export async function POST(request: Request) {
       ...(await getAgentsStatus()),
       brief: { present: true, updatedAt: (vehicle.agentBrief as { updatedAt: string }).updatedAt, chars: text.length },
     })
+  }
+
+  // ── Cloudflare Workers AI (§83): DOS valores — Account ID + API
+  // Token. El token se valida contra la API de Cloudflare antes de
+  // guardar; ambos viven en el mismo agentConfig (el token en keys,
+  // el ID en cloudflareAccountId).
+  if (body.provider === "cloudflare") {
+    const token = typeof body.key === "string" ? body.key.trim() : ""
+    const accountId = typeof body.accountId === "string" ? body.accountId.trim() : ""
+    if (!validKeyShape(token) || !accountId || accountId.length > 64 || /\s/.test(accountId)) {
+      return NextResponse.json({ error: "invalid_key" }, { status: 400 })
+    }
+    const verdict = await verifyBuiltInKey("cloudflare", token)
+    if (verdict === "rejected") {
+      return NextResponse.json({ error: "key_rejected_by_cloudflare" }, { status: 422 })
+    }
+    cfg.keys.cloudflare = token
+    cfg.cloudflareAccountId = accountId
+    const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+    if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+    return NextResponse.json({ ...(await getAgentsStatus()), verified: verdict === "ok" })
   }
 
   // ── Llave de un agente integrado (§75–§76) ────────────────────────
@@ -277,6 +348,8 @@ export async function DELETE(request: Request) {
   const cfg = readConfig(vehicle)
   if (typeof body.provider === "string" && BUILT_IN_AGENT_IDS.includes(body.provider as BuiltInAgentId)) {
     delete cfg.keys[body.provider as BuiltInAgentId]
+    // §83: borrar Cloudflare quita también su Account ID guardado.
+    if (body.provider === "cloudflare") delete cfg.cloudflareAccountId
   } else if (typeof body.customId === "string") {
     cfg.custom = cfg.custom.filter((a) => a.id !== body.customId)
   } else {
