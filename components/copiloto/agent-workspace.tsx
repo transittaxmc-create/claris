@@ -124,6 +124,32 @@ const AGENT_QUOTA_NOTES: Partial<Record<ProviderId, string>> = {
   alibaba: "1M tokens per model · 90 days (§87)",
   netmind: "1,000 one-time signup credits (§89)",
 }
+
+/** §90: cada agente lleva el enlace OFICIAL a la página donde se
+ *  crea su llave — verificado contra la documentación oficial de
+ *  cada proveedor (2026-12-04). Antigravity no tiene llave propia:
+ *  enlaza a la página de la llave de Gemini, con la que corre. */
+export const AGENT_KEY_LINKS: Record<ProviderId, string> = {
+  deepseek: "https://platform.deepseek.com/api_keys",
+  openai: "https://platform.openai.com/api-keys",
+  anthropic: "https://console.anthropic.com/settings/keys",
+  gemini: "https://aistudio.google.com/apikey",
+  xai: "https://console.x.ai",
+  openrouter: "https://openrouter.ai/keys",
+  zai: "https://z.ai/manage-apikey/apikey-list",
+  groq: "https://console.groq.com/keys",
+  cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
+  antigravity: "https://aistudio.google.com/apikey",
+  siliconflow: "https://cloud.siliconflow.com/account/ak",
+  mistral: "https://console.mistral.ai/api-keys",
+  cohere: "https://dashboard.cohere.com/api-keys",
+  pollinations: "https://enter.pollinations.ai",
+  scaleway: "https://console.scaleway.com/iam/api-keys",
+  alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
+  requesty: "https://app.requesty.ai",
+  "vercel-gateway": "https://vercel.com/dashboard",
+  netmind: "https://power.netmind.ai",
+}
 const USAGE_KEY = "copiloto_agent_usage_v1"
 function usagePeriodKey(period: "day" | "month") {
   const now = new Date()
@@ -977,6 +1003,7 @@ export function AgentWorkspace() {
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
                         {renderQuotaLight(agent.id)}
+                        <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="mt-0.5 block text-[11px] text-sky-300 underline decoration-dotted underline-offset-2">Get key ↗</a>
                       </span>
                       <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in this conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-700" : "bg-slate-700") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
                         <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (selected ? "left-6" : "left-1")} />

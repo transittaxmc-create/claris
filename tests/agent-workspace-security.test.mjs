@@ -607,3 +607,58 @@ test("manual index and section record the screen package and the desktop layout 
   assert.match(manual, /370px → 380px/)
   assert.match(manual, /Make summary/)
 })
+
+test("every agent carries the verified link to its key page — room dropdown and Settings (§90)", () => {
+  const links = {
+    deepseek: "https://platform.deepseek.com/api_keys",
+    openai: "https://platform.openai.com/api-keys",
+    anthropic: "https://console.anthropic.com/settings/keys",
+    gemini: "https://aistudio.google.com/apikey",
+    xai: "https://console.x.ai",
+    openrouter: "https://openrouter.ai/keys",
+    zai: "https://z.ai/manage-apikey/apikey-list",
+    groq: "https://console.groq.com/keys",
+    cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
+    siliconflow: "https://cloud.siliconflow.com/account/ak",
+    mistral: "https://console.mistral.ai/api-keys",
+    cohere: "https://dashboard.cohere.com/api-keys",
+    pollinations: "https://enter.pollinations.ai",
+    scaleway: "https://console.scaleway.com/iam/api-keys",
+    alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
+    requesty: "https://app.requesty.ai",
+    netmind: "https://power.netmind.ai",
+  }
+  for (const [id, url] of Object.entries(links)) {
+    assert.ok(workspace.includes(url), "workspace AGENT_KEY_LINKS missing " + id + " " + url)
+    assert.ok(ajustes.includes(url), "ajustes key link missing " + id + " " + url)
+  }
+  // Vercel AI Gateway's key lives in Miguel's Vercel dashboard; Antigravity links to the Gemini key page it runs on
+  assert.ok(workspace.includes("https://vercel.com/dashboard"))
+  assert.ok(ajustes.includes("https://vercel.com/dashboard"))
+  assert.match(workspace, /antigravity: "https:\/\/aistudio\.google\.com\/apikey"/)
+  assert.match(workspace, /AGENT_KEY_LINKS\[agent\.id\]/)
+  assert.match(workspace, /Get key ↗/)
+  assert.match(ajustes, /keyUrl=/)
+  assert.match(ajustes, /Get key ↗/)
+  // NVIDIA is NOT a mounted provider (Miguel's decision, §90): no built-in id, no Settings field
+  assert.doesNotMatch(agentKeys, /\| "nvidia"/)
+  assert.doesNotMatch(ajustes, /saveBuiltIn\("nvidia"\)/)
+})
+
+test("Settings classifies the agent keys behind one dropdown — only the picked agent's form opens (§90)", () => {
+  assert.match(ajustes, /const \[agentPick, setAgentPick\] = useState<string>\("gemini"\)/)
+  assert.match(ajustes, /<select value=\{agentPick\}/)
+  for (const id of ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
+    assert.ok(ajustes.includes('<option value="' + id + '">'), "missing option " + id)
+    assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
+  }
+  const gates = ajustes.match(/agentPick ===/g) || []
+  assert.equal(gates.length, 18)
+})
+
+test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
+  assert.match(manual, /EVERY AGENT CARRIES ITS KEY WEBSITE/)
+  assert.match(manual, /SETTINGS KEYS ARE CLASSIFIED/)
+  assert.match(manual, /NVIDIA — EVALUATED AND NOT MOUNTED/)
+  assert.match(manual, /testing and evaluation only, not production/)
+})
