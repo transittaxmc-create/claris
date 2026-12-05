@@ -7,7 +7,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * fila de crm_settings, dentro del jsonb del vehículo, en el campo
  * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
  *   agentConfig = {
- *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare? },
+ *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere? },
  *     cloudflareAccountId?: string  // §83: la cuenta de Cloudflare
  *             // acompaña al token guardado en keys.cloudflare
  *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
@@ -19,7 +19,8 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * Settings; 2) la variable de entorno (GEMINI_API_KEY / OPENAI_API_KEY
  * / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY /
  * OPENROUTER_API_KEY / ZAI_API_KEY / GROQ_API_KEY /
- * CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID). Ninguna función de este archivo devuelve una
+ * CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID / SILICONFLOW_API_KEY /
+ * MISTRAL_API_KEY / COHERE_API_KEY). Ninguna función de este archivo devuelve una
  * llave a una respuesta: quien llama recibe la respuesta del agente o
  * el estado { configured }.
  * §75: Gemini + DeepSeek (Dixie). §76: + Anthropic (Claude), OpenAI
@@ -39,11 +40,20 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * Antigravity de Miguel NO se conecta: sus términos prohíben usar
  * sus credenciales dentro de apps de terceros; la vía legítima que
  * documenta Google es este agente por la API de Gemini.)
+ * §85: + TRES proveedores gratis más, mismo patrón — SiliconFlow
+ * (API compatible con OpenAI; modelos abiertos con límites fijos en
+ * su nivel gratis y $1 de crédito inicial; el DeepSeek-R1 completo
+ * encabeza el paquete con topes especiales de 30 peticiones/hora y
+ * 100/día sin verificación de identidad), Mistral (plan Experiment
+ * gratis, sin tarjeta, con verificación telefónica; alias `latest`
+ * oficiales) y Cohere (llave trial gratis, sin tarjeta, 1,000
+ * llamadas/mes en total, solo uso de evaluación; su API v2 NO es
+ * formato OpenAI y lleva adaptador propio en /api/ai-chat).
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere"
 
-export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare"]
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere"]
 
 /**
  * EL PAQUETE GRATIS DE OPENROUTER (manual §82, elección de Miguel,
@@ -103,6 +113,56 @@ export const CLOUDFLARE_FREE_PACKAGE: Array<{ id: string; name: string }> = [
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", name: "Llama 3.3 70B" },
   { id: "@cf/qwen/qwen3-30b-a3b-fp8", name: "Qwen3 30B" },
   { id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", name: "DeepSeek-R1 Distill" },
+]
+
+/**
+ * EL PAQUETE DE SILICONFLOW (manual §85, 2026-12-04): API compatible
+ * con OpenAI en https://api.siliconflow.com/v1 (la internacional; la
+ * de China es .cn y exige verificación de identidad china, inutilizable
+ * desde EE. UU.). Según su documentación oficial: los modelos marcados
+ * gratis llevan límites FIJOS de velocidad (las cuentas nuevas empiezan
+ * en el nivel L0: 1,000 RPM / 40,000 TPM) y toda cuenta nueva arranca
+ * con $1 de crédito gratis. DeepSeek-R1 y DeepSeek-V3 tienen topes
+ * especiales: 30 peticiones/hora para todos y 100/día para cuentas sin
+ * verificación de identidad. Orden: el R1 COMPLETO primero (la razón
+ * de este paquete), Qwen3 8B después, GLM-4 9B como respaldo.
+ */
+export const SILICONFLOW_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "deepseek-ai/DeepSeek-R1", name: "DeepSeek-R1" },
+  { id: "Qwen/Qwen3-8B", name: "Qwen3 8B" },
+  { id: "THUDM/GLM-4-9B-0414", name: "GLM-4 9B" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE MISTRAL (manual §85, 2026-12-04): el plan
+ * Experiment de La Plateforme es gratis, sin tarjeta (con verificación
+ * telefónica), da acceso a TODOS los modelos y permite ~1 petición por
+ * segundo por modelo, 500K tokens/minuto y ~1B de tokens/mes por
+ * modelo (los datos del nivel gratis pueden usarse para entrenamiento
+ * salvo que se desactive en la consola de administración). Se usan los
+ * alias oficiales `latest` para que el paquete siga siempre al modelo
+ * vigente: Small primero, Medium después, Codestral (código) como
+ * respaldo. API compatible con OpenAI en https://api.mistral.ai/v1.
+ */
+export const MISTRAL_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "mistral-small-latest", name: "Mistral Small" },
+  { id: "mistral-medium-latest", name: "Mistral Medium" },
+  { id: "codestral-latest", name: "Codestral" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE COHERE (manual §85, 2026-12-04): la llave
+ * trial es gratis, sin tarjeta, con 1,000 llamadas a la API al MES en
+ * total (Chat: 20 peticiones/minuto por modelo) y solo para uso de
+ * evaluación / no comercial, según docs.cohere.com. Su API NO es
+ * formato OpenAI: el chat va a POST https://api.cohere.com/v2/chat y
+ * el texto vuelve en message.content[] (adaptador propio en
+ * /api/ai-chat). Orden: Command A (el buque insignia) primero,
+ * Command R7B (el ligero) como respaldo.
+ */
+export const COHERE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "command-a-03-2025", name: "Command A" },
+  { id: "command-r7b-12-2024", name: "Command R7B" },
 ]
 
 /**
@@ -205,6 +265,9 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   zai: () => (process.env.ZAI_API_KEY || "").trim(),
   groq: () => (process.env.GROQ_API_KEY || "").trim(),
   cloudflare: () => (process.env.CLOUDFLARE_API_TOKEN || "").trim(),
+  siliconflow: () => (process.env.SILICONFLOW_API_KEY || "").trim(),
+  mistral: () => (process.env.MISTRAL_API_KEY || "").trim(),
+  cohere: () => (process.env.COHERE_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: Settings primero, env var
@@ -307,6 +370,9 @@ export type AgentsStatus = {
   zai: { configured: boolean; source: "settings" | "env" | null }
   groq: { configured: boolean; source: "settings" | "env" | null }
   cloudflare: { configured: boolean; source: "settings" | "env" | null }
+  siliconflow: { configured: boolean; source: "settings" | "env" | null }
+  mistral: { configured: boolean; source: "settings" | "env" | null }
+  cohere: { configured: boolean; source: "settings" | "env" | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -342,6 +408,9 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
     zai: st("zai"),
     groq: st("groq"),
     cloudflare,
+    siliconflow: st("siliconflow"),
+    mistral: st("mistral"),
+    cohere: st("cohere"),
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,

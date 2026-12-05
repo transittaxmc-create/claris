@@ -155,6 +155,23 @@ const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8000),
     }),
+  // §85: los tres proveedores publican su catálogo de modelos sin
+  // costo; la sonda es ese GET con la llave (401/403 = rechazada).
+  siliconflow: (key) =>
+    fetch("https://api.siliconflow.com/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  mistral: (key) =>
+    fetch("https://api.mistral.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+  cohere: (key) =>
+    fetch("https://api.cohere.com/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
 }
 
 async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {

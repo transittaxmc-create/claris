@@ -3,7 +3,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
 
-const ALLOWED = new Set(["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity"])
+const ALLOWED = new Set(["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere"])
 const MAX_MESSAGES = 80
 const MAX_CHARS = 120000
 
