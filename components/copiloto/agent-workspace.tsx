@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 
-type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter"
+type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare"
 type SpecialistId = ProviderId
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
@@ -32,6 +32,9 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
   { id: "xai", name: "Grok", description: "Adversarial review, security and edge cases" },
   { id: "openrouter", name: "OpenRouter", description: "Free package — Nemotron, ERNIE and Gemma models" },
+  { id: "zai", name: "Z.AI", description: "Free GLM package — GLM-4.7-Flash, vision and GLM-4.5-Flash" },
+  { id: "groq", name: "Groq", description: "Free tier — GPT-OSS 120B and Qwen3.8, very fast" },
+  { id: "cloudflare", name: "Cloudflare", description: "Free package — Llama 3.3 70B, Qwen3 and DeepSeek-R1 Distill" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
   deepseek: "DeepSeek",
@@ -40,6 +43,9 @@ const AGENT_NAMES: Record<ProviderId, string> = {
   gemini: "Gemini",
   xai: "Grok",
   openrouter: "OpenRouter",
+  zai: "Z.AI",
+  groq: "Groq",
+  cloudflare: "Cloudflare",
 }
 const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
 
@@ -70,7 +76,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter"
+      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare"
     )
   } catch { return [] }
 }
@@ -187,7 +193,7 @@ export function AgentWorkspace() {
           ? AGENTS.filter((agent) => nextStatuses[agent.id]?.configured).map((agent) => agent.id)
           : current.filter((id) => nextStatuses[id]?.configured))
         setCoordinatorId((current) => current === "openai" && !nextStatuses.openai?.configured
-          ? (["deepseek", "anthropic", "gemini", "xai", "openrouter"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
+          ? (["deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
           : current)
       })
       .catch((error) => {
