@@ -7,7 +7,9 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * fila de crm_settings, dentro del jsonb del vehículo, en el campo
  * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
  *   agentConfig = {
- *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai? },
+ *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere?, pollinations?, scaleway?, alibaba? },
+ *     cloudflareAccountId?: string  // §83: la cuenta de Cloudflare
+ *             // acompaña al token guardado en keys.cloudflare
  *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
  *             // extra que Miguel agrega; endpoint compatible OpenAI
  *   }
@@ -15,16 +17,248 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * preserva al guardar el vehículo: el navegador NUNCA recibe una llave.
  * Orden de fuentes para un agente integrado: 1) la llave guardada en
  * Settings; 2) la variable de entorno (GEMINI_API_KEY / OPENAI_API_KEY
- * / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY). Ninguna
- * función de este archivo devuelve una llave a una respuesta: quien
- * llama recibe la respuesta del agente o el estado { configured }.
+ * / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY / XAI_API_KEY /
+ * OPENROUTER_API_KEY / ZAI_API_KEY / GROQ_API_KEY /
+ * CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID / SILICONFLOW_API_KEY /
+ * MISTRAL_API_KEY / COHERE_API_KEY / POLLINATIONS_API_KEY /
+ * SCALEWAY_API_KEY / ALIBABA_API_KEY). Ninguna función de este archivo devuelve una
+ * llave a una respuesta: quien llama recibe la respuesta del agente o
+ * el estado { configured }.
  * §75: Gemini + DeepSeek (Dixie). §76: + Anthropic (Claude), OpenAI
- * (ChatGPT) y xAI (Grok), mismo patrón.
+ * (ChatGPT) y xAI (Grok), mismo patrón. §82: + OpenRouter — UNA llave
+ * para el PAQUETE GRATIS de modelos (OPENROUTER_FREE_PACKAGE, abajo):
+ * sin llave guardada el proveedor nace apagado en la sala (switch
+ * deshabilitado, "Needs key"), igual que los demás.
+ * §83: + TRES paquetes gratis más, mismo patrón — Z.AI (GLM Flash a
+ * $0 permanente), Groq (nivel gratis) y Cloudflare Workers AI (10,000
+ * Neurons/día; necesita DOS valores: Account ID + API Token, el ID
+ * vive en `cloudflareAccountId` del mismo agentConfig).
+ * §84: + Antigravity — NO es un proveedor con llave: NO entra en
+ * BuiltInAgentId ni tiene campo en Settings. Es el agente gestionado
+ * de Google en la API de Gemini (Interactions API, preview) y corre
+ * con la llave de Gemini YA guardada: su estado público `antigravity`
+ * en getAgentsStatus ES el estado de Gemini, espejado. (La cuenta de
+ * Antigravity de Miguel NO se conecta: sus términos prohíben usar
+ * sus credenciales dentro de apps de terceros; la vía legítima que
+ * documenta Google es este agente por la API de Gemini.)
+ * §85: + TRES proveedores gratis más, mismo patrón — SiliconFlow
+ * (API compatible con OpenAI; modelos abiertos con límites fijos en
+ * su nivel gratis y $1 de crédito inicial; el DeepSeek-R1 completo
+ * encabeza el paquete con topes especiales de 30 peticiones/hora y
+ * 100/día sin verificación de identidad), Mistral (plan Experiment
+ * gratis, sin tarjeta, con verificación telefónica; alias `latest`
+ * oficiales) y Cohere (llave trial gratis, sin tarjeta, 1,000
+ * llamadas/mes en total, solo uso de evaluación; su API v2 NO es
+ * formato OpenAI y lleva adaptador propio en /api/ai-chat).
+ * §86: + DOS proveedores gratis más, mismo patrón — Pollinations
+ * (gratis permanente: los créditos se GANAN completando Quests, sin
+ * tarjeta; las cantidades de recompensa NO están publicadas) y
+ * Scaleway Generative APIs (proveedor francés/europeo; gratis SOLO
+ * mientras dure su beta — su FAQ oficial dice que al pasar a
+ * disponibilidad general será pago por uso — más 1M de tokens de
+ * bienvenida para clientes nuevos).
+ * §87: + Alibaba (Qwen) como participante INDIVIDUAL, en su propio
+ * paquete — Model Studio internacional (Singapur), API compatible
+ * con OpenAI. Su cuota gratis NO es permanente: cada modelo del
+ * paquete trae SU PROPIA cuota de 1,000,000 de tokens por 90 días
+ * para cuentas nuevas (página oficial de precios, Singapur); las
+ * cuotas de los modelos clásicos (qwen-plus, qwen-turbo, qwen-max,
+ * qwen3-max) fueron RETIRADAS para usuarios nuevos. Pasada la
+ * cuota, los precios de Qwen están entre los más baratos del
+ * mercado (cifras oficiales en ALIBABA_FREE_PACKAGE, abajo).
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba"
 
-export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai"]
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba"]
+
+/**
+ * EL PAQUETE GRATIS DE OPENROUTER (manual §82, elección de Miguel,
+ * 2026-12-04): los modelos `:free` más fuertes del catálogo real de
+ * OpenRouter, EN ORDEN de intento — /api/ai-chat prueba el primero y
+ * cae al siguiente solo si el proveedor falla o limita (429). Todos
+ * cuestan $0; el nivel gratis de la cuenta permite 20 peticiones por
+ * minuto y 50 al día (1,000 al día tras $10 acumulados en créditos).
+ * `name` es la firma visible en el hilo: se ve QUÉ modelo respondió.
+ */
+export const OPENROUTER_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "nvidia/nemotron-3-ultra-550b-a55b:free", name: "Nemotron 3 Ultra" },
+  { id: "nvidia/nemotron-3.5-super-vl:free", name: "Nemotron 3.5 Super VL" },
+  { id: "baidu/ernie-5.5-flash-preview:free", name: "ERNIE-5.5-Flash-Preview" },
+  { id: "google/gemma-4-31b-it:free", name: "Gemma 4 31B" },
+  { id: "particle-ai/particle-1:free", name: "Particle-1" },
+  { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron 3.5 Lightning" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE Z.AI (manual §83, 2026-12-04): los tres modelos
+ * GLM Flash que la página oficial de precios de Z.AI lista a $0
+ * PERMANENTE (entrada, salida y caché en "Free") — no es crédito de
+ * prueba. API compatible con OpenAI en https://api.z.ai/api/paas/v4.
+ * Orden de intento: el texto más nuevo primero, la visión en el medio
+ * (el ojo del paquete) y el Flash anterior como último respaldo.
+ */
+export const ZAI_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "glm-4.7-flash", name: "GLM-4.7-Flash" },
+  { id: "glm-4.6v-flash", name: "GLM-4.6V-Flash" },
+  { id: "glm-4.5-flash", name: "GLM-4.5-Flash" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE GROQ (manual §83, 2026-12-04): los modelos de
+ * chat del plan Free de Groq según su documentación oficial (30 RPM y
+ * 1,000 peticiones al día POR MODELO). Orden: el GPT-OSS grande
+ * primero, Qwen3.8 (razona y ve imágenes) después, el GPT-OSS rápido
+ * como respaldo.
+ */
+export const GROQ_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B" },
+  { id: "qwen/qwen3.8-27b", name: "Qwen3.8 27B" },
+  { id: "openai/gpt-oss-20b", name: "GPT-OSS 20B" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE CLOUDFLARE WORKERS AI (manual §83,
+ * 2026-12-04): IDs exactos del catálogo @cf de Cloudflare, todos
+ * dentro del nivel gratis (10,000 Neurons al día). Se llama por el
+ * endpoint compatible con OpenAI de la cuenta:
+ * /accounts/{accountId}/ai/v1/chat/completions. Orden: Llama 3.3 70B
+ * primero, Qwen3 30B después, DeepSeek-R1 destilado (razonamiento)
+ * como respaldo.
+ */
+export const CLOUDFLARE_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", name: "Llama 3.3 70B" },
+  { id: "@cf/qwen/qwen3-30b-a3b-fp8", name: "Qwen3 30B" },
+  { id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", name: "DeepSeek-R1 Distill" },
+]
+
+/**
+ * EL PAQUETE DE SILICONFLOW (manual §85, 2026-12-04): API compatible
+ * con OpenAI en https://api.siliconflow.com/v1 (la internacional; la
+ * de China es .cn y exige verificación de identidad china, inutilizable
+ * desde EE. UU.). Según su documentación oficial: los modelos marcados
+ * gratis llevan límites FIJOS de velocidad (las cuentas nuevas empiezan
+ * en el nivel L0: 1,000 RPM / 40,000 TPM) y toda cuenta nueva arranca
+ * con $1 de crédito gratis. DeepSeek-R1 y DeepSeek-V3 tienen topes
+ * especiales: 30 peticiones/hora para todos y 100/día para cuentas sin
+ * verificación de identidad. Orden: el R1 COMPLETO primero (la razón
+ * de este paquete), Qwen3 8B después, GLM-4 9B como respaldo.
+ */
+export const SILICONFLOW_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "deepseek-ai/DeepSeek-R1", name: "DeepSeek-R1" },
+  { id: "Qwen/Qwen3-8B", name: "Qwen3 8B" },
+  { id: "THUDM/GLM-4-9B-0414", name: "GLM-4 9B" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE MISTRAL (manual §85, 2026-12-04): el plan
+ * Experiment de La Plateforme es gratis, sin tarjeta (con verificación
+ * telefónica), da acceso a TODOS los modelos y permite ~1 petición por
+ * segundo por modelo, 500K tokens/minuto y ~1B de tokens/mes por
+ * modelo (los datos del nivel gratis pueden usarse para entrenamiento
+ * salvo que se desactive en la consola de administración). Se usan los
+ * alias oficiales `latest` para que el paquete siga siempre al modelo
+ * vigente: Small primero, Medium después, Codestral (código) como
+ * respaldo. API compatible con OpenAI en https://api.mistral.ai/v1.
+ */
+export const MISTRAL_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "mistral-small-latest", name: "Mistral Small" },
+  { id: "mistral-medium-latest", name: "Mistral Medium" },
+  { id: "codestral-latest", name: "Codestral" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE COHERE (manual §85, 2026-12-04): la llave
+ * trial es gratis, sin tarjeta, con 1,000 llamadas a la API al MES en
+ * total (Chat: 20 peticiones/minuto por modelo) y solo para uso de
+ * evaluación / no comercial, según docs.cohere.com. Su API NO es
+ * formato OpenAI: el chat va a POST https://api.cohere.com/v2/chat y
+ * el texto vuelve en message.content[] (adaptador propio en
+ * /api/ai-chat). Orden: Command A (el buque insignia) primero,
+ * Command R7B (el ligero) como respaldo.
+ */
+export const COHERE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "command-a-03-2025", name: "Command A" },
+  { id: "command-r7b-12-2024", name: "Command R7B" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE POLLINATIONS (manual §86, 2026-12-04):
+ * gratis PERMANENTE sin tarjeta — el saldo se gana completando
+ * Quests en pollinations.ai (la primera llave ya gana una
+ * recompensa); las cantidades de recompensa NO están publicadas en
+ * su documentación, así que no se promete ninguna cifra. API
+ * compatible con OpenAI en https://gen.pollinations.ai/v1. IDs
+ * EXACTOS verificados en su lista oficial de modelos
+ * (GET /v1/models, 2026-12-04), todos con entrada utilizable sin
+ * plan de pago (paid_only: false) y saludables: la familia DeepSeek
+ * vigente en su lista es la V4 (ya no lista un V3.2), el Qwen grande
+ * es el VL 235B (ve imágenes, como el ojo de los paquetes §83/§85),
+ * GLM-5.3 y Kimi K3.1 Pro cierran el paquete.
+ */
+export const POLLINATIONS_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+  { id: "qwen/qwen3-vl-235b-a22b-thinking", name: "Qwen3 VL 235B" },
+  { id: "z-ai/glm-5.3", name: "GLM-5.3" },
+  { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
+]
+
+/**
+ * EL PAQUETE GRATIS DE SCALEWAY (manual §86, 2026-12-04): Scaleway
+ * es un proveedor FRANCÉS/europeo y sus Generative APIs son gratis
+ * SOLO mientras dure el beta — su FAQ oficial dice que al pasar a
+ * disponibilidad general el servicio será pago por uso — más un
+ * nivel de bienvenida de 1,000,000 de tokens para clientes nuevos.
+ * API compatible con OpenAI (reemplazo directo, según su doc) en
+ * https://api.scaleway.ai/v1; la llave es la Secret Key de IAM de
+ * Scaleway. IDs EXACTOS de su catálogo oficial serverless
+ * (verificados 2026-12-04): GLM-5.3 primero, DeepSeek V4.1 Flash
+ * después, Qwen3.8 27B y Llama 3.3 70B como respaldos.
+ */
+export const SCALEWAY_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "glm-5.3", name: "GLM-5.3" },
+  { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+  { id: "qwen3.8-27b", name: "Qwen3.8 27B" },
+  { id: "llama-3.3-70b-instruct", name: "Llama 3.3 70B" },
+]
+
+/**
+ * EL PAQUETE DE ALIBABA / QWEN (manual §87, 2026-12-04): Alibaba
+ * Cloud Model Studio, región internacional (Singapur) — la ÚNICA
+ * región con cuota gratis — con API compatible con OpenAI en
+ * https://dashscope-intl.aliyuncs.com/compatible-mode/v1 (doc
+ * oficial de URLs base). La cuota NO es permanente: según la
+ * página oficial de precios (Singapur) y la doc oficial de cuota
+ * gratis, cada modelo trae SU PROPIA cuota independiente de
+ * 1,000,000 de tokens, válida 90 días desde la activación de
+ * Model Studio; las cuotas de qwen-plus, qwen-turbo, qwen-max y
+ * qwen3-max fueron RETIRADAS para usuarios nuevos, así que el
+ * paquete usa SOLO modelos con la cuota viva hoy: el Plus vigente
+ * primero, el Flash vigente después y el Max vigente (también con
+ * cuota) como respaldo. Pasada la cuota, los precios oficiales de
+ * Singapur por millón de tokens son de los más baratos del
+ * mercado: Qwen3.7 Plus $0.4 entrada / $1.6 salida, Qwen3.8 Flash
+ * $0.15 / $0.47 y Qwen4 Max $1.5 / $4.5.
+ */
+export const ALIBABA_FREE_PACKAGE: Array<{ id: string; name: string }> = [
+  { id: "qwen3.7-plus", name: "Qwen3.7 Plus" },
+  { id: "qwen3.8-flash", name: "Qwen3.8 Flash" },
+  { id: "qwen4-max", name: "Qwen4 Max" },
+]
+
+/**
+ * ANTIGRAVITY (manual §84, 2026-12-04): el agente gestionado de
+ * Google en la API de Gemini (Interactions API, en preview) — el
+ * mismo harness del IDE de Antigravity, invocable desde el servidor
+ * con la llave de Gemini. NO es un BuiltInAgentId: no tiene llave
+ * propia ni campo en Settings; /api/ai-chat lo despacha con
+ * getBuiltInAgentKey("gemini") y su estado "configurado" es el de
+ * Gemini (ver getAgentsStatus). Ejecuta UNA tarea completa por
+ * llamada dentro de su propio sandbox de Google (código, archivos,
+ * web) — no es un modelo de chat.
+ */
+export const ANTIGRAVITY_INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+export const ANTIGRAVITY_AGENT_ID = "antigravity-preview-09-2026"
 
 export type CustomAgent = {
   id: string
@@ -37,13 +271,16 @@ export type CustomAgent = {
 export type AgentConfig = {
   keys: Partial<Record<BuiltInAgentId, string>>
   custom: CustomAgent[]
+  /** §83: el Account ID de Cloudflare Workers AI; el API Token va en
+   *  keys.cloudflare. Sin los DOS valores el proveedor no se enciende. */
+  cloudflareAccountId?: string
 }
 
 const EMPTY: AgentConfig = { keys: {}, custom: [] }
 
 function sanitize(raw: unknown): AgentConfig {
   if (!raw || typeof raw !== "object") return EMPTY
-  const cfg = raw as { keys?: unknown; custom?: unknown }
+  const cfg = raw as { keys?: unknown; custom?: unknown; cloudflareAccountId?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (cfg.keys && typeof cfg.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
@@ -68,7 +305,13 @@ function sanitize(raw: unknown): AgentConfig {
       })
     }
   }
-  return { keys, custom }
+  return {
+    keys,
+    custom,
+    ...(typeof cfg.cloudflareAccountId === "string" && cfg.cloudflareAccountId.trim()
+      ? { cloudflareAccountId: cfg.cloudflareAccountId.trim() }
+      : {}),
+  }
 }
 
 /** Lee el agentConfig del dueño de la sesión actual. Sin sesión o ante
@@ -99,6 +342,16 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   anthropic: () => (process.env.ANTHROPIC_API_KEY || "").trim(),
   openai: () => (process.env.OPENAI_API_KEY || "").trim(),
   xai: () => (process.env.XAI_API_KEY || "").trim(),
+  openrouter: () => (process.env.OPENROUTER_API_KEY || "").trim(),
+  zai: () => (process.env.ZAI_API_KEY || "").trim(),
+  groq: () => (process.env.GROQ_API_KEY || "").trim(),
+  cloudflare: () => (process.env.CLOUDFLARE_API_TOKEN || "").trim(),
+  siliconflow: () => (process.env.SILICONFLOW_API_KEY || "").trim(),
+  mistral: () => (process.env.MISTRAL_API_KEY || "").trim(),
+  cohere: () => (process.env.COHERE_API_KEY || "").trim(),
+  pollinations: () => (process.env.POLLINATIONS_API_KEY || "").trim(),
+  scaleway: () => (process.env.SCALEWAY_API_KEY || "").trim(),
+  alibaba: () => (process.env.ALIBABA_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: Settings primero, env var
@@ -106,6 +359,18 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
 export async function getBuiltInAgentKey(id: BuiltInAgentId): Promise<string> {
   const cfg = await readAgentConfig()
   return cfg.keys[id] || ENV_FALLBACK[id]()
+}
+
+/** §83: Cloudflare necesita DOS valores — el API Token (keys) y el
+ *  Account ID (campo propio del agentConfig); cada uno con su env var
+ *  de respaldo (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID). Si falta
+ *  cualquiera de los dos, el proveedor queda sin configurar. */
+export async function getCloudflareCredentials(): Promise<{ accountId: string; apiToken: string }> {
+  const cfg = await readAgentConfig()
+  return {
+    accountId: cfg.cloudflareAccountId || (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim(),
+    apiToken: cfg.keys.cloudflare || ENV_FALLBACK.cloudflare(),
+  }
 }
 
 /** Solo la variable de entorno (para la siembra §77: copiarla a
@@ -177,10 +442,24 @@ export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
 
 export type AgentsStatus = {
   gemini: { configured: boolean; source: "settings" | "env" | null }
+  /** §84: Antigravity no tiene llave propia — su estado ES el de
+   *  Gemini, espejado: configurado si y solo si la llave de Gemini
+   *  existe, y de la misma fuente. */
+  antigravity: { configured: boolean; source: "settings" | "env" | null }
   deepseek: { configured: boolean; source: "settings" | "env" | null }
   anthropic: { configured: boolean; source: "settings" | "env" | null }
   openai: { configured: boolean; source: "settings" | "env" | null }
   xai: { configured: boolean; source: "settings" | "env" | null }
+  openrouter: { configured: boolean; source: "settings" | "env" | null }
+  zai: { configured: boolean; source: "settings" | "env" | null }
+  groq: { configured: boolean; source: "settings" | "env" | null }
+  cloudflare: { configured: boolean; source: "settings" | "env" | null }
+  siliconflow: { configured: boolean; source: "settings" | "env" | null }
+  mistral: { configured: boolean; source: "settings" | "env" | null }
+  cohere: { configured: boolean; source: "settings" | "env" | null }
+  pollinations: { configured: boolean; source: "settings" | "env" | null }
+  scaleway: { configured: boolean; source: "settings" | "env" | null }
+  alibaba: { configured: boolean; source: "settings" | "env" | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -195,12 +474,33 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
       : ENV_FALLBACK[id]()
         ? { configured: true, source: "env" as const }
         : { configured: false, source: null }
+  // §83: Cloudflare solo cuenta como configurado con LOS DOS valores
+  // (token + Account ID), vengan de Settings o de las env vars.
+  const cfToken = cfg.keys.cloudflare || ENV_FALLBACK.cloudflare()
+  const cfAccount = cfg.cloudflareAccountId || (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim()
+  const cloudflare = cfToken && cfAccount
+    ? { configured: true, source: (cfg.keys.cloudflare || cfg.cloudflareAccountId ? "settings" : "env") as "settings" | "env" }
+    : { configured: false, source: null }
+  // §84: Antigravity corre con la llave de Gemini — su estado público
+  // es exactamente el de Gemini (misma fuente, mismo configurado).
+  const geminiStatus = st("gemini")
   return {
-    gemini: st("gemini"),
+    gemini: geminiStatus,
+    antigravity: geminiStatus,
     deepseek: st("deepseek"),
     anthropic: st("anthropic"),
     openai: st("openai"),
     xai: st("xai"),
+    openrouter: st("openrouter"),
+    zai: st("zai"),
+    groq: st("groq"),
+    cloudflare,
+    siliconflow: st("siliconflow"),
+    mistral: st("mistral"),
+    cohere: st("cohere"),
+    pollinations: st("pollinations"),
+    scaleway: st("scaleway"),
+    alibaba: st("alibaba"),
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,
