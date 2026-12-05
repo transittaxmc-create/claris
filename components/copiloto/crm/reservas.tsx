@@ -751,6 +751,11 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             {tx("Reservation created — view it")}
           </button>
         )}
+        {!requiredOk && (
+          <div role="status" aria-live="polite" style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.5 }}>
+            {tx("To enable Save, choose a client and enter the date, time, pickup, and drop-off.")}
+          </div>
+        )}
         <div className="sheet-actions">
           <button type="button" className="btn" onClick={close}>{tx("Cancel")}</button>
           <button type="button" className="btn primary" disabled={!requiredOk} onClick={save}>

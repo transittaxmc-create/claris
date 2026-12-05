@@ -467,6 +467,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['Cuenta','On account'],
 ['Tipo','Type'],
 ['Fecha','Date'],
+['Para activar Guardar, elige un cliente y completa fecha, hora, recogida y destino.','To enable Save, choose a client and enter the date, time, pickup, and drop-off.'],
 ['Falta: ','Missing: '],
 ['Nombre completo','Full name'],
 ['Opcional','Optional'],
