@@ -124,7 +124,7 @@ test("ai-chat dispatches openrouter through the package fallback and signs the a
 })
 
 test("threads accept openrouter participants and preserve the answering model's signature", () => {
-  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare"\]\)/)
+  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity"\]\)/)
   assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
 })
 
@@ -200,4 +200,43 @@ test("manual index and sections record the three new free packages (§83)", () =
   assert.match(manual, /30 requests per minute and 1,000 per day PER MODEL/)
   assert.match(manual, /10,000 Neurons per day/)
   assert.match(manual, /\$0 PERMANENTLY/)
+})
+
+test("antigravity has no key of its own — its public status mirrors the gemini key (§84)", () => {
+  // The documented endpoint and agent id of Google's managed agent
+  assert.match(agentKeys, /ANTIGRAVITY_INTERACTIONS_ENDPOINT = "https:\/\/generativelanguage\.googleapis\.com\/v1beta\/interactions"/)
+  assert.match(agentKeys, /ANTIGRAVITY_AGENT_ID = "antigravity-preview-09-2026"/)
+  // NOT a key-holding built-in: the key-provider union is unchanged (§75–§83)
+  assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare"/)
+  // Its AgentsStatus entry mirrors Gemini exactly (same status object)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null \}/)
+  assert.match(agentKeys, /antigravity: geminiStatus/)
+  // No Settings field, no validation probe and no env fallback for an "antigravity key"
+  assert.doesNotMatch(ajustes, /[Aa]ntigravity/)
+  assert.doesNotMatch(settingsAgents, /antigravity/)
+  assert.doesNotMatch(agentKeys, /ANTIGRAVITY_API_KEY/)
+})
+
+test("ai-chat dispatches antigravity to the interactions api with a one-shot brief and polling (§84)", () => {
+  assert.match(chat, /"antigravity"/)
+  assert.match(chat, /getBuiltInAgentKey\("gemini"\)/)
+  assert.match(chat, /Antigravity is not configured — add the Gemini key in Settings → AGENTS — API KEYS/)
+  assert.match(chat, /agent: ANTIGRAVITY_AGENT_ID/)
+  assert.match(chat, /environment: "remote"/)
+  assert.match(chat, /background: true/)
+  assert.match(chat, /fetch\(`\$\{ANTIGRAVITY_INTERACTIONS_ENDPOINT\}\/\$\{interactionId\}`/)
+  assert.match(chat, /output_text/)
+  assert.match(chat, /modelName: "Antigravity"/)
+  assert.match(workspace, /id: "antigravity", name: "Antigravity"/)
+  assert.match(workspace, /antigravity: "Antigravity"/)
+  assert.match(workspace, /runs on the Gemini key — add it in Settings → AGENTS — API KEYS/)
+})
+
+test("manual index and section record antigravity (§84)", () => {
+  assert.match(manual, /§84 ANTIGRAVITY JOINS THE ROOM — THROUGH THE GEMINI API \(2026-12-04\)/)
+  assert.match(manual, /title="84\. ANTIGRAVITY JOINS THE ROOM — THROUGH THE GEMINI API \(2026-12-04\)"/)
+  assert.match(manual, /there is NO Antigravity key/)
+  assert.match(manual, /Gemini key Miguel already saved/)
+  assert.match(manual, /not billed during the preview period/)
+  assert.match(manual, /do NOT come through this door/)
 })

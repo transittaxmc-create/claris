@@ -31,6 +31,14 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * $0 permanente), Groq (nivel gratis) y Cloudflare Workers AI (10,000
  * Neurons/día; necesita DOS valores: Account ID + API Token, el ID
  * vive en `cloudflareAccountId` del mismo agentConfig).
+ * §84: + Antigravity — NO es un proveedor con llave: NO entra en
+ * BuiltInAgentId ni tiene campo en Settings. Es el agente gestionado
+ * de Google en la API de Gemini (Interactions API, preview) y corre
+ * con la llave de Gemini YA guardada: su estado público `antigravity`
+ * en getAgentsStatus ES el estado de Gemini, espejado. (La cuenta de
+ * Antigravity de Miguel NO se conecta: sus términos prohíben usar
+ * sus credenciales dentro de apps de terceros; la vía legítima que
+ * documenta Google es este agente por la API de Gemini.)
  */
 
 export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare"
@@ -96,6 +104,20 @@ export const CLOUDFLARE_FREE_PACKAGE: Array<{ id: string; name: string }> = [
   { id: "@cf/qwen/qwen3-30b-a3b-fp8", name: "Qwen3 30B" },
   { id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", name: "DeepSeek-R1 Distill" },
 ]
+
+/**
+ * ANTIGRAVITY (manual §84, 2026-12-04): el agente gestionado de
+ * Google en la API de Gemini (Interactions API, en preview) — el
+ * mismo harness del IDE de Antigravity, invocable desde el servidor
+ * con la llave de Gemini. NO es un BuiltInAgentId: no tiene llave
+ * propia ni campo en Settings; /api/ai-chat lo despacha con
+ * getBuiltInAgentKey("gemini") y su estado "configurado" es el de
+ * Gemini (ver getAgentsStatus). Ejecuta UNA tarea completa por
+ * llamada dentro de su propio sandbox de Google (código, archivos,
+ * web) — no es un modelo de chat.
+ */
+export const ANTIGRAVITY_INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+export const ANTIGRAVITY_AGENT_ID = "antigravity-preview-09-2026"
 
 export type CustomAgent = {
   id: string
@@ -273,6 +295,10 @@ export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
 
 export type AgentsStatus = {
   gemini: { configured: boolean; source: "settings" | "env" | null }
+  /** §84: Antigravity no tiene llave propia — su estado ES el de
+   *  Gemini, espejado: configurado si y solo si la llave de Gemini
+   *  existe, y de la misma fuente. */
+  antigravity: { configured: boolean; source: "settings" | "env" | null }
   deepseek: { configured: boolean; source: "settings" | "env" | null }
   anthropic: { configured: boolean; source: "settings" | "env" | null }
   openai: { configured: boolean; source: "settings" | "env" | null }
@@ -302,8 +328,12 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
   const cloudflare = cfToken && cfAccount
     ? { configured: true, source: (cfg.keys.cloudflare || cfg.cloudflareAccountId ? "settings" : "env") as "settings" | "env" }
     : { configured: false, source: null }
+  // §84: Antigravity corre con la llave de Gemini — su estado público
+  // es exactamente el de Gemini (misma fuente, mismo configurado).
+  const geminiStatus = st("gemini")
   return {
-    gemini: st("gemini"),
+    gemini: geminiStatus,
+    antigravity: geminiStatus,
     deepseek: st("deepseek"),
     anthropic: st("anthropic"),
     openai: st("openai"),
