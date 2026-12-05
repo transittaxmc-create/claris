@@ -92,6 +92,50 @@ export const CRM_CSS = `
 .crmx .upaddr{font-size:14px;margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .crmx .undobar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));z-index:85;background:var(--ink);color:var(--bg);border-radius:999px;padding:9px 9px 9px 18px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:12px;max-width:92vw;box-shadow:0 10px 28px color-mix(in srgb, var(--n1-black) 40%, transparent)}
 .crmx .undobar button{background:var(--signal);color:var(--on-signal);border:none;border-radius:999px;padding:8px 16px;font-weight:800;font-size:13px;cursor:pointer;flex:none}
+
+/* Checkout mobile — composition matched to the supplied Trip Detail reference. */
+.crmx .sheetwrap.checkout-wrap{align-items:center;background:color-mix(in srgb,var(--n1-bg-deep) 96%,transparent);}
+.crmx .sheet.pay.checkout-sheet{width:100%;max-width:480px;height:100dvh;max-height:100dvh;overflow-y:auto;border-radius:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 18px calc(env(safe-area-inset-bottom,0px) + 22px);background:#0b1b34;color:var(--n1-white);}
+.crmx .sheet.pay.checkout-sheet::before{display:none}
+.crmx .checkout-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:48px;margin-bottom:32px;color:#c8d2e2}
+.crmx .checkout-head>b{font:700 20px var(--body);text-align:center}
+.crmx .checkout-back{justify-self:start;padding:6px 2px;border:0;background:transparent;color:#b49b48;font:700 16px var(--body);cursor:pointer}
+.crmx .checkout-total{display:flex;justify-content:center;margin:0 0 8px}
+.crmx .checkout-total-edit{display:inline-flex;align-items:center;gap:10px;padding:0;border:0;background:transparent;color:#fff;font:800 clamp(52px,15vw,72px)/1 var(--display);letter-spacing:-.03em;cursor:pointer}
+.crmx .checkout-total-edit span{font-size:.48em;line-height:1}
+.crmx .checkout-trip-meta,.crmx .checkout-route{text-align:center;font-size:17px;line-height:1.45;color:#c7d0e1}
+.crmx .checkout-trip-meta{margin-top:20px}
+.crmx .checkout-trip-meta b{color:#fff}
+.crmx .checkout-route{margin-top:8px;margin-bottom:20px}
+.crmx .checkout-group-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;color:#eaf0fb}
+.crmx .checkout-breakdown{display:flex;flex-direction:column;gap:4px;margin:22px 0 0;padding:18px 20px;border:2px solid #314f7a;border-radius:20px;background:#1d365b;color:#f4f7fc;font-size:20px;font-weight:600}
+.crmx .checkout-breakdown>div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:35px}
+.crmx .checkout-breakdown b{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.crmx .checkout-tips{margin-top:22px}
+.crmx .checkout-tips h2,.crmx .checkout-methods h2{margin:0 0 12px;text-align:center;color:#f5f7fb;font:700 18px var(--body)}
+.crmx .checkout-tip-options{display:flex;gap:14px}
+.crmx .checkout-tip-options button{flex:1;min-height:52px;border:2px solid #a3c3f4;border-radius:999px;background:#1c365b;color:#a9c8ff;font:700 21px var(--body);cursor:pointer}
+.crmx .checkout-tip-options button.selected{background:#a9c8ff;color:#142948}
+.crmx .checkout-tip-input{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;margin-top:12px;color:#eaf0fb;font-weight:600}
+.crmx .checkout-tip-input input{width:100px;min-height:38px;border:1px solid #55749e;border-radius:8px;background:#132948;color:#fff;padding:6px 10px;text-align:right}
+.crmx .checkout-group-tips{display:flex;flex-direction:column;gap:8px;margin:16px 0}
+.crmx .checkout-all-in{margin:12px 0 0!important;color:#eaf0fb}
+.crmx .checkout-methods{margin-top:24px}
+.crmx .checkout-methods h2{margin-bottom:14px;text-transform:uppercase;letter-spacing:.02em}
+.crmx .checkout-method-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.crmx .checkout-method{display:flex;min-width:0;min-height:94px;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px 4px;border:2px solid transparent;border-radius:24px;background:#1c365b;color:#f6f8fc;font:700 13px/1.15 var(--body);cursor:pointer}
+.crmx .checkout-method.selected{border-color:#ffca37;background:#1b365c;box-shadow:0 0 0 1px color-mix(in srgb,#ffca37 20%,transparent)}
+.crmx .checkout-method:focus-visible,.crmx .checkout-tip-options button:focus-visible,.crmx .checkout-back:focus-visible,.crmx .checkout-charge:focus-visible,.crmx .checkout-later:focus-visible{outline:3px solid #b7d1ff;outline-offset:3px}
+.crmx .checkout-method-logo{display:grid;place-items:center;width:54px;height:54px;overflow:hidden;border-radius:14px}
+.crmx .checkout-method-logo svg{width:100%!important;height:100%!important;display:block}
+.crmx .checkout-charge,.crmx .checkout-later{display:flex;width:100%;align-items:center;justify-content:center;min-height:62px;border-radius:18px;font:800 17px var(--body);cursor:pointer}
+.crmx .checkout-charge{gap:8px;margin-top:22px;border:0;background:#ffc11a;color:#10213b}
+.crmx .checkout-charge span{font-size:22px}
+.crmx .checkout-later{margin-top:10px;border:2px solid #314f7a;background:#1d365b;color:#f4f7fc}
+.crmx .checkout-wrap.checkout-group .checkout-sheet{height:auto;max-height:92dvh;border-radius:22px 22px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom))}
+.crmx .checkout-wrap.checkout-group .checkout-sheet::before{display:block}
+@media(max-width:360px){.crmx .checkout-sheet{padding-right:14px;padding-left:14px}.crmx .checkout-breakdown{padding:14px 16px;font-size:18px}.crmx .checkout-breakdown b{font-size:19px}.crmx .checkout-method-grid{gap:8px}.crmx .checkout-method{min-height:86px}.crmx .checkout-method-logo{width:48px;height:48px}}
+
 /* Hoja de mensaje del CRM (MessageDetailSheet) — layout fijo (spec de diseño de Gemini, 2026-11-30; foto de Miguel del mismo día: el encabezado tapaba la primera burbuja y las dos barras pegajosas de abajo se montaban una sobre otra y sobre el último mensaje, cortando el botón APPROVE). La hoja pasa a ser una columna flex: encabezado fijo arriba (z-index 100), la lista de mensajes es lo ÚNICO que scrollea en el medio, y UNA sola barra de acciones fija abajo (z-index 101) con dos filas — fila 1: la acción principal (APPROVE & QUEUE / RETURN TO PENDING) a ancho completo, texto que nunca se corta; fila 2: los botones de cliente/reserva/seguimiento en fila sin wrap, con scroll horizontal si la pantalla es angosta. El espacio del encabezado y de la barra queda reservado por el propio layout (flex), no por cálculo de padding: nada pasa por debajo de ninguno de los dos. Delete/Ignore viven al final del área de scroll (msgtail), siempre alcanzables sin tapar mensajes. */
 .crmx .sheet.msgsheet{display:flex;flex-direction:column;overflow:hidden;padding:0}
 .crmx .sheet.msgsheet::before{flex:none}

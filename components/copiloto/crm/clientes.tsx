@@ -63,7 +63,36 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
           </button>
         ))}
       </div>
-      {list.length === 0 && <div className="empty">{tx("No clients match.")}</div>}
+      {list.length === 0 && (
+        <div className="empty">
+          {tx("No clients match.")}
+          {ctx.clients.length === 0 && (
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginTop: 12 }}>
+              <span>{tx("Add a clearly labeled demo client to try the CRM before publishing.")}</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  const sample = {
+                    ...emptyClient(),
+                    name: "Cliente de prueba (DEMO)",
+                    company: "Sample Transport LLC",
+                    phone: "+1 202-555-0142",
+                    email: "demo@example.com",
+                    address: "123 Example Street, New York, NY",
+                    source: "Other",
+                    notes: "DEMO record for preview testing. This is fictional sample data.",
+                  }
+                  ctx.saveClient(sample)
+                  ctx.toast(tx("Demo client added. Delete it when you finish testing."))
+                }}
+              >
+                {tx("Add demo client")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {list.map((c) => {
         const v = clientValue(ctx, c.id)
         return (

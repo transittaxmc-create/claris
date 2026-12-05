@@ -152,16 +152,19 @@ export function MoneyField({
   onChange,
   placeholder = "0.00",
   disabled = false,
+  id,
 }: {
   value: number
   onChange: (n: number) => void
   placeholder?: string
   disabled?: boolean
+  id?: string
 }) {
   const [text, setText] = useState<string | null>(null)
   const display = text ?? (value ? value.toFixed(2) : "")
   return (
     <input
+      id={id}
       inputMode="decimal"
       disabled={disabled}
       value={display}
@@ -995,59 +998,85 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   return (
-    <div className="sheetwrap">
-      <div className="sheet pay">
+    <div className={`sheetwrap checkout-wrap${group ? " checkout-group" : ""}`}>
+      <div className="sheet pay checkout-sheet">
         {!done ? (
           <>
-            <div className="sheet-h">
-              <b>{tx("CHARGE")}</b>
-              <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
+            <div className="checkout-head">
+              <button type="button" className="checkout-back" onClick={close}>{"‹ "}{tx("Back")}</button>
+              <b>{tx("Trip Detail")}</b>
+              <span aria-hidden="true" />
             </div>
-            <p
-              className="digits"
-              style={{ textAlign: "center", cursor: group ? "default" : "pointer" }}
-              title={group ? undefined : tx("Tap to adjust the price")}
-              onClick={() => { if (!group) setPriceEdit(true) }}
-            >
-              {money(total)}{group ? "" : " ✎"}
-            </p>
+            <div className="checkout-total">
+              {group ? money(total) : (
+                <button
+                  type="button"
+                  className="checkout-total-edit"
+                  title={tx("Tap to adjust the price")}
+                  onClick={() => setPriceEdit(true)}
+                >
+                  {money(total)} <span aria-hidden="true">✎</span>
+                </button>
+              )}
+            </div>
             {group ? (
-              <>
-                <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{client?.name || r!.passengerName || "—"}</b> · {targets.length} {tx("trips")}
-                </p>
-                {targets.map((t) => (
-                  <p key={t.id} className="kv">
-                    <span>{t.serviceDate} · {t.pickupAddress || "—"} → {t.dropoffAddress || "—"}</span>
-                    <b>{money(chargeTotal(t))}</b>
-                  </p>
-                ))}
-              </>
+              <div className="checkout-trip-meta">
+                <b>{client?.name || r!.passengerName || "—"}</b> · {targets.length} {tx("trips")}
+              </div>
             ) : (
               <>
-                <p className="kv" style={{ textAlign: "center" }}>
-                  <b>{r!.passengerName || client?.name || "—"}</b> · {r!.serviceDate}
-                </p>
-                <p className="kv" style={{ textAlign: "center" }}>
-                  {r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}
-                </p>
+                <div className="checkout-trip-meta">
+                  <b>{r!.passengerName || client?.name || "—"}</b> · {r!.serviceDate || "—"}
+                </div>
+                <div className="checkout-route">{r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}</div>
               </>
             )}
-            <p className="kv">
-              <span>{tx("Fare")}</span>
-              <b>{money(fareSum)}</b>
-            </p>
-            <p className="kv">
-              <span>{tx("Tolls")}</span>
-              <b>{money(tollsSum)}</b>
-            </p>
-            <p className="kv">
-              <span>{tx("Waiting")}</span>
-              <b>{money(waitSum)}</b>
-            </p>
-            {group ? (
-              <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
-                <p className="lab" style={{ margin: 0 }}>{tx("TIP BY TRIP")}</p>
+            {group && targets.map((t) => (
+              <div key={t.id} className="checkout-group-row">
+                <span>{t.serviceDate} · {t.pickupAddress || "—"} → {t.dropoffAddress || "—"}</span>
+                <b>{money(chargeTotal(t))}</b>
+              </div>
+            ))}
+            <div className="checkout-breakdown" aria-label={tx("Payment breakdown")}>
+              <div><span>{tx("Fare")}</span><b>{money(fareSum)}</b></div>
+              <div><span>{tx("Tolls")}</span><b>{money(tollsSum)}</b></div>
+              <div><span>{tx("Waiting")}</span><b>{money(waitSum)}</b></div>
+              <div><span>{tx("Tip")}</span><b>{money(tipSum)}</b></div>
+              <div><span>{tx("Tip ($)")}</span><b>{tipSum.toFixed(2)}</b></div>
+            </div>
+            {!group && (
+              <section className="checkout-tips" aria-labelledby="checkout-tips-title">
+                <h2 id="checkout-tips-title">{tx("Propina rápida")}</h2>
+                <div className="checkout-tip-options">
+                  {[10, 15, 20].map((percent) => {
+                    const amount = roundMoney(fareSum * percent / 100)
+                    return (
+                      <button
+                        key={percent}
+                        type="button"
+                        aria-pressed={tipSum > 0 && tipSum === amount}
+                        className={tipSum > 0 && tipSum === amount ? "selected" : ""}
+                        onClick={() => ctx.updateReservation(r!.id, { tipAmount: amount, updatedAt: new Date().toISOString() })}
+                      >
+                        {percent}%
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="checkout-tip-input">
+                  <label htmlFor="checkout-tip-amount">{tx("Tip ($)")}</label>
+                  <MoneyField
+                    id="checkout-tip-amount"
+                    value={Number(r.tipAmount) || 0}
+                    disabled={squareBusy}
+                    onChange={(n) => ctx.updateReservation(r.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
+                  />
+                </div>
+              </section>
+            )}
+            {group && (
+              <div className="checkout-group-tips">
+                <p className="lab">{tx("TIP BY TRIP")}</p>
                 {targets.map((t) => (
                   <div key={t.id} className="fld">
                     <label>{t.passengerName || ctx.clients.find((c) => c.id === t.clientId)?.name || tx("Trip")} · {t.serviceDate}</label>
@@ -1059,40 +1088,36 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                   </div>
                 ))}
               </div>
-            ) : (
-              <div className="fld" style={{ marginTop: 10 }}>
-                <label>{tx("Tip ($)")}</label>
-                <MoneyField
-                  value={Number(r.tipAmount) || 0}
-                  disabled={squareBusy}
-                  onChange={(n) => ctx.updateReservation(r.id, { tipAmount: Math.max(0, n), updatedAt: new Date().toISOString() })}
-                />
-              </div>
             )}
-            <p className="kv">
-              <span>{tx("Tip")}</span>
-              <b>{money(tipSum)}</b>
-            </p>
             {anyAllIn && (
-              <p className="notebox" style={{ margin: "6px 0 0" }}>
+              <p className="notebox checkout-all-in">
                 {tx("Preferential rate — all-inclusive: tolls and waiting are not added on top; the tip is added, as on the receipt.")}
               </p>
             )}
-            <p className="lab" style={{ marginTop: 12 }}>{tx("METHOD")}</p>
-            <div className="seg wrap">
-              {PAYMENT_METHODS.map((p) => (
-                <button key={p} type="button" className={method === p ? "on" : ""} onClick={() => setMethod(p)} aria-label={payLabel(p)}>
-                  <span style={{ width: 30, height: 30, display: "inline-block" }}>
-                    <PayLogo method={p} />
-                  </span>
-                </button>
-              ))}
-            </div>
-            <p className="lab" style={{ textAlign: "center" }}>{method ? payLabel(method) : tx("Choose a method")}</p>
-            <button type="button" className="btn primary" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={charge}>
-              ✓ {tx("CHARGE")} {money(total)}
+            <section className="checkout-methods" aria-labelledby="checkout-methods-title">
+              <h2 id="checkout-methods-title">{tx("METHOD")}</h2>
+              <div className="checkout-method-grid">
+                {PAYMENT_METHODS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`checkout-method${method === p ? " selected" : ""}`}
+                    onClick={() => setMethod(p)}
+                    aria-label={payLabel(p)}
+                    aria-pressed={method === p}
+                  >
+                    <span className={`checkout-method-logo method-${p.toLowerCase().replace(/[^a-z]+/g, "-")}`} aria-hidden="true">
+                      <PayLogo method={p} />
+                    </span>
+                    <span>{payLabel(p)}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+            <button type="button" className="checkout-charge" onClick={charge}>
+              <span aria-hidden="true">✓</span> {tx("CHARGE")} {money(total)}
             </button>
-            <button type="button" className="btn" style={{ padding: 14, fontSize: 15, marginTop: 8, width: "100%" }} onClick={close}>
+            <button type="button" className="checkout-later" onClick={close}>
               {tx("CHARGE LATER")}
             </button>
           </>

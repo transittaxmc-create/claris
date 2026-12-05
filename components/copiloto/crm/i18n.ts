@@ -756,6 +756,10 @@ export const I18N_PAIRS: [string, string][] = [
 ['TomTom rechazó esa llave — revísela e inténtelo de nuevo.','That key was rejected by TomTom — check it and try again.'],
 ['Entre primero a la nube del CRM — la llave se guarda en su cuenta.','Sign in to the CRM cloud first — the key is saved in your account.'],
 ['La llave no se pudo guardar. Inténtelo de nuevo.','The key could not be saved. Try again.'],
+['No hay clientes que coincidan.','No clients match.'],
+['Añade un cliente de demostración claramente identificado para probar el CRM antes de publicar.','Add a clearly labeled demo client to try the CRM before publishing.'],
+['Añadir cliente demo','Add demo client'],
+['Cliente demo añadido. Elimínalo cuando termines de probar.','Demo client added. Delete it when you finish testing.'],
 ];
 const I18N_EN_SORTED = [...I18N_PAIRS].sort((a, b) => b[1].length - a[1].length)
 const I18N_EXACT_EN = new Map(I18N_PAIRS.map(([es, en]) => [en, es] as [string, string]))
