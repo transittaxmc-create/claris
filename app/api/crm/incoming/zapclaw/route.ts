@@ -158,11 +158,11 @@ export async function POST(req: Request) {
     event: eventType, message_id: messageId, timestamp: eventTimestamp,
     delivery_id: deliveryId || undefined, redelivery_of: redeliveryOf || undefined,
     phone_number_id: phoneNumberId,
-    routing_status: routing.status,
-    routing_reason: routing.reason || undefined,
-    resolved_business: routing.business,
-    resolved_lane: routing.lane,
-    resolved_fn: routing.fn,
+    routing_status: eventType === "message.received" ? "owner_quarantine" : routing.status,
+    routing_reason: eventType === "message.received" ? "awaiting_explicit_owner_review" : routing.reason || undefined,
+    resolved_business: eventType === "message.received" ? undefined : routing.business,
+    resolved_lane: eventType === "message.received" ? "quarantine" : routing.lane,
+    resolved_fn: eventType === "message.received" ? "" : routing.fn,
     chat_id: chatId || undefined,
     status: eventType === "message.status" ? providerStatus : undefined,
     from: eventType === "message.received" ? data.from : undefined,
@@ -254,41 +254,19 @@ export async function POST(req: Request) {
     }
 
     const contactPhone = inbound ? fromPhone : toPhone
-    const inboundKeyword = inbound ? String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase() : ""
-    const waHelp = inbound && routing.transportCustomerInbox && ["HELP", "INFO"].includes(inboundKeyword)
-    if (inbound && contactPhone) {
-      const keyword = inboundKeyword
-      const waOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
-      const waOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
-      if (waOptOut || waOptIn) {
-        const now = new Date().toISOString()
-        const { error: preferenceError } = await admin.from("crm_message_contact_preferences").upsert({
-          user_id: ownerId,
-          phone: contactPhone,
-          whatsapp_consent_status: waOptOut ? "opted_out" : "opted_in",
-          whatsapp_consent_at: waOptIn ? now : null,
-          whatsapp_opted_out_at: waOptOut ? now : null,
-          whatsapp_consent_source: "zapclaw_keyword",
-          whatsapp_consent_evidence: keyword,
-          updated_at: now,
-        }, { onConflict: "user_id,phone" })
-        if (preferenceError) throw new Error("zapclaw_consent_update_failed")
-      }
-    }
-    const { data: clientRows, error: contactError } = routing.transportCustomerInbox && contactPhone
+    const { data: clientRows, error: contactError } = !inbound && routing.transportCustomerInbox && contactPhone
       ? await admin.from("crm_clients").select("id,phone").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
       : { data: [], error: null }
     if (contactError) throw new Error("zapclaw_contact_lookup_failed")
-    const clientId = routing.transportCustomerInbox ? uniqueClientIdForPhone(clientRows || [], contactPhone) : null
+    const clientId = !inbound && routing.transportCustomerInbox ? uniqueClientIdForPhone(clientRows || [], contactPhone) : null
     const { body, media } = textFor(data)
     if (!body && !media.length) throw new Error("zapclaw_message_content_missing")
-    // Only Transport-owned conversations are copied into the Transport
-    // private media bucket. Tax and unknown-source attachments remain
-    // metadata-only until their own storage/review path is approved.
-    const storedMedia = routing.storeMediaInTransport
+    // Inbound media is metadata-only while the message remains in owner quarantine.
+    // No provider media is downloaded and no business lane is inferred before review.
+    const storedMedia = !inbound && routing.storeMediaInTransport
       ? await Promise.all(media.map((item) => downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item)))
-      : media.map((item) => ({ ...item, storage_status: routing.business === "taxes" ? "tax_private_storage_pending" : "quarantine_not_downloaded" }))
-    const parsed = routing.parseReservation ? parseMessageForReservation(body) : null
+      : media.map((item) => ({ ...item, storage_status: inbound ? "owner_quarantine_not_downloaded" : "quarantine_not_downloaded" }))
+    const parsed = !inbound && routing.parseReservation ? parseMessageForReservation(body) : null
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
       client_id: clientId,
@@ -298,7 +276,7 @@ export async function POST(req: Request) {
       from_phone: fromPhone,
       to_phone: toPhone,
       body,
-      draft_reply: inbound && waHelp ? "Thanks for reaching out. What can we help you with?" : "",
+      draft_reply: "",
       approved_reply: "",
       status: inbound ? "pending" : "sent",
       send_state: inbound ? "" : "sent",
@@ -306,12 +284,9 @@ export async function POST(req: Request) {
       send_via: inbound ? "" : "whatsapp_business_app",
       sent_at: inbound ? null : eventTimestamp,
       approved_at: null,
-      needs_follow_up: inbound && (
-        routing.status === "needs_review" || routing.fn === "taxes" || routing.fn === "work_groups" ||
-        (routing.transportCustomerInbox && (waHelp || !!(parsed?.pickupAddress || parsed?.dropoffAddress || parsed?.serviceDate)))
-      ),
-      lane: routing.lane,
-      fn: routing.fn,
+      needs_follow_up: inbound,
+      lane: inbound ? "wa_personal" : routing.lane,
+      fn: inbound ? "" : routing.fn,
       direction: inbound ? "inbound" : "outbound",
       ext_source: "zapclaw",
       ext_id: messageId,
