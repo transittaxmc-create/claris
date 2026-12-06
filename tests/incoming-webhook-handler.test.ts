@@ -42,7 +42,7 @@ function mockDb(options: {
   clients?: Array<{ id: string; phone: string }>
   clientsError?: boolean
 } = {}) {
-  const state: { inserted: any[]; queries: string[] } = { inserted: [], queries: [] }
+  const state: { inserted: any[]; queries: string[]; preferences: any[] } = { inserted: [], queries: [], preferences: [] }
   const db = {
     from(table: string) {
       let inserted = false
@@ -58,6 +58,7 @@ function mockDb(options: {
           })
         },
         insert(row: any) { inserted = true; state.inserted.push(row); return query },
+        upsert(row: any) { state.preferences.push(row); return Promise.resolve({ error: null }) },
         single() { return Promise.resolve({ data: { id: "new-id" }, error: options.insertError ?? null }) },
         then(resolve: (value: unknown) => void) {
           if (table === "crm_clients") {
@@ -154,6 +155,18 @@ test("files an SMS in quarantine without matching, parsing or side effects and i
   // Idempotency is checked on the identity pair the live table really has.
   assert.ok(mock.state.queries.some((q) => q === "crm_messages:eq:ext_source=crm_webhook"))
   assert.ok(mock.state.queries.some((q) => q === "crm_messages:eq:ext_id=synthetic-event-001"))
+})
+test("STOP is persisted as channel opt-out before the inbound message remains quarantined", async () => {
+  const mock = mockDb()
+  const result = await run(signedRequest(payload({ body: "STOP" })), () => mock.db)
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body, { ok: true, quarantined: true, duplicate: false })
+  assert.equal(mock.state.preferences.length, 1)
+  assert.equal(mock.state.preferences[0].phone, "15550000001")
+  assert.equal(mock.state.preferences[0].sms_consent_status, "opted_out")
+  assert.equal(mock.state.preferences[0].sms_consent_evidence, "STOP")
+  assert.equal(mock.state.inserted[0].draft_reply, "")
+  assert.equal(mock.state.inserted[0].needs_follow_up, false)
 })
 test("files a WhatsApp message under the WhatsApp Business lane", async () => {
   const mock = mockDb()
