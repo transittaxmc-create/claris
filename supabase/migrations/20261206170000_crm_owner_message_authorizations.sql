@@ -171,8 +171,11 @@ begin
     end,
     '[^0-9]','','g'
   );
-  if encode(sha256(convert_to(v_text,'UTF8')),'hex')<>p_content_sha256
-     or v_recipient<>p_recipient_phone then
+  if v_text='' or length(v_text)>4096
+     or encode(sha256(convert_to(v_text,'UTF8')),'hex')<>p_content_sha256
+     or v_recipient<>p_recipient_phone
+     or (p_channel='sms' and (v_message.channel<>'SMS' or v_message.lane<>'sms_transport' or p_provider<>'telnyx_sms'))
+     or (p_channel='whatsapp' and (v_message.channel<>'WhatsApp' or v_message.lane<>'wa_business_transport' or p_provider<>'zapclaw_whatsapp')) then
     raise exception 'message_authorization_payload_changed' using errcode='42501';
   end if;
 
