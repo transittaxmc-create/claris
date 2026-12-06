@@ -40,6 +40,39 @@ update public.crm_messaging_control
    )
  where control_key='global' and owner_user_id is null;
 
+create table if not exists public.crm_messaging_control_events (
+  id uuid primary key default gen_random_uuid(),
+  actor_user_id uuid not null references auth.users(id),
+  previous_enabled boolean not null,
+  new_enabled boolean not null,
+  changed_at timestamptz not null default now()
+);
+alter table public.crm_messaging_control_events enable row level security;
+revoke all on table public.crm_messaging_control_events from public, anon, authenticated, service_role;
+
+create or replace function public.crm_get_messaging_control()
+returns table(outbound_enabled boolean, updated_at timestamptz)
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_aal text := coalesce(auth.jwt()->>'aal','');
+  v_owner uuid;
+begin
+  if coalesce(auth.role(),'') <> 'authenticated' or v_user_id is null or v_aal<>'aal2' then
+    raise exception 'owner_aal2_authentication_required' using errcode='42501';
+  end if;
+  select owner_user_id into v_owner from public.crm_messaging_control where control_key='global';
+  if not found or v_owner is null or v_owner<>v_user_id then
+    raise exception 'messaging_control_owner_not_configured_or_mismatch' using errcode='42501';
+  end if;
+  return query select c.outbound_enabled,c.updated_at
+    from public.crm_messaging_control c where c.control_key='global';
+end;
+$function$;
+
 create or replace function public.crm_set_messaging_outbound_enabled(
   p_enabled boolean
 ) returns table(outbound_enabled boolean, updated_at timestamptz)
@@ -51,6 +84,7 @@ declare
   v_user_id uuid := auth.uid();
   v_aal text := coalesce(auth.jwt()->>'aal','');
   v_owner uuid;
+  v_previous boolean;
 begin
   if coalesce(auth.role(),'') <> 'authenticated' or v_user_id is null then
     raise exception 'owner_authentication_required' using errcode='42501';
@@ -59,7 +93,7 @@ begin
     raise exception 'owner_aal2_required' using errcode='42501';
   end if;
 
-  select owner_user_id into v_owner
+  select owner_user_id,outbound_enabled into v_owner,v_previous
     from public.crm_messaging_control
    where control_key='global'
    for update;
@@ -73,6 +107,9 @@ begin
          updated_by=v_user_id
    where control_key='global';
 
+  insert into public.crm_messaging_control_events(actor_user_id,previous_enabled,new_enabled)
+  values(v_user_id,coalesce(v_previous,false),coalesce(p_enabled,false));
+
   return query
     select c.outbound_enabled,c.updated_at
       from public.crm_messaging_control c
@@ -82,6 +119,8 @@ $function$;
 
 revoke all on function public.crm_set_messaging_outbound_enabled(boolean) from public, anon, service_role;
 grant execute on function public.crm_set_messaging_outbound_enabled(boolean) to authenticated;
+revoke all on function public.crm_get_messaging_control() from public, anon, service_role;
+grant execute on function public.crm_get_messaging_control() to authenticated;
 
 alter table public.crm_message_send_authorizations enable row level security;
 revoke all on table public.crm_message_send_authorizations from public, anon, authenticated, service_role;
