@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY, OUTBOUND_LOCK_ERROR } from "@/lib/crm/communications-security"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -73,6 +74,9 @@ export async function POST(req: Request) {
             !Number.isFinite(ageMs) || ageMs < 0 || ageMs >= 10 * 60 * 1000 ||
             toDigits.length < 8 || toDigits.length > 15 || fromDigits.length < 8 || fromDigits.length > 15 || !text) {
           return NextResponse.json({ ok: false, error: "zapclaw_indeterminate_requires_manual_review" }, { status: 409 })
+        }
+        if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+          return NextResponse.json({ ok: false, error: OUTBOUND_LOCK_ERROR }, { status: 423 })
         }
         const replay = await fetch(base + "/api/v1/send/text", {
           method: "POST",
