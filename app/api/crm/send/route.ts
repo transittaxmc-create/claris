@@ -144,6 +144,10 @@ export async function POST(req: Request) {
         detail: "El mensaje quedó en cola, pero no se creó autorización: falta configurar la línea emisora física E.164.",
       }, { status: 503 })
     }
+    const executorId = String(process.env.CRM_PHONE_DISPATCH_EXECUTOR_ID || "").trim()
+    if (!/^watcher:[A-Za-z0-9._:-]{3,120}$/.test(executorId)) {
+      return NextResponse.json({ ok: false, queued: true, error: "phone_dispatch_executor_not_configured" }, { status: 503 })
+    }
     const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
     const { data: issued, error: issueError } = await s.supabase.rpc(
       "crm_issue_message_send_authorization",
@@ -154,6 +158,7 @@ export async function POST(req: Request) {
         p_channel: "sms",
         p_provider: "samsung_phone_sms",
         p_content_sha256: contentSha256,
+        p_executor_id: executorId,
       },
     )
     const authorization = Array.isArray(issued) ? issued[0] : issued
