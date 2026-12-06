@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 
-type ProviderId = "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
+type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
@@ -26,6 +26,7 @@ type GatewayFeedItem = { id: string; from: string; to: string; subject: string; 
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
+  { id: "muse", name: "Amani", description: "Miguel's own assistant (Muse) — coordination, synthesis and verification; connected through the Agent Gateway (identity “muse”), no pasted key" },
   { id: "deepseek", name: "DeepSeek", description: "Engineering, debugging and tests" },
   { id: "openai", name: "ChatGPT", description: "Coordination, synthesis and the shared record" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
@@ -47,6 +48,7 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "netmind", name: "NetMind", description: "1,000 free signup credits — DeepSeek V4 Pro, DeepSeek V4.1 Flash and Qwen3.8 Max" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
+  muse: "Amani",
   deepseek: "DeepSeek",
   openai: "ChatGPT",
   anthropic: "Claude",
@@ -90,6 +92,7 @@ function AgentAvatar({ id, size = 40, radius }: { id: ProviderId; size?: number;
 // same color on its name, its avatar, its message bubble frame and
 // its row in the team list, on phone and laptop alike.
 const AGENT_COLORS: Record<ProviderId, string> = {
+  muse: "#14B8A6",
   deepseek: "#4D6BFE",
   openai: "#10A37F",
   anthropic: "#E0815F",
@@ -145,8 +148,12 @@ const AGENT_QUOTA_NOTES: Partial<Record<ProviderId, string>> = {
 /** §90: cada agente lleva el enlace OFICIAL a la página donde se
  *  crea su llave — verificado contra la documentación oficial de
  *  cada proveedor (2026-12-04). Antigravity no tiene llave propia:
- *  enlaza a la página de la llave de Gemini, con la que corre. */
+ *  enlaza a la página de la llave de Gemini, con la que corre.
+ *  §118: Amani tampoco tiene llave propia — se conecta por el Agent
+ *  Gateway y su vía de respuesta en la app corre con la llave de
+ *  Gemini, así que su enlace es el mismo de Gemini. */
 export const AGENT_KEY_LINKS: Record<ProviderId, string> = {
+  muse: "https://aistudio.google.com/apikey",
   deepseek: "https://platform.deepseek.com/api_keys",
   openai: "https://platform.openai.com/api-keys",
   anthropic: "https://console.anthropic.com/settings/keys",
@@ -304,7 +311,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba" || value === "requesty" || value === "vercel-gateway" || value === "netmind"
+      value === "muse" || value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba" || value === "requesty" || value === "vercel-gateway" || value === "netmind"
     )
   } catch { return [] }
 }
@@ -431,7 +438,7 @@ type SalaState = {
   autoSummary?: string
   autoSummaryAt?: string
 }
-const PROVIDER_IDS: ProviderId[] = ["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
+const PROVIDER_IDS: ProviderId[] = ["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
 function readSala(value: unknown): SalaState | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>
@@ -517,11 +524,32 @@ function buildSalaDigest(data: SalaDigestData): string {
   return lines.join("\n")
 }
 
+// §115 (orden de Miguel, 2026-12-05 22:55 EST): quién trabaja en una
+// ronda lo deciden SOLO los switches de Miguel. participants = los
+// agentes que él tiene encendidos; el pausado se sienta la ronda; y
+// el coordinador es un agente más bajo esta regla: designado pero
+// APAGADO (fuera de participants) no entra a la ronda, y en modo
+// coordinado sin designación el rol recae en "openai" SOLO si
+// también está encendido. Función pura — la suite la extrae de esta
+// misma fuente y la prueba.
+function roundActiveIds(participants: ProviderId[], coordinatorId: ProviderId | "none", mode: "coordinated" | "free", paused: ProviderId[]): ProviderId[] {
+  const selected = [...new Set(participants)].filter((id) => !paused.includes(id))
+  const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
+  const coordinator: ProviderId | "none" = rawCoordinator !== "none" && selected.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
+  return Array.from(new Set([...selected, ...(coordinator !== "none" ? [coordinator as ProviderId] : [])]))
+}
+
 export function AgentWorkspace() {
   const [threadId, setThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
-  const [participants, setParticipants] = useState<SpecialistId[]>(["deepseek"])
+  // §115 (orden de Miguel, 2026-12-05 22:55 EST): la sala nace con
+  // TODOS los agentes APAGADOS. Ningún agente se activa solo: solo
+  // entra el que Miguel enciende con su switch (toggleParticipant),
+  // y apagarlo lo saca. Antes el estado nacía con DeepSeek encendido
+  // y dos efectos lo reemplazaban por TODOS los agentes con llave
+  // (DeepSeek, Gemini y OpenRouter se encendían solos al abrir).
+  const [participants, setParticipants] = useState<SpecialistId[]>([])
   const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
   const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
   const [topicNotes, setTopicNotes] = useState("")
@@ -610,7 +638,6 @@ export function AgentWorkspace() {
   // wrapper is display:contents and the desktop layout is the
   // exact three-column layout of §110–§113.
   const roomScrollRef = useRef<HTMLDivElement>(null)
-  const participantsInitializedRef = useRef(false)
 
   const selectedNames = useMemo(() => participants.map((id) => AGENT_NAMES[id]), [participants])
 
@@ -725,12 +752,11 @@ export function AgentWorkspace() {
         setServices(data.services || null)
         setStatusError("")
         setStatusLoaded(true)
-        setParticipants((current) => current.length === 1 && current[0] === "deepseek"
-          ? AGENTS.filter((agent) => nextStatuses[agent.id]?.configured).map((agent) => agent.id)
-          : current.filter((id) => nextStatuses[id]?.configured))
-        setCoordinatorId((current) => current === "openai" && !nextStatuses.openai?.configured
-          ? (["deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"] as ProviderId[]).find((id) => nextStatuses[id]?.configured) || "openai"
-          : current)
+        // §115: el estado de los proveedores NUNCA toca la lista de
+        // participantes ni sustituye al coordinador elegido: quién
+        // está encendido en la sala lo decide solo el switch de
+        // Miguel. (Antes este efecto encendía solo a todos los
+        // agentes con llave guardada.)
       })
       .catch((error) => {
         if (!alive) return
@@ -749,7 +775,9 @@ export function AgentWorkspace() {
     persistLocalThread(localId)
     setThreadId(localId)
     setMessages(readLocal(localId))
-    setParticipants(readLocalParticipants(localId).length ? readLocalParticipants(localId) : ["deepseek"])
+    // §115: los participantes NO se restauran de ninguna copia —
+    // al abrir, todos los agentes están apagados y Miguel enciende
+    // con su switch a los que quiera en la sala.
     setHistoryLoading(true)
     fetch("/api/agent-threads", { cache: "no-store" })
       .then(async (response) => {
@@ -766,7 +794,9 @@ export function AgentWorkspace() {
           setThreadId(active.id)
           persistLocalThread(active.id)
           setMessages(active.messages)
-          setParticipants((active.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
+          // §115: el roster guardado del tema NO enciende a nadie al
+          // abrir — mensajes, brief y marcas vuelven; los agentes,
+          // solo con el switch de Miguel.
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
           setSavedSummary(typeof active.topic_memory?.summary === "string" ? active.topic_memory.summary : "")
           closingRecordRef.current = typeof active.topic_memory?.summary === "string" && active.topic_memory.summary
@@ -804,14 +834,10 @@ export function AgentWorkspace() {
     return () => { alive = false }
   }, [saveLocal])
 
-  useEffect(() => {
-    if (!statusLoaded || historyLoading || statusError || participantsInitializedRef.current) return
-    participantsInitializedRef.current = true
-    const ready = AGENTS.filter((agent) => statuses[agent.id]?.configured).map((agent) => agent.id)
-    setParticipants(ready)
-    const activeId = getLastLocalThreadId()
-    if (activeId) persistLocalThread(activeId, ready)
-  }, [statusLoaded, historyLoading, statusError, statuses])
+  // §115: el efecto que al cargar encendía SOLO a todos los agentes
+  // con llave quedó ELIMINADO — era, junto con el estado inicial y
+  // el efecto de estados, la causa raíz de que DeepSeek, Gemini y
+  // OpenRouter se activaran sin que Miguel tocara sus switches.
 
   useEffect(() => {
     if (!threadId) return
@@ -1521,9 +1547,11 @@ export function AgentWorkspace() {
   // §90: the designated agent for the closing summary — Miguel's pick
   // when he made one, otherwise the coordinator, otherwise the first
   // configured participant.
+  // §115: el coordinador solo hereda el resumen si Miguel lo tiene
+  // ENCENDIDO en la sala — designado pero apagado, no trabaja.
   const summaryAgent: ProviderId | "" = (summaryAgentId && statuses[summaryAgentId]?.configured)
     ? summaryAgentId
-    : (coordinatorId !== "none" && statuses[coordinatorId]?.configured)
+    : (coordinatorId !== "none" && participants.includes(coordinatorId as ProviderId) && statuses[coordinatorId]?.configured)
       ? coordinatorId
       : (participants.find((id) => statuses[id]?.configured) || "")
 
@@ -1561,23 +1589,21 @@ export function AgentWorkspace() {
   }
 
   // §105 functional layer — CREAR SALA: one click opens a fresh room
-  // with the common brief pinned, every configured agent loaded as
-  // a participant and the coordinator in place — the plan's "un
-  // toque y a trabajar". The creation itself is written into the
-  // thread as its first event, so the record shows when the room
-  // was opened and with whom.
+  // with the common brief pinned and the coordinator designated.
+  // §115 (orden de Miguel, 2026-12-05 22:55 EST): the room is born
+  // with NO agent switched on — CREAR SALA no longer loads every
+  // configured agent as a participant. Miguel turns each agent on
+  // with its own switch, and only that agent enters and works. The
+  // creation itself is written into the thread as its first event.
   const createRoom = async () => {
     if (sending || summaryBusy) return
-    const ready = AGENTS.filter((agent) => statuses[agent.id]?.configured).map((agent) => agent.id)
-    const ids = ready.length ? ready : participants
-    if (!ids.length) { setNotice("Ningún agente está conectado todavía. Añade una llave en Settings → AGENTS — API KEYS y vuelve a tocar CREAR SALA."); return }
-    const coord: ProviderId = coordinatorId !== "none" && ids.includes(coordinatorId as ProviderId)
-      ? (coordinatorId as ProviderId)
-      : (ids.includes("openai") ? "openai" : ids[0])
+    const ready = AGENTS.filter((agent) => statuses[agent.id]?.configured)
+    if (!ready.length) { setNotice("Ningún agente está conectado todavía. Añade una llave en Settings → AGENTS — API KEYS y vuelve a tocar CREAR SALA."); return }
+    const coord: ProviderId = coordinatorId !== "none" ? (coordinatorId as ProviderId) : "openai"
     const nextId = crypto.randomUUID()
-    persistLocalThread(nextId, ids)
+    persistLocalThread(nextId, [])
     setThreadId(nextId)
-    setParticipants(ids)
+    setParticipants([])
     setCoordinatorId(coord)
     setMessages([])
     setSavedSummary("")
@@ -1587,11 +1613,11 @@ export function AgentWorkspace() {
     applySala(nextId, salaNext)
     setRoomOpen(true)
     setCloudState("local")
-    const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "SALA CREADA con un clic — brief común fijado arriba, " + ids.length + " agentes cargados con su rol (" + ids.map((id) => AGENT_NAMES[id]).join(", ") + ")" + "; coordina " + AGENT_NAMES[coord] + ". Toca INICIAR DEBATE para mandar el mismo brief a todos a la vez.", time: timeLabel(), eventStatus: "completed", eventSource: "sala", eventVerified: true }
+    const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "SALA CREADA con un clic — brief común fijado arriba; ningún agente está activo todavía: enciende el switch de cada agente que quieras en la sala y solo ese entra a trabajar. Coordina " + AGENT_NAMES[coord] + " cuando esté encendido. Toca INICIAR DEBATE para mandar el mismo brief a todos los encendidos a la vez.", time: timeLabel(), eventStatus: "completed", eventSource: "sala", eventVerified: true }
     setMessages([event])
     saveLocal(nextId, [event])
-    const saved = await saveCloud(nextId, ids, [event], topicNotes, mode, coord)
-    setNotice(saved ? "Sala creada: brief común fijado, agentes y roles cargados." : "Sala creada en este dispositivo; la nube no respondió, el registro quedó local por ahora.")
+    const saved = await saveCloud(nextId, [], [event], topicNotes, mode, coord)
+    setNotice(saved ? "Sala creada: brief común fijado. Ningún agente activo — enciende los switches de los agentes que quieras." : "Sala creada en este dispositivo; la nube no respondió, el registro quedó local por ahora.")
   }
 
   // §105 functional layer — INICIAR DEBATE: the SAME brief goes to
@@ -1663,7 +1689,9 @@ export function AgentWorkspace() {
     const ask = lastUserText()
     if (!ask) { setNotice("Todavía no hay una parte que reasignar en este tema."); return }
     const pausedNow = salaRef.current.paused || []
-    const replacement: ProviderId | undefined = coordinatorId !== "none" && coordinatorId !== id && statuses[coordinatorId]?.configured && !pausedNow.includes(coordinatorId as ProviderId)
+    // §115: la parte reasignada solo la toma un agente ENCENDIDO —
+    // el coordinador cuenta solo si Miguel lo tiene en la sala.
+    const replacement: ProviderId | undefined = coordinatorId !== "none" && coordinatorId !== id && participants.includes(coordinatorId as ProviderId) && statuses[coordinatorId]?.configured && !pausedNow.includes(coordinatorId as ProviderId)
       ? (coordinatorId as ProviderId)
       : participants.find((item) => item !== id && statuses[item]?.configured && !pausedNow.includes(item))
     if (!replacement) { setNotice("No hay otro agente disponible para tomar la parte de " + AGENT_NAMES[id] + "."); return }
@@ -1775,15 +1803,16 @@ export function AgentWorkspace() {
 
   // §113 (Parte 1.2): reopen a room that only lives in this phone's
   // saved history — the local record IS its history: messages,
-  // participants, brief notes, rolling summary and room state all
-  // come back exactly as they were left.
+  // brief notes, rolling summary and room state all come back
+  // exactly as they were left.
+  // §115: los participantes NO vuelven con la sala — al reabrir,
+  // todos los agentes están apagados y Miguel enciende los suyos.
   const openLocalTopic = (id: string) => {
     if (sending) return
     setThreadId(id)
     persistLocalThread(id)
     setMessages(readLocal(id))
-    const parts = readLocalParticipants(id)
-    if (parts.length) setParticipants(parts)
+    setParticipants([])
     setTopicNotes(readLocalTopicNotes(id))
     setSavedSummary("")
     closingRecordRef.current = null
@@ -1805,11 +1834,13 @@ export function AgentWorkspace() {
   const runRound = async (content: string) => {
     if (sending || !threadId) return
     const pausedNow = salaRef.current.paused || []
-    const selected = [...new Set(participants)].filter((id) => !pausedNow.includes(id))
+    // §115: la ronda la decide roundActiveIds (función pura, probada
+    // por la suite) — solo trabajan los agentes que Miguel tiene
+    // encendidos; el coordinador designado pero apagado NO entra.
+    const activeIds = roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const coordinator: ProviderId | "none" = rawCoordinator !== "none" && pausedNow.includes(rawCoordinator as ProviderId) ? "none" : rawCoordinator
-    const activeIds = Array.from(new Set([...selected, ...(coordinator !== "none" ? [coordinator as ProviderId] : [])]))
-    if (!activeIds.length) { setNotice(pausedNow.length ? "Todos los agentes están en pausa. Reanuda al menos uno para hablar con el equipo." : "Include at least one configured agent, or assign a coordinator."); return }
+    const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
+    if (!activeIds.length) { setNotice(pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala. Enciende el switch del agente que quieras que trabaje."); return }
     if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     let finalMessages: ChatMessage[] = [...messages, userMessage]
@@ -1910,8 +1941,11 @@ export function AgentWorkspace() {
 
   const newConversation = () => {
     const nextId = crypto.randomUUID()
-    persistLocalThread(nextId, participants)
+    // §115: una conversación nueva también nace con todos los
+    // agentes apagados — la selección anterior no se hereda sola.
+    persistLocalThread(nextId, [])
     setThreadId(nextId)
+    setParticipants([])
     setMessages([])
     setTopicNotes("")
     setSavedSummary("")
@@ -1922,12 +1956,14 @@ export function AgentWorkspace() {
     setCloudState("local")
     setNotice("")
     saveLocal(nextId, [])
-    void saveCloud(nextId, participants, [], "", mode, coordinatorId)
+    void saveCloud(nextId, [], [], "", mode, coordinatorId)
   }
 
   const openConversation = (item: Conversation) => {
     setThreadId(item.id)
-    setParticipants((item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
+    // §115: abrir un tema del historial tampoco enciende a nadie —
+    // el roster guardado es el registro, no un switch.
+    setParticipants([])
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
     setSavedSummary(typeof item.topic_memory?.summary === "string" ? item.topic_memory.summary : "")
     closingRecordRef.current = typeof item.topic_memory?.summary === "string" && item.topic_memory.summary
@@ -1938,7 +1974,7 @@ export function AgentWorkspace() {
     setRoomOpen(true)
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
-    persistLocalThread(item.id, (item.participant_ids || []).filter((id): id is SpecialistId => AGENTS.some((agent) => agent.id === id)))
+    persistLocalThread(item.id, [])
     setMessages(item.messages || [])
     setCloudState("saved")
     setNotice("")
@@ -1975,7 +2011,13 @@ export function AgentWorkspace() {
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden text-slate-100" style={{ background: "linear-gradient(180deg, #0A2540 0%, #071A30 55%, #06182B 100%)" }}>
       <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-white/10 bg-[#0C2748]/80 px-3 py-2 sm:px-6">
-        <a href="/" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/10" aria-label="Back to Copiloto"><ArrowLeft size={22} /></a>
+        {/* §116: la salida de la Sala es un botón GRANDE y con NOMBRE —
+            «← CRM» en pastilla dorada, siempre visible en el header:
+            antes era una flecha sola de 40px sin texto que volvía a la
+            portada (TODAY), y dentro del chat Miguel no encontraba
+            cómo regresar. El enlace lleva /?go=crm y la raíz de la
+            app abre directo en la pestaña CRM (ver copiloto-app). */}
+        <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#F5C518] px-3.5 text-sm font-bold text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D]" aria-label="Volver al CRM" title="Volver al CRM"><ArrowLeft size={20} /> CRM</a>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xl font-bold tracking-tight text-white sm:text-2xl">Sala de Agentes</div>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-300"><span className={"h-2 w-2 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Session active · topic synced" : cloudState === "local" ? "Session active · local record" : "Connecting…"} · {participants.length} agent{participants.length === 1 ? "" : "s"} in this topic</div>
@@ -2051,7 +2093,7 @@ export function AgentWorkspace() {
             {renderToolPermissions()}
             <p className="mt-2 text-[10px] leading-4 text-slate-500">Read only. No writes, merges, deployments or database changes.</p>
           </div>
-          <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani remains a separate Gateway relay and is not represented as a direct provider connection.</div>
+          <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§118): Miguel turns her on with her switch, and she answers in the thread on the app’s Amani path — Gateway identity “muse”, no provider key of her own.</div>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col">
@@ -2091,7 +2133,7 @@ export function AgentWorkspace() {
               <div className="grid grid-cols-2 gap-2">
                 {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? "Connected" : "Needs key"}</span></div>)}
               </div>
-              <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is a separate Gateway bridge, not a provider API key. It must be coordinated through the Gateway relay.</p>
+              <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is in the room too (§118) — she has no provider API key: she connects through the Agent Gateway (identity “muse”) and answers on the app’s own Amani path. Her switch is in the roster, like every agent’s.</p>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Working mode</div>
@@ -2102,7 +2144,7 @@ export function AgentWorkspace() {
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">ASSIGN COORDINATOR</label>
               <select value={coordinatorId} onChange={(event) => setCoordinatorId(event.target.value as ProviderId | "none")} disabled={sending} className="w-full rounded-lg border border-slate-700 bg-[#0A2038] px-3 py-2 text-xs text-slate-200">
                 {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
-                {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : " · add API key in Settings"}</option>)}
+                {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : id === "muse" ? " · needs the Gemini key (her panel engine)" : " · add API key in Settings"}</option>)}
               </select>
               <label className="mb-1 mt-3 block text-[10px] font-semibold text-slate-500">MEMORY FOR THIS TOPIC ONLY</label>
               <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={4} placeholder="Notes and decisions for this topic only." className="w-full resize-y rounded-lg border border-slate-700 bg-[#0A2038] p-2 text-xs text-slate-200 outline-none" />
@@ -2239,6 +2281,10 @@ export function AgentWorkspace() {
                   <div className="truncate text-[10px] text-slate-400">Toca otro avatar para cambiar de agente</div>
                 </div>
                 {liveFocus && <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>}
+                {/* §116: también desde la Actividad en Vivo (pantalla
+                    completa que tapa el header) hay salida directa al
+                    CRM, sin tener que volver primero a la Sala. */}
+                <a href="/?go=crm" className="flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-bold text-[#F5C518] ring-1 ring-[#F5C518]/60 hover:bg-[#F5C518]/10" aria-label="Salir al CRM" title="Salir al CRM">CRM</a>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto p-3">{renderLiveActivity()}</div>
             </div>

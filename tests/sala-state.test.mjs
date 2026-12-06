@@ -267,7 +267,13 @@ test("§113 cableado: los ocho conceptos en la fuente", () => {
 
 test("§111 cableado: cada vista con su salida y avatar → actividad de ese agente", () => {
   for (const needle of [
-    'aria-label="Back to Copiloto"',
+    // §116 (2026-12-05): la salida de la Sala ya no es la flecha
+    // icon-only «Back to Copiloto» a la portada — es el botón
+    // grande «← CRM» a /?go=crm; la regla §111 (cada vista con su
+    // salida) se mantiene y se refuerza: la Actividad en Vivo
+    // también sale directo al CRM («Salir al CRM», §116).
+    'aria-label="Volver al CRM"',
+    'aria-label="Salir al CRM"',
     "const [liveFocus, setLiveFocus] = useState<ProviderId | null>(null)",
     'aria-label="Volver a la Sala"',
     "fixed inset-0 z-50",

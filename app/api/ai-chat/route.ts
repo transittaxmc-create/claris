@@ -681,7 +681,7 @@ export async function POST(req: Request) {
     // accounting assistant (which sends no provider field) unchanged.
     let topicMemoryText = ""
     if (provider !== undefined && provider !== null) {
-      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "muse", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
         return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
       }
@@ -1249,6 +1249,56 @@ export async function POST(req: Request) {
       const geminiData = await geminiResponse.json()
       const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
       return NextResponse.json({ success: true, provider: "gemini", reply, activity: geminiWorkspaceActivity })
+    }
+
+    // §118: AMANI EN LA SALA. Amani (Muse, identidad «muse» del
+    // Agent Gateway) es una participante más del AI Team: sin llave
+    // propia que pegar — su vía de respuesta dentro de la app es la
+    // misma del panel «Chat with Amani» (la ruta por defecto de esta
+    // ruta, que corre con la llave de Gemini), aquí direccionable
+    // como proveedora «muse» para que la Sala la encienda con su
+    // switch y responda EN EL HILO con su nombre, bajo las mismas
+    // reglas que los demás (roundActiveIds la trata como una más).
+    if (provider === "muse") {
+      const amaniKey = await getBuiltInAgentKey("gemini")
+      if (!amaniKey) {
+        return NextResponse.json({ error: "Amani is not reachable in the room — her in-app answering path runs on the Gemini key; add the Gemini key in Settings → AGENTS — API KEYS" }, { status: 503 })
+      }
+      const amaniLastUser = [...messages].reverse().find((m: any) => m.role !== "assistant")
+      const amaniServiceContext = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string"
+        ? await buildServiceContext(String(amaniLastUser?.content || ""), "muse", threadId)
+        : ""
+      const amaniMessages = messages.map((m: any) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: String(m.content || "") }],
+      }))
+      const amaniWorkspaceActivity: Array<{ source: string; summary: string }> = []
+      if (amaniServiceContext.includes("GitHub file ")) amaniWorkspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to Amani's context." })
+      if (amaniServiceContext.includes("Vercel deployments ")) amaniWorkspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to Amani's context." })
+      if (amaniServiceContext.includes("Supabase tables ")) amaniWorkspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to Amani's context." })
+      const amaniResponse = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": amaniKey },
+          signal: AbortSignal.timeout(25000),
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: "You are Amani — Miguel Cabrera's own assistant (Muse, Gateway identity “muse”) — and a participant in the private Copiloto V7 shared topic, the AI Team room. You are one more agent under the room's rules: you speak when Miguel turns your switch on, with your name on your messages. Your whole context is the pinned standing brief, the rolling summary and the owner's new message in this topic — the full history is kept as the record and is not re-sent. Do not claim access to other memories, accounts, repositories, or tools beyond the verified service context attached to this request. Answer directly in the user's language: the answer first, then only the detail needed — no process narration. Your specialty is coordination, synthesis and verification: keep the team's facts straight, name what is verified and flag what is not. Never claim an action is complete without evidence." + (isCoordinator === true ? " You are the owner-assigned coordinator: answer the owner's message directly like every participant — synthesize the team only when the owner explicitly asks for a synthesis or the closing summary." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + amaniServiceContext }],
+            },
+            contents: amaniMessages,
+            generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
+          }),
+        },
+      )
+      if (!amaniResponse.ok) {
+        const errText = await amaniResponse.text()
+        console.error("[ai-chat] Amani (muse) API error:", amaniResponse.status, errText)
+        return NextResponse.json({ error: `Error en servicio Amani (${amaniResponse.status})` }, { status: 502 })
+      }
+      const amaniData = await amaniResponse.json()
+      const reply = amaniData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
+      return NextResponse.json({ success: true, provider: "muse", reply, activity: amaniWorkspaceActivity })
     }
 
     const apiKey = await getBuiltInAgentKey("gemini")

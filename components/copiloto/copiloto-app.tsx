@@ -154,6 +154,21 @@ export function CopilotoApp() {
     window.addEventListener("copiloto:exit-crm", exit)
     return () => window.removeEventListener("copiloto:exit-crm", exit)
   }, [])
+  // §116 (2026-12-05): la Sala de Agentes vive en su propia ruta
+  // (/agents); su botón «← CRM» regresa con /?go=crm y esta raíz
+  // abre directo en la pestaña CRM. El parámetro se limpia al
+  // leerlo para que un refresh no vuelva a forzar la pestaña.
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get("go") === "crm") {
+        setTab("CRM")
+        params.delete("go")
+        const qs = params.toString()
+        window.history.replaceState(null, "", window.location.pathname + (qs ? "?" + qs : "") + window.location.hash)
+      }
+    } catch {}
+  }, [])
   const shift = useShift()
   const [trips, setTrips] = useState<Trip[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])

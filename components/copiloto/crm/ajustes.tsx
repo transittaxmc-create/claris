@@ -261,7 +261,7 @@ function BuiltInKeyField(props: {
       <div className="fld">
         <label>{props.label}</label>
         {props.keyUrl ? (
-          <a href={props.keyUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12, marginLeft: 8 }}>
+          <a href={props.keyUrl} target="_blank" rel="noreferrer" style={{ fontSize: 13, marginLeft: 8, display: "inline-block", padding: "8px 4px" }}>
             {tx("Get key ↗")}
           </a>
         ) : null}
@@ -290,6 +290,7 @@ function BuiltInKeyField(props: {
 type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
 
 type AgentsStatus = {
+  muse: { configured: boolean }
   gemini: { configured: boolean }
   deepseek: { configured: boolean }
   anthropic: { configured: boolean }
@@ -544,6 +545,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       <div className="fld">
         <label>{tx("AGENT — pick one to open its key form (only that form opens; the rest stay closed)")}</label>
         <select value={agentPick} onChange={(e) => setAgentPick(e.target.value)}>
+          <option value="amani">Amani — Muse (Agent Gateway)</option>
           <option value="gemini">Gemini — Google</option>
           <option value="deepseek">DeepSeek — Dixie</option>
           <option value="anthropic">Anthropic — Claude</option>
@@ -564,6 +566,21 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
           <option value="netmind">NetMind</option>
         </select>
       </div>
+      {agentPick === "amani" && (
+        <>
+          <div className="notebox keystat">
+            <span className={status?.muse.configured ? "keydot ok" : "keydot"} aria-hidden="true" />
+            <span>{status === null
+              ? loadFailed
+                ? tx("Could not check the connection — close and reopen Settings to try again.")
+                : tx("Checking…")
+              : status.muse.configured
+                ? tx("Amani is connected — she is a participant in the AI Team room: turn her on there with her switch, like any other agent.")
+                : tx("Amani's answering path is not ready yet: inside the app she answers on the Gemini engine (the same as her “Chat with Amani” panel) — save the Gemini key in its field above and she connects.")}</span>
+          </div>
+          <div className="notebox">{tx("Amani (Muse) takes NO pasted key in this section. She connects through the Copiloto Agent Gateway with her own identity, “muse”, and answers inside the app on the Amani path — the same one as the “Chat with Amani” panel. There is nothing to paste for her here; her on/off switch lives in the AI Team room.")}</div>
+        </>
+      )}
       {agentPick === "gemini" && (
 <BuiltInKeyField
         label={tx("Gemini API key — accounting assistant")}
@@ -637,7 +654,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       {agentPick === "openrouter" && (
 <BuiltInKeyField
         label={tx("OpenRouter API key — free package")}
-        keyUrl="https://openrouter.ai/keys"
+        keyUrl="https://openrouter.ai/settings/keys"
         configured={status ? status.openrouter.configured : loadFailed ? "failed" : null}
         activeText={tx("OpenRouter key active — the free package (Nemotron 3 Ultra, Nemotron 3.5 Super VL, ERNIE-5.5-Flash-Preview, Gemma 4 31B) answers in the AI Team room.")}
         waitingText={tx("No OpenRouter key yet — the free package is waiting for it.")}
@@ -833,7 +850,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         />
       </div>
       <div style={{ margin: "4px 0 8px" }}>
-        <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
+        <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" style={{ fontSize: 13, display: "inline-block", padding: "8px 4px" }}>
           {tx("Get key ↗")}
         </a>
       </div>
@@ -851,7 +868,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       )}
       {msg ? <div className="notebox">{msg}</div> : null}
       <div className="setsec">{tx("MORE AGENTS")}</div>
-      <div className="notebox">{tx("Add any other agent whose API is OpenAI-compatible: a name, its key, and optionally its model and endpoint. It appears as an option in the CRM chat and answers there.")}</div>
+      <div className="notebox">{tx("Add any other agent whose API is OpenAI-compatible: a name, its key, and optionally its model and endpoint. It appears as an option in the CRM chat and answers there. The built-in agents in the selector above (ChatGPT, Cloudflare, Claude…) have their own key field — use that field for them; this form is only for other agents.")}</div>
       {(status?.custom || []).map((a) => (
         <div key={a.id} className="notebox" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <span>
@@ -867,7 +884,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       ))}
       <div className="fld">
         <label>{tx("Agent name")}</label>
-        <input value={cName} onChange={(e) => setCName(e.target.value)} placeholder={tx("e.g. ChatGPT")} />
+        <input value={cName} onChange={(e) => setCName(e.target.value)} placeholder={tx("e.g. My own model")} />
       </div>
       <div className="fld">
         <label>{tx("API key")}</label>

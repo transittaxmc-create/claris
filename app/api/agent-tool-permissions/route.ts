@@ -3,7 +3,12 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
 
-const AGENTS = new Set(["deepseek", "openai", "anthropic", "gemini", "xai"])
+// §115 (orden de Miguel, 2026-12-05 22:55 EST): el acceso por
+// agente y servicio lo asigna MIGUEL con un switch por agente en la
+// Sala — cualquier agente de la sala puede recibirlo, no solo los
+// cinco originales. La lista es la misma de participantes de la
+// sala (agent-workspace) y de /api/agent-threads.
+const AGENTS = new Set(["deepseek", "openai", "anthropic", "gemini", "muse", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"])
 const READ_TOOLS = new Set(["github.read", "vercel.deployments.read", "supabase.schema.read"])
 
 async function authClient() {

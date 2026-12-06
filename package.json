@@ -6,6 +6,10 @@
   "scripts": {
     "test:ai-team": "node --test tests/agent-workspace-security.test.mjs",
     "test:sala": "node --test tests/sala-state.test.mjs",
+    "test:sala-access": "node --test tests/sala-access-switches.test.mjs",
+    "test:sala-exit": "node --test tests/sala-exit-crm.test.mjs",
+    "test:keys-unify": "node --test tests/settings-keys-unify.test.mjs",
+    "test:amani-room": "node --test tests/amani-room.test.mjs",
     "dev": "next dev",
     "build": "next build",
     "build:cloudflare": "opennextjs-cloudflare build",

@@ -87,6 +87,17 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * ÚNICO, no un nivel gratis permanente — se gasta por token al
  * precio publicado de cada modelo y su página de precios NO
  * publica fecha de vencimiento para esos créditos.
+ * §117: + LA UNIFICACIÓN DE FUENTE. Miguel pegó dos llaves (la de
+ * OpenAI y la de Cloudflare) en el formulario de agente
+ * PERSONALIZADO — quedaron guardadas en `custom` con los nombres
+ * «Chatgpt» y «Cloudflare» — y Settings se las pintaba activas
+ * mientras la Sala leía SOLO keys{} y las mostraba sin llave: dos
+ * verdades para la misma llave. Desde §117 la resolución de cada
+ * integrado acepta, tras su campo propio y antes de la variable de
+ * entorno, la llave de un personalizado cuyo nombre ES ese
+ * proveedor (ver CUSTOM_NAME_ALIASES): lo que Settings marca activo
+ * es lo mismo que la Sala lee. El campo propio siempre manda — el
+ * alias solo cubre el hueco, nunca lo pisa.
  */
 
 export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
@@ -397,6 +408,56 @@ function sanitize(raw: unknown): AgentConfig {
   }
 }
 
+/**
+ * §117: LOS ALIAS DE NOMBRE DE LOS AGENTES PERSONALIZADOS. Un
+ * personalizado cuyo nombre ES un proveedor integrado («Chatgpt»,
+ * «Cloudflare», «Claude», «Grok»…) hace las veces de ese proveedor
+ * en TODA la resolución de llaves — estado, despacho y credenciales
+ * — para que Settings y la Sala nunca discrepen sobre la misma
+ * llave. La clave del mapa es el nombre normalizado (minúsculas,
+ * sin nada que no sea letra o dígito: «Z.AI» → «zai», «Vercel AI
+ * Gateway» → «vercelaigateway»).
+ */
+export const CUSTOM_NAME_ALIASES: Record<string, BuiltInAgentId> = {
+  chatgpt: "openai",
+  openai: "openai",
+  claude: "anthropic",
+  anthropic: "anthropic",
+  grok: "xai",
+  xai: "xai",
+  deepseek: "deepseek",
+  gemini: "gemini",
+  openrouter: "openrouter",
+  cloudflare: "cloudflare",
+  zai: "zai",
+  groq: "groq",
+  mistral: "mistral",
+  cohere: "cohere",
+  siliconflow: "siliconflow",
+  pollinations: "pollinations",
+  scaleway: "scaleway",
+  alibaba: "alibaba",
+  qwen: "alibaba",
+  requesty: "requesty",
+  vercelaigateway: "vercelGateway",
+  vercelgateway: "vercelGateway",
+  netmind: "netmind",
+}
+
+/** El proveedor integrado al que apunta el nombre de un agente
+ *  personalizado («ChatGPT» → openai), o null si no apunta a
+ *  ninguno. Pura: la suite §117 la ejecuta extraída de esta fuente. */
+export function customNameAliasId(name: string): BuiltInAgentId | null {
+  const norm = name.trim().toLowerCase().replace(/[^a-z0-9]/g, "")
+  return CUSTOM_NAME_ALIASES[norm] ?? null
+}
+
+/** El agente personalizado que hace las veces de un integrado
+ *  (§117): el primero cuyo nombre es ese proveedor y trae llave. */
+export function customAliasAgent(cfg: AgentConfig, id: BuiltInAgentId): CustomAgent | null {
+  return cfg.custom.find((a) => a.apiKey && customNameAliasId(a.name) === id) || null
+}
+
 /** Lee el agentConfig del dueño de la sesión actual. Sin sesión o ante
  *  cualquier fallo devuelve vacío: el llamador cae a las variables de
  *  entorno. Nunca lanza. */
@@ -440,11 +501,12 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   netmind: () => (process.env.NETMIND_API_KEY || "").trim(),
 }
 
-/** La llave vigente de un agente integrado: Settings primero, env var
- *  de respaldo. "" si no hay ninguna. */
+/** La llave vigente de un agente integrado: el campo propio de
+ *  Settings primero, el personalizado-alias (§117) después, la env
+ *  var de respaldo al final. "" si no hay ninguna. */
 export async function getBuiltInAgentKey(id: BuiltInAgentId): Promise<string> {
   const cfg = await readAgentConfig()
-  return cfg.keys[id] || ENV_FALLBACK[id]()
+  return cfg.keys[id] || customAliasAgent(cfg, id)?.apiKey || ENV_FALLBACK[id]()
 }
 
 /** §83: Cloudflare necesita DOS valores — el API Token (keys) y el
@@ -455,7 +517,8 @@ export async function getCloudflareCredentials(): Promise<{ accountId: string; a
   const cfg = await readAgentConfig()
   return {
     accountId: cfg.cloudflareAccountId || (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim(),
-    apiToken: cfg.keys.cloudflare || ENV_FALLBACK.cloudflare(),
+    // §117: el token también puede venir del personalizado «Cloudflare».
+    apiToken: cfg.keys.cloudflare || customAliasAgent(cfg, "cloudflare")?.apiKey || ENV_FALLBACK.cloudflare(),
   }
 }
 
@@ -527,6 +590,14 @@ export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
 }
 
 export type AgentsStatus = {
+  /** §118: Amani (Muse, identidad «muse» del Gateway) es una
+   *  participante más de la Sala. No tiene llave propia que pegar:
+   *  su vía de respuesta dentro de la app es la del panel «Chat with
+   *  Amani» (la ruta por defecto de /api/ai-chat), que corre con la
+   *  llave de Gemini — su disponibilidad ES la de ese motor, y se
+   *  reporta espejada de Gemini como la de Antigravity, sin fingir
+   *  una llave que no existe. */
+  muse: { configured: boolean; source: "settings" | "env" | null }
   gemini: { configured: boolean; source: "settings" | "env" | null }
   /** §84: Antigravity no tiene llave propia — su estado ES el de
    *  Gemini, espejado: configurado si y solo si la llave de Gemini
@@ -557,23 +628,30 @@ export type AgentsStatus = {
  *  JAMÁS las llaves. */
 export async function getAgentsStatus(): Promise<AgentsStatus> {
   const cfg = await readAgentConfig()
+  // §117: un personalizado-alias con llave cuenta como configurado
+  // DESDE Settings — el mismo criterio que usa el despacho.
   const st = (id: BuiltInAgentId) =>
-    cfg.keys[id]
+    cfg.keys[id] || customAliasAgent(cfg, id)
       ? { configured: true, source: "settings" as const }
       : ENV_FALLBACK[id]()
         ? { configured: true, source: "env" as const }
         : { configured: false, source: null }
   // §83: Cloudflare solo cuenta como configurado con LOS DOS valores
-  // (token + Account ID), vengan de Settings o de las env vars.
-  const cfToken = cfg.keys.cloudflare || ENV_FALLBACK.cloudflare()
+  // (token + Account ID), vengan de Settings o de las env vars. §117:
+  // el token puede venir del personalizado «Cloudflare»; el Account
+  // ID sigue haciendo falta en su campo.
+  const cfToken = cfg.keys.cloudflare || customAliasAgent(cfg, "cloudflare")?.apiKey || ENV_FALLBACK.cloudflare()
   const cfAccount = cfg.cloudflareAccountId || (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim()
   const cloudflare = cfToken && cfAccount
-    ? { configured: true, source: (cfg.keys.cloudflare || cfg.cloudflareAccountId ? "settings" : "env") as "settings" | "env" }
+    ? { configured: true, source: (cfg.keys.cloudflare || cfg.cloudflareAccountId || customAliasAgent(cfg, "cloudflare") ? "settings" : "env") as "settings" | "env" }
     : { configured: false, source: null }
   // §84: Antigravity corre con la llave de Gemini — su estado público
   // es exactamente el de Gemini (misma fuente, mismo configurado).
   const geminiStatus = st("gemini")
   return {
+    // §118: Amani responde en la app por la vía del panel, que corre
+    // con la llave de Gemini — su disponibilidad es la de Gemini.
+    muse: geminiStatus,
     gemini: geminiStatus,
     antigravity: geminiStatus,
     deepseek: st("deepseek"),

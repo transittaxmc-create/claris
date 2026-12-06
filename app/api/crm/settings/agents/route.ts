@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { BUILT_IN_AGENT_IDS, getAgentsStatus, getEnvAgentKey, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
+import { BUILT_IN_AGENT_IDS, customNameAliasId, getAgentsStatus, getEnvAgentKey, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -46,6 +46,9 @@ async function writeConfig(
   vehicle: Record<string, unknown>,
   cfg: AgentConfig,
 ) {
+  // §117: el agentConfig se reescribe ENTERO en cada guardado — si
+  // cloudflareAccountId no viaja aquí, cualquier guardado (de
+  // cualquier llave) lo BORRA en silencio. Viaja siempre que exista.
   vehicle.agentConfig = {
     keys: cfg.keys,
     custom: cfg.custom,
@@ -227,6 +230,26 @@ async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" |
   }
 }
 
+/** §117: la sonda de Cloudflare necesita LOS DOS valores — prueba el
+ *  token contra la lista de modelos de Workers AI de ESA cuenta:
+ *  200 = ok; 401/403 = rechazada (no se guarda); cualquier otra cosa
+ *  o red caída = unknown (se guarda sin verificar, como las demás).
+ *  Cloudflare NO está en KEY_PROBES porque su sonda lleva el Account
+ *  ID además de la llave. */
+async function verifyCloudflareCredentials(accountId: string, token: string): Promise<"ok" | "rejected" | "unknown"> {
+  try {
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (res.ok) return "ok"
+    if (res.status === 401 || res.status === 403) return "rejected"
+    return "unknown"
+  } catch {
+    return "unknown"
+  }
+}
+
 /** SIEMBRA (§77, orden de Miguel): las llaves que ya existen como
  *  variable del servidor se copian DIRECTAMENTE a Settings, en el
  *  servidor, sin que el valor pase por el navegador ni por ningún
@@ -326,6 +349,13 @@ export async function POST(request: Request) {
     if (verdict === "rejected") {
       return NextResponse.json({ error: "key_rejected_by_cloudflare" }, { status: 422 })
     }
+    // §117: además del token solo, se prueba el PAR (token + Account
+    // ID) contra la cuenta — un token válido de OTRA cuenta no activa
+    // Workers AI en esta.
+    const pair = await verifyCloudflareCredentials(accountId, token)
+    if (pair === "rejected") {
+      return NextResponse.json({ error: "key_rejected_by_cloudflare" }, { status: 422 })
+    }
     cfg.keys.cloudflare = token
     cfg.cloudflareAccountId = accountId
     const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
@@ -408,6 +438,11 @@ export async function DELETE(request: Request) {
     delete cfg.keys[body.provider as BuiltInAgentId]
     // §83: borrar Cloudflare quita también su Account ID guardado.
     if (body.provider === "cloudflare") delete cfg.cloudflareAccountId
+    // §117: borrar la llave de un integrado borra también el
+    // personalizado que hacía las veces de ese proveedor (alias de
+    // nombre en agent-keys) — si no, el estado seguiría encendido
+    // por el alias y el «Remove» parecería no funcionar.
+    cfg.custom = cfg.custom.filter((a) => customNameAliasId(a.name) !== body.provider)
   } else if (typeof body.customId === "string") {
     cfg.custom = cfg.custom.filter((a) => a.id !== body.customId)
   } else {
