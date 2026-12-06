@@ -15,7 +15,6 @@ on:
       - "docs/copiloto-v7-master/*AI-TEAM*.md"
       - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
       - "tests/agent-workspace-security.test.mjs"
-      - ".github/workflows/ai-team-security.yml"
   push:
     branches:
       - main
