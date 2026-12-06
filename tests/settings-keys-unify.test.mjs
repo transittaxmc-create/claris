@@ -168,3 +168,106 @@ test("§117 la trampa del formulario personalizado quedó cerrada", () => {
   assert.ok(!ajustes.includes("e.g. ChatGPT"), "the custom form no longer invites naming a custom agent 'ChatGPT'")
   assert.match(ajustes, /The built-in agents in the selector above \(ChatGPT, Cloudflare, Claude…\) have their own key field/)
 })
+
+// ── §120: la sonda de xAI, EJECUTADA con fetch simulado ──────────
+// xAI verificado en vivo (2026-12-06): llave válida sin créditos →
+// 403 permission-denied (créditos); llave inválida → 400
+// invalid-argument «Incorrect API key»; sin auth → 401. La tabla
+// genérica lo leía al revés (403 = rechazada, 400 = desconocida).
+const xaiStart = settingsRoute.indexOf("async function verifyXaiKey")
+assert.ok(xaiStart > 0, "verifyXaiKey present in the settings route")
+const xaiEnd = settingsRoute.indexOf("\n}\n", xaiStart)
+assert.ok(xaiEnd > xaiStart, "verifyXaiKey block closed")
+const xaiBlock = settingsRoute.slice(xaiStart, xaiEnd + 3)
+const xaiJs = ts.transpileModule(
+  'type XaiVerdict = "ok" | "rejected" | "no_credits" | "unknown"\n' +
+    xaiBlock +
+    "\nmodule.exports = { verifyXaiKey }\n",
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } },
+).outputText
+const xaiModule = { exports: {} }
+new Function("module", "exports", xaiJs)(xaiModule, xaiModule.exports)
+const { verifyXaiKey } = xaiModule.exports
+assert.equal(typeof verifyXaiKey, "function", "verifyXaiKey extracted")
+
+const fakeRes = (status, body) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  text: async () => body,
+})
+const withFetch = async (impl, run) => {
+  const prev = globalThis.fetch
+  globalThis.fetch = impl
+  try {
+    return await run()
+  } finally {
+    globalThis.fetch = prev
+  }
+}
+
+test("§120 xAI: llave válida con créditos → ok; sin créditos → no_credits (se guarda)", async () => {
+  await withFetch(async () => fakeRes(200, '{"data":[]}'), async () => {
+    assert.equal(await verifyXaiKey("xai-valid-key-1234567890"), "ok")
+  })
+  await withFetch(
+    async () =>
+      fakeRes(403, '{"code":"permission-denied","error":"Your team has either used all available credits or reached its monthly spending limit."}'),
+    async () => {
+      assert.equal(await verifyXaiKey("xai-valid-key-1234567890"), "no_credits")
+    },
+  )
+})
+
+test("§120 xAI: llave inválida → rejected (400 de xAI, no «unknown»); 401 y 403 sin marca de créditos → rejected", async () => {
+  await withFetch(async () => fakeRes(400, '{"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}'), async () => {
+    assert.equal(await verifyXaiKey("xai-bogus-key-1234567890"), "rejected")
+  })
+  await withFetch(async () => fakeRes(401, ""), async () => {
+    assert.equal(await verifyXaiKey("xai-bogus-key-1234567890"), "rejected")
+  })
+  await withFetch(async () => fakeRes(403, '{"code":"forbidden","error":"team suspended"}'), async () => {
+    assert.equal(await verifyXaiKey("xai-bogus-key-1234567890"), "rejected")
+  })
+})
+
+test("§120 xAI: error de servidor o red caída → unknown (se guarda sin verificar)", async () => {
+  await withFetch(async () => fakeRes(500, ""), async () => {
+    assert.equal(await verifyXaiKey("xai-valid-key-1234567890"), "unknown")
+  })
+  await withFetch(
+    async () => {
+      throw new Error("network down")
+    },
+    async () => {
+      assert.equal(await verifyXaiKey("xai-valid-key-1234567890"), "unknown")
+    },
+  )
+})
+
+test("§120 la ruta guarda la llave de xAI sin créditos, la marca y la transporta", () => {
+  // Rama propia de xAI en el POST integrado.
+  assert.match(settingsRoute, /if \(id === "xai"\) \{[\s\S]{0,200}verifyXaiKey\(key\)/)
+  assert.match(settingsRoute, /cfg\.keyWarnings\.xai = "no_credits"/)
+  assert.match(settingsRoute, /warning: "no_credits"/)
+  // readConfig/writeConfig transportan keyWarnings (ningún guardado
+  // de otra llave borra la marca).
+  assert.match(settingsRoute, /raw\.keyWarnings/)
+  assert.match(settingsRoute, /keyWarnings: cfg\.keyWarnings/)
+  // Borrar la llave borra también su marca.
+  assert.match(settingsRoute, /delete cfg\.keyWarnings\[body\.provider as BuiltInAgentId\]/)
+  // El estado público expone la marca solo con llave configurada.
+  assert.match(agentKeys, /base\.configured && cfg\.keyWarnings\?\.\[id\]/)
+  assert.match(agentKeys, /keyWarnings\[id\] = "no_credits"/)
+})
+
+test("§120 la UI nombra cada causa — nada cae en el mensaje genérico", () => {
+  assert.match(ajustes, /data\.warning === "no_credits"/)
+  assert.match(ajustes, /Key saved — but this provider account has no credits/)
+  assert.match(ajustes, /data\.error === "invalid_key"/)
+  assert.match(ajustes, /That does not look like a complete key/)
+  assert.match(ajustes, /data\.error === "save_failed"/)
+  assert.match(ajustes, /Saving to your account failed — the key was not stored/)
+  // El campo de xAI pinta la marca guardada, no un «activa» a secas.
+  assert.match(ajustes, /status\?\.xai\.warning === "no_credits"/)
+  assert.match(ajustes, /xAI key saved — no credits in the xAI account/)
+})

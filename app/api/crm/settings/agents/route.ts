@@ -49,10 +49,13 @@ async function writeConfig(
   // §117: el agentConfig se reescribe ENTERO en cada guardado — si
   // cloudflareAccountId no viaja aquí, cualquier guardado (de
   // cualquier llave) lo BORRA en silencio. Viaja siempre que exista.
+  // §120: lo mismo vale para keyWarnings — la marca «no_credits» de
+  // una llave guardada no la borra el guardado de OTRA llave.
   vehicle.agentConfig = {
     keys: cfg.keys,
     custom: cfg.custom,
     ...(cfg.cloudflareAccountId ? { cloudflareAccountId: cfg.cloudflareAccountId } : {}),
+    ...(cfg.keyWarnings && Object.keys(cfg.keyWarnings).length ? { keyWarnings: cfg.keyWarnings } : {}),
   }
   const { error } = await supabase!.from("crm_settings").upsert(
     { user_id: userId, vehicle, updated_at: new Date().toISOString() },
@@ -62,7 +65,7 @@ async function writeConfig(
 }
 
 function readConfig(vehicle: Record<string, unknown>): AgentConfig {
-  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown; cloudflareAccountId?: unknown }
+  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown; cloudflareAccountId?: unknown; keyWarnings?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (raw.keys && typeof raw.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
@@ -86,12 +89,21 @@ function readConfig(vehicle: Record<string, unknown>): AgentConfig {
       })
     }
   }
+  // §120: las marcas de llave guardada viajan de ida y vuelta; sin
+  // esto, el primer guardado de cualquier llave borraría la marca.
+  const keyWarnings: AgentConfig["keyWarnings"] = {}
+  if (raw.keyWarnings && typeof raw.keyWarnings === "object") {
+    for (const id of BUILT_IN_AGENT_IDS) {
+      if ((raw.keyWarnings as Record<string, unknown>)[id] === "no_credits") keyWarnings[id] = "no_credits"
+    }
+  }
   return {
     keys,
     custom,
     ...(typeof raw.cloudflareAccountId === "string" && raw.cloudflareAccountId.trim()
       ? { cloudflareAccountId: raw.cloudflareAccountId.trim() }
       : {}),
+    ...(Object.keys(keyWarnings).length ? { keyWarnings } : {}),
   }
 }
 
@@ -250,6 +262,41 @@ async function verifyCloudflareCredentials(accountId: string, token: string): Pr
   }
 }
 
+/** §120: xAI NO habla el dialecto común de las sondas — verificado
+ *  en vivo contra api.x.ai el 2026-12-06 con llaves desechables y
+ *  con la llave real de la cuenta de Miguel (vía su conector, solo
+ *  lectura de modelos): (a) llave VÁLIDA con la cuenta SIN créditos
+ *  → HTTP 403, code «permission-denied», «has either used all
+ *  available credits or reached its monthly spending limit» — la
+ *  llave SÍ autenticó (a una llave mala xAI no le contesta eso);
+ *  (b) llave INVÁLIDA → HTTP 400, code «invalid-argument»,
+ *  «Incorrect API key provided» (NO 401); (c) sin autenticación →
+ *  401. La tabla genérica lo leía todo al revés: el 403 de créditos
+ *  contaba como «rejected» — la llave buena de Miguel, cuya cuenta
+ *  xAI no tiene créditos, JAMÁS se podía guardar — y el 400 de
+ *  llave mala contaba como «unknown» — una llave mala se guardaba
+ *  como si nada. Esta sonda lee el CUERPO y distingue la causa:
+ *  sin créditos se GUARDA y se marca; mala se rechaza; red caída
+ *  guarda sin verificar, como las demás. */
+type XaiVerdict = "ok" | "rejected" | "no_credits" | "unknown"
+async function verifyXaiKey(key: string): Promise<XaiVerdict> {
+  try {
+    const res = await fetch("https://api.x.ai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (res.ok) return "ok"
+    const bodyText = await res.text().catch(() => "")
+    if (res.status === 403 && /permission-denied|credits|spending limit/i.test(bodyText)) return "no_credits"
+    if (res.status === 401) return "rejected"
+    if (res.status === 400 && /incorrect api key|invalid-argument/i.test(bodyText)) return "rejected"
+    if (res.status === 403) return "rejected"
+    return "unknown"
+  } catch {
+    return "unknown"
+  }
+}
+
 /** SIEMBRA (§77, orden de Miguel): las llaves que ya existen como
  *  variable del servidor se copian DIRECTAMENTE a Settings, en el
  *  servidor, sin que el valor pase por el navegador ni por ningún
@@ -371,6 +418,27 @@ export async function POST(request: Request) {
     }
     const key = typeof body.key === "string" ? body.key.trim() : ""
     if (!validKeyShape(key)) return NextResponse.json({ error: "invalid_key" }, { status: 400 })
+    // §120: xAI tiene su propia sonda (ver verifyXaiKey) — su 403 de
+    // cuenta sin créditos NO es un rechazo: la llave es válida, se
+    // guarda y queda marcada «no_credits»; la marca se limpia
+    // cuando un guardado posterior verifica limpio.
+    if (id === "xai") {
+      const xaiVerdict = await verifyXaiKey(key)
+      if (xaiVerdict === "rejected") {
+        return NextResponse.json({ error: "key_rejected_by_xai" }, { status: 422 })
+      }
+      cfg.keys[id] = key
+      cfg.keyWarnings = { ...(cfg.keyWarnings || {}) }
+      if (xaiVerdict === "no_credits") cfg.keyWarnings.xai = "no_credits"
+      else delete cfg.keyWarnings.xai
+      const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+      if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+      return NextResponse.json({
+        ...(await getAgentsStatus()),
+        verified: xaiVerdict === "ok" || xaiVerdict === "no_credits",
+        ...(xaiVerdict === "no_credits" ? { warning: "no_credits" } : {}),
+      })
+    }
     const verdict = await verifyBuiltInKey(id, key)
     if (verdict === "rejected") {
       return NextResponse.json({ error: `key_rejected_by_${id}` }, { status: 422 })
@@ -438,6 +506,8 @@ export async function DELETE(request: Request) {
     delete cfg.keys[body.provider as BuiltInAgentId]
     // §83: borrar Cloudflare quita también su Account ID guardado.
     if (body.provider === "cloudflare") delete cfg.cloudflareAccountId
+    // §120: borrar una llave quita también su marca de estado.
+    if (cfg.keyWarnings) delete cfg.keyWarnings[body.provider as BuiltInAgentId]
     // §117: borrar la llave de un integrado borra también el
     // personalizado que hacía las veces de ese proveedor (alias de
     // nombre en agent-keys) — si no, el estado seguiría encendido

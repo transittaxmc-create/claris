@@ -86,7 +86,10 @@ test("§118 ai-chat acepta «muse» y su rama responde como Amani en el hilo", (
 })
 
 test("§118 el estado público reporta a Amani (espejo de su motor, sin fingir llave)", () => {
-  assert.match(agentKeys, /muse: \{ configured: boolean; source: "settings" \| "env" \| null \}/)
+  // §120: el tipo de cada entrada del estado gana el campo
+  // opcional warning («no_credits») — la aserción sigue fijando que
+  // Amani se reporta como entrada espejo, sin llave fingida.
+  assert.match(agentKeys, /muse: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
   assert.match(agentKeys, /muse: geminiStatus,/)
 })
 

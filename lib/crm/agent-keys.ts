@@ -368,13 +368,21 @@ export type AgentConfig = {
   /** §83: el Account ID de Cloudflare Workers AI; el API Token va en
    *  keys.cloudflare. Sin los DOS valores el proveedor no se enciende. */
   cloudflareAccountId?: string
+  /** §120: marcas de estado de una llave GUARDADA — hoy solo
+   *  «no_credits»: la llave autenticó contra el proveedor pero la
+   *  cuenta no tiene créditos (xAI lo dice con su 403
+   *  permission-denied). La marca se escribe al guardar, viaja en el
+   *  estado público y se borra cuando un guardado verifica limpio o
+   *  la llave se quita. La falta de fondos se MUESTRA, nunca bloquea
+   *  el guardado de una llave válida. */
+  keyWarnings?: Partial<Record<BuiltInAgentId, "no_credits">>
 }
 
 const EMPTY: AgentConfig = { keys: {}, custom: [] }
 
 function sanitize(raw: unknown): AgentConfig {
   if (!raw || typeof raw !== "object") return EMPTY
-  const cfg = raw as { keys?: unknown; custom?: unknown; cloudflareAccountId?: unknown }
+  const cfg = raw as { keys?: unknown; custom?: unknown; cloudflareAccountId?: unknown; keyWarnings?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (cfg.keys && typeof cfg.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
@@ -399,12 +407,22 @@ function sanitize(raw: unknown): AgentConfig {
       })
     }
   }
+  // §120: las marcas de llave guardada (hoy solo «no_credits»)
+  // sobreviven la lectura — si sanitize las tirara, el estado
+  // público no podría pintarlas y Settings volvería a discrepar.
+  const keyWarnings: AgentConfig["keyWarnings"] = {}
+  if (cfg.keyWarnings && typeof cfg.keyWarnings === "object") {
+    for (const id of BUILT_IN_AGENT_IDS) {
+      if ((cfg.keyWarnings as Record<string, unknown>)[id] === "no_credits") keyWarnings[id] = "no_credits"
+    }
+  }
   return {
     keys,
     custom,
     ...(typeof cfg.cloudflareAccountId === "string" && cfg.cloudflareAccountId.trim()
       ? { cloudflareAccountId: cfg.cloudflareAccountId.trim() }
       : {}),
+    ...(Object.keys(keyWarnings).length ? { keyWarnings } : {}),
   }
 }
 
@@ -597,29 +615,29 @@ export type AgentsStatus = {
    *  llave de Gemini — su disponibilidad ES la de ese motor, y se
    *  reporta espejada de Gemini como la de Antigravity, sin fingir
    *  una llave que no existe. */
-  muse: { configured: boolean; source: "settings" | "env" | null }
-  gemini: { configured: boolean; source: "settings" | "env" | null }
+  muse: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  gemini: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   /** §84: Antigravity no tiene llave propia — su estado ES el de
    *  Gemini, espejado: configurado si y solo si la llave de Gemini
    *  existe, y de la misma fuente. */
-  antigravity: { configured: boolean; source: "settings" | "env" | null }
-  deepseek: { configured: boolean; source: "settings" | "env" | null }
-  anthropic: { configured: boolean; source: "settings" | "env" | null }
-  openai: { configured: boolean; source: "settings" | "env" | null }
-  xai: { configured: boolean; source: "settings" | "env" | null }
-  openrouter: { configured: boolean; source: "settings" | "env" | null }
-  zai: { configured: boolean; source: "settings" | "env" | null }
-  groq: { configured: boolean; source: "settings" | "env" | null }
-  cloudflare: { configured: boolean; source: "settings" | "env" | null }
-  siliconflow: { configured: boolean; source: "settings" | "env" | null }
-  mistral: { configured: boolean; source: "settings" | "env" | null }
-  cohere: { configured: boolean; source: "settings" | "env" | null }
-  pollinations: { configured: boolean; source: "settings" | "env" | null }
-  scaleway: { configured: boolean; source: "settings" | "env" | null }
-  alibaba: { configured: boolean; source: "settings" | "env" | null }
-  requesty: { configured: boolean; source: "settings" | "env" | null }
-  vercelGateway: { configured: boolean; source: "settings" | "env" | null }
-  netmind: { configured: boolean; source: "settings" | "env" | null }
+  antigravity: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  deepseek: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  anthropic: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  openai: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  xai: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  openrouter: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  zai: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  groq: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  cloudflare: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  siliconflow: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  mistral: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  cohere: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  pollinations: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  scaleway: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  alibaba: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  requesty: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  vercelGateway: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  netmind: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -630,12 +648,18 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
   const cfg = await readAgentConfig()
   // §117: un personalizado-alias con llave cuenta como configurado
   // DESDE Settings — el mismo criterio que usa el despacho.
-  const st = (id: BuiltInAgentId) =>
-    cfg.keys[id] || customAliasAgent(cfg, id)
-      ? { configured: true, source: "settings" as const }
-      : ENV_FALLBACK[id]()
-        ? { configured: true, source: "env" as const }
-        : { configured: false, source: null }
+  // §120: la marca guardada con la llave («no_credits», hoy solo de
+  // xAI) viaja en el estado de ese agente cuando hay llave — el
+  // estado dice la causa, no un «activa» a secas.
+  const st = (id: BuiltInAgentId) => {
+    const base =
+      cfg.keys[id] || customAliasAgent(cfg, id)
+        ? { configured: true, source: "settings" as const }
+        : ENV_FALLBACK[id]()
+          ? { configured: true, source: "env" as const }
+          : { configured: false, source: null }
+    return base.configured && cfg.keyWarnings?.[id] ? { ...base, warning: cfg.keyWarnings[id] } : base
+  }
   // §83: Cloudflare solo cuenta como configurado con LOS DOS valores
   // (token + Account ID), vengan de Settings o de las env vars. §117:
   // el token puede venir del personalizado «Cloudflare»; el Account

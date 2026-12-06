@@ -295,7 +295,7 @@ type AgentsStatus = {
   deepseek: { configured: boolean }
   anthropic: { configured: boolean }
   openai: { configured: boolean }
-  xai: { configured: boolean }
+  xai: { configured: boolean; warning?: string }
   openrouter: { configured: boolean }
   zai: { configured: boolean }
   groq: { configured: boolean }
@@ -404,14 +404,29 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider, key }),
       })
-      const data = (await res.json().catch(() => ({}))) as AgentsStatus & { verified?: boolean; error?: string }
+      const data = (await res.json().catch(() => ({}))) as AgentsStatus & { verified?: boolean; warning?: string; error?: string }
       if (res.ok && data && data[provider]) {
         setStatus(data)
         keyFields[provider].set("")
-        setMsg(data.verified ? tx("Key saved and verified with the provider.") : tx("Key saved."))
+        // §120: guardada pero la cuenta del proveedor no tiene
+        // créditos — se dice tal cual; la llave SÍ quedó guardada.
+        if (data.warning === "no_credits") {
+          setMsg(tx("Key saved — but this provider account has no credits, so the agent cannot answer yet. Add credits in the provider console and it will start answering."))
+        } else {
+          setMsg(data.verified ? tx("Key saved and verified with the provider.") : tx("Key saved."))
+        }
         ctx.toast(tx("Key saved."))
       } else if (data.error === `key_rejected_by_${provider}`) {
         setMsg(tx("That key was rejected by the provider — check it and try again."))
+      } else if (data.error === "invalid_key") {
+        // §120: la forma no cierra — casi siempre un pegado
+        // incompleto o con un espacio en el medio; antes caía en el
+        // mensaje genérico y Miguel no sabía qué estaba mal.
+        setMsg(tx("That does not look like a complete key — copy the whole key from the provider and paste it again."))
+      } else if (data.error === "save_failed") {
+        // §120: el proveedor no fue el problema — la escritura en
+        // su cuenta falló; se dice esa causa y no otra.
+        setMsg(tx("Saving to your account failed — the key was not stored. Try again."))
       } else if (res.status === 401) {
         setMsg(tx("Sign in to the CRM cloud first — the keys are saved in your account."))
       } else {
@@ -642,7 +657,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         label={tx("xAI API key — Grok")}
         keyUrl="https://console.x.ai"
         configured={status ? status.xai.configured : loadFailed ? "failed" : null}
-        activeText={tx("xAI key active — Grok answers in the CRM chat.")}
+        activeText={status?.xai.warning === "no_credits" ? tx("xAI key saved — no credits in the xAI account, so Grok cannot answer yet. Add credits in the xAI console.") : tx("xAI key active — Grok answers in the CRM chat.")}
         waitingText={tx("No xAI key yet — Grok is waiting for it.")}
         value={xaiKey}
         onChange={setXaiKey}
