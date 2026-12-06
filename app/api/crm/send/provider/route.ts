@@ -75,7 +75,7 @@ export async function POST(req: Request) {
   }
   if (row.send_state !== "queued") return jsonError("message_not_in_outbox", 409, { sendState: row.send_state })
 
-  const channel = row.channel === "SMS" ? "sms" : row.channel === "WhatsApp" ? "whatsapp" : ""
+  const channel: string = row.channel === "SMS" ? "sms" : row.channel === "WhatsApp" ? "whatsapp" : ""
   if (!channel) return jsonError("unsupported_message_channel", 400)
   if (channel === "sms") {
     return jsonError("sms_uses_owner_authorized_samsung_dispatch", 409)
