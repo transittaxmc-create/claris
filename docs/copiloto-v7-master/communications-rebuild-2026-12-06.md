@@ -204,3 +204,15 @@ The project environment inventory currently contains none of the required ZapCla
 No ZapClaw dashboard connector is available in the current connected app tools, so the provider-side webhook URL/events/signing secret and API key cannot be read or changed from this session. The public ZapClaw documentation confirms the webhook is configured in its dashboard, uses `X-ZapClaw-Signature` HMAC-SHA256, and supports delivery retries/redeliveries. Source: https://zapclaw.app/docs.html.
 
 **Operational consequence:** the code can be built and tested in Preview, but neither live WhatsApp nor live SMS can be activated/tested until the actual provider secrets, sender identity, webhook setup and per-number SMS eligibility are provisioned securely in Vercel/provider dashboards. No production environment variables were changed.
+
+
+## 12. ZapClaw sender/chat lane isolation wired into the webhook
+
+The dedicated ZapClaw receiver now consumes the existing pure routing rules rather than hard-coding every Business sender as Transport:
+- `ZAPCLAW_PHONE_NUMBER_LANES` is a server-only JSON array of `{ phoneNumberId, lane }`, where lane is exactly `taxes` or `transport_reservations`. The legacy `ZAPCLAW_PHONE_NUMBER_ID` remains a single-sender Transport fallback only.
+- `ZAPCLAW_TRANSPORT_CHAT_SOURCES` is a server-only JSON array of `{ chatId, purpose, enabled }`, where purpose is `customer_inbox` or `job_broadcast`. Unknown, missing, disabled or duplicate chat mappings go to the existing quarantine view; they are never classified by message text.
+- Tax messages are stored with `fn='taxes'` in the existing Taxes view, without a Transport `client_id` or reservation link. Tax media is metadata-only until a Tax-private storage path exists; it is not copied into the Transport media bucket.
+- Transport customer chats map to `wa_business_transport` / `fn='transport'` and may use the Transport client lookup/reservation parser. Configured dispatch chats map to the Work review view (`wa_personal` / `fn='work_groups'`) and never auto-create reservations. Unknown sender/chat mappings map to Quarantine (`wa_personal` / empty `fn`).
+- Added pure mapping tests and extended the messaging regression gate. These are server-only configuration requirements; no live provider settings were added.
+
+Required additional Vercel variables for a multi-sender setup: `ZAPCLAW_PHONE_NUMBER_LANES` and `ZAPCLAW_TRANSPORT_CHAT_SOURCES`. Do not set them until the exact IDs are read from the existing ZapClaw account and each sender/chat purpose is confirmed by Miguel.

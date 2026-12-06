@@ -44,3 +44,12 @@ test("Telnyx ambiguous sends are not automatically retried", () => {
   assert.doesNotMatch(telnyxSend, /Idempotency-Key/)
   assert.ok(telnyxSend.includes('send_state: "indeterminate"'))
 })
+
+test("ZapClaw webhook uses explicit sender and chat routing, and isolates Tax media", () => {
+  assert.ok(zap.includes("resolveZapClawMessageRouting"))
+  assert.ok(zap.includes("ZAPCLAW_PHONE_NUMBER_LANES"))
+  assert.ok(zap.includes("ZAPCLAW_TRANSPORT_CHAT_SOURCES"))
+  assert.ok(zap.includes("routing.transportCustomerInbox"))
+  assert.ok(zap.includes("routing.storeMediaInTransport"))
+  assert.ok(zap.includes('routing.fn === "taxes"'))
+})
