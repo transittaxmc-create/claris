@@ -80,7 +80,7 @@ export async function POST(req: Request) {
   const senderPhone = String(process.env.CRM_PHONE_SENDER_E164 || "").trim()
   const executorId = String(process.env.CRM_PHONE_DISPATCH_EXECUTOR_ID || "").trim()
   const deviceId = String(process.env.CRM_PHONE_DISPATCH_DEVICE_ID || "").trim()
-  if (!/^\\+[1-9][0-9]{7,14}$/.test(senderPhone) ||
+  if (!/^[+][1-9][0-9]{7,14}$/.test(senderPhone) ||
       !deviceId || executorId !== "watcher:" + deviceId ||
       !/^watcher:[A-Za-z0-9._:-]{3,120}$/.test(executorId)) {
     await admin.from("crm_messages").update({
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
   const contentSha256 = createHash("sha256").update(String(row.approved_reply).trim(), "utf8").digest("hex")
   const { data: issued, error: issueError } = await auth.session.supabase.rpc("crm_issue_message_send_authorization", {
     p_message_id: messageId,
-    p_recipient_phone: String(row.to_phone).replace(/\\D/g, ""),
+    p_recipient_phone: String(row.to_phone).replace(/[^0-9]/g, ""),
     p_sender_phone: senderPhone,
     p_channel: "sms",
     p_provider: "samsung_phone_sms",
