@@ -48,7 +48,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../../lib/crm/communications-security.ts";
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../src/communications-security.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createDeviceConsumer } from "../src/device-consumer.js";
 import { createBridgeRendezvousFire, createLivePhoneExecutor } from "../src/live-phone-executor.js";
