@@ -52,3 +52,28 @@ Next SMS action: obtain written, line-specific carrier/provider confirmation for
 ## Handoff
 
 **ÚLTIMO PASO — CONTINUIDAD:** Rechecked ZapClaw Gmail evidence on 2026-12-06. Latest matching email (2026-11-30, thread `1a22cc6f1d43dff6`) still says no WhatsApp number is connected and instructs setup from a computer. No later connection-success email was found. The next required action is an owner-authenticated computer session on the ZapClaw Numbers page; do not claim WhatsApp inbound works until the existing number and signed webhook are verified and an inbound-only owner-controlled test appears in CRM Quarantine. SMS remains blocked pending written per-line inbound API/webhook eligibility for the unchanged existing wireless numbers. Keep outbound locked.
+
+
+## Source hardening added — exact ZapClaw sender allowlist
+
+**Code commit:** `7d9386d3b28cf462951c048dd8679a9a48c55929`
+
+A source audit found that the signed ZapClaw webhook required at least one configured sender mapping, but did not reject an incoming webhook event whose `account.phone_number_id` was not itself in that configured mapping. That meant an unexpected sender ID from the same signed account could be persisted into the owner's CRM quarantine.
+
+The Draft PR now adds:
+- `isConfiguredZapClawSender()` in `lib/crm/zapclaw-routing.ts`, requiring an exact non-empty configured `phone_number_id`.
+- An HTTP 403 `zapclaw_sender_not_allowlisted` guard in `app/api/crm/incoming/zapclaw/route.ts`, before provider-event persistence.
+- Synthetic tests in `tests/zapclaw-routing.test.ts` for exact match, whitespace normalization, unknown/empty IDs, and verifying the webhook guard appears before `persistEvent()`.
+
+This is a source-level hardening change only. It has **not yet been CI-certified**: no GitHub Actions run was returned for the exact code commit, and the combined commit status shows Vercel failure with the deployment quota/upgrade URL. Do not treat this as SOURCE-TESTED until exact-head tests/build pass. No provider config, account, number, database or deployment was changed.
+
+### Current exact code state
+
+- Latest code commit at this check: `7d9386d3b28cf462951c048dd8679a9a48c55929`.
+- PR #156 remains Draft/open/unmerged.
+- Exact-head combined status: Vercel **failure** (build-rate-limit / upgrade-to-Pro URL).
+- GitHub Actions run lookup for exact SHA returned no workflow runs.
+- WhatsApp number connection and webhook remain unverified; latest ZapClaw onboarding email still says no number connected.
+- SMS provider eligibility for the unchanged wireless numbers remains externally unverified.
+
+**Next action:** obtain exact-head CI success for the allowlist hardening (without Production deploy), then owner completes ZapClaw's existing-number connection from a computer. After that, configure/verify the signed inbound webhook and test owner-controlled inbound delivery to CRM Quarantine. Outbound stays locked.
