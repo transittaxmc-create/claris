@@ -285,7 +285,7 @@ test("CLI: guardas de seguridad — sin --base exit 2; raíz real del vigilante 
   assert.match(prodBase.stdout, /test_mode_production_base_refused/);
   const after = (await fs.readdir(path.join(ROOT, "outbox"))).sort();
   assert.deepEqual(after, before); // la cola viva (…d01/…d02) quedó intacta
-  const liveLocked = await run(cli, ["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", os.tmpdir(), "--live"]);
+  const liveLocked = await run(cli, ["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", os.tmpdir(), "--live"], { ...process.env, WATCHER_LIVE_ENABLED: "false" });
   assert.equal(liveLocked.code, 2);
   assert.match(liveLocked.stdout, /live_locked/);
   const liveEnabled = await run(cli, ["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", os.tmpdir(), "--live"], { ...process.env, WATCHER_LIVE_ENABLED: "true" });
