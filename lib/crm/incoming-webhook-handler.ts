@@ -1,5 +1,3 @@
-import { parseMessageForReservation } from "./parse-message.ts"
-import { uniqueClientIdForPhone } from "./message-providers.ts"
 import {
   normalizeCrmIncomingChannel,
   resolveCrmWebhookAccount,
@@ -89,6 +87,21 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   const supabase = deps.createAdminClient()
   if (!supabase) return { status: 503, body: { error: "crm_server_writer_not_configured" } }
 
+  const keyword = messageText.trim().toUpperCase()
+  if (["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword) && channel !== "Other") {
+    const now = new Date(deps.nowMs ?? Date.now()).toISOString()
+    const { error: preferenceError } = await supabase.from("crm_message_contact_preferences").upsert({
+      user_id: account.userId,
+      phone: from,
+      ...(channel === "SMS"
+        ? { sms_consent_status: "opted_out", sms_opted_out_at: now, sms_consent_source: "crm_webhook_keyword", sms_consent_evidence: keyword }
+        : { whatsapp_consent_status: "opted_out", whatsapp_opted_out_at: now, whatsapp_consent_source: "crm_webhook_keyword", whatsapp_consent_evidence: keyword }),
+      updated_at: now,
+    }, { onConflict: "user_id,phone" })
+    if (preferenceError) return { status: 503, body: { error: "inbound_opt_out_persist_failed" } }
+  }
+
+
   // Preflight on the columns this route actually writes. The live table
   // carries ext_source/ext_id (the app's own provider identity pair); the
   // provider_account_id/external_message_id columns an earlier design
@@ -112,22 +125,10 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   if (existing.error) return { status: 502, body: { error: "webhook_idempotency_check_failed" } }
   if (existing.data) return { status: 200, body: { ok: true, duplicate: true } }
 
-  // Link the message to the client's file when the phone matches exactly
-  // one client — the same rule the ZapClaw route applies. A lookup failure
-  // never blocks the message itself.
-  let clientId: string | null = null
-  try {
-    const clients = await supabase.from("crm_clients")
-      .select("id,phone").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
-    if (!clients.error) clientId = uniqueClientIdForPhone(clients.data || [], from)
-  } catch { clientId = null }
-
-  const parsed = parseMessageForReservation(messageText)
-  const isOrder = !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
   const nowIso = new Date(deps.nowMs ?? Date.now()).toISOString()
   const inserted = await supabase.from("crm_messages").insert({
     user_id: account.userId,
-    client_id: clientId,
+    client_id: null,
     reservation_id: null,
     lane: laneFor(account.fn, channel),
     fn: account.fn,
@@ -145,7 +146,7 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     send_state: "",
     send_error: "",
     send_via: "",
-    needs_follow_up: isOrder,
+    needs_follow_up: false,
     provider_status: "received",
     provider_status_at: nowIso,
     media: [],
@@ -158,23 +159,5 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     return { status: 502, body: { error: "webhook_message_write_failed" } }
   }
 
-  // The row is filed. Fire the instant alert from the server — no agent
-  // pass, no phone bridge. A failed alert is reported, never hidden, and
-  // never unmakes the filed message.
-  let alert: "sent" | "failed" | "not_configured" = "not_configured"
-  if (deps.notify) {
-    try {
-      const result = await deps.notify({
-        userId: account.userId,
-        messageId: String(inserted.data?.id || ""),
-        channel,
-        fromName: fromName || from,
-        fromPhone: from,
-        body: messageText,
-        isOrder,
-      })
-      alert = !result || result.sent > 0 ? "sent" : "failed"
-    } catch { alert = "failed" }
-  }
-  return { status: 200, body: { ok: true, duplicate: false, isOrder, alert } }
+  return { status: 200, body: { ok: true, quarantined: true, duplicate: false } }
 }

@@ -120,7 +120,7 @@ test("validación local: las reglas del RPC se aplican ANTES de llamar (sin red)
     return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) };
   };
   const client = createSupabaseRpcClient(
-    { supabaseUrl: "http://invalid.local", serviceKey: "x".repeat(40) },
+    { supabaseUrl: "http://invalid.local", serviceKey: "x".repeat(40), dispatchApiUrl: "https://example.invalid/api/crm/send/dispatch", dispatchSecret: "d".repeat(40) },
     fetchStub,
   );
   const base = { ownerId: OWNER, messageId: MSG_ID, claimToken: "t", deviceId: DEVICE };

@@ -75,7 +75,12 @@ async function seedSealed(base, { ttlMs } = {}) {
 }
 
 function makeExecutor(base, lock, fire) {
-  return createLivePhoneExecutor({ baseDir: base, permitSecret: SECRET, dispatchLock: lock, fire });
+  return createLivePhoneExecutor({
+    baseDir: base,
+    permitSecret: SECRET,
+    dispatchLock: lock,
+    fire,
+  });
 }
 
 function countingFire(delayMs = 25) {
@@ -89,6 +94,21 @@ function countingFire(delayMs = 25) {
     },
   };
 }
+
+test("el ejecutor físico entrega una petición firmada al receptor final; no consume antes el ledger central", async () => {
+  const base = await makeBase();
+  const { lock, envelope } = await seedSealed(base);
+  const f = countingFire(0);
+  const ex = makeExecutor(base, lock, f.fire);
+  const r = await ex.executeSealedSend(envelope);
+  assert.equal(r.fired, true);
+  assert.equal(r.result.outcome, "phone_accepted");
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].invocation.command, "message.send");
+  assert.equal(f.calls[0].invocation.params.recipients[0].address, TO);
+  assert.equal(f.calls[0].invocation.params.body, TEXT);
+  assert.equal(await livePermitCount(base), 0);
+});
 
 test("camino feliz: el ejecutor consume el permiso y dispara UNA vez, en el acto", async () => {
   const base = await makeBase();
@@ -191,9 +211,7 @@ test("candado cerrado entre acuñar y disparar: el ejecutor NO consume y NO disp
 test("puente de encuentro real: la petición nace FIRMADA y el RECEPTOR la consume y responde ecoando el id", async () => {
   const base = await makeBase();
   const { lock, envelope, attemptId } = await seedSealed(base);
-  // El flujo real: el permiso se consume ANTES de que la petición
-  // exista (lo hace el ejecutor en su acto); aquí se consume directo
-  // para aislar el tramo emisor→receptor.
+  // El permiso local ya está consumido por el ejecutor; el ledger central se consume en el receptor final.
   const consumed = await consumeDispatchPermit({
     baseDir: base,
     secret: SECRET,
@@ -219,6 +237,13 @@ test("puente de encuentro real: la petición nace FIRMADA y el RECEPTOR la consu
   const receiver = createBridgeReceiver({
     baseDir: base,
     secret: SECRET,
+    consumeOwnerAuthorization: async (binding) => {
+      assert.equal(binding.messageId, MSG_ID);
+      assert.equal(binding.recipientPhone, TO);
+      assert.equal(binding.text, TEXT);
+      assert.equal(binding.executorId, EXECUTOR);
+      return { consumed: true };
+    },
     invokeDevice: async (inv) => {
       shots.push(inv);
       return { status: "sent" };

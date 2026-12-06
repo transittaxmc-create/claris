@@ -1,0 +1,273 @@
+# Copiloto V7 — Communications module rebuild
+
+**Date:** 2026-12-06  
+**Owner decision:** Confirmed by Miguel  
+**Tracking:** Issue #155; continuity parent Issue #87  
+**Branch:** `rebuild/crm-messaging-provider-2026-12-06`  
+**Status:** Architecture approved; provider/number compatibility audit in progress  
+**Release posture:** Draft only; no production changes
+
+## 1. Approved architecture
+
+Rebuild only the communications module.
+
+| Channel | Approved transport | Rule |
+|---|---|---|
+| SMS | Independent server-side messaging provider API | Direct CRM ↔ provider. No Amani, Muse, Samsung, Android watcher or phone bridge for inbound or outbound. |
+| WhatsApp Business | Existing ZapClaw integration | Preserve; audit and repair its webhook, send API, callbacks and sender-to-business-lane mapping. |
+| RCS | Compatibility audit first | Do not claim support until sender/agent registration, device reachability, inbound/outbound and status callbacks pass. Preserve SMS fallback. |
+
+One communications workspace may display all channels, but every message must preserve channel, provider, direction, business lane, sending account, provider event/message ID, timestamps, consent and delivery state. Taxes and Transport remain separate data and authorization lanes.
+
+Out of scope: CRM-wide rebuild; Today, Money, bookings, trips, receipts, Square, Tax workflows and unrelated production settings.
+
+## 2. Source audit — main at 1d9faff76c39b6b558a65025bb5109fd2f856b21
+
+### SMS
+- `app/api/crm/send/route.ts` records the owner's approved message in the CRM outbox. It does not send to a carrier.
+- `app/api/crm/send/provider/route.ts` explicitly returns `sms_phone_dispatch_required` for SMS.
+- `app/api/crm/send/dispatch/route.ts` is the Samsung/Muse phone-dispatch route. It is not compatible with the newly approved final architecture.
+- `app/api/crm/incoming/route.ts` is a generic signed webhook adapter, not proof of a direct carrier SMS webhook operating in production.
+- `components/copiloto/crm/mensajes.tsx` still uses phone-dispatch wording/statuses.
+- Open Draft PR #154 implements signed inbound SMS through Samsung/Muse. It conflicts with the approved independent-provider architecture. Do not merge it as the final solution; selectively reuse only provider-neutral security/test ideas after review.
+
+### WhatsApp
+- `app/api/crm/send/provider/route.ts` contains a ZapClaw outbound path using `/api/v1/send/text`, gated by feature flags and provider configuration.
+- `app/api/crm/incoming/zapclaw/route.ts` contains a dedicated ZapClaw webhook handler with message parsing, event identity and media handling.
+- `app/api/crm/incoming/zapclaw/deliveries/route.ts` provides a delivery-event review/recovery surface.
+- These source paths do not prove live configuration or end-to-end operation. The latest handoff note (last checked 2026-12-02) recorded missing production ZapClaw/webhook configuration; this must be rechecked before stating current status.
+- Preserve exact WhatsApp Business sender identity and map it explicitly to `taxes` or `transport_reservations`. Unknown/unmapped senders go to review. Never infer business lane from message text.
+
+### Data and UI
+- Reuse `crm_messages`; do not create a competing inbox.
+- Preserve current owner-scoped RLS and server-derived owner identity. No anonymous INSERT.
+- Preserve message history and existing message IDs; use an additive migration only after a consolidated schema review and explicit owner approval.
+- Update only communications components, API routes, adapters, tests and documentation.
+
+## 3. Provider selection gate
+
+Initial candidate: **Telnyx**, because it publishes a direct SMS API and RCS Business Messaging path. It is a candidate, not a selected or purchased service. Alternatives to compare include Vonage, Plivo and Bandwidth. Twilio remains excluded under the prior owner decision unless Miguel changes it.
+
+Provider comparison must verify:
+1. Existing business number eligibility for porting or hosted SMS, including whether voice service can remain active and what happens to current SIM/device use.
+2. US A2P 10DLC or toll-free verification, brand/campaign registration, message class, consent/STOP/HELP/START requirements and approval lead time.
+3. Inbound webhook signing, event retries, delivery receipts, outbound API, idempotency, rate limits, fraud protections and support.
+4. All-in price: inbound/outbound segments, carrier surcharges, number rental, registration, monthly minimums, RCS fees and any setup charges.
+5. RCS US agent/sender registration, number eligibility, Android/iOS/carrier reach, capability detection, inbound events and delivery/read receipts.
+
+Official starting references:
+- Telnyx SMS/RCS: https://telnyx.com/pricing/messaging and https://telnyx.com/products/rcs
+- Telnyx RCS onboarding: https://support.telnyx.com/en/articles/16624885-rcs-api-onboarding-guide
+- Vonage Messages API: https://developer.vonage.com/en/messages/technical-details
+- Vonage inbound SMS: https://developer.vonage.com/en/messaging/sms/guides/inbound-sms
+- Vonage status callbacks: https://developer.vonage.com/en/messages/concepts/messages-status-callbacks
+
+No provider purchase, number port, campaign registration, account activation, secret update or production configuration is authorized by the architecture decision alone. Present number compatibility and all-in costs to Miguel first.
+
+## 4. Target technical shape
+
+### SMS adapter
+- Server-only provider credentials; never expose API keys to the browser.
+- Separate `send`, `receive`, `delivery/status`, `capability` and `health` adapter operations.
+- Verify provider webhook signatures against the exact raw body; validate timestamps/nonces where supported.
+- Persist provider event identity and deduplicate/replay-protect before acknowledging.
+- Map inbound messages to the correct CRM owner and Transport lane from server-side connection configuration, never payload-supplied owner IDs.
+- Outbound dispatch consumes only an owner-approved outbox row; enforce MFA, channel consent, opt-out, protected-recipient block, test allowlist and explicit send gate.
+- Use stable idempotency keys and durable attempt records. Never automatically resend an indeterminate message.
+- Distinguish queued, submitted/accepted, sent, delivered, undelivered, failed and unknown. Provider acceptance is not carrier delivery.
+
+### WhatsApp via ZapClaw
+- Keep existing provider route and webhook as the adapter; no SMS routed through ZapClaw.
+- Reverify webhook signature, configured account identity, `phone_number_id` → business lane mapping, provider event deduplication, outbound idempotency, echoes, delivery/read callbacks, media and opt-out handling.
+- Preserve Tax and Transport separation. Unknown sender mapping goes to manual routing review.
+- Do not claim WhatsApp operational until synthetic inbound, approved outbound and status reconciliation pass in Preview.
+
+### RCS
+- Audit capability and sender eligibility with the chosen SMS provider.
+- Use a distinct channel value and provider event identity for RCS; do not mislabel it as SMS.
+- Check recipient capability before RCS send. Define a single-send fallback state machine so an RCS timeout cannot produce duplicate RCS + SMS delivery.
+- If sender registration or device support is unavailable, keep RCS disabled and continue ordinary SMS.
+
+## 5. Safety and release gates
+
+- Work only on `rebuild/crm-messaging-provider-2026-12-06` and Draft PRs.
+- Synthetic testing only to the two QA destinations recorded in Issue #87. Never test Mr. Shah or any other third party.
+- No live customer data, customer messages, number port, provider activation, paid account, campaign registration, production secret changes, live migration or production deployment during development.
+- Never use the legacy Finance Supabase service-role credential for the CRM.
+- No secrets in source, issues, chat, logs or test fixtures.
+- Require exact-head CI green; Preview webhook/send/status tests; duplicate/replay/invalid-signature tests; opt-out and recipient-allowlist tests; RLS/owner isolation tests; WhatsApp synthetic end-to-end tests; and Miguel's iPhone confirmation.
+- No merge, Production deployment or live messaging switch without Miguel's explicit approval.
+
+## 6. Next actions
+
+1. Confirm the existing business sender number's carrier/account ownership and whether it can be ported or hosted for SMS without disrupting voice.
+2. Compare Telnyx, Vonage, Plivo and Bandwidth against the gates above; provide an evidence-based recommendation and full expected cost.
+3. Map current `crm_messages` schema and UI/API consumers; draft a backwards-compatible additive change plan.
+4. Implement the provider-neutral SMS adapter only after the number/provider choice is approved.
+5. Audit and repair ZapClaw in parallel, without changing its account or sender identity.
+6. Audit RCS separately and keep it disabled until its own acceptance tests pass.
+
+## 7. Handoff
+
+**ÚLTIMO PASO:** Architecture approval recorded in Issue #155 and this branch document. Source audit confirms the current SMS outbox only queues; provider send explicitly routes SMS to phone dispatch; phone dispatch is disallowed by the new decision. ZapClaw has existing code paths but current production configuration is not verified. Draft PR #154 conflicts with the new architecture and must not be merged as the SMS solution. No production, database, provider, number or credential changes made. Next: verify number portability/hosted-SMS eligibility and compare provider total costs before selecting/activating any service.
+
+
+## 8. Provider research update — 2026-12-06
+
+### Telnyx: strong SMS candidate, number type is a decisive gate
+- Public US SMS rate card currently lists $0.004 per message part plus carrier passthrough fees; 10DLC registration, number rental, and campaign fees are separate. The exact total depends on carrier, message parts and campaign use case.
+- Telnyx documents Hosted SMS as moving only the messaging capability while voice remains at the existing carrier. However, its current support guidance says Hosted SMS is not available when voice and messaging both remain with a wireless provider; voice would first need to move to a non-wireless provider. Hosted SMS is limited to US/Canada local numbers and needs an LOA and a recent bill. This may disqualify hosted SMS for an ordinary mobile-carrier business line.
+- Telnyx supports porting a number and notes voice and SMS porting are separate operations; SMS activation may lag the voice port. Never initiate a port without an approved cutover and recovery plan.
+- Telnyx RCS US agent maintenance is listed at $100/month per agent, plus onboarding/usage/carrier pass-through charges. This cost makes RCS a separate owner decision, not an automatic part of SMS rollout.
+- Sources: https://telnyx.com/pricing/messaging ; https://support.telnyx.com/en/articles/5336668-hosted-sms-messaging-process ; https://support.telnyx.com/en/articles/7183887-sms-for-ported-in-phone-numbers ; https://support.telnyx.com/en/articles/16624343-rcs-fees-and-charges
+
+### Vonage: credible RCS comparison
+- Vonage Messages API documents inbound/outbound SMS and RCS, inbound webhooks and status callbacks. Its US published SMS rate page currently shows $0.0086 send and $0.00691 receive before carrier fees; account pricing must be confirmed.
+- RCS uses an agent onboarding flow and device capability limitations apply. Its docs describe inbound messages and delivery/read/rejected callbacks.
+- Sources: https://www.vonage.com/communications-apis/sms/pricing/ ; https://developer.vonage.com/en/messages/concepts/messages-status-callbacks ; https://developer.vonage.com/en/messages/concepts/rcs
+
+### Interim decision
+Telnyx remains a leading **SMS-only candidate**, not yet selected. Vonage remains a meaningful alternative if RCS economics and the current number's porting/hosting path are more favorable. Do not select on per-message price alone. First identify the current line type/carrier and determine whether the number can be hosted or ported without breaking voice. No provider account or number change has been made.
+
+
+## 9. Owner clarification — preserve every existing phone number (2026-12-06)
+
+Miguel explicitly requires **all existing business phone numbers to remain unchanged**. This is a hard acceptance criterion, not a preference.
+
+- Do not purchase, assign, publish or substitute new phone numbers as a workaround.
+- Inventory every existing business number and identify its current carrier, line type (wireless mobile, landline, VoIP, toll-free), voice provider, messaging provider and business lane. Do not ask Miguel to paste full phone numbers into chat; collect the inventory securely through an approved provider/account workflow when needed.
+- Preferred architecture is hosted messaging / SMS enablement on each eligible existing number, with voice staying on its current provider and the public-facing number unchanged.
+- If a number is not eligible for hosted messaging, stop and present the exact limitation and safe alternatives. Do not silently port, forward, replace or reassign it.
+- Any porting proposal must explicitly explain whether voice, SMS, SIM/device use, caller ID, voicemail, emergency calling, and inbound routing would change; include a tested cutover and rollback plan.
+- No port, hosted-SMS order, carrier release, SIM/eSIM change, number reassignment, forwarding change or provider activation without Miguel's separate explicit approval after reviewing the per-number impact.
+- Acceptance test: every existing number remains the same, inbound and outbound voice calls continue normally, and SMS send/receive works through the CRM provider. If any of those cannot be guaranteed for a number, that number is not approved for cutover.
+
+This requirement applies to **all** numbers Miguel currently uses, not only the primary business sender. Provider selection must be based on a per-number eligibility matrix, not on a single assumed line.
+
+### Important provider caveat
+Current Telnyx Hosted SMS guidance says a wireless line whose voice and messaging both reside with a wireless provider is not eligible for its hosted-SMS flow unless voice is first moved to a non-wireless provider. That is not acceptable as an automatic step under Miguel's no-number-change / preserve-voice requirement. Therefore, Telnyx cannot be presumed compatible with every existing line. Compare other providers' hosted-messaging eligibility per line before recommending a provider.
+
+### Next required input
+Ask which carrier(s) currently serve the existing numbers and whether each line is wireless mobile, landline or VoIP. Do not request the full numbers in chat.
+
+## 10. Runtime implementation checkpoint — 2026-12-06
+
+### Added in the current draft branch
+- `lib/crm/telnyx-sms.ts`: Telnyx API v2 Ed25519 webhook signature verification (exact raw body + timestamp, five-minute replay window), phone normalization and provider event identity.
+- `app/api/crm/incoming/telnyx/route.ts`: signed inbound SMS / outbound delivery callback adapter. It writes to the existing `crm_messages` table, deduplicates via `crm_message_provider_events`, maps only unique contacts, and records STOP/START consent state.
+- `app/api/crm/send/provider/route.ts`: SMS dispatch now has a Telnyx API v2 path behind independent feature gates. The sender must be present in `CRM_SMS_EXISTING_NUMBERS`; no new sender number is accepted.
+- `app/api/crm/send/provider/status/route.ts`: reports the durable Telnyx delivery state stored from callbacks.
+- ZapClaw echo matching now accepts the canonical database channel value `WhatsApp` (and legacy uppercase values), fixing a case-sensitive mismatch that could stop outbound echoes being reconciled.
+- Added unit/static tests and the provider enum migration `20261206140000_crm_telnyx_provider.sql`.
+
+### Required Vercel configuration (not yet installed)
+Server-only secrets/settings:
+- `TELNYX_API_KEY`
+- `TELNYX_PUBLIC_KEY`
+- `TELNYX_MESSAGING_PROFILE_ID`
+- `TELNYX_SMS_FROM_NUMBER` — must be one of the user's existing numbers, never a purchased replacement.
+- `CRM_SMS_EXISTING_NUMBERS` — comma/newline-separated existing business numbers approved for this SMS route.
+- `CRM_SMS_PROVIDER_SEND_ENABLED=true` only after per-number eligibility and provider setup are approved.
+- Existing owner-scoped CRM webhook owner ID and CRM-only server storage credentials.
+
+Existing WhatsApp configuration to verify:
+- `ZAPCLAW_API_KEY`, `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `ZAPCLAW_PHONE_NUMBER_ID`, `ZAPCLAW_FROM_PHONE`.
+- `CRM_PROVIDER_SEND_ENABLED=true` and `CRM_WHATSAPP_PROVIDER_SEND_ENABLED=true` only after the webhook/sender/account identity is verified.
+
+### Explicit external gates
+The code does not itself authorize or perform a Hosted SMS order, carrier release, number port, campaign registration, provider activation, credential installation, database migration or Production deployment. Telnyx's official Hosted SMS guidance confirms voice may remain with the existing carrier for eligible lines, but disqualifies numbers whose voice and messaging both remain with a wireless provider; such a line would require voice to move first. This is incompatible with the no-voice-disruption acceptance rule and must be rejected for that line. See https://support.telnyx.com/en/articles/5336668-hosted-sms-messaging-process.
+
+**Current truth:** source implementation is drafted; provider account, sender eligibility, Vercel secrets, Supabase migration and real end-to-end send/receive have not been verified or activated. Do not label SMS operational until those gates pass.
+
+### Telnyx send retry safety correction
+Telnyx API v2 SMS uses `POST /v2/messages` with Bearer authentication and `text` payloads. The current API references do not establish server-side idempotency for SMS sends. Therefore the CRM does **not** send or rely on an `Idempotency-Key` header for Telnyx SMS. It uses a single atomic CRM outbox claim; after an ambiguous timeout or server error the row remains `indeterminate` and automatic resend is blocked. A human must reconcile the provider message records before any further attempt. This prevents duplicate SMS at the cost of requiring manual review after an uncertain response.
+
+
+### ZapClaw webhook retry/redelivery correction
+ZapClaw documents `X-ZapClaw-Delivery` as stable across retries of one delivery, while a manual or automatic redelivery receives a new delivery ID and `X-ZapClaw-Redelivery`. The webhook adapter now uses the delivery ID as its provider-event idempotency key, falling back to the message-based key only for synthetic test events without a delivery header. This prevents repeated attempts from duplicating work while allowing a genuine redelivery to re-run a previously failed ingestion; the CRM message's own unique identity index still prevents duplicate inbox rows. Source: https://zapclaw.app/docs.html.
+
+
+## 11. Per-line SMS eligibility research and live configuration audit — 2026-12-06
+
+### Hosted messaging compatibility is line-type dependent
+- Bandwidth Hosted Messaging supports non-wireless local numbers (with ownership/authorization) and toll-free numbers; its current support article explicitly excludes wireless numbers. Source: https://www.bandwidth.com/support/en/articles/12823125-can-i-text-enable-a-non-bandwidth-phone-number
+- SignalWire Hosted Messaging is limited to 10DLC/toll-free VoIP numbers and explicitly excludes mobile/wireless numbers. Source: https://signalwire.com/docs/platform/messaging/hosted-messaging
+- Sinch Hosted Messaging supports local/toll-free voice numbers from another provider, but explicitly says mobile numbers are not eligible. Source: https://support.sinch.com/hc/en-us/articles/55065337356819-Porting-Hosting-and-Importing-Numbers-with-Sinch
+- Telnyx can host messaging separately from voice for eligible numbers, but explicitly says when both voice and messaging currently reside with a wireless provider, voice would need to move to a non-wireless provider first. That fails Miguel's no-voice-move rule. Source: https://support.telnyx.com/en/articles/5336668-hosted-sms-messaging-process
+- Twilio Hosted Numbers also excludes mobile numbers and remains excluded by Miguel's prior provider decision. Source: https://www.twilio.com/docs/phone-numbers/hosted-numbers
+
+**Decision:** For existing landline/VoIP/toll-free lines, compare Telnyx and Bandwidth first, with SignalWire/Sinch as alternatives after account and carrier eligibility checks. For ordinary wireless mobile lines, none of the currently researched hosted-messaging options can be presumed compatible without moving voice; do not promise same-number SMS until the actual carrier confirms a carrier-native option or a supported messaging-only route. No number or voice service is to be ported or changed.
+
+### Vercel environment audit (names only; no secret values read or disclosed)
+The project environment inventory currently contains none of the required ZapClaw or Telnyx integration variables. In particular, the expected `ZAPCLAW_API_KEY`, `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `ZAPCLAW_PHONE_NUMBER_ID`, `ZAPCLAW_FROM_PHONE`, `CRM_PROVIDER_SEND_ENABLED`, `CRM_WHATSAPP_PROVIDER_SEND_ENABLED`, `TELNYX_API_KEY`, `TELNYX_PUBLIC_KEY`, `TELNYX_MESSAGING_PROFILE_ID`, `TELNYX_SMS_FROM_NUMBER`, `CRM_SMS_EXISTING_NUMBERS` and `CRM_SMS_PROVIDER_SEND_ENABLED` were not present. There is a production `CRM_OWNER_USER_ID`, but no matching owner identity override on this communications branch's Preview configuration. Do not repurpose the unrelated generic `CRM_WEBHOOK_SIGNING_SECRET` as ZapClaw's signing secret.
+
+No ZapClaw dashboard connector is available in the current connected app tools, so the provider-side webhook URL/events/signing secret and API key cannot be read or changed from this session. The public ZapClaw documentation confirms the webhook is configured in its dashboard, uses `X-ZapClaw-Signature` HMAC-SHA256, and supports delivery retries/redeliveries. Source: https://zapclaw.app/docs.html.
+
+**Operational consequence:** the code can be built and tested in Preview, but neither live WhatsApp nor live SMS can be activated/tested until the actual provider secrets, sender identity, webhook setup and per-number SMS eligibility are provisioned securely in Vercel/provider dashboards. No production environment variables were changed.
+
+
+## 12. ZapClaw sender/chat lane isolation wired into the webhook
+
+The dedicated ZapClaw receiver now consumes the existing pure routing rules rather than hard-coding every Business sender as Transport:
+- `ZAPCLAW_PHONE_NUMBER_LANES` is a server-only JSON array of `{ phoneNumberId, lane }`, where lane is exactly `taxes` or `transport_reservations`. The legacy `ZAPCLAW_PHONE_NUMBER_ID` remains a single-sender Transport fallback only.
+- `ZAPCLAW_TRANSPORT_CHAT_SOURCES` is a server-only JSON array of `{ chatId, purpose, enabled }`, where purpose is `customer_inbox` or `job_broadcast`. Unknown, missing, disabled or duplicate chat mappings go to the existing quarantine view; they are never classified by message text.
+- Tax messages are stored with `fn='taxes'` in the existing Taxes view, without a Transport `client_id` or reservation link. Tax media is metadata-only until a Tax-private storage path exists; it is not copied into the Transport media bucket.
+- Transport customer chats map to `wa_business_transport` / `fn='transport'` and may use the Transport client lookup/reservation parser. Configured dispatch chats map to the Work review view (`wa_personal` / `fn='work_groups'`) and never auto-create reservations. Unknown sender/chat mappings map to Quarantine (`wa_personal` / empty `fn`).
+- Added pure mapping tests and extended the messaging regression gate. These are server-only configuration requirements; no live provider settings were added.
+
+Required additional Vercel variables for a multi-sender setup: `ZAPCLAW_PHONE_NUMBER_LANES` and `ZAPCLAW_TRANSPORT_CHAT_SOURCES`. Do not set them until the exact IDs are read from the existing ZapClaw account and each sender/chat purpose is confirmed by Miguel.
+
+
+## 13. Live CRM database verification — 2026-12-06 (read-only)
+
+Supabase project `mimgwleghecseoymgdug` is `ACTIVE_HEALTHY`. The live migration history includes `20261202010000_crm_message_provider_delivery` and `20261202020000_crm_message_contact_preferences`, but **does not include** `20261206140000_crm_telnyx_provider`.
+
+Live schema inspection confirms:
+- `crm_message_provider_events` has RLS enabled, but its provider check currently permits only `zapclaw` and `muse_phone`. The new Telnyx webhook cannot persist events until the additive Telnyx provider constraint migration is applied.
+- `crm_message_contact_preferences` has RLS enabled and supports both SMS and WhatsApp opt-out state.
+- `crm_messages` permits the current lane values `sms_transport`, `wa_business_transport`, and `wa_personal`. The ZapClaw router therefore stores Tax messages as `lane='wa_personal'`, `fn='taxes'`, with `client_id=NULL`; this keeps Tax separate from Transport while matching the live check constraint. Transport customer chats use `wa_business_transport` / `fn='transport'`; work chats use `wa_personal` / `fn='work_groups'`; unknown sender/chat identities are quarantined with `wa_personal` / empty `fn`.
+- The live `crm_messages` table currently reports zero rows; no existing message rows were modified by this work.
+
+The migration remains draft-only. No production SQL, backup, provider configuration, production environment variable, or live deployment was changed. The previously agreed manual backup gate and explicit production-migration approval remain required before applying `20261206140000_crm_telnyx_provider.sql`.
+
+
+A read-only query of `crm_message_provider_events` also returned zero rows (no ZapClaw, Muse, or Telnyx webhook events recorded in this ledger). This confirms the new provider-event audit trail has not yet received a message; it does not rule out any legacy external path outside this table.
+
+## 12. Owner authorization ledger checkpoint — 2026-12-06
+
+### Implemented in Draft PR #157 (not production)
+- Added `supabase/migrations/20261206170000_crm_owner_message_authorizations.sql`.
+- The additive ledger binds an authorization to owner/user, message ID, SHA-256 of exact content, normalized recipient, E.164 sender, SMS/WhatsApp channel, provider, AAL2 approver, nonce, expiry and single-use state.
+- The issue RPC requires an authenticated Supabase session with JWT assurance `aal2`, checks the currently approved/sending CRM message and recomputes its content hash and recipient binding.
+- The consume RPC is service-role-only, checks the global kill switch first, re-reads the message, revalidates content/recipient/channel/lane/provider, checks opt-out/consent, then atomically changes `approved` to `consumed`.
+- `app/api/crm/send/provider/route.ts` now requests the short-lived owner authorization from the authenticated session and consumes it immediately before the Telnyx or ZapClaw HTTP request. A denied consume returns to queued state and does not call the provider. A consumed authorization cannot be reused; any retry must obtain a fresh authorization.
+- Added regression assertions for AAL2, payload binding, provider/lane revalidation, kill-switch and consume ordering.
+
+### Live DB audit
+- CRM Supabase project `mimgwleghecseoymgdug` is `ACTIVE_HEALTHY`.
+- The live database does **not** contain `crm_messaging_control` or `crm_message_send_authorizations`; the new migrations have not been applied.
+- The database has PostgreSQL `sha256(bytea)`, which the migration uses to recompute the message body hash.
+- No live migration or database mutation was performed.
+
+### Still blocked / not certified
+- `OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY` remains `false`.
+- The phone/Samsung/Muse path still has no central DB authorization consumption at the final physical `message.send` boundary. Its LIVE executors remain blocked. Do not enable the shared gate until this path is either retired under the approved independent-provider SMS architecture or fully wired to the same ledger.
+- The owner-controlled kill-switch enable/disable UI/RPC is not yet implemented. The DB switch must remain off by default.
+- No proof that a currently running Samsung daemon has stopped or loaded this branch; the installed runtime must be inspected separately.
+- Per-line provider eligibility for the existing Verizon and AT&T wireless numbers is still an external gate. No port, SIM, voice, carrier, sender or account change is authorized.
+- No actual SMS/WhatsApp send, provider configuration change, secret installation, migration, merge or Production deployment has occurred.
+
+### CI / delivery checkpoint
+- At HEAD `355cba318cf0319946818722ff8cb3e055e4e96a`, the watcher tests, synthetic push tests and SMS/WhatsApp provider regression tests passed; the Next.js source build was still running at the last check.
+- Vercel has previously returned `Deployment rate limited — retry in 24 hours`; do not repeatedly trigger deployments while that external quota block remains.
+- PR #157 remains Draft / Open.
+
+### Required next actions
+1. Finish the physical sender integration or formally remove the obsolete phone-dispatch lane before any gate can become true.
+2. Add owner-only AAL2 kill-switch controls, with owner identity bound to the CRM owner account and no public/authenticated table writes.
+3. Add adversarial database/RPC tests for concurrent consume, replay, expiry, changed body/recipient/sender/channel/provider, STOP race/suppression, revoked authorization, switch-off, missing DB and service-role misuse.
+4. Audit every cron, retry, webhook, agent, direct provider and CLI sender; all must fail closed and consume the same ledger at their final send boundary.
+5. Confirm existing-number compatibility for Verizon 1400 and AT&T 8109 without changing number, SIM, carrier or voice.
+6. Verify the Samsung installed daemon state, then perform synthetic tests. Only after every gate passes may Miguel approve a controlled owner-number send/receive test.
+
+**ÚLTIMO PASO — CONTINUIDAD:** PR #157 remains Draft/Open. Current HEAD at the last verified checkpoint: `355cba318cf0319946818722ff8cb3e055e4e96a`. New owner AAL2 single-use ledger migration and provider API wiring are committed but not applied to live Supabase. Provider authorization is bound to exact body hash, recipient, sender, channel and provider and consumed before Telnyx/ZapClaw HTTP calls. The global readiness constant remains false; phone/Samsung/Muse live path remains blocked and is not yet wired to the DB ledger. No message was sent, no migration applied, no SIM/number/carrier/voice change, no secret update, no merge/deploy. Next: complete physical-path integration or retirement, owner-only kill-switch controls, adversarial tests, verify all senders and physical daemon, check exact-head CI, then ask for the exact owner-only test message and recipient before any real send.

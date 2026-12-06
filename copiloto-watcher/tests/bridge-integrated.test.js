@@ -118,6 +118,7 @@ function integratedReceiver(base, channel) {
     baseDir: base,
     secret: SECRET,
     invocationToken: TOKEN,
+    consumeOwnerAuthorization: async () => ({ consumed: true }),
     invokeDevice: invoker,
   });
 }

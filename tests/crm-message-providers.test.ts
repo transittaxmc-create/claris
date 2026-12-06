@@ -158,10 +158,10 @@ test("outbound provider dispatch requires AAL2, explicit approval, opt-out check
   assert.ok(providerSend.includes("recipient_opted_out"))
   assert.ok(providerSend.includes("recipient_consent_required"))
   assert.ok(providerSend.includes("CRM_PROVIDER_SEND_ENABLED"))
-  assert.ok(providerSend.includes("sms_phone_dispatch_required"))
+  assert.ok(providerSend.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes('ext_source: "zapclaw"'))
   assert.ok(!/twilio/i.test(providerSend))
-  assert.ok(providerSend.includes('const provider = "zapclaw_whatsapp"'))
+  assert.ok(providerSend.includes('channel === "sms" ? "telnyx_sms" : "zapclaw_whatsapp"'))
   assert.ok(providerSend.includes('"/api/v1/send/text"'))
   assert.ok(providerSend.includes("CRM_WHATSAPP_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes("Idempotency-Key"))
@@ -181,6 +181,9 @@ test("lost ZapClaw send responses are reconciled only by same-key replay inside 
   assert.ok(providerStatus.includes("10 * 60 * 1000"))
   assert.ok(providerStatus.includes("zapclaw_indeterminate_requires_manual_review"))
   assert.ok(providerStatus.includes("Never generate a replacement key here"))
+  assert.ok(providerStatus.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY"))
+  assert.ok(providerStatus.includes("OUTBOUND_LOCK_ERROR"))
+  assert.ok(providerStatus.indexOf("OUTBOUND_LOCK_ERROR") < providerStatus.indexOf('fetch(base + "/api/v1/send/text"'))
   assert.ok(providerStatus.includes("IDEMPOTENCY_IN_PROGRESS"))
 })
 
@@ -324,4 +327,34 @@ test("WhatsApp location, contact, interactive and reaction messages are preserve
   assert.ok(zapRoute.includes('if (type === "interactive")'))
   assert.ok(zapRoute.includes('if (type === "button" || type === "reaction")'))
   assert.ok(zapRoute.includes('const mediaTypes = new Set(["image", "video", "audio", "document", "sticker"])'))
+})
+
+test("ZapClaw echo reconciliation accepts the canonical WhatsApp channel value", () => {
+  assert.ok(zapRoute.includes('.in("channel", ["WhatsApp", "WHATSAPP"])'))
+  assert.doesNotMatch(zapRoute, /\.eq\("channel", "WHATSAPP"\)/)
+})
+
+test("Telnyx SMS dispatch is gated, uses an existing configured sender and persists provider identity", () => {
+  assert.ok(providerSend.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
+  assert.ok(providerSend.includes("CRM_SMS_EXISTING_NUMBERS"))
+  assert.ok(providerSend.includes("TELNYX_SMS_FROM_NUMBER"))
+  assert.ok(providerSend.includes("api.telnyx.com/v2/messages"))
+  assert.ok(providerSend.includes('send_via: "telnyx_sms"'))
+})
+
+test("Telnyx ambiguous sends are not retried with an unsupported provider idempotency header", () => {
+  const start = providerSend.indexOf('if (channel === "sms")')
+  const end = providerSend.indexOf('const base = (process.env.ZAPCLAW_API_BASE_URL', start)
+  const telnyxSend = providerSend.slice(start, end)
+  assert.doesNotMatch(telnyxSend, /Idempotency-Key/)
+  assert.ok(telnyxSend.includes('send_state: "indeterminate"'))
+  assert.ok(providerSend.includes('row.send_state === "indeterminate"'))
+})
+
+
+test("ZapClaw webhook deduplicates delivery attempts but accepts a fresh provider redelivery ID", () => {
+  assert.ok(zapRoute.includes('req.headers.get("x-zapclaw-delivery")'))
+  assert.ok(zapRoute.includes('req.headers.get("x-zapclaw-redelivery")'))
+  assert.ok(zapRoute.includes('providerEventKey(["zapclaw_delivery", deliveryId])'))
+  assert.ok(zapRoute.includes("redelivery_of: redeliveryOf"))
 })

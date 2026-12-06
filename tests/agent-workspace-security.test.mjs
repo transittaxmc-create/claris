@@ -82,7 +82,8 @@ test("gateway feed is owner-authenticated, read-only and returns previews only",
 })
 
 test("workspace shows a live activity panel and refreshes the open thread every 10 seconds", () => {
-  assert.match(workspace, /AGENT ACTIVITY · LIVE/)
+  assert.match(workspace, /aria-label="Actividad en vivo"/)
+  assert.match(workspace, /Actividad en Vivo/)
   assert.match(workspace, /GATEWAY · AMANI ↔ CHATGPT/)
   assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
   assert.match(workspace, /document\.hidden/)
@@ -128,7 +129,7 @@ test("ai-chat dispatches openrouter through the package fallback and signs the a
 })
 
 test("threads accept openrouter participants and preserve the answering model's signature", () => {
-  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"\]\)/)
+  assert.match(threads, /ALLOWED = new Set\(\["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"\]\)/)
   assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
 })
 
@@ -215,7 +216,7 @@ test("antigravity has no key of its own — its public status mirrors the gemini
   assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
   assert.doesNotMatch(agentKeys, /type BuiltInAgentId = [^\n]*antigravity/)
   // Its AgentsStatus entry mirrors Gemini exactly (same status object)
-  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null \}/)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
   assert.match(agentKeys, /antigravity: geminiStatus/)
   // No Settings field, no validation probe and no env fallback for an "antigravity key"
   assert.doesNotMatch(ajustes, /[Aa]ntigravity/)
@@ -527,8 +528,9 @@ test("every agent carries its own specialty color (§90)", () => {
     assert.ok(workspace.includes(entry), "agent color present: " + entry)
   }
   // The color paints the name, the avatar and the bubble frame
-  assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "2e", color: AGENT_COLORS\[agent\.id\]/)
-  assert.match(workspace, /borderColor: agentColor \+ "59"/)
+  assert.match(workspace, /style=\{\{ color: AGENT_COLORS\[agent\.id\] \}\}/)
+  assert.ok(workspace.includes('background: "linear-gradient(150deg, " + (agentColor || "#14365E") + "47, " + (agentColor || "#14365E") + "1A)"'))
+  assert.ok(workspace.includes('boxShadow: "inset 0 0 0 1px " + (agentColor || "#14365E") + "40"'))
 })
 
 test("the team dropdown lists every agent with name, switch and quota light (§90)", () => {
@@ -585,7 +587,7 @@ test("messages render formatted — code as code — with a dependency-free rend
 
 test("the room opens wide on large screens (§90)", () => {
   assert.match(workspace, /2xl:max-w-\[1680px\]/)
-  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0b1b14\] p-3 md:flex/)
+  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0B2440\] p-3 md:flex/)
 })
 
 test("on desktop the app leaves the phone column; on phone it is the same, a little bigger (§90)", () => {
@@ -656,7 +658,7 @@ test("Settings classifies the agent keys behind one dropdown — only the picked
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 18)
+  assert.equal(gates.length, 19)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {

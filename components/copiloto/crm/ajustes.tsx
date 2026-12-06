@@ -669,7 +669,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       {agentPick === "openrouter" && (
 <BuiltInKeyField
         label={tx("OpenRouter API key — free package")}
-        keyUrl="https://openrouter.ai/settings/keys"
+        keyUrl="https://openrouter.ai/keys"
         configured={status ? status.openrouter.configured : loadFailed ? "failed" : null}
         activeText={tx("OpenRouter key active — the free package (Nemotron 3 Ultra, Nemotron 3.5 Super VL, ERNIE-5.5-Flash-Preview, Gemma 4 31B) answers in the AI Team room.")}
         waitingText={tx("No OpenRouter key yet — the free package is waiting for it.")}

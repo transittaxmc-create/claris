@@ -245,7 +245,9 @@ export function createLivePhoneExecutor({
       expected: { messageId, attemptId, executorId },
     });
     if (!consumed.ok) return refuse(consumed.reason, ids, `msg=${messageId}`);
-    // 3) EL DISPARO REAL — inmediatamente después del consumo, mismo
+    // The central owner authorization is consumed by the final bridge
+    // receiver after request validation, immediately before message.send.
+    // 4) EL DISPARO REAL — inmediatamente después del consumo, mismo
     //    acto, misma función: la petición al puente nace ahora.
     const invocation = buildDeviceInvocation({ deviceId, to: envelope.to, text: envelope.text });
     log(`[live-executor] disparo real msg=${messageId} attempt=${attemptId} executor=${executorId}`);

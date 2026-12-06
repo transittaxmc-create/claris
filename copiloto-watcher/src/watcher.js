@@ -32,6 +32,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "./communications-security.js";
 import { loadConfig, describeConfig } from "./config.js";
 import { createSupabaseRpcClient } from "./supabase-rpc.js";
 import { createMockRpc } from "./mock-rpc.js";
@@ -294,7 +295,7 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
       let verdict;
       if (typeof rpc.verifyClaimedRow === "function") {
         const verified = await rpc
-          .verifyClaimedRow({ ownerId: cfg.ownerId, messageId: row.id })
+          .verifyClaimedRow({ ownerId: cfg.ownerId, deviceId: cfg.deviceId, messageId: row.id })
           .catch(() => null);
         if (!verified) {
           verdict = { ok: false, reasons: ["claim_verification_failed"] };
@@ -390,6 +391,10 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
 
 async function main() {
   const cfg = loadConfig();
+  if (!cfg.testMode && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+    console.error("[watcher] despacho LIVE bloqueado: owner_single_use_authorization_gate_not_ready");
+    process.exit(3);
+  }
   const queue = createFileQueue(BASE_DIR);
   await queue.ensureDirs();
   const rpc = cfg.rpcMode === "mock" ? createMockRpc() : createSupabaseRpcClient(cfg);

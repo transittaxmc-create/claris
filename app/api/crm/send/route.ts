@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { createHash } from "node:crypto"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
   // the same message cannot create two queue entries.
   const { data: row, error: readError } = await s.supabase
     .from("crm_messages")
-    .select("id, send_state, approved_reply, to_phone, client_id")
+    .select("id, send_state, approved_reply, to_phone, client_id, channel, lane")
     .eq("user_id", s.userId)
     .eq("id", messageId)
     .maybeSingle()
@@ -83,11 +84,42 @@ export async function POST(req: Request) {
   if (protectedRecipient) return NextResponse.json({ ok: false, error: "protected_recipient_requires_specific_approval" }, { status: 403 })
   if (!isMessageRecipientAllowedInMode(to)) return NextResponse.json({ ok: false, error: "test_recipient_not_allowlisted" }, { status: 403 })
 
+  const issuePhoneAuthorization = async () => {
+    const senderPhone = String(process.env.CRM_PHONE_SENDER_E164 || "").trim()
+    const executorId = String(process.env.CRM_PHONE_DISPATCH_EXECUTOR_ID || "").trim()
+    if (!/^[+][1-9][0-9]{7,14}$/.test(senderPhone)) {
+      return { ok: false as const, error: "phone_sender_line_not_configured" }
+    }
+    if (!/^watcher:[A-Za-z0-9._:-]{3,120}$/.test(executorId)) {
+      return { ok: false as const, error: "phone_dispatch_executor_not_configured" }
+    }
+    const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
+    const { data, error } = await s.supabase.rpc("crm_issue_message_send_authorization", {
+      p_message_id: messageId,
+      p_recipient_phone: to,
+      p_sender_phone: senderPhone,
+      p_channel: "sms",
+      p_provider: "samsung_phone_sms",
+      p_content_sha256: contentSha256,
+      p_executor_id: executorId,
+    })
+    const issued = Array.isArray(data) ? data[0] : data
+    if (error || !issued?.authorization_id) {
+      return { ok: false as const, error: "owner_phone_authorization_failed" }
+    }
+    return { ok: true as const, expiresAt: issued.expires_at }
+  }
+
   const currentState = String(row.send_state || "").toLowerCase()
   if (currentState === "queued") {
     const approvedTextMatches = String(row.approved_reply || "") === text
     const savedDestination = normalizeTo(String(row.to_phone || ""))
     if (approvedTextMatches && savedDestination === to) {
+      if (row.channel === "SMS" && row.lane === "sms_transport") {
+        const issued = await issuePhoneAuthorization()
+        if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+        return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to, authorizationExpiresAt: issued.expiresAt })
+      }
       return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
     }
     // One-time safe repair for legacy queued rows created before to_phone
@@ -104,7 +136,14 @@ export async function POST(req: Request) {
         .select("id")
         .maybeSingle()
       if (repairError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
-      if (repaired) return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to })
+      if (repaired) {
+        if (row.channel === "SMS" && row.lane === "sms_transport") {
+          const issued = await issuePhoneAuthorization()
+          if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+          return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to, authorizationExpiresAt: issued.expiresAt })
+        }
+        return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to })
+      }
     }
     return NextResponse.json({ ok: false, error: "message_already_queued" }, { status: 409 })
   }
@@ -133,7 +172,16 @@ export async function POST(req: Request) {
     .maybeSingle()
 
   if (updateError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
-  if (updated) return NextResponse.json({ ok: true, queued: true, to })
+  if (updated) {
+    if (row.channel === "SMS" && row.lane === "sms_transport") {
+      const issued = await issuePhoneAuthorization()
+      if (!issued.ok) {
+        return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+      }
+      return NextResponse.json({ ok: true, queued: true, to, authorizationExpiresAt: issued.expiresAt })
+    }
+    return NextResponse.json({ ok: true, queued: true, to })
+  }
   if (canApproveSendState(currentState)) {
     const retry = await s.supabase
       .from("crm_messages")
@@ -152,7 +200,14 @@ export async function POST(req: Request) {
       .eq("id", messageId)
       .select("id")
       .maybeSingle()
-    if (!retry.error && retry.data) return NextResponse.json({ ok: true, queued: true, to })
+    if (!retry.error && retry.data) {
+      if (row.channel === "SMS" && row.lane === "sms_transport") {
+        const issued = await issuePhoneAuthorization()
+        if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+        return NextResponse.json({ ok: true, queued: true, to, authorizationExpiresAt: issued.expiresAt })
+      }
+      return NextResponse.json({ ok: true, queued: true, to })
+    }
   }
 
   // Another request may have won the conditional update. Confirm the actual
@@ -169,6 +224,11 @@ export async function POST(req: Request) {
     String(latest?.approved_reply || "") === text &&
     normalizeTo(String(latest?.to_phone || "")) === to
   ) {
+    if (row.channel === "SMS" && row.lane === "sms_transport") {
+      const issued = await issuePhoneAuthorization()
+      if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+      return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to, authorizationExpiresAt: issued.expiresAt })
+    }
     return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
   }
   return NextResponse.json({ ok: false, error: "message_not_queueable" }, { status: 409 })

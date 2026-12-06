@@ -59,7 +59,7 @@ function countingTransport(raw = { status: "sent" }, delayMs = 10) {
 }
 
 function makeReceiver(base, transport) {
-  return createBridgeReceiver({ baseDir: base, secret: SECRET, invokeDevice: transport.invokeDevice });
+  return createBridgeReceiver({ baseDir: base, secret: SECRET, invokeDevice: transport.invokeDevice, consumeOwnerAuthorization: async () => ({ consumed: true }) });
 }
 
 // Siembra candado + permiso y (salvo que se pida lo contrario) lo
@@ -134,6 +134,7 @@ test("extremo a extremo: el ejecutor real (ronda 5) emite y el RECEPTOR dispara 
     permitSecret: SECRET,
     dispatchLock: seed.lock,
     fire,
+    consumeOwnerAuthorization: async () => ({ consumed: true }),
   });
   const transport = countingTransport({ status: "sent" }, 5);
   const receiver = makeReceiver(base, transport);
@@ -373,4 +374,24 @@ test("cableado de la herramienta del receptor: SOLO el acto integrado run → pr
   // invocación ejecutable ni registra resultados por separado.
   assert.ok(!src.includes("fireable"), "ningún modo puede emitir una orden ejecutable (fireable)");
   assert.ok(!src.includes('"claim"') && !src.includes('"resolve"'), "claim/resolve ya no son comandos de la herramienta");
+});
+
+
+test("central owner authorization denial blocks the final physical invocation", async () => {
+  const base = await makeBase();
+  const seed = await seedConsumedPermit(base);
+  await emitGenuineRequest(base, seed);
+  const transport = countingTransport();
+  const receiver = createBridgeReceiver({
+    baseDir: base,
+    secret: SECRET,
+    invokeDevice: transport.invokeDevice,
+    consumeOwnerAuthorization: async () => { throw new Error("global_kill_switch_engaged"); },
+  });
+  const result = await receiver.processNext();
+  assert.equal(result.fired, false);
+  assert.equal(result.reason, "owner_single_use_authorization_consume_denied");
+  assert.equal(transport.calls.length, 0);
+  const saved = JSON.parse(await fs.readFile(path.join(receiver.dirs.results, result.requestId + ".json"), "utf8"));
+  assert.equal(saved.raw.error, "owner_single_use_authorization_consume_denied");
 });
