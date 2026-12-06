@@ -405,3 +405,40 @@ These are source-level changes verified by regression tests and build; they are 
 - Exact-head Vercel Preview remains blocked by the Free deployment quota (HTTP 402).
 
 **ÚLTIMO PASO — CONTINUIDAD:** Latest code HEAD is green in CI (3/3). Continue auditing every inbound and outbound path, retain strict owner quarantine and outbound lock, and resolve provider/database/Preview gates before any live test or readiness claim.
+
+
+## 17. Exact-head CI and legacy endpoint retirement — 2026-12-06
+
+### Verified repository state
+- PR #156 remains Draft, open and unmerged.
+- Branch: `rebuild/crm-messaging-provider-2026-12-06`.
+- Verified HEAD: `a014d2975c2aad02adac870f17c204151d6afd11`.
+- Exact-head GitHub Actions run: `47691291561`.
+- All 3 jobs completed SUCCESS:
+  1. `Next.js source build (no production credentials)` — SUCCESS, including AI Team and SMS/WhatsApp TypeScript checks and synthetic build.
+  2. `Synthetic push endpoint tests` — SUCCESS.
+  3. `SMS + WhatsApp provider regression tests` — SUCCESS.
+
+### Legacy executor shutdown
+- `app/api/crm/send/dispatch/route.ts` is permanently inert and returns HTTP 423 with `legacy_dispatch_permanently_disabled`.
+- `app/api/crm/messages/retry/route.ts` is permanently inert and returns HTTP 423 with `legacy_retry_permanently_disabled`.
+- Regression tests now assert those legacy endpoints remain disabled and do not contain the former handset/Muse/Samsung dispatch implementation.
+- These changes remove the old legacy execution path from those endpoints; they do not certify every possible external/provider path or live runtime.
+
+### Current safety posture
+- Outbound provider endpoint remains blocked by the hard-coded readiness gate; no real SMS or WhatsApp was sent.
+- Inbound SMS and WhatsApp remain in owner quarantine with no automatic reply or downstream business action before owner review.
+- No database migrations applied; no production writes or deployments.
+- No current-head Vercel Preview; the previously recorded Free-plan deployment quota HTTP 402 remains the blocker.
+- Supabase isolated branch remains unavailable on the current plan, so authorization RPCs/triggers are not yet tested against a disposable database.
+- Existing wireless sender eligibility and ZapClaw account/webhook configuration remain unverified. Neither channel is certified for live use.
+
+### Next actions
+1. Continue auditing all inbound/outbound routes, scheduled/agent paths, provider callbacks and UI actions for any bypass of the owner authorization rule.
+2. Keep SMS and WhatsApp outbound disabled.
+3. Resolve per-line SMS sender eligibility without changing either existing number, SIM, carrier or voice service.
+4. Verify ZapClaw sender/account/webhook configuration without exposing secrets.
+5. Test migrations only in an approved isolated database; do not use Production as a substitute.
+6. Obtain exact-head Preview and owner-authorized device testing only after external gates are resolved.
+
+**ÚLTIMO PASO — CONTINUIDAD:** PR #156 HEAD `a014d2975c2aad02adac870f17c204151d6afd11` is verified by run `47691291561` with 3/3 CI jobs SUCCESS. Legacy dispatch/retry endpoints are inert and covered by regression tests. Outbound remains locked; no provider is live, no migration is applied, no Preview exists for this head, and no real message was sent. Continue the security bypass audit and resolve provider, isolated-database and Preview gates without changing numbers/voice or activating live sends.
