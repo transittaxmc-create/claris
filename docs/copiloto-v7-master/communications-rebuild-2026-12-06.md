@@ -1,0 +1,112 @@
+# Copiloto V7 — Communications module rebuild
+
+**Date:** 2026-12-06  
+**Owner decision:** Confirmed by Miguel  
+**Tracking:** Issue #155; continuity parent Issue #87  
+**Branch:** `rebuild/crm-messaging-provider-2026-12-06`  
+**Status:** Architecture approved; provider/number compatibility audit in progress  
+**Release posture:** Draft only; no production changes
+
+## 1. Approved architecture
+
+Rebuild only the communications module.
+
+| Channel | Approved transport | Rule |
+|---|---|---|
+| SMS | Independent server-side messaging provider API | Direct CRM ↔ provider. No Amani, Muse, Samsung, Android watcher or phone bridge for inbound or outbound. |
+| WhatsApp Business | Existing ZapClaw integration | Preserve; audit and repair its webhook, send API, callbacks and sender-to-business-lane mapping. |
+| RCS | Compatibility audit first | Do not claim support until sender/agent registration, device reachability, inbound/outbound and status callbacks pass. Preserve SMS fallback. |
+
+One communications workspace may display all channels, but every message must preserve channel, provider, direction, business lane, sending account, provider event/message ID, timestamps, consent and delivery state. Taxes and Transport remain separate data and authorization lanes.
+
+Out of scope: CRM-wide rebuild; Today, Money, bookings, trips, receipts, Square, Tax workflows and unrelated production settings.
+
+## 2. Source audit — main at 1d9faff76c39b6b558a65025bb5109fd2f856b21
+
+### SMS
+- `app/api/crm/send/route.ts` records the owner's approved message in the CRM outbox. It does not send to a carrier.
+- `app/api/crm/send/provider/route.ts` explicitly returns `sms_phone_dispatch_required` for SMS.
+- `app/api/crm/send/dispatch/route.ts` is the Samsung/Muse phone-dispatch route. It is not compatible with the newly approved final architecture.
+- `app/api/crm/incoming/route.ts` is a generic signed webhook adapter, not proof of a direct carrier SMS webhook operating in production.
+- `components/copiloto/crm/mensajes.tsx` still uses phone-dispatch wording/statuses.
+- Open Draft PR #154 implements signed inbound SMS through Samsung/Muse. It conflicts with the approved independent-provider architecture. Do not merge it as the final solution; selectively reuse only provider-neutral security/test ideas after review.
+
+### WhatsApp
+- `app/api/crm/send/provider/route.ts` contains a ZapClaw outbound path using `/api/v1/send/text`, gated by feature flags and provider configuration.
+- `app/api/crm/incoming/zapclaw/route.ts` contains a dedicated ZapClaw webhook handler with message parsing, event identity and media handling.
+- `app/api/crm/incoming/zapclaw/deliveries/route.ts` provides a delivery-event review/recovery surface.
+- These source paths do not prove live configuration or end-to-end operation. The latest handoff note (last checked 2026-12-02) recorded missing production ZapClaw/webhook configuration; this must be rechecked before stating current status.
+- Preserve exact WhatsApp Business sender identity and map it explicitly to `taxes` or `transport_reservations`. Unknown/unmapped senders go to review. Never infer business lane from message text.
+
+### Data and UI
+- Reuse `crm_messages`; do not create a competing inbox.
+- Preserve current owner-scoped RLS and server-derived owner identity. No anonymous INSERT.
+- Preserve message history and existing message IDs; use an additive migration only after a consolidated schema review and explicit owner approval.
+- Update only communications components, API routes, adapters, tests and documentation.
+
+## 3. Provider selection gate
+
+Initial candidate: **Telnyx**, because it publishes a direct SMS API and RCS Business Messaging path. It is a candidate, not a selected or purchased service. Alternatives to compare include Vonage, Plivo and Bandwidth. Twilio remains excluded under the prior owner decision unless Miguel changes it.
+
+Provider comparison must verify:
+1. Existing business number eligibility for porting or hosted SMS, including whether voice service can remain active and what happens to current SIM/device use.
+2. US A2P 10DLC or toll-free verification, brand/campaign registration, message class, consent/STOP/HELP/START requirements and approval lead time.
+3. Inbound webhook signing, event retries, delivery receipts, outbound API, idempotency, rate limits, fraud protections and support.
+4. All-in price: inbound/outbound segments, carrier surcharges, number rental, registration, monthly minimums, RCS fees and any setup charges.
+5. RCS US agent/sender registration, number eligibility, Android/iOS/carrier reach, capability detection, inbound events and delivery/read receipts.
+
+Official starting references:
+- Telnyx SMS/RCS: https://telnyx.com/pricing/messaging and https://telnyx.com/products/rcs
+- Telnyx RCS onboarding: https://support.telnyx.com/en/articles/16624885-rcs-api-onboarding-guide
+- Vonage Messages API: https://developer.vonage.com/en/messages/technical-details
+- Vonage inbound SMS: https://developer.vonage.com/en/messaging/sms/guides/inbound-sms
+- Vonage status callbacks: https://developer.vonage.com/en/messages/concepts/messages-status-callbacks
+
+No provider purchase, number port, campaign registration, account activation, secret update or production configuration is authorized by the architecture decision alone. Present number compatibility and all-in costs to Miguel first.
+
+## 4. Target technical shape
+
+### SMS adapter
+- Server-only provider credentials; never expose API keys to the browser.
+- Separate `send`, `receive`, `delivery/status`, `capability` and `health` adapter operations.
+- Verify provider webhook signatures against the exact raw body; validate timestamps/nonces where supported.
+- Persist provider event identity and deduplicate/replay-protect before acknowledging.
+- Map inbound messages to the correct CRM owner and Transport lane from server-side connection configuration, never payload-supplied owner IDs.
+- Outbound dispatch consumes only an owner-approved outbox row; enforce MFA, channel consent, opt-out, protected-recipient block, test allowlist and explicit send gate.
+- Use stable idempotency keys and durable attempt records. Never automatically resend an indeterminate message.
+- Distinguish queued, submitted/accepted, sent, delivered, undelivered, failed and unknown. Provider acceptance is not carrier delivery.
+
+### WhatsApp via ZapClaw
+- Keep existing provider route and webhook as the adapter; no SMS routed through ZapClaw.
+- Reverify webhook signature, configured account identity, `phone_number_id` → business lane mapping, provider event deduplication, outbound idempotency, echoes, delivery/read callbacks, media and opt-out handling.
+- Preserve Tax and Transport separation. Unknown sender mapping goes to manual routing review.
+- Do not claim WhatsApp operational until synthetic inbound, approved outbound and status reconciliation pass in Preview.
+
+### RCS
+- Audit capability and sender eligibility with the chosen SMS provider.
+- Use a distinct channel value and provider event identity for RCS; do not mislabel it as SMS.
+- Check recipient capability before RCS send. Define a single-send fallback state machine so an RCS timeout cannot produce duplicate RCS + SMS delivery.
+- If sender registration or device support is unavailable, keep RCS disabled and continue ordinary SMS.
+
+## 5. Safety and release gates
+
+- Work only on `rebuild/crm-messaging-provider-2026-12-06` and Draft PRs.
+- Synthetic testing only to the two QA destinations recorded in Issue #87. Never test Mr. Shah or any other third party.
+- No live customer data, customer messages, number port, provider activation, paid account, campaign registration, production secret changes, live migration or production deployment during development.
+- Never use the legacy Finance Supabase service-role credential for the CRM.
+- No secrets in source, issues, chat, logs or test fixtures.
+- Require exact-head CI green; Preview webhook/send/status tests; duplicate/replay/invalid-signature tests; opt-out and recipient-allowlist tests; RLS/owner isolation tests; WhatsApp synthetic end-to-end tests; and Miguel's iPhone confirmation.
+- No merge, Production deployment or live messaging switch without Miguel's explicit approval.
+
+## 6. Next actions
+
+1. Confirm the existing business sender number's carrier/account ownership and whether it can be ported or hosted for SMS without disrupting voice.
+2. Compare Telnyx, Vonage, Plivo and Bandwidth against the gates above; provide an evidence-based recommendation and full expected cost.
+3. Map current `crm_messages` schema and UI/API consumers; draft a backwards-compatible additive change plan.
+4. Implement the provider-neutral SMS adapter only after the number/provider choice is approved.
+5. Audit and repair ZapClaw in parallel, without changing its account or sender identity.
+6. Audit RCS separately and keep it disabled until its own acceptance tests pass.
+
+## 7. Handoff
+
+**ÚLTIMO PASO:** Architecture approval recorded in Issue #155 and this branch document. Source audit confirms the current SMS outbox only queues; provider send explicitly routes SMS to phone dispatch; phone dispatch is disallowed by the new decision. ZapClaw has existing code paths but current production configuration is not verified. Draft PR #154 conflicts with the new architecture and must not be merged as the SMS solution. No production, database, provider, number or credential changes made. Next: verify number portability/hosted-SMS eligibility and compare provider total costs before selecting/activating any service.
