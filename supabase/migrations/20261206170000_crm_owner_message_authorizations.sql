@@ -11,7 +11,7 @@ create table if not exists public.crm_message_send_authorizations (
   recipient_phone text not null,
   sender_phone text not null,
   channel text not null check (channel in ('sms','whatsapp')),
-  provider text not null check (provider in ('telnyx_sms','zapclaw_whatsapp')),
+  provider text not null check (provider in ('telnyx_sms','zapclaw_whatsapp','samsung_phone_sms')),
   approved_by uuid not null references auth.users(id),
   assurance_level text not null check (assurance_level = 'aal2'),
   nonce uuid not null default gen_random_uuid() unique,
@@ -26,6 +26,9 @@ create table if not exists public.crm_message_send_authorizations (
 
 create index if not exists crm_message_send_authorizations_message_idx
   on public.crm_message_send_authorizations(user_id,message_id,state,expires_at desc);
+
+create unique index if not exists crm_message_send_authorizations_one_pending_idx
+  on public.crm_message_send_authorizations(message_id) where state='approved';
 
 alter table public.crm_messaging_control
   add column if not exists owner_user_id uuid references auth.users(id),
@@ -154,7 +157,7 @@ begin
     raise exception 'owner_aal2_required' using errcode='42501';
   end if;
   if p_channel not in ('sms','whatsapp')
-     or (p_channel='sms' and p_provider<>'telnyx_sms')
+     or (p_channel='sms' and p_provider not in ('telnyx_sms','samsung_phone_sms'))
      or (p_channel='whatsapp' and p_provider<>'zapclaw_whatsapp')
      or coalesce(p_recipient_phone,'') !~ '^[0-9]{10,15}$'
      or coalesce(p_sender_phone,'') !~ '^\+[1-9][0-9]{7,14}$'
@@ -166,7 +169,7 @@ begin
     from public.crm_messages
    where id=p_message_id and user_id=v_user_id
    for update;
-  if not found or v_message.status<>'approved' or v_message.send_state<>'sending' then
+  if not found or v_message.status<>'approved' or v_message.send_state not in ('queued','sending') then
     raise exception 'message_not_in_owner_approved_send_state' using errcode='42501';
   end if;
 
@@ -269,7 +272,7 @@ begin
   if v_text='' or length(v_text)>4096
      or encode(sha256(convert_to(v_text,'UTF8')),'hex')<>p_content_sha256
      or v_recipient<>p_recipient_phone
-     or (p_channel='sms' and (v_message.channel<>'SMS' or v_message.lane<>'sms_transport' or p_provider<>'telnyx_sms'))
+     or (p_channel='sms' and (v_message.channel<>'SMS' or v_message.lane<>'sms_transport' or p_provider not in ('telnyx_sms','samsung_phone_sms')))
      or (p_channel='whatsapp' and (v_message.channel<>'WhatsApp' or v_message.lane<>'wa_business_transport' or p_provider<>'zapclaw_whatsapp')) then
     raise exception 'message_authorization_payload_changed' using errcode='42501';
   end if;
