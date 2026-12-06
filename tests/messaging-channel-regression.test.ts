@@ -49,7 +49,7 @@ test("Telnyx outbound implementation remains locked until owner authorization is
   assert.ok(send.includes("return jsonError(OUTBOUND_LOCK_ERROR, 423)"))
 })
 
-test("AI Team security tests are isolated from the CRM communications workflow", () => {
+test("AI Team security tests are isolated and do not self-trigger on CRM communications changes", () => {
   const crmWorkflow = read(".github/workflows/crm-push-tests.yml")
   const aiWorkflow = read(".github/workflows/ai-team-security.yml")
   assert.doesNotMatch(crmWorkflow, /npm run test:ai-team/)
