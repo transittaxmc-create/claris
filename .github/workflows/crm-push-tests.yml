@@ -12,6 +12,7 @@ on:
       - "lib/crm/phone-incoming.ts"
       - "lib/crm/phone-dispatch-security.ts"
       - "tests/crm-phone-incoming.test.ts"
+      - "tsconfig.crm-sms-incoming.json"
       - "docs/copiloto-v7-master/crm-sms-phone-ingress-contract-2026-12-06.md"
       - "components/copiloto/crm-screen.tsx"
       - "components/copiloto/how-it-works-screen.tsx"
@@ -82,5 +83,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: TypeScript typecheck for AI Team server and client paths
         run: pnpm exec tsc --noEmit -p tsconfig.ai-team.json
+      - name: Typecheck Samsung/Muse inbound route and dependencies
+        run: pnpm exec tsc --noEmit -p tsconfig.crm-sms-incoming.json
       - name: Build with synthetic/no production credentials
         run: pnpm run build
