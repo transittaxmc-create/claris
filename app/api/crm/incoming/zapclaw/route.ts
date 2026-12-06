@@ -3,7 +3,7 @@ import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone, verifyZapClawSignature } from "@/lib/crm/message-providers"
 import { downloadZapClawMediaToPrivateStorage } from "@/lib/crm/message-media"
-import { parseZapClawSenderMappings, parseZapClawTransportChatMappings, resolveZapClawMessageRouting } from "@/lib/crm/zapclaw-routing"
+import { isConfiguredZapClawSender, parseZapClawSenderMappings, parseZapClawTransportChatMappings, resolveZapClawMessageRouting } from "@/lib/crm/zapclaw-routing"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -142,6 +142,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "invalid_zapclaw_event" }, { status: 400 })
   }
   const phoneNumberId = String(event.account?.phone_number_id || "")
+  if (!isConfiguredZapClawSender(phoneNumberId, senderMappings)) {
+    return NextResponse.json({ ok: false, error: "zapclaw_sender_not_allowlisted" }, { status: 403 })
+  }
   const chatId = String(data.chat_id || data.user_id || "")
   const routing = resolveZapClawMessageRouting(phoneNumberId, chatId, senderMappings, chatMappings)
 
