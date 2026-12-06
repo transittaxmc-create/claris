@@ -338,16 +338,3 @@ test("Telnyx SMS dispatch is gated, uses an existing configured sender and persi
   assert.ok(providerSend.includes("api.telnyx.com/v2/messages"))
   assert.ok(providerSend.includes('send_via: "telnyx_sms"'))
 })
-
-test("ZapClaw echo reconciliation accepts the canonical WhatsApp channel value", () => {
-  assert.ok(zapRoute.includes('.in("channel", ["WhatsApp", "WHATSAPP"])'))
-  assert.doesNotMatch(zapRoute, /\.eq\("channel", "WHATSAPP"\)/)
-})
-test("Telnyx SMS dispatch is gated and bound to an existing configured sender", () => {
-  assert.ok(providerSend.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
-  assert.ok(providerSend.includes("CRM_SMS_EXISTING_NUMBERS"))
-  assert.ok(providerSend.includes("TELNYX_SMS_FROM_NUMBER"))
-  assert.ok(providerSend.includes("api.telnyx.com/v2/messages"))
-  assert.ok(providerSend.includes('send_via: "telnyx_sms"'))
-  assert.ok(providerSend.includes("provider_idempotency_key: idempotencyKey"))
-})

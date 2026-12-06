@@ -60,8 +60,9 @@ export async function POST(req: Request) {
         } else {
           throw new Error("telnyx_event_persist_failed")
         }
+      } else {
+        eventRowId = inserted.data.id
       }
-      eventRowId = inserted.data.id
     }
     if (eventType === "message.received" && payload.direction === "inbound") {
       const fromPhone = phoneFrom(payload.from), toPhone = normalizeTelnyxPhone(payload.to?.[0]?.phone_number)
