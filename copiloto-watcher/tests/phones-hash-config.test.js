@@ -44,6 +44,7 @@ const BASE_ENV = {
   CRM_PHONE_DISPATCH_OWNER_ID: "00000000-0000-4000-8000-000000000001",
   WATCHER_DEVICE_ID: "samsung-test-device",
   WATCHER_ALLOWLIST: "5550002222",
+  CRM_PHONE_SENDER_E164: "+15550001111",
   WATCHER_RPC_MODE: "supabase",
 };
 
@@ -54,8 +55,13 @@ test("loadConfig falla cerrado sin variables y bloquea live por defecto", () => 
     () => loadConfig({ ...BASE_ENV, WATCHER_TEST_MODE: "false" }),
     /modo LIVE está bloqueado/,
   );
+  assert.throws(
+    () => loadConfig({ ...BASE_ENV, WATCHER_TEST_MODE: "false", WATCHER_LIVE_ENABLED: "true", CRM_PHONE_SENDER_E164: "" }),
+    /CRM_PHONE_SENDER_E164/,
+  );
   const live = loadConfig({ ...BASE_ENV, WATCHER_TEST_MODE: "false", WATCHER_LIVE_ENABLED: "true" });
   assert.equal(live.testMode, false);
+  assert.equal(live.senderPhone, "+15550001111");
   const cfg = loadConfig(BASE_ENV);
   assert.equal(cfg.testMode, true);
   assert.deepEqual(cfg.allowlistNormalized, ["15550002222"]);
