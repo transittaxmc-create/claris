@@ -55,6 +55,7 @@ test("AI Team security tests are isolated from the CRM communications workflow",
   assert.doesNotMatch(crmWorkflow, /npm run test:ai-team/)
   assert.ok(aiWorkflow.includes("npm run test:ai-team"))
   assert.ok(aiWorkflow.includes("tests/agent-workspace-security.test.mjs"))
+  assert.doesNotMatch(aiWorkflow, /\.github\/workflows\/ai-team-security\.yml/)
 })
 
 test("Telnyx ambiguous sends are not automatically retried", () => {
