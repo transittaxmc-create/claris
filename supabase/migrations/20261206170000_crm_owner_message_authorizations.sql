@@ -140,6 +140,7 @@ as $function$
 declare
   v_user_id uuid := auth.uid();
   v_aal text := coalesce(auth.jwt()->>'aal','');
+  v_owner uuid;
   v_message public.crm_messages%rowtype;
   v_text text;
   v_recipient text;
@@ -152,6 +153,11 @@ begin
   end if;
   if v_aal <> 'aal2' then
     raise exception 'owner_aal2_required' using errcode='42501';
+  end if;
+  select owner_user_id into v_owner
+    from public.crm_messaging_control where control_key='global';
+  if not found or v_owner is null or v_owner <> v_user_id then
+    raise exception 'messaging_control_owner_not_configured_or_mismatch' using errcode='42501';
   end if;
   if coalesce(p_channel,'') not in ('sms','whatsapp')
      or (p_channel='sms' and coalesce(p_provider,'') not in ('telnyx_sms','samsung_phone_sms'))
@@ -225,6 +231,7 @@ as $function$
 declare
   v_auth public.crm_message_send_authorizations%rowtype;
   v_message public.crm_messages%rowtype;
+  v_owner uuid;
   v_enabled boolean := false;
   v_text text;
   v_recipient text;
@@ -235,6 +242,12 @@ begin
   end if;
   if p_consume_request_id is null then
     raise exception 'authorization_consume_request_id_required' using errcode='22023';
+  end if;
+
+  select owner_user_id into v_owner
+    from public.crm_messaging_control where control_key='global';
+  if not found or v_owner is null or v_owner <> p_user_id or v_owner <> p_actor_id then
+    raise exception 'messaging_control_owner_not_configured_or_mismatch' using errcode='42501';
   end if;
 
   select outbound_enabled into v_enabled
