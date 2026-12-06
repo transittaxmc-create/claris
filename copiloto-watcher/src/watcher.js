@@ -32,7 +32,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../../lib/crm/communications-security.ts";
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "./communications-security.js";
 import { loadConfig, describeConfig } from "./config.js";
 import { createSupabaseRpcClient } from "./supabase-rpc.js";
 import { createMockRpc } from "./mock-rpc.js";
