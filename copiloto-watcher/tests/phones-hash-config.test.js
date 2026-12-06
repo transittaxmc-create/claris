@@ -39,8 +39,8 @@ test("el hash del claim es estable, 64 hex, y cambia si cambia la atadura", () =
 });
 
 const BASE_ENV = {
-  SUPABASE_CRM_URL: "https://example.supabase.co",
-  SUPABASE_CRM_SERVICE_KEY: "service-key-de-prueba",
+  CRM_PHONE_DISPATCH_API_URL: "https://claris.example.test/api/crm/send/dispatch",
+  CRM_PHONE_DISPATCH_SECRET: "synthetic-dispatch-secret-with-more-than-32-characters",
   CRM_PHONE_DISPATCH_OWNER_ID: "00000000-0000-4000-8000-000000000001",
   WATCHER_DEVICE_ID: "samsung-test-device",
   WATCHER_ALLOWLIST: "5550002222",
