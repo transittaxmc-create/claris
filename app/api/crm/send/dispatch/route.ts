@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { verifyPhoneDispatchSignature } from "@/lib/crm/phone-dispatch-security"
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY, OUTBOUND_LOCK_ERROR } from "@/lib/crm/communications-security"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -40,6 +41,9 @@ export async function POST(req: Request) {
   } catch {
     return fail("invalid_body", 400)
   }
+
+  if (body.action === "claim" && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) return fail(OUTBOUND_LOCK_ERROR, 423)
+  if (body.action === "consume" && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) return fail(OUTBOUND_LOCK_ERROR, 423)
 
   const ownerId = String(process.env.CRM_PHONE_DISPATCH_OWNER_ID || "")
   const deviceId = String(process.env.CRM_PHONE_DISPATCH_DEVICE_ID || "")
