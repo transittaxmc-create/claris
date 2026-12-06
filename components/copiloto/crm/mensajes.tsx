@@ -65,14 +65,8 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
   // aprobado sin confirmación de la cola NUNCA pinta "IN OUTBOX"
   // (lección del 2026-11-28, mensaje de Laura: pintar eso sería mentir).
   const providerStatus = String(m.providerStatus || "").toLowerCase()
-  if (m.sendState === "sending" && m.channel === "SMS" && m.lane === "sms_transport") {
-    const claimedAt = Date.parse(String(m.dispatchClaimedAt || ""))
-    if (Number.isFinite(claimedAt) && claimedAt > 0 && Date.now() - claimedAt > 5 * 60 * 1000) {
-      return { text: "PHONE RESULT MISSING — CHECK DEVICE LEDGER; DO NOT RETRY", cls: "st-pending" }
-    }
-  }
   if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
-    if (m.channel === "SMS") return { text: "SEND OUTCOME UNKNOWN — DO NOT RETRY UNTIL DEVICE RECONCILES", cls: "st-pending" }
+    if (m.channel === "SMS") return { text: "SMS OUTCOME UNKNOWN — CHECK PROVIDER; NO AUTOMATIC RETRY", cls: "st-pending" }
     return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
   }
   if (m.channel === "SMS" && m.sendState === "sent" && ["failed", "undelivered"].includes(providerStatus)) {
@@ -91,12 +85,12 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
     if (m.sendVia === "zapclaw_whatsapp") return { text: "SENT VIA WHATSAPP — WAITING FOR DELIVERY", cls: "st-approved" }
     if (m.lane === "wa_business_transport") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
     if (m.lane === "wa_personal") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED", cls: "st-sent" }
-    return { text: "SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED", cls: "st-sent" }
+    return { text: "SENT VIA SMS PROVIDER — DELIVERY NOT CONFIRMED", cls: "st-sent" }
   }
   if (m.status === "approved") {
     if (m.sendState === "sending") {
       if (m.sendVia === "zapclaw_whatsapp") return { text: "SENDING VIA WHATSAPP…", cls: "st-approved" }
-      return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
+      return { text: "SENDING VIA SMS PROVIDER…", cls: "st-approved" }
     }
     if (m.sendState === "queued") return { text: "IN OUTBOX — NOT SENT YET", cls: "st-approved" }
     return { text: "APPROVED — NOT IN OUTBOX YET", cls: "st-pending" }
@@ -423,6 +417,19 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const [consentEvidence, setConsentEvidence] = useState("")
   const [consentBusy, setConsentBusy] = useState(false)
   const [consentStatus, setConsentStatus] = useState({ sms: "unknown", whatsapp: "unknown" })
+  const [messagingControlReady, setMessagingControlReady] = useState(false)
+  useEffect(() => {
+    let active = true
+    void fetch("/api/crm/messaging-control", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({})) as {
+          ok?: boolean; outboundEnabled?: boolean; sendGateReady?: boolean
+        }
+        if (active) setMessagingControlReady(response.ok && data.ok === true && data.outboundEnabled === true && data.sendGateReady === true)
+      })
+      .catch(() => { if (active) setMessagingControlReady(false) })
+    return () => { active = false }
+  }, [])
   const editedRef = useRef(false)
   useEffect(() => {
     editedRef.current = false
@@ -588,6 +595,10 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
 
   async function sendNow() {
     if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane)) return
+    if (!messagingControlReady) {
+      ctx.toast(tx("Outbound messaging is locked until the owner authorization gate is certified."))
+      return
+    }
     const needsQueue = m.sendState === "failed" || (m.status === "approved" && m.sendState === "")
     if (!["queued", "failed"].includes(m.sendState) && !needsQueue) return
     try {
@@ -882,24 +893,30 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             )}
           </div>
         )}
+        {!messagingControlReady && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
+          <div role="status" className="infobanner" style={{ margin: "0 0 10px" }}>
+            <span className="ib-ic" aria-hidden="true">🔒</span>
+            <span><b>OUTBOUND MESSAGING LOCKED.</b> SMS and WhatsApp sending remain disabled until the direct provider, owner single-use authorization and global safety gate are certified. Incoming messages can still be recorded.</span>
+          </div>
+        )}
         <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6, position: "static" }}>
           {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "wa_business_transport" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
               {tx("SEND NOW")}
             </button>
           )}
           {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "sms_transport" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
               {tx("SEND SMS")}
             </button>
           )}
           {m.sendState === "failed" && m.lane === "sms_transport" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
               {tx("RETRY SMS SEND")}
             </button>
           )}
           {m.sendState === "failed" && m.lane === "wa_business_transport" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
               {tx("RETRY SEND")}
             </button>
           )}
