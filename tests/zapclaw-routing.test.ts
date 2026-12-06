@@ -1,4 +1,5 @@
 import test from "node:test"
+import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import {
   isConfiguredZapClawSender,
@@ -11,6 +12,7 @@ const senderMappings = [
   { phoneNumberId: "synthetic-tax-sender", lane: "taxes" as const },
   { phoneNumberId: "synthetic-transport-sender", lane: "transport_reservations" as const },
 ]
+const webhookRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts", import.meta.url), "utf8")
 const chatMappings = [
   { chatId: "synthetic-customer-chat", purpose: "customer_inbox" as const },
   { chatId: "synthetic-dispatch-chat", purpose: "job_broadcast" as const },
@@ -32,6 +34,13 @@ test("accepts only exact owner-configured WhatsApp sender IDs", () => {
   assert.equal(isConfiguredZapClawSender("unknown-sender", senderMappings), false)
   assert.equal(isConfiguredZapClawSender("", senderMappings), false)
   assert.equal(isConfiguredZapClawSender(null, senderMappings), false)
+})
+
+test("webhook rejects unconfigured sender IDs before persisting provider events", () => {
+  const guard = webhookRoute.indexOf("isConfiguredZapClawSender(phoneNumberId, senderMappings)")
+  const persist = webhookRoute.indexOf("persistEvent(admin, ownerId, \"zapclaw\"")
+  assert.ok(guard >= 0)
+  assert.ok(persist > guard)
 })
 
 test("maps Tax sender to the Tax view without linking a Transport client or reservation", () => {
