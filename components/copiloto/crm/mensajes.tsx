@@ -5,11 +5,11 @@
  * (spec §5): barra de carriles SMS 40% / WhatsApp Business 40% /
  * ⋯ 20% (Impuestos, Grupos de trabajo, Cuarentena — con punto
  * amarillo si un carril escondido tiene pendientes), chip de entrega
- * en su PROPIA línea y siempre honesto (SMS: SENT FROM YOUR PHONE —
+ * en su PROPIA línea y siempre honesto (SMS: SENT VIA SMS PROVIDER —
  * DELIVERY NOT CONFIRMED; DELIVERED/READ solo con acuse real del
  * canal), borrador editable que al editarse DES-aprueba, y nada sale
- * sin la aprobación de Miguel (la aprobación encola en el outbox;
- * el despacho real lo hace Amani desde su teléfono).
+ * sin autorización individual del dueño. El nuevo proveedor directo
+ * permanece bloqueado hasta certificar el gate de un solo uso.
  *
  * La fusión nube↔local NO vive aquí: la raíz es la única dueña y su
  * regla es que ningún mensaje desaparece por un remonte — borrar
@@ -65,14 +65,11 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
   // aprobado sin confirmación de la cola NUNCA pinta "IN OUTBOX"
   // (lección del 2026-11-28, mensaje de Laura: pintar eso sería mentir).
   const providerStatus = String(m.providerStatus || "").toLowerCase()
-  if (m.sendState === "sending" && m.channel === "SMS" && m.lane === "sms_transport") {
-    const claimedAt = Date.parse(String(m.dispatchClaimedAt || ""))
-    if (Number.isFinite(claimedAt) && claimedAt > 0 && Date.now() - claimedAt > 5 * 60 * 1000) {
-      return { text: "PHONE RESULT MISSING — CHECK DEVICE LEDGER; DO NOT RETRY", cls: "st-pending" }
-    }
+  if (providerStatus === "unverified_external_echo") {
+    return { text: "UNVERIFIED EXTERNAL WHATSAPP SEND — OWNER REVIEW REQUIRED", cls: "st-pending" }
   }
   if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
-    if (m.channel === "SMS") return { text: "SEND OUTCOME UNKNOWN — DO NOT RETRY UNTIL DEVICE RECONCILES", cls: "st-pending" }
+    if (m.channel === "SMS") return { text: "SMS OUTCOME UNKNOWN — CHECK PROVIDER; NO AUTOMATIC RETRY", cls: "st-pending" }
     return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
   }
   if (m.channel === "SMS" && m.sendState === "sent" && ["failed", "undelivered"].includes(providerStatus)) {
@@ -91,12 +88,12 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
     if (m.sendVia === "zapclaw_whatsapp") return { text: "SENT VIA WHATSAPP — WAITING FOR DELIVERY", cls: "st-approved" }
     if (m.lane === "wa_business_transport") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED YET", cls: "st-approved" }
     if (m.lane === "wa_personal") return { text: "SENT VIA WHATSAPP — DELIVERY NOT CONFIRMED", cls: "st-sent" }
-    return { text: "SENT FROM YOUR PHONE — DELIVERY NOT CONFIRMED", cls: "st-sent" }
+    return { text: "SENT VIA SMS PROVIDER — DELIVERY NOT CONFIRMED", cls: "st-sent" }
   }
   if (m.status === "approved") {
     if (m.sendState === "sending") {
       if (m.sendVia === "zapclaw_whatsapp") return { text: "SENDING VIA WHATSAPP…", cls: "st-approved" }
-      return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
+      return { text: "SENDING VIA SMS PROVIDER…", cls: "st-approved" }
     }
     if (m.sendState === "queued") return { text: "IN OUTBOX — NOT SENT YET", cls: "st-approved" }
     return { text: "APPROVED — NOT IN OUTBOX YET", cls: "st-pending" }
@@ -273,7 +270,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       {outbox.length > 0 && (
         <section style={{ margin: "12px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
-          {view === "sms" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS is sent by the paired Samsung/Muse phone. SENT confirms the phone accepted the send operation, not carrier delivery.")}</div>}
+          {view === "sms" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS sending is locked until the independent server-side provider and owner authorization gate are certified. No phone bridge is used.")}</div>}
           {view === "wab" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("WhatsApp Business sends through ZapClaw. Delivery and read states appear only after provider callbacks.")}</div>}
           {outbox.map((m) => {
             const chip = deliveryChip(m)
@@ -423,6 +420,19 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const [consentEvidence, setConsentEvidence] = useState("")
   const [consentBusy, setConsentBusy] = useState(false)
   const [consentStatus, setConsentStatus] = useState({ sms: "unknown", whatsapp: "unknown" })
+  const [messagingControlReady, setMessagingControlReady] = useState(false)
+  useEffect(() => {
+    let active = true
+    void fetch("/api/crm/messaging-control", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({})) as {
+          ok?: boolean; outboundEnabled?: boolean; sendGateReady?: boolean
+        }
+        if (active) setMessagingControlReady(response.ok && data.ok === true && data.outboundEnabled === true && data.sendGateReady === true)
+      })
+      .catch(() => { if (active) setMessagingControlReady(false) })
+    return () => { active = false }
+  }, [])
   const editedRef = useRef(false)
   useEffect(() => {
     editedRef.current = false
@@ -588,12 +598,16 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
 
   async function sendNow() {
     if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane)) return
+    if (!messagingControlReady) {
+      ctx.toast(tx("Outbound messaging is locked until the owner authorization gate is certified."))
+      return
+    }
     const needsQueue = m.sendState === "failed" || (m.status === "approved" && m.sendState === "")
     if (!["queued", "failed"].includes(m.sendState) && !needsQueue) return
     try {
       let sendable: CRMMessage = m
       if (needsQueue) {
-        const to = m.toPhone || m.fromPhone || knownClient?.phone || ""
+        const to = m.direction === "inbound" ? m.fromPhone || knownClient?.phone || "" : m.toPhone || knownClient?.phone || m.fromPhone || ""
         const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
         const queueRes = await fetch("/api/crm/send", {
           method: "POST",
@@ -608,16 +622,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           return
         }
         sendable = {
-          ...m, status: "approved", sendState: "queued", sendError: "",
+          ...m, toPhone: to, status: "approved", sendState: "queued", sendError: "",
           providerStatus: "", providerErrorCode: "", providerMessageId: "", providerReferenceId: "",
           deliveredAt: "", readAt: "", updatedAt: new Date().toISOString(),
         }
         ctx.saveMessage(sendable)
-      }
-
-      if (m.channel === "SMS") {
-        ctx.toast(tx("SMS is queued for the paired Samsung/Muse phone. The phone reports send and carrier delivery separately."))
-        return
       }
 
       const response = await fetch("/api/crm/send/provider", {
@@ -633,7 +642,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       if (response.ok && result.ok) {
         ctx.saveMessage({
           ...sendable, status: "sent", sendState: result.sendState || "sent",
-          sendVia: "zapclaw_whatsapp",
+          sendVia: result.provider === "telnyx" ? "telnyx_sms" : "zapclaw_whatsapp",
           providerStatus: result.status || "sent",
           providerMessageId: result.providerMessageId || "",
           providerReferenceId: result.providerReferenceId || "",
@@ -664,7 +673,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function checkDelivery() {
-    if (!m || m.lane !== "wa_business_transport") return
+    if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane)) return
     try {
       const response = await fetch("/api/crm/send/provider/status", {
         method: "POST",
@@ -887,34 +896,40 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             )}
           </div>
         )}
+        {!messagingControlReady && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
+          <div role="status" className="infobanner" style={{ margin: "0 0 10px" }}>
+            <span className="ib-ic" aria-hidden="true">🔒</span>
+            <span><b>OUTBOUND MESSAGING LOCKED.</b> SMS and WhatsApp sending remain disabled until the direct provider, owner single-use authorization and global safety gate are certified. New inbound messages stay in owner quarantine until manually reviewed.</span>
+          </div>
+        )}
         <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6, position: "static" }}>
           {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "wa_business_transport" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
               {tx("SEND NOW")}
             </button>
           )}
-          {m.status === "approved" && m.sendState === "" && m.lane === "sms_transport" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
-              {tx("QUEUE SMS")}
+          {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "sms_transport" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
+              {tx("SEND SMS")}
             </button>
           )}
-          {m.sendState === "failed" && m.lane === "sms_transport" && m.direction === "outbound" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+          {m.sendState === "failed" && m.lane === "sms_transport" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
               {tx("RETRY SMS SEND")}
             </button>
           )}
           {m.sendState === "failed" && m.lane === "wa_business_transport" && (
-            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
+            <button type="button" className="btn primary" style={actionBtnStyle} disabled={!messagingControlReady} onClick={() => void sendNow()}>
               {tx("RETRY SEND")}
             </button>
           )}
-          {m.channel === "WhatsApp" && m.lane === "wa_business_transport" &&
+          {((m.channel === "WhatsApp" && m.lane === "wa_business_transport") || (m.channel === "SMS" && m.lane === "sms_transport")) &&
             (m.providerMessageId || m.providerReferenceId || m.sendState === "indeterminate" || m.status === "sent") && (
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => void checkDelivery()}>
                 {tx("CHECK DELIVERY")}
               </button>
             )}
-          {!client && m.direction !== "outbound" && (
+          {m.fn !== "" && !client && m.direction !== "outbound" && (
             <button
               type="button"
               className="btn" style={actionBtnStyle}
@@ -944,7 +959,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("Open client")}
             </button>
           )}
-          {m.direction !== "outbound" &&
+          {m.fn !== "" && m.direction !== "outbound" &&
             (createdRes ? (
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openReservation(createdRes.id, "messages")}>
                 {tx("Reservation created — view it")}
@@ -961,10 +976,18 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           >
             📌 {m.needsFollowUp ? tx("Unmark follow-up") : tx("Mark follow-up")}
           </button>
-          {m.fn === "" && m.chatId && (
+          {m.fn === "" && m.direction !== "outbound" && m.channel === "SMS" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, fn: "transport", updatedAt: new Date().toISOString() })}>
+              {tx("REVIEWED — MOVE TO SMS")}
+            </button>
+          )}
+          {m.fn === "" && m.direction !== "outbound" && m.channel === "WhatsApp" && (
             <>
-              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "taxes")}>→ {tx("TAXES")}</button>
-              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "work_groups")}>→ {tx("WORK")}</button>
+              <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, lane: "wa_business_transport", fn: "transport", updatedAt: new Date().toISOString() })}>
+                {tx("REVIEWED — MOVE TO TRANSPORT")}
+              </button>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, lane: "wa_personal", fn: "taxes", updatedAt: new Date().toISOString() })}>→ {tx("TAXES")}</button>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, lane: "wa_personal", fn: "work_groups", updatedAt: new Date().toISOString() })}>→ {tx("WORK")}</button>
             </>
           )}
         </div>
@@ -982,7 +1005,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           >
             {tx("Delete")}
           </button>
-          {m.direction !== "outbound" && m.status === "pending" && (
+          {(m.direction !== "outbound" || m.providerStatus === "unverified_external_echo") && m.status === "pending" && (
             <button
               type="button"
               className="btn"
@@ -993,7 +1016,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 // primero con el nombre/teléfono del mensaje o del
                 // cuerpo, para que el registro tenga dónde vivir.
                 let base = m
-                if (!m.clientId) {
+                if (!m.clientId && m.fn !== "") {
                   const parsed = parseMessageForReservation(m.body || "", new Date())
                   const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || m.chatName || "", m.fromPhone || parsed.senderPhone || "")
                   if (c) {
@@ -1020,14 +1043,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 }
               }}
             >
-              {tx("Ignore")}
+              {tx(m.providerStatus === "unverified_external_echo" ? "ACKNOWLEDGE EXTERNAL SEND" : "Ignore")}
             </button>
           )}
         </div>
         </div>
         </div>
         <div className="msgbar">
-          {m.direction !== "outbound" && (
+          {m.direction !== "outbound" && m.fn !== "" && (
             <div className="msgbar-main">
               {(m.status === "approved" && !draftDirty) || m.status === "sent" ? (
               <button

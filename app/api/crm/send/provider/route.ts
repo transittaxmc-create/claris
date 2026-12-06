@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { isMessageRecipientAllowedInMode, isMessageSendEnabled, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
+import { normalizeTelnyxPhone, telnyxE164 } from "@/lib/crm/telnyx-sms"
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY, OUTBOUND_LOCK_ERROR } from "@/lib/crm/communications-security"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -44,6 +46,7 @@ async function saveState(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin>>
 export async function POST(req: Request) {
   const auth = await getCrmMfaSession()
   if (!auth.session) return jsonError(auth.error || "unauthorized", auth.error === "mfa_required" ? 403 : 401)
+  if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) return jsonError(OUTBOUND_LOCK_ERROR, 423)
   const admin = crmSupabaseAdmin()
   if (!admin) return jsonError("crm_message_server_storage_not_configured", 503)
 
@@ -78,7 +81,12 @@ export async function POST(req: Request) {
       (channel === "whatsapp" && row.lane !== "wa_business_transport")) {
     return jsonError("message_lane_not_authorized_for_provider", 403)
   }
-  const toDigits = normalizeProviderPhone(row.to_phone || row.from_phone)
+  // Replies to inbound messages must go back to the original sender.
+  // The inbound row to_phone is the business number that received it.
+  const recipientPhone = row.direction === "inbound" ? row.from_phone : row.to_phone || row.from_phone
+  const toDigits = channel === "sms"
+    ? normalizeTelnyxPhone(recipientPhone)
+    : normalizeProviderPhone(recipientPhone)
   if (!toDigits) return jsonError("invalid_message_recipient", 400)
   const text = String(row.approved_reply || row.body || "").trim()
   if (!text || text.length > 4096) return jsonError("message_text_invalid", 400)
@@ -105,22 +113,32 @@ export async function POST(req: Request) {
     return jsonError("recipient_consent_required", 403)
   }
 
-  // SMS is dispatched only by the paired Samsung/Muse phone bridge.
-  if (channel === "sms") return jsonError("sms_phone_dispatch_required", 409)
-  const provider = "zapclaw_whatsapp"
+  const provider = channel === "sms" ? "telnyx_sms" : "zapclaw_whatsapp"
   if (process.env.CRM_PROVIDER_SEND_ENABLED !== "true") return jsonError("provider_sending_disabled", 503)
   if (channel === "whatsapp" && (
       process.env.CRM_WHATSAPP_PROVIDER_SEND_ENABLED !== "true" ||
       !process.env.ZAPCLAW_API_KEY || !process.env.ZAPCLAW_FROM_PHONE ||
       !process.env.ZAPCLAW_WEBHOOK_SIGNING_SECRET
     )) return jsonError("zapclaw_whatsapp_sending_not_approved_or_configured", 503)
+  if (channel === "sms" && (
+      process.env.CRM_SMS_PROVIDER_SEND_ENABLED !== "true" ||
+      !process.env.TELNYX_API_KEY || !process.env.TELNYX_MESSAGING_PROFILE_ID
+    )) return jsonError("telnyx_sms_sending_not_configured_or_enabled", 503)
+  const telnyxFrom = normalizeTelnyxPhone(process.env.TELNYX_SMS_FROM_NUMBER)
+  const telnyxFromE164 = telnyxE164(process.env.TELNYX_SMS_FROM_NUMBER)
+  const telnyxToE164 = telnyxE164(recipientPhone)
+  const telnyxNumbers = String(process.env.CRM_SMS_EXISTING_NUMBERS || "")
+    .split(/[;,\\n]+/).map(normalizeTelnyxPhone).filter(Boolean)
+  if (channel === "sms" && (!telnyxFrom || !telnyxFromE164 || !telnyxToE164 || !telnyxNumbers.includes(telnyxFrom))) {
+    return jsonError("telnyx_sender_must_be_an_allowlisted_existing_number", 503)
+  }
 
   const now = new Date().toISOString()
   const idempotencyKey = row.provider_idempotency_key || "copiloto-zapclaw-" + randomUUID()
   const { data: claimed, error: claimError } = await admin.from("crm_messages").update({
     send_state: "sending",
     send_error: "",
-    send_via: provider,
+    send_via: "",
     provider_idempotency_key: channel === "whatsapp" ? idempotencyKey : null,
     provider_send_started_at: now,
     provider_status: "sending",
@@ -130,6 +148,141 @@ export async function POST(req: Request) {
     .select("id").maybeSingle()
   if (claimError) return jsonError("message_send_claim_failed", 503)
   if (!claimed) return jsonError("message_send_already_claimed", 409)
+
+  // Issue a short-lived AAL2 owner authorization for this exact payload,
+  // then bind the provider identity before the atomic one-time consume.
+  const senderPhone = channel === "sms"
+    ? telnyxFromE164
+    : "+" + normalizeProviderPhone(process.env.ZAPCLAW_FROM_PHONE)
+  const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
+  if (!auth.session.sessionId || !/^\\+[1-9][0-9]{7,14}$/.test(senderPhone)) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Owner session or provider sender binding is unavailable; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_binding_unavailable", 423)
+  }
+  const { data: issued, error: issueError } = await auth.session.supabase.rpc(
+    "crm_issue_message_send_authorization",
+    {
+      p_message_id: messageId,
+      p_recipient_phone: toDigits,
+      p_sender_phone: senderPhone,
+      p_channel: channel,
+      p_provider: provider,
+      p_content_sha256: contentSha256,
+      p_executor_id: "crm-provider-api",
+    },
+  )
+  const authorization = Array.isArray(issued) ? issued[0] : issued
+  if (issueError || !authorization?.authorization_id || !authorization?.nonce) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Owner single-use authorization could not be issued; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_failed", 423)
+  }
+
+  const { data: providerBound, error: providerBindError } = await admin.from("crm_messages").update({
+    send_via: provider,
+    updated_at: new Date().toISOString(),
+  }).eq("id", messageId).eq("user_id", auth.session.userId).eq("send_state", "sending").eq("send_via", "")
+    .select("id").maybeSingle()
+  if (providerBindError || !providerBound) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Provider identity could not be bound to the approved message; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_provider_binding_failed", 423)
+  }
+
+  const { data: consumed, error: consumeError } = await admin.rpc("crm_consume_message_send_authorization", {
+    p_authorization_id: authorization.authorization_id,
+    p_nonce: authorization.nonce,
+    p_message_id: messageId,
+    p_user_id: auth.session.userId,
+    p_actor_id: auth.session.userId,
+    p_owner_session_id: auth.session.sessionId,
+    p_recipient_phone: toDigits,
+    p_sender_phone: senderPhone,
+    p_channel: channel,
+    p_provider: provider,
+    p_content_sha256: contentSha256,
+    p_executor_id: "crm-provider-api",
+    p_consume_request_id: randomUUID(),
+  })
+  const consumeResult = Array.isArray(consumed) ? consumed[0] : consumed
+  if (consumeError || consumeResult?.consumed !== true) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Owner authorization was not consumed; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_consume_denied", 423)
+  }
+
+  if (channel === "sms") {
+    try {
+      const response = await fetch("https://api.telnyx.com/v2/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + (process.env.TELNYX_API_KEY || ""),
+        },
+        body: JSON.stringify({
+          from: telnyxFromE164,
+          to: telnyxToE164,
+          text,
+          messaging_profile_id: process.env.TELNYX_MESSAGING_PROFILE_ID,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(20_000),
+      })
+      const payload = await response.json().catch(() => ({})) as {
+        data?: { id?: string; to?: Array<{ status?: string }> }
+        errors?: Array<{ code?: string; detail?: string; title?: string }>
+      }
+      const providerId = String(payload.data?.id || "")
+      if (!response.ok || !providerId) {
+        const rejected = response.status >= 400 && response.status < 500
+        await saveState(admin, auth.session.userId, messageId, {
+          send_state: rejected ? "failed" : "indeterminate",
+          provider_status: rejected ? "failed" : "indeterminate",
+          provider_error_code: String(payload.errors?.[0]?.code || response.status || "TELNYX_SEND_UNCONFIRMED"),
+          send_error: safeError(payload.errors?.[0]?.detail || payload.errors?.[0]?.title, "Telnyx did not confirm the SMS request."),
+          provider_status_at: new Date().toISOString(),
+        })
+        return jsonError(rejected ? "telnyx_send_rejected" : "telnyx_send_indeterminate", rejected ? 502 : 202)
+      }
+      const providerStatus = String(payload.data?.to?.[0]?.status || "queued").toLowerCase()
+      const saved = await saveState(admin, auth.session.userId, messageId, {
+        send_state: "sent",
+        status: "sent",
+        send_via: "telnyx_sms",
+        from_phone: telnyxFromE164,
+        ext_source: "telnyx",
+        ext_id: providerId,
+        provider_message_id: providerId,
+        provider_reference_id: providerId,
+        provider_status: providerStatus,
+        provider_error_code: "",
+        send_error: "",
+        sent_at: new Date().toISOString(),
+        provider_status_at: new Date().toISOString(),
+      })
+      return NextResponse.json({
+        ok: true, provider: "telnyx", providerAccepted: true,
+        deliveryConfirmed: ["delivered", "delivery_succeeded"].includes(providerStatus),
+        status: saved.provider_status, sendState: saved.send_state, providerMessageId: providerId,
+      })
+    } catch {
+      await saveState(admin, auth.session.userId, messageId, {
+        send_state: "indeterminate", provider_status: "indeterminate",
+        send_error: "Telnyx response was lost; reconcile by provider event before any retry.",
+        provider_status_at: new Date().toISOString(),
+      })
+      return jsonError("telnyx_send_indeterminate", 202)
+    }
+  }
 
   const base = (process.env.ZAPCLAW_API_BASE_URL || "https://api.zapclaw.app").replace(/\/$/, "")
   const fromDigits = normalizeProviderPhone(process.env.ZAPCLAW_FROM_PHONE)

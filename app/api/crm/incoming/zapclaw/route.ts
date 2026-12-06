@@ -3,6 +3,7 @@ import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone, verifyZapClawSignature } from "@/lib/crm/message-providers"
 import { downloadZapClawMediaToPrivateStorage } from "@/lib/crm/message-media"
+import { isConfiguredZapClawSender, parseZapClawSenderMappings, parseZapClawTransportChatMappings, resolveZapClawMessageRouting } from "@/lib/crm/zapclaw-routing"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -109,9 +110,10 @@ async function finishEvent(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin
 export async function POST(req: Request) {
   const secret = process.env.ZAPCLAW_WEBHOOK_SIGNING_SECRET || ""
   const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || process.env.CRM_OWNER_USER_ID || ""
-  const expectedPhoneId = process.env.ZAPCLAW_PHONE_NUMBER_ID || ""
+  const senderMappings = parseZapClawSenderMappings(process.env.ZAPCLAW_PHONE_NUMBER_LANES, process.env.ZAPCLAW_PHONE_NUMBER_ID)
+  const chatMappings = parseZapClawTransportChatMappings(process.env.ZAPCLAW_TRANSPORT_CHAT_SOURCES)
   const admin = crmSupabaseAdmin()
-  if (!secret || !UUID.test(ownerId) || !expectedPhoneId || !admin) {
+  if (!secret || !UUID.test(ownerId) || !senderMappings.length || !admin) {
     return NextResponse.json({ ok: false, error: "zapclaw_webhook_not_configured" }, { status: 503 })
   }
 
@@ -140,18 +142,31 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "invalid_zapclaw_event" }, { status: 400 })
   }
   const phoneNumberId = String(event.account?.phone_number_id || "")
-  if (!phoneNumberId || phoneNumberId !== expectedPhoneId) {
-    return NextResponse.json({ ok: false, error: "zapclaw_number_mismatch" }, { status: 403 })
+  if (!isConfiguredZapClawSender(phoneNumberId, senderMappings)) {
+    return NextResponse.json({ ok: false, error: "zapclaw_sender_not_allowlisted" }, { status: 403 })
   }
+  const chatId = String(data.chat_id || data.user_id || "")
+  const routing = resolveZapClawMessageRouting(phoneNumberId, chatId, senderMappings, chatMappings)
 
   const providerStatus = String(data.status || "").toLowerCase()
   const eventTimestamp = parseProviderTimestamp(data.timestamp) || parseProviderTimestamp(event.timestamp) || new Date().toISOString()
-  const key = eventType === "message.status"
-    ? providerEventKey(["zapclaw", messageId, providerStatus, String(data.timestamp || event.timestamp || "")])
-    : providerEventKey(["zapclaw", eventType, messageId])
+  const deliveryId = String(req.headers.get("x-zapclaw-delivery") || "").trim()
+  const redeliveryOf = String(req.headers.get("x-zapclaw-redelivery") || "").trim()
+  const key = deliveryId && EXTERNAL_ID.test(deliveryId)
+    ? providerEventKey(["zapclaw_delivery", deliveryId])
+    : eventType === "message.status"
+      ? providerEventKey(["zapclaw", messageId, providerStatus, String(data.timestamp || event.timestamp || "")])
+      : providerEventKey(["zapclaw", eventType, messageId])
   const safePayload: Record<string, unknown> = {
     event: eventType, message_id: messageId, timestamp: eventTimestamp,
+    delivery_id: deliveryId || undefined, redelivery_of: redeliveryOf || undefined,
     phone_number_id: phoneNumberId,
+    routing_status: eventType === "message.received" || eventType === "message.echo" ? "owner_quarantine" : routing.status,
+    routing_reason: eventType === "message.received" || eventType === "message.echo" ? "awaiting_explicit_owner_review" : routing.reason || undefined,
+    resolved_business: eventType === "message.received" || eventType === "message.echo" ? undefined : routing.business,
+    resolved_lane: eventType === "message.received" || eventType === "message.echo" ? "quarantine" : routing.lane,
+    resolved_fn: eventType === "message.received" || eventType === "message.echo" ? "" : routing.fn,
+    chat_id: chatId || undefined,
     status: eventType === "message.status" ? providerStatus : undefined,
     from: eventType === "message.received" ? data.from : undefined,
     to: eventType === "message.echo" ? data.to : undefined,
@@ -168,6 +183,15 @@ export async function POST(req: Request) {
       if (!["sent", "delivered", "read", "played", "failed"].includes(providerStatus)) {
         await finishEvent(admin, ownerId, saved.id)
         return NextResponse.json({ ok: true, ignoredStatus: providerStatus })
+      }
+      const { data: quarantinedEcho, error: quarantineLookupError } = await admin.from("crm_messages")
+        .select("id,provider_status").eq("user_id", ownerId).eq("ext_source", "zapclaw")
+        .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId + ",provider_reference_id.eq." + messageId)
+        .limit(1).maybeSingle()
+      if (quarantineLookupError) throw new Error("zapclaw_quarantine_status_lookup_failed")
+      if (quarantinedEcho?.provider_status === "unverified_external_echo") {
+        await finishEvent(admin, ownerId, saved.id)
+        return NextResponse.json({ ok: true, quarantined: true, status: providerStatus })
       }
       const update: Record<string, unknown> = {
         provider_status: providerStatus,
@@ -199,16 +223,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, updated: true, status: providerStatus })
     }
 
-    const messageText = String(((data.text as Record<string, unknown> | undefined)?.body) || "")
     const inbound = eventType === "message.received"
     const fromRaw = inbound ? data.from : event.account?.display_phone_number
     const toRaw = inbound ? event.account?.display_phone_number : data.to
     const fromPhone = normalizeProviderPhone(fromRaw)
     const toPhone = normalizeProviderPhone(toRaw)
-    const chatId = String(data.user_id || "")
     if (!inbound && eventType === "message.echo") {
       const { data: existingOutbound, error: existingOutboundError } = await admin.from("crm_messages")
-        .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
+        .select("id").eq("user_id", ownerId).in("channel", ["WhatsApp", "WHATSAPP"]).eq("direction", "outbound")
         .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId + ",provider_reference_id.eq." + messageId)
         .limit(1).maybeSingle()
       if (existingOutboundError) throw new Error("zapclaw_echo_match_failed")
@@ -216,76 +238,58 @@ export async function POST(req: Request) {
         await finishEvent(admin, ownerId, saved.id)
         return NextResponse.json({ ok: true, duplicate: true, linkedExisting: true })
       }
-      if (toPhone && messageText) {
-        const cutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString()
-        const { data: pendingOutbound, error: pendingError } = await admin.from("crm_messages")
-          .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
-          .eq("to_phone", toPhone).eq("approved_reply", messageText).eq("send_via", "zapclaw_whatsapp")
-          .in("send_state", ["sending", "indeterminate", "sent"]).is("provider_message_id", null)
-          .gte("created_at", cutoff).limit(2)
-        if (pendingError) throw new Error("zapclaw_echo_pending_match_failed")
-        if ((pendingOutbound?.length || 0) > 1) {
-          await admin.from("crm_message_provider_events").update({ processing_error: "zapclaw_echo_match_ambiguous" })
-            .eq("id", saved.id).eq("user_id", ownerId)
-          return NextResponse.json({ ok: false, error: "zapclaw_echo_match_ambiguous" }, { status: 409 })
-        }
-        if (pendingOutbound?.length === 1) {
-          const { error: linkError } = await admin.from("crm_messages").update({
-            ext_source: "zapclaw", ext_id: messageId, provider_message_id: messageId,
-            updated_at: new Date().toISOString(),
-          }).eq("id", pendingOutbound[0].id).eq("user_id", ownerId).is("provider_message_id", null)
-          if (linkError) throw new Error("zapclaw_echo_link_failed")
-          await finishEvent(admin, ownerId, saved.id)
-          return NextResponse.json({ ok: true, linkedExisting: true, matchedPendingSend: true })
-        }
-      }
+    }
+
+    // An outbound echo that cannot be matched to an owner-approved CRM send
+    // is evidence of an external/unverified send. Never classify it as a
+    // successful CRM send or trigger client/reservation/media side effects.
+    if (eventType === "message.echo") {
+      const { body, media } = textFor(data)
+      if (!body && !media.length) throw new Error("zapclaw_echo_content_missing")
+      const { error: echoInsertError } = await admin.from("crm_messages").insert({
+        user_id: ownerId, client_id: null, reservation_id: null, channel: "WhatsApp",
+        from_name: String(event.account?.display_name || "WhatsApp Business").slice(0, 120),
+        from_phone: fromPhone, to_phone: toPhone, body,
+        draft_reply: "", approved_reply: "", status: "pending",
+        send_state: "indeterminate",
+        send_error: "Unmatched outbound WhatsApp echo. This was not verified as an owner-authorized CRM send; owner review is required.",
+        send_via: "", sent_at: null, approved_at: null, needs_follow_up: true,
+        lane: "wa_personal", fn: "", direction: "outbound",
+        ext_source: "zapclaw", ext_id: messageId, provider_message_id: messageId,
+        provider_status: "unverified_external_echo", provider_status_at: eventTimestamp,
+        media: media.map((item) => ({ ...item, storage_status: "owner_review_not_downloaded" })),
+        chat_id: chatId, chat_name: String(data.contact_name || ""),
+        created_at: eventTimestamp, updated_at: new Date().toISOString(),
+      })
+      if (echoInsertError && echoInsertError.code !== "23505") throw new Error("zapclaw_unverified_echo_persist_failed")
+      await finishEvent(admin, ownerId, saved.id)
+      return NextResponse.json({ ok: true, quarantined: true, reason: "unmatched_outbound_echo_requires_owner_review" })
     }
 
     const contactPhone = inbound ? fromPhone : toPhone
-    const inboundKeyword = inbound ? String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase() : ""
-    const waHelp = inbound && ["HELP", "INFO"].includes(inboundKeyword)
-    if (inbound && contactPhone) {
-      const keyword = inboundKeyword
-      const waOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
-      const waOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
-      if (waOptOut || waOptIn) {
-        const now = new Date().toISOString()
-        const { error: preferenceError } = await admin.from("crm_message_contact_preferences").upsert({
-          user_id: ownerId,
-          phone: contactPhone,
-          whatsapp_consent_status: waOptOut ? "opted_out" : "opted_in",
-          whatsapp_consent_at: waOptIn ? now : null,
-          whatsapp_opted_out_at: waOptOut ? now : null,
-          whatsapp_consent_source: "zapclaw_keyword",
-          whatsapp_consent_evidence: keyword,
-          updated_at: now,
-        }, { onConflict: "user_id,phone" })
-        if (preferenceError) throw new Error("zapclaw_consent_update_failed")
-      }
-    }
-    const { data: clientRows, error: contactError } = contactPhone
+    const { data: clientRows, error: contactError } = !inbound && routing.transportCustomerInbox && contactPhone
       ? await admin.from("crm_clients").select("id,phone").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
       : { data: [], error: null }
     if (contactError) throw new Error("zapclaw_contact_lookup_failed")
-    const clientId = uniqueClientIdForPhone(clientRows || [], contactPhone)
+    const clientId = !inbound && routing.transportCustomerInbox ? uniqueClientIdForPhone(clientRows || [], contactPhone) : null
     const { body, media } = textFor(data)
     if (!body && !media.length) throw new Error("zapclaw_message_content_missing")
-    // Provider media URLs are temporary. Download, hash-check and save the
-    // bytes to the owner's private CRM bucket before acknowledging the event.
-    const storedMedia = await Promise.all(media.map((item) =>
-      downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item)
-    ))
-    const parsed = parseMessageForReservation(body)
+    // Inbound media is metadata-only while the message remains in owner quarantine.
+    // No provider media is downloaded and no business lane is inferred before review.
+    const storedMedia = !inbound && routing.storeMediaInTransport
+      ? await Promise.all(media.map((item) => downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item)))
+      : media.map((item) => ({ ...item, storage_status: inbound ? "owner_quarantine_not_downloaded" : "quarantine_not_downloaded" }))
+    const parsed = !inbound && routing.parseReservation ? parseMessageForReservation(body) : null
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
       client_id: clientId,
       reservation_id: null,
       channel: "WhatsApp",
-      from_name: inbound ? String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120) : "Island City Transit",
+      from_name: inbound ? String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120) : String(event.account?.display_name || "WhatsApp Business").slice(0, 120),
       from_phone: fromPhone,
       to_phone: toPhone,
       body,
-      draft_reply: inbound && waHelp ? "Thanks for reaching out. What can we help you with?" : "",
+      draft_reply: "",
       approved_reply: "",
       status: inbound ? "pending" : "sent",
       send_state: inbound ? "" : "sent",
@@ -293,9 +297,9 @@ export async function POST(req: Request) {
       send_via: inbound ? "" : "whatsapp_business_app",
       sent_at: inbound ? null : eventTimestamp,
       approved_at: null,
-      needs_follow_up: inbound && (waHelp || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)),
-      lane: "wa_business_transport",
-      fn: "transport",
+      needs_follow_up: inbound,
+      lane: inbound ? "wa_personal" : routing.lane,
+      fn: inbound ? "" : routing.fn,
       direction: inbound ? "inbound" : "outbound",
       ext_source: "zapclaw",
       ext_id: messageId,

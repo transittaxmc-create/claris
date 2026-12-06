@@ -59,6 +59,7 @@ export type LaneMessageLike = {
   fn?: string
   channel?: string
   direction?: string
+  providerStatus?: string
   sourceType?: string
 }
 
@@ -76,7 +77,9 @@ export function deriveLane(m: LaneMessageLike): { lane: CrmLane; fn: CrmFn } {
 /** ¿Es un mensaje de conversación? Las filas salientes de campaña
  *  (broadcasts) no viven en las bandejas de conversación. */
 export function isConversationMsg(m: LaneMessageLike): boolean {
-  return (m.direction || "inbound") !== "outbound"
+  // Unmatched provider echoes are outbound evidence, but remain visible in
+  // owner quarantine until explicitly reviewed; they are not CRM sends.
+  return (m.direction || "inbound") !== "outbound" || m.providerStatus === "unverified_external_echo"
 }
 
 /** La vista (pestaña de carril) a la que pertenece un mensaje. */
@@ -84,7 +87,7 @@ export function msgViewKey(m: LaneMessageLike): LaneViewKey | null {
   if (m.sourceType === "reservation_scan") return "scanner"
   if (!isConversationMsg(m)) return null
   const { lane, fn } = deriveLane(m)
-  if (lane === "sms_transport") return "sms"
+  if (lane === "sms_transport") return fn === "" ? "quar" : "sms"
   if (lane === "wa_business_transport") return "wab"
   if (fn === "work_groups") return "work"
   if (fn === "") return "quar"
@@ -102,5 +105,5 @@ export function laneShortLabel(m: LaneMessageLike): string {
         ? "WhatsApp personal · Sin etiquetar"
         : "WhatsApp personal · Impuestos"
   }
-  return "SMS · Transporte"
+  return fn === "" ? "SMS · Cuarentena" : "SMS · Transporte"
 }
