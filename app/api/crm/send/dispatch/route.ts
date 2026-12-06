@@ -77,7 +77,11 @@ export async function POST(req: Request) {
     return NextResponse.json(payload, { status })
   }
 
-  if (body.action === "claim" && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {\n    return respond({ ok: false, error: OUTBOUND_LOCK_ERROR }, 423)\n  }\n\n  if (body.action === "claim") {
+  if (body.action === "claim" && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+    return respond({ ok: false, error: OUTBOUND_LOCK_ERROR }, 423)
+  }
+
+  if (body.action === "claim") {
     const now = new Date()
     const nowIso = now.toISOString()
     const leaseExpiresAt = new Date(now.getTime() + 2 * 60 * 1000).toISOString()
