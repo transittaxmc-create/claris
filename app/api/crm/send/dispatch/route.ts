@@ -161,7 +161,7 @@ export async function POST(req: Request) {
           phone: inbound.fromPhone,
           sms_consent_status: smsOptOut ? "opted_out" : "opted_in",
           sms_consent_at: smsOptIn ? now : null,
-          sms_opted_out_at: smsOptOut ? null : now,
+          sms_opted_out_at: smsOptOut ? now : null,
           sms_consent_source: "muse_phone_keyword",
           sms_consent_evidence: inbound.body.slice(0, 500),
           updated_at: now,
