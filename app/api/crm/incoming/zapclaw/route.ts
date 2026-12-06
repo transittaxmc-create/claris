@@ -220,7 +220,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, updated: true, status: providerStatus })
     }
 
-    const messageText = String(((data.text as Record<string, unknown> | undefined)?.body) || "")
     const inbound = eventType === "message.received"
     const fromRaw = inbound ? data.from : event.account?.display_phone_number
     const toRaw = inbound ? event.account?.display_phone_number : data.to
@@ -235,30 +234,6 @@ export async function POST(req: Request) {
       if (existingOutbound) {
         await finishEvent(admin, ownerId, saved.id)
         return NextResponse.json({ ok: true, duplicate: true, linkedExisting: true })
-      }
-      if (toPhone && messageText && routing.status === "mapped") {
-        const cutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString()
-        const { data: pendingOutbound, error: pendingError } = await admin.from("crm_messages")
-          .select("id").eq("user_id", ownerId).in("channel", ["WhatsApp", "WHATSAPP"]).eq("direction", "outbound")
-          .eq("lane", routing.lane).eq("fn", routing.fn)
-          .eq("to_phone", toPhone).eq("approved_reply", messageText).eq("send_via", "zapclaw_whatsapp")
-          .in("send_state", ["sending", "indeterminate", "sent"]).is("provider_message_id", null)
-          .gte("created_at", cutoff).limit(2)
-        if (pendingError) throw new Error("zapclaw_echo_pending_match_failed")
-        if ((pendingOutbound?.length || 0) > 1) {
-          await admin.from("crm_message_provider_events").update({ processing_error: "zapclaw_echo_match_ambiguous" })
-            .eq("id", saved.id).eq("user_id", ownerId)
-          return NextResponse.json({ ok: false, error: "zapclaw_echo_match_ambiguous" }, { status: 409 })
-        }
-        if (pendingOutbound?.length === 1) {
-          const { error: linkError } = await admin.from("crm_messages").update({
-            ext_source: "zapclaw", ext_id: messageId, provider_message_id: messageId,
-            updated_at: new Date().toISOString(),
-          }).eq("id", pendingOutbound[0].id).eq("user_id", ownerId).is("provider_message_id", null)
-          if (linkError) throw new Error("zapclaw_echo_link_failed")
-          await finishEvent(admin, ownerId, saved.id)
-          return NextResponse.json({ ok: true, linkedExisting: true, matchedPendingSend: true })
-        }
       }
     }
 
