@@ -232,3 +232,42 @@ The migration remains draft-only. No production SQL, backup, provider configurat
 
 
 A read-only query of `crm_message_provider_events` also returned zero rows (no ZapClaw, Muse, or Telnyx webhook events recorded in this ledger). This confirms the new provider-event audit trail has not yet received a message; it does not rule out any legacy external path outside this table.
+
+## 12. Owner authorization ledger checkpoint — 2026-12-06
+
+### Implemented in Draft PR #157 (not production)
+- Added `supabase/migrations/20261206170000_crm_owner_message_authorizations.sql`.
+- The additive ledger binds an authorization to owner/user, message ID, SHA-256 of exact content, normalized recipient, E.164 sender, SMS/WhatsApp channel, provider, AAL2 approver, nonce, expiry and single-use state.
+- The issue RPC requires an authenticated Supabase session with JWT assurance `aal2`, checks the currently approved/sending CRM message and recomputes its content hash and recipient binding.
+- The consume RPC is service-role-only, checks the global kill switch first, re-reads the message, revalidates content/recipient/channel/lane/provider, checks opt-out/consent, then atomically changes `approved` to `consumed`.
+- `app/api/crm/send/provider/route.ts` now requests the short-lived owner authorization from the authenticated session and consumes it immediately before the Telnyx or ZapClaw HTTP request. A denied consume returns to queued state and does not call the provider. A consumed authorization cannot be reused; any retry must obtain a fresh authorization.
+- Added regression assertions for AAL2, payload binding, provider/lane revalidation, kill-switch and consume ordering.
+
+### Live DB audit
+- CRM Supabase project `mimgwleghecseoymgdug` is `ACTIVE_HEALTHY`.
+- The live database does **not** contain `crm_messaging_control` or `crm_message_send_authorizations`; the new migrations have not been applied.
+- The database has PostgreSQL `sha256(bytea)`, which the migration uses to recompute the message body hash.
+- No live migration or database mutation was performed.
+
+### Still blocked / not certified
+- `OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY` remains `false`.
+- The phone/Samsung/Muse path still has no central DB authorization consumption at the final physical `message.send` boundary. Its LIVE executors remain blocked. Do not enable the shared gate until this path is either retired under the approved independent-provider SMS architecture or fully wired to the same ledger.
+- The owner-controlled kill-switch enable/disable UI/RPC is not yet implemented. The DB switch must remain off by default.
+- No proof that a currently running Samsung daemon has stopped or loaded this branch; the installed runtime must be inspected separately.
+- Per-line provider eligibility for the existing Verizon and AT&T wireless numbers is still an external gate. No port, SIM, voice, carrier, sender or account change is authorized.
+- No actual SMS/WhatsApp send, provider configuration change, secret installation, migration, merge or Production deployment has occurred.
+
+### CI / delivery checkpoint
+- At HEAD `355cba318cf0319946818722ff8cb3e055e4e96a`, the watcher tests, synthetic push tests and SMS/WhatsApp provider regression tests passed; the Next.js source build was still running at the last check.
+- Vercel has previously returned `Deployment rate limited — retry in 24 hours`; do not repeatedly trigger deployments while that external quota block remains.
+- PR #157 remains Draft / Open.
+
+### Required next actions
+1. Finish the physical sender integration or formally remove the obsolete phone-dispatch lane before any gate can become true.
+2. Add owner-only AAL2 kill-switch controls, with owner identity bound to the CRM owner account and no public/authenticated table writes.
+3. Add adversarial database/RPC tests for concurrent consume, replay, expiry, changed body/recipient/sender/channel/provider, STOP race/suppression, revoked authorization, switch-off, missing DB and service-role misuse.
+4. Audit every cron, retry, webhook, agent, direct provider and CLI sender; all must fail closed and consume the same ledger at their final send boundary.
+5. Confirm existing-number compatibility for Verizon 1400 and AT&T 8109 without changing number, SIM, carrier or voice.
+6. Verify the Samsung installed daemon state, then perform synthetic tests. Only after every gate passes may Miguel approve a controlled owner-number send/receive test.
+
+**ÚLTIMO PASO — CONTINUIDAD:** PR #157 remains Draft/Open. Current HEAD at the last verified checkpoint: `355cba318cf0319946818722ff8cb3e055e4e96a`. New owner AAL2 single-use ledger migration and provider API wiring are committed but not applied to live Supabase. Provider authorization is bound to exact body hash, recipient, sender, channel and provider and consumed before Telnyx/ZapClaw HTTP calls. The global readiness constant remains false; phone/Samsung/Muse live path remains blocked and is not yet wired to the DB ledger. No message was sent, no migration applied, no SIM/number/carrier/voice change, no secret update, no merge/deploy. Next: complete physical-path integration or retirement, owner-only kill-switch controls, adversarial tests, verify all senders and physical daemon, check exact-head CI, then ask for the exact owner-only test message and recipient before any real send.
