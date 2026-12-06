@@ -110,6 +110,20 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   if (existing.error) return { status: 502, body: { error: "webhook_idempotency_check_failed" } }
   if (existing.data) return { status: 200, body: { ok: true, duplicate: true } }
 
+  const keyword = messageText.trim().toUpperCase()
+  if (["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword) && channel !== "Other") {
+    const now = new Date(deps.nowMs ?? Date.now()).toISOString()
+    const { error: preferenceError } = await supabase.from("crm_message_contact_preferences").upsert({
+      user_id: account.userId,
+      phone: from,
+      ...(channel === "SMS"
+        ? { sms_consent_status: "opted_out", sms_opted_out_at: now, sms_consent_source: "crm_webhook_keyword", sms_consent_evidence: keyword }
+        : { whatsapp_consent_status: "opted_out", whatsapp_opted_out_at: now, whatsapp_consent_source: "crm_webhook_keyword", whatsapp_consent_evidence: keyword }),
+      updated_at: now,
+    }, { onConflict: "user_id,phone" })
+    if (preferenceError) return { status: 503, body: { error: "inbound_opt_out_persist_failed" } }
+  }
+
   const nowIso = new Date(deps.nowMs ?? Date.now()).toISOString()
   const inserted = await supabase.from("crm_messages").insert({
     user_id: account.userId,
