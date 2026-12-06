@@ -60,7 +60,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../../lib/crm/communications-security.ts";
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../src/communications-security.js";
 import { createFileQueue } from "../src/filequeue.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createDeviceConsumer } from "../src/device-consumer.js";
