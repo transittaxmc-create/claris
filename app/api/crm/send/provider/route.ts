@@ -46,6 +46,7 @@ async function saveState(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin>>
 export async function POST(req: Request) {
   const auth = await getCrmMfaSession()
   if (!auth.session) return jsonError(auth.error || "unauthorized", auth.error === "mfa_required" ? 403 : 401)
+  if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) return jsonError(OUTBOUND_LOCK_ERROR, 423)
   const admin = crmSupabaseAdmin()
   if (!admin) return jsonError("crm_message_server_storage_not_configured", 503)
 
