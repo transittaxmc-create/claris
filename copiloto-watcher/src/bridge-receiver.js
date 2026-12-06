@@ -340,12 +340,21 @@ export function createBridgeReceiver({
       }
       // Consumo central en el ÚLTIMO proceso, después de reclamar y
       // validar la petición, inmediatamente antes de invocar message.send.
-      await consumeOwnerAuthorization({
-        messageId: c.binding.message_id,
-        recipientPhone,
-        text,
-        executorId: c.binding.executor_id,
-      });
+      try {
+        await consumeOwnerAuthorization({
+          messageId: c.binding.message_id,
+          recipientPhone,
+          text,
+          executorId: c.binding.executor_id,
+        });
+      } catch (err) {
+        const reason = "owner_single_use_authorization_consume_denied";
+        await refuse(reason, c.requestId, String(err?.message ?? err));
+        const denial = { status: "error", error: reason };
+        const saved = await complete(c.requestId, denial);
+        if (!saved.ok) return { ok: false, fired: false, requestId: c.requestId, reason: saved.reason };
+        return { ok: false, fired: false, requestId: c.requestId, reason };
+      }
       // El ctx lleva el token de emparejamiento del proceso (ronda
       // 7): el invocador real del puente solo ejecuta para ESTE
       // receptor y ESTE acto; el token jamás sale del proceso.
