@@ -19,8 +19,16 @@ export function verifyTelnyxWebhook(rawBody: string, signature: string, timestam
   } catch { return false }
 }
 export function normalizeTelnyxPhone(value: unknown): string {
-  const digits = String(value || "").replace(/\D/g, "")
-  return /^\d{8,15}$/.test(digits) ? digits : ""
+  let digits = String(value || "").replace(/\D/g, "")
+  // CRM phone inputs may be stored as 10-digit US national numbers.
+  // Telnyx requires E.164; canonicalize those to the NANP country code.
+  if (digits.length === 10) digits = "1" + digits
+  return /^\d{8,15}$/.test(digits) && !digits.startsWith("0") ? digits : ""
+}
+
+export function telnyxE164(value: unknown): string {
+  const digits = normalizeTelnyxPhone(value)
+  return digits ? "+" + digits : ""
 }
 export function telnyxEventKey(eventId: unknown): string {
   const id = String(eventId || "").trim()
