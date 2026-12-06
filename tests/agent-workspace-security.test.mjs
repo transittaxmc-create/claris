@@ -216,7 +216,7 @@ test("antigravity has no key of its own — its public status mirrors the gemini
   assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
   assert.doesNotMatch(agentKeys, /type BuiltInAgentId = [^\n]*antigravity/)
   // Its AgentsStatus entry mirrors Gemini exactly (same status object)
-  assert.match(agentKeys, /antigravity: \\{ configured: boolean; source: "settings" \\| "env" \\| null; warning\\?: "no_credits" \\}/)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
   assert.match(agentKeys, /antigravity: geminiStatus/)
   // No Settings field, no validation probe and no env fallback for an "antigravity key"
   assert.doesNotMatch(ajustes, /[Aa]ntigravity/)
@@ -528,9 +528,9 @@ test("every agent carries its own specialty color (§90)", () => {
     assert.ok(workspace.includes(entry), "agent color present: " + entry)
   }
   // The color paints the name, the avatar and the bubble frame
-  assert.match(workspace, /style=\\{\\{ color: AGENT_COLORS\\[agent\\.id\\] \\}\\}/)
-  assert.match(workspace, /background: "linear-gradient\\(150deg, " \\+ \\(agentColor \\|\\| "#14365E"\\) \\+ "47, " \\+ \\(agentColor \\|\\| "#14365E"\\) \\+ "1A\\)"/)
-  assert.match(workspace, /borderColor: agentColor \+ "59"/)
+  assert.match(workspace, /style=\{\{ color: AGENT_COLORS\[agent\.id\] \}\}/)
+  assert.ok(workspace.includes('background: "linear-gradient(150deg, " + (agentColor || "#14365E") + "47, " + (agentColor || "#14365E") + "1A)"'))
+  assert.ok(workspace.includes('boxShadow: "inset 0 0 0 1px " + (agentColor || "#14365E") + "40"'))
 })
 
 test("the team dropdown lists every agent with name, switch and quota light (§90)", () => {
