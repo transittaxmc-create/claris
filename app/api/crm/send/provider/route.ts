@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { isMessageRecipientAllowedInMode, isMessageSendEnabled, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
@@ -149,8 +149,52 @@ export async function POST(req: Request) {
   if (claimError) return jsonError("message_send_claim_failed", 503)
   if (!claimed) return jsonError("message_send_already_claimed", 409)
 
+  // The authenticated owner click reaches this endpoint only with an AAL2 session.
+  // Issue a short-lived approval bound to the exact persisted message payload.
+  const senderPhone = channel === "sms"
+    ? telnyxFromE164
+    : "+" + normalizeProviderPhone(process.env.ZAPCLAW_FROM_PHONE)
+  const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
+  const { data: issued, error: issueError } = await auth.session.supabase.rpc(
+    "crm_issue_message_send_authorization",
+    {
+      p_message_id: messageId,
+      p_recipient_phone: toDigits,
+      p_sender_phone: senderPhone,
+      p_channel: channel,
+      p_provider: provider,
+      p_content_sha256: contentSha256,
+    },
+  )
+  const authorization = Array.isArray(issued) ? issued[0] : issued
+  if (issueError || !authorization?.authorization_id) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", provider_status: "", send_error: "Owner single-use authorization could not be issued; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_failed", 423)
+  }
+  const consumeAuthorization = async () => {
+    const { data, error } = await admin.rpc("crm_consume_message_send_authorization", {
+      p_authorization_id: authorization.authorization_id,
+      p_message_id: messageId,
+      p_user_id: auth.session.userId,
+      p_actor_id: auth.session.userId,
+      p_recipient_phone: toDigits,
+      p_sender_phone: senderPhone,
+      p_channel: channel,
+      p_provider: provider,
+      p_content_sha256: contentSha256,
+      p_executor_id: "crm-provider-api",
+      p_consume_request_id: randomUUID(),
+    })
+    if (error || !(Array.isArray(data) ? data[0]?.consumed : data?.consumed)) {
+      throw new Error("owner_message_authorization_consume_denied")
+    }
+  }
+
   if (channel === "sms") {
     try {
+      await consumeAuthorization()
       const response = await fetch("https://api.telnyx.com/v2/messages", {
         method: "POST",
         headers: {
@@ -220,6 +264,7 @@ export async function POST(req: Request) {
     return jsonError("zapclaw_sender_number_invalid", 503)
   }
   try {
+    await consumeAuthorization()
     const response = await fetch(base + "/api/v1/send/text", {
       method: "POST",
       headers: {
