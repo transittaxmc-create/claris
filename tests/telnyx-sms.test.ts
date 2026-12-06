@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { generateKeyPairSync, sign } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { normalizeTelnyxPhone, telnyxEventKey, telnyxStatus, verifyTelnyxWebhook } from "../lib/crm/telnyx-sms.ts"
+import { normalizeTelnyxPhone, telnyxE164, telnyxEventKey, telnyxStatus, verifyTelnyxWebhook } from "../lib/crm/telnyx-sms.ts"
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519")
 const publicKeyDer = publicKey.export({ type: "spki", format: "der" }).toString("base64")
@@ -23,6 +23,10 @@ test("rejects expired, future, malformed and missing signatures", () => {
 })
 test("normalizes provider numbers, event IDs and status strings", () => {
   assert.equal(normalizeTelnyxPhone("+1 (516) 555-0100"), "15165550100")
+  assert.equal(normalizeTelnyxPhone("(516) 555-0100"), "15165550100")
+  assert.equal(telnyxE164("(516) 555-0100"), "+15165550100")
+  assert.equal(telnyxE164("+1 (516) 555-0100"), "+15165550100")
+  assert.equal(telnyxE164("bad"), "")
   assert.equal(normalizeTelnyxPhone("bad"), "")
   assert.equal(telnyxEventKey("event-123"), "telnyx:event-123")
   assert.equal(telnyxEventKey(""), "")
