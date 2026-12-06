@@ -1905,9 +1905,29 @@ export function AgentWorkspace() {
     const activeIds = roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
     const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
-    if (!activeIds.length) { setNotice(pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala. Enciende el switch del agente que quieras que trabaje."); return }
-    if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice("One or more selected agents are not configured. Remove them or add their API key in Settings → AGENTS — API KEYS."); return }
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
+    // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
+    // funciona — estoy haciendo preguntas pero no funciona»): con la
+    // sala vacía (§115: nadie nace encendido y solo su switch
+    // activa), runRound salía SOLO con un aviso (notice) que se
+    // pinta arriba del todo del hilo — y su mensaje NUNCA entraba al
+    // hilo: la caja se limpiaba y no aparecía nada. Desde su asiento
+    // el chat estaba muerto. La regla §115 NO se toca (nadie se
+    // auto-activa); lo que se elimina es el silencio sin explicación:
+    // su mensaje entra al hilo SIEMPRE y el porqué queda como evento
+    // visible DENTRO del hilo, junto a su mensaje — jamás mudo. El
+    // mismo trato recibe la otra puerta que tragaba el mensaje: un
+    // agente encendido pero sin llave guardada.
+    const blockedRound = (why: string) => {
+      const blockedEvent: ChatMessage = { id: crypto.randomUUID(), role: "event", content: why, time: timeLabel(), eventStatus: "failed", eventSource: "workspace", eventVerified: true }
+      const nextMessages: ChatMessage[] = [...messages, userMessage, blockedEvent]
+      setMessages(nextMessages); saveLocal(threadId, nextMessages)
+      void saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
+      setNotice(why)
+    }
+    if (!activeIds.length) { blockedRound(pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda. (Ningún agente está encendido en esta sala. Enciende el switch del agente que quieras que trabaje.)"); return }
+    const unconfiguredIds = activeIds.filter((id) => !statuses[id]?.configured)
+    if (unconfiguredIds.length) { blockedRound(unconfiguredIds.map((id) => AGENT_NAMES[id]).join(", ") + " — encendido pero sin llave guardada. Pega la llave en Settings → AGENTS — API KEYS y vuelve a preguntar."); return }
     let finalMessages: ChatMessage[] = [...messages, userMessage]
     setMessages(finalMessages); setSending(true); setNotice("")
     setWorkingIds(activeIds)

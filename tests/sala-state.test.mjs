@@ -110,6 +110,27 @@ test("cableado en la fuente: botones, panel y persistencia", () => {
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains: " + needle)
   }
+  // §121 (2026-12-06, reporte de Miguel ~00:37 EST «el chat no
+  // funciona»): la ronda bloqueada (nadie encendido, todos en pausa
+  // o un encendido sin llave) NUNCA se traga el mensaje — entra al
+  // hilo con su evento visible (blockedRound), y la puerta vieja de
+  // solo-aviso ya no existe en la fuente.
+  for (const needle of [
+    "const blockedRound = (why: string) => {",
+    "const nextMessages: ChatMessage[] = [...messages, userMessage, blockedEvent]",
+    "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda.",
+    "encendido pero sin llave guardada. Pega la llave en Settings → AGENTS — API KEYS y vuelve a preguntar.",
+    "if (!activeIds.length) { blockedRound(",
+    "if (unconfiguredIds.length) { blockedRound(",
+  ]) {
+    assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§121): " + needle)
+  }
+  for (const gone of [
+    'if (!activeIds.length) { setNotice(',
+    'if (activeIds.some((id) => !statuses[id]?.configured)) { setNotice(',
+  ]) {
+    assert.ok(!workspace.includes(gone), "agent-workspace.tsx must NOT keep the mute gate (§121): " + gone)
+  }
 })
 
 // §111 (2026-12-05, llamada de Miguel ~14:26 EST): no basta que la
