@@ -1,6 +1,5 @@
 import "server-only"
 import { createClient } from "@supabase/supabase-js"
-import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { IncomingSmsPayload } from "@/lib/crm/incoming-validation"
 
 const CRM_PROJECT_ORIGIN = "https://mimgwleghecseoymgdug.supabase.co"
@@ -31,15 +30,13 @@ export async function insertIncomingSms(payload: IncomingSmsPayload): Promise<bo
     global: { headers: { "x-application-name": "copiloto-v7-sms-ingress" } },
   })
 
-  const parsed = parseMessageForReservation(payload.body)
-  const isOrder = Boolean(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
   const { error } = await supabase.from("crm_messages").insert({
     channel: "SMS",
     from_phone: payload.from,
     from_name: payload.fromName || payload.from,
     body: payload.body,
     status: "pending",
-    needs_follow_up: isOrder,
+    needs_follow_up: false,
     // Intentionally omit user_id: the verified DB trigger supplies the fixed owner.
   })
 
