@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { createHash } from "node:crypto"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
@@ -133,7 +134,43 @@ export async function POST(req: Request) {
     .maybeSingle()
 
   if (updateError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
-  if (updated) return NextResponse.json({ ok: true, queued: true, to })
+  if (updated) {
+    const senderPhone = String(process.env.CRM_PHONE_SENDER_E164 || "").trim()
+    if (!/^\\+[1-9][0-9]{7,14}$/.test(senderPhone)) {
+      return NextResponse.json({
+        ok: false,
+        queued: true,
+        error: "phone_sender_line_not_configured",
+        detail: "El mensaje quedó en cola, pero no se creó autorización: falta configurar la línea emisora física E.164.",
+      }, { status: 503 })
+    }
+    const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
+    const { data: issued, error: issueError } = await s.supabase.rpc(
+      "crm_issue_message_send_authorization",
+      {
+        p_message_id: messageId,
+        p_recipient_phone: to,
+        p_sender_phone: senderPhone,
+        p_channel: "sms",
+        p_provider: "samsung_phone_sms",
+        p_content_sha256: contentSha256,
+      },
+    )
+    const authorization = Array.isArray(issued) ? issued[0] : issued
+    if (issueError || !authorization?.authorization_id) {
+      return NextResponse.json({
+        ok: false,
+        queued: true,
+        error: "owner_phone_authorization_failed",
+      }, { status: 423 })
+    }
+    return NextResponse.json({
+      ok: true,
+      queued: true,
+      to,
+      authorizationExpiresAt: authorization.expires_at,
+    })
+  }
   if (canApproveSendState(currentState)) {
     const retry = await s.supabase
       .from("crm_messages")
