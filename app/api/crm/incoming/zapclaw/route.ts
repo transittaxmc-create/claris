@@ -374,7 +374,7 @@ export async function POST(req: Request) {
       from_phone: fromPhone,
       to_phone: toPhone,
       body,
-      draft_reply: inbound && waHelp ? "Thanks for reaching out. What can we help you with?" : "",
+      draft_reply: "",
       approved_reply: "",
       status: inbound ? "pending" : "sent",
       send_state: inbound ? "" : "sent",
