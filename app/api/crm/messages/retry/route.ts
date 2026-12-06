@@ -14,7 +14,10 @@ export async function POST(req: Request) {
   if (!auth.session) {
     return NextResponse.json({ ok: false, error: auth.error || "unauthorized" }, { status: auth.error === "mfa_required" ? 403 : 401 })
   }
-  if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {\n    return NextResponse.json({ ok: false, error: OUTBOUND_LOCK_ERROR }, { status: 423 })\n  }\n  const admin = crmSupabaseAdmin()
+  if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+    return NextResponse.json({ ok: false, error: OUTBOUND_LOCK_ERROR }, { status: 423 })
+  }
+  const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ ok: false, error: "crm_admin_not_configured" }, { status: 503 })
 
   let body: { messageId?: unknown }
