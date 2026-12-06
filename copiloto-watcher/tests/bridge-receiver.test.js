@@ -134,6 +134,7 @@ test("extremo a extremo: el ejecutor real (ronda 5) emite y el RECEPTOR dispara 
     permitSecret: SECRET,
     dispatchLock: seed.lock,
     fire,
+    consumeOwnerAuthorization: async () => ({ consumed: true }),
   });
   const transport = countingTransport({ status: "sent" }, 5);
   const receiver = makeReceiver(base, transport);
