@@ -65,6 +65,9 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
   // aprobado sin confirmación de la cola NUNCA pinta "IN OUTBOX"
   // (lección del 2026-11-28, mensaje de Laura: pintar eso sería mentir).
   const providerStatus = String(m.providerStatus || "").toLowerCase()
+  if (providerStatus === "unverified_external_echo") {
+    return { text: "UNVERIFIED EXTERNAL WHATSAPP SEND — OWNER REVIEW REQUIRED", cls: "st-pending" }
+  }
   if (m.sendState === "indeterminate" || providerStatus === "indeterminate") {
     if (m.channel === "SMS") return { text: "SMS OUTCOME UNKNOWN — CHECK PROVIDER; NO AUTOMATIC RETRY", cls: "st-pending" }
     return { text: "DELIVERY UNKNOWN — CHECK PROVIDER", cls: "st-pending" }
@@ -1002,7 +1005,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           >
             {tx("Delete")}
           </button>
-          {m.direction !== "outbound" && m.status === "pending" && (
+          {(m.direction !== "outbound" || m.providerStatus === "unverified_external_echo") && m.status === "pending" && (
             <button
               type="button"
               className="btn"
@@ -1040,7 +1043,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 }
               }}
             >
-              {tx("Ignore")}
+              {tx(m.providerStatus === "unverified_external_echo" ? "ACKNOWLEDGE EXTERNAL SEND" : "Ignore")}
             </button>
           )}
         </div>
