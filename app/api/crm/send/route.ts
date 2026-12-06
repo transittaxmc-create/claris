@@ -136,7 +136,14 @@ export async function POST(req: Request) {
         .select("id")
         .maybeSingle()
       if (repairError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
-      if (repaired) return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to })
+      if (repaired) {
+        if (row.channel === "SMS" && row.lane === "sms_transport") {
+          const issued = await issuePhoneAuthorization()
+          if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+          return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to, authorizationExpiresAt: issued.expiresAt })
+        }
+        return NextResponse.json({ ok: true, queued: true, repairedRecipient: true, to })
+      }
     }
     return NextResponse.json({ ok: false, error: "message_already_queued" }, { status: 409 })
   }
@@ -193,7 +200,14 @@ export async function POST(req: Request) {
       .eq("id", messageId)
       .select("id")
       .maybeSingle()
-    if (!retry.error && retry.data) return NextResponse.json({ ok: true, queued: true, to })
+    if (!retry.error && retry.data) {
+      if (row.channel === "SMS" && row.lane === "sms_transport") {
+        const issued = await issuePhoneAuthorization()
+        if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+        return NextResponse.json({ ok: true, queued: true, to, authorizationExpiresAt: issued.expiresAt })
+      }
+      return NextResponse.json({ ok: true, queued: true, to })
+    }
   }
 
   // Another request may have won the conditional update. Confirm the actual
@@ -210,6 +224,11 @@ export async function POST(req: Request) {
     String(latest?.approved_reply || "") === text &&
     normalizeTo(String(latest?.to_phone || "")) === to
   ) {
+    if (row.channel === "SMS" && row.lane === "sms_transport") {
+      const issued = await issuePhoneAuthorization()
+      if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+      return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to, authorizationExpiresAt: issued.expiresAt })
+    }
     return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
   }
   return NextResponse.json({ ok: false, error: "message_not_queueable" }, { status: 409 })
