@@ -51,7 +51,7 @@ test("phone ingress uses the exact timestamp/request-ID HMAC and rejects tamperi
   const secret = "synthetic-phone-bridge-secret-with-32-chars"
   const timestamp = String(Math.floor(Date.now() / 1000))
   const requestId = randomUUID()
-  const raw = JSON.stringify({ messageId: "m1", from: "16315550100", body: "hello" })
+  const raw = JSON.stringify({ action: "inbound", deviceId: "samsung-s26-ultra", externalMessageId: "m1", fromPhone: "16315550100", toPhone: "19342081400", text: "hello" })
   const signature = "sha256=" + createHmac("sha256", secret).update(timestamp + "." + requestId + "." + raw).digest("hex")
   assert.equal(verifyPhoneDispatchSignature(raw, timestamp, requestId, signature, secret), true)
   assert.equal(verifyPhoneDispatchSignature(raw + " ", timestamp, requestId, signature, secret), false)
