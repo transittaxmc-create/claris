@@ -117,6 +117,7 @@ export function createBridgeReceiver({
   baseDir,
   secret,
   invokeDevice,
+  consumeOwnerAuthorization,
   invocationToken = "",
   deviceId = S26_BRIDGE_DEVICE_ID,
   log = () => {},
@@ -324,10 +325,27 @@ export function createBridgeReceiver({
     if (typeof invokeDevice !== "function") {
       return { ok: false, fired: false, reason: "receiver_transport_missing", requestId: null };
     }
+    if (typeof consumeOwnerAuthorization !== "function") {
+      return { ok: false, fired: false, reason: "owner_single_use_authorization_consumer_missing", requestId: null };
+    }
     const c = await claimNext();
     if (!c.ok) return c;
     let raw;
     try {
+      const recipients = Array.isArray(c.invocation?.params?.recipients) ? c.invocation.params.recipients : [];
+      const recipientPhone = String(recipients[0]?.address || "");
+      const text = String(c.invocation?.params?.body || "");
+      if (recipients.length !== 1 || !recipientPhone || !text) {
+        return await refuse("owner_authorization_payload_missing", c.requestId);
+      }
+      // Consumo central en el ÚLTIMO proceso, después de reclamar y
+      // validar la petición, inmediatamente antes de invocar message.send.
+      await consumeOwnerAuthorization({
+        messageId: c.binding.message_id,
+        recipientPhone,
+        text,
+        executorId: c.binding.executor_id,
+      });
       // El ctx lleva el token de emparejamiento del proceso (ronda
       // 7): el invocador real del puente solo ejecuta para ESTE
       // receptor y ESTE acto; el token jamás sale del proceso.
