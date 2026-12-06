@@ -1,4 +1,4 @@
-import { normalizeProviderPhone, parseProviderTimestamp } from "./message-providers.ts"
+import { normalizeProviderPhone, parseProviderTimestamp } from "./message-providers"
 
 const EXTERNAL_ID = /^[A-Za-z0-9._:-]{1,200}$/
 const ALLOWED_FIELDS = new Set(["messageId", "from", "fromName", "body", "receivedAt", "deviceId"])
