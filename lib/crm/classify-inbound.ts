@@ -59,6 +59,7 @@ export type LaneMessageLike = {
   fn?: string
   channel?: string
   direction?: string
+  providerStatus?: string
   sourceType?: string
 }
 
@@ -76,7 +77,9 @@ export function deriveLane(m: LaneMessageLike): { lane: CrmLane; fn: CrmFn } {
 /** ¿Es un mensaje de conversación? Las filas salientes de campaña
  *  (broadcasts) no viven en las bandejas de conversación. */
 export function isConversationMsg(m: LaneMessageLike): boolean {
-  return (m.direction || "inbound") !== "outbound"
+  // Unmatched provider echoes are outbound evidence, but remain visible in
+  // owner quarantine until explicitly reviewed; they are not CRM sends.
+  return (m.direction || "inbound") !== "outbound" || m.providerStatus === "unverified_external_echo"
 }
 
 /** La vista (pestaña de carril) a la que pertenece un mensaje. */
