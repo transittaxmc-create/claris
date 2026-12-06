@@ -272,20 +272,27 @@ test("SENDER: un transporte con la interfaz vieja (send sin dispatch) no se pued
 
 test("CLI: guardas de seguridad — sin --base exit 2; raíz real del vigilante en modo test exit 2 sin tocar la cola", async () => {
   const cli = path.join(TOOLS, "phone-sender.js");
-  const run = (argv) =>
-    execFileP("node", [cli, ...argv]).then(
+  const run = (script, argv, env = process.env) =>
+    execFileP("node", [script, ...argv], { env }).then(
       (r) => ({ code: 0, stdout: r.stdout }),
       (e) => ({ code: e.code, stdout: e.stdout }),
     );
-  const noBase = await run(["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR]);
+  const noBase = await run(cli, ["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR]);
   assert.equal(noBase.code, 2);
   const before = (await fs.readdir(path.join(ROOT, "outbox"))).sort();
-  const prodBase = await run(["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", ROOT]);
+  const prodBase = await run(cli, ["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", ROOT]);
   assert.equal(prodBase.code, 2);
   assert.match(prodBase.stdout, /test_mode_production_base_refused/);
   const after = (await fs.readdir(path.join(ROOT, "outbox"))).sort();
   assert.deepEqual(after, before); // la cola viva (…d01/…d02) quedó intacta
-  const liveLocked = await run(["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", os.tmpdir(), "--live"]);
+  const liveLocked = await run(cli, ["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", os.tmpdir(), "--live"]);
   assert.equal(liveLocked.code, 2);
   assert.match(liveLocked.stdout, /live_locked/);
+  const liveEnabled = await run(cli, ["send", "--job", MSG_ID, "--executor", WATCHER_EXECUTOR, "--base", os.tmpdir(), "--live"], { ...process.env, WATCHER_LIVE_ENABLED: "true" });
+  assert.equal(liveEnabled.code, 3);
+  assert.match(liveEnabled.stdout, /owner_single_use_authorization_gate_not_ready/);
+  const consumerCli = path.join(TOOLS, "device-consumer.js");
+  const consumerLocked = await run(consumerCli, ["fire", "--base", os.tmpdir(), "--envelope", path.join(os.tmpdir(), "nonexistent.json"), "--live"], { ...process.env, WATCHER_LIVE_ENABLED: "true", WATCHER_PERMIT_SECRET: SECRET });
+  assert.equal(consumerLocked.code, 3);
+  assert.match(consumerLocked.stdout, /owner_single_use_authorization_gate_not_ready/);
 });
