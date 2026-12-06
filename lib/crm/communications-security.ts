@@ -1,9 +1,12 @@
 /**
  * Temporary hard lock for all outbound communications.
  *
- * This stays false until the owner approval ledger, single-use atomic consume,
- * sender/channel/body binding, and emergency kill switch are implemented and
- * covered by adversarial tests. Do not flip this constant to enable sending.
+ * The owner authorization ledger, AAL2 issue flow, atomic consume, exact
+ * payload binding, inbound quarantine and independent kill switch are now
+ * implemented in this branch. Keep this false until the migrations are
+ * safely applied, every deployed executor is upgraded, the physical Samsung
+ * receiver is verified, and the full adversarial/live-owner test plan passes.
+ * Never flip this flag merely because CI is green.
  */
 export const OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false
 
