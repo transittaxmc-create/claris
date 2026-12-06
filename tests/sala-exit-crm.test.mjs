@@ -78,3 +78,48 @@ test("§116 Settings guarda la llave de ChatGPT con provider openai y la ruta la
   assert.ok(settingsRoute.includes("key_rejected_by_"), "una llave rechazada por el proveedor NO se guarda")
   assert.ok(settingsRoute.includes('fetch("https://api.openai.com/v1/models"'), "la validación de openai consulta a OpenAI en vivo")
 })
+
+// ── §119 (2026-12-06): «no se puede salir del chat» DESPUÉS del
+// despliegue §115–§118. El HTML fresco de producción SÍ traía la
+// pastilla «← CRM», pero el teléfono de Miguel corría la copia
+// ANTERIOR de la Sala (header con solo la flecha de 40px): la raíz
+// de la app se cura sola de copias viejas desde noviembre, pero la
+// ruta /agents nunca tuvo ese chequeo. §119 trae el remedio a la
+// Sala, despeja la isla en su header y le da al panel de Amani una
+// salida grande y con nombre.
+const amani = readFileSync(new URL("../components/copiloto/crm/amani.tsx", import.meta.url), "utf8")
+const crmStyles = readFileSync(new URL("../components/copiloto/crm/crm-styles.ts", import.meta.url), "utf8")
+const versionCheck = readFileSync(new URL("../lib/version-check.ts", import.meta.url), "utf8")
+
+test("§119 la Sala corre el chequeo de versión contra producción, sin caché", () => {
+  assert.ok(workspace.includes('from "@/lib/version-check"'), "la Sala usa el compareVersion compartido con la raíz")
+  assert.ok(workspace.includes("https://claris-lime.vercel.app/api/version"), "consulta la versión que producción está sirviendo")
+  assert.ok(workspace.includes('fetch("https://claris-lime.vercel.app/api/version", { cache: "no-store" })'), "la consulta nunca sale de una copia cacheada")
+  assert.ok(versionCheck.includes("export function compareVersion"), "el comparador compartido existe")
+})
+
+test("§119 copia vieja confirmada → recarga UNA vez por versión, nunca en bucle", () => {
+  assert.ok(workspace.includes("claris_sala_reloaded_for_"), "la recarga se marca por sha de producción")
+  assert.ok(workspace.includes("sessionStorage.getItem(key)"), "la marca se lee de sessionStorage")
+  assert.ok(workspace.includes("sessionStorage.setItem(key"), "y se escribe antes de recargar")
+  assert.ok(workspace.includes("setStaleSha"), "si tras la recarga sigue vieja, banner con el enlace — no otro bucle")
+  assert.ok(workspace.includes("https://claris-lime.vercel.app/agents"), "el banner enlaza a la Sala buena de producción")
+})
+
+test("§119 el chequeo corre al abrir, al restaurar la página y al volver al frente", () => {
+  assert.ok(workspace.includes('"pageshow"'), "pageshow: la pestaña restaurada de la memoria del teléfono se revisa")
+  assert.ok(workspace.includes('"visibilitychange"'), "visibilitychange: al volver al frente se revisa")
+})
+
+test("§119 el header de la Sala despeja la isla: padding superior con safe-area", () => {
+  const header = workspace.slice(workspace.indexOf("<header"), workspace.indexOf("<header") + 500)
+  assert.ok(header.includes("env(safe-area-inset-top"), "el header suma el inset superior — la pastilla «← CRM» nunca queda bajo la isla ni la barra de estado")
+})
+
+test("§119 el panel de Amani tiene salida grande y con nombre: «← Back»", () => {
+  assert.ok(amani.includes('className="am-back"'), "el panel lleva el botón con nombre junto a la ✕")
+  assert.ok(amani.includes('tx("Back")'), "el botón dice Back — algo que te lleve para atrás")
+  const backRule = crmStyles.slice(crmStyles.indexOf(".crmx .am-back{"), crmStyles.indexOf(".crmx .am-back{") + 240)
+  assert.ok(backRule.length > 0 && backRule.startsWith(".crmx .am-back{"), "su estilo vive en crm-styles junto al de la ✕")
+  assert.ok(backRule.includes("height:40px"), "y mide 40px de alto, tocable")
+})

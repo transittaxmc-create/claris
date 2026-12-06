@@ -362,7 +362,15 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
               <div className="am-title">{tx("Chat with Amani")}</div>
               <div className="am-sub">{tx("Amani answers here · messages save on this phone only")}</div>
             </div>
-            <button type="button" className="am-x" aria-label={tx("Close")} onClick={() => setOpen(false)}>✕</button>
+            {/* §119 (2026-12-06): la única salida de este panel era
+                la ✕ de 34px sin nombre — Miguel pidió «algo que te
+                lleve para atrás». Ahora el panel lleva una pastilla
+                grande y con nombre, «← Back», junto a la ✕: cerrar
+                el panel ES regresar al CRM que queda debajo. */}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}>
+              <button type="button" className="am-back" aria-label={tx("Back")} onClick={() => setOpen(false)}>← {tx("Back")}</button>
+              <button type="button" className="am-x" aria-label={tx("Close")} onClick={() => setOpen(false)}>✕</button>
+            </div>
           </div>
           <div className="am-agentrow">
             {AGENTS.map((a) => (

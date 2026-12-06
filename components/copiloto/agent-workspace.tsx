@@ -7,6 +7,7 @@ import {
   Volume2, VolumeX, Wifi, Zap,
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
+import { compareVersion } from "@/lib/version-check"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -566,6 +567,11 @@ export function AgentWorkspace() {
   const [loginError, setLoginError] = useState("")
   const [historyLoading, setHistoryLoading] = useState(true)
   const [cloudState, setCloudState] = useState<"loading" | "saved" | "local">("loading")
+  // §119 (2026-12-06): sha corto de producción cuando ESTA copia de
+  // la Sala es vieja y ya gastó su recarga única — se muestra el
+  // banner con el enlace bueno en vez de recargar en bucle.
+  const [staleSha, setStaleSha] = useState<string | null>(null)
+  const [staleClosed, setStaleClosed] = useState(false)
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
   const [participantSaving, setParticipantSaving] = useState(false)
@@ -729,6 +735,65 @@ export function AgentWorkspace() {
       setLoginBusy(false)
     }
   }
+
+  // §119 (2026-12-06, reporte de Miguel ~00:07 EST): entró al chat y
+  // no había botón para regresar — «está uno bloqueado». El HTML
+  // fresco de producción SÍ trae la pastilla «← CRM» de §116
+  // (verificado en el HTML servido), pero su teléfono corría la
+  // copia ANTERIOR de la Sala, cuyo header solo tenía la flecha de
+  // 40px sin nombre. La raíz de la app (copiloto-app) se cura sola
+  // de las copias viejas desde noviembre — compara su commit con el
+  // /api/version de producción — pero la ruta /agents NUNCA tuvo ese
+  // chequeo: una pestaña de la Sala restaurada de memoria corría el
+  // paquete viejo para siempre. Este efecto trae el mismo remedio a
+  // la Sala, con la misma disciplina anti-bucle de la raíz: dos
+  // veredictos «older» seguidos → recargar UNA vez por sha de
+  // producción (marca en sessionStorage); si tras esa recarga la
+  // copia sigue vieja, banner con el enlace bueno, sin bucle. Corre
+  // al abrir, al restaurar la página (pageshow — vuelve de la
+  // memoria del teléfono) y cada vez que la Sala vuelve al frente.
+  useEffect(() => {
+    const own = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
+    if (!own) return
+    let alive = true
+    let mismatches = 0
+    const check = async () => {
+      try {
+        const res = await fetch("https://claris-lime.vercel.app/api/version", { cache: "no-store" })
+        if (!res.ok) return
+        const data = (await res.json()) as { sha?: string; short?: string; builtAt?: string | null }
+        if (!alive || !data.sha) return
+        const status = compareVersion(
+          { sha: own, builtAt: process.env.NEXT_PUBLIC_BUILD_TIME },
+          { sha: data.sha, builtAt: data.builtAt },
+        )
+        if (status !== "older") { mismatches = 0; return }
+        mismatches += 1
+        if (mismatches < 2) return
+        const key = "claris_sala_reloaded_for_" + data.sha
+        let already = false
+        try { already = sessionStorage.getItem(key) === "1" } catch {}
+        if (!already) {
+          try { sessionStorage.setItem(key, "1") } catch {}
+          window.location.reload()
+        } else {
+          setStaleSha(data.short ?? data.sha.slice(0, 7))
+        }
+      } catch {}
+    }
+    void check()
+    const timer = window.setTimeout(() => void check(), 8000)
+    const onShow = () => { void check() }
+    const onVis = () => { if (document.visibilityState === "visible") void check() }
+    window.addEventListener("pageshow", onShow)
+    document.addEventListener("visibilitychange", onVis)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+      window.removeEventListener("pageshow", onShow)
+      document.removeEventListener("visibilitychange", onVis)
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -2010,13 +2075,28 @@ export function AgentWorkspace() {
 
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden text-slate-100" style={{ background: "linear-gradient(180deg, #0A2540 0%, #071A30 55%, #06182B 100%)" }}>
-      <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-white/10 bg-[#0C2748]/80 px-3 py-2 sm:px-6">
+      {/* §119: si esta copia de la Sala es vieja y ya gastó su
+          recarga única (ver el chequeo de versión), el banner ofrece
+          el enlace bueno — nunca un bucle de recargas. */}
+      {staleSha && !staleClosed && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#F5C518] px-3 py-2 text-[12px] font-semibold text-[#0B2A4A]">
+          <AlertCircle size={14} className="shrink-0" />
+          <span className="flex-1">Old copy of the room. Open the current one: <a href="https://claris-lime.vercel.app/agents" className="font-bold underline">claris-lime.vercel.app/agents</a> (prod {staleSha}).</span>
+          <button type="button" onClick={() => setStaleClosed(true)} aria-label="Dismiss" className="shrink-0 px-1 text-[#0B2A4A]/70">✕</button>
+        </div>
+      )}
+      <header className="flex min-h-[68px] shrink-0 items-center gap-3 border-b border-white/10 bg-[#0C2748]/80 px-3 py-2 sm:px-6" style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 8px)" }}>
         {/* §116: la salida de la Sala es un botón GRANDE y con NOMBRE —
             «← CRM» en pastilla dorada, siempre visible en el header:
             antes era una flecha sola de 40px sin texto que volvía a la
             portada (TODAY), y dentro del chat Miguel no encontraba
             cómo regresar. El enlace lleva /?go=crm y la raíz de la
-            app abre directo en la pestaña CRM (ver copiloto-app). */}
+            app abre directo en la pestaña CRM (ver copiloto-app).
+            §119: el header suma además el inset superior de la
+            pantalla (safe-area) — la ruta /agents NO pasa por la
+            raíz de la app, que es la dueña del margen superior, y
+            sin esto la pastilla podía quedar bajo la isla o la
+            barra de estado en la app de pantalla de inicio. */}
         <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#F5C518] px-3.5 text-sm font-bold text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D]" aria-label="Volver al CRM" title="Volver al CRM"><ArrowLeft size={20} /> CRM</a>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xl font-bold tracking-tight text-white sm:text-2xl">Sala de Agentes</div>
