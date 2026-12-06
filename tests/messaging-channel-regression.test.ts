@@ -106,6 +106,19 @@ test("ZapClaw webhook authenticates signatures and keys retries by delivery ID",
   assert.ok(zap.includes('providerEventKey(["zapclaw_delivery", deliveryId])'))
 })
 
+test("unmatched outbound WhatsApp echoes are quarantined and never recorded as CRM-authorized sends", () => {
+  assert.ok(zap.includes('eventType === "message.echo"'))
+  assert.ok(zap.includes('status: "pending"'))
+  assert.ok(zap.includes('send_state: "indeterminate"'))
+  assert.ok(zap.includes('provider_status: "unverified_external_echo"'))
+  assert.ok(zap.includes('lane: "wa_personal", fn: "", direction: "outbound"'))
+  assert.ok(zap.includes('unmatched_outbound_echo_requires_owner_review'))
+  assert.ok(inbox.includes('providerStatus === "unverified_external_echo"'))
+  assert.ok(inbox.includes("UNVERIFIED EXTERNAL WHATSAPP SEND — OWNER REVIEW REQUIRED"))
+  assert.ok(inbox.includes("ACKNOWLEDGE EXTERNAL SEND"))
+  assert.ok(read("lib/crm/classify-inbound.ts").includes('m.providerStatus === "unverified_external_echo"'))
+})
+
 test("WhatsApp echo lookup accepts the canonical database channel casing", () => {
   assert.ok(zap.includes('.in("channel", ["WhatsApp", "WHATSAPP"])'))
   assert.doesNotMatch(zap, /\.eq\("channel", "WHATSAPP"\)/)
