@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 // Cliente RPC canónico contra Supabase REST (PostgREST), con service_role.
 //   POST {SUPABASE_CRM_URL}/rest/v1/rpc/crm_claim_outbox_messages
 //   POST {SUPABASE_CRM_URL}/rest/v1/rpc/crm_record_outbox_dispatch_result
@@ -88,6 +89,30 @@ export function createSupabaseRpcClient(cfg, fetchImpl = fetch) {
       if (!res.ok) return null;
       const rows = await res.json().catch(() => null);
       return Array.isArray(rows) && rows.length ? rows[0] : null;
+    },
+
+    // Consume la autorización central del dueño inmediatamente antes del
+    // message.send físico. El RPC resuelve una autorización pendiente única
+    // por message_id y vuelve a validar hash/destino/línea/canal/proveedor.
+    async consumePhoneAuthorization({ ownerId, messageId, recipientPhone, senderPhone, text, executorId }) {
+      const recipient = String(recipientPhone ?? "").replace(/[^0-9]/g, "");
+      const contentSha256 = createHash("sha256").update(String(text ?? "").trim(), "utf8").digest("hex");
+      const rows = await callRpc("crm_consume_message_send_authorization", {
+        p_authorization_id: null,
+        p_message_id: messageId,
+        p_user_id: ownerId,
+        p_actor_id: ownerId,
+        p_recipient_phone: recipient,
+        p_sender_phone: senderPhone,
+        p_channel: "sms",
+        p_provider: "samsung_phone_sms",
+        p_content_sha256: contentSha256,
+        p_executor_id: executorId,
+        p_consume_request_id: randomUUID(),
+      });
+      const result = Array.isArray(rows) ? rows[0] : rows;
+      if (!result?.consumed) throw new RpcError("owner_phone_authorization_consume_denied");
+      return result;
     },
 
     // Registra el desenlace del envío desde el teléfono.
