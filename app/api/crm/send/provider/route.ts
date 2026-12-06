@@ -79,9 +79,12 @@ export async function POST(req: Request) {
       (channel === "whatsapp" && row.lane !== "wa_business_transport")) {
     return jsonError("message_lane_not_authorized_for_provider", 403)
   }
+  // Replies to inbound messages must go back to the original sender.
+  // The inbound row to_phone is the business number that received it.
+  const recipientPhone = row.direction === "inbound" ? row.from_phone : row.to_phone || row.from_phone
   const toDigits = channel === "sms"
-    ? normalizeTelnyxPhone(row.to_phone || row.from_phone)
-    : normalizeProviderPhone(row.to_phone || row.from_phone)
+    ? normalizeTelnyxPhone(recipientPhone)
+    : normalizeProviderPhone(recipientPhone)
   if (!toDigits) return jsonError("invalid_message_recipient", 400)
   const text = String(row.approved_reply || row.body || "").trim()
   if (!text || text.length > 4096) return jsonError("message_text_invalid", 400)
@@ -121,7 +124,7 @@ export async function POST(req: Request) {
     )) return jsonError("telnyx_sms_sending_not_configured_or_enabled", 503)
   const telnyxFrom = normalizeTelnyxPhone(process.env.TELNYX_SMS_FROM_NUMBER)
   const telnyxFromE164 = telnyxE164(process.env.TELNYX_SMS_FROM_NUMBER)
-  const telnyxToE164 = telnyxE164(row.to_phone || row.from_phone)
+  const telnyxToE164 = telnyxE164(recipientPhone)
   const telnyxNumbers = String(process.env.CRM_SMS_EXISTING_NUMBERS || "")
     .split(/[;,\\n]+/).map(normalizeTelnyxPhone).filter(Boolean)
   if (channel === "sms" && (!telnyxFrom || !telnyxFromE164 || !telnyxToE164 || !telnyxNumbers.includes(telnyxFrom))) {
