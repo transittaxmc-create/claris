@@ -240,7 +240,13 @@ begin
 
   select * into v_auth
     from public.crm_message_send_authorizations
-   where id=p_authorization_id
+   where (p_authorization_id is null or id=p_authorization_id)
+     and user_id=p_user_id
+     and message_id=p_message_id
+     and provider=p_provider
+     and state='approved'
+   order by created_at desc
+   limit 1
    for update;
   if not found or v_auth.state<>'approved' or v_auth.expires_at<=now()
      or v_auth.user_id<>p_user_id or v_auth.approved_by<>p_actor_id
