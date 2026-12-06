@@ -12,6 +12,7 @@ create table if not exists public.crm_message_send_authorizations (
   sender_phone text not null,
   channel text not null check (channel in ('sms','whatsapp')),
   provider text not null check (provider in ('telnyx_sms','zapclaw_whatsapp','samsung_phone_sms')),
+  executor_id text not null,
   approved_by uuid not null references auth.users(id),
   assurance_level text not null check (assurance_level = 'aal2'),
   nonce uuid not null default gen_random_uuid() unique,
@@ -134,7 +135,8 @@ create or replace function public.crm_issue_message_send_authorization(
   p_sender_phone text,
   p_channel text,
   p_provider text,
-  p_content_sha256 text
+  p_content_sha256 text,
+  p_executor_id text
 ) returns table(authorization_id uuid, expires_at timestamptz, nonce uuid)
 language plpgsql
 security definer
@@ -161,7 +163,309 @@ begin
      or (p_channel='whatsapp' and p_provider<>'zapclaw_whatsapp')
      or coalesce(p_recipient_phone,'') !~ '^[0-9]{10,15}$'
      or coalesce(p_sender_phone,'') !~ '^\+[1-9][0-9]{7,14}$'
-     or coalesce(p_content_sha256,'') !~ '^[0-9a-f]{64}$' then
+     or coalesce(p_content_sha256,'') !~ '^[0-9a-f]{64}
+    raise exception 'message_authorization_binding_invalid' using errcode='22023';
+  end if;
+
+  select * into v_message
+    from public.crm_messages
+   where id=p_message_id and user_id=v_user_id
+   for update;
+  if not found or v_message.status<>'approved' or v_message.send_state not in ('queued','sending') then
+    raise exception 'message_not_in_owner_approved_send_state' using errcode='42501';
+  end if;
+
+  v_text := btrim(coalesce(nullif(v_message.approved_reply,''),v_message.body,''));
+  v_recipient := regexp_replace(
+    case when coalesce(v_message.direction,'')='inbound'
+      then coalesce(v_message.from_phone,'')
+      else coalesce(nullif(v_message.to_phone,''),v_message.from_phone,'')
+    end,
+    '[^0-9]','','g'
+  );
+  if v_text='' or length(v_text)>4096
+     or encode(sha256(convert_to(v_text,'UTF8')),'hex')<>p_content_sha256
+     or v_recipient<>p_recipient_phone
+     or (p_channel='sms' and (v_message.channel<>'SMS' or v_message.lane<>'sms_transport'))
+     or (p_channel='whatsapp' and (v_message.channel<>'WhatsApp' or v_message.lane<>'wa_business_transport')) then
+    raise exception 'message_authorization_payload_mismatch' using errcode='42501';
+  end if;
+
+  insert into public.crm_message_send_authorizations(
+    user_id,message_id,content_sha256,recipient_phone,sender_phone,channel,provider,executor_id,
+    approved_by,assurance_level,expires_at
+  ) values (
+    v_user_id,p_message_id,p_content_sha256,p_recipient_phone,p_sender_phone,p_channel,p_provider,p_executor_id,
+    v_user_id,'aal2',v_expiry
+  ) returning id,nonce into v_id,v_nonce;
+
+  return query select v_id,v_expiry,v_nonce;
+end;
+$function$;
+
+create or replace function public.crm_consume_message_send_authorization(
+  p_authorization_id uuid,
+  p_message_id uuid,
+  p_user_id uuid,
+  p_actor_id uuid,
+  p_recipient_phone text,
+  p_sender_phone text,
+  p_channel text,
+  p_provider text,
+  p_content_sha256 text,
+  p_executor_id text,
+  p_consume_request_id uuid
+) returns table(consumed boolean, authorization_id uuid)
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $function$
+declare
+  v_auth public.crm_message_send_authorizations%rowtype;
+  v_message public.crm_messages%rowtype;
+  v_enabled boolean := false;
+  v_text text;
+  v_recipient text;
+  v_consent text;
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'authorization_consume_service_role_required' using errcode='42501';
+  end if;
+
+  select outbound_enabled into v_enabled
+    from public.crm_messaging_control
+   where control_key='global'
+   for share;
+  if not found or not coalesce(v_enabled,false) then
+    raise exception 'crm_messaging_global_kill_switch_engaged' using errcode='42501';
+  end if;
+
+  select * into v_auth
+    from public.crm_message_send_authorizations
+   where (p_authorization_id is null or id=p_authorization_id)
+     and user_id=p_user_id
+     and message_id=p_message_id
+     and provider=p_provider
+     and state='approved'
+   order by created_at desc
+   limit 1
+   for update;
+  if not found or v_auth.state<>'approved' or v_auth.expires_at<=now()
+     or v_auth.user_id<>p_user_id or v_auth.approved_by<>p_actor_id
+     or v_auth.message_id<>p_message_id
+     or v_auth.recipient_phone<>p_recipient_phone
+     or v_auth.sender_phone<>p_sender_phone
+     or v_auth.channel<>p_channel or v_auth.provider<>p_provider
+     or v_auth.executor_id<>p_executor_id
+     or v_auth.content_sha256<>p_content_sha256
+     or v_auth.assurance_level<>'aal2' then
+    raise exception 'message_authorization_invalid_expired_or_replayed' using errcode='42501';
+  end if;
+
+  select * into v_message
+    from public.crm_messages
+   where id=p_message_id and user_id=p_user_id
+   for update;
+  if not found or v_message.status<>'approved' or v_message.send_state<>'sending' then
+    raise exception 'message_state_changed_before_send' using errcode='42501';
+  end if;
+
+  v_text := btrim(coalesce(nullif(v_message.approved_reply,''),v_message.body,''));
+  v_recipient := regexp_replace(
+    case when coalesce(v_message.direction,'')='inbound'
+      then coalesce(v_message.from_phone,'')
+      else coalesce(nullif(v_message.to_phone,''),v_message.from_phone,'')
+    end,
+    '[^0-9]','','g'
+  );
+  if v_text='' or length(v_text)>4096
+     or encode(sha256(convert_to(v_text,'UTF8')),'hex')<>p_content_sha256
+     or v_recipient<>p_recipient_phone
+     or (p_channel='sms' and (v_message.channel<>'SMS' or v_message.lane<>'sms_transport' or p_provider not in ('telnyx_sms','samsung_phone_sms')))
+     or (p_channel='whatsapp' and (v_message.channel<>'WhatsApp' or v_message.lane<>'wa_business_transport' or p_provider<>'zapclaw_whatsapp')) then
+    raise exception 'message_authorization_payload_changed' using errcode='42501';
+  end if;
+
+  select case when p_channel='sms' then sms_consent_status else whatsapp_consent_status end
+    into v_consent
+    from public.crm_message_contact_preferences
+   where user_id=p_user_id and phone=p_recipient_phone;
+  if v_consent='opted_out' or (coalesce(v_message.direction,'')<>'inbound' and coalesce(v_consent,'unknown')<>'opted_in') then
+    raise exception 'message_recipient_consent_blocked' using errcode='42501';
+  end if;
+
+  update public.crm_message_send_authorizations
+     set state='consumed',consumed_at=now(),consumed_by=p_executor_id,
+         consume_request_id=p_consume_request_id
+   where id=p_authorization_id and state='approved' and expires_at>now();
+  if not found then
+    raise exception 'message_authorization_already_consumed' using errcode='42501';
+  end if;
+
+  return query select true,p_authorization_id;
+end;
+$function$;
+
+revoke all on function public.crm_issue_message_send_authorization(uuid,text,text,text,text,text,text) from public, anon, service_role;
+grant execute on function public.crm_issue_message_send_authorization(uuid,text,text,text,text,text,text) to authenticated;
+revoke all on function public.crm_consume_message_send_authorization(uuid,uuid,uuid,uuid,text,text,text,text,text,text,uuid) from public, anon, authenticated;
+grant execute on function public.crm_consume_message_send_authorization(uuid,uuid,uuid,uuid,text,text,text,text,text,text,uuid) to service_role;
+revoke all on function public.crm_set_messaging_outbound_enabled(boolean) from public, anon, service_role;
+grant execute on function public.crm_set_messaging_outbound_enabled(boolean) to authenticated;
+
+commit;
+
+     or coalesce(p_executor_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}
+    raise exception 'message_authorization_binding_invalid' using errcode='22023';
+  end if;
+
+  select * into v_message
+    from public.crm_messages
+   where id=p_message_id and user_id=v_user_id
+   for update;
+  if not found or v_message.status<>'approved' or v_message.send_state not in ('queued','sending') then
+    raise exception 'message_not_in_owner_approved_send_state' using errcode='42501';
+  end if;
+
+  v_text := btrim(coalesce(nullif(v_message.approved_reply,''),v_message.body,''));
+  v_recipient := regexp_replace(
+    case when coalesce(v_message.direction,'')='inbound'
+      then coalesce(v_message.from_phone,'')
+      else coalesce(nullif(v_message.to_phone,''),v_message.from_phone,'')
+    end,
+    '[^0-9]','','g'
+  );
+  if v_text='' or length(v_text)>4096
+     or encode(sha256(convert_to(v_text,'UTF8')),'hex')<>p_content_sha256
+     or v_recipient<>p_recipient_phone
+     or (p_channel='sms' and (v_message.channel<>'SMS' or v_message.lane<>'sms_transport'))
+     or (p_channel='whatsapp' and (v_message.channel<>'WhatsApp' or v_message.lane<>'wa_business_transport')) then
+    raise exception 'message_authorization_payload_mismatch' using errcode='42501';
+  end if;
+
+  insert into public.crm_message_send_authorizations(
+    user_id,message_id,content_sha256,recipient_phone,sender_phone,channel,provider,
+    approved_by,assurance_level,expires_at
+  ) values (
+    v_user_id,p_message_id,p_content_sha256,p_recipient_phone,p_sender_phone,p_channel,p_provider,
+    v_user_id,'aal2',v_expiry
+  ) returning id,nonce into v_id,v_nonce;
+
+  return query select v_id,v_expiry,v_nonce;
+end;
+$function$;
+
+create or replace function public.crm_consume_message_send_authorization(
+  p_authorization_id uuid,
+  p_message_id uuid,
+  p_user_id uuid,
+  p_actor_id uuid,
+  p_recipient_phone text,
+  p_sender_phone text,
+  p_channel text,
+  p_provider text,
+  p_content_sha256 text,
+  p_executor_id text,
+  p_consume_request_id uuid
+) returns table(consumed boolean, authorization_id uuid)
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $function$
+declare
+  v_auth public.crm_message_send_authorizations%rowtype;
+  v_message public.crm_messages%rowtype;
+  v_enabled boolean := false;
+  v_text text;
+  v_recipient text;
+  v_consent text;
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'authorization_consume_service_role_required' using errcode='42501';
+  end if;
+
+  select outbound_enabled into v_enabled
+    from public.crm_messaging_control
+   where control_key='global'
+   for share;
+  if not found or not coalesce(v_enabled,false) then
+    raise exception 'crm_messaging_global_kill_switch_engaged' using errcode='42501';
+  end if;
+
+  select * into v_auth
+    from public.crm_message_send_authorizations
+   where (p_authorization_id is null or id=p_authorization_id)
+     and user_id=p_user_id
+     and message_id=p_message_id
+     and provider=p_provider
+     and state='approved'
+   order by created_at desc
+   limit 1
+   for update;
+  if not found or v_auth.state<>'approved' or v_auth.expires_at<=now()
+     or v_auth.user_id<>p_user_id or v_auth.approved_by<>p_actor_id
+     or v_auth.message_id<>p_message_id
+     or v_auth.recipient_phone<>p_recipient_phone
+     or v_auth.sender_phone<>p_sender_phone
+     or v_auth.channel<>p_channel or v_auth.provider<>p_provider
+     or v_auth.content_sha256<>p_content_sha256
+     or v_auth.assurance_level<>'aal2' then
+    raise exception 'message_authorization_invalid_expired_or_replayed' using errcode='42501';
+  end if;
+
+  select * into v_message
+    from public.crm_messages
+   where id=p_message_id and user_id=p_user_id
+   for update;
+  if not found or v_message.status<>'approved' or v_message.send_state<>'sending' then
+    raise exception 'message_state_changed_before_send' using errcode='42501';
+  end if;
+
+  v_text := btrim(coalesce(nullif(v_message.approved_reply,''),v_message.body,''));
+  v_recipient := regexp_replace(
+    case when coalesce(v_message.direction,'')='inbound'
+      then coalesce(v_message.from_phone,'')
+      else coalesce(nullif(v_message.to_phone,''),v_message.from_phone,'')
+    end,
+    '[^0-9]','','g'
+  );
+  if v_text='' or length(v_text)>4096
+     or encode(sha256(convert_to(v_text,'UTF8')),'hex')<>p_content_sha256
+     or v_recipient<>p_recipient_phone
+     or (p_channel='sms' and (v_message.channel<>'SMS' or v_message.lane<>'sms_transport' or p_provider not in ('telnyx_sms','samsung_phone_sms')))
+     or (p_channel='whatsapp' and (v_message.channel<>'WhatsApp' or v_message.lane<>'wa_business_transport' or p_provider<>'zapclaw_whatsapp')) then
+    raise exception 'message_authorization_payload_changed' using errcode='42501';
+  end if;
+
+  select case when p_channel='sms' then sms_consent_status else whatsapp_consent_status end
+    into v_consent
+    from public.crm_message_contact_preferences
+   where user_id=p_user_id and phone=p_recipient_phone;
+  if v_consent='opted_out' or (coalesce(v_message.direction,'')<>'inbound' and coalesce(v_consent,'unknown')<>'opted_in') then
+    raise exception 'message_recipient_consent_blocked' using errcode='42501';
+  end if;
+
+  update public.crm_message_send_authorizations
+     set state='consumed',consumed_at=now(),consumed_by=p_executor_id,
+         consume_request_id=p_consume_request_id
+   where id=p_authorization_id and state='approved' and expires_at>now();
+  if not found then
+    raise exception 'message_authorization_already_consumed' using errcode='42501';
+  end if;
+
+  return query select true,p_authorization_id;
+end;
+$function$;
+
+revoke all on function public.crm_issue_message_send_authorization(uuid,text,text,text,text,text) from public, anon, service_role;
+grant execute on function public.crm_issue_message_send_authorization(uuid,text,text,text,text,text) to authenticated;
+revoke all on function public.crm_consume_message_send_authorization(uuid,uuid,uuid,uuid,text,text,text,text,text,text,uuid) from public, anon, authenticated;
+grant execute on function public.crm_consume_message_send_authorization(uuid,uuid,uuid,uuid,text,text,text,text,text,text,uuid) to service_role;
+revoke all on function public.crm_set_messaging_outbound_enabled(boolean) from public, anon, service_role;
+grant execute on function public.crm_set_messaging_outbound_enabled(boolean) to authenticated;
+
+commit;
+ then
     raise exception 'message_authorization_binding_invalid' using errcode='22023';
   end if;
 
