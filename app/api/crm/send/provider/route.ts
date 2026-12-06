@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { isMessageRecipientAllowedInMode, isMessageSendEnabled, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
@@ -138,7 +138,7 @@ export async function POST(req: Request) {
   const { data: claimed, error: claimError } = await admin.from("crm_messages").update({
     send_state: "sending",
     send_error: "",
-    send_via: provider,
+    send_via: "",
     provider_idempotency_key: channel === "whatsapp" ? idempotencyKey : null,
     provider_send_started_at: now,
     provider_status: "sending",
@@ -148,6 +148,77 @@ export async function POST(req: Request) {
     .select("id").maybeSingle()
   if (claimError) return jsonError("message_send_claim_failed", 503)
   if (!claimed) return jsonError("message_send_already_claimed", 409)
+
+  // Issue a short-lived AAL2 owner authorization for this exact payload,
+  // then bind the provider identity before the atomic one-time consume.
+  const senderPhone = channel === "sms"
+    ? telnyxFromE164
+    : "+" + normalizeProviderPhone(process.env.ZAPCLAW_FROM_PHONE)
+  const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
+  if (!auth.session.sessionId || !/^\\+[1-9][0-9]{7,14}$/.test(senderPhone)) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Owner session or provider sender binding is unavailable; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_binding_unavailable", 423)
+  }
+  const { data: issued, error: issueError } = await auth.session.supabase.rpc(
+    "crm_issue_message_send_authorization",
+    {
+      p_message_id: messageId,
+      p_recipient_phone: toDigits,
+      p_sender_phone: senderPhone,
+      p_channel: channel,
+      p_provider: provider,
+      p_content_sha256: contentSha256,
+      p_executor_id: "crm-provider-api",
+    },
+  )
+  const authorization = Array.isArray(issued) ? issued[0] : issued
+  if (issueError || !authorization?.authorization_id || !authorization?.nonce) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Owner single-use authorization could not be issued; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_failed", 423)
+  }
+
+  const { data: providerBound, error: providerBindError } = await admin.from("crm_messages").update({
+    send_via: provider,
+    updated_at: new Date().toISOString(),
+  }).eq("id", messageId).eq("user_id", auth.session.userId).eq("send_state", "sending").eq("send_via", "")
+    .select("id").maybeSingle()
+  if (providerBindError || !providerBound) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Provider identity could not be bound to the approved message; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_provider_binding_failed", 423)
+  }
+
+  const { data: consumed, error: consumeError } = await admin.rpc("crm_consume_message_send_authorization", {
+    p_authorization_id: authorization.authorization_id,
+    p_nonce: authorization.nonce,
+    p_message_id: messageId,
+    p_user_id: auth.session.userId,
+    p_actor_id: auth.session.userId,
+    p_owner_session_id: auth.session.sessionId,
+    p_recipient_phone: toDigits,
+    p_sender_phone: senderPhone,
+    p_channel: channel,
+    p_provider: provider,
+    p_content_sha256: contentSha256,
+    p_executor_id: "crm-provider-api",
+    p_consume_request_id: randomUUID(),
+  })
+  const consumeResult = Array.isArray(consumed) ? consumed[0] : consumed
+  if (consumeError || consumeResult?.consumed !== true) {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", send_via: "", provider_status: "",
+      send_error: "Owner authorization was not consumed; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_consume_denied", 423)
+  }
 
   if (channel === "sms") {
     try {
