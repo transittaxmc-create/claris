@@ -896,7 +896,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         {!messagingControlReady && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
           <div role="status" className="infobanner" style={{ margin: "0 0 10px" }}>
             <span className="ib-ic" aria-hidden="true">🔒</span>
-            <span><b>OUTBOUND MESSAGING LOCKED.</b> SMS and WhatsApp sending remain disabled until the direct provider, owner single-use authorization and global safety gate are certified. Incoming messages can still be recorded.</span>
+            <span><b>OUTBOUND MESSAGING LOCKED.</b> SMS and WhatsApp sending remain disabled until the direct provider, owner single-use authorization and global safety gate are certified. New inbound messages stay in owner quarantine until manually reviewed.</span>
           </div>
         )}
         <div className="msg-actions" style={{ display: "flex", flexWrap: "wrap", gap: 6, position: "static" }}>
@@ -926,7 +926,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 {tx("CHECK DELIVERY")}
               </button>
             )}
-          {!client && m.direction !== "outbound" && (
+          {m.fn !== "" && !client && m.direction !== "outbound" && (
             <button
               type="button"
               className="btn" style={actionBtnStyle}
@@ -956,7 +956,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("Open client")}
             </button>
           )}
-          {m.direction !== "outbound" &&
+          {m.fn !== "" && m.direction !== "outbound" &&
             (createdRes ? (
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openReservation(createdRes.id, "messages")}>
                 {tx("Reservation created — view it")}
@@ -973,10 +973,18 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           >
             📌 {m.needsFollowUp ? tx("Unmark follow-up") : tx("Mark follow-up")}
           </button>
-          {m.fn === "" && m.chatId && (
+          {m.fn === "" && m.direction !== "outbound" && m.channel === "SMS" && (
+            <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, fn: "transport", updatedAt: new Date().toISOString() })}>
+              {tx("REVIEWED — MOVE TO SMS")}
+            </button>
+          )}
+          {m.fn === "" && m.direction !== "outbound" && m.channel === "WhatsApp" && (
             <>
-              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "taxes")}>→ {tx("TAXES")}</button>
-              <button type="button" className="btn" style={actionBtnStyle} onClick={() => labelGroup(ctx, m, "work_groups")}>→ {tx("WORK")}</button>
+              <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, lane: "wa_business_transport", fn: "transport", updatedAt: new Date().toISOString() })}>
+                {tx("REVIEWED — MOVE TO TRANSPORT")}
+              </button>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, lane: "wa_personal", fn: "taxes", updatedAt: new Date().toISOString() })}>→ {tx("TAXES")}</button>
+              <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.saveMessage({ ...m, lane: "wa_personal", fn: "work_groups", updatedAt: new Date().toISOString() })}>→ {tx("WORK")}</button>
             </>
           )}
         </div>
