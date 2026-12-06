@@ -442,3 +442,25 @@ These are source-level changes verified by regression tests and build; they are 
 6. Obtain exact-head Preview and owner-authorized device testing only after external gates are resolved.
 
 **ÚLTIMO PASO — CONTINUIDAD:** PR #156 HEAD `a014d2975c2aad02adac870f17c204151d6afd11` is verified by run `47691291561` with 3/3 CI jobs SUCCESS. Legacy dispatch/retry endpoints are inert and covered by regression tests. Outbound remains locked; no provider is live, no migration is applied, no Preview exists for this head, and no real message was sent. Continue the security bypass audit and resolve provider, isolated-database and Preview gates without changing numbers/voice or activating live sends.
+
+## 18. Unmatched WhatsApp outbound echo quarantine — 2026-12-06
+
+### Source changes
+- Latest source HEAD: `427613c5ca8fd6e3543b416e7e63e2b033a49530`.
+- An unmatched ZapClaw `message.echo` is now recorded as outbound evidence with `status=pending`, `send_state=indeterminate`, `send_via` blank, and `provider_status=unverified_external_echo`.
+- The record is assigned to `wa_personal` / empty function so it appears in owner Quarantine. It is not represented as an owner-authorized CRM send.
+- This fallback does not create/link a client, parse a reservation, download media, or infer a business lane.
+- The inbox displays `UNVERIFIED EXTERNAL WHATSAPP SEND — OWNER REVIEW REQUIRED` and allows the owner to acknowledge/ignore the alert.
+- Later ZapClaw status callbacks do not overwrite the unverified-echo marker or remove the record from Quarantine.
+- Regression assertions were added for unmatched echo quarantine and callback preservation.
+
+### Verification status
+- Last verified CI run remains `47691291561`, 3/3 SUCCESS, for the earlier source HEAD `a014d2975c2aad02adac870f17c204151d6afd11`.
+- GitHub has not returned a workflow run for the newer source HEAD `427613c5ca8fd6e3543b416e7e63e2b033a49530`. The new echo-quarantine changes are therefore **not yet CI-certified**.
+- No Preview for the latest source HEAD; no provider credentials/configuration verified; no migration applied; no real messages sent.
+- PR #156 remains Draft/open/unmerged. Outbound gate remains hard-coded false.
+
+### Security boundary
+An unmatched provider echo is evidence that a WhatsApp message may already have left through an external client or integration. CRM code can quarantine and surface that evidence after receipt; it cannot retroactively prevent a send performed directly from another linked device, WhatsApp Business app, or a separately authorized provider client. To enforce the owner's rule across every path, the WhatsApp account and all linked devices/external clients must also be controlled and audited before any live activation.
+
+**ÚLTIMO PASO — CONTINUIDAD:** Latest source HEAD `427613c5ca8fd6e3543b416e7e63e2b033a49530` adds quarantine handling for unmatched outbound WhatsApp echoes and preserves that quarantine through status callbacks. This source head has not yet received a CI run; previous 3/3 CI applies only to `a014d2975c2aad02adac870f17c204151d6afd11`. Keep outbound locked. Next: obtain exact-head CI, then continue auditing every sender path and external WhatsApp client boundary before provider activation.
