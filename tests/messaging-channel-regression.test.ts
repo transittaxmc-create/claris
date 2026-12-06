@@ -51,6 +51,14 @@ test("owner messaging kill switch requires AAL2 and refuses enablement until the
   assert.ok(authorizationMigration.includes("if coalesce(p_enabled,false) and not coalesce(v_gate_ready,false)"))
 })
 
+
+test("communications UI visibly locks every outbound action until the owner gate is ready", () => {
+  assert.ok(inbox.includes("messagingControlReady"))
+  assert.ok(inbox.includes("OUTBOUND MESSAGING LOCKED"))
+  assert.ok(inbox.includes('disabled={!messagingControlReady}'))
+  assert.doesNotMatch(inbox, /Amani|Samsung|SENT FROM YOUR PHONE|SENDING FROM YOUR PHONE|PHONE RESULT MISSING/)
+})
+
 test("SMS inbox dispatches through the provider and replies to the inbound sender", () => {
   assert.ok(inbox.includes('m.direction === "inbound" ? m.fromPhone || knownClient?.phone'))
   assert.ok(inbox.includes('fetch("/api/crm/send/provider"'))
