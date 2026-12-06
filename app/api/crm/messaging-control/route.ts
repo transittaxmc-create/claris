@@ -21,7 +21,7 @@ export async function GET() {
     ok: true,
     outboundEnabled: row.outbound_enabled === true,
     updatedAt: row.updated_at || null,
-    sendGateReady: false,
+    sendGateReady: row.send_gate_ready === true,
     note: "The owner switch is not a substitute for the independent single-use send gate.",
   })
 }
@@ -33,6 +33,9 @@ export async function POST(req: Request) {
   let body: { outboundEnabled?: unknown }
   try { body = await req.json() } catch { return fail("invalid_body", 400) }
   if (typeof body.outboundEnabled !== "boolean") return fail("outbound_enabled_boolean_required", 400)
+  if (body.outboundEnabled === true) {
+    return fail("messaging_authorization_gate_not_ready", 423)
+  }
 
   const { data, error } = await auth.session.supabase.rpc("crm_set_messaging_outbound_enabled", {
     p_enabled: body.outboundEnabled,
@@ -45,7 +48,7 @@ export async function POST(req: Request) {
     ok: true,
     outboundEnabled: row.outbound_enabled === true,
     updatedAt: row.updated_at || null,
-    sendGateReady: false,
+    sendGateReady: row.send_gate_ready === true,
     note: "Outbound remains blocked until every sender is wired to the single-use authorization gate.",
   })
 }
