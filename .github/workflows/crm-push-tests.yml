@@ -116,6 +116,6 @@ jobs:
       - name: TypeScript typecheck for AI Team server and client paths
         run: pnpm exec tsc --noEmit -p tsconfig.ai-team.json
       - name: TypeScript typecheck for SMS and WhatsApp provider paths
-        run: pnpm exec tsc --noEmit -p tsconfig.crm-messaging.json
+        run: pnpm run typecheck:crm-messaging
       - name: Build with synthetic/no production credentials
         run: pnpm run build
