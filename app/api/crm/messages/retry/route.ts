@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
@@ -74,5 +75,43 @@ export async function POST(req: Request) {
     .select("id").maybeSingle()
   if (updateError) return NextResponse.json({ ok: false, error: "sms_retry_queue_failed" }, { status: 502 })
   if (!updated) return NextResponse.json({ ok: false, error: "sms_retry_state_changed" }, { status: 409 })
-  return NextResponse.json({ ok: true, queued: true, messageId, retry: "carrier_delivery_failure", message: "Queued for a new authenticated Samsung/Muse dispatch attempt." })
+
+  // A retry is a new send attempt: mint a fresh, short-lived AAL2 approval.
+  const senderPhone = String(process.env.CRM_PHONE_SENDER_E164 || "").trim()
+  const executorId = String(process.env.CRM_PHONE_DISPATCH_EXECUTOR_ID || "").trim()
+  const deviceId = String(process.env.CRM_PHONE_DISPATCH_DEVICE_ID || "").trim()
+  if (!/^\\+[1-9][0-9]{7,14}$/.test(senderPhone) ||
+      !deviceId || executorId !== "watcher:" + deviceId ||
+      !/^watcher:[A-Za-z0-9._:-]{3,120}$/.test(executorId)) {
+    await admin.from("crm_messages").update({
+      status: "sent", send_state: "sent", provider_status: "failed",
+      send_error: "Fresh owner authorization could not be configured; no retry was dispatched.",
+      updated_at: new Date().toISOString(),
+    }).eq("id", messageId).eq("user_id", auth.session.userId).eq("send_state", "queued")
+    return NextResponse.json({ ok: false, error: "phone_retry_authorization_not_configured" }, { status: 423 })
+  }
+  const contentSha256 = createHash("sha256").update(String(row.approved_reply).trim(), "utf8").digest("hex")
+  const { data: issued, error: issueError } = await auth.session.supabase.rpc("crm_issue_message_send_authorization", {
+    p_message_id: messageId,
+    p_recipient_phone: String(row.to_phone).replace(/\\D/g, ""),
+    p_sender_phone: senderPhone,
+    p_channel: "sms",
+    p_provider: "samsung_phone_sms",
+    p_content_sha256: contentSha256,
+    p_executor_id: executorId,
+  })
+  const authorization = Array.isArray(issued) ? issued[0] : issued
+  if (issueError || !authorization?.authorization_id) {
+    await admin.from("crm_messages").update({
+      status: "sent", send_state: "sent", provider_status: "failed",
+      send_error: "Fresh owner authorization was denied; no retry was dispatched.",
+      updated_at: new Date().toISOString(),
+    }).eq("id", messageId).eq("user_id", auth.session.userId).eq("send_state", "queued")
+    return NextResponse.json({ ok: false, error: "phone_retry_owner_authorization_failed" }, { status: 423 })
+  }
+  return NextResponse.json({
+    ok: true, queued: true, messageId, retry: "carrier_delivery_failure",
+    authorizationExpiresAt: authorization.expires_at,
+    message: "A fresh owner authorization was issued for this retry. The Samsung sender has not sent it yet.",
+  })
 }
