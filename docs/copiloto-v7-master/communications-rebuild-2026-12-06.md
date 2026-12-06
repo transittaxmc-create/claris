@@ -185,3 +185,22 @@ Telnyx API v2 SMS uses `POST /v2/messages` with Bearer authentication and `text`
 
 ### ZapClaw webhook retry/redelivery correction
 ZapClaw documents `X-ZapClaw-Delivery` as stable across retries of one delivery, while a manual or automatic redelivery receives a new delivery ID and `X-ZapClaw-Redelivery`. The webhook adapter now uses the delivery ID as its provider-event idempotency key, falling back to the message-based key only for synthetic test events without a delivery header. This prevents repeated attempts from duplicating work while allowing a genuine redelivery to re-run a previously failed ingestion; the CRM message's own unique identity index still prevents duplicate inbox rows. Source: https://zapclaw.app/docs.html.
+
+
+## 11. Per-line SMS eligibility research and live configuration audit — 2026-12-06
+
+### Hosted messaging compatibility is line-type dependent
+- Bandwidth Hosted Messaging supports non-wireless local numbers (with ownership/authorization) and toll-free numbers; its current support article explicitly excludes wireless numbers. Source: https://www.bandwidth.com/support/en/articles/12823125-can-i-text-enable-a-non-bandwidth-phone-number
+- SignalWire Hosted Messaging is limited to 10DLC/toll-free VoIP numbers and explicitly excludes mobile/wireless numbers. Source: https://signalwire.com/docs/platform/messaging/hosted-messaging
+- Sinch Hosted Messaging supports local/toll-free voice numbers from another provider, but explicitly says mobile numbers are not eligible. Source: https://support.sinch.com/hc/en-us/articles/55065337356819-Porting-Hosting-and-Importing-Numbers-with-Sinch
+- Telnyx can host messaging separately from voice for eligible numbers, but explicitly says when both voice and messaging currently reside with a wireless provider, voice would need to move to a non-wireless provider first. That fails Miguel's no-voice-move rule. Source: https://support.telnyx.com/en/articles/5336668-hosted-sms-messaging-process
+- Twilio Hosted Numbers also excludes mobile numbers and remains excluded by Miguel's prior provider decision. Source: https://www.twilio.com/docs/phone-numbers/hosted-numbers
+
+**Decision:** For existing landline/VoIP/toll-free lines, compare Telnyx and Bandwidth first, with SignalWire/Sinch as alternatives after account and carrier eligibility checks. For ordinary wireless mobile lines, none of the currently researched hosted-messaging options can be presumed compatible without moving voice; do not promise same-number SMS until the actual carrier confirms a carrier-native option or a supported messaging-only route. No number or voice service is to be ported or changed.
+
+### Vercel environment audit (names only; no secret values read or disclosed)
+The project environment inventory currently contains none of the required ZapClaw or Telnyx integration variables. In particular, the expected `ZAPCLAW_API_KEY`, `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `ZAPCLAW_PHONE_NUMBER_ID`, `ZAPCLAW_FROM_PHONE`, `CRM_PROVIDER_SEND_ENABLED`, `CRM_WHATSAPP_PROVIDER_SEND_ENABLED`, `TELNYX_API_KEY`, `TELNYX_PUBLIC_KEY`, `TELNYX_MESSAGING_PROFILE_ID`, `TELNYX_SMS_FROM_NUMBER`, `CRM_SMS_EXISTING_NUMBERS` and `CRM_SMS_PROVIDER_SEND_ENABLED` were not present. There is a production `CRM_OWNER_USER_ID`, but no matching owner identity override on this communications branch's Preview configuration. Do not repurpose the unrelated generic `CRM_WEBHOOK_SIGNING_SECRET` as ZapClaw's signing secret.
+
+No ZapClaw dashboard connector is available in the current connected app tools, so the provider-side webhook URL/events/signing secret and API key cannot be read or changed from this session. The public ZapClaw documentation confirms the webhook is configured in its dashboard, uses `X-ZapClaw-Signature` HMAC-SHA256, and supports delivery retries/redeliveries. Source: https://zapclaw.app/docs.html.
+
+**Operational consequence:** the code can be built and tested in Preview, but neither live WhatsApp nor live SMS can be activated/tested until the actual provider secrets, sender identity, webhook setup and per-number SMS eligibility are provisioned securely in Vercel/provider dashboards. No production environment variables were changed.
