@@ -77,3 +77,15 @@ test("all outbound dispatch paths fail closed until the owner single-use authori
   assert.ok(retry.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY"))
   assert.ok(retry.includes("OUTBOUND_LOCK_ERROR"))
 })
+
+test("inbound SMS and WhatsApp are quarantined without automatic drafts, media downloads, or reservation parsing", () => {
+  const zapInbound = zap.slice(zap.indexOf('if (eventType === "message.received")'), zap.indexOf('const messageText = String('))
+  const smsInbound = telnyx.slice(telnyx.indexOf('if (eventType === "message.received" && payload.direction === "inbound")'), telnyx.indexOf('} else if (payload.direction === "outbound")'))
+  assert.ok(zapInbound.includes("quarantined: true"))
+  assert.ok(zapInbound.includes('draft_reply: ""'))
+  assert.ok(zapInbound.includes("quarantined_not_downloaded"))
+  assert.doesNotMatch(zapInbound, /downloadZapClawMediaToPrivateStorage|parseMessageForReservation|uniqueClientIdForPhone/)
+  assert.ok(smsInbound.includes("quarantined: true"))
+  assert.ok(smsInbound.includes('draft_reply: ""'))
+  assert.doesNotMatch(smsInbound, /uniqueClientIdForPhone|parseMessageForReservation|draft_reply: "Thanks/)
+})
