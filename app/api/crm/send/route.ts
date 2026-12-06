@@ -62,7 +62,7 @@ export async function POST(req: Request) {
   // the same message cannot create two queue entries.
   const { data: row, error: readError } = await s.supabase
     .from("crm_messages")
-    .select("id, send_state, approved_reply, to_phone, client_id")
+    .select("id, send_state, approved_reply, to_phone, client_id, channel, lane")
     .eq("user_id", s.userId)
     .eq("id", messageId)
     .maybeSingle()
@@ -84,11 +84,42 @@ export async function POST(req: Request) {
   if (protectedRecipient) return NextResponse.json({ ok: false, error: "protected_recipient_requires_specific_approval" }, { status: 403 })
   if (!isMessageRecipientAllowedInMode(to)) return NextResponse.json({ ok: false, error: "test_recipient_not_allowlisted" }, { status: 403 })
 
+  const issuePhoneAuthorization = async () => {
+    const senderPhone = String(process.env.CRM_PHONE_SENDER_E164 || "").trim()
+    const executorId = String(process.env.CRM_PHONE_DISPATCH_EXECUTOR_ID || "").trim()
+    if (!/^\\+[1-9][0-9]{7,14}$/.test(senderPhone)) {
+      return { ok: false as const, error: "phone_sender_line_not_configured" }
+    }
+    if (!/^watcher:[A-Za-z0-9._:-]{3,120}$/.test(executorId)) {
+      return { ok: false as const, error: "phone_dispatch_executor_not_configured" }
+    }
+    const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
+    const { data, error } = await s.supabase.rpc("crm_issue_message_send_authorization", {
+      p_message_id: messageId,
+      p_recipient_phone: to,
+      p_sender_phone: senderPhone,
+      p_channel: "sms",
+      p_provider: "samsung_phone_sms",
+      p_content_sha256: contentSha256,
+      p_executor_id: executorId,
+    })
+    const issued = Array.isArray(data) ? data[0] : data
+    if (error || !issued?.authorization_id) {
+      return { ok: false as const, error: "owner_phone_authorization_failed" }
+    }
+    return { ok: true as const, expiresAt: issued.expires_at }
+  }
+
   const currentState = String(row.send_state || "").toLowerCase()
   if (currentState === "queued") {
     const approvedTextMatches = String(row.approved_reply || "") === text
     const savedDestination = normalizeTo(String(row.to_phone || ""))
     if (approvedTextMatches && savedDestination === to) {
+      if (row.channel === "SMS" && row.lane === "sms_transport") {
+        const issued = await issuePhoneAuthorization()
+        if (!issued.ok) return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+        return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to, authorizationExpiresAt: issued.expiresAt })
+      }
       return NextResponse.json({ ok: true, queued: true, alreadyQueued: true, to })
     }
     // One-time safe repair for legacy queued rows created before to_phone
@@ -135,46 +166,14 @@ export async function POST(req: Request) {
 
   if (updateError) return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 502 })
   if (updated) {
-    const senderPhone = String(process.env.CRM_PHONE_SENDER_E164 || "").trim()
-    if (!/^\\+[1-9][0-9]{7,14}$/.test(senderPhone)) {
-      return NextResponse.json({
-        ok: false,
-        queued: true,
-        error: "phone_sender_line_not_configured",
-        detail: "El mensaje quedó en cola, pero no se creó autorización: falta configurar la línea emisora física E.164.",
-      }, { status: 503 })
+    if (row.channel === "SMS" && row.lane === "sms_transport") {
+      const issued = await issuePhoneAuthorization()
+      if (!issued.ok) {
+        return NextResponse.json({ ok: false, queued: true, error: issued.error }, { status: 423 })
+      }
+      return NextResponse.json({ ok: true, queued: true, to, authorizationExpiresAt: issued.expiresAt })
     }
-    const executorId = String(process.env.CRM_PHONE_DISPATCH_EXECUTOR_ID || "").trim()
-    if (!/^watcher:[A-Za-z0-9._:-]{3,120}$/.test(executorId)) {
-      return NextResponse.json({ ok: false, queued: true, error: "phone_dispatch_executor_not_configured" }, { status: 503 })
-    }
-    const contentSha256 = createHash("sha256").update(text, "utf8").digest("hex")
-    const { data: issued, error: issueError } = await s.supabase.rpc(
-      "crm_issue_message_send_authorization",
-      {
-        p_message_id: messageId,
-        p_recipient_phone: to,
-        p_sender_phone: senderPhone,
-        p_channel: "sms",
-        p_provider: "samsung_phone_sms",
-        p_content_sha256: contentSha256,
-        p_executor_id: executorId,
-      },
-    )
-    const authorization = Array.isArray(issued) ? issued[0] : issued
-    if (issueError || !authorization?.authorization_id) {
-      return NextResponse.json({
-        ok: false,
-        queued: true,
-        error: "owner_phone_authorization_failed",
-      }, { status: 423 })
-    }
-    return NextResponse.json({
-      ok: true,
-      queued: true,
-      to,
-      authorizationExpiresAt: authorization.expires_at,
-    })
+    return NextResponse.json({ ok: true, queued: true, to })
   }
   if (canApproveSendState(currentState)) {
     const retry = await s.supabase
