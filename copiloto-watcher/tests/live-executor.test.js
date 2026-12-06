@@ -74,8 +74,14 @@ async function seedSealed(base, { ttlMs } = {}) {
   };
 }
 
-function makeExecutor(base, lock, fire) {
-  return createLivePhoneExecutor({ baseDir: base, permitSecret: SECRET, dispatchLock: lock, fire });
+function makeExecutor(base, lock, fire, consumeOwnerAuthorization = async () => ({ consumed: true })) {
+  return createLivePhoneExecutor({
+    baseDir: base,
+    permitSecret: SECRET,
+    dispatchLock: lock,
+    fire,
+    consumeOwnerAuthorization,
+  });
 }
 
 function countingFire(delayMs = 25) {
@@ -89,6 +95,28 @@ function countingFire(delayMs = 25) {
     },
   };
 }
+
+test("sin el consumidor central del ledger, el ejecutor físico se niega antes del puente", async () => {
+  const base = await makeBase();
+  const { lock, envelope } = await seedSealed(base);
+  const f = countingFire(0);
+  const ex = createLivePhoneExecutor({ baseDir: base, permitSecret: SECRET, dispatchLock: lock, fire: f.fire });
+  const r = await ex.executeSealedSend(envelope);
+  assert.equal(r.fired, false);
+  assert.equal(r.reason, "owner_single_use_authorization_consumer_missing");
+  assert.equal(f.calls.length, 0);
+});
+
+test("si el ledger central deniega, el ejecutor físico no invoca message.send", async () => {
+  const base = await makeBase();
+  const { lock, envelope } = await seedSealed(base);
+  const f = countingFire(0);
+  const ex = makeExecutor(base, lock, f.fire, async () => { throw new Error("kill_switch_or_replay"); });
+  const r = await ex.executeSealedSend(envelope);
+  assert.equal(r.fired, false);
+  assert.equal(r.reason, "owner_single_use_authorization_consume_denied");
+  assert.equal(f.calls.length, 0);
+});
 
 test("camino feliz: el ejecutor consume el permiso y dispara UNA vez, en el acto", async () => {
   const base = await makeBase();
