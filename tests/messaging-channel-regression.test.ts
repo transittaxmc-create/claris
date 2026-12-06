@@ -11,14 +11,12 @@ const inbox = read("components/copiloto/crm/mensajes.tsx")
 const bridgeReceiver = read("copiloto-watcher/tools/bridge-receiver.js")
 const databaseKillSwitch = read("supabase/migrations/20261206160000_crm_messaging_global_kill_switch.sql")
 
-test("SMS inbox dispatches through the provider and replies to the inbound sender", () => {
-  assert.ok(inbox.includes('m.direction === "inbound" ? m.fromPhone || knownClient?.phone'))
-  assert.ok(inbox.includes('fetch("/api/crm/send/provider"'))
+test("SMS approval queues only to the Samsung owner-authorized sender", () => {
+  assert.ok(inbox.includes('fetch("/api/crm/send"'))
+  assert.ok(inbox.includes("Approved and queued for the Samsung phone sender. Not sent yet."))
   assert.ok(inbox.includes('m.lane === "sms_transport"'))
-  assert.ok(inbox.includes('{tx("SEND SMS")}'))
-  assert.doesNotMatch(inbox, /SMS is queued for the paired Samsung\/Muse phone/)
-  assert.ok(send.includes('row.direction === "inbound" ? row.from_phone : row.to_phone || row.from_phone'))
-  assert.ok(send.includes("telnyxToE164"))
+  assert.ok(send.includes("sms_uses_owner_authorized_samsung_dispatch"))
+  assert.ok(read("app/api/crm/send/route.ts").includes("crm_issue_message_send_authorization"))
 })
 test("ZapClaw webhook authenticates signatures and keys retries by delivery ID", () => {
   assert.ok(zap.includes("verifyZapClawSignature"))
@@ -41,20 +39,17 @@ test("Telnyx inbound webhook is signed, owner-scoped, and restricted to existing
   assert.ok(migration.includes("'telnyx'"))
 })
 
-test("Telnyx outbound is gated and uses only an allowlisted existing number", () => {
-  assert.ok(send.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
-  assert.ok(send.includes("TELNYX_SMS_FROM_NUMBER"))
-  assert.ok(send.includes("CRM_SMS_EXISTING_NUMBERS"))
-  assert.ok(send.includes("api.telnyx.com/v2/messages"))
-  assert.ok(send.includes('send_via: "telnyx_sms"'))
+test("legacy Telnyx SMS outbound is hard-blocked in favor of the owner-authorized phone lane", () => {
+  assert.ok(send.includes("sms_uses_owner_authorized_samsung_dispatch"))
+  assert.ok(send.includes('if (channel === "sms")'))
+  assert.ok(read("app/api/crm/send/route.ts").includes("CRM_PHONE_SENDER_E164"))
 })
 
-test("Telnyx ambiguous sends are not automatically retried", () => {
+test("SMS provider route never reaches a Telnyx send call", () => {
   const start = send.indexOf('if (channel === "sms")')
   const end = send.indexOf('const base = (process.env.ZAPCLAW_API_BASE_URL', start)
-  const telnyxSend = send.slice(start, end)
-  assert.doesNotMatch(telnyxSend, /Idempotency-Key/)
-  assert.ok(telnyxSend.includes('send_state: "indeterminate"'))
+  assert.ok(start >= 0 && end > start)
+  assert.ok(send.slice(start, end).includes("return jsonError"))
 })
 
 test("ZapClaw webhook uses explicit sender and chat routing, and isolates Tax media", () => {
