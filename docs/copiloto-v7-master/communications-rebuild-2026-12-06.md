@@ -110,3 +110,21 @@ No provider purchase, number port, campaign registration, account activation, se
 ## 7. Handoff
 
 **ÚLTIMO PASO:** Architecture approval recorded in Issue #155 and this branch document. Source audit confirms the current SMS outbox only queues; provider send explicitly routes SMS to phone dispatch; phone dispatch is disallowed by the new decision. ZapClaw has existing code paths but current production configuration is not verified. Draft PR #154 conflicts with the new architecture and must not be merged as the SMS solution. No production, database, provider, number or credential changes made. Next: verify number portability/hosted-SMS eligibility and compare provider total costs before selecting/activating any service.
+
+
+## 8. Provider research update — 2026-12-06
+
+### Telnyx: strong SMS candidate, number type is a decisive gate
+- Public US SMS rate card currently lists $0.004 per message part plus carrier passthrough fees; 10DLC registration, number rental, and campaign fees are separate. The exact total depends on carrier, message parts and campaign use case.
+- Telnyx documents Hosted SMS as moving only the messaging capability while voice remains at the existing carrier. However, its current support guidance says Hosted SMS is not available when voice and messaging both remain with a wireless provider; voice would first need to move to a non-wireless provider. Hosted SMS is limited to US/Canada local numbers and needs an LOA and a recent bill. This may disqualify hosted SMS for an ordinary mobile-carrier business line.
+- Telnyx supports porting a number and notes voice and SMS porting are separate operations; SMS activation may lag the voice port. Never initiate a port without an approved cutover and recovery plan.
+- Telnyx RCS US agent maintenance is listed at $100/month per agent, plus onboarding/usage/carrier pass-through charges. This cost makes RCS a separate owner decision, not an automatic part of SMS rollout.
+- Sources: https://telnyx.com/pricing/messaging ; https://support.telnyx.com/en/articles/5336668-hosted-sms-messaging-process ; https://support.telnyx.com/en/articles/7183887-sms-for-ported-in-phone-numbers ; https://support.telnyx.com/en/articles/16624343-rcs-fees-and-charges
+
+### Vonage: credible RCS comparison
+- Vonage Messages API documents inbound/outbound SMS and RCS, inbound webhooks and status callbacks. Its US published SMS rate page currently shows $0.0086 send and $0.00691 receive before carrier fees; account pricing must be confirmed.
+- RCS uses an agent onboarding flow and device capability limitations apply. Its docs describe inbound messages and delivery/read/rejected callbacks.
+- Sources: https://www.vonage.com/communications-apis/sms/pricing/ ; https://developer.vonage.com/en/messages/concepts/messages-status-callbacks ; https://developer.vonage.com/en/messages/concepts/rcs
+
+### Interim decision
+Telnyx remains a leading **SMS-only candidate**, not yet selected. Vonage remains a meaningful alternative if RCS economics and the current number's porting/hosting path are more favorable. Do not select on per-message price alone. First identify the current line type/carrier and determine whether the number can be hosted or ported without breaking voice. No provider account or number change has been made.
