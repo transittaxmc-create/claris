@@ -52,8 +52,8 @@ export function loadConfig(env = process.env) {
     deviceId: required(env, "WATCHER_DEVICE_ID"),
     claimLimit: Math.min(20, Math.max(1, Number(env.WATCHER_CLAIM_LIMIT ?? 5) || 5)),
     pollMs: Math.max(250, Number(env.WATCHER_POLL_MS ?? 5000) || 5000),
-    supabaseUrl: "",
-    serviceKey: "",
+    dispatchApiUrl: "",
+
     dispatchSecret: "",
     senderPhone: "",
   };
@@ -61,8 +61,18 @@ export function loadConfig(env = process.env) {
     throw new Error("config_invalid: CRM_PHONE_DISPATCH_OWNER_ID debe ser el UUID del dueño en el CRM");
   }
   if (rpcMode === "supabase") {
-    cfg.supabaseUrl = required(env, "SUPABASE_CRM_URL").replace(/\/+$/, "");
-    cfg.serviceKey = required(env, "SUPABASE_CRM_SERVICE_KEY");
+    cfg.dispatchApiUrl = required(env, "CRM_PHONE_DISPATCH_API_URL").replace(/\\/+$/, "");
+    let dispatchUrl;
+    try { dispatchUrl = new URL(cfg.dispatchApiUrl); } catch {
+      throw new Error("config_invalid: CRM_PHONE_DISPATCH_API_URL debe ser una URL HTTPS válida");
+    }
+    if (dispatchUrl.protocol !== "https:") {
+      throw new Error("config_invalid: CRM_PHONE_DISPATCH_API_URL debe usar HTTPS");
+    }
+    cfg.dispatchSecret = required(env, "CRM_PHONE_DISPATCH_SECRET");
+    if (cfg.dispatchSecret.length < 32) {
+      throw new Error("config_invalid: CRM_PHONE_DISPATCH_SECRET debe tener mínimo 32 caracteres");
+    }
   }
   if (!testMode) {
     cfg.senderPhone = required(env, "CRM_PHONE_SENDER_E164");
@@ -70,13 +80,6 @@ export function loadConfig(env = process.env) {
       throw new Error("config_invalid: CRM_PHONE_SENDER_E164 debe estar en formato E.164");
     }
   }
-  // El secreto HMAC solo se exige si se va a firmar (ruta HTTP de despacho);
-  // el camino RPC canónico no lo necesita, pero si viene, debe ser válido.
-  const secret = String(env.CRM_PHONE_DISPATCH_SECRET ?? "");
-  if (secret && secret.length < 32) {
-    throw new Error("config_invalid: CRM_PHONE_DISPATCH_SECRET debe tener mínimo 32 caracteres");
-  }
-  cfg.dispatchSecret = secret;
   return cfg;
 }
 
@@ -91,8 +94,7 @@ export function describeConfig(cfg) {
     claimLimit: cfg.claimLimit,
     allowlistCount: cfg.allowlistEntries.length,
     protectedCount: cfg.protectedNormalized.size,
-    supabaseUrlSet: Boolean(cfg.supabaseUrl),
-    serviceKeySet: Boolean(cfg.serviceKey),
+    dispatchApiUrlSet: Boolean(cfg.dispatchApiUrl),
     dispatchSecretSet: Boolean(cfg.dispatchSecret),
     senderPhoneSet: Boolean(cfg.senderPhone),
   };
