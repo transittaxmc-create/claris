@@ -11,6 +11,7 @@ const migration = read("supabase/migrations/20261206140000_crm_telnyx_provider.s
 const authorizationMigration = read("supabase/migrations/20261206170000_crm_owner_message_authorizations.sql")
 const killSwitchMigration = read("supabase/migrations/20261206160000_crm_messaging_global_kill_switch.sql")
 const inbox = read("components/copiloto/crm/mensajes.tsx")
+const control = read("app/api/crm/messaging-control/route.ts")
 
 
 test("direct provider dispatch requires a session-bound, nonce-bound, single-use owner authorization", () => {
@@ -38,6 +39,16 @@ test("provider send order is claim, issue exact authorization, bind provider, co
   assert.ok(telnyxSend > consume)
   assert.ok(zapSend > consume)
   assert.ok(send.includes("auth.session.sessionId"))
+})
+
+
+test("owner messaging kill switch requires AAL2 and refuses enablement until the DB gate is ready", () => {
+  assert.ok(control.includes("getCrmMfaSession"))
+  assert.ok(control.includes('"crm_get_messaging_control"'))
+  assert.ok(control.includes('"crm_set_messaging_outbound_enabled"'))
+  assert.ok(control.includes("typeof body.outboundEnabled !== \"boolean\""))
+  assert.ok(authorizationMigration.includes("outbound_gate_ready boolean not null default false"))
+  assert.ok(authorizationMigration.includes("if coalesce(p_enabled,false) and not coalesce(v_gate_ready,false)"))
 })
 
 test("SMS inbox dispatches through the provider and replies to the inbound sender", () => {
