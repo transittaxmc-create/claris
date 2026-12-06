@@ -528,3 +528,24 @@ An unmatched provider echo is evidence that a WhatsApp message may already have 
 - Vercel current-head Preview remains blocked by the Free deployment quota (HTTP 402).
 
 **ÚLTIMO PASO — CONTINUIDAD:** Source HEAD `95ee0783fb1a260dd24253f3db9b0d9735730b96` is exact-head CI-verified by run `47692512281` with 3/3 SUCCESS. The generic legacy inbound endpoint and helper are inert; inbound provider messages remain quarantined, and unmatched WhatsApp echoes remain flagged. Keep all outbound locked. Next: verify the external WhatsApp device/account boundary, per-line SMS sender eligibility, isolated migration validation and exact-head Preview before any real-device send/receive test.
+
+## 22. ZapClaw Coexistence external-send limitation — 2026-12-06
+
+Official ZapClaw documentation reviewed: `https://zapclaw.app/docs.html` (last updated 2026-11-12).
+
+- ZapClaw Coexistence keeps the WhatsApp Business app on the phone usable while the same number is connected to the Cloud API.
+- Messages sent from the WhatsApp Business app on Android/iOS can produce `message.echo` webhooks when the owner enables the echo event.
+- Messages sent from WhatsApp for Windows or WearOS do **not** generate webhook events. ZapClaw explicitly documents this as an unavoidable visibility gap.
+- Therefore, the CRM can quarantine and report unlinked echoes it receives, but cannot guarantee detection or prevention of every send made outside Copiloto while Coexistence/app/other sender surfaces remain available.
+- ZapClaw also documents separate API keys, AI agent keys and Connected apps. Any credential or connected client with send permission is another outbound execution surface.
+
+### Required security decision before WhatsApp activation
+1. Verify the actual WhatsApp connection mode and all connected numbers.
+2. Inventory every ZapClaw standard key, agent key, OAuth Connected app, dashboard user and linked device through the owner's secure dashboard; do not paste secrets into chat or GitHub.
+3. Revoke all unused keys and connected apps; ensure no Amani, Muse, agent, automation, dashboard user or external client has send access.
+4. Decide whether the WhatsApp Business phone app and linked devices will be prohibited from sending, or whether the account must be moved to a mode that removes those alternate send surfaces. Do not make that change without reviewing its effect on the existing number and phone workflow.
+5. If the phone app or any unobservable Windows/WearOS sender remains able to send, the absolute rule “nothing leaves without owner authorization” cannot be certified for that WhatsApp number. Keep live sending disabled.
+
+No ZapClaw dashboard settings, keys, connected apps, phone links or account mode were changed in this audit.
+
+**ÚLTIMO PASO — CONTINUIDAD:** Source HEAD `95ee0783fb1a260dd24253f3db9b0d9735730b96` has 3/3 CI SUCCESS. Generic legacy inbound is retired; unmatched ZapClaw echoes require exact provider-ID matching and stay quarantined. The remaining WhatsApp blocker is external Coexistence sender access: ZapClaw documents that Windows/WearOS sends do not produce webhooks, so the CRM cannot enforce the owner's absolute send rule while those surfaces remain available. Verify/restrict all API keys, Connected apps, dashboard users and linked devices before activation. No live sends.
