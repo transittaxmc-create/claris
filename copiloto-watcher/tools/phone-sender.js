@@ -108,9 +108,6 @@ async function main() {
   }
   const base = path.resolve(args.base);
   const live = args.live === true;
-  if (live && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
-    fail(3, { error: "owner_single_use_authorization_gate_not_ready", detail: "el sender físico live permanece bloqueado hasta completar y validar el gate central de autorización" });
-  }
   const liveEnabled = String(process.env.WATCHER_LIVE_ENABLED ?? "false").trim().toLowerCase() === "true";
   if (!live && base === WATCHER_ROOT) {
     fail(2, {
@@ -133,6 +130,9 @@ async function main() {
     });
   }
 
+  if (live && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+    fail(3, { error: "owner_single_use_authorization_gate_not_ready", detail: "el sender físico live permanece bloqueado hasta completar y validar el gate central de autorización" });
+  }
   const permitSecret =
     String(process.env.WATCHER_PERMIT_SECRET ?? "").length >= 32
       ? String(process.env.WATCHER_PERMIT_SECRET)
