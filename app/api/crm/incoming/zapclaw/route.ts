@@ -235,7 +235,7 @@ export async function POST(req: Request) {
         body: quarantined.body || "[WhatsApp media message]",
         draft_reply: "", approved_reply: "", status: "pending", send_state: "",
         send_error: "", send_via: "", sent_at: null, approved_at: null,
-        needs_follow_up: true, lane: routing.lane, fn: routing.fn,
+        needs_follow_up: false, lane: routing.lane, fn: routing.fn,
         direction: "inbound", ext_source: "zapclaw", ext_id: messageId,
         provider_message_id: messageId, provider_status: "received",
         provider_status_at: eventTimestamp,
