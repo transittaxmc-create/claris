@@ -28,6 +28,15 @@ test("direct provider dispatch requires a session-bound, nonce-bound, single-use
   assert.ok(killSwitchMigration.includes("revoke all on function public.crm_claim_outbox_messages"))
 })
 
+test("legacy generic inbound webhook is permanently disabled without data or push side effects", () => {
+  const route = read("app/api/crm/incoming/route.ts")
+  const handler = read("lib/crm/incoming-webhook-handler.ts")
+  assert.ok(route.includes("legacy_generic_inbound_webhook_permanently_disabled"))
+  assert.doesNotMatch(route, /handleCrmIncomingWebhook|crmPushIsConfigured|sendCrmPushToUser|crmSupabaseAdmin/)
+  assert.ok(handler.includes("legacy_generic_inbound_webhook_permanently_disabled"))
+  assert.doesNotMatch(handler, /parseMessageForReservation|uniqueClientIdForPhone|sendCrmPushToUser|crm_messages/)
+})
+
 test("legacy phone dispatcher and retry endpoints are permanently inert", () => {
   const dispatch = read("app/api/crm/send/dispatch/route.ts")
   const retry = read("app/api/crm/messages/retry/route.ts")
