@@ -145,5 +145,7 @@ test("ZapClaw webhook uses explicit sender and chat routing, and isolates Tax me
   assert.ok(zap.includes("ZAPCLAW_TRANSPORT_CHAT_SOURCES"))
   assert.ok(zap.includes("routing.transportCustomerInbox"))
   assert.ok(zap.includes("routing.storeMediaInTransport"))
-  assert.ok(zap.includes('routing.fn === "taxes"'))
+  assert.ok(zap.includes("!inbound && routing.storeMediaInTransport"))
+  assert.ok(zap.includes('lane: inbound ? "wa_personal" : routing.lane'))
+  assert.ok(zap.includes('fn: inbound ? "" : routing.fn'))
 })
