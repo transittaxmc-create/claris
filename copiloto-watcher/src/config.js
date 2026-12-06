@@ -61,7 +61,7 @@ export function loadConfig(env = process.env) {
     throw new Error("config_invalid: CRM_PHONE_DISPATCH_OWNER_ID debe ser el UUID del dueño en el CRM");
   }
   if (rpcMode === "supabase") {
-    cfg.dispatchApiUrl = required(env, "CRM_PHONE_DISPATCH_API_URL").replace(/\\/+$/, "");
+    cfg.dispatchApiUrl = required(env, "CRM_PHONE_DISPATCH_API_URL");
     let dispatchUrl;
     try { dispatchUrl = new URL(cfg.dispatchApiUrl); } catch {
       throw new Error("config_invalid: CRM_PHONE_DISPATCH_API_URL debe ser una URL HTTPS válida");
