@@ -593,7 +593,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     try {
       let sendable: CRMMessage = m
       if (needsQueue) {
-        const to = m.toPhone || m.fromPhone || knownClient?.phone || ""
+        const to = m.direction === "inbound" ? m.fromPhone || knownClient?.phone || "" : m.toPhone || knownClient?.phone || m.fromPhone || ""
         const text = (m.approvedReply || (m.direction === "outbound" ? m.body : draft) || "").trim()
         const queueRes = await fetch("/api/crm/send", {
           method: "POST",
@@ -608,16 +608,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           return
         }
         sendable = {
-          ...m, status: "approved", sendState: "queued", sendError: "",
+          ...m, toPhone: to, status: "approved", sendState: "queued", sendError: "",
           providerStatus: "", providerErrorCode: "", providerMessageId: "", providerReferenceId: "",
           deliveredAt: "", readAt: "", updatedAt: new Date().toISOString(),
         }
         ctx.saveMessage(sendable)
-      }
-
-      if (m.channel === "SMS") {
-        ctx.toast(tx("SMS is queued for the paired Samsung/Muse phone. The phone reports send and carrier delivery separately."))
-        return
       }
 
       const response = await fetch("/api/crm/send/provider", {
@@ -633,7 +628,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       if (response.ok && result.ok) {
         ctx.saveMessage({
           ...sendable, status: "sent", sendState: result.sendState || "sent",
-          sendVia: "zapclaw_whatsapp",
+          sendVia: result.provider === "telnyx" ? "telnyx_sms" : "zapclaw_whatsapp",
           providerStatus: result.status || "sent",
           providerMessageId: result.providerMessageId || "",
           providerReferenceId: result.providerReferenceId || "",
@@ -664,7 +659,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   async function checkDelivery() {
-    if (!m || m.lane !== "wa_business_transport") return
+    if (!m || !["wa_business_transport", "sms_transport"].includes(m.lane)) return
     try {
       const response = await fetch("/api/crm/send/provider/status", {
         method: "POST",
@@ -893,12 +888,12 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("SEND NOW")}
             </button>
           )}
-          {m.status === "approved" && m.sendState === "" && m.lane === "sms_transport" && (
+          {m.status === "approved" && ["", "queued"].includes(m.sendState) && m.lane === "sms_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
-              {tx("QUEUE SMS")}
+              {tx("SEND SMS")}
             </button>
           )}
-          {m.sendState === "failed" && m.lane === "sms_transport" && m.direction === "outbound" && (
+          {m.sendState === "failed" && m.lane === "sms_transport" && (
             <button type="button" className="btn primary" style={actionBtnStyle} onClick={() => void sendNow()}>
               {tx("RETRY SMS SEND")}
             </button>
@@ -908,7 +903,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               {tx("RETRY SEND")}
             </button>
           )}
-          {m.channel === "WhatsApp" && m.lane === "wa_business_transport" &&
+          {((m.channel === "WhatsApp" && m.lane === "wa_business_transport") || (m.channel === "SMS" && m.lane === "sms_transport")) &&
             (m.providerMessageId || m.providerReferenceId || m.sendState === "indeterminate" || m.status === "sent") && (
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => void checkDelivery()}>
                 {tx("CHECK DELIVERY")}
