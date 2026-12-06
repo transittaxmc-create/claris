@@ -32,7 +32,8 @@ create unique index if not exists crm_message_send_authorizations_one_pending_id
 
 alter table public.crm_messaging_control
   add column if not exists owner_user_id uuid references auth.users(id),
-  add column if not exists updated_by uuid references auth.users(id);
+  add column if not exists updated_by uuid references auth.users(id),
+  add column if not exists outbound_gate_ready boolean not null default false;
 
 -- Bind the singleton switch to the sole CRM settings owner. Ambiguity means
 -- owner_user_id stays NULL and all owner control RPCs deny access.
@@ -58,7 +59,7 @@ alter table public.crm_message_send_authorizations enable row level security;
 revoke all on table public.crm_message_send_authorizations from public, anon, authenticated, service_role;
 
 create or replace function public.crm_get_messaging_control()
-returns table(outbound_enabled boolean, updated_at timestamptz)
+returns table(outbound_enabled boolean, send_gate_ready boolean, updated_at timestamptz)
 language plpgsql
 security definer
 set search_path = public, auth, pg_temp
@@ -77,7 +78,7 @@ begin
     raise exception 'messaging_control_owner_not_configured_or_mismatch' using errcode='42501';
   end if;
   return query
-    select c.outbound_enabled,c.updated_at
+    select c.outbound_enabled,c.outbound_gate_ready,c.updated_at
       from public.crm_messaging_control c where c.control_key='global';
 end;
 $function$;
@@ -105,6 +106,12 @@ begin
    where control_key='global' for update;
   if not found or v_owner is null or v_owner <> v_user_id then
     raise exception 'messaging_control_owner_not_configured_or_mismatch' using errcode='42501';
+  end if;
+  if coalesce(p_enabled,false) and not exists (
+    select 1 from public.crm_messaging_control c
+     where c.control_key='global' and c.outbound_gate_ready=true
+  ) then
+    raise exception 'messaging_authorization_gate_not_ready' using errcode='42501';
   end if;
   update public.crm_messaging_control
      set outbound_enabled=coalesce(p_enabled,false),updated_at=now(),updated_by=v_user_id
