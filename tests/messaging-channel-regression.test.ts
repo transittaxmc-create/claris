@@ -143,7 +143,7 @@ test("owner single-use authorization binds the physical executor and queue appro
   assert.ok(queue.includes("p_provider: \"samsung_phone_sms\""))
   assert.ok(queue.includes("crm_issue_message_send_authorization"))
   assert.ok(read("app/api/crm/send/dispatch/route.ts").includes("crm_consume_message_send_authorization"))
-  assert.ok(rpc.includes("p_provider: \"muse_phone_sms\""))
+  assert.ok(rpc.includes("p_provider: \"samsung_phone_sms\""))
   assert.ok(liveExecutor.includes("consumeOwnerAuthorization"))
   assert.ok(liveExecutor.indexOf("await consumeOwnerAuthorization") < liveExecutor.indexOf("const invocation = buildDeviceInvocation"))
   assert.ok(phoneCli.includes("consumePhoneAuthorization"))
