@@ -478,3 +478,24 @@ An unmatched provider echo is evidence that a WhatsApp message may already have 
 - PR #156 remains Draft/open/unmerged. Outbound remains hard-locked. No provider credentials/configuration verified, no database migration applied, no current-head Preview, no real message sent and no Production changes.
 
 **ÚLTIMO PASO — CONTINUIDAD:** Source HEAD `427613c5ca8fd6e3543b416e7e63e2b033a49530` is CI-verified by run `47692053084` with 3/3 SUCCESS, including the unmatched WhatsApp echo quarantine. Keep outbound disabled. Continue remaining provider identity/number eligibility and external-client security audits; resolve Supabase isolated migration and Vercel Preview gates before any owner-authorized real-device test.
+
+## 20. Exact provider-ID-only WhatsApp echo correlation — 2026-12-06
+
+### Source changes
+- Latest source HEAD: `211b617cb179735d03197632f3af255b71ef6e02`.
+- Removed heuristic matching of outbound WhatsApp echoes by destination + message text + two-minute time window.
+- An echo is linked to an existing CRM outbound message only when the exact provider message/reference ID matches.
+- If no exact provider ID match exists, the echo is recorded as `unverified_external_echo` in owner Quarantine. It is not recorded as a successful CRM send.
+- Subsequent provider status callbacks cannot clear the unverified-echo quarantine marker.
+- Regression tests assert that heuristic text/time matching is absent and exact provider-ID matching remains.
+
+### Exact-head verification
+- GitHub Actions run: `47692212434`.
+- Source HEAD `211b617cb179735d03197632f3af255b71ef6e02`: **3/3 SUCCESS**.
+  1. SMS + WhatsApp provider regression tests — SUCCESS.
+  2. Synthetic push endpoint tests — SUCCESS.
+  3. Next.js source build (no production credentials) — SUCCESS, including AI Team and SMS/WhatsApp TypeScript checks.
+- PR #156 remains Draft/open/unmerged.
+- Outbound gate remains hard-coded OFF. No provider activation, no migration, no current-head Preview and no real messages.
+
+**ÚLTIMO PASO — CONTINUIDAD:** Source HEAD `211b617cb179735d03197632f3af255b71ef6e02` is exact-head CI-verified by run `47692212434` with 3/3 SUCCESS. WhatsApp echoes require exact provider-ID correlation; unmatched echoes and their later status callbacks remain in owner Quarantine. Continue auditing external sender clients and per-line SMS eligibility. Keep outbound disabled until provider, isolated database, Preview and owner-authorized device acceptance gates pass.
