@@ -48,6 +48,7 @@ test("all outbound provider, legacy phone-claim and retry paths fail closed with
   const providerSend = readFileSync(new URL("../app/api/crm/send/provider/route.ts", import.meta.url), "utf8")
   const phoneDispatch = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
   const retry = readFileSync(new URL("../app/api/crm/messages/retry/route.ts", import.meta.url), "utf8")
+  const status = readFileSync(new URL("../app/api/crm/send/provider/status/route.ts", import.meta.url), "utf8")
   const security = readFileSync(new URL("../lib/crm/communications-security.ts", import.meta.url), "utf8")
 
   assert.ok(security.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false"))
@@ -57,4 +58,6 @@ test("all outbound provider, legacy phone-claim and retry paths fail closed with
   assert.ok(phoneDispatch.includes("OUTBOUND_LOCK_ERROR"))
   assert.ok(retry.includes("if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY)"))
   assert.ok(retry.includes("OUTBOUND_LOCK_ERROR"))
+  assert.ok(status.includes("zapclaw_indeterminate_requires_fresh_owner_approval"))
+  assert.doesNotMatch(status, /\/api\/v1\/send\/text/)
 })
