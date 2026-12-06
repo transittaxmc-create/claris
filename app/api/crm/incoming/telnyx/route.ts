@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
-import { normalizeProviderPhone, uniqueClientIdForPhone } from "@/lib/crm/message-providers"
+import { uniqueClientIdForPhone } from "@/lib/crm/message-providers"
 import { normalizeTelnyxPhone, telnyxEventKey, telnyxStatus, verifyTelnyxWebhook } from "@/lib/crm/telnyx-sms"
 
 export const runtime = "nodejs"
