@@ -229,3 +229,6 @@ Live schema inspection confirms:
 - The live `crm_messages` table currently reports zero rows; no existing message rows were modified by this work.
 
 The migration remains draft-only. No production SQL, backup, provider configuration, production environment variable, or live deployment was changed. The previously agreed manual backup gate and explicit production-migration approval remain required before applying `20261206140000_crm_telnyx_provider.sql`.
+
+
+A read-only query of `crm_message_provider_events` also returned zero rows (no ZapClaw, Muse, or Telnyx webhook events recorded in this ledger). This confirms the new provider-event audit trail has not yet received a message; it does not rule out any legacy external path outside this table.
