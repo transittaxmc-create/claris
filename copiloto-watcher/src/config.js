@@ -66,7 +66,7 @@ export function loadConfig(env = process.env) {
   }
   if (!testMode) {
     cfg.senderPhone = required(env, "CRM_PHONE_SENDER_E164");
-    if (!/^\\+[1-9][0-9]{7,14}$/.test(cfg.senderPhone)) {
+    if (!/^\+[1-9][0-9]{7,14}$/.test(cfg.senderPhone)) {
       throw new Error("config_invalid: CRM_PHONE_SENDER_E164 debe estar en formato E.164");
     }
   }
