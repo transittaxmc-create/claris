@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "invalid_message_id" }, { status: 400 })
   }
   const { data: row, error: readError } = await auth.session.supabase.from("crm_messages")
-    .select("id,user_id,channel,lane,send_via,provider_message_id,provider_reference_id,provider_status,send_state,to_phone,from_phone,approved_reply,body,provider_idempotency_key,provider_send_started_at")
+    .select("id,user_id,channel,lane,send_via,provider_message_id,provider_reference_id,provider_status,send_state,to_phone,from_phone,approved_reply,body,provider_idempotency_key,provider_send_started_at,send_error")
     .eq("id", messageId).eq("user_id", auth.session.userId).maybeSingle()
   if (readError) return NextResponse.json({ ok: false, error: "message_read_failed" }, { status: 502 })
   if (!row) return NextResponse.json({ ok: false, error: "message_not_found" }, { status: 404 })
