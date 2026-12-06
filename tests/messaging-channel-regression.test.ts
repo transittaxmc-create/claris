@@ -7,7 +7,38 @@ const zap = read("app/api/crm/incoming/zapclaw/route.ts")
 const telnyx = read("app/api/crm/incoming/telnyx/route.ts")
 const send = read("app/api/crm/send/provider/route.ts")
 const migration = read("supabase/migrations/20261206140000_crm_telnyx_provider.sql")
+
+const authorizationMigration = read("supabase/migrations/20261206170000_crm_owner_message_authorizations.sql")
+const killSwitchMigration = read("supabase/migrations/20261206160000_crm_messaging_global_kill_switch.sql")
 const inbox = read("components/copiloto/crm/mensajes.tsx")
+
+
+test("direct provider dispatch requires a session-bound, nonce-bound, single-use owner authorization", () => {
+  assert.ok(authorizationMigration.includes("owner_session_id uuid not null"))
+  assert.ok(authorizationMigration.includes("p_owner_session_id uuid"))
+  assert.ok(authorizationMigration.includes("p_nonce uuid"))
+  assert.ok(authorizationMigration.includes("v_auth.owner_session_id <> p_owner_session_id"))
+  assert.ok(authorizationMigration.includes("v_auth.nonce <> p_nonce"))
+  assert.ok(authorizationMigration.includes("state='consumed'"))
+  assert.ok(authorizationMigration.includes("crm_guard_message_provider_dispatch"))
+  assert.ok(authorizationMigration.includes("legacy_phone_dispatch_permanently_disabled"))
+  assert.doesNotMatch(authorizationMigration, /samsung_phone_sms|watcher:/)
+  assert.ok(killSwitchMigration.includes("outbound_enabled boolean not null default false"))
+  assert.ok(killSwitchMigration.includes("revoke all on function public.crm_claim_outbox_messages"))
+})
+
+test("provider send order is claim, issue exact authorization, bind provider, consume once, then send", () => {
+  const claim = send.indexOf('send_state: "sending"')
+  const issue = send.indexOf('"crm_issue_message_send_authorization"')
+  const bind = send.indexOf('send_via: provider,', claim)
+  const consume = send.indexOf('"crm_consume_message_send_authorization"')
+  const telnyxSend = send.indexOf('https://api.telnyx.com/v2/messages')
+  const zapSend = send.indexOf('"/api/v1/send/text"')
+  assert.ok(claim >= 0 && issue > claim && bind > issue && consume > bind)
+  assert.ok(telnyxSend > consume)
+  assert.ok(zapSend > consume)
+  assert.ok(send.includes("auth.session.sessionId"))
+})
 
 test("SMS inbox dispatches through the provider and replies to the inbound sender", () => {
   assert.ok(inbox.includes('m.direction === "inbound" ? m.fromPhone || knownClient?.phone'))
