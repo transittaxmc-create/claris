@@ -1,4 +1,5 @@
 name: CRM synthetic push validation
+# Keep CRM/messaging validation independent from the AI Team suite, which has its own workflow.
 
 on:
   pull_request:
