@@ -181,7 +181,6 @@ export function createLivePhoneExecutor({
   permitSecret,
   dispatchLock,
   fire,
-  consumeOwnerAuthorization,
   deviceId = S26_BRIDGE_DEVICE_ID,
   log = () => {},
 } = {}) {
@@ -246,22 +245,8 @@ export function createLivePhoneExecutor({
       expected: { messageId, attemptId, executorId },
     });
     if (!consumed.ok) return refuse(consumed.reason, ids, `msg=${messageId}`);
-    // 3) Consume la autorización central del dueño justo antes del puente.
-    // Sin callback/DB/ledger o con cualquier discrepancia, NO hay message.send.
-    if (typeof consumeOwnerAuthorization !== "function") {
-      return refuse("owner_single_use_authorization_consumer_missing", ids);
-    }
-    try {
-      await consumeOwnerAuthorization({
-        messageId,
-        recipientPhone: envelope.to,
-        text: envelope.text,
-        executorId,
-        attemptId,
-      });
-    } catch (err) {
-      return refuse("owner_single_use_authorization_consume_denied", ids, String(err?.message ?? err));
-    }
+    // The central owner authorization is consumed by the final bridge
+    // receiver after request validation, immediately before message.send.
     // 4) EL DISPARO REAL — inmediatamente después del consumo, mismo
     //    acto, misma función: la petición al puente nace ahora.
     const invocation = buildDeviceInvocation({ deviceId, to: envelope.to, text: envelope.text });
