@@ -232,3 +232,30 @@ The migration remains draft-only. No production SQL, backup, provider configurat
 
 
 A read-only query of `crm_message_provider_events` also returned zero rows (no ZapClaw, Muse, or Telnyx webhook events recorded in this ledger). This confirms the new provider-event audit trail has not yet received a message; it does not rule out any legacy external path outside this table.
+
+
+## 14. Owner authorization hard lock — 2026-12-06
+
+Applied to the independent communications branch (PR #156), without merging or deploying:
+
+- Added `lib/crm/communications-security.ts` with `OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false`.
+- The server-side provider dispatch endpoint now returns HTTP 423 before any Telnyx SMS or ZapClaw WhatsApp provider request while the gate is false.
+- The legacy phone-dispatch `claim` action now returns HTTP 423; it cannot claim queued SMS for an old device sender.
+- The SMS retry endpoint now returns HTTP 423 before it can re-queue a message.
+- Added regression assertions for all three locked outbound paths.
+
+This is a protective lock, **not** completion of the single-use authorization system. The exact-payload authorization issue/consume RPC, owner session binding, atomic nonce consumption, global kill switch and adversarial tests are still not certified. Do not set the readiness constant to true.
+
+The changes are on PR #156 branch `rebuild/crm-messaging-provider-2026-12-06`, current code HEAD `6a8ce62d0d8d7e05455eb6f73ace0f45fcbc0247`. PR remains Draft. GitHub Actions run `47688753857` was queued/in progress at this documentation checkpoint; no green result is claimed.
+
+### Provider compatibility conclusion
+
+The current provider research does not establish a supported API path that sends from either existing wireless mobile number while leaving its wireless voice service untouched:
+- Telnyx Hosted SMS explicitly rejects wireless numbers.
+- AT&T's published SMS API is based on an assigned short code, not the customer's existing mobile number as sender.
+- Verizon Enterprise Messaging uses a Verizon-assigned long code; ThingSpace SMS is scoped to enrolled IoT devices, not a normal consumer/business mobile line.
+- Twilio Hosted Numbers also excludes mobile numbers and remains excluded by the owner's instruction.
+
+Therefore the current Telnyx adapter remains a **candidate code adapter only**, not an approved or usable connection for 8109 or 1400. Do not activate it, configure sender numbers, move messaging, port voice, change SIMs, or substitute a new sender without a separate owner decision. A carrier-native integration that can preserve the exact mobile number as sender remains unverified.
+
+No real SMS/WhatsApp was sent, no live migration or provider activation occurred, no production variables were changed, and no number/voice service was modified.
