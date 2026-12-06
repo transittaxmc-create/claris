@@ -90,6 +90,7 @@ test("inbound SMS and WhatsApp are quarantined without automatic drafts, media d
   assert.ok(zapInbound.includes("quarantined: true"))
   assert.ok(zapInbound.includes('draft_reply: ""'))
   assert.ok(zapInbound.includes("quarantined_not_downloaded"))
+  assert.ok(zapInbound.includes("needs_follow_up: false"))
   assert.doesNotMatch(zapInbound, /downloadZapClawMediaToPrivateStorage|parseMessageForReservation|uniqueClientIdForPhone/)
   assert.ok(smsInbound.includes("quarantined: true"))
   assert.ok(smsInbound.includes('draft_reply: ""'))
