@@ -28,6 +28,14 @@ test("direct provider dispatch requires a session-bound, nonce-bound, single-use
   assert.ok(killSwitchMigration.includes("revoke all on function public.crm_claim_outbox_messages"))
 })
 
+test("legacy phone dispatcher and retry endpoints are permanently inert", () => {
+  const dispatch = read("app/api/crm/send/dispatch/route.ts")
+  const retry = read("app/api/crm/messages/retry/route.ts")
+  assert.ok(dispatch.includes("legacy_dispatch_permanently_disabled"))
+  assert.ok(retry.includes("legacy_retry_permanently_disabled"))
+  assert.doesNotMatch(dispatch + retry, /muse_phone|Samsung|Amani|CRM_PHONE_DISPATCH_SECRET|crm_messages/)
+})
+
 test("provider send order is claim, issue exact authorization, bind provider, consume once, then send", () => {
   const claim = send.indexOf('send_state: "sending"')
   const issue = send.indexOf('"crm_issue_message_send_authorization"')
