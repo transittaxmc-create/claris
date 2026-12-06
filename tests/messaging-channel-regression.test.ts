@@ -39,12 +39,22 @@ test("Telnyx inbound webhook is signed, owner-scoped, and restricted to existing
   assert.ok(migration.includes("'telnyx'"))
 })
 
-test("Telnyx outbound is gated and uses only an allowlisted existing number", () => {
+test("Telnyx outbound implementation remains locked until owner authorization is certified", () => {
   assert.ok(send.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
   assert.ok(send.includes("TELNYX_SMS_FROM_NUMBER"))
   assert.ok(send.includes("CRM_SMS_EXISTING_NUMBERS"))
   assert.ok(send.includes("api.telnyx.com/v2/messages"))
   assert.ok(send.includes('send_via: "telnyx_sms"'))
+  assert.ok(send.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY"))
+  assert.ok(send.includes("return jsonError(OUTBOUND_LOCK_ERROR, 423)"))
+})
+
+test("AI Team security tests are isolated from the CRM communications workflow", () => {
+  const crmWorkflow = read(".github/workflows/crm-push-tests.yml")
+  const aiWorkflow = read(".github/workflows/ai-team-security.yml")
+  assert.doesNotMatch(crmWorkflow, /npm run test:ai-team/)
+  assert.ok(aiWorkflow.includes("npm run test:ai-team"))
+  assert.ok(aiWorkflow.includes("tests/agent-workspace-security.test.mjs"))
 })
 
 test("Telnyx ambiguous sends are not automatically retried", () => {
