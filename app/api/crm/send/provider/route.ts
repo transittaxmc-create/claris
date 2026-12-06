@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { isMessageRecipientAllowedInMode, isMessageSendEnabled, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
+import { normalizeTelnyxPhone, telnyxE164 } from "@/lib/crm/telnyx-sms"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -78,7 +79,9 @@ export async function POST(req: Request) {
       (channel === "whatsapp" && row.lane !== "wa_business_transport")) {
     return jsonError("message_lane_not_authorized_for_provider", 403)
   }
-  const toDigits = normalizeProviderPhone(row.to_phone || row.from_phone)
+  const toDigits = channel === "sms"
+    ? normalizeTelnyxPhone(row.to_phone || row.from_phone)
+    : normalizeProviderPhone(row.to_phone || row.from_phone)
   if (!toDigits) return jsonError("invalid_message_recipient", 400)
   const text = String(row.approved_reply || row.body || "").trim()
   if (!text || text.length > 4096) return jsonError("message_text_invalid", 400)
@@ -116,10 +119,12 @@ export async function POST(req: Request) {
       process.env.CRM_SMS_PROVIDER_SEND_ENABLED !== "true" ||
       !process.env.TELNYX_API_KEY || !process.env.TELNYX_MESSAGING_PROFILE_ID
     )) return jsonError("telnyx_sms_sending_not_configured_or_enabled", 503)
-  const telnyxFrom = normalizeProviderPhone(process.env.TELNYX_SMS_FROM_NUMBER)
+  const telnyxFrom = normalizeTelnyxPhone(process.env.TELNYX_SMS_FROM_NUMBER)
+  const telnyxFromE164 = telnyxE164(process.env.TELNYX_SMS_FROM_NUMBER)
+  const telnyxToE164 = telnyxE164(row.to_phone || row.from_phone)
   const telnyxNumbers = String(process.env.CRM_SMS_EXISTING_NUMBERS || "")
-    .split(/[;,\\n]+/).map(normalizeProviderPhone).filter(Boolean)
-  if (channel === "sms" && (!telnyxFrom || !telnyxNumbers.includes(telnyxFrom))) {
+    .split(/[;,\\n]+/).map(normalizeTelnyxPhone).filter(Boolean)
+  if (channel === "sms" && (!telnyxFrom || !telnyxFromE164 || !telnyxToE164 || !telnyxNumbers.includes(telnyxFrom))) {
     return jsonError("telnyx_sender_must_be_an_allowlisted_existing_number", 503)
   }
 
@@ -148,8 +153,8 @@ export async function POST(req: Request) {
           Authorization: "Bearer " + (process.env.TELNYX_API_KEY || ""),
         },
         body: JSON.stringify({
-          from: "+" + telnyxFrom,
-          to: "+" + toDigits,
+          from: telnyxFromE164,
+          to: telnyxToE164,
           text,
           messaging_profile_id: process.env.TELNYX_MESSAGING_PROFILE_ID,
         }),
@@ -177,7 +182,7 @@ export async function POST(req: Request) {
         send_state: "sent",
         status: "sent",
         send_via: "telnyx_sms",
-        from_phone: "+" + telnyxFrom,
+        from_phone: telnyxFromE164,
         ext_source: "telnyx",
         ext_id: providerId,
         provider_message_id: providerId,
