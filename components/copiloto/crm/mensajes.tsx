@@ -615,6 +615,20 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         ctx.saveMessage(sendable)
       }
 
+      // SMS is dispatched only by the Samsung/Muse physical executor.
+      // WhatsApp continues through its dedicated provider endpoint.
+      if (sendable.channel === "SMS") {
+        ctx.saveMessage({
+          ...sendable,
+          status: "approved",
+          sendState: "queued",
+          sendError: "",
+          updatedAt: new Date().toISOString(),
+        })
+        ctx.toast(tx("Approved and queued for the Samsung phone sender. Not sent yet."))
+        return
+      }
+
       const response = await fetch("/api/crm/send/provider", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
