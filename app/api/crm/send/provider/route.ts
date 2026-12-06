@@ -164,6 +164,7 @@ export async function POST(req: Request) {
       p_channel: channel,
       p_provider: provider,
       p_content_sha256: contentSha256,
+      p_executor_id: "crm-provider-api",
     },
   )
   const authorization = Array.isArray(issued) ? issued[0] : issued
