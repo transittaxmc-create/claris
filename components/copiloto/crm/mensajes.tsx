@@ -5,11 +5,11 @@
  * (spec §5): barra de carriles SMS 40% / WhatsApp Business 40% /
  * ⋯ 20% (Impuestos, Grupos de trabajo, Cuarentena — con punto
  * amarillo si un carril escondido tiene pendientes), chip de entrega
- * en su PROPIA línea y siempre honesto (SMS: SENT FROM YOUR PHONE —
+ * en su PROPIA línea y siempre honesto (SMS: SENT VIA SMS PROVIDER —
  * DELIVERY NOT CONFIRMED; DELIVERED/READ solo con acuse real del
  * canal), borrador editable que al editarse DES-aprueba, y nada sale
- * sin la aprobación de Miguel (la aprobación encola en el outbox;
- * el despacho real lo hace Amani desde su teléfono).
+ * sin autorización individual del dueño. El nuevo proveedor directo
+ * permanece bloqueado hasta certificar el gate de un solo uso.
  *
  * La fusión nube↔local NO vive aquí: la raíz es la única dueña y su
  * regla es que ningún mensaje desaparece por un remonte — borrar
