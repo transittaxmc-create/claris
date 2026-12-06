@@ -88,7 +88,7 @@ export async function POST(req: Request) {
         lane: "sms_transport", fn: "transport", from_name: fromPhone,
         from_phone: fromPhone, to_phone: toPhone, body, draft_reply: "",
         approved_reply: "", status: "pending", send_state: "", send_error: "",
-        send_via: "", direction: "inbound", needs_follow_up: true,
+        send_via: "", direction: "inbound", needs_follow_up: false,
         ext_source: "telnyx", ext_id: providerMessageId,
         provider_message_id: providerMessageId, provider_status: "received",
         provider_status_at: occurredAt, created_at: occurredAt,
