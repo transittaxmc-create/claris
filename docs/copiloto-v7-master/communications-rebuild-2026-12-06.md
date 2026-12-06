@@ -149,3 +149,32 @@ Current Telnyx Hosted SMS guidance says a wireless line whose voice and messagin
 
 ### Next required input
 Ask which carrier(s) currently serve the existing numbers and whether each line is wireless mobile, landline or VoIP. Do not request the full numbers in chat.
+
+## 10. Runtime implementation checkpoint — 2026-12-06
+
+### Added in the current draft branch
+- `lib/crm/telnyx-sms.ts`: Telnyx API v2 Ed25519 webhook signature verification (exact raw body + timestamp, five-minute replay window), phone normalization and provider event identity.
+- `app/api/crm/incoming/telnyx/route.ts`: signed inbound SMS / outbound delivery callback adapter. It writes to the existing `crm_messages` table, deduplicates via `crm_message_provider_events`, maps only unique contacts, and records STOP/START consent state.
+- `app/api/crm/send/provider/route.ts`: SMS dispatch now has a Telnyx API v2 path behind independent feature gates. The sender must be present in `CRM_SMS_EXISTING_NUMBERS`; no new sender number is accepted.
+- `app/api/crm/send/provider/status/route.ts`: reports the durable Telnyx delivery state stored from callbacks.
+- ZapClaw echo matching now accepts the canonical database channel value `WhatsApp` (and legacy uppercase values), fixing a case-sensitive mismatch that could stop outbound echoes being reconciled.
+- Added unit/static tests and the provider enum migration `20261206140000_crm_telnyx_provider.sql`.
+
+### Required Vercel configuration (not yet installed)
+Server-only secrets/settings:
+- `TELNYX_API_KEY`
+- `TELNYX_PUBLIC_KEY`
+- `TELNYX_MESSAGING_PROFILE_ID`
+- `TELNYX_SMS_FROM_NUMBER` — must be one of the user's existing numbers, never a purchased replacement.
+- `CRM_SMS_EXISTING_NUMBERS` — comma/newline-separated existing business numbers approved for this SMS route.
+- `CRM_SMS_PROVIDER_SEND_ENABLED=true` only after per-number eligibility and provider setup are approved.
+- Existing owner-scoped CRM webhook owner ID and CRM-only server storage credentials.
+
+Existing WhatsApp configuration to verify:
+- `ZAPCLAW_API_KEY`, `ZAPCLAW_WEBHOOK_SIGNING_SECRET`, `ZAPCLAW_PHONE_NUMBER_ID`, `ZAPCLAW_FROM_PHONE`.
+- `CRM_PROVIDER_SEND_ENABLED=true` and `CRM_WHATSAPP_PROVIDER_SEND_ENABLED=true` only after the webhook/sender/account identity is verified.
+
+### Explicit external gates
+The code does not itself authorize or perform a Hosted SMS order, carrier release, number port, campaign registration, provider activation, credential installation, database migration or Production deployment. Telnyx's official Hosted SMS guidance confirms voice may remain with the existing carrier for eligible lines, but disqualifies numbers whose voice and messaging both remain with a wireless provider; such a line would require voice to move first. This is incompatible with the no-voice-disruption acceptance rule and must be rejected for that line. See https://support.telnyx.com/en/articles/5336668-hosted-sms-messaging-process.
+
+**Current truth:** source implementation is drafted; provider account, sender eligibility, Vercel secrets, Supabase migration and real end-to-end send/receive have not been verified or activated. Do not label SMS operational until those gates pass.

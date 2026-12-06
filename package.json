@@ -37,7 +37,8 @@
     "test:whatsapp-chat-routing": "node --experimental-strip-types --test tests/whatsapp-chat-routing.test.ts",
     "test:incoming-webhook": "npm run test:incoming-webhook-security && node --experimental-strip-types --test tests/incoming-webhook-handler.test.ts",
     "test:crm-trip-detail": "node --experimental-strip-types --test tests/crm-trip-detail-mapping.test.ts",
-    "test:crm-square": "node --experimental-strip-types --test tests/crm-square-core.test.ts"
+    "test:crm-square": "node --experimental-strip-types --test tests/crm-square-core.test.ts",
+    "test:telnyx-sms": "node --experimental-strip-types --test tests/telnyx-sms.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

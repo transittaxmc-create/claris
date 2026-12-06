@@ -39,6 +39,14 @@ export async function POST(req: Request) {
   if (!row) return NextResponse.json({ ok: false, error: "message_not_found" }, { status: 404 })
 
   if (row.channel === "SMS") {
+    if (row.send_via === "telnyx_sms") {
+      const delivered = ["delivered", "delivery_succeeded"].includes(String(row.provider_status || "").toLowerCase())
+      return NextResponse.json({
+        ok: true, provider: "telnyx", status: row.provider_status || "unknown",
+        sendState: row.send_state, deliveryConfirmed: delivered,
+        providerMessageId: row.provider_message_id || "", sendError: row.send_error || "",
+      })
+    }
     return NextResponse.json({ ok: false, error: "sms_status_uses_phone_dispatch_evidence", sendState: row.send_state }, { status: 409 })
   }
 
@@ -147,9 +155,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, provider: "zapclaw", status: saved.provider_status, sendState: saved.send_state, deliveryConfirmed: delivered, providerMessageId: saved.provider_message_id || "", providerReferenceId: saved.provider_reference_id || "", providerErrorCode: saved.provider_error_code || "", sendError: saved.send_error || "", deliveredAt: saved.delivered_at || "", readAt: saved.read_at || "" })
     }
 
-    if (row.channel === "SMS") {
-      return NextResponse.json({ ok: false, error: "sms_status_uses_phone_dispatch_evidence" }, { status: 409 })
-    }
     return NextResponse.json({ ok: false, error: "unsupported_message_channel" }, { status: 400 })
   } catch {
     return NextResponse.json({ ok: false, error: "provider_status_check_failed" }, { status: 502 })

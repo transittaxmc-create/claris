@@ -208,7 +208,7 @@ export async function POST(req: Request) {
     const chatId = String(data.user_id || "")
     if (!inbound && eventType === "message.echo") {
       const { data: existingOutbound, error: existingOutboundError } = await admin.from("crm_messages")
-        .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
+        .select("id").eq("user_id", ownerId).in("channel", ["WhatsApp", "WHATSAPP"]).eq("direction", "outbound")
         .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId + ",provider_reference_id.eq." + messageId)
         .limit(1).maybeSingle()
       if (existingOutboundError) throw new Error("zapclaw_echo_match_failed")
@@ -219,7 +219,7 @@ export async function POST(req: Request) {
       if (toPhone && messageText) {
         const cutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString()
         const { data: pendingOutbound, error: pendingError } = await admin.from("crm_messages")
-          .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
+          .select("id").eq("user_id", ownerId).in("channel", ["WhatsApp", "WHATSAPP"]).eq("direction", "outbound")
           .eq("to_phone", toPhone).eq("approved_reply", messageText).eq("send_via", "zapclaw_whatsapp")
           .in("send_state", ["sending", "indeterminate", "sent"]).is("provider_message_id", null)
           .gte("created_at", cutoff).limit(2)

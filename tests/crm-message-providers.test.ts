@@ -158,10 +158,10 @@ test("outbound provider dispatch requires AAL2, explicit approval, opt-out check
   assert.ok(providerSend.includes("recipient_opted_out"))
   assert.ok(providerSend.includes("recipient_consent_required"))
   assert.ok(providerSend.includes("CRM_PROVIDER_SEND_ENABLED"))
-  assert.ok(providerSend.includes("sms_phone_dispatch_required"))
+  assert.ok(providerSend.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes('ext_source: "zapclaw"'))
   assert.ok(!/twilio/i.test(providerSend))
-  assert.ok(providerSend.includes('const provider = "zapclaw_whatsapp"'))
+  assert.ok(providerSend.includes('channel === "sms" ? "telnyx_sms" : "zapclaw_whatsapp"'))
   assert.ok(providerSend.includes('"/api/v1/send/text"'))
   assert.ok(providerSend.includes("CRM_WHATSAPP_PROVIDER_SEND_ENABLED"))
   assert.ok(providerSend.includes("Idempotency-Key"))
@@ -324,4 +324,30 @@ test("WhatsApp location, contact, interactive and reaction messages are preserve
   assert.ok(zapRoute.includes('if (type === "interactive")'))
   assert.ok(zapRoute.includes('if (type === "button" || type === "reaction")'))
   assert.ok(zapRoute.includes('const mediaTypes = new Set(["image", "video", "audio", "document", "sticker"])'))
+})
+
+test("ZapClaw echo reconciliation accepts the canonical WhatsApp channel value", () => {
+  assert.ok(zapRoute.includes('.in("channel", ["WhatsApp", "WHATSAPP"])'))
+  assert.doesNotMatch(zapRoute, /\.eq\("channel", "WHATSAPP"\)/)
+})
+
+test("Telnyx SMS dispatch is gated, uses an existing configured sender and persists provider identity", () => {
+  assert.ok(providerSend.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
+  assert.ok(providerSend.includes("CRM_SMS_EXISTING_NUMBERS"))
+  assert.ok(providerSend.includes("TELNYX_SMS_FROM_NUMBER"))
+  assert.ok(providerSend.includes("api.telnyx.com/v2/messages"))
+  assert.ok(providerSend.includes('send_via: "telnyx_sms"'))
+})
+
+test("ZapClaw echo reconciliation accepts the canonical WhatsApp channel value", () => {
+  assert.ok(zapRoute.includes('.in("channel", ["WhatsApp", "WHATSAPP"])'))
+  assert.doesNotMatch(zapRoute, /\.eq\("channel", "WHATSAPP"\)/)
+})
+test("Telnyx SMS dispatch is gated and bound to an existing configured sender", () => {
+  assert.ok(providerSend.includes("CRM_SMS_PROVIDER_SEND_ENABLED"))
+  assert.ok(providerSend.includes("CRM_SMS_EXISTING_NUMBERS"))
+  assert.ok(providerSend.includes("TELNYX_SMS_FROM_NUMBER"))
+  assert.ok(providerSend.includes("api.telnyx.com/v2/messages"))
+  assert.ok(providerSend.includes('send_via: "telnyx_sms"'))
+  assert.ok(providerSend.includes("provider_idempotency_key: idempotencyKey"))
 })
