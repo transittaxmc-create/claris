@@ -9,6 +9,7 @@ const send = read("app/api/crm/send/provider/route.ts")
 const migration = read("supabase/migrations/20261206140000_crm_telnyx_provider.sql")
 const inbox = read("components/copiloto/crm/mensajes.tsx")
 const bridgeReceiver = read("copiloto-watcher/tools/bridge-receiver.js")
+const physicalGate = read("copiloto-watcher/src/communications-security.js")
 const databaseKillSwitch = read("supabase/migrations/20261206160000_crm_messaging_global_kill_switch.sql")
 
 test("SMS approval queues only to the Samsung owner-authorized sender", () => {
@@ -58,7 +59,7 @@ test("ZapClaw webhook uses explicit sender and chat routing, and isolates Tax me
   assert.ok(zap.includes("ZAPCLAW_TRANSPORT_CHAT_SOURCES"))
   assert.ok(zap.includes("routing.transportCustomerInbox"))
   assert.ok(zap.includes("routing.storeMediaInTransport"))
-  assert.ok(zap.includes('routing.fn === "taxes"'))
+  assert.ok(zap.includes('routing.business === "taxes"'))
 })
 
 test("all outbound dispatch paths fail closed until the owner single-use authorization gate is implemented", () => {
@@ -74,7 +75,8 @@ test("all outbound dispatch paths fail closed until the owner single-use authori
   assert.ok(phoneDispatch.includes("OUTBOUND_LOCK_ERROR"))
   assert.ok(retry.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY"))
   assert.ok(retry.includes("OUTBOUND_LOCK_ERROR"))
-  assert.ok(bridgeReceiver.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false"))
+  assert.ok(physicalGate.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false"))
+  assert.ok(bridgeReceiver.includes("if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY)"))
   assert.ok(bridgeReceiver.includes("owner_single_use_authorization_gate_not_ready"))
   assert.ok(databaseKillSwitch.includes("outbound_enabled boolean not null default false"))
   assert.ok(databaseKillSwitch.indexOf("crm_messaging_global_kill_switch_engaged") < databaseKillSwitch.indexOf("insert into public.crm_phone_dispatch_requests"))
