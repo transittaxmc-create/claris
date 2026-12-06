@@ -268,3 +268,106 @@ No real SMS/WhatsApp was sent, no live migration or provider activation occurred
 - Separated the unrelated AI Team security suite into `.github/workflows/ai-team-security.yml`, triggered by AI Team source/test changes only. The CRM synthetic-push workflow no longer runs the AI Team suite. This is separation, not suppression: AI Team changes still trigger their dedicated suite.
 - The CRM workflow run `47688927417` on code commit `9d5afe8ecfbdadac7588b7966677b85f9c1db03f` completed **3/3 jobs SUCCESS**, including messaging regression, synthetic push tests and Next.js build. Later commits added the workflow-trigger regression assertion; exact latest-head verification is pending.
 - The AI Team workflow was inadvertently triggered once while its own workflow file was still included in its path filter; that trigger was removed, and a regression assertion now ensures the workflow does not self-trigger on unrelated communications PRs. The earlier AI Team failure is not a failure of the messaging changes.
+
+
+## 15. Owner-confirmed continuity and parallel SMS/WhatsApp completion plan — 2026-12-06
+
+### Owner's latest direction
+Miguel confirms the goal is to finish the independent SMS path and the existing WhatsApp path in parallel, with the CRM receiving inbound messages and preparing replies that can only be sent after the owner's explicit authorization. This direction does not waive the existing no-production/no-live-send gates.
+
+### Non-negotiable communications rule
+**Nothing is transmitted from either protected business line without Miguel's explicit, individual authorization.** No agent, webhook, provider, workflow, schedule, retry, status poll or integration may authorize itself.
+
+- Inbound provider events may be authenticated and recorded as evidence, but must remain quarantined until owner-approved handling is defined. No auto-reply, automatic customer workflow, reservation creation, dispatch, notification, or cross-lane action may result from an inbound event.
+- A reply is a new outbound message and requires its own exact-payload, recipient, sender, channel, provider, executor, expiry and owner-session-bound single-use authorization with MFA/AAL2.
+- No automatic resend. An indeterminate result requires reconciliation and a fresh owner approval.
+- Tax and Transport remain separate. Unknown sender/account/chat identities remain quarantined.
+- The two existing numbers remain unchanged. No SIM, carrier, voice, forwarding, porting or sender substitution changes.
+
+### Current implementation facts at the latest PR head
+- PR #156 remains **Draft / open / unmerged** on `rebuild/crm-messaging-provider-2026-12-06`.
+- Latest head recorded by GitHub: `94d0eeb71c47a3b0a2b5c278cf0593cafbb99221`.
+- Exact-head GitHub Actions run `47689722725`: 3/3 jobs SUCCESS (messaging regression, synthetic push validation, Next.js build).
+- Server-side outbound gate remains hard-coded false; the provider endpoint returns HTTP 423 before a provider request. This is intentional.
+- The PR contains the draft owner authorization issue/consume RPCs, owner-session binding, exact message hash and provider binding, nonce, expiry, global outbound switch default OFF, legacy handset claim revocation, and retry/status safeguards. These database changes have **not** been applied or certified against a disposable database.
+- The current ZapClaw receiver has sender/chat lane mapping, signature verification, delivery deduplication/redelivery handling, status reconciliation and media handling. This is source implementation, not proof of live WhatsApp connectivity.
+- The current receiver's inbound behavior must be reviewed against the stricter owner rule: inbound events must be quarantined and must not trigger consent side effects or downstream work before owner approval. Keep all outbound disabled while this audit is open.
+- Existing live Vercel environment audit found no required Telnyx or ZapClaw integration variables; no provider dashboard connection was available in the working session. Do not invent credentials or claim either channel is connected.
+- No real SMS or WhatsApp was sent in this workstream. No production environment, provider account, number, SIM, carrier or voice service was changed.
+
+### External blockers confirmed
+1. **Supabase isolated test environment:** Miguel approved the quoted branch compute price of $0.01344/hour. The Supabase cost confirmation step was completed, but branch creation returned: `Branching is supported only on the Pro plan or above`. No branch was created and no migration was applied. Continue with code/SQL review and static validation; do not apply test migrations to production as a workaround.
+2. **SMS sender eligibility:** no verified provider route currently proves that the existing wireless numbers can send/receive SMS through a server API while preserving the same number, SIM, carrier and voice service. Telnyx remains candidate adapter code only, not an approved connection.
+3. **Vercel Preview:** latest exact-head Preview could not be produced because the Free deployment quota returned HTTP 402 (>100 deployments in 24 hours). Do not repeatedly retry until the quota resets or the owner authorizes a plan change.
+4. **WhatsApp provider configuration:** the required ZapClaw API key, webhook signing secret, phone-number identity and sender configuration were absent from the environment inventory; provider-side webhook setup has not been verified.
+
+### Parallel work plan — no dependency on unsafe activation
+**SMS lane**
+- Review the adapter and all inbound/outbound routes against the universal owner-authorization rule.
+- Confirm carrier-native or hosted-messaging eligibility per existing line without number/voice changes.
+- Keep Telnyx disabled unless eligibility is documented.
+- Complete schema migration review and test it only in a permitted isolated environment.
+- After provider eligibility and configuration are proven, run signed inbound, quarantined inbox, owner-approved reply, delivery callback, duplicate/replay, opt-out and two-way physical QA tests.
+
+**WhatsApp lane**
+- Audit ZapClaw account identity, webhook signature, sender ID, inbound quarantine, duplicate/redelivery behavior, message echoes, status/read receipts and media handling.
+- Remove or disable any inbound side effect that violates the owner quarantine rule.
+- Preserve Taxes/Transport separation and quarantine unknown identities.
+- Verify provider configuration securely without exposing secret values.
+- Run synthetic Preview tests, then owner-authorized two-way QA only after the authorization gate and provider setup are certified.
+
+**Shared security lane**
+- Review every send button, retry endpoint, scheduled/agent path, provider callback and legacy dispatch route.
+- Verify that all channels converge on the same single-use owner authorization and global kill switch.
+- Keep the readiness constant false until database migration, adversarial tests, exact-head CI, Preview validation and owner acceptance all pass.
+
+### Gateway reference / handoff protocol
+This document is the canonical repository reference for this communications rebuild. For the Copiloto Gateway, relay the following as a continuity instruction. Do not claim the Gateway received or stored it until a message ID or equivalent receipt is returned and verified:
+
+```text
+PARA EL GATEWAY — COPILOTO V7 / COMUNICACIONES
+
+Referencia canónica:
+docs/copiloto-v7-master/communications-rebuild-2026-12-06.md
+Repositorio: transittaxmc-create/claris
+PR: #156 (Draft; no merge, no Production)
+Rama: rebuild/crm-messaging-provider-2026-12-06
+HEAD registrado: 94d0eeb71c47a3b0a2b5c278cf0593cafbb99221
+
+OBJETIVO:
+Completar SMS independiente y WhatsApp ZapClaw en paralelo, sin Amani/Muse/Samsung como ejecutores.
+
+REGLA ABSOLUTA:
+Nada sale de los dos números protegidos sin autorización individual del propietario. Todo mensaje entrante queda en cuarentena hasta revisión/decisión del propietario. Ninguna respuesta automática, acción secundaria, retry, agente o workflow puede autoautorizarse.
+
+ESTADO:
+CI exacto HEAD 47689722725: 3/3 SUCCESS.
+Outbound gate hard-coded false; envíos reales bloqueados.
+Migraciones preparadas, no aplicadas.
+Supabase branch de pruebas bloqueada: branching requiere plan Pro.
+Telnyx no certificado para las líneas móviles existentes sin alterar voz/número.
+ZapClaw no tiene credenciales/configuración verificadas en Vercel.
+Preview exacto HEAD bloqueado por cuota Vercel HTTP 402.
+No se enviaron mensajes reales ni se tocó Production.
+
+INSTRUCCIONES:
+1. Leer el documento completo antes de actuar.
+2. Continuar únicamente en la rama/PR #156; no reactivar PR #154 ni Samsung/Muse/Amani.
+3. Auditar el receptor inbound de SMS y WhatsApp para cuarentena estricta y cero side effects antes de autorización.
+4. Auditar todos los caminos outbound para exigir la misma autorización single-use AAL2 ligada a contenido, destinatario, emisor, canal, proveedor, ejecutor, sesión y expiración.
+5. No aplicar migraciones a Production, no cambiar números/SIM/carrier/voz, no configurar secretos en texto, no enviar mensajes reales, no mergear ni desplegar.
+6. Registrar evidencia verificable y devolver un ÚLTIMO PASO de continuidad al cerrar cada bloque.
+
+RESPONDER CON:
+- confirmación de recepción y message ID;
+- qué se leyó;
+- qué se cambió;
+- pruebas y evidencia exacta;
+- bloqueos externos;
+- siguiente acción.
+```
+
+### Acceptance criteria — do not close either channel early
+A channel is complete only after all of the following are evidenced: correct existing sender identity; signed inbound delivery into quarantine; no unauthorized side effects; owner-approved exact-content reply; single-use authorization consumed once; provider acceptance plus carrier delivery callback; no duplicate on retry/replay; correct recipient/lane; physical confirmation on Miguel's own devices; and no impact to voice, SIM, number assignment or the other business lane.
+
+**ÚLTIMO PASO — CONTINUIDAD:** Work in parallel on SMS and WhatsApp code/security audits, with outbound still locked. First close the inbound quarantine audit and the isolated-database testing blocker; then establish per-line SMS eligibility and verify ZapClaw account/webhook configuration. No channel is operational until its full acceptance criteria are demonstrated.
