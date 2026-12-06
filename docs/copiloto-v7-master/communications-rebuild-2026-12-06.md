@@ -499,3 +499,32 @@ An unmatched provider echo is evidence that a WhatsApp message may already have 
 - Outbound gate remains hard-coded OFF. No provider activation, no migration, no current-head Preview and no real messages.
 
 **ÚLTIMO PASO — CONTINUIDAD:** Source HEAD `211b617cb179735d03197632f3af255b71ef6e02` is exact-head CI-verified by run `47692212434` with 3/3 SUCCESS. WhatsApp echoes require exact provider-ID correlation; unmatched echoes and their later status callbacks remain in owner Quarantine. Continue auditing external sender clients and per-line SMS eligibility. Keep outbound disabled until provider, isolated database, Preview and owner-authorized device acceptance gates pass.
+
+## 21. Legacy generic inbound path retired — 2026-12-06
+
+### Source changes
+- Source HEAD: `95ee0783fb1a260dd24253f3db9b0d9735730b96`.
+- `app/api/crm/incoming/route.ts` now returns HTTP 410 with `legacy_generic_inbound_webhook_permanently_disabled`.
+- The route no longer imports or calls the old webhook handler, Supabase admin writer, or push notification service.
+- `lib/crm/incoming-webhook-handler.ts` is now a fail-closed inert handler returning HTTP 410. The former auto-client-linking, message classification, reservation parsing and push notification side effects are removed from the callable helper.
+- `tests/incoming-webhook-handler.test.ts` asserts HTTP 410 and zero database-writer/notification calls.
+- `test:messaging-channels` now runs the retired-handler test directly.
+- Regression coverage also asserts the legacy generic route/handler contain no active inbound side effects.
+
+### Exact-head verification
+- GitHub Actions run: `47692512281`.
+- Source HEAD `95ee0783fb1a260dd24253f3db9b0d9735730b96`: **3/3 SUCCESS**.
+  1. SMS + WhatsApp provider regression tests — SUCCESS.
+  2. Synthetic push endpoint tests — SUCCESS.
+  3. Next.js source build (no production credentials) — SUCCESS, including AI Team and SMS/WhatsApp TypeScript checks.
+- PR #156 remains Draft/open/unmerged.
+- Outbound gate remains hard-coded OFF. No provider activation, database migration, current-head Preview or real message.
+
+### Remaining external/security gates
+- Dedicated Telnyx and ZapClaw inbound adapters remain provider-config-dependent and quarantine inbound messages.
+- WhatsApp messages sent from another linked device or external client cannot be prevented by CRM server code alone; all linked devices and external sender access must be controlled before live activation.
+- Existing AT&T/Verizon wireless sender API eligibility remains unverified without number/voice/SIM/carrier changes.
+- Supabase isolated migration testing remains blocked by the current Free plan's lack of branching.
+- Vercel current-head Preview remains blocked by the Free deployment quota (HTTP 402).
+
+**ÚLTIMO PASO — CONTINUIDAD:** Source HEAD `95ee0783fb1a260dd24253f3db9b0d9735730b96` is exact-head CI-verified by run `47692512281` with 3/3 SUCCESS. The generic legacy inbound endpoint and helper are inert; inbound provider messages remain quarantined, and unmatched WhatsApp echoes remain flagged. Keep all outbound locked. Next: verify the external WhatsApp device/account boundary, per-line SMS sender eligibility, isolated migration validation and exact-head Preview before any real-device send/receive test.
