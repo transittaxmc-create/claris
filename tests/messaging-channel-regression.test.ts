@@ -7,7 +7,17 @@ const zap = read("app/api/crm/incoming/zapclaw/route.ts")
 const telnyx = read("app/api/crm/incoming/telnyx/route.ts")
 const send = read("app/api/crm/send/provider/route.ts")
 const migration = read("supabase/migrations/20261206140000_crm_telnyx_provider.sql")
+const inbox = read("components/copiloto/crm/mensajes.tsx")
 
+test("SMS inbox dispatches through the provider and replies to the inbound sender", () => {
+  assert.ok(inbox.includes('m.direction === "inbound" ? m.fromPhone || knownClient?.phone'))
+  assert.ok(inbox.includes('fetch("/api/crm/send/provider"'))
+  assert.ok(inbox.includes('m.lane === "sms_transport"'))
+  assert.ok(inbox.includes('{tx("SEND SMS")}'))
+  assert.doesNotMatch(inbox, /SMS is queued for the paired Samsung\/Muse phone/)
+  assert.ok(send.includes('row.direction === "inbound" ? row.from_phone : row.to_phone || row.from_phone'))
+  assert.ok(send.includes("telnyxToE164"))
+})
 test("ZapClaw webhook authenticates signatures and keys retries by delivery ID", () => {
   assert.ok(zap.includes("verifyZapClawSignature"))
   assert.ok(zap.includes('req.headers.get("x-zapclaw-delivery")'))
