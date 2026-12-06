@@ -1,0 +1,52 @@
+name: AI Team security regression
+
+on:
+  pull_request:
+    paths:
+      - "app/agents/**"
+      - "app/api/agent-threads/**"
+      - "app/api/agent-tool-permissions/**"
+      - "app/api/agents/status/**"
+      - "app/api/ai-chat/**"
+      - "components/copiloto/agent-workspace.tsx"
+      - "components/copiloto/ai-screen.tsx"
+      - "lib/crm/service-keys.ts"
+      - "supabase/migrations/*agent_threads*.sql"
+      - "docs/copiloto-v7-master/*AI-TEAM*.md"
+      - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
+      - "tests/agent-workspace-security.test.mjs"
+      - ".github/workflows/ai-team-security.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "app/agents/**"
+      - "app/api/agent-threads/**"
+      - "app/api/agent-tool-permissions/**"
+      - "app/api/agents/status/**"
+      - "app/api/ai-chat/**"
+      - "components/copiloto/agent-workspace.tsx"
+      - "components/copiloto/ai-screen.tsx"
+      - "lib/crm/service-keys.ts"
+      - "supabase/migrations/*agent_threads*.sql"
+      - "docs/copiloto-v7-master/*AI-TEAM*.md"
+      - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
+      - "tests/agent-workspace-security.test.mjs"
+      - ".github/workflows/ai-team-security.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ai-team-security:
+    name: AI Team security boundary regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Run AI Team security boundary regression tests
+        run: npm run test:ai-team
