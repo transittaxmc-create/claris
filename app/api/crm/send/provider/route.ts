@@ -124,12 +124,12 @@ export async function POST(req: Request) {
   }
 
   const now = new Date().toISOString()
-  const idempotencyKey = row.provider_idempotency_key || "copiloto-provider-" + randomUUID()
+  const idempotencyKey = row.provider_idempotency_key || "copiloto-zapclaw-" + randomUUID()
   const { data: claimed, error: claimError } = await admin.from("crm_messages").update({
     send_state: "sending",
     send_error: "",
     send_via: provider,
-    provider_idempotency_key: idempotencyKey,
+    provider_idempotency_key: channel === "whatsapp" ? idempotencyKey : null,
     provider_send_started_at: now,
     provider_status: "sending",
     provider_status_at: now,
@@ -146,7 +146,6 @@ export async function POST(req: Request) {
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer " + (process.env.TELNYX_API_KEY || ""),
-          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({
           from: "+" + telnyxFrom,

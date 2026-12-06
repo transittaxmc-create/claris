@@ -338,3 +338,12 @@ test("Telnyx SMS dispatch is gated, uses an existing configured sender and persi
   assert.ok(providerSend.includes("api.telnyx.com/v2/messages"))
   assert.ok(providerSend.includes('send_via: "telnyx_sms"'))
 })
+
+test("Telnyx ambiguous sends are not retried with an unsupported provider idempotency header", () => {
+  const start = providerSend.indexOf('if (channel === "sms")')
+  const end = providerSend.indexOf('const base = (process.env.ZAPCLAW_API_BASE_URL', start)
+  const telnyxSend = providerSend.slice(start, end)
+  assert.doesNotMatch(telnyxSend, /Idempotency-Key/)
+  assert.ok(telnyxSend.includes('send_state: "indeterminate"'))
+  assert.ok(providerSend.includes('row.send_state === "indeterminate"'))
+})
