@@ -68,6 +68,29 @@ test("SMS inbox dispatches through the provider and replies to the inbound sende
   assert.ok(send.includes('row.direction === "inbound" ? row.from_phone : row.to_phone || row.from_phone'))
   assert.ok(send.includes("telnyxToE164"))
 })
+test("SMS inbound is stored without automatic contact linking or consent side effects", () => {
+  assert.ok(telnyx.includes('client_id: null'))
+  assert.ok(telnyx.includes('lane: "sms_transport", fn: ""'))
+  assert.ok(telnyx.includes('needs_follow_up: true'))
+  assert.doesNotMatch(telnyx, /crm_message_contact_preferences|uniqueClientIdForPhone|client_id: clientId/)
+})
+
+test("WhatsApp inbound remains quarantined without routing, consent, media-download or reply side effects", () => {
+  assert.ok(zap.includes('lane: inbound ? "wa_personal" : routing.lane'))
+  assert.ok(zap.includes('fn: inbound ? "" : routing.fn'))
+  assert.ok(zap.includes('needs_follow_up: inbound'))
+  assert.ok(zap.includes('draft_reply: ""'))
+  assert.doesNotMatch(zap, /if \(inbound && contactPhone\)|wa_consent|waHelp/)
+  assert.ok(zap.includes('!inbound && routing.storeMediaInTransport'))
+})
+
+test("SMS with an empty function is displayed in quarantine until owner review", () => {
+  const classifier = read("lib/crm/classify-inbound.ts")
+  assert.ok(classifier.includes('lane === "sms_transport") return fn === "" ? "quar" : "sms"'))
+  assert.ok(inbox.includes('REVIEWED — MOVE TO SMS'))
+  assert.ok(inbox.includes('REVIEWED — MOVE TO TRANSPORT'))
+})
+
 test("ZapClaw webhook authenticates signatures and keys retries by delivery ID", () => {
   assert.ok(zap.includes("verifyZapClawSignature"))
   assert.ok(zap.includes('req.headers.get("x-zapclaw-delivery")'))
