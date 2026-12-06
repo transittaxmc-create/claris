@@ -160,6 +160,7 @@ async function main() {
       fire: rendezvous.fire,
       consumeOwnerAuthorization: ({ messageId, recipientPhone, text, executorId }) => liveRpc.consumePhoneAuthorization({
         ownerId: liveCfg.ownerId,
+        deviceId: liveCfg.deviceId,
         messageId,
         recipientPhone,
         senderPhone: liveCfg.senderPhone,
