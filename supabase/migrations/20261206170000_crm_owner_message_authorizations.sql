@@ -27,6 +27,62 @@ create table if not exists public.crm_message_send_authorizations (
 create index if not exists crm_message_send_authorizations_message_idx
   on public.crm_message_send_authorizations(user_id,message_id,state,expires_at desc);
 
+alter table public.crm_messaging_control
+  add column if not exists owner_user_id uuid references auth.users(id),
+  add column if not exists updated_by uuid references auth.users(id);
+
+-- Bind the singleton control to the sole CRM settings owner, but never guess
+-- when the live schema has multiple CRM owners.
+update public.crm_messaging_control
+   set owner_user_id = (
+     select min(user_id::text)::uuid from public.crm_settings
+     having count(distinct user_id)=1
+   )
+ where control_key='global' and owner_user_id is null;
+
+create or replace function public.crm_set_messaging_outbound_enabled(
+  p_enabled boolean
+) returns table(outbound_enabled boolean, updated_at timestamptz)
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_aal text := coalesce(auth.jwt()->>'aal','');
+  v_owner uuid;
+begin
+  if coalesce(auth.role(),'') <> 'authenticated' or v_user_id is null then
+    raise exception 'owner_authentication_required' using errcode='42501';
+  end if;
+  if v_aal <> 'aal2' then
+    raise exception 'owner_aal2_required' using errcode='42501';
+  end if;
+
+  select owner_user_id into v_owner
+    from public.crm_messaging_control
+   where control_key='global'
+   for update;
+  if not found or v_owner is null or v_owner<>v_user_id then
+    raise exception 'messaging_control_owner_not_configured_or_mismatch' using errcode='42501';
+  end if;
+
+  update public.crm_messaging_control
+     set outbound_enabled=coalesce(p_enabled,false),
+         updated_at=now(),
+         updated_by=v_user_id
+   where control_key='global';
+
+  return query
+    select c.outbound_enabled,c.updated_at
+      from public.crm_messaging_control c
+     where c.control_key='global';
+end;
+$function$;
+
+revoke all on function public.crm_set_messaging_outbound_enabled(boolean) from public, anon, service_role;
+grant execute on function public.crm_set_messaging_outbound_enabled(boolean) to authenticated;
+
 alter table public.crm_message_send_authorizations enable row level security;
 revoke all on table public.crm_message_send_authorizations from public, anon, authenticated, service_role;
 
@@ -203,5 +259,7 @@ revoke all on function public.crm_issue_message_send_authorization(uuid,text,tex
 grant execute on function public.crm_issue_message_send_authorization(uuid,text,text,text,text,text) to authenticated;
 revoke all on function public.crm_consume_message_send_authorization(uuid,uuid,uuid,uuid,text,text,text,text,text,text,uuid) from public, anon, authenticated;
 grant execute on function public.crm_consume_message_send_authorization(uuid,uuid,uuid,uuid,text,text,text,text,text,text,uuid) to service_role;
+revoke all on function public.crm_set_messaging_outbound_enabled(boolean) from public, anon, service_role;
+grant execute on function public.crm_set_messaging_outbound_enabled(boolean) to authenticated;
 
 commit;
