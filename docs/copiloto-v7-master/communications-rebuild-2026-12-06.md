@@ -332,7 +332,7 @@ docs/copiloto-v7-master/communications-rebuild-2026-12-06.md
 Repositorio: transittaxmc-create/claris
 PR: #156 (Draft; no merge, no Production)
 Rama: rebuild/crm-messaging-provider-2026-12-06
-HEAD registrado: 94d0eeb71c47a3b0a2b5c278cf0593cafbb99221
+HEAD registrado: d34422624068363d93c46fc21fcb1b20ab5d29a6
 
 OBJETIVO:
 Completar SMS independiente y WhatsApp ZapClaw en paralelo, sin Amani/Muse/Samsung como ejecutores.
@@ -371,3 +371,37 @@ RESPONDER CON:
 A channel is complete only after all of the following are evidenced: correct existing sender identity; signed inbound delivery into quarantine; no unauthorized side effects; owner-approved exact-content reply; single-use authorization consumed once; provider acceptance plus carrier delivery callback; no duplicate on retry/replay; correct recipient/lane; physical confirmation on Miguel's own devices; and no impact to voice, SIM, number assignment or the other business lane.
 
 **ÚLTIMO PASO — CONTINUIDAD:** Work in parallel on SMS and WhatsApp code/security audits, with outbound still locked. First close the inbound quarantine audit and the isolated-database testing blocker; then establish per-line SMS eligibility and verify ZapClaw account/webhook configuration. No channel is operational until its full acceptance criteria are demonstrated.
+
+
+## 16. Verified CI and inbound quarantine correction — 2026-12-06
+
+### Latest verified code state
+- Latest PR #156 HEAD: `d34422624068363d93c46fc21fcb1b20ab5d29a6`.
+- Exact-head workflow run: `47690987534`.
+- All 3 jobs completed SUCCESS:
+  1. SMS + WhatsApp provider regression tests.
+  2. Synthetic push endpoint tests.
+  3. Next.js source build, including SMS/WhatsApp and AI Team TypeScript checks.
+- PR #156 remains Draft, open and unmerged.
+
+### Inbound quarantine audit result
+The receiver audit identified previous inbound side effects that were too broad for the owner's rule. The latest PR head now:
+- Stores inbound SMS without automatic CRM client matching, contact-preference/consent mutation, or automatic functional classification.
+- Stores inbound WhatsApp in the owner quarantine lane without automatic business/function classification, contact-preference/consent mutation, media download, reservation parsing, or draft reply.
+- Marks inbound messages for owner follow-up/review.
+- Displays unclassified inbound SMS in Quarantine.
+- Hides reply approval and client/reservation creation controls until the owner classifies the message.
+- Provides explicit manual review/classification controls for the owner.
+
+These are source-level changes verified by regression tests and build; they are not proof of live provider connectivity or production runtime behavior.
+
+### Remaining boundaries
+- Outbound remains disabled by the hard-coded readiness gate.
+- No real SMS/WhatsApp was sent.
+- No migration applied and no production database writes occurred.
+- Supabase branch creation remains blocked because the project is on a plan that does not support branching.
+- No verified API sender route for the existing wireless lines; Telnyx remains unapproved/unconfigured.
+- ZapClaw provider credentials, sender identity and webhook configuration remain unverified.
+- Exact-head Vercel Preview remains blocked by the Free deployment quota (HTTP 402).
+
+**ÚLTIMO PASO — CONTINUIDAD:** Latest code HEAD is green in CI (3/3). Continue auditing every inbound and outbound path, retain strict owner quarantine and outbound lock, and resolve provider/database/Preview gates before any live test or readiness claim.
