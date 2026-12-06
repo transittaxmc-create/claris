@@ -49,6 +49,9 @@ import {
 
 const WATCHER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// Fail closed until the central owner single-use authorization ledger is live.
+const OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false;
+
 function parseArgs(argv) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -95,6 +98,12 @@ async function main() {
     });
   }
   // El token de emparejamiento nace con el proceso y muere con él.
+  if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+    fail(3, {
+      error: "owner_single_use_authorization_gate_not_ready",
+      detail: "el receptor físico no abre el puente ni dispara mensajes hasta que el gate central de autorización de un solo uso esté implementado y validado",
+    });
+  }
   const pairingToken = randomUUID();
   const receiver = createBridgeReceiver({
     baseDir: base,
