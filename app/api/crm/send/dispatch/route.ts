@@ -22,6 +22,7 @@ export async function POST(req: Request) {
   if (secret.length < 32) return NextResponse.json({ ok: false, error: "phone_dispatch_not_configured" }, { status: 503 })
 
   const raw = await req.text()
+  if (Buffer.byteLength(raw, "utf8") > 32_000) return NextResponse.json({ ok: false, error: "request_too_large" }, { status: 413 })
   const timestamp = req.headers.get("x-crm-dispatch-timestamp") || ""
   const requestId = req.headers.get("x-crm-dispatch-request-id") || ""
   const signature = req.headers.get("x-crm-dispatch-signature") || ""
