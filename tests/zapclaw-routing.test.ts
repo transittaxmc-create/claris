@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {
+  isConfiguredZapClawSender,
   parseZapClawSenderMappings,
   parseZapClawTransportChatMappings,
   resolveZapClawMessageRouting,
@@ -23,6 +24,14 @@ test("parses only explicit sender and chat mappings from server configuration", 
   assert.deepEqual(parseZapClawSenderMappings("{bad"), [])
   assert.deepEqual(parseZapClawTransportChatMappings(JSON.stringify(chatMappings)), chatMappings.map(x => ({ ...x, enabled: true })))
   assert.deepEqual(parseZapClawTransportChatMappings("[]"), [])
+})
+
+test("accepts only exact owner-configured WhatsApp sender IDs", () => {
+  assert.equal(isConfiguredZapClawSender("synthetic-tax-sender", senderMappings), true)
+  assert.equal(isConfiguredZapClawSender(" synthetic-tax-sender ", senderMappings), true)
+  assert.equal(isConfiguredZapClawSender("unknown-sender", senderMappings), false)
+  assert.equal(isConfiguredZapClawSender("", senderMappings), false)
+  assert.equal(isConfiguredZapClawSender(null, senderMappings), false)
 })
 
 test("maps Tax sender to the Tax view without linking a Transport client or reservation", () => {
