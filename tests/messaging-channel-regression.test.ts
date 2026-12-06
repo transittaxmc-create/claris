@@ -63,3 +63,17 @@ test("ZapClaw webhook uses explicit sender and chat routing, and isolates Tax me
   assert.ok(zap.includes("routing.storeMediaInTransport"))
   assert.ok(zap.includes('routing.fn === "taxes"'))
 })
+
+test("all outbound dispatch paths fail closed until the owner single-use authorization gate is implemented", () => {
+  const security = read("lib/crm/communications-security.ts")
+  const provider = read("app/api/crm/send/provider/route.ts")
+  const phoneDispatch = read("app/api/crm/send/dispatch/route.ts")
+  const retry = read("app/api/crm/messages/retry/route.ts")
+  assert.ok(security.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false"))
+  assert.ok(provider.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY"))
+  assert.ok(provider.includes("OUTBOUND_LOCK_ERROR"))
+  assert.ok(phoneDispatch.includes('body.action === "claim" && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY'))
+  assert.ok(phoneDispatch.includes("OUTBOUND_LOCK_ERROR"))
+  assert.ok(retry.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY"))
+  assert.ok(retry.includes("OUTBOUND_LOCK_ERROR"))
+})
