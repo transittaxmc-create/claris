@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getCrmMfaSession } from "@/lib/crm/square"
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "@/lib/crm/communications-security"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -13,15 +14,19 @@ export async function GET() {
   if (!auth.session) return fail(auth.error || "unauthorized", auth.error === "mfa_required" ? 403 : 401)
 
   const { data, error } = await auth.session.supabase.rpc("crm_get_messaging_control")
-  if (error) return fail("messaging_control_unavailable_or_owner_not_configured", 503)
   const row = Array.isArray(data) ? data[0] : data
-  if (!row) return fail("messaging_control_not_configured", 503)
+  if (error || !row) {
+    return NextResponse.json({
+      ok: true, outboundEnabled: false, sendGateReady: false, updatedAt: null,
+      note: "Messaging control is not initialized; the server-side fail-closed gate keeps all outbound locked.",
+    })
+  }
 
   return NextResponse.json({
     ok: true,
-    outboundEnabled: row.outbound_enabled === true,
+    outboundEnabled: row.outbound_enabled === true && OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY,
     updatedAt: row.updated_at || null,
-    sendGateReady: row.send_gate_ready === true,
+    sendGateReady: row.send_gate_ready === true && OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY,
     note: "The owner switch is not a substitute for the independent single-use send gate.",
   })
 }
@@ -33,6 +38,7 @@ export async function POST(req: Request) {
   let body: { outboundEnabled?: unknown }
   try { body = await req.json() } catch { return fail("invalid_body", 400) }
   if (typeof body.outboundEnabled !== "boolean") return fail("outbound_enabled_boolean_required", 400)
+  if (body.outboundEnabled && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) return fail("owner_single_use_authorization_gate_not_ready", 423)
   const { data, error } = await auth.session.supabase.rpc("crm_set_messaging_outbound_enabled", {
     p_enabled: body.outboundEnabled,
   })
