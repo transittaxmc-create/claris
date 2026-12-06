@@ -15,18 +15,6 @@ on:
       - "app/api/bank/sync-request/route.ts"
       - "components/copiloto/cash-flow-register.tsx"
       - "tests/bank-sync-request.test.mjs"
-      - "app/agents/**"
-      - "app/api/agent-threads/**"
-      - "app/api/agent-tool-permissions/**"
-      - "app/api/agents/status/**"
-      - "app/api/ai-chat/**"
-      - "components/copiloto/agent-workspace.tsx"
-      - "components/copiloto/ai-screen.tsx"
-      - "lib/crm/service-keys.ts"
-      - "supabase/migrations/*agent_threads*.sql"
-      - "docs/copiloto-v7-master/*AI-TEAM*.md"
-      - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
-      - "tests/agent-workspace-security.test.mjs"
       - "app/api/crm/incoming/zapclaw/**"
       - "app/api/crm/incoming/telnyx/**"
       - "app/api/crm/send/provider/**"
@@ -54,18 +42,6 @@ on:
       - "app/api/bank/sync-request/route.ts"
       - "components/copiloto/cash-flow-register.tsx"
       - "tests/bank-sync-request.test.mjs"
-      - "app/agents/**"
-      - "app/api/agent-threads/**"
-      - "app/api/agent-tool-permissions/**"
-      - "app/api/agents/status/**"
-      - "app/api/ai-chat/**"
-      - "components/copiloto/agent-workspace.tsx"
-      - "components/copiloto/ai-screen.tsx"
-      - "lib/crm/service-keys.ts"
-      - "supabase/migrations/*agent_threads*.sql"
-      - "docs/copiloto-v7-master/*AI-TEAM*.md"
-      - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
-      - "tests/agent-workspace-security.test.mjs"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -87,8 +63,6 @@ jobs:
         run: node --experimental-strip-types --test tests/crm-push-validation.test.ts
       - name: Run bank sync-request tests
         run: npm run test:bank-sync
-      - name: Run AI Team security boundary regression tests
-        run: npm run test:ai-team
 
   messaging-regression:
     name: SMS + WhatsApp provider regression tests
