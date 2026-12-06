@@ -158,11 +158,11 @@ export async function POST(req: Request) {
     event: eventType, message_id: messageId, timestamp: eventTimestamp,
     delivery_id: deliveryId || undefined, redelivery_of: redeliveryOf || undefined,
     phone_number_id: phoneNumberId,
-    routing_status: eventType === "message.received" ? "owner_quarantine" : routing.status,
-    routing_reason: eventType === "message.received" ? "awaiting_explicit_owner_review" : routing.reason || undefined,
-    resolved_business: eventType === "message.received" ? undefined : routing.business,
-    resolved_lane: eventType === "message.received" ? "quarantine" : routing.lane,
-    resolved_fn: eventType === "message.received" ? "" : routing.fn,
+    routing_status: eventType === "message.received" || eventType === "message.echo" ? "owner_quarantine" : routing.status,
+    routing_reason: eventType === "message.received" || eventType === "message.echo" ? "awaiting_explicit_owner_review" : routing.reason || undefined,
+    resolved_business: eventType === "message.received" || eventType === "message.echo" ? undefined : routing.business,
+    resolved_lane: eventType === "message.received" || eventType === "message.echo" ? "quarantine" : routing.lane,
+    resolved_fn: eventType === "message.received" || eventType === "message.echo" ? "" : routing.fn,
     chat_id: chatId || undefined,
     status: eventType === "message.status" ? providerStatus : undefined,
     from: eventType === "message.received" ? data.from : undefined,
@@ -251,6 +251,32 @@ export async function POST(req: Request) {
           return NextResponse.json({ ok: true, linkedExisting: true, matchedPendingSend: true })
         }
       }
+    }
+
+    // An outbound echo that cannot be matched to an owner-approved CRM send
+    // is evidence of an external/unverified send. Never classify it as a
+    // successful CRM send or trigger client/reservation/media side effects.
+    if (eventType === "message.echo") {
+      const { body, media } = textFor(data)
+      if (!body && !media.length) throw new Error("zapclaw_echo_content_missing")
+      const { error: echoInsertError } = await admin.from("crm_messages").insert({
+        user_id: ownerId, client_id: null, reservation_id: null, channel: "WhatsApp",
+        from_name: String(event.account?.display_name || "WhatsApp Business").slice(0, 120),
+        from_phone: fromPhone, to_phone: toPhone, body,
+        draft_reply: "", approved_reply: "", status: "pending",
+        send_state: "indeterminate",
+        send_error: "Unmatched outbound WhatsApp echo. This was not verified as an owner-authorized CRM send; owner review is required.",
+        send_via: "", sent_at: null, approved_at: null, needs_follow_up: true,
+        lane: "wa_personal", fn: "", direction: "outbound",
+        ext_source: "zapclaw", ext_id: messageId, provider_message_id: messageId,
+        provider_status: "unverified_external_echo", provider_status_at: eventTimestamp,
+        media: media.map((item) => ({ ...item, storage_status: "owner_review_not_downloaded" })),
+        chat_id: chatId, chat_name: String(data.contact_name || ""),
+        created_at: eventTimestamp, updated_at: new Date().toISOString(),
+      })
+      if (echoInsertError && echoInsertError.code !== "23505") throw new Error("zapclaw_unverified_echo_persist_failed")
+      await finishEvent(admin, ownerId, saved.id)
+      return NextResponse.json({ ok: true, quarantined: true, reason: "unmatched_outbound_echo_requires_owner_review" })
     }
 
     const contactPhone = inbound ? fromPhone : toPhone
