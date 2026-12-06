@@ -77,3 +77,22 @@ This is a source-level hardening change only. It has **not yet been CI-certified
 - SMS provider eligibility for the unchanged wireless numbers remains externally unverified.
 
 **Next action:** obtain exact-head CI success for the allowlist hardening (without Production deploy), then owner completes ZapClaw's existing-number connection from a computer. After that, configure/verify the signed inbound webhook and test owner-controlled inbound delivery to CRM Quarantine. Outbound stays locked.
+
+
+## Exact-head source validation completed
+
+**Validated commit:** `6d41808a0e19093a15297250358943ac4f2fb6bf`  
+**GitHub Actions run:** `47696344945`  
+**Result:** 3/3 jobs **SUCCESS**:
+1. SMS + WhatsApp provider regression tests — SUCCESS. The logs explicitly include:
+   - `accepts only exact owner-configured WhatsApp sender IDs`
+   - `webhook rejects unconfigured sender IDs before persisting provider events`
+   - inbound SMS and WhatsApp quarantine/no-side-effect regression checks.
+2. Synthetic push endpoint tests — SUCCESS.
+3. Next.js source build with no production credentials — SUCCESS, including SMS/WhatsApp TypeScript checks.
+
+The exact-head combined status still reports Vercel **failure** at the deployment build-rate-limit/upgrade URL. Therefore source tests/build are certified for the validated SHA, but there is no current-head Preview deployment and no runtime/provider/device verification. Do not confuse the successful GitHub Actions build with a Vercel Preview.
+
+PR #156 remains Draft/open/unmerged. No Production deployment, provider account change, webhook secret installation, database migration, phone-number/SIM/carrier/voice change, or live message occurred.
+
+**Next dependency:** owner-authenticated ZapClaw computer session to verify/connect the existing WhatsApp Business number and inspect webhook configuration. After secure configuration and a Preview deployment when Vercel quota permits, perform inbound-only owner-controlled test and verify the CRM Quarantine row. SMS remains blocked on line-specific carrier confirmation. Outbound stays locked.
