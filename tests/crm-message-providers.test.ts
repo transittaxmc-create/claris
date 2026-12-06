@@ -181,6 +181,9 @@ test("lost ZapClaw send responses are reconciled only by same-key replay inside 
   assert.ok(providerStatus.includes("10 * 60 * 1000"))
   assert.ok(providerStatus.includes("zapclaw_indeterminate_requires_manual_review"))
   assert.ok(providerStatus.includes("Never generate a replacement key here"))
+  assert.ok(providerStatus.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY"))
+  assert.ok(providerStatus.includes("OUTBOUND_LOCK_ERROR"))
+  assert.ok(providerStatus.indexOf("OUTBOUND_LOCK_ERROR") < providerStatus.indexOf('fetch(base + "/api/v1/send/text"'))
   assert.ok(providerStatus.includes("IDEMPOTENCY_IN_PROGRESS"))
 })
 
