@@ -41,6 +41,8 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createBridgeReceiver } from "../src/bridge-receiver.js";
+import { loadConfig } from "../src/config.js";
+import { createSupabaseRpcClient } from "../src/supabase-rpc.js";
 import { S26_BRIDGE_DEVICE_ID } from "../src/transports/amani-device.js";
 import {
   createPairedBridgeInvoker,
@@ -49,8 +51,7 @@ import {
 
 const WATCHER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// Fail closed until the central owner single-use authorization ledger is live.
-const OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false;
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../src/communications-security.js";
 
 function parseArgs(argv) {
   const out = { _: [] };
@@ -104,12 +105,25 @@ async function main() {
       detail: "el receptor físico no abre el puente ni dispara mensajes hasta que el gate central de autorización de un solo uso esté implementado y validado",
     });
   }
+  const liveCfg = loadConfig();
+  if (liveCfg.testMode || !liveCfg.liveEnabled || liveCfg.rpcMode !== "supabase") {
+    fail(3, { error: "physical_live_configuration_not_ready", detail: "El receptor exige WATCHER_TEST_MODE=false, WATCHER_LIVE_ENABLED=true y RPC Supabase." });
+  }
+  const liveRpc = createSupabaseRpcClient(liveCfg);
   const pairingToken = randomUUID();
   const receiver = createBridgeReceiver({
     baseDir: base,
     secret,
     deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
     invocationToken: pairingToken,
+    consumeOwnerAuthorization: ({ messageId, recipientPhone, text, executorId }) => liveRpc.consumePhoneAuthorization({
+      ownerId: liveCfg.ownerId,
+      deviceId: liveCfg.deviceId,
+      messageId,
+      recipientPhone,
+      text,
+      executorId,
+    }),
     invokeDevice: createPairedBridgeInvoker({
       token: pairingToken,
       invoker: createRuntimeBridgeInvoker({ method: rpcMethod }),
