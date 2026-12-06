@@ -61,6 +61,8 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../src/communications-security.js";
+import { loadConfig } from "../src/config.js";
+import { createSupabaseRpcClient } from "../src/supabase-rpc.js";
 import { createFileQueue } from "../src/filequeue.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createDeviceConsumer } from "../src/device-consumer.js";
@@ -145,12 +147,25 @@ async function main() {
     // EJECUTOR REAL (ronda 5): el transporte delega en el ejecutor
     // telefónico real, que consume el permiso en su acto y dispara
     // por el puente real de dispositivos de Muse.
+    const liveCfg = loadConfig();
+    if (liveCfg.testMode || !liveCfg.liveEnabled || liveCfg.rpcMode !== "supabase") {
+      fail(3, { error: "physical_live_configuration_not_ready", detail: "El envío físico exige WATCHER_TEST_MODE=false, WATCHER_LIVE_ENABLED=true y RPC Supabase." });
+    }
+    const liveRpc = createSupabaseRpcClient(liveCfg);
     const rendezvous = createBridgeRendezvousFire({ baseDir: base, secret: permitSecret, log: (m) => console.error(m) });
     consumer = createLivePhoneExecutor({
       baseDir: base,
       permitSecret,
       dispatchLock,
       fire: rendezvous.fire,
+      consumeOwnerAuthorization: ({ messageId, recipientPhone, text, executorId }) => liveRpc.consumePhoneAuthorization({
+        ownerId: liveCfg.ownerId,
+        messageId,
+        recipientPhone,
+        senderPhone: liveCfg.senderPhone,
+        text,
+        executorId,
+      }),
       deviceId: process.env.WATCHER_BRIDGE_DEVICE_ID || S26_BRIDGE_DEVICE_ID,
       log: (m) => console.error(m),
     });
