@@ -51,10 +51,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "phone_sms_ingress_not_configured" }, { status: 503 })
   }
 
-  const raw = await request.text()
-  if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
-    return NextResponse.json({ ok: false, error: "request_too_large" }, { status: 413 })
-  }
+  const raw = await readLimitedBody(request)
+  if (raw === null) return NextResponse.json({ ok: false, error: "request_too_large" }, { status: 413 })
   const timestamp = request.headers.get("x-crm-dispatch-timestamp") || ""
   const requestId = request.headers.get("x-crm-dispatch-request-id") || ""
   const signature = request.headers.get("x-crm-dispatch-signature") || ""
