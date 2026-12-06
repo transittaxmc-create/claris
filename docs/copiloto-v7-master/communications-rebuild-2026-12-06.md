@@ -128,3 +128,24 @@ No provider purchase, number port, campaign registration, account activation, se
 
 ### Interim decision
 Telnyx remains a leading **SMS-only candidate**, not yet selected. Vonage remains a meaningful alternative if RCS economics and the current number's porting/hosting path are more favorable. Do not select on per-message price alone. First identify the current line type/carrier and determine whether the number can be hosted or ported without breaking voice. No provider account or number change has been made.
+
+
+## 9. Owner clarification — preserve every existing phone number (2026-12-06)
+
+Miguel explicitly requires **all existing business phone numbers to remain unchanged**. This is a hard acceptance criterion, not a preference.
+
+- Do not purchase, assign, publish or substitute new phone numbers as a workaround.
+- Inventory every existing business number and identify its current carrier, line type (wireless mobile, landline, VoIP, toll-free), voice provider, messaging provider and business lane. Do not ask Miguel to paste full phone numbers into chat; collect the inventory securely through an approved provider/account workflow when needed.
+- Preferred architecture is hosted messaging / SMS enablement on each eligible existing number, with voice staying on its current provider and the public-facing number unchanged.
+- If a number is not eligible for hosted messaging, stop and present the exact limitation and safe alternatives. Do not silently port, forward, replace or reassign it.
+- Any porting proposal must explicitly explain whether voice, SMS, SIM/device use, caller ID, voicemail, emergency calling, and inbound routing would change; include a tested cutover and rollback plan.
+- No port, hosted-SMS order, carrier release, SIM/eSIM change, number reassignment, forwarding change or provider activation without Miguel's separate explicit approval after reviewing the per-number impact.
+- Acceptance test: every existing number remains the same, inbound and outbound voice calls continue normally, and SMS send/receive works through the CRM provider. If any of those cannot be guaranteed for a number, that number is not approved for cutover.
+
+This requirement applies to **all** numbers Miguel currently uses, not only the primary business sender. Provider selection must be based on a per-number eligibility matrix, not on a single assumed line.
+
+### Important provider caveat
+Current Telnyx Hosted SMS guidance says a wireless line whose voice and messaging both reside with a wireless provider is not eligible for its hosted-SMS flow unless voice is first moved to a non-wireless provider. That is not acceptable as an automatic step under Miguel's no-number-change / preserve-voice requirement. Therefore, Telnyx cannot be presumed compatible with every existing line. Compare other providers' hosted-messaging eligibility per line before recommending a provider.
+
+### Next required input
+Ask which carrier(s) currently serve the existing numbers and whether each line is wireless mobile, landline or VoIP. Do not request the full numbers in chat.
