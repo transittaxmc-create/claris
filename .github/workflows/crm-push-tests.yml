@@ -9,7 +9,6 @@ on:
       - "app/api/crm/push/subscribe/route.ts"
       - "app/api/crm/push/test/route.ts"
       - "app/api/crm/send/dispatch/route.ts"
-      - "app/api/crm/incoming/sms/route.ts"
       - "lib/crm/phone-incoming.ts"
       - "lib/crm/phone-dispatch-security.ts"
       - "tests/crm-phone-incoming.test.ts"
