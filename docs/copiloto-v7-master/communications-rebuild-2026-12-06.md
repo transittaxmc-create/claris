@@ -216,3 +216,16 @@ The dedicated ZapClaw receiver now consumes the existing pure routing rules rath
 - Added pure mapping tests and extended the messaging regression gate. These are server-only configuration requirements; no live provider settings were added.
 
 Required additional Vercel variables for a multi-sender setup: `ZAPCLAW_PHONE_NUMBER_LANES` and `ZAPCLAW_TRANSPORT_CHAT_SOURCES`. Do not set them until the exact IDs are read from the existing ZapClaw account and each sender/chat purpose is confirmed by Miguel.
+
+
+## 13. Live CRM database verification — 2026-12-06 (read-only)
+
+Supabase project `mimgwleghecseoymgdug` is `ACTIVE_HEALTHY`. The live migration history includes `20261202010000_crm_message_provider_delivery` and `20261202020000_crm_message_contact_preferences`, but **does not include** `20261206140000_crm_telnyx_provider`.
+
+Live schema inspection confirms:
+- `crm_message_provider_events` has RLS enabled, but its provider check currently permits only `zapclaw` and `muse_phone`. The new Telnyx webhook cannot persist events until the additive Telnyx provider constraint migration is applied.
+- `crm_message_contact_preferences` has RLS enabled and supports both SMS and WhatsApp opt-out state.
+- `crm_messages` permits the current lane values `sms_transport`, `wa_business_transport`, and `wa_personal`. The ZapClaw router therefore stores Tax messages as `lane='wa_personal'`, `fn='taxes'`, with `client_id=NULL`; this keeps Tax separate from Transport while matching the live check constraint. Transport customer chats use `wa_business_transport` / `fn='transport'`; work chats use `wa_personal` / `fn='work_groups'`; unknown sender/chat identities are quarantined with `wa_personal` / empty `fn`.
+- The live `crm_messages` table currently reports zero rows; no existing message rows were modified by this work.
+
+The migration remains draft-only. No production SQL, backup, provider configuration, production environment variable, or live deployment was changed. The previously agreed manual backup gate and explicit production-migration approval remain required before applying `20261206140000_crm_telnyx_provider.sql`.
