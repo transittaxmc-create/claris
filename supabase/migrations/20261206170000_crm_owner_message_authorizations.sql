@@ -300,6 +300,51 @@ begin
 end;
 $function$;
 
+create or replace function public.crm_require_owner_authorization_for_phone_claim()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_text text;
+  v_recipient text;
+begin
+  if new.send_state='sending' and new.send_via='muse_phone' then
+    if new.channel <> 'SMS' or new.lane <> 'sms_transport' then
+      raise exception 'physical_sms_lane_not_authorized' using errcode='42501';
+    end if;
+    v_text := btrim(coalesce(nullif(new.approved_reply,''),new.body,''));
+    v_recipient := regexp_replace(coalesce(new.to_phone,''),'[^0-9]','','g');
+    if v_text='' or length(v_text)>4096 or not exists (
+      select 1
+        from public.crm_message_send_authorizations a
+       where a.user_id=new.user_id
+         and a.message_id=new.id
+         and a.state='approved'
+         and a.expires_at>now()
+         and a.channel='sms'
+         and a.provider='samsung_phone_sms'
+         and a.executor_id='watcher:' || coalesce(new.dispatch_device_id,'')
+         and a.recipient_phone=v_recipient
+         and a.content_sha256=encode(sha256(convert_to(v_text,'UTF8')),'hex')
+    ) then
+      raise exception 'physical_sms_owner_authorization_missing_or_mismatched' using errcode='42501';
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists crm_messages_require_owner_authorization_for_phone_claim on public.crm_messages;
+create trigger crm_messages_require_owner_authorization_for_phone_claim
+before update of send_state on public.crm_messages
+for each row
+when (new.send_state='sending' and new.send_via='muse_phone')
+execute function public.crm_require_owner_authorization_for_phone_claim();
+
+revoke all on function public.crm_require_owner_authorization_for_phone_claim() from public, anon, authenticated, service_role;
+
 revoke all on function public.crm_get_messaging_control() from public, anon, service_role;
 grant execute on function public.crm_get_messaging_control() to authenticated;
 revoke all on function public.crm_set_messaging_outbound_enabled(boolean) from public, anon, service_role;
