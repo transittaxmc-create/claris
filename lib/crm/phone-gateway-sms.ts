@@ -13,10 +13,13 @@ import { createHmac, timingSafeEqual } from "node:crypto"
  * Everything here is PURE: no network, no database, no sending. Outbound is
  * only a request *builder* that no route calls while the gate is false.
  *
- * NOT VERIFIED (confirm against the chosen app's documentation before any
- * live use): the exact signature scheme and the exact payload field names.
- * The scheme below is HMAC-SHA256 over `rawBody + timestamp`, hex, with a
- * 5-minute window; the parser accepts both `sender`/`phoneNumber`.
+ * Verified against the app's published docs on 2026-12-06
+ * (https://docs.sms-gate.app/features/webhooks/): headers X-Signature (hex)
+ * and X-Timestamp (unix seconds); HMAC-SHA256 over rawBody + timestamp; a
+ * +-5 minute window; envelope {deviceId,event,id,payload,webhookId}; payload
+ * fields messageId, message, sender, recipient (nullable), simNumber
+ * (nullable), receivedAt / sentAt / deliveredAt / failedAt / reason.
+ * Still NOT verified: runtime behaviour on the owner's phone and carrier.
  */
 
 export const PHONE_GATEWAY_PROVIDER = "phone_gateway"
@@ -47,8 +50,8 @@ export function phoneGatewayEventKey(id: unknown): string {
 }
 
 export type PhoneGatewayEvent =
-  | { kind: "received"; eventId: string; messageId: string; from: string; text: string; at: string }
-  | { kind: "status"; eventId: string; messageId: string; status: "sent" | "delivered" | "failed"; at: string; error: string }
+  | { kind: "received"; eventId: string; deviceId: string; messageId: string; from: string; text: string; at: string }
+  | { kind: "status"; eventId: string; deviceId: string; messageId: string; status: "sent" | "delivered" | "failed"; at: string; error: string }
   | { kind: "ignored"; event: string }
 
 const STATUS_EVENTS: Record<string, "sent" | "delivered" | "failed"> = {
@@ -65,20 +68,21 @@ export function parsePhoneGatewayEvent(rawBody: string): PhoneGatewayEvent | nul
   const event = String(json.event || json.type || "")
   const p = json.payload && typeof json.payload === "object" ? json.payload : {}
   const eventId = phoneGatewayEventKey(json.id || json.webhookId || p.id)
+  const deviceId = String(json.deviceId || "").trim().slice(0, 200)
   const messageId = String(p.messageId || p.id || "").trim().slice(0, 200)
   const when = (v: unknown) => (v && Number.isFinite(Date.parse(String(v))) ? new Date(String(v)).toISOString() : new Date().toISOString())
   if (event === "sms:received") {
     const from = normalizeGatewayPhone(p.sender || p.phoneNumber)
     const text = String(p.message || p.text || "").slice(0, 4096)
     if (!eventId || !messageId || !from || !text) return null
-    return { kind: "received", eventId, messageId, from, text, at: when(p.receivedAt) }
+    return { kind: "received", eventId, deviceId, messageId, from, text, at: when(p.receivedAt) }
   }
   if (event in STATUS_EVENTS) {
     if (!eventId || !messageId) return null
     const status = STATUS_EVENTS[event]
     // "delivered" is accepted ONLY from the phone's own delivery report event.
     const stamp = status === "delivered" ? p.deliveredAt : status === "failed" ? p.failedAt : p.sentAt
-    return { kind: "status", eventId, messageId, status, at: when(stamp), error: status === "failed" ? String(p.reason || p.error || "SMS failed on the phone").slice(0, 500) : "" }
+    return { kind: "status", eventId, deviceId, messageId, status, at: when(stamp), error: status === "failed" ? String(p.reason || p.error || "SMS failed on the phone").slice(0, 500) : "" }
   }
   return { kind: "ignored", event }
 }

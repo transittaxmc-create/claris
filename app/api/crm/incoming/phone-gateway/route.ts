@@ -32,6 +32,9 @@ export async function POST(req: Request) {
   const event = parsePhoneGatewayEvent(rawBody)
   if (!event) return NextResponse.json({ ok: false, error: "invalid_phone_gateway_event" }, { status: 400 })
   if (event.kind === "ignored") return NextResponse.json({ ok: true, ignored: true, event: event.event })
+  // Optional exact device pin: when set, only the owner's registered phone is accepted.
+  const pinnedDevice = (process.env.PHONE_GATEWAY_DEVICE_ID || "").trim()
+  if (pinnedDevice && event.deviceId !== pinnedDevice) return NextResponse.json({ ok: false, error: "phone_gateway_device_not_allowlisted" }, { status: 403 })
   try {
     const { data: prior, error: priorError } = await admin.from("crm_message_provider_events").select("id,processed_at")
       .eq("user_id", ownerId).eq("provider", PHONE_GATEWAY_PROVIDER).eq("event_key", event.eventId).maybeSingle()

@@ -19,11 +19,17 @@ Una app de Android en el teléfono del 1400 reenvía cada SMS recibido a un webh
 - `tests/phone-gateway-sms.test.ts` (6 pruebas sintéticas) y cableado en `package.json`, `tsconfig.crm-messaging.json` y el workflow.
 - Salida: NO hay ruta de envío. `buildPhoneGatewaySendRequest` no la llama nadie. `OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY` sigue en `false` (no se tocó).
 
-## NO VERIFICADO (confirmar antes de cualquier uso real)
-1. Esquema exacto de firma y nombres de cabeceras (`x-signature`, `x-timestamp`) y de campos (`sender`/`phoneNumber`, `messageId`, `sms:received`...) de la app que se elija. Lo implementado es una suposición razonable y está aislado en un solo archivo.
-2. Qué app usar: candidatas de código abierto (p. ej. SMS Gateway for Android). Falta revisar su licencia, seguridad, permisos y mantenimiento. No se instaló nada.
-3. Que el teléfono siga entregando en segundo plano (ahorro de batería, permisos de SMS en Android reciente) y que Verizon no filtre los envíos desde la app.
-4. Que `delivered` llegue del informe de entrega real del teléfono. El código solo marca delivered con el evento `sms:delivered`.
+## Verificado en la documentación oficial de la app (2026-12-06)
+Fuente: https://docs.sms-gate.app/features/webhooks/ y https://docs.sms-gate.app/skill.md
+- Webhook: cabeceras `X-Signature` (hex) y `X-Timestamp` (segundos); HMAC-SHA256 sobre cuerpo crudo + timestamp; ventana ±5 min. Sobre `{deviceId,event,id,payload,webhookId}`. Campos de `sms:received`: `messageId, message, sender, recipient(null), simNumber(null), receivedAt`. Eventos `sms:sent / sms:delivered / sms:failed`.
+- Reintentos del lado de la app: 2xx en 30 s o reintenta (10 s, 20 s, 40 s... hasta 14 veces). El adaptador es idempotente por `id` del evento, así que los reintentos no duplican.
+- Envío (modo Cloud): `POST https://api.sms-gate.app/3rdparty/v1/messages`, Basic Auth o JWT con alcance `messages:send`; cuerpo `{"textMessage":{"text":"..."},"phoneNumbers":["+1..."],"simNumber":1,"ttl":600}`; texto máx. 160 caracteres; responde 202 con `id` y `status`. El estado de entrega llega por los webhooks, no por consulta.
+- La llave de firma la genera la app (Ajustes → Webhooks → Signing Key); la documentación no muestra cómo fijarla por API.
+
+## Sigue NO verificado
+1. Comportamiento real en el teléfono y con Verizon: entrega en segundo plano, ahorro de batería, permisos de SMS, filtros del carrier.
+2. Licencia, mantenimiento y seguridad de la app (no se instaló nada; no se revisó su código).
+3. Typecheck/build completos del PR (no hay node_modules local; lo hará el CI).
 
 ## Riesgos conocidos
 - Si el teléfono está apagado, sin datos o sin batería, no entra ni sale nada (hay que mostrar "sin señal del teléfono" en la CRM más adelante).
@@ -33,4 +39,30 @@ Una app de Android en el teléfono del 1400 reenvía cada SMS recibido a un webh
 ## Secuencia para llegar a "listo" (cada paso con aprobación aparte)
 1. Elegir y revisar la app (punto 2). 2. Confirmar el esquema real de firma (punto 1) y ajustar el adaptador. 3. Validar la migración en un entorno aislado/respaldo. 4. Variables en Vercel (solo nombres, nunca valores en chat/GitHub): `PHONE_GATEWAY_WEBHOOK_SECRET`, `CRM_SMS_EXISTING_NUMBERS`, `CRM_WEBHOOK_OWNER_ID`. 5. Vista previa del HEAD exacto. 6. Prueba de ENTRADA con un número propio hacia el 1400: debe aparecer en Cuarentena. 7. Autorización de un solo uso (AAL2) validada. 8. Una prueba de SALIDA individual aprobada. Solo entonces se considera operativo.
 
-**ÚLTIMO PASO:** rama creada con adaptador de entrada inerte + pruebas verdes locales; esperando CI del HEAD exacto y revisión de Miguel. Nada activado, nada enviado.
+## Estado real de la SALIDA (por qué no está activa)
+La ruta de envío ya existente (`app/api/crm/send/provider/route.ts`, PR #156) exige la autorización de un solo uso del dueño (sesión MFA + RPC `crm_issue/consume_message_send_authorization` + disparador en la base). Esa seguridad está atada en las migraciones **sin aplicar** `20261206160000` y `20261206170000` a los proveedores `telnyx_sms` y `zapclaw_whatsapp`.
+- Por eso NO creé una ruta de envío paralela ni toqué `OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY`: habría saltado el control que el propio dueño diseñó, y el candado es global (también abriría WhatsApp).
+- La CRM de Supabase (`mimgwleghecseoymgdug`) NO está conectada a la sesión de Claude (solo se ven 4 proyectos viejos, inactivos; el financiero heredado `zrcnpmipdhpjdjkfrrgt` no se tocó). Por eso no pude aplicar ni validar migraciones.
+- Variables en Vercel (solo nombres): existen `CRM_OWNER_USER_ID`, `CRM_SUPABASE_SERVICE_ROLE_KEY` y las públicas de la CRM. NO existen `PHONE_GATEWAY_*` ni `CRM_SMS_EXISTING_NUMBERS`.
+
+### Trabajo siguiente para la salida (lista exacta de ediciones)
+1. En `20261206170000_crm_owner_message_authorizations.sql` (sin aplicar) agregar `phone_gateway_sms` a: el `check` de la línea 14, la comparación de la línea 165, las de la 305, el disparador de las líneas 347/356 y el `when` de la 382.
+2. En `send/provider/route.ts`: elegir `phone_gateway_sms` cuando `CRM_SMS_PROVIDER=phone_gateway`, con `fetch` a `https://api.sms-gate.app/3rdparty/v1/messages` (Basic Auth desde variables `PHONE_GATEWAY_API_USER/PASSWORD`, `ttl` 600, texto ≤160, `phoneNumbers` en E.164). Guardar el `id` devuelto como `provider_message_id` para que `sms:sent/delivered/failed` actualicen el mismo mensaje.
+3. En `send/provider/status/route.ts` y `mensajes.tsx` (línea ~645): mapear el nuevo proveedor.
+4. Validar todo en una rama de Supabase aislada (costo cotizado: $0.01344/hora; requiere aprobación de costo) y solo entonces considerar poner la compuerta en `true`.
+
+## Pasos de Miguel para la prueba de ENTRADA (sin pegar secretos en chats ni en GitHub)
+1. Instalar la app de puerta de enlace en el Samsung del 1400 solo si apruebas la app tras revisarla; elegir modo Cloud; anotar el ID del dispositivo.
+2. En la app, copiar la "Signing Key". En Vercel (Preview de la rama), crear: `PHONE_GATEWAY_WEBHOOK_SECRET` (esa llave), `CRM_SMS_EXISTING_NUMBERS` (el 1400 completo), `PHONE_GATEWAY_DEVICE_ID` (opcional pero recomendado).
+3. Aplicar `20261206180000_crm_phone_gateway_provider.sql` en la CRM (después de respaldo).
+4. Registrar el webhook `sms:received` apuntando a `/api/crm/incoming/phone-gateway` de la vista previa.
+5. Desde TU número 8109, mandar un SMS al 1400. Debe aparecer en Cuarentena (canal SMS, remitente 8109) y como fila en `crm_message_provider_events` con `provider=phone_gateway`.
+
+## Sugerencias para el Agent Gateway / registro de continuidad
+- Registrar este estado como `SMS-1400: ENTRADA lista en código (inerte) · SALIDA bloqueada por migraciones sin aplicar · decisión del dueño 2026-12-06: teléfono como puerta de enlace`.
+- Agregar al contrato del Gateway un campo `channel_state` por canal (SMS / WhatsApp / RCS) con valores `NOT_READY | CODE_READY | CONFIGURED | VERIFIED_INBOUND | VERIFIED_OUTBOUND`, para que ningún agente declare "listo" sin la evidencia correspondiente.
+- Exigir que cada registro de prueba incluya el identificador verificable (id de evento del proveedor + id de la fila de `crm_messages`), nunca solo "enviado".
+- Alerta de salud del teléfono: si no llega un latido o evento en N minutos, mostrar "teléfono sin señal" en la CRM.
+- Corregir la numeración: el documento diario dice que la migración de la compuerta de envío no está validada; mantener la regla de no usar Telnyx para líneas móviles (ver arriba).
+
+**ÚLTIMO PASO:** adaptador de ENTRADA alineado con la documentación oficial de la app, inerte, con pruebas verdes locales. SALIDA: pendiente de migraciones (ver lista exacta). Nada activado, nada enviado, ninguna migración aplicada, Production intacto. Esperando CI del HEAD exacto y la configuración/prueba de Miguel.

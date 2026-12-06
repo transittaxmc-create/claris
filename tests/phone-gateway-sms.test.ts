@@ -21,9 +21,11 @@ test("verifies HMAC over raw body + timestamp and rejects tampering, expiry and 
 
 test("parses a received SMS and normalizes the sender", () => {
   const ev = parsePhoneGatewayEvent(JSON.stringify({ id: "w1", event: "sms:received", payload: { messageId: "m1", sender: "(516) 555-0100", message: "Hola", receivedAt: "2026-12-06T22:00:00Z" } }))
-  assert.deepEqual(ev, { kind: "received", eventId: "phone_gateway:w1", messageId: "m1", from: "15165550100", text: "Hola", at: "2026-12-06T22:00:00.000Z" })
+  assert.deepEqual(ev, { kind: "received", eventId: "phone_gateway:w1", deviceId: "", messageId: "m1", from: "15165550100", text: "Hola", at: "2026-12-06T22:00:00.000Z" })
   const alt = parsePhoneGatewayEvent(JSON.stringify({ id: "w2", event: "sms:received", payload: { messageId: "m2", phoneNumber: "+15165550100", message: "x" } }))
   assert.equal(alt?.kind, "received")
+  const pinned = parsePhoneGatewayEvent(JSON.stringify({ id: "w3", deviceId: "dev-1", event: "sms:received", payload: { messageId: "m3", sender: "5165550100", recipient: null, simNumber: null, message: "x" } }))
+  assert.equal((pinned as any).deviceId, "dev-1")
 })
 
 test("rejects malformed events; ignores unknown ones", () => {
@@ -58,6 +60,7 @@ test("route is inbound-only, inert without config, quarantine-only, and nothing 
   const security = readFileSync(new URL("../lib/crm/communications-security.ts", import.meta.url), "utf8")
   assert.ok(route.includes("phone_gateway_webhook_not_configured"))
   assert.ok(route.includes("verifyPhoneGatewayWebhook"))
+  assert.ok(route.includes("phone_gateway_device_not_allowlisted"))
   assert.ok(route.includes('.eq("user_id", ownerId)'))
   assert.ok(route.includes('lane: "sms_transport"'))
   assert.ok(route.includes('status: "pending"'))
