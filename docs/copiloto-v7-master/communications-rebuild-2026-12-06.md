@@ -464,3 +464,17 @@ These are source-level changes verified by regression tests and build; they are 
 An unmatched provider echo is evidence that a WhatsApp message may already have left through an external client or integration. CRM code can quarantine and surface that evidence after receipt; it cannot retroactively prevent a send performed directly from another linked device, WhatsApp Business app, or a separately authorized provider client. To enforce the owner's rule across every path, the WhatsApp account and all linked devices/external clients must also be controlled and audited before any live activation.
 
 **ÚLTIMO PASO — CONTINUIDAD:** Latest source HEAD `427613c5ca8fd6e3543b416e7e63e2b033a49530` adds quarantine handling for unmatched outbound WhatsApp echoes and preserves that quarantine through status callbacks. This source head has not yet received a CI run; previous 3/3 CI applies only to `a014d2975c2aad02adac870f17c204151d6afd11`. Keep outbound locked. Next: obtain exact-head CI, then continue auditing every sender path and external WhatsApp client boundary before provider activation.
+
+## 19. Exact-head CI passed for echo quarantine — 2026-12-06
+
+- Source HEAD: `427613c5ca8fd6e3543b416e7e63e2b033a49530`.
+- GitHub Actions run: `47692053084`.
+- Exact-source-head result: **3/3 SUCCESS**:
+  1. SMS + WhatsApp provider regression tests — SUCCESS.
+  2. Synthetic push endpoint tests — SUCCESS.
+  3. Next.js source build (no production credentials) — SUCCESS, including AI Team and SMS/WhatsApp TypeScript checks.
+- The regression job includes the new unmatched outbound WhatsApp echo quarantine and status-callback preservation assertions.
+- The latest PR tip may be a later documentation-only commit; the tested application source is exactly the source HEAD above.
+- PR #156 remains Draft/open/unmerged. Outbound remains hard-locked. No provider credentials/configuration verified, no database migration applied, no current-head Preview, no real message sent and no Production changes.
+
+**ÚLTIMO PASO — CONTINUIDAD:** Source HEAD `427613c5ca8fd6e3543b416e7e63e2b033a49530` is CI-verified by run `47692053084` with 3/3 SUCCESS, including the unmatched WhatsApp echo quarantine. Keep outbound disabled. Continue remaining provider identity/number eligibility and external-client security audits; resolve Supabase isolated migration and Vercel Preview gates before any owner-authorized real-device test.
