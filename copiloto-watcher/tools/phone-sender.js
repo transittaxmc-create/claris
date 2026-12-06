@@ -60,6 +60,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../../lib/crm/communications-security.ts";
 import { createFileQueue } from "../src/filequeue.js";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createDeviceConsumer } from "../src/device-consumer.js";
@@ -107,6 +108,9 @@ async function main() {
   }
   const base = path.resolve(args.base);
   const live = args.live === true;
+  if (live && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+    fail(3, { error: "owner_single_use_authorization_gate_not_ready", detail: "el sender físico live permanece bloqueado hasta completar y validar el gate central de autorización" });
+  }
   const liveEnabled = String(process.env.WATCHER_LIVE_ENABLED ?? "false").trim().toLowerCase() === "true";
   if (!live && base === WATCHER_ROOT) {
     fail(2, {
