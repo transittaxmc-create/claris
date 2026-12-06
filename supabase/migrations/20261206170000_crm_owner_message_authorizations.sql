@@ -84,7 +84,7 @@ end;
 $function$;
 
 create or replace function public.crm_set_messaging_outbound_enabled(p_enabled boolean)
-returns table(outbound_enabled boolean, updated_at timestamptz)
+returns table(outbound_enabled boolean, send_gate_ready boolean, updated_at timestamptz)
 language plpgsql
 security definer
 set search_path = public, auth, pg_temp
@@ -119,7 +119,7 @@ begin
   insert into public.crm_messaging_control_events(actor_user_id,previous_enabled,new_enabled)
   values(v_user_id,coalesce(v_previous,false),coalesce(p_enabled,false));
   return query
-    select c.outbound_enabled,c.updated_at
+    select c.outbound_enabled,c.outbound_gate_ready,c.updated_at
       from public.crm_messaging_control c where c.control_key='global';
 end;
 $function$;
