@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
-import { uniqueClientIdForPhone } from "@/lib/crm/message-providers"
 import { normalizeTelnyxPhone, telnyxEventKey, telnyxStatus, verifyTelnyxWebhook } from "@/lib/crm/telnyx-sms"
 
 export const runtime = "nodejs"
@@ -70,27 +69,11 @@ export async function POST(req: Request) {
       const text = String(payload.text || "").slice(0, 4096)
       const body = text || (payload.type === "MMS" ? "[MMS message]" : "")
       if (!body) throw new Error("telnyx_message_content_missing")
-      const { data: clients, error: clientError } = await admin.from("crm_clients").select("id,phone")
-        .eq("user_id", ownerId).not("phone", "is", null).limit(5000)
-      if (clientError) throw new Error("telnyx_contact_lookup_failed")
-      const clientId = uniqueClientIdForPhone(clients || [], fromPhone)
-      const keyword = text.trim().toUpperCase()
-      const optedOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
-      const optedIn = ["START", "UNSTOP"].includes(keyword)
-      if (optedOut || optedIn) {
-        const now = new Date().toISOString()
-        const { error } = await admin.from("crm_message_contact_preferences").upsert({
-          user_id: ownerId, phone: fromPhone, sms_consent_status: optedOut ? "opted_out" : "opted_in",
-          sms_consent_at: optedIn ? now : null, sms_opted_out_at: optedOut ? now : null,
-          sms_consent_source: "telnyx_keyword", sms_consent_evidence: keyword, updated_at: now,
-        }, { onConflict: "user_id,phone" })
-        if (error) throw new Error("telnyx_consent_update_failed")
-      }
       const { error: insertError } = await admin.from("crm_messages").insert({
-        user_id: ownerId, client_id: clientId, reservation_id: null, channel: "SMS",
-        lane: "sms_transport", fn: "transport", from_name: fromPhone, from_phone: fromPhone, to_phone: toPhone,
+        user_id: ownerId, client_id: null, reservation_id: null, channel: "SMS",
+        lane: "sms_transport", fn: "", from_name: fromPhone, from_phone: fromPhone, to_phone: toPhone,
         body, draft_reply: "", approved_reply: "", status: "pending", send_state: "", send_error: "",
-        send_via: "telnyx_sms", direction: "inbound", needs_follow_up: false,
+        send_via: "", direction: "inbound", needs_follow_up: true,
         ext_source: "telnyx", ext_id: providerMessageId, provider_message_id: providerMessageId,
         provider_status: "received", provider_status_at: occurredAt, created_at: occurredAt, updated_at: new Date().toISOString(),
       })
