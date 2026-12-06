@@ -255,7 +255,6 @@ export function createLivePhoneExecutor({
       await consumeOwnerAuthorization({
         messageId,
         recipientPhone: envelope.to,
-        senderPhone: null,
         text: envelope.text,
         executorId,
         attemptId,
