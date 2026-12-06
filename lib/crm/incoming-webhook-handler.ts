@@ -1,5 +1,3 @@
-import { parseMessageForReservation } from "./parse-message.ts"
-import { uniqueClientIdForPhone } from "./message-providers.ts"
 import {
   normalizeCrmIncomingChannel,
   resolveCrmWebhookAccount,
@@ -112,22 +110,10 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   if (existing.error) return { status: 502, body: { error: "webhook_idempotency_check_failed" } }
   if (existing.data) return { status: 200, body: { ok: true, duplicate: true } }
 
-  // Link the message to the client's file when the phone matches exactly
-  // one client — the same rule the ZapClaw route applies. A lookup failure
-  // never blocks the message itself.
-  let clientId: string | null = null
-  try {
-    const clients = await supabase.from("crm_clients")
-      .select("id,phone").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
-    if (!clients.error) clientId = uniqueClientIdForPhone(clients.data || [], from)
-  } catch { clientId = null }
-
-  const parsed = parseMessageForReservation(messageText)
-  const isOrder = !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
   const nowIso = new Date(deps.nowMs ?? Date.now()).toISOString()
   const inserted = await supabase.from("crm_messages").insert({
     user_id: account.userId,
-    client_id: clientId,
+    client_id: null,
     reservation_id: null,
     lane: laneFor(account.fn, channel),
     fn: account.fn,
@@ -145,7 +131,7 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     send_state: "",
     send_error: "",
     send_via: "",
-    needs_follow_up: isOrder,
+    needs_follow_up: false,
     provider_status: "received",
     provider_status_at: nowIso,
     media: [],
@@ -158,23 +144,5 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     return { status: 502, body: { error: "webhook_message_write_failed" } }
   }
 
-  // The row is filed. Fire the instant alert from the server — no agent
-  // pass, no phone bridge. A failed alert is reported, never hidden, and
-  // never unmakes the filed message.
-  let alert: "sent" | "failed" | "not_configured" = "not_configured"
-  if (deps.notify) {
-    try {
-      const result = await deps.notify({
-        userId: account.userId,
-        messageId: String(inserted.data?.id || ""),
-        channel,
-        fromName: fromName || from,
-        fromPhone: from,
-        body: messageText,
-        isOrder,
-      })
-      alert = !result || result.sent > 0 ? "sent" : "failed"
-    } catch { alert = "failed" }
-  }
-  return { status: 200, body: { ok: true, duplicate: false, isOrder, alert } }
+  return { status: 200, body: { ok: true, quarantined: true, duplicate: false } }
 }
