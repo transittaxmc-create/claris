@@ -195,6 +195,14 @@ export async function POST(req: Request) {
   if (channel === "sms") {
     try {
       await consumeAuthorization()
+    } catch {
+      await saveState(admin, auth.session.userId, messageId, {
+        send_state: "queued", provider_status: "",
+        send_error: "Owner authorization was not consumed; no provider request was made.",
+      }).catch(() => null)
+      return jsonError("owner_message_authorization_consume_denied", 423)
+    }
+    try {
       const response = await fetch("https://api.telnyx.com/v2/messages", {
         method: "POST",
         headers: {
@@ -265,6 +273,14 @@ export async function POST(req: Request) {
   }
   try {
     await consumeAuthorization()
+  } catch {
+    await saveState(admin, auth.session.userId, messageId, {
+      send_state: "queued", provider_status: "",
+      send_error: "Owner authorization was not consumed; no provider request was made.",
+    }).catch(() => null)
+    return jsonError("owner_message_authorization_consume_denied", 423)
+  }
+  try {
     const response = await fetch(base + "/api/v1/send/text", {
       method: "POST",
       headers: {
