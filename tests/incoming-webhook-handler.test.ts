@@ -117,15 +117,15 @@ test("returns duplicate without INSERT when the event already exists", async () 
   assert.deepEqual(result.body, { ok: true, duplicate: true })
   assert.equal(mock.state.inserted.length, 0)
 })
-test("files an SMS with the app's own lane vocabulary, links the client file and ignores payload user_id", async () => {
+test("files an SMS in quarantine without matching, parsing or side effects and ignores payload user_id", async () => {
   const mock = mockDb({ clients: [{ id: "client-1", phone: "+1 (555) 000-0001" }, { id: "client-2", phone: "999" }] })
   const result = await run(signedRequest(), () => mock.db)
   assert.equal(result.status, 200)
-  assert.deepEqual(result.body, { ok: true, duplicate: false, isOrder: true, alert: "not_configured" })
+  assert.deepEqual(result.body, { ok: true, quarantined: true, duplicate: false })
   assert.equal(mock.state.inserted.length, 1)
   assert.deepEqual(mock.state.inserted[0], {
     user_id: ownerTransport,
-    client_id: "client-1",
+    client_id: null,
     reservation_id: null,
     lane: "sms_transport",
     fn: "transport",
@@ -143,7 +143,7 @@ test("files an SMS with the app's own lane vocabulary, links the client file and
     send_state: "",
     send_error: "",
     send_via: "",
-    needs_follow_up: true,
+    needs_follow_up: false,
     provider_status: "received",
     provider_status_at: nowIso,
     media: [],
@@ -170,36 +170,24 @@ test("maps a Tax account to the Tax owner, fn and personal lane, independently o
   assert.equal(mock.state.inserted[0].fn, "taxes")
   assert.equal(mock.state.inserted[0].lane, "wa_personal")
 })
-test("a failing client lookup never blocks the message", async () => {
+test("quarantine persists without querying client records", async () => {
   const mock = mockDb({ clientsError: true })
   const result = await run(signedRequest(), () => mock.db)
   assert.equal(result.status, 200)
   assert.equal(mock.state.inserted[0].client_id, null)
 })
-test("fires the instant alert once, after the row is filed", async () => {
+test("inbound quarantine never invokes owner push or any notification callback", async () => {
   const mock = mockDb()
-  const seen: any[] = []
+  let calls = 0
   const result = await run(signedRequest(), () => mock.db, {
-    notify: async (n: any) => { seen.push(n); return { sent: 1 } },
+    notify: async () => { calls += 1; return { sent: 1 } },
   })
   assert.equal(result.status, 200)
-  assert.equal(result.body.alert, "sent")
-  assert.equal(seen.length, 1)
-  assert.equal(seen[0].userId, ownerTransport)
-  assert.equal(seen[0].messageId, "new-id")
-  assert.equal(seen[0].fromPhone, "15550000001")
-  assert.equal(seen[0].isOrder, true)
-})
-test("a failed alert is reported but never unmakes the filed message", async () => {
-  const mock = mockDb()
-  const result = await run(signedRequest(), () => mock.db, {
-    notify: async () => { throw new Error("push down") },
-  })
-  assert.equal(result.status, 200)
-  assert.equal(result.body.ok, true)
-  assert.equal(result.body.alert, "failed")
+  assert.deepEqual(result.body, { ok: true, quarantined: true, duplicate: false })
+  assert.equal(calls, 0)
   assert.equal(mock.state.inserted.length, 1)
 })
+
 test("no alert fires for a duplicate", async () => {
   const mock = mockDb({ existing: true })
   let calls = 0
