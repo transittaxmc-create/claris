@@ -20,6 +20,7 @@
     "test:crm-delete": "node --experimental-strip-types --test tests/crm-delete-sync.test.mjs",
     "test:panel-reservation": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/panel-reservation.test.ts",
     "test:crm-incoming": "node --experimental-strip-types --test tests/crm-incoming-validation.test.ts",
+    "test:crm-phone-incoming": "node --experimental-strip-types --test tests/crm-phone-incoming.test.ts",
     "test:bank-sync": "node --test tests/bank-sync-request.test.mjs",
     "test:trip-receipt": "node --test tests/trip-receipt-security.test.mjs",
     "test:square-security": "node --test tests/square-payment-security.test.mjs",

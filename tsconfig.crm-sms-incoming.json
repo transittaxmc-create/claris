@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "incremental": false
+  },
+  "include": [
+    "next-env.d.ts",
+    "app/api/crm/send/dispatch/route.ts",
+    "lib/crm/phone-incoming.ts",
+    "lib/crm/phone-dispatch-security.ts",
+    "lib/crm/message-providers.ts",
+    "lib/crm/parse-message.ts",
+    "lib/crm/supabase-admin.ts",
+    "lib/crm-push.ts",
+    "tests/crm-phone-incoming.test.ts"
+  ],
+  "exclude": ["node_modules", ".next"]
+}

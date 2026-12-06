@@ -2,6 +2,10 @@ import { createHash, randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { crmSupabaseAdminReady, diagnoseCrmKeys } from "@/lib/crm/supabase-admin"
 import { verifyPhoneDispatchSignature } from "@/lib/crm/phone-dispatch-security"
+import { normalizeProviderPhone, providerEventKey, uniqueClientIdForPhone } from "@/lib/crm/message-providers"
+import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { parseMusePhoneInbound } from "@/lib/crm/phone-incoming"
+import { crmPushIsConfigured, sendCrmPushToUser } from "@/lib/crm-push"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -9,6 +13,7 @@ export const dynamic = "force-dynamic"
 type DispatchBody =
   | { action: "claim" }
   | { action: "result"; messageId: string; attemptId: string; outcome: "sent" | "failed"; error?: string }
+  | { action: "inbound"; deviceId: string; externalMessageId?: string; messageId?: string; fromPhone?: string; toPhone?: string; text?: string; receivedAt?: string; fromName?: string; media?: unknown[] }
 
 
 
@@ -17,6 +22,7 @@ export async function POST(req: Request) {
   if (secret.length < 32) return NextResponse.json({ ok: false, error: "phone_dispatch_not_configured" }, { status: 503 })
 
   const raw = await req.text()
+  if (Buffer.byteLength(raw, "utf8") > 32_000) return NextResponse.json({ ok: false, error: "request_too_large" }, { status: 413 })
   const timestamp = req.headers.get("x-crm-dispatch-timestamp") || ""
   const requestId = req.headers.get("x-crm-dispatch-request-id") || ""
   const signature = req.headers.get("x-crm-dispatch-signature") || ""
@@ -74,6 +80,164 @@ export async function POST(req: Request) {
       if (error) return NextResponse.json({ ok: false, error: "dispatch_response_persist_failed" }, { status: 502 })
     }
     return NextResponse.json(payload, { status })
+  }
+
+  if (body.action === "inbound") {
+    const ownerId = process.env.CRM_PHONE_DISPATCH_OWNER_ID || process.env.CRM_OWNER_USER_ID || ""
+    const expectedDevice = process.env.CRM_PHONE_DISPATCH_DEVICE_ID || "samsung-s26-ultra"
+    const expectedPhone = normalizeProviderPhone(process.env.CRM_PHONE_DISPATCH_PHONE_NUMBER)
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId)) {
+      return respond({ ok: false, error: "phone_dispatch_owner_not_configured" }, 503)
+    }
+    if (!expectedPhone) return respond({ ok: false, error: "phone_inbound_number_not_configured" }, 503)
+
+    const inbound = parseMusePhoneInbound(body)
+    if (!inbound) return respond({ ok: false, error: "invalid_phone_inbound_message" }, 400)
+    if (inbound.deviceId !== expectedDevice) return respond({ ok: false, error: "dispatch_device_not_allowed" }, 403)
+    if (inbound.toPhone !== expectedPhone) return respond({ ok: false, error: "phone_inbound_recipient_mismatch" }, 403)
+    if (inbound.hasMedia) return respond({ ok: false, error: "mms_media_not_yet_supported" }, 422)
+
+    const receivedAt = inbound.receivedAt || new Date().toISOString()
+    const eventKey = providerEventKey(["muse_phone", "message.inbound", inbound.messageId])
+    const { data: existingEvent, error: eventReadError } = await db.from("crm_message_provider_events")
+      .select("id,processed_at")
+      .eq("user_id", ownerId).eq("provider", "muse_phone").eq("event_key", eventKey).maybeSingle()
+    if (eventReadError) return respond({ ok: false, error: "phone_inbound_event_read_failed" }, 503)
+    if (existingEvent?.processed_at) return respond({ ok: true, duplicate: true, providerMessageId: inbound.messageId })
+
+    let eventId: string | null = existingEvent?.id || null
+    if (!eventId) {
+      const { data: insertedEvent, error: eventInsertError } = await db.from("crm_message_provider_events").insert({
+        user_id: ownerId,
+        provider: "muse_phone",
+        event_key: eventKey,
+        event_type: "message.inbound",
+        external_message_id: inbound.messageId,
+        payload: {
+          from_phone: inbound.fromPhone,
+          to_phone: inbound.toPhone,
+          body: inbound.body,
+          received_at: receivedAt,
+        },
+      }).select("id").single()
+      if (eventInsertError?.code === "23505") {
+        const { data: racedEvent, error: racedError } = await db.from("crm_message_provider_events")
+          .select("id,processed_at")
+          .eq("user_id", ownerId).eq("provider", "muse_phone").eq("event_key", eventKey).maybeSingle()
+        if (racedError || !racedEvent) return respond({ ok: false, error: "phone_inbound_event_retry_required" }, 503)
+        if (racedEvent.processed_at) return respond({ ok: true, duplicate: true, providerMessageId: inbound.messageId })
+        eventId = racedEvent.id
+      } else if (eventInsertError || !insertedEvent) {
+        return respond({ ok: false, error: "phone_inbound_event_persist_failed" }, 503)
+      } else {
+        eventId = insertedEvent.id
+      }
+    }
+    if (!eventId) return respond({ ok: false, error: "phone_inbound_event_id_missing" }, 503)
+
+    const { data: duplicateMessage, error: duplicateReadError } = await db.from("crm_messages")
+      .select("id")
+      .eq("user_id", ownerId).eq("ext_source", "muse_phone").eq("ext_id", inbound.messageId).maybeSingle()
+    if (duplicateReadError) return respond({ ok: false, error: "phone_inbound_message_lookup_failed" }, 503)
+
+    let crmMessageId = duplicateMessage?.id || null
+    let isDuplicate = Boolean(duplicateMessage)
+    if (!crmMessageId) {
+      const { data: clientRows, error: clientReadError } = await db.from("crm_clients")
+        .select("id,phone").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
+      if (clientReadError) {
+        await db.from("crm_message_provider_events").update({ processing_error: "contact_lookup_failed" }).eq("id", eventId).eq("user_id", ownerId)
+        return respond({ ok: false, error: "phone_inbound_contact_lookup_failed" }, 503)
+      }
+      const clientId = uniqueClientIdForPhone(clientRows || [], inbound.fromPhone)
+      const keyword = inbound.body.trim().toUpperCase()
+      const smsOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
+      const smsOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
+      const smsHelp = ["HELP", "INFO"].includes(keyword)
+      const now = new Date().toISOString()
+
+      if (smsOptOut || smsOptIn) {
+        const { error: consentError } = await db.from("crm_message_contact_preferences").upsert({
+          user_id: ownerId,
+          phone: inbound.fromPhone,
+          sms_consent_status: smsOptOut ? "opted_out" : "opted_in",
+          sms_consent_at: smsOptIn ? now : null,
+          sms_opted_out_at: smsOptOut ? now : null,
+          sms_consent_source: "muse_phone_keyword",
+          sms_consent_evidence: inbound.body.slice(0, 500),
+          updated_at: now,
+        }, { onConflict: "user_id,phone" })
+        if (consentError) {
+          await db.from("crm_message_provider_events").update({ processing_error: "consent_update_failed" }).eq("id", eventId).eq("user_id", ownerId)
+          return respond({ ok: false, error: "phone_inbound_consent_update_failed" }, 503)
+        }
+      }
+
+      const parsed = parseMessageForReservation(inbound.body, new Date(receivedAt))
+      const { data: insertedMessage, error: messageInsertError } = await db.from("crm_messages").insert({
+        user_id: ownerId,
+        client_id: clientId,
+        reservation_id: null,
+        channel: "SMS",
+        from_name: inbound.fromName || inbound.fromPhone,
+        from_phone: inbound.fromPhone,
+        to_phone: inbound.toPhone,
+        chat_id: inbound.fromPhone,
+        chat_name: inbound.fromName || inbound.fromPhone,
+        body: inbound.body,
+        draft_reply: smsHelp ? "Thanks for reaching out. What can we help you with?" : "",
+        approved_reply: "",
+        status: "pending",
+        send_state: "",
+        send_error: "",
+        send_via: "",
+        needs_follow_up: smsHelp || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate),
+        lane: "sms_transport",
+        fn: "transport",
+        direction: "inbound",
+        ext_source: "muse_phone",
+        ext_id: inbound.messageId,
+        provider_message_id: inbound.messageId,
+        provider_status: "received",
+        provider_status_at: receivedAt,
+        media: [],
+        created_at: receivedAt,
+        updated_at: now,
+      }).select("id").single()
+
+      if (messageInsertError?.code === "23505") {
+        const { data: racedMessage, error: racedMessageError } = await db.from("crm_messages")
+          .select("id").eq("user_id", ownerId).eq("ext_source", "muse_phone").eq("ext_id", inbound.messageId).maybeSingle()
+        if (racedMessageError || !racedMessage) {
+          await db.from("crm_message_provider_events").update({ processing_error: "duplicate_reconcile_failed" }).eq("id", eventId).eq("user_id", ownerId)
+          return respond({ ok: false, error: "phone_inbound_duplicate_reconcile_failed" }, 503)
+        }
+        crmMessageId = racedMessage.id
+        isDuplicate = true
+      } else if (messageInsertError || !insertedMessage) {
+        await db.from("crm_message_provider_events").update({ processing_error: "message_insert_failed" }).eq("id", eventId).eq("user_id", ownerId)
+        return respond({ ok: false, error: "phone_inbound_message_persist_failed" }, 503)
+      } else {
+        crmMessageId = insertedMessage.id
+      }
+    }
+
+    const { error: eventFinishError } = await db.from("crm_message_provider_events")
+      .update({ processed_at: new Date().toISOString(), processing_error: "" })
+      .eq("id", eventId).eq("user_id", ownerId)
+    if (eventFinishError) return respond({ ok: false, error: "phone_inbound_event_ack_failed" }, 503)
+
+    if (!isDuplicate && crmMessageId && crmPushIsConfigured()) {
+      try {
+        await sendCrmPushToUser(ownerId, {
+          title: "New SMS message",
+          body: ((inbound.fromName || inbound.fromPhone) + ": " + inbound.body).slice(0, 240),
+          url: "/",
+          tag: "crm-incoming-sms-" + crmMessageId,
+        })
+      } catch {}
+    }
+    return respond({ ok: true, received: true, duplicate: isDuplicate, messageId: crmMessageId, providerMessageId: inbound.messageId })
   }
 
   if (body.action === "claim") {
