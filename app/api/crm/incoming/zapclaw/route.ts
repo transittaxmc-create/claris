@@ -293,26 +293,64 @@ export async function POST(req: Request) {
 
     const contactPhone = inbound ? fromPhone : toPhone
     const inboundKeyword = inbound ? String(((data.text as Record<string, unknown> | undefined)?.body) || "").trim().toUpperCase() : ""
-    const waHelp = inbound && routing.transportCustomerInbox && ["HELP", "INFO"].includes(inboundKeyword)
     if (inbound && contactPhone) {
-      const keyword = inboundKeyword
-      const waOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)
-      const waOptIn = ["START", "UNSTOP", "YES"].includes(keyword)
-      if (waOptOut || waOptIn) {
+      const waOptOut = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(inboundKeyword)
+      if (waOptOut) {
         const now = new Date().toISOString()
         const { error: preferenceError } = await admin.from("crm_message_contact_preferences").upsert({
           user_id: ownerId,
           phone: contactPhone,
-          whatsapp_consent_status: waOptOut ? "opted_out" : "opted_in",
-          whatsapp_consent_at: waOptIn ? now : null,
-          whatsapp_opted_out_at: waOptOut ? now : null,
+          whatsapp_consent_status: "opted_out",
+          whatsapp_consent_at: null,
+          whatsapp_opted_out_at: now,
           whatsapp_consent_source: "zapclaw_keyword",
-          whatsapp_consent_evidence: keyword,
+          whatsapp_consent_evidence: inboundKeyword,
           updated_at: now,
         }, { onConflict: "user_id,phone" })
         if (preferenceError) throw new Error("zapclaw_consent_update_failed")
       }
     }
+
+    // Inbound WhatsApp is quarantined: no client matching, booking parsing,
+    // media downloads, draft replies, opt-in changes, or push/agent side effects.
+    if (inbound) {
+      const { body, media } = textFor(data)
+      if (!body && !media.length) throw new Error("zapclaw_message_content_missing")
+      const { error: insertError } = await admin.from("crm_messages").insert({
+        user_id: ownerId,
+        client_id: null,
+        reservation_id: null,
+        channel: "WhatsApp",
+        from_name: String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120),
+        from_phone: fromPhone,
+        to_phone: toPhone,
+        body,
+        draft_reply: "",
+        approved_reply: "",
+        status: "pending",
+        send_state: "",
+        send_error: "",
+        send_via: "",
+        needs_follow_up: false,
+        lane: routing.lane,
+        fn: routing.fn,
+        direction: "inbound",
+        ext_source: "zapclaw",
+        ext_id: messageId,
+        provider_message_id: messageId,
+        provider_status: "received",
+        provider_status_at: eventTimestamp,
+        media: media.map((item) => ({ ...item, storage_status: "quarantine_not_downloaded" })),
+        chat_id: chatId,
+        chat_name: String(data.contact_name || ""),
+        created_at: eventTimestamp,
+        updated_at: new Date().toISOString(),
+      })
+      if (insertError && insertError.code !== "23505") throw new Error("zapclaw_message_persist_failed")
+      await finishEvent(admin, ownerId, saved.id)
+      return NextResponse.json({ ok: true, quarantined: true, duplicate: insertError?.code === "23505" })
+    }
+
     const { data: clientRows, error: contactError } = routing.transportCustomerInbox && contactPhone
       ? await admin.from("crm_clients").select("id,phone").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
       : { data: [], error: null }
