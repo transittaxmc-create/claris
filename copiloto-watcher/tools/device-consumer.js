@@ -48,6 +48,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY } from "../../lib/crm/communications-security.ts";
 import { createDispatchLock } from "../src/dispatch-lock.js";
 import { createDeviceConsumer } from "../src/device-consumer.js";
 import { createBridgeRendezvousFire, createLivePhoneExecutor } from "../src/live-phone-executor.js";
@@ -83,6 +84,9 @@ async function main() {
   }
   const base = path.resolve(args.base);
   const live = args.live === true;
+  if (live && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY) {
+    fail(3, { error: "owner_single_use_authorization_gate_not_ready", detail: "el consumidor físico live permanece bloqueado hasta completar y validar el gate central de autorización" });
+  }
   if (live) {
     const liveEnabled = String(process.env.WATCHER_LIVE_ENABLED ?? "false").trim().toLowerCase() === "true";
     if (!liveEnabled) {
