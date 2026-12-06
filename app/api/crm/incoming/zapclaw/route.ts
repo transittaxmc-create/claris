@@ -181,6 +181,15 @@ export async function POST(req: Request) {
         await finishEvent(admin, ownerId, saved.id)
         return NextResponse.json({ ok: true, ignoredStatus: providerStatus })
       }
+      const { data: quarantinedEcho, error: quarantineLookupError } = await admin.from("crm_messages")
+        .select("id,provider_status").eq("user_id", ownerId).eq("ext_source", "zapclaw")
+        .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId + ",provider_reference_id.eq." + messageId)
+        .limit(1).maybeSingle()
+      if (quarantineLookupError) throw new Error("zapclaw_quarantine_status_lookup_failed")
+      if (quarantinedEcho?.provider_status === "unverified_external_echo") {
+        await finishEvent(admin, ownerId, saved.id)
+        return NextResponse.json({ ok: true, quarantined: true, status: providerStatus })
+      }
       const update: Record<string, unknown> = {
         provider_status: providerStatus,
         provider_status_at: eventTimestamp,
