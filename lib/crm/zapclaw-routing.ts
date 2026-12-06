@@ -12,6 +12,12 @@ export type ZapClawMessageRouting = {
   parseReservation: boolean
 }
 
+/** Return true only for an exact provider sender ID explicitly configured by the owner. */
+export function isConfiguredZapClawSender(phoneNumberId: unknown, mappings: readonly WhatsAppSenderLaneMapping[]): boolean {
+  const id = typeof phoneNumberId === "string" ? phoneNumberId.trim() : ""
+  return !!id && mappings.some((mapping) => mapping.phoneNumberId === id)
+}
+
 /** Parse exact WhatsApp Business phone_number_id -> business-lane mappings from server-only JSON. */
 export function parseZapClawSenderMappings(raw: string | undefined, legacyTransportPhoneId?: string): WhatsAppSenderLaneMapping[] {
   if (raw?.trim()) {
