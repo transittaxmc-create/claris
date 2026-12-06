@@ -157,7 +157,7 @@ begin
      or (p_channel='sms' and coalesce(p_provider,'') not in ('telnyx_sms','samsung_phone_sms'))
      or (p_channel='whatsapp' and p_provider <> 'zapclaw_whatsapp')
      or coalesce(p_recipient_phone,'') !~ '^[0-9]{10,15}$'
-     or coalesce(p_sender_phone,'') !~ '^\\+[1-9][0-9]{7,14}$'
+     or coalesce(p_sender_phone,'') !~ '^[+][1-9][0-9]{7,14}$'
      or coalesce(p_content_sha256,'') !~ '^[0-9a-f]{64}$'
      or coalesce(p_executor_id,'') !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$' then
     raise exception 'message_authorization_binding_invalid' using errcode='22023';
