@@ -59,7 +59,7 @@ function countingTransport(raw = { status: "sent" }, delayMs = 10) {
 }
 
 function makeReceiver(base, transport) {
-  return createBridgeReceiver({ baseDir: base, secret: SECRET, invokeDevice: transport.invokeDevice });
+  return createBridgeReceiver({ baseDir: base, secret: SECRET, invokeDevice: transport.invokeDevice, consumeOwnerAuthorization: async () => ({ consumed: true }) });
 }
 
 // Siembra candado + permiso y (salvo que se pida lo contrario) lo
