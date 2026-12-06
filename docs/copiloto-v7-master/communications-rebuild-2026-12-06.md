@@ -259,3 +259,12 @@ The current provider research does not establish a supported API path that sends
 Therefore the current Telnyx adapter remains a **candidate code adapter only**, not an approved or usable connection for 8109 or 1400. Do not activate it, configure sender numbers, move messaging, port voice, change SIMs, or substitute a new sender without a separate owner decision. A carrier-native integration that can preserve the exact mobile number as sender remains unverified.
 
 No real SMS/WhatsApp was sent, no live migration or provider activation occurred, no production variables were changed, and no number/voice service was modified.
+
+
+### Follow-up: retry removal and CI separation — 2026-12-06
+
+- Provider status polling is now read-only. If a ZapClaw send is indeterminate and has no provider message reference, the status endpoint returns `409 zapclaw_indeterminate_requires_fresh_owner_approval`; it no longer calls the send endpoint to replay the message.
+- Added regression coverage proving the status endpoint cannot issue a second send.
+- Separated the unrelated AI Team security suite into `.github/workflows/ai-team-security.yml`, triggered by AI Team source/test changes only. The CRM synthetic-push workflow no longer runs the AI Team suite. This is separation, not suppression: AI Team changes still trigger their dedicated suite.
+- The CRM workflow run `47688927417` on code commit `9d5afe8ecfbdadac7588b7966677b85f9c1db03f` completed **3/3 jobs SUCCESS**, including messaging regression, synthetic push tests and Next.js build. Later commits added the workflow-trigger regression assertion; exact latest-head verification is pending.
+- The AI Team workflow was inadvertently triggered once while its own workflow file was still included in its path filter; that trigger was removed, and a regression assertion now ensures the workflow does not self-trigger on unrelated communications PRs. The earlier AI Team failure is not a failure of the messaging changes.
