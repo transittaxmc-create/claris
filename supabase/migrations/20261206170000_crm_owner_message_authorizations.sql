@@ -180,6 +180,12 @@ begin
     raise exception 'message_authorization_payload_mismatch' using errcode='42501';
   end if;
 
+  -- A fresh explicit owner approval supersedes any still-pending approval
+  -- for this message. Consumed approvals are immutable and cannot be revived.
+  update public.crm_message_send_authorizations
+     set state='revoked'
+   where message_id=p_message_id and state='approved';
+
   insert into public.crm_message_send_authorizations(
     user_id,message_id,content_sha256,recipient_phone,sender_phone,channel,provider,executor_id,
     approved_by,assurance_level,expires_at
