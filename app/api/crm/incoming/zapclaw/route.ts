@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
-import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone, verifyZapClawSignature } from "@/lib/crm/message-providers"
 import { downloadZapClawMediaToPrivateStorage } from "@/lib/crm/message-media"
 import { parseZapClawSenderMappings, parseZapClawTransportChatMappings, resolveZapClawMessageRouting } from "@/lib/crm/zapclaw-routing"
@@ -364,7 +363,6 @@ export async function POST(req: Request) {
     const storedMedia = routing.storeMediaInTransport
       ? await Promise.all(media.map((item) => downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item)))
       : media.map((item) => ({ ...item, storage_status: routing.business === "taxes" ? "tax_private_storage_pending" : "quarantine_not_downloaded" }))
-    const parsed = routing.parseReservation ? parseMessageForReservation(body) : null
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
       client_id: clientId,
@@ -382,10 +380,7 @@ export async function POST(req: Request) {
       send_via: inbound ? "" : "whatsapp_business_app",
       sent_at: inbound ? null : eventTimestamp,
       approved_at: null,
-      needs_follow_up: inbound && (
-        routing.status === "needs_review" || routing.fn === "taxes" || routing.fn === "work_groups" ||
-        (routing.transportCustomerInbox && (waHelp || !!(parsed?.pickupAddress || parsed?.dropoffAddress || parsed?.serviceDate)))
-      ),
+      needs_follow_up: false,
       lane: routing.lane,
       fn: routing.fn,
       direction: inbound ? "inbound" : "outbound",
