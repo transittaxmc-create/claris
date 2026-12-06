@@ -146,11 +146,16 @@ export async function POST(req: Request) {
 
   const providerStatus = String(data.status || "").toLowerCase()
   const eventTimestamp = parseProviderTimestamp(data.timestamp) || parseProviderTimestamp(event.timestamp) || new Date().toISOString()
-  const key = eventType === "message.status"
-    ? providerEventKey(["zapclaw", messageId, providerStatus, String(data.timestamp || event.timestamp || "")])
-    : providerEventKey(["zapclaw", eventType, messageId])
+  const deliveryId = String(req.headers.get("x-zapclaw-delivery") || "").trim()
+  const redeliveryOf = String(req.headers.get("x-zapclaw-redelivery") || "").trim()
+  const key = deliveryId && EXTERNAL_ID.test(deliveryId)
+    ? providerEventKey(["zapclaw_delivery", deliveryId])
+    : eventType === "message.status"
+      ? providerEventKey(["zapclaw", messageId, providerStatus, String(data.timestamp || event.timestamp || "")])
+      : providerEventKey(["zapclaw", eventType, messageId])
   const safePayload: Record<string, unknown> = {
     event: eventType, message_id: messageId, timestamp: eventTimestamp,
+    delivery_id: deliveryId || undefined, redelivery_of: redeliveryOf || undefined,
     phone_number_id: phoneNumberId,
     status: eventType === "message.status" ? providerStatus : undefined,
     from: eventType === "message.received" ? data.from : undefined,

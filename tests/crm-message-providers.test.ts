@@ -347,3 +347,11 @@ test("Telnyx ambiguous sends are not retried with an unsupported provider idempo
   assert.ok(telnyxSend.includes('send_state: "indeterminate"'))
   assert.ok(providerSend.includes('row.send_state === "indeterminate"'))
 })
+
+
+test("ZapClaw webhook deduplicates delivery attempts but accepts a fresh provider redelivery ID", () => {
+  assert.ok(zapRoute.includes('req.headers.get("x-zapclaw-delivery")'))
+  assert.ok(zapRoute.includes('req.headers.get("x-zapclaw-redelivery")'))
+  assert.ok(zapRoute.includes('providerEventKey(["zapclaw_delivery", deliveryId])'))
+  assert.ok(zapRoute.includes("redelivery_of: redeliveryOf"))
+})

@@ -181,3 +181,7 @@ The code does not itself authorize or perform a Hosted SMS order, carrier releas
 
 ### Telnyx send retry safety correction
 Telnyx API v2 SMS uses `POST /v2/messages` with Bearer authentication and `text` payloads. The current API references do not establish server-side idempotency for SMS sends. Therefore the CRM does **not** send or rely on an `Idempotency-Key` header for Telnyx SMS. It uses a single atomic CRM outbox claim; after an ambiguous timeout or server error the row remains `indeterminate` and automatic resend is blocked. A human must reconcile the provider message records before any further attempt. This prevents duplicate SMS at the cost of requiring manual review after an uncertain response.
+
+
+### ZapClaw webhook retry/redelivery correction
+ZapClaw documents `X-ZapClaw-Delivery` as stable across retries of one delivery, while a manual or automatic redelivery receives a new delivery ID and `X-ZapClaw-Redelivery`. The webhook adapter now uses the delivery ID as its provider-event idempotency key, falling back to the message-based key only for synthetic test events without a delivery header. This prevents repeated attempts from duplicating work while allowing a genuine redelivery to re-run a previously failed ingestion; the CRM message's own unique identity index still prevents duplicate inbox rows. Source: https://zapclaw.app/docs.html.
