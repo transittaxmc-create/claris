@@ -1013,7 +1013,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 // primero con el nombre/teléfono del mensaje o del
                 // cuerpo, para que el registro tenga dónde vivir.
                 let base = m
-                if (!m.clientId) {
+                if (!m.clientId && m.fn !== "") {
                   const parsed = parseMessageForReservation(m.body || "", new Date())
                   const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || m.chatName || "", m.fromPhone || parsed.senderPhone || "")
                   if (c) {
@@ -1047,7 +1047,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         </div>
         <div className="msgbar">
-          {m.direction !== "outbound" && (
+          {m.direction !== "outbound" && m.fn !== "" && (
             <div className="msgbar-main">
               {(m.status === "approved" && !draftDirty) || m.status === "sent" ? (
               <button
