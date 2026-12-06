@@ -87,7 +87,7 @@ export async function POST(req: Request) {
   const issuePhoneAuthorization = async () => {
     const senderPhone = String(process.env.CRM_PHONE_SENDER_E164 || "").trim()
     const executorId = String(process.env.CRM_PHONE_DISPATCH_EXECUTOR_ID || "").trim()
-    if (!/^\\+[1-9][0-9]{7,14}$/.test(senderPhone)) {
+    if (!/^[+][1-9][0-9]{7,14}$/.test(senderPhone)) {
       return { ok: false as const, error: "phone_sender_line_not_configured" }
     }
     if (!/^watcher:[A-Za-z0-9._:-]{3,120}$/.test(executorId)) {
