@@ -84,7 +84,7 @@ export function msgViewKey(m: LaneMessageLike): LaneViewKey | null {
   if (m.sourceType === "reservation_scan") return "scanner"
   if (!isConversationMsg(m)) return null
   const { lane, fn } = deriveLane(m)
-  if (lane === "sms_transport") return "sms"
+  if (lane === "sms_transport") return fn === "" ? "quar" : "sms"
   if (lane === "wa_business_transport") return "wab"
   if (fn === "work_groups") return "work"
   if (fn === "") return "quar"
@@ -102,5 +102,5 @@ export function laneShortLabel(m: LaneMessageLike): string {
         ? "WhatsApp personal · Sin etiquetar"
         : "WhatsApp personal · Impuestos"
   }
-  return "SMS · Transporte"
+  return fn === "" ? "SMS · Cuarentena" : "SMS · Transporte"
 }
