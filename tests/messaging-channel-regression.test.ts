@@ -139,7 +139,7 @@ test("owner single-use authorization binds the physical executor and queue appro
   assert.ok(claimMigration.includes("authz.content_sha256"))
   assert.ok(controlRoute.includes("crm_set_messaging_outbound_enabled"))
   assert.ok(ui.includes("Approved and queued for the Samsung phone sender. Not sent yet."))
-  assert.ok(security.includes("v_auth.executor_id<>p_executor_id"))
+  assert.ok(security.includes("v_auth.executor_id <> p_executor_id"))
   assert.ok(security.includes("p_provider not in ('telnyx_sms','samsung_phone_sms')"))
   assert.ok(security.includes("crm_messaging_control_events"))
   assert.ok(queue.includes("CRM_PHONE_SENDER_E164"))
