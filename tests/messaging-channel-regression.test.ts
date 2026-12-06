@@ -114,6 +114,8 @@ test("unmatched outbound WhatsApp echoes are quarantined and never recorded as C
   assert.ok(zap.includes('lane: "wa_personal", fn: "", direction: "outbound"'))
   assert.ok(zap.includes('unmatched_outbound_echo_requires_owner_review'))
   assert.ok(zap.includes('quarantinedEcho?.provider_status === "unverified_external_echo"'))
+  assert.ok(zap.includes('provider_message_id.eq." + messageId'))
+  assert.doesNotMatch(zap, /eq\("approved_reply",\s*messageText\)|matchedPendingSend/)
   assert.ok(inbox.includes('providerStatus === "unverified_external_echo"'))
   assert.ok(inbox.includes("UNVERIFIED EXTERNAL WHATSAPP SEND — OWNER REVIEW REQUIRED"))
   assert.ok(inbox.includes("ACKNOWLEDGE EXTERNAL SEND"))
