@@ -4,6 +4,7 @@ import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { getCrmMfaSession } from "@/lib/crm/square"
 import { isMessageRecipientAllowedInMode, isMessageSendEnabled, isProtectedCrmRecipient, normalizeProviderPhone } from "@/lib/crm/message-providers"
 import { normalizeTelnyxPhone, telnyxE164 } from "@/lib/crm/telnyx-sms"
+import { OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY, OUTBOUND_LOCK_ERROR } from "@/lib/crm/communications-security"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
