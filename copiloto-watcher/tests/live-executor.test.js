@@ -96,6 +96,29 @@ function countingFire(delayMs = 25) {
   };
 }
 
+test("el ledger central recibe el destino, texto y ejecutor exactos antes del puente", async () => {
+  const base = await makeBase();
+  const { lock, envelope } = await seedSealed(base);
+  const order = [];
+  const f = countingFire(0);
+  const ex = makeExecutor(base, lock, async (invocation, ctx) => {
+    order.push("fire");
+    return f.fire(invocation, ctx);
+  }, async (binding) => {
+    order.push("ledger");
+    assert.equal(binding.messageId, MSG_ID);
+    assert.equal(binding.recipientPhone, TO);
+    assert.equal(binding.text, TEXT);
+    assert.equal(binding.executorId, EXECUTOR);
+    assert.equal(binding.attemptId, envelope.attemptId);
+    return { consumed: true };
+  });
+  const r = await ex.executeSealedSend(envelope);
+  assert.equal(r.fired, true);
+  assert.deepEqual(order, ["ledger", "fire"]);
+  assert.equal(f.calls.length, 1);
+});
+
 test("sin el consumidor central del ledger, el ejecutor físico se niega antes del puente", async () => {
   const base = await makeBase();
   const { lock, envelope } = await seedSealed(base);
