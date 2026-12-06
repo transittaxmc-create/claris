@@ -295,7 +295,7 @@ export function createWatcher({ cfg, rpc, queue, log = console.log, stateFile = 
       let verdict;
       if (typeof rpc.verifyClaimedRow === "function") {
         const verified = await rpc
-          .verifyClaimedRow({ ownerId: cfg.ownerId, messageId: row.id })
+          .verifyClaimedRow({ ownerId: cfg.ownerId, deviceId: cfg.deviceId, messageId: row.id })
           .catch(() => null);
         if (!verified) {
           verdict = { ok: false, reasons: ["claim_verification_failed"] };
