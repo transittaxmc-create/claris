@@ -65,6 +65,44 @@ export async function POST(req: Request) {
       }
     }
     if (eventType === "message.received" && payload.direction === "inbound") {
+      // SMS inbound quarantine: persist only. No client matching, parsing, drafts,
+      // automatic replies, or downstream actions.
+      const fromPhone = phoneFrom(payload.from)
+      const toPhone = normalizeTelnyxPhone(payload.to?.[0]?.phone_number)
+      if (!fromPhone || !toPhone || !configuredNumbers().includes(toPhone)) throw new Error("telnyx_inbound_number_not_allowlisted")
+      const text = String(payload.text || "").slice(0, 4096)
+      const body = text || (payload.type === "MMS" ? "[MMS message]" : "")
+      if (!body) throw new Error("telnyx_message_content_missing")
+      const keyword = text.trim().toUpperCase()
+      // Record STOP as an immediate suppression; never send an automatic confirmation.
+      if (["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(keyword)) {
+        const now = new Date().toISOString()
+        const { error } = await admin.from("crm_message_contact_preferences").upsert({
+          user_id: ownerId, phone: fromPhone, sms_consent_status: "opted_out",
+          sms_opted_out_at: now, sms_consent_source: "telnyx_keyword",
+          sms_consent_evidence: keyword, updated_at: now,
+        }, { onConflict: "user_id,phone" })
+        if (error) throw new Error("telnyx_opt_out_persist_failed")
+      }
+      const { error: insertError } = await admin.from("crm_messages").insert({
+        user_id: ownerId, client_id: null, reservation_id: null, channel: "SMS",
+        lane: "sms_transport", fn: "transport", from_name: fromPhone,
+        from_phone: fromPhone, to_phone: toPhone, body, draft_reply: "",
+        approved_reply: "", status: "pending", send_state: "", send_error: "",
+        send_via: "", direction: "inbound", needs_follow_up: true,
+        ext_source: "telnyx", ext_id: providerMessageId,
+        provider_message_id: providerMessageId, provider_status: "received",
+        provider_status_at: occurredAt, created_at: occurredAt,
+        updated_at: new Date().toISOString(),
+      })
+      if (insertError && insertError.code !== "23505") throw new Error("telnyx_quarantine_persist_failed")
+      const { error: finishError } = await admin.from("crm_message_provider_events")
+        .update({ processed_at: new Date().toISOString(), processing_error: "" })
+        .eq("id", eventRowId).eq("user_id", ownerId)
+      if (finishError) throw new Error("telnyx_event_ack_failed")
+      return NextResponse.json({ ok: true, quarantined: true, duplicate: insertError?.code === "23505" })
+    }
+
       const fromPhone = phoneFrom(payload.from), toPhone = normalizeTelnyxPhone(payload.to?.[0]?.phone_number)
       if (!fromPhone || !toPhone || !configuredNumbers().includes(toPhone)) throw new Error("telnyx_inbound_number_not_allowlisted")
       const text = String(payload.text || "").slice(0, 4096)
