@@ -33,14 +33,10 @@ export async function POST(req: Request) {
   let body: { outboundEnabled?: unknown }
   try { body = await req.json() } catch { return fail("invalid_body", 400) }
   if (typeof body.outboundEnabled !== "boolean") return fail("outbound_enabled_boolean_required", 400)
-  if (body.outboundEnabled === true) {
-    return fail("messaging_authorization_gate_not_ready", 423)
-  }
-
   const { data, error } = await auth.session.supabase.rpc("crm_set_messaging_outbound_enabled", {
     p_enabled: body.outboundEnabled,
   })
-  if (error) return fail("messaging_control_update_denied_or_unavailable", 403)
+  if (error) return fail(error.message?.includes("messaging_authorization_gate_not_ready") ? "messaging_authorization_gate_not_ready" : "messaging_control_update_denied_or_unavailable", error.message?.includes("messaging_authorization_gate_not_ready") ? 423 : 403)
   const row = Array.isArray(data) ? data[0] : data
   if (!row) return fail("messaging_control_update_unconfirmed", 503)
 
