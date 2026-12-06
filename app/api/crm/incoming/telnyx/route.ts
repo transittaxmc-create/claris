@@ -100,7 +100,6 @@ export async function POST(req: Request) {
         .eq("id", eventRowId).eq("user_id", ownerId)
       if (finishError) throw new Error("telnyx_event_ack_failed")
       return NextResponse.json({ ok: true, quarantined: true, duplicate: insertError?.code === "23505" })
-    }
     } else if (payload.direction === "outbound") {
       const status = telnyxStatus(payload.to?.[0]?.status || (eventType === "message.sent" ? "sent" : "finalized"))
       const update: Record<string, unknown> = { provider_status: status, provider_status_at: occurredAt }
