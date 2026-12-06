@@ -38,6 +38,7 @@ on:
       - "tests/whatsapp-chat-routing.test.ts"
       - "tests/incoming-webhook-security.test.ts"
       - "supabase/migrations/*crm_telnyx_provider.sql"
+      - "tsconfig.crm-messaging.json"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -114,5 +115,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: TypeScript typecheck for AI Team server and client paths
         run: pnpm exec tsc --noEmit -p tsconfig.ai-team.json
+      - name: TypeScript typecheck for SMS and WhatsApp provider paths
+        run: pnpm exec tsc --noEmit -p tsconfig.crm-messaging.json
       - name: Build with synthetic/no production credentials
         run: pnpm run build
