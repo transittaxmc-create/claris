@@ -55,6 +55,7 @@ export function loadConfig(env = process.env) {
     supabaseUrl: "",
     serviceKey: "",
     dispatchSecret: "",
+    senderPhone: "",
   };
   if (!UUID_RE.test(cfg.ownerId)) {
     throw new Error("config_invalid: CRM_PHONE_DISPATCH_OWNER_ID debe ser el UUID del dueño en el CRM");
@@ -62,6 +63,12 @@ export function loadConfig(env = process.env) {
   if (rpcMode === "supabase") {
     cfg.supabaseUrl = required(env, "SUPABASE_CRM_URL").replace(/\/+$/, "");
     cfg.serviceKey = required(env, "SUPABASE_CRM_SERVICE_KEY");
+  }
+  if (!testMode) {
+    cfg.senderPhone = required(env, "CRM_PHONE_SENDER_E164");
+    if (!/^\\+[1-9][0-9]{7,14}$/.test(cfg.senderPhone)) {
+      throw new Error("config_invalid: CRM_PHONE_SENDER_E164 debe estar en formato E.164");
+    }
   }
   // El secreto HMAC solo se exige si se va a firmar (ruta HTTP de despacho);
   // el camino RPC canónico no lo necesita, pero si viene, debe ser válido.
@@ -87,5 +94,6 @@ export function describeConfig(cfg) {
     supabaseUrlSet: Boolean(cfg.supabaseUrl),
     serviceKeySet: Boolean(cfg.serviceKey),
     dispatchSecretSet: Boolean(cfg.dispatchSecret),
+    senderPhoneSet: Boolean(cfg.senderPhone),
   };
 }
