@@ -77,6 +77,9 @@ export async function POST(req: Request) {
 
   const channel = row.channel === "SMS" ? "sms" : row.channel === "WhatsApp" ? "whatsapp" : ""
   if (!channel) return jsonError("unsupported_message_channel", 400)
+  if (channel === "sms") {
+    return jsonError("sms_uses_owner_authorized_samsung_dispatch", 409)
+  }
   if ((channel === "sms" && row.lane !== "sms_transport") ||
       (channel === "whatsapp" && row.lane !== "wa_business_transport")) {
     return jsonError("message_lane_not_authorized_for_provider", 403)
