@@ -42,3 +42,19 @@ test("Telnyx webhook is signed, owner-scoped and persists into existing CRM tabl
   assert.ok(route.includes("CRM_SMS_EXISTING_NUMBERS"))
   assert.ok(migration.includes("'telnyx'"))
 })
+
+
+test("all outbound provider, legacy phone-claim and retry paths fail closed without the owner authorization gate", () => {
+  const providerSend = readFileSync(new URL("../app/api/crm/send/provider/route.ts", import.meta.url), "utf8")
+  const phoneDispatch = readFileSync(new URL("../app/api/crm/send/dispatch/route.ts", import.meta.url), "utf8")
+  const retry = readFileSync(new URL("../app/api/crm/messages/retry/route.ts", import.meta.url), "utf8")
+  const security = readFileSync(new URL("../lib/crm/communications-security.ts", import.meta.url), "utf8")
+
+  assert.ok(security.includes("OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY = false"))
+  assert.ok(providerSend.includes("if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY)"))
+  assert.ok(providerSend.includes("return jsonError(OUTBOUND_LOCK_ERROR, 423)"))
+  assert.ok(phoneDispatch.includes('body.action === "claim" && !OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY'))
+  assert.ok(phoneDispatch.includes("OUTBOUND_LOCK_ERROR"))
+  assert.ok(retry.includes("if (!OWNER_SINGLE_USE_AUTHORIZATION_GATE_READY)"))
+  assert.ok(retry.includes("OUTBOUND_LOCK_ERROR"))
+})
