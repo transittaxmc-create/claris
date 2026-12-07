@@ -60,7 +60,7 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 - [x] Add authenticated private screenshot upload, owner-only signed retrieval, size/MIME/signature validation, and orphan cleanup; no new migration was needed because the existing private CRM Storage bucket already has owner-folder RLS.
 - [x] Add CI assertions for owner-authenticated evidence storage and the private bucket policies.
 - [ ] Re-run CI and Vercel Preview against the latest head after the final evidence-route hardening commit; do not infer success from the previous head.
-- [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots. No source screenshots were available in this work block, so extraction accuracy remains unverified. The unrelated AI Team security regression step also fails on the PR base commit; no AI Team files are changed here.
+- [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots and verify owner-session private upload + signed retrieval in Preview. No source screenshots were available in this work block, so extraction accuracy and runtime storage access remain unverified. The unrelated AI Team security regression step also fails on the PR base commit; no AI Team files are changed here.
 
 ## Acceptance tests
 
