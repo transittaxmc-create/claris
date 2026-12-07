@@ -142,6 +142,17 @@ test("received iPhone income captures are forced into income extraction even whe
   assert.match(incomeScanner, /body: JSON.stringify\(\{ image, mimeType, \.\.\.\(scanDirection === "ingreso" \? \{ kind: "platform-income" \}/)
 })
 
+test("temporary capture confirmation is immediate, visible above camera controls, and read-back verified", () => {
+  const saveBlock = incomeScanner.slice(incomeScanner.indexOf("const escanear"), incomeScanner.indexOf("// Foto del buzón"))
+  assert.ok(saveBlock.indexOf('setTemporaryCaptureStatus("Saving a temporary copy on this phone…")') < saveBlock.indexOf("new FileReader()"))
+  assert.match(incomeScanner, /✓ Capture saved on this phone/)
+  assert.match(incomeScanner, /Temporary copy NOT saved/)
+  assert.ok(incomeScanner.indexOf("{temporaryCaptureStatus &&") < incomeScanner.indexOf('TAKE PHOTO'))
+  const localVault = readFileSync(new URL("../components/copiloto/scan-temp-vault.ts", import.meta.url), "utf8")
+  assert.match(localVault, /\.get\(id\)/)
+  assert.match(localVault, /verified\.file\.size !== file\.size/)
+})
+
 test("temporary iPhone capture folder is local-only, manually clearable, and bounded", () => {
   const localVault = readFileSync(new URL("../components/copiloto/scan-temp-vault.ts", import.meta.url), "utf8")
   assert.match(localVault, /indexedDB\.open\(DB_NAME, 1\)/)
