@@ -222,6 +222,23 @@ test("scanned income is grouped and totalled by platform on the existing REGISTE
   assert.match(earningsScreen, /const platformGroups = useMemo\(\(\) => groupByPlatform\(visible\), \[visible\]\)/)
 })
 
+test("REGISTER separates prior-day unreconciled trip balances and supports verified scanned-income corrections", () => {
+  assert.match(earningsScreen, /const olderPendingTrips = useMemo\(\(\) => trips\.filter\(\(t\) => tripDateOf\(t\) < selectedDate && reconStateOf\(t\) !== "ok"\)/)
+  assert.match(earningsScreen, /PRIOR-DAY UNRECONCILED/)
+  assert.match(earningsScreen, /excluded from the selected-day total/)
+  assert.match(earningsScreen, /olderPendingGross/)
+  assert.match(earningsScreen, /olderPendingGroups\.map/)
+  assert.match(earningsScreen, /EDIT SCAN/)
+  assert.match(earningsScreen, /SAVE CORRECTIONS/)
+  assert.match(earningsScreen, /function saveIncomeCorrection/)
+  assert.match(earningsScreen, /const verifyRaw = localStorage\.getItem\(PLATFORM_INCOME_INBOX_KEY\)/)
+  assert.match(earningsScreen, /reviewedByUser: true/)
+  assert.match(earningsScreen, /EARNING BREAKDOWN/)
+  assert.match(earningsScreen, /lineItems: editingIncome\.platformIncome!\.lineItems\.map/)
+  assert.match(earningsScreen, /setPlatformIncomeInbox\(next\)/)
+  assert.match(earningsScreen, /window\.dispatchEvent\(new Event\(PLATFORM_INCOME_INBOX_EVENT\)\)/)
+})
+
 test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the ledger", () => {
   assert.match(appRoot, /claris_platform_income_inbox_v1/)
   assert.match(appRoot, /status: "pending_review"/)
