@@ -746,7 +746,7 @@ export function ReceiptScanner({
           {direccion === "ingreso" && platformIncome && (
             <div className="mt-3 rounded-xl border p-3" style={{ borderColor: LINE, background: BG }}>
               <p className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: SUB }}>Platform income review</p>
-              <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI extraction is a draft. Correct every field before saving. Original screenshot is not archived by this version.</p>
+              <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI extraction is a draft. Correct every field before saving. The original file is archived privately only after you tap Save.</p>
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Platform
                 <select value={incomePlatform} onChange={(e) => { setIncomePlatform(e.target.value as IncomePlatform); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
                   <option value="unknown">Choose platform…</option><option value="uber">Uber</option><option value="lyft">Lyft</option><option value="doordash">DoorDash</option><option value="instacart">Instacart</option><option value="other">Other</option>
