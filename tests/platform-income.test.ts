@@ -5,6 +5,8 @@ import {
   isPlatformIncomeDuplicate,
   platformIncomeDuplicateKey,
   reconcilePlatformIncome,
+  suggestIncomeCategory,
+  INCOME_CATEGORIES,
   type PlatformIncomeDraft,
 } from "../components/copiloto/platform-income.ts"
 
@@ -135,4 +137,19 @@ test("platform income extraction requests all trip timings, voucher identifiers 
   assert.match(incomeApi, /sourceText, 6000/)
   assert.match(incomeScanner, /Time to pickup/)
   assert.match(incomeScanner, /Medical \/ platform voucher/)
+})
+
+
+test("income category suggestions stay separate from expense categories", () => {
+  assert.equal(suggestIncomeCategory({ platform: "uber", documentType: "trip_receipt" }), "Rideshare Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "lyft", documentType: "earnings_summary" }), "Rideshare Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "doordash", documentType: "trip_summary" }), "Delivery Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "instacart", documentType: "weekly_statement" }), "Delivery Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "other", documentType: "voucher" }), "Medical Transportation Revenue")
+  assert.equal(suggestIncomeCategory({ platform: "other", documentType: "adjustment" }), "Adjustments")
+  assert.equal(suggestIncomeCategory({ platform: "unknown", documentType: "unknown" }), "Other Income")
+  assert.ok(INCOME_CATEGORIES.includes("Toll Reimbursement"))
+  assert.match(incomeScanner, /claris_custom_income_categories/)
+  assert.match(incomeScanner, /incomeCategory: categoriaFinal/)
+  assert.match(incomeScanner, /direccion === "ingreso" \? \[\.\.\.INCOME_CATEGORIES, \.\.\.incomeCustomCategories\]/)
 })
