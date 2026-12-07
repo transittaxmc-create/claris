@@ -386,7 +386,7 @@ export function ReceiptScanner({
     } finally {
       setLeyendo(false)
     }
-  }, [])
+  }, [direccion])
 
   // Foto del buzón (atajo de iOS): se procesa una sola vez, al montar.
   const initialFileHandled = useRef(false)
