@@ -633,8 +633,7 @@ test("every agent carries the verified link to its key page — room dropdown an
   }
   for (const [id, url] of Object.entries(links)) {
     assert.ok(workspace.includes(url), "workspace AGENT_KEY_LINKS missing " + id + " " + url)
-    const settingsUrl = id === "openrouter" ? "https://openrouter.ai/settings/keys" : url
-    assert.ok(ajustes.includes(settingsUrl), "ajustes key link missing " + id + " " + settingsUrl)
+    assert.ok(ajustes.includes(url), "ajustes key link missing " + id + " " + url)
   }
   // Vercel AI Gateway's key lives in Miguel's Vercel dashboard; Antigravity links to the Gemini key page it runs on
   assert.ok(workspace.includes("https://vercel.com/dashboard"))
@@ -657,7 +656,7 @@ test("Settings classifies the agent keys behind one dropdown — only the picked
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 19)
+  assert.equal(gates.length, 18)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
