@@ -1,6 +1,6 @@
 # TODAY Platform Income Scanner — implementation plan (2026-12-07)
 
-Status: Draft implementation integrated and build-validated on 2026-12-07. Preview is READY. No production deployment, database migration, or live income write is authorized by this change.
+Status: Draft implementation integrated. Latest source head is under build/Preview validation. No production deployment, database migration, or live income write is authorized by this change.
 
 ## User outcome
 
@@ -10,8 +10,8 @@ Expenses remain a separate path and must continue to work unchanged.
 
 ## Repository audit (main at 42a02b699e367775e607beab1b2d66311faeeb73)
 
-- `components/copiloto/copiloto-app.tsx` mounts `ReceiptScanner` as a shared modal.
-- `components/copiloto/receipt-scanner.tsx` already has Expense / Income tabs, camera capture, image/PDF upload, AI prefill, and manual review. The current income callback only accepts description, category, amount, date, and notes.
+- `components/copiloto/copiloto-app.tsx` mounts `ReceiptScanner` as a shared modal; the income callback now persists the versioned platform breakdown with a stable entry ID.
+- `components/copiloto/receipt-scanner.tsx` has Expense / Income tabs, camera capture, image/PDF upload, AI prefill, manual correction, cent-level reconciliation, duplicate checks, and explicit confirmation. The income path archives the original file only after Save is pressed.
 - The scanner currently posts to `/api/scan-receipt` without an income-specific kind. The generic prompt is receipt/accounting oriented; the separate `kind: "trip"` prompt handles dispatch screens (passenger and route) but is not a rideshare earnings statement parser.
 - `app/api/scan-receipt/route.ts` already uses Gemini and has separate trip/bill branches. A new explicit `kind: "platform-income"` branch is needed so platform statements are not confused with expenses or dispatch bookings.
 - `saveScannedIncome` in `components/copiloto/copiloto-app.tsx` currently creates a one-time `ScheduledEntry`; it does not preserve trip-level metadata or the original screenshot in the income record.
@@ -41,14 +41,14 @@ Use integer cents for arithmetic. Compare the sum of the applicable visible line
 1. AI output is a draft only. Show all extracted fields and itemized rows for correction before saving.
 2. The Save action remains disabled while required values are invalid or an unresolved discrepancy is present, unless the UI offers an explicit reviewed/accepted discrepancy action with an audit note.
 3. Store a stable SHA-256 image hash and a semantic duplicate key (platform + source trip/statement ID when available; otherwise conservative platform/date/amount/document fingerprint). A duplicate must stop the save and explain the match.
-4. Save the original screenshot as a private, access-controlled artifact only after the user confirms Save. Do not expose a public URL or copy the image into localStorage/finance sync. **Not implemented:** the existing receipt-image route lacks authentication/authorization; only a hash is retained until a secure owner-scoped storage path is built and tested.
+4. Save the original screenshot as a private, access-controlled artifact only after the user confirms Save. Do not expose a public URL or copy image bytes into localStorage/finance sync. **Implemented:** `/api/crm/platform-income/evidence` authenticates the CRM session with `getClaims()`, uploads to the private CRM Storage bucket under `<user_id>/platform-income/<entry_id>/<evidence_id>.<ext>`, returns a SHA-256 and object path, and serves only short-lived signed URLs to the authenticated owner. The route has MIME/signature/size validation and owner-scoped deletion for orphan cleanup.
 5. Preserve the expense scanner behavior and existing expense record shapes. Do not merge expense and income rows.
 6. Persist platform metadata and itemized lines in a versioned income record, and ensure the correct ledger representation is created exactly once.
 7. Allow manual platform correction and preserve both the AI-detected value and the user's correction for provenance.
 
 ## Security gate discovered during audit
 
-The existing `app/api/receipt-image/route.ts` writes to `app_state` using a service-role key when present, but its POST and GET handlers do not authenticate or authorize the caller. It is therefore **not approved for reuse** for new platform-income screenshots. Before using it, implement and test owner/session authorization and private access controls (or use an authenticated private storage flow). Do not add new screenshots to this endpoint as-is.
+The existing `app/api/receipt-image/route.ts` writes to `app_state` using a service-role key when present, but its POST and GET handlers do not authenticate or authorize the caller. It remains **not approved for reuse**. Platform-income evidence uses a separate authenticated route and the existing private `crm-client-photos` Storage bucket. The bucket's existing Storage RLS policies restrict each object to the authenticated user's first path segment (`auth.uid()`); the income path uses a dedicated `platform-income/` subfolder. No service-role key, public bucket, or public URL is used. No database migration was applied.
 
 ## Planned implementation sequence
 
@@ -57,9 +57,10 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 - [x] Wire the existing Income mode to the new extraction branch and add editable platform, document, trip, time, route, distance, currency, and line-item review fields.
 - [x] Add cent-level discrepancy UI; require an explicit review acceptance for discrepancies or uncertain fields.
 - [x] Persist versioned platform metadata and itemized lines in the existing finance schedule store; block duplicate image/trip/semantic keys.
-- [ ] Resolve the private screenshot storage authorization gate before enabling screenshot archival. (Blocked: existing receipt-image endpoint lacks caller authorization; original image is not persisted.)
-- [x] Run platform-income unit tests in CI; they passed. Next.js source build/typecheck passed and Vercel Preview is READY on the exact PR head. The unrelated AI Team regression step still fails on the base commit as well (7 existing AI-workspace assertions; no AI Team files are changed here).
-- [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots. No source screenshots were available in this work block, so extraction accuracy remains unverified.
+- [x] Add authenticated private screenshot upload, owner-only signed retrieval, size/MIME/signature validation, and orphan cleanup; no new migration was needed because the existing private CRM Storage bucket already has owner-folder RLS.
+- [x] Add CI assertions for owner-authenticated evidence storage and the private bucket policies.
+- [ ] Re-run CI and Vercel Preview against the latest head after the final evidence-route hardening commit; do not infer success from the previous head.
+- [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots. No source screenshots were available in this work block, so extraction accuracy remains unverified. The unrelated AI Team security regression step also fails on the PR base commit; no AI Team files are changed here.
 
 ## Acceptance tests
 
