@@ -27,6 +27,12 @@ on:
       - "docs/copiloto-v7-master/*AI-TEAM*.md"
       - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
       - "tests/agent-workspace-security.test.mjs"
+      - "components/copiloto/receipt-scanner.tsx"
+      - "components/copiloto/platform-income.ts"
+      - "components/copiloto/types.ts"
+      - "components/copiloto/copiloto-app.tsx"
+      - "app/api/scan-receipt/route.ts"
+      - "tests/platform-income.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
   push:
@@ -50,6 +56,12 @@ on:
       - "docs/copiloto-v7-master/*AI-TEAM*.md"
       - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
       - "tests/agent-workspace-security.test.mjs"
+      - "components/copiloto/receipt-scanner.tsx"
+      - "components/copiloto/platform-income.ts"
+      - "components/copiloto/types.ts"
+      - "components/copiloto/copiloto-app.tsx"
+      - "app/api/scan-receipt/route.ts"
+      - "tests/platform-income.test.ts"
       - "package.json"
       - ".github/workflows/crm-push-tests.yml"
 
@@ -90,5 +102,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: TypeScript typecheck for AI Team server and client paths
         run: pnpm exec tsc --noEmit -p tsconfig.ai-team.json
+      - name: Run TODAY platform income scanner unit tests
+        run: node --experimental-strip-types --test tests/platform-income.test.ts
       - name: Build with synthetic/no production credentials
         run: pnpm run build
