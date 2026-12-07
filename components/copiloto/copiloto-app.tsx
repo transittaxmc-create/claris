@@ -680,10 +680,15 @@ export function CopilotoApp() {
       const entries = Array.isArray(previous) ? previous : []
       const duplicateKey = e.platformIncome?.duplicateKey
       if (duplicateKey && entries.some((item: any) => item?.platformIncome?.duplicateKey === duplicateKey)) {
-        window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
-        return true
+        return false
       }
       localStorage.setItem(key, JSON.stringify([entry, ...entries]))
+      const savedRaw = localStorage.getItem(key)
+      if (!savedRaw) return false
+      const savedEntries = JSON.parse(savedRaw)
+      if (!Array.isArray(savedEntries)) return false
+      const verifiedEntry = savedEntries.find((item: any) => item?.id === entry.id)
+      if (!verifiedEntry || JSON.stringify(verifiedEntry) !== JSON.stringify(entry)) return false
       window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
       return true
     } catch { return false }
