@@ -227,11 +227,27 @@ export function ReceiptScanner({
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
   useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
-  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || !platformIncome || (incomePlatform !== "unknown" && Boolean(fecha) && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))
+  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (Boolean(fecha) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
 
   const escanear = useCallback(async (file: File) => {
     if (direccion === "ingreso") {
-      setPlatformIncome(null)
+      setPlatformIncome({ schemaVersion: 1, platform: "unknown", platformIdentified: false, documentType: "unknown", lineItems: [], unrecognizedFields: [], uncertainFields: ["ai_extraction_failed_or_not_run"] })
+      setIncomePlatform("unknown")
+      setIncomeDocType("unknown")
+      setIncomeCurrency("")
+      setIncomeGross("")
+      setIncomeDeductions("")
+      setIncomeNet("")
+      setIncomeDisplayed("")
+      setIncomeTripId("")
+      setIncomeTime("")
+      setIncomeStartTime("")
+      setIncomeEndTime("")
+      setIncomePickup("")
+      setIncomeDropoff("")
+      setIncomeDuration("")
+      setIncomeDistance("")
+      setIncomeDistanceUnit("unknown")
       setImporte("")
       setFecha("")
       setComercio("")
@@ -699,7 +715,7 @@ export function ReceiptScanner({
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}
               {platformIncome.sourceText && <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>Source transcription: {platformIncome.sourceText}</p>}
-              <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the extracted fields and accept any flagged uncertainty / discrepancy.</label>
+              <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the income details and accept any flagged uncertainty / discrepancy.</label>
             </div>
           )}
 
