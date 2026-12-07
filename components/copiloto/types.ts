@@ -73,6 +73,8 @@ export function migrateCategory(c: unknown): string {
 
 export type ScheduleFrequency = "once" | "daily" | "weekly" | "biweekly" | "monthly" | "annual"
 
+import type { PlatformIncomeDraft } from "./platform-income"
+
 export type ScheduledEntry = {
   id: string
   kind: "income" | "expense"
@@ -89,6 +91,8 @@ export type ScheduledEntry = {
    *  transacción repartida en varias categorías. Cuando existe, la suma
    *  de las líneas es el monto total y `category` queda "Split". */
   splits?: TxSplit[]
+  /** Itemized source data from the TODAY platform-income scanner. */
+  platformIncome?: PlatformIncomeDraft
 }
 
 /** ¿Ya existe un recurrente ACTIVO igual a este? Mismo tipo (ingreso/
