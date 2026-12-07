@@ -13,6 +13,7 @@ import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
 import { INCOME_CATEGORIES, isPlatformIncomeDuplicate, platformIncomeDuplicateKey, reconcilePlatformIncome, suggestIncomeCategory, type IncomeDocumentType, type IncomeLineKind, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { saveTemporaryScan } from "./scan-temp-vault"
 
 // Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
 // un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
@@ -91,6 +92,7 @@ export function ReceiptScanner({
   onClose,
   onSaveExpense,
   onSaveIncome,
+  onTemporaryCaptureSaved,
   totales,
 }: {
   /** Preselección de tipo de documento al abrir desde un register (factura/recibo). */
@@ -100,6 +102,7 @@ export function ReceiptScanner({
   onClose: () => void
   onSaveExpense: (e: Expense) => void
   onSaveIncome: (e: { id?: string; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean
+  onTemporaryCaptureSaved?: (count: number) => void
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>("gasto")
@@ -311,6 +314,14 @@ export function ReceiptScanner({
           reader.readAsDataURL(file)
         })
         originalIncomeFileRef.current = { dataUrl: originalDataUrl, mimeType: originalMime }
+        // Keep a temporary on-device copy of every income scan (camera,
+        // gallery, or iPhone inbox); this is independent of cloud evidence.
+        try {
+          const temporaryCount = await saveTemporaryScan(file)
+          onTemporaryCaptureSaved?.(temporaryCount)
+        } catch {
+          // The required private evidence archive below remains authoritative.
+        }
         setIncomeEvidenceReady(true)
       }
       let image: string
