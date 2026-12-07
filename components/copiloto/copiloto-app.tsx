@@ -26,6 +26,7 @@ import { CURRENT_PICKUP_KEY } from "./geo"
 import { TripEditSheet } from "./trip-edit-sheet"
 import { ReceiptScanner } from "./receipt-scanner"
 import { checkScanInbox, pickupScanInboxFile } from "./scan-inbox"
+import { clearTemporaryScans, countTemporaryScans, saveTemporaryScan } from "./scan-temp-vault"
 import { DispatchFab } from "./dispatch-fab"
 import { findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
 import { requestOpenAccount } from "./account-flags"
@@ -190,6 +191,8 @@ export function CopilotoApp() {
   const [inboxIds, setInboxIds] = useState<string[]>([])
   const [inboxFile, setInboxFile] = useState<File | null>(null)
   const [inboxDismissed, setInboxDismissed] = useState(false)
+  const [temporaryCaptureCount, setTemporaryCaptureCount] = useState(0)
+  const [temporaryCaptureMessage, setTemporaryCaptureMessage] = useState<string | null>(null)
 
   // Botón flotante de cámara (foto → TODAY, Miguel 2026-11-24): encendido
   // manual desde la hoja "Más", se cierra desde el propio botón y el
@@ -224,6 +227,12 @@ export function CopilotoApp() {
     checkScanInbox()
       .then((list) => setInboxIds(list.map((x) => x.id)))
       .catch(() => {})
+  }, [])
+
+  // Temporary scan folder: copies remain only in this phone's browser storage
+  // until the owner clears them from More (maximum 20 most recent captures).
+  useEffect(() => {
+    countTemporaryScans().then(setTemporaryCaptureCount).catch(() => {})
   }, [])
 
   // Revisa el buzón al abrir la app y cada vez que vuelve a primer plano.
@@ -1273,6 +1282,37 @@ export function CopilotoApp() {
                 <span className="text-[10px] leading-snug text-neutral-400">Dual register · Reconcile · Bill/Receipt</span>
               </button>
             </div>
+            {/* Temporary iPhone capture folder: local browser storage only, never cloud-synced. */}
+            <div className="mt-2 px-4">
+              <div className="flex items-center gap-3 rounded-2xl border border-[var(--n1-border)] bg-neutral-900/60 px-3 py-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[var(--yellow)]">
+                  <Camera className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-white">Temporary captures on this phone</span>
+                  <span className="block text-[11px] leading-snug text-neutral-500">
+                    {temporaryCaptureCount} saved · stored only in this browser · up to 20 recent photos
+                  </span>
+                  {temporaryCaptureMessage && <span className="mt-1 block text-[10px] text-neutral-400">{temporaryCaptureMessage}</span>}
+                </span>
+                <button
+                  type="button"
+                  disabled={temporaryCaptureCount === 0}
+                  onClick={async () => {
+                    try {
+                      await clearTemporaryScans()
+                      setTemporaryCaptureCount(0)
+                      setTemporaryCaptureMessage("Temporary captures cleared from this phone.")
+                    } catch {
+                      setTemporaryCaptureMessage("Could not clear temporary captures. Please retry.")
+                    }
+                  }}
+                  className="shrink-0 rounded-xl border border-neutral-700 px-3 py-2 text-[10px] font-extrabold text-neutral-200 disabled:opacity-40"
+                >
+                  Delete all
+                </button>
+              </div>
+            </div>
             {/* Interruptor del botón flotante de cámara (foto → TODAY):
                 encendido manual de Miguel; el botón se cierra también
                 desde su propia ✕ y el estado se recuerda. */}
@@ -1465,6 +1505,13 @@ export function CopilotoApp() {
             onClick={async () => {
               try {
                 const file = await pickupScanInboxFile(inboxIds[0])
+                try {
+                  const count = await saveTemporaryScan(file)
+                  setTemporaryCaptureCount(count)
+                  setTemporaryCaptureMessage("A temporary copy is saved on this phone.")
+                } catch {
+                  setTemporaryCaptureMessage("The temporary local copy could not be saved; the scan can still continue.")
+                }
                 setInboxFile(file)
                 setScannerOpen(true)
               } catch {
