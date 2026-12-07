@@ -31,3 +31,10 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 
 ## Handoff
 **ÚLTIMO PASO:** The implementation is committed to PR #160 at `bddcd0c2286d1691deb1115760f6acb321ef584f`. Exact-HEAD GitHub Actions CI passes. Vercel has not produced a Preview for this SHA because of the build-rate limit. Physical iPhone verification remains open. Keep PR Draft and unmerged.
+
+
+### Follow-up fix — visible temporary-capture confirmation
+- Commit `e778eb42cbd7b7f8ff8cd5c63a5464eb40557317` updates the income scanner itself to show a live status while the local temporary copy is being written, then a clear success message with the count (for example, `Capture saved on this phone · 1 temporary copy`).
+- If IndexedDB storage fails, the scanner now shows an explicit `Temporary copy NOT saved` error instead of silently swallowing the failure. AI scanning continues, but the user is no longer led to believe the local copy exists.
+- This confirmation is separate from the final **Save Income** action: taking a photo creates only the temporary on-device copy; it does not itself create an EARNINGS ledger entry. The scanned photo remains visible in the scanner preview while the user reviews the extracted fields.
+- Pending verification: exact-head CI and a repeat physical iPhone camera test on the latest Preview. No production deploy, merge, or live data action was performed.
