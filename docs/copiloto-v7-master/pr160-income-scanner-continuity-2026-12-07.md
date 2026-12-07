@@ -61,3 +61,15 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 - PR #160 remains OPEN / DRAFT / UNMERGED. No production deployment, merge, live message, payment, or real client-data action.
 
 **ÚLTIMO PASO:** Source/test HEAD `c2ed18c48661693112afb4ef585f947062ee05da` is CI-green (2/2). Latest PR head is documentation-only `e19aba573457e1dcd435815c3a75d525e272fd71`. A Preview attempt was blocked by Vercel's 24-hour free deployment quota. Wait for reset or have the owner resolve the Vercel plan gate, then deploy Preview and finish the physical iPhone test.
+
+### Follow-up 3 — keep scanned income grouped by platform (2026-12-07)
+- Owner clarified the intended behavior: preserve the existing platform grouping and running totals; the only new input method is AI scanning. Scanned data must appear on the same REGISTER/EARNINGS page, grouped under its detected platform, with each platform's scanned amounts accumulated together.
+- Found a mismatch in the prior implementation: the PLATFORM INCOME INBOX rendered a flat list of scanned records. This did not match the requested platform-grouped presentation.
+- Updated components/copiloto/register-screen.tsx to group scanned review records by platform, display each platform's accumulated scanned amount and item count, and keep every scanned document, line-item breakdown, source transcription, and private evidence preview inside its platform group on the existing page.
+- The established trip grouping (groupByPlatform(visible)) and trip ledger totals remain unchanged. Scanned review totals are explicitly labeled as separate from trip earnings until review/approval, preventing an unreviewed screenshot from being counted again as a completed trip/ledger entry.
+- Added a regression assertion that the scanner inbox groups by platform, sums the scanned amounts, renders each item inside its group, and leaves existing trip grouping intact.
+- Commits: REGISTER grouping ecc2aed070e60058b965538708e171f0561d3cc2; regression test/current HEAD 479d54b7411799d980ecc0bacc04fa76e1278133.
+- CI run 47924300694 was triggered for the new HEAD and was still in progress at handoff. Preview and physical iPhone verification remain blocked by the previously documented Vercel daily deployment quota; the old Preview must not be used.
+- PR #160 remains Draft, open, and unmerged. No merge, Production deploy, database migration, payment, live message, or real-client-data action was performed.
+
+ÚLTIMO PASO: Scanned income now appears in the same REGISTER page, grouped and totaled by platform, while existing trip groups and ledger totals are unchanged. Verify exact-HEAD CI run 47924300694; after Vercel quota reset, publish only a Preview for 479d54b7411799d980ecc0bacc04fa76e1278133 and complete the physical iPhone capture/review test.
