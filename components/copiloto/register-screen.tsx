@@ -500,6 +500,25 @@ export function RegisterScreen({
       .reduce((s, t) => s + grossOf(t), 0)
   }, [trips, selectedDate])
   const platformGroups = useMemo(() => groupByPlatform(visible), [visible])
+  // Scanned income remains in the same REGISTER page, grouped by platform.
+  // Keep these review-only totals separate from trip ledger totals until approved.
+  const platformIncomeGroups = useMemo(() => {
+    const grouped = new Map<string, PlatformIncomeInboxRecord[]>()
+    for (const item of platformIncomeInbox) {
+      const platform = item.platformIncome?.platform || "unknown"
+      const current = grouped.get(platform) || []
+      current.push(item)
+      grouped.set(platform, current)
+    }
+    return Array.from(grouped.entries())
+      .map(([platform, items]) => ({
+        platform,
+        items,
+        total: items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+        pending: items.filter((item) => item.status === "pending_review").length,
+      }))
+      .sort((a, b) => a.platform.localeCompare(b.platform))
+  }, [platformIncomeInbox])
   const summary = useMemo(() => reconSummary(visible), [visible])
   const grouped = sortKey === "platform"
   const flat = useMemo(() => (grouped ? [] : sortTrips(visible, sortKey)), [grouped, visible, sortKey])
@@ -575,23 +594,69 @@ export function RegisterScreen({
       </header>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {platformIncomeInbox.length > 0 && (
+        {platformIncomeGroups.length > 0 && (
           <section className="rounded-2xl border border-amber-500/30 bg-[var(--s1)] p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <div><p className="text-[11px] font-extrabold tracking-wide text-[var(--ink)]">PLATFORM INCOME INBOX</p><p className="text-[10px] text-neutral-500">Captured from TODAY · awaiting review and reconciliation</p></div>
-              <span className="rounded-full border border-amber-500/40 px-2 py-1 text-[10px] font-bold text-amber-300">{platformIncomeInbox.filter((x) => x.status === "pending_review").length} PENDING</span>
+              <div>
+                <p className="text-[11px] font-extrabold tracking-wide text-[var(--ink)]">SCANNED INCOME · BY PLATFORM</p>
+                <p className="text-[10px] text-neutral-500">Captured from TODAY · review totals kept separate from trip earnings</p>
+              </div>
+              <span className="rounded-full border border-amber-500/40 px-2 py-1 text-[10px] font-bold text-amber-300">
+                {platformIncomeInbox.filter((x) => x.status === "pending_review").length} PENDING
+              </span>
             </div>
-            <div className="space-y-2">{platformIncomeInbox.map((item) => (
-              <article key={item.id} className="rounded-xl border border-[var(--n1-border)] bg-black/10 p-2.5">
-                <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-xs font-bold text-white">{item.description}</p><p className="text-[10px] text-neutral-400">{item.platformIncome?.platform || "Unknown platform"} · {item.platformIncome?.documentType?.replaceAll("_", " ") || "income document"} · {item.date || "Date not shown"}</p><p className="mt-0.5 text-[10px] text-neutral-500">{item.category} · {item.status === "pending_review" ? "Pending review" : "Reviewed"}</p></div><p className="shrink-0 text-sm font-extrabold text-emerald-400">{new Intl.NumberFormat("en-US", { style: "currency", currency: item.platformIncome?.currency || "USD" }).format(item.amount)}</p></div>
-                {!!item.platformIncome?.lineItems?.length && <div className="mt-2 border-t border-[var(--n1-border)] pt-2">{item.platformIncome.lineItems.map((line) => <div key={line.id} className="flex justify-between gap-2 py-0.5 text-[10px]"><span className="min-w-0 truncate text-neutral-400">{line.label}</span><span className="shrink-0 font-semibold text-neutral-200">{line.amount.toFixed(2)} {line.currency || item.platformIncome?.currency || ""}</span></div>)}</div>}
-                {item.platformIncome?.sourceText && <details className="mt-2"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-400">View source transcription</summary><p className="mt-1 whitespace-pre-wrap text-[10px] text-neutral-500">{item.platformIncome.sourceText}</p></details>}                {item.platformIncome?.evidence?.path
-                  ? incomeEvidenceUrls[item.id]
-                    ? <a href={incomeEvidenceUrls[item.id]} target="_blank" rel="noreferrer" className="mt-2 block"><img src={incomeEvidenceUrls[item.id]} alt="Original income screenshot" className="max-h-48 w-full rounded-lg border border-[var(--n1-border)] object-contain" /><span className="mt-1 block text-[10px] font-semibold text-emerald-400">Original screenshot archived · tap to open</span></a>
-                    : <p className="mt-2 text-[10px] text-amber-300">Screenshot archived privately · preview unavailable right now.</p>
-                  : <p className="mt-2 text-[10px] text-amber-300">No screenshot is attached to this income entry.</p>}
-              </article>
-            ))}</div>
+            <div className="space-y-2">
+              {platformIncomeGroups.map((group) => (
+                <section key={group.platform} className="rounded-xl border border-[var(--n1-border)] bg-black/10 p-2.5">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-extrabold uppercase text-white">{group.platform === "unknown" ? "Unknown platform" : group.platform}</p>
+                      <p className="text-[10px] text-neutral-500">{group.items.length} scanned · {group.pending} pending review</p>
+                    </div>
+                    <p className="shrink-0 text-sm font-extrabold text-emerald-400">
+                      {new Intl.NumberFormat("en-US", { style: "currency", currency: group.items[0]?.platformIncome?.currency || "USD" }).format(group.total)}
+                    </p>
+                  </div>
+                  <div className="space-y-2 border-t border-[var(--n1-border)] pt-2">
+                    {group.items.map((item) => (
+                      <article key={item.id} className="rounded-lg border border-[var(--n1-border)]/70 p-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-white">{item.description}</p>
+                            <p className="text-[10px] text-neutral-400">{item.platformIncome?.documentType?.replaceAll("_", " ") || "income document"} · {item.date || "Date not shown"}</p>
+                            <p className="mt-0.5 text-[10px] text-neutral-500">{item.category} · {item.status === "pending_review" ? "Pending review" : "Reviewed"}</p>
+                          </div>
+                          <p className="shrink-0 text-xs font-extrabold text-emerald-400">
+                            {new Intl.NumberFormat("en-US", { style: "currency", currency: item.platformIncome?.currency || "USD" }).format(item.amount)}
+                          </p>
+                        </div>
+                        {!!item.platformIncome?.lineItems?.length && (
+                          <div className="mt-2 border-t border-[var(--n1-border)] pt-2">
+                            {item.platformIncome.lineItems.map((line) => (
+                              <div key={line.id} className="flex justify-between gap-2 py-0.5 text-[10px]">
+                                <span className="min-w-0 truncate text-neutral-400">{line.label}</span>
+                                <span className="shrink-0 font-semibold text-neutral-200">{line.amount.toFixed(2)} {line.currency || item.platformIncome?.currency || ""}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {item.platformIncome?.sourceText && (
+                          <details className="mt-2">
+                            <summary className="cursor-pointer text-[10px] font-semibold text-neutral-400">View source transcription</summary>
+                            <p className="mt-1 whitespace-pre-wrap text-[10px] text-neutral-500">{item.platformIncome.sourceText}</p>
+                          </details>
+                        )}
+                        {item.platformIncome?.evidence?.path
+                          ? incomeEvidenceUrls[item.id]
+                            ? <a href={incomeEvidenceUrls[item.id]} target="_blank" rel="noreferrer" className="mt-2 block"><img src={incomeEvidenceUrls[item.id]} alt="Original income screenshot" className="max-h-48 w-full rounded-lg border border-[var(--n1-border)] object-contain" /><span className="mt-1 block text-[10px] font-semibold text-emerald-400">Original screenshot archived · tap to open</span></a>
+                            : <p className="mt-2 text-[10px] text-amber-300">Screenshot archived privately · preview unavailable right now.</p>
+                          : <p className="mt-2 text-[10px] text-amber-300">No screenshot is attached to this income entry.</p>}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
           </section>
         )}
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
