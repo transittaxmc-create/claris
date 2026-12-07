@@ -669,6 +669,7 @@ export function CopilotoApp() {
         FINANCE_SCHEDULES_KEY,
         JSON.stringify([entry, ...(Array.isArray(prev) ? prev : [])]),
       )
+      window.dispatchEvent(new Event(FINANCE_SYNCED_EVENT))
     } catch {
       try {
         localStorage.setItem(FINANCE_SCHEDULES_KEY, JSON.stringify([entry]))
