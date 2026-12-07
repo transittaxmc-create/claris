@@ -104,7 +104,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: TypeScript typecheck for AI Team server and client paths
         run: pnpm exec tsc --noEmit -p tsconfig.ai-team.json
-      - name: Run TODAY platform income scanner unit tests
-        run: node --experimental-strip-types --test tests/platform-income.test.ts
+      - name: Run TODAY platform income scanner and reconciliation tests
+        run: pnpm test:platform-income
       - name: Build with synthetic/no production credentials
         run: pnpm run build
