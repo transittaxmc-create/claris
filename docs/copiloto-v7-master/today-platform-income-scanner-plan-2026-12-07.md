@@ -81,3 +81,12 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 - Uber/Lyft trip fields include request/accepted time, time-to-pickup, pickup time, drop-off time, total duration, distance, full pickup/drop-off addresses, and trip ID when visible.
 - Medical/platform vouchers remain income documents and have their own document type plus voucher, confirmation and reference identifiers.
 - Detailed source transcription and unrecognized visible fields must be retained so fields that are not yet modeled are not silently discarded.
+
+
+## Income category separation — 2026-12-07
+- [x] Add a dedicated income-category taxonomy: Rideshare Earnings, Delivery Earnings, Medical Transportation Revenue, Platform Earnings, Toll Reimbursement, Adjustments, and Other Income.
+- [x] Suggest a category from the detected platform and document type (medical vouchers → Medical Transportation Revenue; Uber/Lyft → Rideshare Earnings; DoorDash/Instacart → Delivery Earnings; adjustment documents → Adjustments; ambiguous sources → Other Income).
+- [x] Use a separate income custom-category store (claris_custom_income_categories) so custom income categories never leak into the expense category selector.
+- [x] Save the selected income category both on the finance entry and in the versioned platform-income provenance record.
+- [x] Require a valid income category before saving. The user can override every AI suggestion.
+- [x] Keep tips, bonuses, tolls and other components as separate line items; these remain detail rows rather than replacing the overall category.
