@@ -293,7 +293,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
     if (esPlatformIncome) {
       const cleanText = (v: unknown, max = 500): string | undefined => {
         if (typeof v !== "string") return undefined
-        const s = v.replace(/\\s+/g, " ").trim().slice(0, max)
+        const s = v.replace(/\s+/g, " ").trim().slice(0, max)
         return s && s.toLowerCase() !== "null" ? s : undefined
       }
       const finiteMoney = (v: unknown): number | undefined => {
@@ -326,7 +326,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       const distanceUnit = ["mi", "km", "unknown"].includes(String((parsed as any).distanceUnit)) ? (parsed as any).distanceUnit : "unknown"
       const result: AnalysisResult = {
         vendor: "",
-        date: /^\\d{4}-\\d{2}-\\d{2}$/.test(date) ? date : "",
+        date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "",
         amount: finiteMoney((parsed as any).displayedTotal) ?? finiteMoney((parsed as any).netAmount) ?? finiteMoney((parsed as any).grossAmount) ?? 0,
         category: "Other",
         isPlatformIncome: true,
