@@ -211,6 +211,17 @@ test("scanner duplicate detection reads EARNINGS inbox, not recurring schedules"
   assert.match(incomeScanner, /The original screenshot is missing\. Income was NOT saved/)
 })
 
+test("scanned income is grouped and totalled by platform on the existing REGISTER page", () => {
+  assert.match(earningsScreen, /const platformIncomeGroups = useMemo/)
+  assert.match(earningsScreen, /item\.platformIncome\?\.platform \|\| "unknown"/)
+  assert.match(earningsScreen, /total: items\.reduce\(\(sum, item\) => sum \+ \(Number\(item\.amount\) \|\| 0\), 0\)/)
+  assert.match(earningsScreen, /platformIncomeGroups\.map\(\(group\) =>/)
+  assert.match(earningsScreen, /SCANNED INCOME · BY PLATFORM/)
+  assert.match(earningsScreen, /group\.items\.map\(\(item\) =>/)
+  assert.match(earningsScreen, /review totals kept separate from trip earnings/)
+  assert.match(earningsScreen, /const platformGroups = useMemo\(\(\) => groupByPlatform\(visible\), \[visible\]\)/)
+})
+
 test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the ledger", () => {
   assert.match(appRoot, /claris_platform_income_inbox_v1/)
   assert.match(appRoot, /status: "pending_review"/)
