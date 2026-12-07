@@ -1,0 +1,58 @@
+DEMOSTRACIÓN RONDA 5 — EJECUTOR REAL DEL S26 (PR #105) — 2026-12-02
+Destino sanitizado: ***8109 (número de prueba de Miguel). Sin secretos.
+
+ENTORNO
+- Cola DESECHABLE fuera del repo (/tmp/copiloto-ronda5-gg3ip0). La raíz
+  real del vigilante NO se tocó: registros QA …d01/…d02 intactos.
+- Superficie real: Miguel's S26 Ultra (655869647b8175b9), en línea,
+  comando message.send (puente de dispositivos de Muse).
+- Herramienta: tools/demo-live-executor-race.js siembra y lanza dos
+  procesos reales de tools/device-consumer.js fire --live contra el
+  MISMO sobre sellado (mismo permiso de un solo uso).
+
+LÍNEA BASE (antes de la carrera)
+- message.search en el S26 por el texto de la demo: 0 mensajes.
+
+SIEMBRA
+- msg=00000000-0000-4000-8000-000000000d05 destino=***8109
+  attempt=0e2ebd12-dfc9-4d1a-a732-382be13e3722
+  ejecutor designado=watcher:amani-s26-ultra; candado adquirido;
+  UN permiso acuñado en el almacén firmado.
+
+CARRERA — DOS ACTOS CONCURRENTES, MISMO PERMISO
+- Acto A: exit=0 {"fired":true,"live":true,"blocked":false,
+  "outcome":"phone_accepted","result_kind":"sent"}
+  [live-executor] disparo real msg=…d05 attempt=0e2ebd12…
+  [live-executor] petición de disparo al puente real
+  request=cc732fef-7e75-4889-b2b6-bdeacfe9f9e3
+  → la petición (creada SOLO tras el consumo, dentro del acto) llevaba
+    la invocación exacta: device=655869647b8175b9, message.send,
+    recipients=[{address:+1***8109}], body=[QA-TEST] ronda 5.
+  → el puente real ejecutó message.send: {"status":"sent",
+    "Android confirmed the SMS was sent. Delivery is not confirmed."}
+  → desenlace mapeado: phone_accepted (aceptación de Android; la
+    entrega de carrier NO se afirma).
+- Acto B: exit=3 {"fired":false,"reason":"permit_already_consumed"}
+  [live-executor] DISPARO NEGADO motivo=permit_already_consumed
+  → rechazado EN EL EJECUTOR: jamás creó una petición de disparo.
+- Peticiones de disparo creadas en total: 1.
+
+REPLAY (mismo sobre, después del disparo)
+- exit=3 {"fired":false,"reason":"permit_already_consumed"}
+- Peticiones tras el replay: 1 (sin cambios).
+
+CONSTANCIAS Y ALMACÉN (al cierre)
+- executor/rejections/: 2 constancias (carrera 23:12:16.877Z y replay
+  23:12:26.648Z), ambas reason=permit_already_consumed.
+- permits/: 0 permisos vivos; el único permiso quedó en
+  permits/consumed/ (registro muerto, no reutilizable).
+
+EVIDENCIA DEL LADO DEL DISPOSITIVO (después)
+- message.search en el S26 por el texto de la demo: returnedCount=1 —
+  EXACTAMENTE UN saliente: destino ***8109, kind=sms,
+  timestamp_local=2026-12-02T18:12:24 (America/New_York),
+  messageId=content://sms/180, cuerpo = texto QA de la ronda 5.
+
+CONTEO DE DISPAROS REALES DE LA RONDA: 1 (uno), al número de prueba
+de Miguel. A clientes: 0. Hook gateway-inbox-watch: NO reactivado.
+Sin merge, sin producción, sin migraciones.

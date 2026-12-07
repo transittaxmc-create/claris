@@ -159,11 +159,12 @@ test("income category suggestions stay separate from expense categories", () => 
 })
 
 
-test("scanner saves platform income to the pending EARNINGS inbox, never to MONEY schedules or ledger", () => {
+test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the ledger", () => {
   assert.match(appRoot, /claris_platform_income_inbox_v1/)
   assert.match(appRoot, /status: "pending_review"/)
   assert.match(appRoot, /claris:platform-income-inbox-updated/)
-  assert.doesNotMatch(appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales")), /FINANCE_SCHEDULES_KEY|FINANCE_SYNCED_EVENT|guardarMovimiento/)
+  const saveBlock = appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales"))
+  assert.doesNotMatch(saveBlock, /FINANCE_SCHEDULES_KEY|FINANCE_SYNCED_EVENT|guardarMovimiento/)
   assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
   assert.match(earningsScreen, /awaiting review and reconciliation/)
   assert.match(earningsScreen, /platformIncome\.lineItems\.map/)

@@ -1,0 +1,106 @@
+/**
+ * Flujo de etapas del viaje y su botón de acción — UNA sola lógica
+ * compartida por los tres caminos que la pantalla ofrece (hero de
+ * TODAY, CAR MODE y detalle de la reserva en reservas.tsx). Vive en
+ * lib como funciones puras para que el harness la ejercite sin
+ * navegador (scripts/_test-crm-stage.mjs) y para que ningún camino
+ * pueda divergir de los otros dos.
+ *
+ * FINISH TRIP CIERRA SIEMPRE (ronda Dixie, 2026-11-30): la versión
+ * anterior solo completaba la reserva desde la etapa "onboard";
+ * desde "arrived" el botón avanzaba a "onboard" SIN completar, y si
+ * Miguel terminaba el viaje ahí (pasajero recogido y llevado, cobro
+ * en mano, hoja cerrada), la reserva quedaba abierta y al día
+ * siguiente seguía en "Past reservations still open" — el caso
+ * Mr. Shah del 2026-11-29, una etapa antes. Regla de Miguel (estado
+ * UNO entre el viaje y la reserva): terminar el viaje COMPLETA la
+ * reserva en el mismo acto, se entre por donde se entre y esté el
+ * viaje en la etapa que esté. Por eso:
+ *
+ *  - La acción de terminar (`finishTripPatch`) no mira la etapa:
+ *    escribe status "Completed" siempre. El harness la ejercita
+ *    etapa por etapa.
+ *  - El botón de etapa, desde "arrived" u "onboard", ES el botón de
+ *    terminar (su rótulo es FINISH TRIP en ambas): el pasajero ya
+ *    está con Miguel y lo que queda es cerrar. Al terminar desde
+ *    "arrived" la etapa queda sellada "onboard" en el récord — el
+ *    pasajero sí abordó; el viaje no se finge "no empezado".
+ *  - Una etapa desconocida (dato viejo o de la nube) NO reinicia el
+ *    flujo a "" ni lo deja sin salida: el botón termina el viaje.
+ *  - Las etapas previas ("", "enroute") siguen avanzando paso a
+ *    paso: ON THE WAY arma la detección de peajes, ARRIVED marca la
+ *    llegada a la recogida.
+ */
+
+export const STAGE_FLOW: string[] = ["", "enroute", "arrived", "onboard"]
+
+export const STAGE_NAMES: Record<string, string> = {
+  "": "Not started",
+  enroute: "On the way",
+  arrived: "Arrived",
+  onboard: "On board",
+}
+
+/** Rótulo del botón de acción según la etapa actual: el botón NOMBRA
+ *  la acción que va a ejecutar, no la etapa en la que estás. */
+export const stageBtnLabel = (stage: string): string =>
+  stage === "" ? "ON THE WAY" : stage === "enroute" ? "ARRIVED" : "FINISH TRIP"
+
+/**
+ * ¿El viaje está TERMINADO? (regla de Miguel, 2026-12-01 ~18:16 EST):
+ * un trabajo terminado NO se abre — ni para navegarlo, ni para
+ * enviar mensajes desde él, ni siquiera para editarlo abriendo la
+ * reserva. La reserva cerrada no se abre por ningún camino; cualquier
+ * corrección se hace desde la CUENTA DEL CLIENTE (su archivo ACT).
+ * El candado vive en los dos puntos por donde un viaje terminado
+ * podría colarse: `openReservation` en crm-screen.tsx (único sitio
+ * que fija ui.resSel) y la guarda de render de TripDetailScreen
+ * (cubre el viaje que se termina con el detalle ya abierto).
+ * "Completed" lo escribe finishTripPatch; "Cancelled" es el otro
+ * estado cerrado que las listas ya tratan como no-vigente.
+ */
+export const isClosedTrip = (status: string | undefined | null): boolean =>
+  status === "Completed" || status === "Cancelled"
+
+export type StagePatch = {
+  status?: "Requested" | "Confirmed" | "Completed" | "Cancelled"
+  stage?: string
+  tollHits?: string[]
+  updatedAt: string
+}
+
+export type StagePress = {
+  patch: StagePatch
+  /** true → esta pulsación TERMINA el viaje (escribe Completed). */
+  completes: boolean
+  /** true → la pulsación entra a "enroute": armar detección de peajes. */
+  armsTolls: boolean
+}
+
+/** El parche de TERMINAR el viaje: completa la reserva, sin mirar la
+ *  etapa. Único punto de verdad de los tres caminos. */
+export function finishTripPatch(nowIso: string): StagePatch {
+  return { status: "Completed", updatedAt: nowIso }
+}
+
+/**
+ * Qué hace UNA pulsación del botón de etapa, dada la etapa actual.
+ * Pura y total: cualquier valor de etapa produce una acción válida
+ * y ninguna pulsación deja la reserva sin poder cerrarse.
+ */
+export function stageButtonPress(stage: string | undefined, nowIso: string): StagePress {
+  const s = stage || ""
+  if (s === "") {
+    return { patch: { stage: "enroute", tollHits: [], updatedAt: nowIso }, completes: false, armsTolls: true }
+  }
+  if (s === "enroute") {
+    return { patch: { stage: "arrived", updatedAt: nowIso }, completes: false, armsTolls: false }
+  }
+  if (s === "arrived") {
+    // El pasajero ya está con Miguel: terminar sella "onboard" y
+    // completa la reserva en el mismo acto.
+    return { patch: { ...finishTripPatch(nowIso), stage: "onboard" }, completes: true, armsTolls: false }
+  }
+  // "onboard" y cualquier etapa desconocida: terminar.
+  return { patch: finishTripPatch(nowIso), completes: true, armsTolls: false }
+}

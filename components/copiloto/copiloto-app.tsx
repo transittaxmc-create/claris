@@ -652,8 +652,7 @@ export function CopilotoApp() {
     platformIncome?: import("./platform-income").PlatformIncomeDraft
     id?: string
   }) {
-    // Scanner intake belongs in EARNINGS for review. It must not write to
-    // MONEY schedules, Projections, the cash-flow ledger, AR, or El Libro.
+    // TODAY scanner intake belongs in EARNINGS for review, not MONEY.
     const key = "claris_platform_income_inbox_v1"
     const entry = {
       id: e.id || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `income-${Date.now()}`),
@@ -678,9 +677,7 @@ export function CopilotoApp() {
       localStorage.setItem(key, JSON.stringify([entry, ...entries]))
       window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
       return true
-    } catch {
-      return false
-    }
+    } catch { return false }
   }
 
   const escanerTotales = useMemo(() => {

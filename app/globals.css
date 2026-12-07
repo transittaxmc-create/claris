@@ -1,0 +1,557 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:ital,wght@0,400;0,500;0,600;0,700;0,800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+@import 'shadcn/tailwind.css';
+
+/* ---------------------------------------------------------------------------
+   TOKENS NIVEL 1 — Copiloto V7 (decisión de Miguel, 2026-11-29; aplicación
+   como sistema: lote de auditoría 2026-11-30, spec de Gemini Parte 1/3 +
+   plan de Dixie + veredicto de Grok). Fuente única de la paleta aprobada:
+   fondo #0F1E36, superficies S0/S1/S2, borde #2D4A75, cian #3DDCF2,
+   cobalto #4C8DFF, texto #F1F5FB, amarillo de acción #FFC11A.
+   NOTA: el token de borde se llama --n1-border (no --border) porque
+   --border ya es la variable de shadcn en este archivo y redefinirla
+   cambiaría todos los bordes del sistema de componentes.
+   --s-neutral conserva el VALOR actual de #262633: ese gris no tiene
+   equivalente aprobado en la rampa azul — deuda anotada para la
+   decisión de Miguel (cambio visual cero en esos elementos). */
+:root {
+  --bg-app: #0F1E36;
+  --s0: #0B172B;
+  --s1: #172A47;
+  --s2: #1E3558;
+  --n1-border: #2D4A75;
+  --cian: #3DDCF2;
+  --cobalto: #4C8DFF;
+  --ink: #F1F5FB;
+  --yellow: #FFC11A;
+  --s-neutral: #262633; /* DEUDA: valor heredado de #262633, sin equivalente aprobado */
+  /* EXTENSIÓN N1 (preparación de paleta, 2026-12-01): tokens del resto de
+     colores de tema que vivían hardcodeados en las pantallas. Valores
+     IDÉNTICOS a los actuales — solo cambia dónde viven. Aplicar la paleta
+     ganadora = cambiar los valores de ESTE bloque :root completo. */
+  --n1-accent-dim: #d9b64f;
+  --n1-accent-soft: #f6dd8c;
+  --n1-bar-blue: #2c4468;
+  --n1-bg-deep: #050b14;
+  --n1-black: #000000;
+  --n1-blue-soft: #5b8cff;
+  --n1-border-2: #262833;
+  --n1-border-3: #2c2c3e;
+  --n1-card-neutral: #16161f;
+  --n1-card-old: #0f1d33;
+  --n1-focus: #7fa2ff;
+  --n1-gcx-bg: #0d1730;
+  --n1-gray-line: #374151;
+  --n1-ink-2: #f2f3f7;
+  --n1-ink-3: #f4f7fc;
+  --n1-ink-4: #edf0f5;
+  --n1-ink-6: #f8fafc;
+  --n1-ink-7: #fdfdff;
+  --n1-ink-8: #f7f8fb;
+  --n1-ink-bg: #0a0a0f;
+  --n1-muted-2: #9db0cb;
+  --n1-muted-3: #9fb0c8;
+  --n1-muted-4: #c9cbd8;
+  --n1-muted-5: #c6c9d6;
+  --n1-muted-7: #a9acb8;
+  --n1-muted-slate: #94a3b8;
+  --n1-muted: #9a9cb0;
+  --n1-n-00: #080808;
+  --n1-n-0: #0d0d0d;
+  --n1-n-1: #101018;
+  --n1-n-2: #111119;
+  --n1-n-3: #131313;
+  --n1-n-4: #14161d;
+  --n1-n-5: #1a1a1a;
+  --n1-n-6: #1a1c24;
+  --n1-n-7: #1e1e1e;
+  --n1-navy-4: #0d1b2e;
+  --n1-neg-2: #e5484d;
+  --n1-neg-3: #ef4444;
+  --n1-neg-4: #f87171;
+  --n1-neg-bg: #3b1d22;
+  --n1-neg-soft: #ff8a8a;
+  --n1-neg: #ff5d6c;
+  --n1-note-bg: #3a3212;
+  --n1-pos-2: #2fbf71;
+  --n1-pos-3: #4ade80;
+  --n1-pos-4: #4bdb95;
+  --n1-pos-5: #3dd68c;
+  --n1-pos-7: #00c76a;
+  --n1-pos-bg: #0e3626;
+  --n1-pos-ink: #04210f;
+  --n1-pos: #34d17b;
+  --n1-s1-alt: #1a2c48;
+  --n1-slate-6: #475569;
+  --n1-slate-7: #334155;
+  --n1-surf-hi-2: #1c2b45;
+  --n1-surf-hi: #1a2b47;
+  --n1-v-02050b: #02050b;
+  --n1-v-052e16: #052e16;
+  --n1-v-06281a: #06281a;
+  --n1-v-08111f: #08111f;
+  --n1-v-0a0a0a: #0a0a0a;
+  --n1-v-0a0a14: #0a0a14;
+  --n1-v-0a1120: #0a1120;
+  --n1-v-0a1e0a: #0a1e0a;
+  --n1-v-0a7a3e: #0a7a3e;
+  --n1-v-0a7cff: #0a7cff;
+  --n1-v-0b0d12: #0b0d12;
+  --n1-v-0b1526: #0b1526;
+  --n1-v-0e0e0e: #0e0e0e;
+  --n1-v-0e1015: #0e1015;
+  --n1-v-101219: #101219;
+  --n1-v-141414: #141414;
+  --n1-v-14532d: #14532d;
+  --n1-v-166534: #166534;
+  --n1-v-171307: #171307;
+  --n1-v-17305a: #17305a;
+  --n1-v-1a0800: #1a0800;
+  --n1-v-1a0f00: #1a0f00;
+  --n1-v-1a1200: #1a1200;
+  --n1-v-1a1600: #1a1600;
+  --n1-v-1a1625: #1a1625;
+  --n1-v-1a1a2a: #1a1a2a;
+  --n1-v-1a1e1a: #1a1e1a;
+  --n1-v-1b1b26: #1b1b26;
+  --n1-v-1b1e27: #1b1e27;
+  --n1-v-1c0d00: #1c0d00;
+  --n1-v-1c1c1c: #1c1c1c;
+  --n1-v-1d1d28: #1d1d28;
+  --n1-v-1d1d2b: #1d1d2b;
+  --n1-v-1d2029: #1d2029;
+  --n1-v-1e0a0a: #1e0a0a;
+  --n1-v-1e1400: #1e1400;
+  --n1-v-1e202a: #1e202a;
+  --n1-v-1e293b: #1e293b;
+  --n1-v-1f1f1f: #1f1f1f;
+  --n1-v-22242f: #22242f;
+  --n1-v-23232f: #23232f;
+  --n1-v-23252f: #23252f;
+  --n1-v-26263a: #26263a;
+  --n1-v-292d31: #292d31;
+  --n1-v-2a1000: #2a1000;
+  --n1-v-2a1800: #2a1800;
+  --n1-v-2a1e00: #2a1e00;
+  --n1-v-2a2200: #2a2200;
+  --n1-v-2a2a2a: #2a2a2a;
+  --n1-v-2a2b3a: #2a2b3a;
+  --n1-v-2c2c40: #2c2c40;
+  --n1-v-2e2e2e: #2e2e2e;
+  --n1-v-333646: #333646;
+  --n1-v-3a1d24: #3a1d24;
+  --n1-v-3a2a00: #3a2a00;
+  --n1-v-3a2f14: #3a2f14;
+  --n1-v-3a3a52: #3a3a52;
+  --n1-v-3a3f52: #3a3f52;
+  --n1-v-3b82f6: #3b82f6;
+  --n1-v-3ddc84: #3ddc84;
+  --n1-v-4a4c5e: #4a4c5e;
+  --n1-v-4a4e5e: #4a4e5e;
+  --n1-v-4ade9a: #4ade9a;
+  --n1-v-4b5563: #4b5563;
+  --n1-v-60a5fa: #60a5fa;
+  --n1-v-66687c: #66687c;
+  --n1-v-6b7280: #6b7280;
+  --n1-v-737373: #737373;
+  --n1-v-73778a: #73778a;
+  --n1-v-7a7f92: #7a7f92;
+  --n1-v-7c2d12: #7c2d12;
+  --n1-v-7e858b: #7e858b;
+  --n1-v-9ca3af: #9ca3af;
+  --n1-v-a9b8d0: #a9b8d0;
+  --n1-v-b3123b: #b3123b;
+  --n1-v-b91c1c: #b91c1c;
+  --n1-v-b92626: #b92626;
+  --n1-v-b9bdd1: #b9bdd1;
+  --n1-v-c9d4e4: #c9d4e4;
+  --n1-v-d6d8e0: #d6d8e0;
+  --n1-v-d97706: #d97706;
+  --n1-v-e53935: #e53935;
+  --n1-v-e64b55: #e64b55;
+  --n1-v-e9e4ff: #e9e4ff;
+  --n1-v-f0f0f0: #f0f0f0;
+  --n1-v-f59e0b: #f59e0b;
+  --n1-v-f5b73f: #f5b73f;
+  --n1-v-f5c518: #f5c518;
+  --n1-v-f5f5f5: #f5f5f5;
+  --n1-v-f97316: #f97316;
+  --n1-v-fb923c: #fb923c;
+  --n1-v-ff7b7b: #ff7b7b;
+  --n1-v-ff9f43: #ff9f43;
+  --n1-violet-bg: #2a2340;
+  --n1-violet-dim: #6d5a9c;
+  --n1-violet-soft: #c4b5fd;
+  --n1-violet: #a78bfa;
+  --n1-warn-2: #facc15;
+  --n1-warn-3: #fbbf24;
+  --n1-warn: #f5b84c;
+  --n1-white: #ffffff;
+}
+
+/* PALETA — overrides de los colores con nombre de Tailwind usados por la
+   app, fijados a sus valores actuales (defaults de Tailwind; neutral-500/600
+   conservan su override propio mas abajo). Aplicar la paleta ganadora =
+   cambiar estos valores junto con el bloque :root de arriba. */
+@theme inline {
+  --color-amber-200: oklch(92.4% 0.12 95.746);
+  --color-amber-300: oklch(87.9% 0.169 91.605);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-amber-500: oklch(76.9% 0.188 70.08);
+  --color-amber-950: oklch(27.9% 0.077 45.635);
+  --color-cyan-200: oklch(91.7% 0.08 205.041);
+  --color-cyan-300: oklch(86.5% 0.127 207.078);
+  --color-cyan-500: oklch(71.5% 0.143 215.221);
+  --color-emerald-100: oklch(95% 0.052 163.051);
+  --color-emerald-200: oklch(90.5% 0.093 164.15);
+  --color-emerald-300: oklch(84.5% 0.143 164.978);
+  --color-emerald-400: oklch(76.5% 0.177 163.223);
+  --color-emerald-500: oklch(69.6% 0.17 162.48);
+  --color-emerald-700: oklch(50.8% 0.118 165.612);
+  --color-emerald-800: oklch(43.2% 0.095 166.913);
+  --color-emerald-950: oklch(26.2% 0.051 172.552);
+  --color-green-400: oklch(79.2% 0.209 151.711);
+  --color-green-500: oklch(72.3% 0.219 149.579);
+  --color-green-900: oklch(39.3% 0.095 152.535);
+  --color-neutral-100: oklch(97% 0 none);
+  --color-neutral-200: oklch(92.2% 0 none);
+  --color-neutral-300: oklch(87% 0 none);
+  --color-neutral-400: oklch(70.8% 0 none);
+  --color-neutral-50: oklch(98.5% 0 none);
+  --color-neutral-700: oklch(37.1% 0 none);
+  --color-neutral-800: oklch(26.9% 0 none);
+  --color-neutral-900: oklch(20.5% 0 none);
+  --color-neutral-950: oklch(14.5% 0 none);
+  --color-orange-200: oklch(90.1% 0.076 70.697);
+  --color-orange-300: oklch(83.7% 0.128 66.29);
+  --color-orange-400: oklch(75% 0.183 55.934);
+  --color-orange-500: oklch(70.5% 0.213 47.604);
+  --color-purple-300: oklch(82.7% 0.119 306.383);
+  --color-purple-500: oklch(62.7% 0.265 303.9);
+  --color-red-400: oklch(70.4% 0.191 22.216);
+  --color-red-500: oklch(63.7% 0.237 25.331);
+  --color-rose-200: oklch(89.2% 0.058 10.001);
+  --color-rose-300: oklch(81% 0.117 11.638);
+  --color-rose-400: oklch(71.2% 0.194 13.428);
+  --color-rose-500: oklch(64.5% 0.246 16.439);
+  --color-rose-600: oklch(58.6% 0.253 17.585);
+  --color-rose-900: oklch(41% 0.159 10.272);
+  --color-rose-950: oklch(27.1% 0.105 12.094);
+  --color-sky-100: oklch(95.1% 0.026 236.824);
+  --color-sky-300: oklch(82.8% 0.111 230.318);
+  --color-sky-400: oklch(74.6% 0.16 232.661);
+  --color-sky-500: oklch(68.5% 0.169 237.323);
+  --color-sky-600: oklch(58.8% 0.158 241.966);
+  --color-sky-700: oklch(50% 0.134 242.749);
+  --color-sky-900: oklch(39.1% 0.09 240.876);
+  --color-sky-950: oklch(29.3% 0.066 243.157);
+  --color-teal-300: oklch(85.5% 0.138 181.071);
+  --color-teal-500: oklch(70.4% 0.14 182.503);
+  --color-violet-200: oklch(89.4% 0.057 293.283);
+  --color-violet-300: oklch(81.1% 0.111 293.571);
+  --color-violet-400: oklch(70.2% 0.183 293.541);
+  --color-violet-500: oklch(60.6% 0.25 292.717);
+  --color-violet-950: oklch(28.3% 0.141 291.089);
+  --color-yellow-200: oklch(94.5% 0.129 101.54);
+  --color-yellow-300: oklch(90.5% 0.182 98.111);
+  --color-yellow-400: oklch(85.2% 0.199 91.936);
+  --color-yellow-500: oklch(79.5% 0.184 86.047);
+}
+
+/* DINERO - diseno MONEY: tarjetas de banco PLANAS Nivel 1 (lote 2026-11-30):
+   fuera el fondo negro y los dos linear-gradient; la identidad de cada
+   cuenta queda en la barra lateral de 4px con su color de marca PLANO. */
+.money-card {
+  background: var(--s1);
+  border: 1px solid var(--n1-border);
+}
+.money-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--brand);
+}
+.money-card:hover {
+  border-color: var(--brand);
+}
+.money-card-main {
+  border-color: var(--yellow);
+}
+
+
+/* Utilidades GLOBALES de tipografía del sistema: Barlow (cuerpo) y Barlow
+   Condensed (titulares y cifras). Antes estas clases solo existían como CSS
+   propio del CRM/AI; las pantallas de finanzas (shell, MONEY, registros,
+   proyecciones) ya las usan y sin esta definición caían a la fuente del
+   sistema. Las familias se cargan en el @import de fuentes de arriba. */
+.font-barlow{font-family:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.font-barlow-condensed{font-family:'Barlow Condensed','Barlow',system-ui,sans-serif}
+
+/* Utilidad de v1 (JetBrains Mono) para el DASHBOARD clonado. */
+.font-mono-jet{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+.money-label{margin:10px 0 3px;color:var(--n1-muted-6);font-size:10px;letter-spacing:.7px}
+.money-amount{display:block;margin-bottom:10px;color:var(--n1-white);font-size:24px;font-weight:800}
+.money-amount.positive,.positive{color:var(--n1-pos)}
+.money-amount.negative,.negative{color:var(--n1-neg)}
+.money-breakdown{display:flex;gap:8px;margin:20px 0;color:var(--n1-muted-6);font-size:10px;line-height:1.5}
+.money-breakdown span{flex:1;padding:12px 8px;border-radius:8px;background:var(--n1-pos-bg-2);text-align:center}
+
+/* El DASHBOARD clonado de v1 usa sus tamaños de texto exactos: el resto de
+   v6 agranda los textos de 8-10px por legibilidad, pero aquí se respeta el
+   diseño original de v1 al píxel. */
+.v1-dash .text-\[8px\]{font-size:8px;line-height:1.35}
+.v1-dash .text-\[9px\]{font-size:9px;line-height:1.35}
+.v1-dash .text-\[10px\]{font-size:10px;line-height:1.35}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    min-height: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Sin rebote al desplazar, sin resaltado azul al tocar y sin reajuste de texto
+   automático. Las safe areas del teléfono se aplican en el contenedor de la app
+   (ver copiloto-app.tsx) para que se vea igual abierta como link que instalada. */
+@layer base {
+  body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   PISO DE LEGIBILIDAD (teléfono)
+   ---------------------------------------------------------------------------
+   Medido en el código: había 258 textos entre 8 y 10 px y 176 usos de grises que
+   no pasan el contraste mínimo (4.43:1 y 2.69:1). Apple pide 11 pt como mínimo y
+   WCAG AA 4.5:1 para texto normal. Estas tres reglas suben el piso de toda la app
+   de una sola vez, mientras se migra a la escala nueva:
+   1) nada por debajo de 11 px;
+   2) los grises bajos pasan a tonos legibles;
+   3) los importes se leen con separador de miles (eso se hace en types.ts).
+   Se puede endurecer más adelante pantalla por pantalla. */
+
+@theme {
+  /* #A3A3A3 sobre negro = 8.3:1 · antes #737373 = 4.43:1 (fallaba AA) */
+  --color-neutral-500: #a3a3a3;
+  /* #8A8A8A sobre negro = 5.9:1 · antes #525252 = 2.69:1 (fallaba por mucho) */
+  --color-neutral-600: #8a8a8a;
+}
+
+@layer utilities {
+  .text-\[8px\],
+  .text-\[9px\],
+  .text-\[9\.5px\],
+  .text-\[10px\] {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   STEADY (Miguel 2026-10-20): la app no se mueve ni un pelito en iPhone.
+   Sin bouncing, sin shifts al teclear, sin corrimientos laterales.
+   --------------------------------------------------------------------------- */
+
+/* 1) iOS hace auto-zoom si el input tiene font < 16px → la página salta.
+   Todos los inputs a 16px mínimo: no hay zoom, no hay salto. */
+input, select, textarea {
+  font-size: 16px !important;
+}
+/* Los labels y textos pequeños pueden seguir chicos; solo los editables no. */
+input::placeholder, textarea::placeholder {
+  font-size: 14px;
+}
+
+/* 2) Sin bounce encadenado: el scroll se queda dentro de su contenedor,
+   no rebota la página entera (efecto "bouncing" de iOS). */
+.steady-scroll, [data-steady-scroll] {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 3) La página raíz nunca hace scroll horizontal ni rebota. */
+html, body {
+  overscroll-behavior: none;
+  overflow-x: clip;
+}
+
+/* 4) El documento entero es NEGRO como la app (Miguel, 2026-11-26): el
+   --background de :root es blanco (heredado de shadcn) y era lo que iOS
+   pintaba detrás de la barra de estado y en los márgenes del sistema —
+   la franja gris/blanca de arriba que él fotografió. Con el fondo del
+   documento en negro, ningún borde del sistema se ve claro ni deja ver
+   contenido "debajo de un skin": arriba y abajo todo es negro sólido. */
+html, body {
+  background: #000;
+}
+/* Evita el "pull to refresh" accidental que mueve toda la página. */
+body {
+  overscroll-behavior-y: none;
+}
