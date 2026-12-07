@@ -177,8 +177,7 @@ export function ReceiptScanner({
   const uploadRef = useRef<HTMLInputElement>(null)
   // Huella de la foto (para el anti-duplicado de recibos adjuntos).
   const fotoHashRef = useRef<string>("")
-  // Datos crudos del archivo (para archivar PDFs de statements).
-  const rawFileRef = useRef<{ dataUrl: string; mimeType: string } | null>(null)
+  // Datos crudos del archivo (para archivar PDFs de statements).  const rawFileRef = useRef<{ dataUrl: string; mimeType: string } | null>(null)
   const originalIncomeFileRef = useRef<{ dataUrl: string; mimeType: string } | null>(null)
 
   // Accounts/registers para "Which account did it come from?" (mismos que MONEY).
@@ -357,8 +356,7 @@ export function ReceiptScanner({
       const r = json.result || {}
       if (direccion === "ingreso") {
         const detectedPlatform = (["uber", "lyft", "doordash", "instacart", "other"].includes(String(r.platform)) ? r.platform : "unknown") as IncomePlatform
-        const draft: PlatformIncomeDraft = {
-          schemaVersion: 1,
+        const draft: PlatformIncomeDraft = {          schemaVersion: 1,
           platform: detectedPlatform,
           platformIdentified: r.platformIdentified === true,
           platformEvidence: typeof r.platformEvidence === "string" ? r.platformEvidence : undefined,
@@ -537,8 +535,7 @@ export function ReceiptScanner({
       try {
         const existing: ScheduledEntry[] = JSON.parse(localStorage.getItem(FINANCE_SCHEDULES_KEY) || "[]")
         const base = Array.isArray(existing) ? existing.filter((s) => s && s.id !== sched.id) : []
-        localStorage.setItem(FINANCE_SCHEDULES_KEY, JSON.stringify([...base, sched]))
-        window.dispatchEvent(new Event(FINANCE_SYNCED_EVENT))
+        localStorage.setItem(FINANCE_SCHEDULES_KEY, JSON.stringify([...base, sched]))        window.dispatchEvent(new Event(FINANCE_SYNCED_EVENT))
       } catch {}
     }
     if (direccion === "ingreso") {
@@ -582,10 +579,28 @@ export function ReceiptScanner({
           displayedTotal: incomeDisplayed.trim() ? Number(incomeDisplayed) : undefined,
           uncertainFields: incomeReviewAccepted ? [] : platformIncome.uncertainFields,
         }
-        const existing = (() => { try { const x = JSON.parse(localStorage.getItem(FINANCE_SCHEDULES_KEY) || "[]"); return Array.isArray(x) ? x : [] } catch { return [] } })()
-        const duplicateKey = platformIncomeDuplicateKey({ platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined })
-        if (isPlatformIncomeDuplicate(existing.map((x: any) => ({ duplicateKey: x?.platformIncome?.duplicateKey })), { platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined })) {
-          setAviso({ tipo: "error", texto: "This platform income screenshot or trip appears to have already been saved. Duplicate blocked." })
+        // Duplicate checks must read the EARNINGS inbox (the destination of
+        // scanned income), never the recurring-schedule store.
+        const existingIncome = (() => {
+          try {
+            const value = JSON.parse(localStorage.getItem("claris_platform_income_inbox_v1") || "[]")
+            return Array.isArray(value) ? value : []
+          } catch { return [] }
+        })()
+        const duplicateCandidate = {
+          platform: draft.platform,
+          documentType: draft.documentType,
+          date: draft.date,
+          tripId: draft.tripId,
+          displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount,
+          imageHash: fotoHashRef.current || undefined,
+        }
+        const duplicateKey = platformIncomeDuplicateKey(duplicateCandidate)
+        if (isPlatformIncomeDuplicate(
+          existingIncome.map((entry: any) => ({ duplicateKey: entry?.platformIncome?.duplicateKey })),
+          duplicateCandidate,
+        )) {
+          setAviso({ tipo: "error", texto: "This platform income screenshot or trip already exists in EARNINGS. Duplicate blocked; nothing was saved." })
           return
         }
         draft.duplicateKey = duplicateKey
@@ -607,13 +622,17 @@ export function ReceiptScanner({
             uploadedEvidencePath = result.path
             draft.evidence = { bucket: "crm-client-photos", path: result.path, sha256: result.sha256, mimeType: result.mimeType, byteSize: result.byteSize, savedAt: result.savedAt }
           } catch (error) {
-            // Keep the test ledger entry; disclose that private source evidence was not archived.
-            setAviso({ tipo: "info", texto: `Income saved without archived screenshot evidence: ${String((error as Error)?.message || error)}` })
+            // Evidence is required for a scanned platform-income record.
+            // Never create an EARNINGS entry that claims to have a source image
+            // when the private original could not be archived.
+            setAviso({ tipo: "error", texto: `Original screenshot could not be archived. Income was NOT saved. ${String((error as Error)?.message || error)}` })
+            return
           } finally {
             setLeyendo(false)
           }
         } else if (incomeEvidenceRequired) {
-          setAviso({ tipo: "info", texto: "Income can be saved for testing, but the original screenshot was not available to archive." })
+          setAviso({ tipo: "error", texto: "The original screenshot is missing. Income was NOT saved; reopen the capture and try again." })
+          return
         }
         incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
       } else {
@@ -717,8 +736,7 @@ export function ReceiptScanner({
         accept="image/*,application/pdf"
         className="hidden"
         onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) escanear(f)
+          const f = e.target.files?.[0]          if (f) escanear(f)
           e.target.value = ""
         }}
       />
@@ -897,8 +915,7 @@ export function ReceiptScanner({
                       setVerCategorias(false)
                     }}
                     className="flex w-full items-center justify-between px-3 py-2.5 text-left text-[13px] font-medium"
-                    style={{ background: c === categoria ? "color-mix(in srgb, var(--ink) 8%, transparent)" : CARD, color: INK, borderTop: `1px solid ${LINE}` }}
-                  >
+                    style={{ background: c === categoria ? "color-mix(in srgb, var(--ink) 8%, transparent)" : CARD, color: INK, borderTop: `1px solid ${LINE}` }}                  >
                     {c}
                     {c === categoria && <Check className="size-3.5" style={{ color: INK }} />}
                   </button>
@@ -1077,8 +1094,7 @@ export function ReceiptScanner({
               onChange={(e) => setNotas(e.target.value)}
               rows={2}
               placeholder="Optional notes"
-              className="mt-1 w-full resize-none rounded-xl px-3 py-2.5 text-sm outline-none"
-              style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
+              className="mt-1 w-full resize-none rounded-xl px-3 py-2.5 text-sm outline-none"              style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
             />
           </label>
 
