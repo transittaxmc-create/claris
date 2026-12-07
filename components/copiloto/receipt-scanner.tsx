@@ -254,8 +254,11 @@ export function ReceiptScanner({
   // Missing metadata is visibly flagged but must not disable Save.
   const listo = importe !== "" && Number.isFinite(Number(importe)) && Number(importe) > 0
 
-  const escanear = useCallback(async (file: File) => {
-    if (direccion === "ingreso") {
+  const escanear = useCallback(async (file: File, directionOverride?: Direccion) => {
+    // A photo delivered by the dedicated iPhone income shortcut is always an
+    // income source. Do not let the scanner's default Expense tab misroute it.
+    const scanDirection = directionOverride ?? direccion
+    if (scanDirection === "ingreso") {
       originalIncomeFileRef.current = null
       setIncomeEvidenceRequired(true)
       setIncomeEvidenceReady(false)
@@ -294,7 +297,7 @@ export function ReceiptScanner({
     const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
     setAviso({ tipo: "info", texto: isPdf ? "Processing PDF…" : "Processing image…" })
     try {
-      if (direccion === "ingreso") {
+      if (scanDirection === "ingreso") {
         const extension = file.name.split(".").pop()?.toLowerCase()
         const originalMime = file.type || (isPdf || extension === "pdf" ? "application/pdf" : extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : extension === "heic" ? "image/heic" : "image/jpeg")
         const maxOriginalBytes = originalMime === "application/pdf" ? 12 * 1024 * 1024 : 8 * 1024 * 1024
@@ -342,7 +345,7 @@ export function ReceiptScanner({
           res = await fetch("/api/scan-receipt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ image, mimeType, ...(direccion === "ingreso" ? { kind: "platform-income" } : isPdf ? { kind: "bill" } : {}) }),
+            body: JSON.stringify({ image, mimeType, ...(scanDirection === "ingreso" ? { kind: "platform-income" } : isPdf ? { kind: "bill" } : {}) }),
           })
           json = await res.json().catch(() => null)
         } catch {
@@ -355,7 +358,7 @@ export function ReceiptScanner({
       }
       if (!res || !res.ok || !json?.success) throw new Error(json?.error || "Could not analyze document")
       const r = json.result || {}
-      if (direccion === "ingreso") {
+      if (scanDirection === "ingreso") {
         const detectedPlatform = (["uber", "lyft", "doordash", "instacart", "other"].includes(String(r.platform)) ? r.platform : "unknown") as IncomePlatform
         const draft: PlatformIncomeDraft = {
           schemaVersion: 1,
@@ -477,7 +480,10 @@ export function ReceiptScanner({
   useEffect(() => {
     if (initialFile && !initialFileHandled.current) {
       initialFileHandled.current = true
-      escanear(initialFile)
+      setDireccion("ingreso")
+      setCategoria("Other Income")
+      setModeConfirmed(true)
+      escanear(initialFile, "ingreso")
     }
   }, [initialFile, escanear])
 
