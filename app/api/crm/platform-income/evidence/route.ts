@@ -13,6 +13,7 @@ const MIME_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
+  "image/heic": "heic",
   "application/pdf": "pdf",
 }
 
@@ -21,7 +22,7 @@ async function ownerSession() {
   if (!supabase) return { error: NextResponse.json({ error: "crm_not_configured" }, { status: 503 }) }
   const { data, error } = await supabase.auth.getClaims()
   const userId = (data?.claims as { sub?: string } | undefined)?.sub
-  if (error || !userId) return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) }
+  if (error || !userId || !/^[0-9a-f-]{36}$/i.test(userId)) return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) }
   return { supabase, userId }
 }
 
@@ -38,6 +39,10 @@ function decodeEvidence(dataUrl: unknown, mimeType: unknown): { bytes: Buffer; m
   if (!bytes.length || bytes.length > maxBytes) return null
   if (mime === "application/pdf") {
     if (bytes.length < 8 || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") return null
+  } else if (mime === "image/heic") {
+    const brand = bytes.length >= 12 ? bytes.subarray(4, 8).toString("ascii") : ""
+    const major = bytes.length >= 12 ? bytes.subarray(8, 12).toString("ascii") : ""
+    if (brand !== "ftyp" || !["heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(major)) return null
   } else if (!matchesReservationImageSignature(bytes, mime)) {
     return null
   }
@@ -101,7 +106,7 @@ export async function GET(req: Request) {
   if ("error" in session) return session.error
 
   const path = new URL(req.url).searchParams.get("path") || ""
-  const safePath = new RegExp("^" + session.userId.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&") + "/platform-income/[0-9a-f-]{36}/[0-9a-f-]{36}\\.(jpg|png|webp|pdf)$", "i")
+  const safePath = new RegExp("^" + session.userId + "/platform-income/[0-9a-f-]{36}/[0-9a-f-]{36}\\.(jpg|png|webp|heic|pdf)$", "i")
   if (!safePath.test(path)) return NextResponse.json({ error: "invalid_evidence_path" }, { status: 400 })
 
   const { data, error } = await session.supabase.storage.from(CRM_PHOTO_BUCKET).createSignedUrl(path, 5 * 60)
