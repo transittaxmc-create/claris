@@ -117,8 +117,7 @@ test("original income evidence is owner-authenticated and stored only in the pri
   assert.match(evidenceRoute, /createSignedUrl\(path, 5 \* 60\)/)
   assert.match(evidenceRoute, /export async function DELETE/)
   assert.doesNotMatch(evidenceRoute, /SUPABASE_SERVICE_ROLE_KEY/)
-  assert.match(evidenceMigration, /values \('crm-client-photos', 'crm-client-photos', false\)/)
-  assert.match(evidenceMigration, /storage\.foldername\(name\)\)\[1\] = \(select auth\.uid\(\)\)::text/)
+  assert.match(evidenceMigration, /values \('crm-client-photos', 'crm-client-photos', false\)/)  assert.match(evidenceMigration, /storage\.foldername\(name\)\)\[1\] = \(select auth\.uid\(\)\)::text/)
   assert.match(incomeScanner, /originalIncomeFileRef/)
   assert.match(incomeScanner, /Saving the original screenshot to private owner-only storage/)
   assert.match(incomeScanner, /\/api\/crm\/platform-income\/evidence/)
@@ -159,6 +158,14 @@ test("income category suggestions stay separate from expense categories", () => 
   assert.match(incomeScanner, /direccion === "ingreso" \? \[\.\.\.INCOME_CATEGORIES, \.\.\.incomeCustomCategories\]/)
 })
 
+
+test("scanner duplicate detection reads EARNINGS inbox, not recurring schedules", () => {
+  assert.match(incomeScanner, /localStorage\.getItem\("claris_platform_income_inbox_v1"\)/)
+  assert.match(incomeScanner, /existingIncome\.map\(\(entry: any\) => \(\{ duplicateKey: entry\?\.platformIncome\?\.duplicateKey \}\)\)/)
+  assert.doesNotMatch(incomeScanner, /isPlatformIncomeDuplicate\(existing\.map/)
+  assert.match(incomeScanner, /Original screenshot could not be archived\. Income was NOT saved/)
+  assert.match(incomeScanner, /The original screenshot is missing\. Income was NOT saved/)
+})
 
 test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the ledger", () => {
   assert.match(appRoot, /claris_platform_income_inbox_v1/)
