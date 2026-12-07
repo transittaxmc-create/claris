@@ -74,6 +74,7 @@ test("gross reconciliation excludes withholding rows while net includes their ne
 test("voucher and pickup timing fields remain part of the income draft contract", () => {
   const value = draft({ documentType: "voucher", requestTime: "08:02 AM", timeToPickup: "6 min", pickupTime: "08:08 AM", dropoffTime: "08:41 AM", voucherNo: "V-104", confirmationNo: "C-22", referenceId: "R-3" })
   assert.equal(value.documentType, "voucher")
+  assert.equal(draft({ documentType: "income_screenshot" }).documentType, "income_screenshot")
   assert.equal(value.timeToPickup, "6 min")
   assert.equal(value.voucherNo, "V-104")
 })
@@ -168,4 +169,12 @@ test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the 
   assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
   assert.match(earningsScreen, /awaiting review and reconciliation/)
   assert.match(earningsScreen, /platformIncome\.lineItems\.map/)
+})
+
+
+test("expense document type controls are hidden for income and income screenshots have their own document type", () => {
+  assert.match(incomeScanner, /direccion === "gasto" && \(/)
+  assert.match(incomeScanner, /value="income_screenshot">Income screenshot/)
+  assert.match(incomeScanner, /value="weekly_statement">Weekly \/ monthly earnings statement/)
+  assert.match(incomeApi, /"income_screenshot"/)
 })
