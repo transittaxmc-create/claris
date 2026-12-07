@@ -513,7 +513,7 @@ export function ReceiptScanner({
         return
       }
     }
-    // Categoría: si quedó en "__new__" sin completar, usar la primera.
+    // Category fallback is explicit: Other Income for income, first expense category for expenses.
     const categoryOptions = direccion === "ingreso" ? [...INCOME_CATEGORIES, ...incomeCustomCategories] : [...EXPENSE_CATEGORIES, ...customCategories]
     const categoriaFinal = categoria === "__new__" ? (direccion === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]) : categoria
     if (direccion === "ingreso" && !categoryOptions.includes(categoriaFinal)) {
@@ -806,13 +806,13 @@ export function ReceiptScanner({
               <p className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: SUB }}>Platform income review</p>
               <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI extraction is a draft. Correct every field before saving. The original file is archived privately only after you tap Save.</p>
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Platform
-                <select value={incomePlatform} onChange={(e) => { setIncomePlatform(e.target.value as IncomePlatform); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
+                <select value={incomePlatform} onChange={(e) => { const nextPlatform = e.target.value as IncomePlatform; setIncomePlatform(nextPlatform); setCategoria(suggestIncomeCategory({ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines })); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
                   <option value="unknown">Choose platform…</option><option value="uber">Uber</option><option value="lyft">Lyft</option><option value="doordash">DoorDash</option><option value="instacart">Instacart</option><option value="other">Other</option>
                 </select>
               </label>
               {platformIncome.platformEvidence && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI evidence: {platformIncome.platformEvidence}</p>}
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Document type
-                <select value={incomeDocType} onChange={(e) => setIncomeDocType(e.target.value as IncomeDocumentType)} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
+                <select value={incomeDocType} onChange={(e) => { const nextType = e.target.value as IncomeDocumentType; setIncomeDocType(nextType); setCategoria(suggestIncomeCategory({ platform: incomePlatform, documentType: nextType, lineItems: incomeLines })); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
                   <option value="unknown">Unknown</option><option value="trip_receipt">Trip receipt</option><option value="trip_summary">Trip summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly statement</option><option value="adjustment">Adjustment</option><option value="voucher">Medical / platform voucher</option>
                 </select>
               </label>
