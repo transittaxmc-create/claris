@@ -352,6 +352,7 @@ export function RegisterScreen({
   const [showActions, setShowActions] = useState(false)
   const [tollBills, setTollBills] = useState<TollBill[]>([])
   const [platformIncomeInbox, setPlatformIncomeInbox] = useState<PlatformIncomeInboxRecord[]>([])
+  const [incomeEvidenceUrls, setIncomeEvidenceUrls] = useState<Record<string, string>>({})
 
   useEffect(() => {
     const loadInbox = () => {
@@ -369,6 +370,26 @@ export function RegisterScreen({
       window.removeEventListener("storage", loadInbox)
     }
   }, [])
+  useEffect(() => {
+    let active = true
+    const records = platformIncomeInbox.filter((item) => item.platformIncome?.evidence?.path)
+    Promise.all(records.map(async (item) => {
+      const path = item.platformIncome?.evidence?.path
+      if (!path) return null
+      try {
+        const response = await fetch("/api/crm/platform-income/evidence?path=" + encodeURIComponent(path), { cache: "no-store" })
+        const result = await response.json().catch(() => null)
+        return response.ok && result?.ok && typeof result.signedUrl === "string"
+          ? [item.id, result.signedUrl] as const
+          : null
+      } catch { return null }
+    })).then((results) => {
+      if (!active) return
+      setIncomeEvidenceUrls(Object.fromEntries(results.filter((x): x is readonly [string, string] => Boolean(x))))
+    })
+    return () => { active = false }
+  }, [platformIncomeInbox])
+
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -564,7 +585,11 @@ export function RegisterScreen({
               <article key={item.id} className="rounded-xl border border-[var(--n1-border)] bg-black/10 p-2.5">
                 <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-xs font-bold text-white">{item.description}</p><p className="text-[10px] text-neutral-400">{item.platformIncome?.platform || "Unknown platform"} · {item.platformIncome?.documentType?.replaceAll("_", " ") || "income document"} · {item.date || "Date not shown"}</p><p className="mt-0.5 text-[10px] text-neutral-500">{item.category} · {item.status === "pending_review" ? "Pending review" : "Reviewed"}</p></div><p className="shrink-0 text-sm font-extrabold text-emerald-400">{new Intl.NumberFormat("en-US", { style: "currency", currency: item.platformIncome?.currency || "USD" }).format(item.amount)}</p></div>
                 {!!item.platformIncome?.lineItems?.length && <div className="mt-2 border-t border-[var(--n1-border)] pt-2">{item.platformIncome.lineItems.map((line) => <div key={line.id} className="flex justify-between gap-2 py-0.5 text-[10px]"><span className="min-w-0 truncate text-neutral-400">{line.label}</span><span className="shrink-0 font-semibold text-neutral-200">{line.amount.toFixed(2)} {line.currency || item.platformIncome?.currency || ""}</span></div>)}</div>}
-                {item.platformIncome?.sourceText && <details className="mt-2"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-400">View source transcription</summary><p className="mt-1 whitespace-pre-wrap text-[10px] text-neutral-500">{item.platformIncome.sourceText}</p></details>}
+                {item.platformIncome?.sourceText && <details className="mt-2"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-400">View source transcription</summary><p className="mt-1 whitespace-pre-wrap text-[10px] text-neutral-500">{item.platformIncome.sourceText}</p></details>}                {item.platformIncome?.evidence?.path
+                  ? incomeEvidenceUrls[item.id]
+                    ? <a href={incomeEvidenceUrls[item.id]} target="_blank" rel="noreferrer" className="mt-2 block"><img src={incomeEvidenceUrls[item.id]} alt="Original income screenshot" className="max-h-48 w-full rounded-lg border border-[var(--n1-border)] object-contain" /><span className="mt-1 block text-[10px] font-semibold text-emerald-400">Original screenshot archived · tap to open</span></a>
+                    : <p className="mt-2 text-[10px] text-amber-300">Screenshot archived privately · preview unavailable right now.</p>
+                  : <p className="mt-2 text-[10px] text-amber-300">No screenshot is attached to this income entry.</p>}
               </article>
             ))}</div>
           </section>
