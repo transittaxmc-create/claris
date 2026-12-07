@@ -129,3 +129,13 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 - Verification still required: exact-head GitHub Actions CI and a Vercel Preview for this branch, followed by iPhone testing. Keep PR Draft/unmerged and Preview-only.
 
 **ÚLTIMO PASO:** REGISTER now has a prior-day unreconciled gross summary separated from selected-day production, and scanned income entries can be corrected with read-back verification. Confirm exact-head CI, deploy a Preview only, then test an older pending trip, a short/over reconciliation, and editing/saving a scanned record on the iPhone. Do not merge or deploy Production.
+
+
+### Follow-up 6 verification checkpoint
+- PR #162: https://github.com/transittaxmc-create/claris/pull/162 (Draft/open/unmerged), stacked on PR #161.
+- First PR build exposed a JSX formatting error in the newly inserted editor; this was corrected in source commit `c8830c903ca87b313d2e2dce47b8d473d1c842f9`.
+- Exact-source PR workflow run `47939443125`: synthetic endpoint/security job passed; TypeScript typecheck passed; all 21 TODAY platform-income tests passed, including the new prior-day summary/editor regression. Synthetic Next.js build was still running at this checkpoint; verify its final result before calling CI green.
+- Vercel Preview deployment attempted for source SHA `1c9498662f8ef0066cc8e4399e7e0bd9587313d0`; Vercel rejected with HTTP 402 `api-deployments-free-per-day`, retry after 86400 seconds (>100 deployments/day). No CLI fallback session with the linked local source is available. This is an external Vercel team quota/plan gate; do not change billing or settings automatically.
+- Current branch includes the source correction at `c8830c903ca87b313d2e2dce47b8d473d1c842f9`; PR #162 remains Draft/unmerged. No Production deploy, merge, real data, payment, or live message.
+
+**ÚLTIMO PASO:** Verify completion of workflow `47939443125` for source SHA `c8830c903ca87b313d2e2dce47b8d473d1c842f9`. Once green, Preview deployment is the only remaining technical gate, blocked for 24 hours by Vercel's >100 deployments/day quota. Ask owner to resolve the Vercel plan/quota gate; then create Preview for the exact latest branch head and test REGISTER prior-day balances plus scan correction on iPhone.
