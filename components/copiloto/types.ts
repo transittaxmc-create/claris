@@ -1,4 +1,5 @@
 import type { LocationPoint } from "./geo"
+import type { PlatformIncomeDraft } from "./platform-income"
 import { localDateKey } from "@/lib/dates"
 
 export type Platform =
@@ -70,8 +71,6 @@ export function migrateCategory(c: unknown): string {
   const s = String(c || "")
   return CATEGORY_MIGRATION[s] ?? s
 }
-
-import type { PlatformIncomeDraft } from "./platform-income"
 
 export type ScheduleFrequency = "once" | "daily" | "weekly" | "biweekly" | "monthly" | "annual"
 
