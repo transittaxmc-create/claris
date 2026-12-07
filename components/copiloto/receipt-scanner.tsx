@@ -226,6 +226,7 @@ export function ReceiptScanner({
   const balance = totales.ingresos - totales.gastos
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
+  useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
   const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || !platformIncome || (incomePlatform !== "unknown" && Boolean(fecha) && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))
 
   const escanear = useCallback(async (file: File) => {
@@ -459,6 +460,9 @@ export function ReceiptScanner({
           ...platformIncome,
           detectedPlatform: platformIncome.platform,
           userCorrectedPlatform: incomePlatform !== platformIncome.platform ? incomePlatform : undefined,
+          reviewedByUser: true,
+          reviewedAt: new Date().toISOString(),
+          reviewNote: incomeReviewAccepted ? "User explicitly accepted flagged uncertainty or reconciliation discrepancy." : undefined,
           platform: incomePlatform,
           currency: incomeCurrency || undefined,
           platformIdentified: platformIncome.platformIdentified && incomePlatform === platformIncome.platform,
