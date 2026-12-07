@@ -26,7 +26,7 @@ import { CURRENT_PICKUP_KEY } from "./geo"
 import { TripEditSheet } from "./trip-edit-sheet"
 import { ReceiptScanner } from "./receipt-scanner"
 import { checkScanInbox, pickupScanInboxFile } from "./scan-inbox"
-import { clearTemporaryScans, countTemporaryScans, saveTemporaryScan } from "./scan-temp-vault"
+import { clearTemporaryScans, countTemporaryScans } from "./scan-temp-vault"
 import { DispatchFab } from "./dispatch-fab"
 import { findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
 import { requestOpenAccount } from "./account-flags"
@@ -1208,6 +1208,10 @@ export function CopilotoApp() {
             }
           }}
           onSaveIncome={saveScannedIncome}
+          onTemporaryCaptureSaved={(count) => {
+            setTemporaryCaptureCount(count)
+            setTemporaryCaptureMessage("A temporary copy is saved on this phone.")
+          }}
           totales={escanerTotales}
         />
       )}
@@ -1505,13 +1509,6 @@ export function CopilotoApp() {
             onClick={async () => {
               try {
                 const file = await pickupScanInboxFile(inboxIds[0])
-                try {
-                  const count = await saveTemporaryScan(file)
-                  setTemporaryCaptureCount(count)
-                  setTemporaryCaptureMessage("A temporary copy is saved on this phone.")
-                } catch {
-                  setTemporaryCaptureMessage("The temporary local copy could not be saved; the scan can still continue.")
-                }
                 setInboxFile(file)
                 setScannerOpen(true)
               } catch {
