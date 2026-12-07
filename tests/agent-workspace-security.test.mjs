@@ -618,7 +618,7 @@ test("every agent carries the verified link to its key page — room dropdown an
     anthropic: "https://console.anthropic.com/settings/keys",
     gemini: "https://aistudio.google.com/apikey",
     xai: "https://console.x.ai",
-    openrouter: "https://openrouter.ai/keys",
+    openrouter: "https://openrouter.ai/settings/keys",
     zai: "https://z.ai/manage-apikey/apikey-list",
     groq: "https://console.groq.com/keys",
     cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
@@ -656,7 +656,7 @@ test("Settings classifies the agent keys behind one dropdown — only the picked
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 18)
+  assert.equal(gates.length, 19)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
