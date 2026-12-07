@@ -362,7 +362,7 @@ export function ReceiptScanner({
           platform: detectedPlatform,
           platformIdentified: r.platformIdentified === true,
           platformEvidence: typeof r.platformEvidence === "string" ? r.platformEvidence : undefined,
-          documentType: (["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
+          documentType: (["income_screenshot", "trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
           date: typeof r.date === "string" ? r.date : undefined,
           time: r.time, requestTime: r.requestTime, timeToPickup: r.timeToPickup, pickupTime: r.pickupTime, dropoffTime: r.dropoffTime, voucherNo: r.voucherNo, confirmationNo: r.confirmationNo, referenceId: r.referenceId, startTime: r.startTime, endTime: r.endTime,
           pickup: r.pickup, dropoff: r.dropoff,
