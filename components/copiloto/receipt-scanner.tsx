@@ -813,7 +813,7 @@ export function ReceiptScanner({
               {platformIncome.platformEvidence && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI evidence: {platformIncome.platformEvidence}</p>}
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Document type
                 <select value={incomeDocType} onChange={(e) => { const nextType = e.target.value as IncomeDocumentType; setIncomeDocType(nextType); setCategoria(suggestIncomeCategory({ platform: incomePlatform, documentType: nextType, lineItems: incomeLines })); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
-                  <option value="unknown">Unknown</option><option value="trip_receipt">Trip receipt</option><option value="trip_summary">Trip summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly statement</option><option value="adjustment">Adjustment</option><option value="voucher">Medical / platform voucher</option>
+                  <option value="unknown">Not sure — review needed</option><option value="income_screenshot">Income screenshot</option><option value="trip_receipt">Trip earnings receipt</option><option value="trip_summary">Trip earnings summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly / monthly earnings statement</option><option value="adjustment">Income adjustment</option><option value="voucher">Voucher / payment confirmation</option>
                 </select>
               </label>
               <div className="mt-2 grid grid-cols-2 gap-2">{[["Gross",incomeGross,(v:string)=>{setIncomeGross(v);if(!incomeDisplayed&&!incomeNet)setImporte(v)}],["Deductions",incomeDeductions,setIncomeDeductions],["Net",incomeNet,(v:string)=>{setIncomeNet(v);if(!incomeDisplayed)setImporte(v)}],["Displayed total",incomeDisplayed,(v:string)=>{setIncomeDisplayed(v);setImporte(v)}]].map(([label,value,setter]: any) => <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e) => setter(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}</div>
@@ -949,35 +949,37 @@ export function ReceiptScanner({
             />
           </label>
 
-          {/* REQUIRED dropdown: Factura = por pagar | Recibo = ya pagado */}
-          <div className="mt-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>
-              Document type
-            </p>
-            <select
-              value={docTipo}
-              onChange={(e) => setDocTipo(e.target.value as ExpenseDocType | "")}
-              className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
-              style={{
-                background: BG,
-                border: `2px solid ${docTipo ? LINE : "color-mix(in srgb, var(--ink) 45%, transparent)"}`,
-                color: INK,
-              }}
-            >
-              <option value="">— Choose the type —</option>
-              <option value="factura">Bill — payable (Easy Pass, Tower, invoice)</option>
-              <option value="recibo">Receipt (Receipt) — already paid</option>
-            </select>
-            <p className="mt-1.5 text-[10px] leading-snug" style={{ color: FAINT }}>
-              {docTipo === "factura"
-                ? "Saved as Scanned · Bill: goes to Projected (payable) and doesn't touch the bank yet."
-                : docTipo === "recibo"
-                  ? "Saved as Scanned · Receipt: goes to Bank as Posted (already paid)."
-                  : sugerirTipoDoc(comercio, notas) === "factura"
-                    ? "Suggested: Bill (looks like a toll or a payable account). Your call."
-                    : "Tolls (Easy Pass, SunPass, Tower) are almost always Bills, not receipts."}
-            </p>
-          </div>
+          {direccion === "gasto" && (
+            {/* REQUIRED dropdown: Factura = por pagar | Recibo = ya pagado */}
+            <div className="mt-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>
+                Document type
+              </p>
+              <select
+                value={docTipo}
+                onChange={(e) => setDocTipo(e.target.value as ExpenseDocType | "")}
+                className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
+                style={{
+                  background: BG,
+                  border: `2px solid ${docTipo ? LINE : "color-mix(in srgb, var(--ink) 45%, transparent)"}`,
+                  color: INK,
+                }}
+              >
+                <option value="">— Choose the type —</option>
+                <option value="factura">Bill — payable (Easy Pass, Tower, invoice)</option>
+                <option value="recibo">Receipt (Receipt) — already paid</option>
+              </select>
+              <p className="mt-1.5 text-[10px] leading-snug" style={{ color: FAINT }}>
+                {docTipo === "factura"
+                  ? "Saved as Scanned · Bill: goes to Projected (payable) and doesn't touch the bank yet."
+                  : docTipo === "recibo"
+                    ? "Saved as Scanned · Receipt: goes to Bank as Posted (already paid)."
+                    : sugerirTipoDoc(comercio, notas) === "factura"
+                      ? "Suggested: Bill (looks like a toll or a payable account). Your call."
+                      : "Tolls (Easy Pass, SunPass, Tower) are almost always Bills, not receipts."}
+              </p>
+            </div>
+          )}
 
           {/* ¿De qué cuenta salió? Dropdown compacto: el recibo no dice la
               cuenta, Miguel la indica y el gasto va directo a ese register. */}
