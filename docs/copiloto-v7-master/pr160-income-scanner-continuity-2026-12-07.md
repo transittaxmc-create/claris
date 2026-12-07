@@ -88,3 +88,16 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 - PR #160 remains Draft/open/unmerged. Production URL, production deployment, and real data remain untouched. Current branch head is recorded separately from CI source commit only if this documentation commit advances the head.
 
 **ÚLTIMO PASO:** Code and exact-head CI are green at `fceb8f5e4190a2dce1ddfd43581e7b2832b788af`. The only remaining blocker is Vercel Hobby daily deployment quota (`retryAfter: 86400`). After the quota resets, create a Preview for this exact branch/SHA, smoke-test the scanner, then have Miguel test the physical iPhone capture, save confirmation, grouped totals and detail breakdown. Only after that validation should the approved release-to-use step be considered; do not merge or deploy Production before that test.
+
+### Follow-up 5 — verified income save and automatic clean form for the next scan (2026-12-07)
+- Owner clarified that after each scanned income document is saved, the scanner must stay open, show an immediate same-screen confirmation, and clear every income form field so the next job starts empty.
+- Found that the prior flow closed the scanner immediately after a boolean save result. The app wrote the EARNINGS inbox entry to localStorage but did not read it back before treating the save as successful.
+- Updated `saveScannedIncome` to reject a duplicate race, write the pending-review EARNINGS entry, read the inbox back, locate the exact entry by ID, and compare the persisted JSON with the submitted entry before returning success.
+- Updated the scanner to keep the screen open after successful income save, show **INCOME SAVED & VERIFIED** with platform, amount, date and read-back confirmation, and clear the amount, platform, category, date, line items, trip details, pickup/drop-off, times, IDs, notes, evidence references, image preview and temporary per-document state. It remains in Income mode ready for the next capture.
+- Save failures continue to leave the user's fields intact; the existing error path does not clear the form. The original screenshot must still be archived privately before the EARNINGS entry is created.
+- Added regression coverage for exact-record read-back, visible same-screen confirmation, complete form reset and no scanner close on successful income save.
+- Scope remains EARNINGS pending-review intake only; no MONEY ledger posting, no change to existing trip grouping/totals, no database migration, no real messages or payments.
+- New isolated branch: `fix/income-scan-verified-save-reset`, based on PR #160 head `f6525f3392b4b2e2a0382dd5d88ef797b9ece3cc`. This follow-up is intended for a separate Draft PR; PR #160 remains untouched.
+- Exact-head CI, Preview and physical iPhone test are pending.
+
+**ÚLTIMO PASO:** Verified-save/reset implementation and regression test are on `fix/income-scan-verified-save-reset`. Next verify exact-head CI, create a Preview for this branch, and test two consecutive scans on the iPhone: first save shows verified confirmation and clears the form; second scan starts with no fields or line items from the first. Keep the PR Draft/unmerged; no Production deployment.
