@@ -54,7 +54,7 @@ interface AnalysisResult {
   dispatchPhone?: string
   isPlatformIncome?: boolean
   platform?: "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
-  documentType?: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown"
+  documentType?: "income_screenshot" | "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown"
   lineItems?: Array<{ id: string; label: string; kind: string; amount: number; currency?: string; note?: string; confidence?: number }>
   grossAmount?: number
   deductionsTotal?: number
@@ -141,7 +141,7 @@ Return a JSON object with these exact keys:
 - platform: "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
 - platformIdentified: true only when a visible name/logo or explicit document wording identifies the platform; otherwise false.
 - platformEvidence: exact visible evidence supporting platform, or null.
-- documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown". A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher".
+- documentType: "income_screenshot" | "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown". Use "income_screenshot" when the image is a general income/earnings screen without a more specific trip, summary, statement, adjustment or voucher type. A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher".
 - requestTime: request/accepted time if printed.
 - timeToPickup: preserve source wording such as "6 min" or "0.8 mi / 4 min".
 - pickupTime and dropoffTime: pickup and drop-off times; do not substitute request time.
