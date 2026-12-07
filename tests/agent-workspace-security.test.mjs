@@ -585,7 +585,7 @@ test("messages render formatted — code as code — with a dependency-free rend
 
 test("the room opens wide on large screens (§90)", () => {
   assert.match(workspace, /2xl:max-w-\[1680px\]/)
-  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0b1b14\] p-3 md:flex/)
+  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0B2440\] p-3 md:flex/)
 })
 
 test("on desktop the app leaves the phone column; on phone it is the same, a little bigger (§90)", () => {
@@ -655,8 +655,9 @@ test("Settings classifies the agent keys behind one dropdown — only the picked
     assert.ok(ajustes.includes('<option value="' + id + '">'), "missing option " + id)
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
+  assert.match(ajustes, /agentPick === "amani"/)
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 18)
+  assert.equal(gates.length, 19)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
