@@ -53,6 +53,7 @@ interface AnalysisResult {
   classType?: string
   dispatchPhone?: string
   isPlatformIncome?: boolean
+  platform?: "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
   documentType?: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "unknown"
   lineItems?: Array<{ id: string; label: string; kind: string; amount: number; currency?: string; note?: string; confidence?: number }>
   grossAmount?: number
