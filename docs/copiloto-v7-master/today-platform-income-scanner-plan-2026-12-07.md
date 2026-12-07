@@ -72,3 +72,12 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 - No record or screenshot is persisted before explicit user confirmation.
 - Expense scanning, bill scanning, dispatch scanning, and existing trip flows pass regression tests.
 - No production deployment, migration, merge, real-client message, or real payment is part of this Draft PR.
+
+
+## Additional acceptance rules — 2026-12-07
+- TODAY must require an explicit Expense or Income selection before camera/gallery controls are enabled. Existing expense entry points that supply an initial document/file retain their automatic expense path.
+- Income extraction must preserve each earning, bonus, tip, incentive, surge, toll, fee, tax, deduction and adjustment as a separate line; deductions that reduce payout are represented as negative signed amounts, while their source wording is retained in the note/transcription.
+- Reconciliation is performed in cents. Gross excludes withholding rows (deduction/fee/tax); net/displayed totals include signed rows. If the source does not state a comparable total, do not claim a match; calculate the ledger amount from visible rows only as a clearly marked estimate and require explicit review.
+- Uber/Lyft trip fields include request/accepted time, time-to-pickup, pickup time, drop-off time, total duration, distance, full pickup/drop-off addresses, and trip ID when visible.
+- Medical/platform vouchers remain income documents and have their own document type plus voucher, confirmation and reference identifiers.
+- Detailed source transcription and unrecognized visible fields must be retained so fields that are not yet modeled are not silently discarded.
