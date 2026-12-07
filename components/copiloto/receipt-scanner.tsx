@@ -99,7 +99,7 @@ export function ReceiptScanner({
   initialFile?: File | null
   onClose: () => void
   onSaveExpense: (e: Expense) => void
-  onSaveIncome: (e: { description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean
+  onSaveIncome: (e: { id?: string; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>("gasto")
@@ -156,12 +156,15 @@ export function ReceiptScanner({
   const [incomeDistance, setIncomeDistance] = useState("")
   const [incomeDistanceUnit, setIncomeDistanceUnit] = useState<"mi" | "km" | "unknown">("unknown")
   const [incomeReviewAccepted, setIncomeReviewAccepted] = useState(false)
+  const [incomeEvidenceRequired, setIncomeEvidenceRequired] = useState(false)
+  const [incomeEvidenceReady, setIncomeEvidenceReady] = useState(false)
   const cameraRef = useRef<HTMLInputElement>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
   // Huella de la foto (para el anti-duplicado de recibos adjuntos).
   const fotoHashRef = useRef<string>("")
   // Datos crudos del archivo (para archivar PDFs de statements).
   const rawFileRef = useRef<{ dataUrl: string; mimeType: string } | null>(null)
+  const originalIncomeFileRef = useRef<{ dataUrl: string; mimeType: string } | null>(null)
 
   // Accounts/registers para "Which account did it come from?" (mismos que MONEY).
   const [snapshotAccounts, setSnapshotAccounts] = useState<any[]>([])
@@ -227,10 +230,13 @@ export function ReceiptScanner({
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
   useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
-  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (Boolean(fecha) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
+  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
 
   const escanear = useCallback(async (file: File) => {
     if (direccion === "ingreso") {
+      originalIncomeFileRef.current = null
+      setIncomeEvidenceRequired(true)
+      setIncomeEvidenceReady(false)
       setPlatformIncome({ schemaVersion: 1, platform: "unknown", platformIdentified: false, documentType: "unknown", lineItems: [], unrecognizedFields: [], uncertainFields: ["ai_extraction_failed_or_not_run"] })
       setIncomePlatform("unknown")
       setIncomeDocType("unknown")
@@ -258,6 +264,22 @@ export function ReceiptScanner({
     const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
     setAviso({ tipo: "info", texto: isPdf ? "Processing PDF…" : "Processing image…" })
     try {
+      if (direccion === "ingreso") {
+        const extension = file.name.split(".").pop()?.toLowerCase()
+        const originalMime = file.type || (isPdf || extension === "pdf" ? "application/pdf" : extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : extension === "heic" ? "image/heic" : "image/jpeg")
+        const maxOriginalBytes = originalMime === "application/pdf" ? 12 * 1024 * 1024 : 8 * 1024 * 1024
+        if (!["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"].includes(originalMime) || file.size > maxOriginalBytes) {
+          throw new Error("Choose a JPEG, PNG, WebP, HEIC or PDF under the private archive size limit.")
+        }
+        const originalDataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result || ""))
+          reader.onerror = () => reject(new Error("Could not read original evidence file"))
+          reader.readAsDataURL(file)
+        })
+        originalIncomeFileRef.current = { dataUrl: originalDataUrl, mimeType: originalMime }
+        setIncomeEvidenceReady(true)
+      }
       let image: string
       let mimeType: string
       if (isPdf) {
@@ -414,8 +436,8 @@ export function ReceiptScanner({
     }
   }, [initialFile, escanear])
 
-  function guardar() {
-    if (!listo) return
+  async function guardar() {
+    if (!listo || leyendo) return
     const monto = Number(importe)
     const nombre = comercio.trim() || (direccion === "gasto" ? "Unnamed expense" : "Unnamed income")
     // ANTI-DUPLICADO de recibos (Miguel, 2026-10-29): si esta foto ya está
@@ -508,7 +530,34 @@ export function ReceiptScanner({
           return
         }
         draft.duplicateKey = duplicateKey
-        incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
+        const incomeEntryId = crypto.randomUUID()
+        if (incomeEvidenceRequired) {
+          const original = originalIncomeFileRef.current
+          if (!original) {
+            setAviso({ tipo: "error", texto: "The original screenshot is not available. Select it again before saving." })
+            return
+          }
+          setLeyendo(true)
+          setAviso({ tipo: "info", texto: "Saving the original screenshot to private owner-only storage…" })
+          try {
+            const response = await fetch("/api/crm/platform-income/evidence", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ entryId: incomeEntryId, image: original.dataUrl, mimeType: original.mimeType }),
+            })
+            const result = await response.json().catch(() => null)
+            if (!response.ok || !result?.ok || typeof result.path !== "string") {
+              throw new Error(result?.error || "Private screenshot archive failed. Nothing was saved.")
+            }
+            draft.evidence = { bucket: "crm-client-photos", path: result.path, sha256: result.sha256, mimeType: result.mimeType, byteSize: result.byteSize, savedAt: result.savedAt }
+          } catch (error) {
+            setAviso({ tipo: "error", texto: String((error as Error)?.message || error) })
+            return
+          } finally {
+            setLeyendo(false)
+          }
+        }
+        incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
       } else {
         incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
       }
