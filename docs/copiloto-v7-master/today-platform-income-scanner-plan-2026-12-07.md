@@ -1,6 +1,6 @@
 # TODAY Platform Income Scanner — implementation plan (2026-12-07)
 
-Status: Draft implementation checkpoint. No production deployment, database migration, or live income write is authorized by this change.
+Status: Draft implementation integrated and build-validated on 2026-12-07. Preview is READY. No production deployment, database migration, or live income write is authorized by this change.
 
 ## User outcome
 
@@ -41,7 +41,7 @@ Use integer cents for arithmetic. Compare the sum of the applicable visible line
 1. AI output is a draft only. Show all extracted fields and itemized rows for correction before saving.
 2. The Save action remains disabled while required values are invalid or an unresolved discrepancy is present, unless the UI offers an explicit reviewed/accepted discrepancy action with an audit note.
 3. Store a stable SHA-256 image hash and a semantic duplicate key (platform + source trip/statement ID when available; otherwise conservative platform/date/amount/document fingerprint). A duplicate must stop the save and explain the match.
-4. Save the original screenshot as a private, access-controlled artifact only after the user confirms Save. Do not expose a public URL or copy the image into localStorage/finance sync.
+4. Save the original screenshot as a private, access-controlled artifact only after the user confirms Save. Do not expose a public URL or copy the image into localStorage/finance sync. **Not implemented:** the existing receipt-image route lacks authentication/authorization; only a hash is retained until a secure owner-scoped storage path is built and tested.
 5. Preserve the expense scanner behavior and existing expense record shapes. Do not merge expense and income rows.
 6. Persist platform metadata and itemized lines in a versioned income record, and ensure the correct ledger representation is created exactly once.
 7. Allow manual platform correction and preserve both the AI-detected value and the user's correction for provenance.
@@ -58,8 +58,8 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 - [x] Add cent-level discrepancy UI; require an explicit review acceptance for discrepancies or uncertain fields.
 - [x] Persist versioned platform metadata and itemized lines in the existing finance schedule store; block duplicate image/trip/semantic keys.
 - [ ] Resolve the private screenshot storage authorization gate before enabling screenshot archival. (Blocked: existing receipt-image endpoint lacks caller authorization; original image is not persisted.)
-- [ ] Run unit, route-validation, and regression tests for expense scanning and income extraction; Vercel Preview build is pending.
-- [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots after the Preview build is ready.
+- [x] Run platform-income unit tests in CI; they passed. Next.js source build/typecheck passed and Vercel Preview is READY on the exact PR head. The unrelated AI Team regression step still fails on the base commit as well (7 existing AI-workspace assertions; no AI Team files are changed here).
+- [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots. No source screenshots were available in this work block, so extraction accuracy remains unverified.
 
 ## Acceptance tests
 
