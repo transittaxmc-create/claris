@@ -103,6 +103,7 @@ export function ReceiptScanner({
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>("gasto")
+  const [modeConfirmed, setModeConfirmed] = useState(Boolean(initialDocTipo || initialFile))
   const [foto, setFoto] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error" | "info"; texto: string } | null>(null)
@@ -148,6 +149,14 @@ export function ReceiptScanner({
   const [incomeDisplayed, setIncomeDisplayed] = useState("")
   const [incomeTripId, setIncomeTripId] = useState("")
   const [incomeTime, setIncomeTime] = useState("")
+  const [incomeRequestTime, setIncomeRequestTime] = useState("")
+  const [incomeTimeToPickup, setIncomeTimeToPickup] = useState("")
+  const [incomePickupTime, setIncomePickupTime] = useState("")
+  const [incomeDropoffTime, setIncomeDropoffTime] = useState("")
+  const [incomeVoucherNo, setIncomeVoucherNo] = useState("")
+  const [incomeConfirmationNo, setIncomeConfirmationNo] = useState("")
+  const [incomeReferenceId, setIncomeReferenceId] = useState("")
+  const [incomeAmountDerived, setIncomeAmountDerived] = useState(false)
   const [incomeStartTime, setIncomeStartTime] = useState("")
   const [incomeEndTime, setIncomeEndTime] = useState("")
   const [incomePickup, setIncomePickup] = useState("")
@@ -229,7 +238,7 @@ export function ReceiptScanner({
   const balance = totales.ingresos - totales.gastos
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
-  useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
+  useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeRequestTime, incomeTimeToPickup, incomePickupTime, incomeDropoffTime, incomeVoucherNo, incomeConfirmationNo, incomeReferenceId, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
   const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
 
   const escanear = useCallback(async (file: File) => {
@@ -247,6 +256,14 @@ export function ReceiptScanner({
       setIncomeDisplayed("")
       setIncomeTripId("")
       setIncomeTime("")
+      setIncomeRequestTime("")
+      setIncomeTimeToPickup("")
+      setIncomePickupTime("")
+      setIncomeDropoffTime("")
+      setIncomeVoucherNo("")
+      setIncomeConfirmationNo("")
+      setIncomeReferenceId("")
+      setIncomeAmountDerived(false)
       setIncomeStartTime("")
       setIncomeEndTime("")
       setIncomePickup("")
@@ -332,9 +349,9 @@ export function ReceiptScanner({
           platform: detectedPlatform,
           platformIdentified: r.platformIdentified === true,
           platformEvidence: typeof r.platformEvidence === "string" ? r.platformEvidence : undefined,
-          documentType: (["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
+          documentType: (["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
           date: typeof r.date === "string" ? r.date : undefined,
-          time: r.time, startTime: r.startTime, endTime: r.endTime,
+          time: r.time, requestTime: r.requestTime, timeToPickup: r.timeToPickup, pickupTime: r.pickupTime, dropoffTime: r.dropoffTime, voucherNo: r.voucherNo, confirmationNo: r.confirmationNo, referenceId: r.referenceId, startTime: r.startTime, endTime: r.endTime,
           pickup: r.pickup, dropoff: r.dropoff,
           durationMinutes: Number.isFinite(Number(r.durationMinutes)) ? Number(r.durationMinutes) : undefined,
           distance: Number.isFinite(Number(r.distance)) ? Number(r.distance) : undefined,
@@ -362,6 +379,13 @@ export function ReceiptScanner({
         setIncomeDisplayed(draft.displayedTotal == null ? "" : draft.displayedTotal.toFixed(2))
         setIncomeTripId(draft.tripId || "")
         setIncomeTime(draft.time || "")
+        setIncomeRequestTime(draft.requestTime || "")
+        setIncomeTimeToPickup(draft.timeToPickup || "")
+        setIncomePickupTime(draft.pickupTime || "")
+        setIncomeDropoffTime(draft.dropoffTime || "")
+        setIncomeVoucherNo(draft.voucherNo || "")
+        setIncomeConfirmationNo(draft.confirmationNo || "")
+        setIncomeReferenceId(draft.referenceId || "")
         setIncomeStartTime(draft.startTime || "")
         setIncomeEndTime(draft.endTime || "")
         setIncomePickup(draft.pickup || "")
@@ -374,6 +398,14 @@ export function ReceiptScanner({
         if (draft.displayedTotal != null || draft.netAmount != null || draft.grossAmount != null) {
           const total = draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount
           setImporte(Number(total).toFixed(2))
+          setIncomeAmountDerived(false)
+        } else if (draft.lineItems.length > 0) {
+          const calculated = draft.lineItems.reduce((sum, line) => sum + Number(line.amount || 0), 0)
+          setImporte(calculated.toFixed(2))
+          setIncomeAmountDerived(true)
+          draft.amountDerivedFromLineItems = true
+          draft.uncertainFields = [...draft.uncertainFields, "ledger_total_calculated_from_visible_line_items_no_source_total"]
+          setPlatformIncome({ ...draft })
         }
         setComercio(draft.platform === "unknown" ? "Platform income" : draft.platform.toUpperCase())
         setCategoria("Income")
@@ -509,6 +541,14 @@ export function ReceiptScanner({
           documentType: incomeDocType,
           date: fecha,
           time: incomeTime || undefined,
+          requestTime: incomeRequestTime || undefined,
+          timeToPickup: incomeTimeToPickup || undefined,
+          pickupTime: incomePickupTime || undefined,
+          dropoffTime: incomeDropoffTime || undefined,
+          voucherNo: incomeVoucherNo || undefined,
+          confirmationNo: incomeConfirmationNo || undefined,
+          referenceId: incomeReferenceId || undefined,
+          amountDerivedFromLineItems: incomeAmountDerived || undefined,
           startTime: incomeStartTime || undefined,
           endTime: incomeEndTime || undefined,
           pickup: incomePickup || undefined,
@@ -685,8 +725,8 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())) }}
-                  className="py-2.5 text-[13px] font-bold uppercase tracking-wide"
+                  onClick={() => { setDireccion(d); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
                     color: activo ? INK : SUB,
@@ -698,11 +738,12 @@ export function ReceiptScanner({
             })}
           </div>
 
+          {!modeConfirmed && <p className="mt-2 rounded-lg px-3 py-2 text-center text-xs font-bold" style={{ background: SURFACE, color: INK }}>Choose EXPENSE or INCOME above before taking a photo.</p>}
           <div className="mt-3.5 grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => cameraRef.current?.click()}
-              disabled={leyendo}
+              disabled={leyendo || !modeConfirmed}
               className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold disabled:opacity-60"
               style={{ background: SURFACE, color: INK }}
             >
@@ -712,7 +753,7 @@ export function ReceiptScanner({
             <button
               type="button"
               onClick={() => uploadRef.current?.click()}
-              disabled={leyendo}
+              disabled={leyendo || !modeConfirmed}
               className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-bold disabled:opacity-60"
               style={{ background: "transparent", border: `1px solid ${LINE}`, color: INK }}
             >
@@ -755,15 +796,16 @@ export function ReceiptScanner({
               {platformIncome.platformEvidence && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI evidence: {platformIncome.platformEvidence}</p>}
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Document type
                 <select value={incomeDocType} onChange={(e) => setIncomeDocType(e.target.value as IncomeDocumentType)} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
-                  <option value="unknown">Unknown</option><option value="trip_receipt">Trip receipt</option><option value="trip_summary">Trip summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly statement</option><option value="adjustment">Adjustment</option>
+                  <option value="unknown">Unknown</option><option value="trip_receipt">Trip receipt</option><option value="trip_summary">Trip summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly statement</option><option value="adjustment">Adjustment</option><option value="voucher">Medical / platform voucher</option>
                 </select>
               </label>
               <div className="mt-2 grid grid-cols-2 gap-2">{[["Gross",incomeGross,(v:string)=>{setIncomeGross(v);if(!incomeDisplayed&&!incomeNet)setImporte(v)}],["Deductions",incomeDeductions,setIncomeDeductions],["Net",incomeNet,(v:string)=>{setIncomeNet(v);if(!incomeDisplayed)setImporte(v)}],["Displayed total",incomeDisplayed,(v:string)=>{setIncomeDisplayed(v);setImporte(v)}]].map(([label,value,setter]: any) => <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e) => setter(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}</div>
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Currency<input value={incomeCurrency} onChange={(e)=>setIncomeCurrency(e.target.value.toUpperCase().slice(0,8))} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Trip / order ID<input value={incomeTripId} onChange={(e) => setIncomeTripId(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
-              <div className="mt-2 grid grid-cols-2 gap-2">{[["Time",incomeTime,setIncomeTime],["Start",incomeStartTime,setIncomeStartTime],["End",incomeEndTime,setIncomeEndTime],["Duration (min)",incomeDuration,setIncomeDuration],["Distance",incomeDistance,setIncomeDistance]].map(([label,value,setter]: any)=><label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e)=>setter(e.target.value)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}
+              <div className="mt-2 grid grid-cols-2 gap-2">{[["Time",incomeTime,setIncomeTime],["Request / accepted time",incomeRequestTime,setIncomeRequestTime],["Time to pickup",incomeTimeToPickup,setIncomeTimeToPickup],["Pickup time",incomePickupTime,setIncomePickupTime],["Drop-off time",incomeDropoffTime,setIncomeDropoffTime],["Start",incomeStartTime,setIncomeStartTime],["End",incomeEndTime,setIncomeEndTime],["Duration (min)",incomeDuration,setIncomeDuration],["Distance",incomeDistance,setIncomeDistance]].map(([label,value,setter]: any)=><label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e)=>setter(e.target.value)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}
                 <label className="text-[10px] font-bold" style={{ color: SUB }}>Unit<select value={incomeDistanceUnit} onChange={(e)=>setIncomeDistanceUnit(e.target.value as any)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}><option value="unknown">Unknown</option><option value="mi">Miles</option><option value="km">Kilometers</option></select></label>
               </div>
+              <div className="mt-2 grid grid-cols-1 gap-2"><label className="text-[10px] font-bold" style={{ color: SUB }}>Voucher number<input value={incomeVoucherNo} onChange={(e)=>setIncomeVoucherNo(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK }} /></label><label className="text-[10px] font-bold" style={{ color: SUB }}>Confirmation number<input value={incomeConfirmationNo} onChange={(e)=>setIncomeConfirmationNo(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK }} /></label><label className="text-[10px] font-bold" style={{ color: SUB }}>Reference ID<input value={incomeReferenceId} onChange={(e)=>setIncomeReferenceId(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK }} /></label></div>
               <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Pickup / origin<input value={incomePickup} onChange={(e)=>setIncomePickup(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
               <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Drop-off / destination<input value={incomeDropoff} onChange={(e)=>setIncomeDropoff(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
               <div className="mt-3"><p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>Every earning / adjustment line</p>
@@ -771,6 +813,7 @@ export function ReceiptScanner({
                 <button type="button" onClick={()=>setIncomeLines((prev)=>[...prev,{id:`manual-${Date.now()}`,label:"New line",kind:"unknown",amount:0}])} className="mt-2 rounded-lg px-3 py-2 text-xs font-bold" style={{ background: SURFACE,color:INK }}>+ Add line</button>
               </div>
               {incomeCheck && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : SUB }}>{incomeCheck.status === "balanced" ? "Line items reconcile exactly." : incomeCheck.status === "discrepancy" ? `REVIEW: line items differ by ${(incomeCheck.differenceCents! / 100).toFixed(2)}. Source amounts are unchanged.` : "No explicit comparable total — review source values."}</p>}
+              {incomeAmountDerived && <p className="mt-2 rounded-lg p-2 text-[10px] font-bold" style={{ background: SURFACE, color: ERR }}>No source total was visible. Ledger amount is calculated from the visible line items; verify it before saving.</p>}
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}
               {platformIncome.sourceText && <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>Source transcription: {platformIncome.sourceText}</p>}
