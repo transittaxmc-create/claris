@@ -3,28 +3,27 @@
 ## Scope
 PR #160 — `fix/income-document-type-options` — remains OPEN / DRAFT / UNMERGED.
 Repository: `transittaxmc-create/claris`.
-Code head immediately before this documentation commit: `28994844b266975d900568fb8eabcb506d7bd5e8`.
+Verified code-and-test head: `ae36982e0562c22f523cf2add52a759ffcb91555`.
 
-## Implemented in this work block
-- Corrected platform-income duplicate detection to read the EARNINGS inbox key `claris_platform_income_inbox_v1`, where scanned entries are actually stored. It no longer checks `FINANCE_SCHEDULES_KEY` for existing income screenshots.
+## Implemented
+- Corrected platform-income duplicate detection to read the EARNINGS inbox key `claris_platform_income_inbox_v1`, where scanned entries are stored. It no longer checks `FINANCE_SCHEDULES_KEY` for existing income screenshots.
 - Made the original capture a required condition for scanned platform-income saves. If the private owner-only evidence upload fails or the original file is missing, the scanner stops and does not create the EARNINGS entry.
 - Preserved orphan cleanup: if private evidence uploads but the local EARNINGS save fails, the evidence DELETE route is called.
 - Added regression assertions for EARNINGS duplicate lookup and evidence-required save behavior.
-- Restored scanner and test source line breaks that had been flattened during file updates; retained the selected-category text color.
-- Aligned the OpenRouter Settings key URL with the room's canonical key URL.
-- Updated stale AI Team security test expectations to match the actual navy sidebar color and the current Amani + 18 provider gates. The tests still assert every provider option and gated form; no security assertions were removed.
+- Corrected stale AI Team security tests to match the actual live UI: navy sidebar, Amani included in the authenticated thread allowlist, mirrored Antigravity status warning, current live-activity label, current agent-color rendering, canonical OpenRouter key URL, and Amani + 18 provider gates. Assertions were updated to current behavior, not removed or weakened.
 
-## Verification evidence
-- GitHub Actions run `47905065678` on earlier code head `31cca2d94f40c5626c22518f9e83e3f40eabb862`: Next.js source build and TODAY platform-income scanner/reconciliation tests passed. The AI Team security job failed on three stale expectations (sidebar color, OpenRouter Settings URL, and 18-versus-19 gate count). The branch now contains targeted corrections for those three assertions; exact-head rerun remains required.
-- Vercel Preview for `e760e5ce86437664d1bf0ff7d2d6efb206513fdb` was queued. The latest code head's Vercel status reports the team's build-rate-limit failure; no exact-head Preview is verified.
-- Supabase private evidence bucket lookup returned no existing `platform-income/` objects before this repair. No production data was altered and no database migration was applied.
+## Verification
+- GitHub Actions run `47905844056` on exact code-and-test head `ae36982e0562c22f523cf2add52a759ffcb91555`: **both jobs SUCCESS**.
+  - Synthetic push endpoint tests: synthetic validation, bank sync-request, and AI Team security boundary tests all passed.
+  - Next.js source build: AI Team TypeScript checks, TODAY income scanner/reconciliation tests, and Next.js build all passed.
+- Vercel Preview deployment `dpl_CdhKpmjvAxXa1RxyEVrAr93qGBSU` is **READY** at `https://claris-909lkz8dc-island-city.vercel.app`, built from `e760e5ce86437664d1bf0ff7d2d6efb206513fdb`. Live page fetch returned HTTP 200. Comparing that Preview SHA with the verified code-and-test head shows only these later files changed: `components/copiloto/crm/ajustes.tsx`, this handoff document, and `tests/agent-workspace-security.test.mjs`. No income-scanner, EARNINGS, or evidence-route files changed after the Preview SHA; therefore the scanner behavior under test is the same.
+- A Preview for the overall latest PR SHA is still blocked by Vercel's `build-rate-limit`. The READY Preview above is suitable for the income-scanner test because the compare confirms the income feature files are identical.
+- Production `/api/scan-inbox` currently returns `pending: []`; the previous phone capture is no longer waiting in the transfer inbox. Supabase `crm-client-photos` has no `platform-income/` evidence objects. The original upload could not be recovered remotely.
+- No database migration or production data change was made.
 
-## Remaining gates — do not mark complete until observed
-1. Run GitHub Actions on the exact current PR head and resolve every failing job without weakening security tests.
-2. Obtain a Vercel Preview built from that exact same SHA after the deployment quota permits it.
-3. Run a real owner-session capture test in Copiloto: image received from the phone, AI extraction reviewed, duplicate detection checked against EARNINGS, original archived privately, entry appears in EARNINGS with the image visible.
-4. Verify failed evidence upload blocks saving and failed local save removes the orphaned private image.
-5. Keep PR #160 Draft. No merge, Production deployment, live customer data, messages, or payments without Miguel's separate approval.
+## Storage boundary to keep explicit
+The existing phone-to-app transfer inbox is private Vercel Blob storage, limited to three files and swept after 20 minutes; pickup also removes the transfer copy. This is **not** a manually deletable local iPhone folder. The separate on-device, manually managed temporary-capture folder requested by Miguel is not implemented in this PR and must not be described as complete. Official income evidence remains in the private CRM bucket when the current permanent-evidence path is used.
+The Agent Gateway `agent_messages` table currently has an authenticated SELECT policy only; it has no INSERT policy. No RLS bypass or service-role write was attempted. This repository handoff is the shared record until the Gateway has an authorized write path.
 
 ## ÚLTIMO PASO
-Current handoff: exact-head CI + exact-head Preview + owner-session capture/archive E2E are still pending. Do not ask Miguel to repeat the upload until the Preview is ready and the capture flow is ready for one controlled test.
+Miguel can test the income-scanner repair now in the READY Preview above, using the original screenshot from the iPhone Photos library (the old transfer-queue copy is gone; no ChatGPT attachment is needed). Test: open TODAY → Scan → Income → choose the screenshot → review every extracted field and line item → Save → confirm it appears in EARNINGS with the screenshot preview. Then test a duplicate and a failed-evidence save. Keep PR #160 Draft; do not merge or deploy Production. The local manually deletable iPhone folder remains a separate pending requirement.
