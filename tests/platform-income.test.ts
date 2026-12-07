@@ -139,7 +139,7 @@ test("platform income extraction requests all trip timings, voucher identifiers 
   assert.match(incomeApi, /encode amount as NEGATIVE/)
   assert.match(incomeApi, /sourceText, 6000/)
   assert.match(incomeScanner, /Time to pickup/)
-  assert.match(incomeScanner, /Medical \/ platform voucher/)
+  assert.match(incomeScanner, /value="voucher">Voucher \/ payment confirmation/)
 })
 
 
@@ -153,7 +153,7 @@ test("income category suggestions stay separate from expense categories", () => 
   assert.equal(suggestIncomeCategory({ platform: "unknown", documentType: "unknown" }), "Other Income")
   assert.ok(INCOME_CATEGORIES.includes("Toll Reimbursement"))
   assert.match(incomeScanner, /claris_custom_income_categories/)
-  assert.match(incomeScanner, /incomeCategory: categoriaFinal/)
+  assert.match(incomeScanner, /incomeCategory: incomeCategoryFinal/)
   assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines \}\)\)/)
   assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: incomePlatform, documentType: nextType, lineItems: incomeLines \}\)\)/)
   assert.match(incomeScanner, /direccion === "ingreso" \? \[\.\.\.INCOME_CATEGORIES, \.\.\.incomeCustomCategories\]/)
@@ -169,12 +169,16 @@ test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the 
   assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
   assert.match(earningsScreen, /awaiting review and reconciliation/)
   assert.match(earningsScreen, /platformIncome\.lineItems\.map/)
+  assert.match(earningsScreen, /api\/crm\/platform-income\/evidence\?path=/)
+  assert.match(earningsScreen, /No screenshot is attached to this income entry/)
+  assert.match(earningsScreen, /Original screenshot archived/)
 })
 
 
 test("expense document type controls are hidden for income and income screenshots have their own document type", () => {
   assert.match(incomeScanner, /direccion === "gasto" && \(/)
   assert.match(incomeScanner, /value="income_screenshot">Income screenshot/)
+  assert.match(incomeScanner, /"income_screenshot", "trip_receipt"/)
   assert.match(incomeScanner, /value="weekly_statement">Weekly \/ monthly earnings statement/)
   assert.match(incomeApi, /"income_screenshot"/)
 })
