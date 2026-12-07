@@ -670,10 +670,10 @@ export function CopilotoApp() {
         JSON.stringify([entry, ...(Array.isArray(prev) ? prev : [])]),
       )
       window.dispatchEvent(new Event(FINANCE_SYNCED_EVENT))
+      return true
     } catch {
-      try {
-        localStorage.setItem(FINANCE_SCHEDULES_KEY, JSON.stringify([entry]))
-      } catch {}
+      // Never replace existing finance schedules with a partial fallback.
+      return false
     }
   }
 
