@@ -71,9 +71,9 @@ export function migrateCategory(c: unknown): string {
   return CATEGORY_MIGRATION[s] ?? s
 }
 
-export type ScheduleFrequency = "once" | "daily" | "weekly" | "biweekly" | "monthly" | "annual"
-
 import type { PlatformIncomeDraft } from "./platform-income"
+
+export type ScheduleFrequency = "once" | "daily" | "weekly" | "biweekly" | "monthly" | "annual"
 
 export type ScheduledEntry = {
   id: string
