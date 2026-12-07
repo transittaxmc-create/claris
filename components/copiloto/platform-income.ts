@@ -8,6 +8,7 @@
 
 export type IncomePlatform = "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
 export type IncomeDocumentType =
+  | "income_screenshot"
   | "trip_receipt"
   | "trip_summary"
   | "earnings_summary"
