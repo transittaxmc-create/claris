@@ -250,7 +250,9 @@ export function ReceiptScanner({
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
   useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeRequestTime, incomeTimeToPickup, incomePickupTime, incomeDropoffTime, incomeVoucherNo, incomeConfirmationNo, incomeReferenceId, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
-  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (categoria !== "__new__" && Boolean(categoria) && Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
+  // Income testing: only a positive amount is required to create a ledger entry.
+  // Missing metadata is visibly flagged but must not disable Save.
+  const listo = importe !== "" && Number.isFinite(Number(importe)) && Number(importe) > 0
 
   const escanear = useCallback(async (file: File) => {
     if (direccion === "ingreso") {
@@ -516,10 +518,9 @@ export function ReceiptScanner({
     // Category fallback is explicit: Other Income for income, first expense category for expenses.
     const categoryOptions = direccion === "ingreso" ? [...INCOME_CATEGORIES, ...incomeCustomCategories] : [...EXPENSE_CATEGORIES, ...customCategories]
     const categoriaFinal = categoria === "__new__" ? (direccion === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]) : categoria
-    if (direccion === "ingreso" && !categoryOptions.includes(categoriaFinal)) {
-      setAviso({ tipo: "error", texto: "Choose a valid income category before saving." })
-      return
-    }
+    const incomeCategoryFinal = direccion === "ingreso"
+      ? (categoryOptions.includes(categoriaFinal) ? categoriaFinal : "Other Income")
+      : categoriaFinal
     // Fin del recurrente: "none" = null explícito (sin fin a propósito);
     // sin elección = undefined (default de 3 meses del helper).
     const endsParam =
@@ -552,7 +553,7 @@ export function ReceiptScanner({
           reviewedAt: new Date().toISOString(),
           reviewNote: incomeReviewAccepted ? "User explicitly accepted flagged uncertainty or reconciliation discrepancy." : undefined,
           platform: incomePlatform,
-          incomeCategory: categoriaFinal,
+          incomeCategory: incomeCategoryFinal,
           currency: incomeCurrency || undefined,
           platformIdentified: platformIncome.platformIdentified && incomePlatform === platformIncome.platform,
           documentType: incomeDocType,
@@ -589,12 +590,8 @@ export function ReceiptScanner({
         }
         draft.duplicateKey = duplicateKey
         const incomeEntryId = crypto.randomUUID()
-        if (incomeEvidenceRequired) {
+        if (incomeEvidenceRequired && originalIncomeFileRef.current) {
           const original = originalIncomeFileRef.current
-          if (!original) {
-            setAviso({ tipo: "error", texto: "The original screenshot is not available. Select it again before saving." })
-            return
-          }
           setLeyendo(true)
           setAviso({ tipo: "info", texto: "Saving the original screenshot to private owner-only storage…" })
           try {
@@ -610,15 +607,17 @@ export function ReceiptScanner({
             uploadedEvidencePath = result.path
             draft.evidence = { bucket: "crm-client-photos", path: result.path, sha256: result.sha256, mimeType: result.mimeType, byteSize: result.byteSize, savedAt: result.savedAt }
           } catch (error) {
-            setAviso({ tipo: "error", texto: String((error as Error)?.message || error) })
-            return
+            // Keep the test ledger entry; disclose that private source evidence was not archived.
+            setAviso({ tipo: "info", texto: `Income saved without archived screenshot evidence: ${String((error as Error)?.message || error)}` })
           } finally {
             setLeyendo(false)
           }
+        } else if (incomeEvidenceRequired) {
+          setAviso({ tipo: "info", texto: "Income can be saved for testing, but the original screenshot was not available to archive." })
         }
-        incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
+        incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
       } else {
-        incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
+        incomeSaved = onSaveIncome({ description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
       }
       if (!incomeSaved) {
         if (uploadedEvidencePath) {
@@ -834,7 +833,7 @@ export function ReceiptScanner({
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}
               {platformIncome.sourceText && <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>Source transcription: {platformIncome.sourceText}</p>}
-              <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the income details and accept any flagged uncertainty / discrepancy.</label>
+              <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the income details and accept any flagged uncertainty / discrepancy. (Optional for testing.)</label>
             </div>
           )}
 
@@ -1103,7 +1102,7 @@ export function ReceiptScanner({
           <button
             type="button"
             onClick={guardar}
-            disabled={!listo}
+            disabled={!listo || leyendo}
             className="mt-3.5 min-h-[44px] w-full rounded-xl py-3.5 text-[14px] font-extrabold uppercase tracking-wide disabled:opacity-40"
             style={{ background: ACCENT, color: "var(--s0)" }}
           >
