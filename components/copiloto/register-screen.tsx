@@ -22,6 +22,7 @@ import { type Trip, type TollBill, grossOf, netOf, money, tripDateOf } from "./t
 import { fechasReconciliacionAuto, limpiarCobrosSinViajes, validarCobros, leerLibroMayor, reconciliarCobrosAlLibro } from "./cash-flow-store"
 import { PlatformAvatar, PlatformBadge } from "./platform-avatar"
 import { isVoucherPlatform } from "./platform-meta"
+import type { PlatformIncomeDraft } from "./platform-income"
 import {
   diffOf,
   expectedOf,
@@ -37,6 +38,9 @@ import {
 } from "./reconciliation"
 
 type Filter = "ALL" | "PENDING" | "MATCHED" | "DIFF"
+type PlatformIncomeInboxRecord = { id: string; status: "pending_review" | "reviewed"; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft; capturedAt: string }
+const PLATFORM_INCOME_INBOX_KEY = "claris_platform_income_inbox_v1"
+const PLATFORM_INCOME_INBOX_EVENT = "claris:platform-income-inbox-updated"
 
 const RECON_TONE: Record<ReconState, { text: string; border: string; label: string }> = {
   pending: { text: "text-neutral-400", border: "border-neutral-700", label: "Unpaid" },
@@ -347,6 +351,24 @@ export function RegisterScreen({
   const [showDetail, setShowDetail] = useState(false)
   const [showActions, setShowActions] = useState(false)
   const [tollBills, setTollBills] = useState<TollBill[]>([])
+  const [platformIncomeInbox, setPlatformIncomeInbox] = useState<PlatformIncomeInboxRecord[]>([])
+
+  useEffect(() => {
+    const loadInbox = () => {
+      try {
+        const raw = localStorage.getItem(PLATFORM_INCOME_INBOX_KEY)
+        const parsed = raw ? JSON.parse(raw) : []
+        setPlatformIncomeInbox(Array.isArray(parsed) ? parsed : [])
+      } catch { setPlatformIncomeInbox([]) }
+    }
+    loadInbox()
+    window.addEventListener(PLATFORM_INCOME_INBOX_EVENT, loadInbox)
+    window.addEventListener("storage", loadInbox)
+    return () => {
+      window.removeEventListener(PLATFORM_INCOME_INBOX_EVENT, loadInbox)
+      window.removeEventListener("storage", loadInbox)
+    }
+  }, [])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -532,6 +554,37 @@ export function RegisterScreen({
       </header>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {platformIncomeInbox.length > 0 && (
+          <section className="rounded-2xl border border-amber-500/30 bg-[var(--s1)] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-extrabold tracking-wide text-[var(--ink)]">PLATFORM INCOME INBOX</p>
+                <p className="text-[10px] text-neutral-500">Captured from TODAY · awaiting review and reconciliation</p>
+              </div>
+              <span className="rounded-full border border-amber-500/40 px-2 py-1 text-[10px] font-bold text-amber-300">{platformIncomeInbox.filter((x) => x.status === "pending_review").length} PENDING</span>
+            </div>
+            <div className="space-y-2">
+              {platformIncomeInbox.map((item) => (
+                <article key={item.id} className="rounded-xl border border-[var(--n1-border)] bg-black/10 p-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-white">{item.description}</p>
+                      <p className="text-[10px] text-neutral-400">{item.platformIncome?.platform || "Unknown platform"} · {item.platformIncome?.documentType?.replaceAll("_", " ") || "income document"} · {item.date || "Date not shown"}</p>
+                      <p className="mt-0.5 text-[10px] text-neutral-500">{item.category} · {item.status === "pending_review" ? "Pending review" : "Reviewed"}</p>
+                    </div>
+                    <p className="shrink-0 text-sm font-extrabold text-emerald-400">{new Intl.NumberFormat("en-US", { style: "currency", currency: item.platformIncome?.currency || "USD" }).format(item.amount)}</p>
+                  </div>
+                  {!!item.platformIncome?.lineItems?.length && (
+                    <div className="mt-2 border-t border-[var(--n1-border)] pt-2">
+                      {item.platformIncome.lineItems.map((line) => <div key={line.id} className="flex justify-between gap-2 py-0.5 text-[10px]"><span className="min-w-0 truncate text-neutral-400">{line.label}</span><span className="shrink-0 font-semibold text-neutral-200">{line.amount.toFixed(2)} {line.currency || item.platformIncome?.currency || ""}</span></div>)}
+                    </div>
+                  )}
+                  {item.platformIncome?.sourceText && <details className="mt-2"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-400">View source transcription</summary><p className="mt-1 whitespace-pre-wrap text-[10px] text-neutral-500">{item.platformIncome.sourceText}</p></details>}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {filterChips.map((chip) => (
             <button

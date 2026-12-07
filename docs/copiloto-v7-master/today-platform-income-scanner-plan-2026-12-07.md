@@ -90,3 +90,11 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 - [x] Save the selected income category both on the finance entry and in the versioned platform-income provenance record.
 - [x] Require a valid income category before saving. The user can override every AI suggestion.
 - [x] Keep tips, bonuses, tolls and other components as separate line items; these remain detail rows rather than replacing the overall category.
+
+
+## EARNINGS intake correction — 2026-12-07
+
+- Scanner saves platform-income captures into the dedicated local EARNINGS intake key `claris_platform_income_inbox_v1` with `pending_review` status.
+- REGISTER/EARNINGS renders the pending intake with category, amount, date, line-item breakdown and source transcription for the user's review.
+- Scanner intake does not write to MONEY schedules, Projections, the cash-flow ledger, Accounts Receivable, or El Libro. Reconciliation and downstream accounting remain separate future work directed by Miguel.
+- Persistence for this first production test is on the current device/browser local storage; cross-device inbox synchronization is not claimed or enabled by this change.

@@ -14,6 +14,8 @@ const evidenceRoute = readFileSync(new URL("../app/api/crm/platform-income/evide
 const evidenceMigration = readFileSync(new URL("../supabase/migrations/20261126120000_crm_account_photos_messages.sql", import.meta.url), "utf8")
 const incomeScanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
 const incomeApi = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
+const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+const earningsScreen = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
 
 function draft(overrides: Partial<PlatformIncomeDraft> = {}): PlatformIncomeDraft {
   return {
@@ -154,4 +156,15 @@ test("income category suggestions stay separate from expense categories", () => 
   assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines \}\)\)/)
   assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: incomePlatform, documentType: nextType, lineItems: incomeLines \}\)\)/)
   assert.match(incomeScanner, /direccion === "ingreso" \? \[\.\.\.INCOME_CATEGORIES, \.\.\.incomeCustomCategories\]/)
+})
+
+
+test("scanner saves platform income to the pending EARNINGS inbox, never to MONEY schedules or ledger", () => {
+  assert.match(appRoot, /claris_platform_income_inbox_v1/)
+  assert.match(appRoot, /status: "pending_review"/)
+  assert.match(appRoot, /claris:platform-income-inbox-updated/)
+  assert.doesNotMatch(appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales")), /FINANCE_SCHEDULES_KEY|FINANCE_SYNCED_EVENT|guardarMovimiento/)
+  assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
+  assert.match(earningsScreen, /awaiting review and reconciliation/)
+  assert.match(earningsScreen, /platformIncome\.lineItems\.map/)
 })
