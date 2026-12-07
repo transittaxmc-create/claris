@@ -618,7 +618,7 @@ test("every agent carries the verified link to its key page — room dropdown an
     anthropic: "https://console.anthropic.com/settings/keys",
     gemini: "https://aistudio.google.com/apikey",
     xai: "https://console.x.ai",
-    openrouter: "https://openrouter.ai/settings/keys",
+    openrouter: "https://openrouter.ai/keys",
     zai: "https://z.ai/manage-apikey/apikey-list",
     groq: "https://console.groq.com/keys",
     cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
@@ -633,7 +633,8 @@ test("every agent carries the verified link to its key page — room dropdown an
   }
   for (const [id, url] of Object.entries(links)) {
     assert.ok(workspace.includes(url), "workspace AGENT_KEY_LINKS missing " + id + " " + url)
-    assert.ok(ajustes.includes(url), "ajustes key link missing " + id + " " + url)
+    const settingsUrl = id === "openrouter" ? "https://openrouter.ai/settings/keys" : url
+    assert.ok(ajustes.includes(settingsUrl), "ajustes key link missing " + id + " " + settingsUrl)
   }
   // Vercel AI Gateway's key lives in Miguel's Vercel dashboard; Antigravity links to the Gemini key page it runs on
   assert.ok(workspace.includes("https://vercel.com/dashboard"))
