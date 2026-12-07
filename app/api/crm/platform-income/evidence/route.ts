@@ -113,3 +113,23 @@ export async function GET(req: Request) {
   if (error || !data?.signedUrl) return NextResponse.json({ error: "private_evidence_not_found" }, { status: 404 })
   return NextResponse.json({ ok: true, signedUrl: data.signedUrl, expiresInSeconds: 300 })
 }
+
+
+/** Remove an orphaned upload if the finance entry could not be saved locally. */
+export async function DELETE(req: Request) {
+  const session = await ownerSession()
+  if ("error" in session) return session.error
+
+  let body: Record<string, unknown> = {}
+  try {
+    const parsed = await req.json()
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>
+  } catch {}
+  const path = String(body.path || "")
+  const safePath = new RegExp("^" + session.userId + "/platform-income/[0-9a-f-]{36}/[0-9a-f-]{36}\\.(jpg|png|webp|heic|pdf)$", "i")
+  if (!safePath.test(path)) return NextResponse.json({ error: "invalid_evidence_path" }, { status: 400 })
+
+  const { error } = await session.supabase.storage.from(CRM_PHOTO_BUCKET).remove([path])
+  if (error) return NextResponse.json({ error: "private_evidence_delete_failed" }, { status: 502 })
+  return NextResponse.json({ ok: true })
+}
