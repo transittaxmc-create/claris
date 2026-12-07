@@ -1,0 +1,171 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { readFileSync } from "node:fs"
+import {
+  isPlatformIncomeDuplicate,
+  platformIncomeDuplicateKey,
+  reconcilePlatformIncome,
+  suggestIncomeCategory,
+  INCOME_CATEGORIES,
+  type PlatformIncomeDraft,
+} from "../components/copiloto/platform-income.ts"
+
+const evidenceRoute = readFileSync(new URL("../app/api/crm/platform-income/evidence/route.ts", import.meta.url), "utf8")
+const evidenceMigration = readFileSync(new URL("../supabase/migrations/20261126120000_crm_account_photos_messages.sql", import.meta.url), "utf8")
+const incomeScanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+const incomeApi = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
+const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+const earningsScreen = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
+
+function draft(overrides: Partial<PlatformIncomeDraft> = {}): PlatformIncomeDraft {
+  return {
+    schemaVersion: 1,
+    platform: "uber",
+    platformIdentified: true,
+    platformEvidence: "Uber logo visible",
+    documentType: "trip_receipt",
+    lineItems: [
+      { id: "base", label: "Base fare", kind: "base_fare", amount: 18.5 },
+      { id: "tip", label: "Tip", kind: "tip", amount: 5 },
+      { id: "bonus", label: "Promotion", kind: "bonus", amount: 3.5 },
+    ],
+    grossAmount: 27,
+    displayedTotal: 27,
+    reconcileBasis: "displayed",
+    unrecognizedFields: [],
+    uncertainFields: [],
+    ...overrides,
+  }
+}
+
+test("income reconciliation compares cents and keeps distinct earning types", () => {
+  const value = draft()
+  assert.deepEqual(value.lineItems.map((x) => x.kind), ["base_fare", "tip", "bonus"])
+  assert.equal(reconcilePlatformIncome(value).status, "balanced")
+})
+
+test("one-cent discrepancy is flagged without changing source amounts", () => {
+  const value = draft({ displayedTotal: 27.01 })
+  const before = value.lineItems.map((x) => x.amount)
+  const result = reconcilePlatformIncome(value)
+  assert.equal(result.status, "discrepancy")
+  assert.equal(result.differenceCents, -1)
+  assert.equal(result.requiresReview, true)
+  assert.deepEqual(value.lineItems.map((x) => x.amount), before)
+})
+
+test("does not reconcile when source does not define the line-item total relationship and requires review", () => {
+  const result = reconcilePlatformIncome(draft({ reconcileBasis: null }))
+  assert.equal(result.status, "not_comparable")
+  assert.equal(result.expectedCents, null)
+  assert.equal(result.requiresReview, true)
+})
+
+test("gross reconciliation excludes withholding rows while net includes their negative amount", () => {
+  const rows = [
+    { id: "fare", label: "Fare", kind: "base_fare" as const, amount: 20 },
+    { id: "tip", label: "Tip", kind: "tip" as const, amount: 5 },
+    { id: "fee", label: "Platform fee", kind: "fee" as const, amount: -2 },
+  ]
+  assert.equal(reconcilePlatformIncome(draft({ lineItems: rows, grossAmount: 25, reconcileBasis: "gross" })).status, "balanced")
+  assert.equal(reconcilePlatformIncome(draft({ lineItems: rows, netAmount: 23, reconcileBasis: "net" })).status, "balanced")
+})
+
+test("voucher and pickup timing fields remain part of the income draft contract", () => {
+  const value = draft({ documentType: "voucher", requestTime: "08:02 AM", timeToPickup: "6 min", pickupTime: "08:08 AM", dropoffTime: "08:41 AM", voucherNo: "V-104", confirmationNo: "C-22", referenceId: "R-3" })
+  assert.equal(value.documentType, "voucher")
+  assert.equal(value.timeToPickup, "6 min")
+  assert.equal(value.voucherNo, "V-104")
+})
+
+test("duplicate key prefers exact screenshot hash, then trip id", () => {
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: "uber", documentType: "trip_receipt", imageHash: "ABC" }),
+    "image:abc",
+  )
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: "lyft", documentType: "trip_receipt", tripId: "T-12" }),
+    "trip:lyft:t-12",
+  )
+})
+
+test("duplicate detection uses the stable candidate key", () => {
+  const duplicateKey = platformIncomeDuplicateKey({
+    platform: "doordash",
+    documentType: "earnings_summary",
+    date: "2026-12-07",
+    displayedTotal: 84.23,
+  })
+  assert.equal(
+    isPlatformIncomeDuplicate([{ duplicateKey }], {
+      platform: "doordash",
+      documentType: "earnings_summary",
+      date: "2026-12-07",
+      displayedTotal: 84.23,
+    }),
+    true,
+  )
+})
+
+
+test("original income evidence is owner-authenticated and stored only in the private CRM bucket", () => {
+  assert.match(evidenceRoute, /crmSupabaseServer/)
+  assert.match(evidenceRoute, /supabase\.auth\.getClaims\(\)/)
+  assert.match(evidenceRoute, /session\.userId \+ "\/platform-income\//)
+  assert.match(evidenceRoute, /storage\.from\(CRM_PHOTO_BUCKET\)\.upload/)
+  assert.match(evidenceRoute, /createSignedUrl\(path, 5 \* 60\)/)
+  assert.match(evidenceRoute, /export async function DELETE/)
+  assert.doesNotMatch(evidenceRoute, /SUPABASE_SERVICE_ROLE_KEY/)
+  assert.match(evidenceMigration, /values \('crm-client-photos', 'crm-client-photos', false\)/)
+  assert.match(evidenceMigration, /storage\.foldername\(name\)\)\[1\] = \(select auth\.uid\(\)\)::text/)
+  assert.match(incomeScanner, /originalIncomeFileRef/)
+  assert.match(incomeScanner, /Saving the original screenshot to private owner-only storage/)
+  assert.match(incomeScanner, /\/api\/crm\/platform-income\/evidence/)
+})
+
+
+test("TODAY requires an explicit Expense or Income choice before camera or gallery scanning", () => {
+  assert.match(incomeScanner, /modeConfirmed/)
+  assert.match(incomeScanner, /Choose EXPENSE or INCOME above before taking a photo/)
+  assert.equal((incomeScanner.match(/disabled=\{leyendo \|\| !modeConfirmed\}/g) || []).length, 2)
+})
+
+test("platform income extraction requests all trip timings, voucher identifiers and separate earning rows", () => {
+  for (const field of ["requestTime", "timeToPickup", "pickupTime", "dropoffTime", "voucherNo", "confirmationNo", "referenceId"]) {
+    assert.match(incomeApi, new RegExp(field))
+  }
+  assert.match(incomeApi, /preserving EVERY separate earning/)
+  assert.match(incomeApi, /encode amount as NEGATIVE/)
+  assert.match(incomeApi, /sourceText, 6000/)
+  assert.match(incomeScanner, /Time to pickup/)
+  assert.match(incomeScanner, /Medical \/ platform voucher/)
+})
+
+
+test("income category suggestions stay separate from expense categories", () => {
+  assert.equal(suggestIncomeCategory({ platform: "uber", documentType: "trip_receipt" }), "Rideshare Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "lyft", documentType: "earnings_summary" }), "Rideshare Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "doordash", documentType: "trip_summary" }), "Delivery Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "instacart", documentType: "weekly_statement" }), "Delivery Earnings")
+  assert.equal(suggestIncomeCategory({ platform: "other", documentType: "voucher" }), "Medical Transportation Revenue")
+  assert.equal(suggestIncomeCategory({ platform: "other", documentType: "adjustment" }), "Adjustments")
+  assert.equal(suggestIncomeCategory({ platform: "unknown", documentType: "unknown" }), "Other Income")
+  assert.ok(INCOME_CATEGORIES.includes("Toll Reimbursement"))
+  assert.match(incomeScanner, /claris_custom_income_categories/)
+  assert.match(incomeScanner, /incomeCategory: categoriaFinal/)
+  assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines \}\)\)/)
+  assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: incomePlatform, documentType: nextType, lineItems: incomeLines \}\)\)/)
+  assert.match(incomeScanner, /direccion === "ingreso" \? \[\.\.\.INCOME_CATEGORIES, \.\.\.incomeCustomCategories\]/)
+})
+
+
+test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the ledger", () => {
+  assert.match(appRoot, /claris_platform_income_inbox_v1/)
+  assert.match(appRoot, /status: "pending_review"/)
+  assert.match(appRoot, /claris:platform-income-inbox-updated/)
+  const saveBlock = appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales"))
+  assert.doesNotMatch(saveBlock, /FINANCE_SCHEDULES_KEY|FINANCE_SYNCED_EVENT|guardarMovimiento/)
+  assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
+  assert.match(earningsScreen, /awaiting review and reconciliation/)
+  assert.match(earningsScreen, /platformIncome\.lineItems\.map/)
+})

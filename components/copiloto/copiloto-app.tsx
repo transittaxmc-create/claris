@@ -649,29 +649,35 @@ export function CopilotoApp() {
     amount: number
     date: string
     notes?: string
+    platformIncome?: import("./platform-income").PlatformIncomeDraft
+    id?: string
   }) {
-    const entry: ScheduledEntry = {
-      id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `sch-${Date.now()}`,
-      kind: "income",
-      description: e.description || "Income",
-      category: e.category,
+    // TODAY scanner intake belongs in EARNINGS for review, not MONEY.
+    const key = "claris_platform_income_inbox_v1"
+    const entry = {
+      id: e.id || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `income-${Date.now()}`),
+      status: "pending_review" as const,
+      description: e.description || "Platform income",
+      category: e.category || "Other Income",
       amount: Number(e.amount) || 0,
-      startDate: e.date,
-      nextDate: e.date,
-      frequency: "once",
-      active: true,
+      date: e.date,
+      notes: e.notes,
+      platformIncome: e.platformIncome,
+      capturedAt: new Date().toISOString(),
     }
     try {
-      const prev: ScheduledEntry[] = JSON.parse(localStorage.getItem("claris_scheduled_entries") || "[]")
-      localStorage.setItem(
-        "claris_scheduled_entries",
-        JSON.stringify([entry, ...(Array.isArray(prev) ? prev : [])]),
-      )
-    } catch {
-      try {
-        localStorage.setItem("claris_scheduled_entries", JSON.stringify([entry]))
-      } catch {}
-    }
+      const raw = localStorage.getItem(key)
+      const previous = raw ? JSON.parse(raw) : []
+      const entries = Array.isArray(previous) ? previous : []
+      const duplicateKey = e.platformIncome?.duplicateKey
+      if (duplicateKey && entries.some((item: any) => item?.platformIncome?.duplicateKey === duplicateKey)) {
+        window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
+        return true
+      }
+      localStorage.setItem(key, JSON.stringify([entry, ...entries]))
+      window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
+      return true
+    } catch { return false }
   }
 
   const escanerTotales = useMemo(() => {

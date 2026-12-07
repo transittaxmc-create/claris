@@ -1,4 +1,5 @@
 import type { LocationPoint } from "./geo"
+import type { PlatformIncomeDraft } from "./platform-income"
 import { localDateKey } from "@/lib/dates"
 
 export type Platform =
@@ -89,6 +90,8 @@ export type ScheduledEntry = {
    *  transacción repartida en varias categorías. Cuando existe, la suma
    *  de las líneas es el monto total y `category` queda "Split". */
   splits?: TxSplit[]
+  /** Itemized source data from the TODAY platform-income scanner. */
+  platformIncome?: PlatformIncomeDraft
 }
 
 /** ¿Ya existe un recurrente ACTIVO igual a este? Mismo tipo (ingreso/

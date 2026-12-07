@@ -52,6 +52,32 @@ interface AnalysisResult {
   lug?: number
   classType?: string
   dispatchPhone?: string
+  isPlatformIncome?: boolean
+  platform?: "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
+  documentType?: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown"
+  lineItems?: Array<{ id: string; label: string; kind: string; amount: number; currency?: string; note?: string; confidence?: number }>
+  grossAmount?: number
+  deductionsTotal?: number
+  netAmount?: number
+  displayedTotal?: number
+  currency?: string
+  reconcileBasis?: "gross" | "net" | "displayed" | null
+  requestTime?: string
+  timeToPickup?: string
+  pickupTime?: string
+  dropoffTime?: string
+  voucherNo?: string
+  confirmationNo?: string
+  referenceId?: string
+  startTime?: string
+  endTime?: string
+  durationMinutes?: number
+  distance?: number
+  distanceUnit?: "mi" | "km" | "unknown"
+  tripId?: string
+  unrecognizedFields?: string[]
+  uncertainFields?: string[]
+  sourceText?: string
 }
 
 export async function POST(req: Request) {
@@ -82,6 +108,7 @@ export async function POST(req: Request) {
     // kind:"trip" = foto de la pantalla de despacho de un trabajo (flujo
     // foto → TODAY): no es un recibo ni un bill, es el viaje ya asignado.
     const esTrip = kind === "trip"
+    const esPlatformIncome = kind === "platform-income"
 
     const prompt = esTrip
       ? `You are an expert dispatcher assistant. The attached image is a screenshot or photo of a TRIP DISPATCH screen from a car-service base app (for example Classic Ryde / Limosys-style driver screens). It shows ONE trip already assigned to the driver. Extract the following fields with maximum precision in strict JSON format:
@@ -107,6 +134,35 @@ export async function POST(req: Request) {
 19. platformFee: If the document shows a platform commission / fee charged for THIS job (for example an "Owed to Base", "Commission" or "Service fee" line with its amount), return that amount as a float. If no fee line is shown for the job, return null.
 
 Respond with ONLY a valid JSON object with these exact keys: company, date, time, amount, passenger, pickup, dropoff, voucherNo, confNo, refId, fop, pax, lug, classType, dispatchPhone, confidence, platformIdentified, platformEvidence, platformFee.`
+      : esPlatformIncome
+      ? `You are an expert platform-earnings document analyst. This is an INCOME screenshot or photo from a driver/delivery platform. It is not an expense receipt and not a dispatch booking. Extract EVERY legible field and EVERY separate money row. Do not assume all screenshots from one platform share the same layout.
+
+Return a JSON object with these exact keys:
+- platform: "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
+- platformIdentified: true only when a visible name/logo or explicit document wording identifies the platform; otherwise false.
+- platformEvidence: exact visible evidence supporting platform, or null.
+- documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown". A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher".
+- requestTime: request/accepted time if printed.
+- timeToPickup: preserve source wording such as "6 min" or "0.8 mi / 4 min".
+- pickupTime and dropoffTime: pickup and drop-off times; do not substitute request time.
+- voucherNo, confirmationNo, referenceId: exact visible identifiers.
+- date: YYYY-MM-DD when visible, otherwise null.
+- time, startTime, endTime: visible times as printed (preserve timezone/AM-PM in sourceText if relevant).
+- pickup, dropoff: full visible origin and destination; never infer.
+- durationMinutes: number only when explicitly visible.
+- distance: numeric distance only when visible.
+- distanceUnit: "mi" | "km" | "unknown".
+- tripId: trip/order/earning identifier when visible, copied exactly.
+- lineItems: array preserving EVERY separate earning, adjustment and withholding row (up to 100). Each item has id, exact visible label, kind, amount, currency, note, confidence. Never combine tips, bonuses, incentives, surge, tolls, fees, taxes or deductions into base fare. For a deduction/fee/tax that reduces driver payout, encode amount as NEGATIVE even if source prints an unsigned positive amount; note the exact printed amount and wording. Amounts added to earnings are positive. Preserve adjustment sign. Do not manufacture rows.
+- grossAmount, deductionsTotal, netAmount, displayedTotal: include only values explicitly shown. Never assume gross equals net.
+- currency: visible currency code/symbol normalized to ISO when unambiguous; otherwise null.
+- reconcileBasis: "gross" | "net" | "displayed" only if the document explicitly makes clear that the lineItems sum corresponds to that total; otherwise null.
+- unrecognizedFields: visible labels/values you cannot map safely.
+- uncertainFields: field names whose reading is uncertain or clipped.
+- sourceText: detailed transcription of ALL remaining legible labels and values not mapped elsewhere, preserving wording, identifiers, and small-print fees, bonuses, tolls, taxes, adjustments and trip details.
+- confidence: number from 0 to 1.
+
+Do not guess a platform from layout, colors, or familiar design. Do not assume missing values. Do not round or alter any amount. Preserve every legible detail and return ONLY valid JSON. If no income amount is visible, return 0 for displayedTotal only if the screen explicitly displays zero; otherwise null.`
       : esBill
       ? `You are an expert accountant. The attached document is a BILL STATEMENT (for example a phone, utility, insurance or service bill) for a small transportation business. Extract the following fields with maximum precision in strict JSON format:
 
@@ -244,6 +300,82 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
     const data = await response.json()
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"
     const parsed: AnalysisResult = JSON.parse(rawText)
+
+    if (esPlatformIncome) {
+      const cleanText = (v: unknown, max = 500): string | undefined => {
+        if (typeof v !== "string") return undefined
+        const s = v.replace(/\s+/g, " ").trim().slice(0, max)
+        return s && s.toLowerCase() !== "null" ? s : undefined
+      }
+      const finiteMoney = (v: unknown): number | undefined => {
+        if (v == null || v === "") return undefined
+        const n = Number(v)
+        return Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined
+      }
+      const platforms = ["uber", "lyft", "doordash", "instacart", "other", "unknown"]
+      const kinds = ["base_fare", "tip", "bonus", "incentive", "surge", "toll", "fee", "deduction", "adjustment", "tax", "other", "unknown"]
+      const docTypes = ["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher", "unknown"]
+      const evidence = cleanText(parsed.platformEvidence, 240)
+      const platformIdentified = parsed.platformIdentified === true && Boolean(evidence) && platforms.includes(String((parsed as any).platform))
+      const rawLines = Array.isArray((parsed as any).lineItems) ? (parsed as any).lineItems : []
+      const lineItems = rawLines.slice(0, 100).flatMap((line: any, index: number) => {
+        const amount = finiteMoney(line?.amount)
+        const label = cleanText(line?.label, 160)
+        if (amount === undefined || !label) return []
+        const rawKind = String(line?.kind || "unknown")
+        return [{
+          id: cleanText(line?.id, 80) || `line-${index + 1}`,
+          label,
+          kind: kinds.includes(rawKind) ? rawKind : "unknown",
+          amount,
+          currency: cleanText(line?.currency, 8),
+          note: cleanText(line?.note, 500),
+          confidence: typeof line?.confidence === "number" ? Math.max(0, Math.min(1, line.confidence)) : undefined,
+        }]
+      })
+      const date = String(parsed.date || "")
+      const distanceUnit = ["mi", "km", "unknown"].includes(String((parsed as any).distanceUnit)) ? (parsed as any).distanceUnit : "unknown"
+      const result: AnalysisResult = {
+        vendor: "",
+        date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "",
+        amount: finiteMoney((parsed as any).displayedTotal) ?? finiteMoney((parsed as any).netAmount) ?? finiteMoney((parsed as any).grossAmount) ?? 0,
+        category: "Other",
+        isPlatformIncome: true,
+        platform: platformIdentified ? (parsed as any).platform : "unknown",
+        platformIdentified,
+        platformEvidence: platformIdentified ? evidence : undefined,
+        documentType: docTypes.includes(String((parsed as any).documentType)) ? (parsed as any).documentType : "unknown",
+        time: cleanText(parsed.time, 40),
+        requestTime: cleanText((parsed as any).requestTime, 40),
+        timeToPickup: cleanText((parsed as any).timeToPickup, 120),
+        pickupTime: cleanText((parsed as any).pickupTime, 40),
+        dropoffTime: cleanText((parsed as any).dropoffTime, 40),
+        voucherNo: cleanText((parsed as any).voucherNo, 120),
+        confirmationNo: cleanText((parsed as any).confirmationNo, 120),
+        referenceId: cleanText((parsed as any).referenceId, 120),
+        startTime: cleanText((parsed as any).startTime, 40),
+        endTime: cleanText((parsed as any).endTime, 40),
+        pickup: cleanText(parsed.pickup),
+        dropoff: cleanText(parsed.dropoff),
+        durationMinutes: finiteMoney((parsed as any).durationMinutes),
+        distance: finiteMoney((parsed as any).distance),
+        distanceUnit,
+        tripId: cleanText((parsed as any).tripId, 120),
+        lineItems,
+        grossAmount: finiteMoney((parsed as any).grossAmount),
+        deductionsTotal: finiteMoney((parsed as any).deductionsTotal),
+        netAmount: finiteMoney((parsed as any).netAmount),
+        displayedTotal: finiteMoney((parsed as any).displayedTotal),
+        currency: cleanText((parsed as any).currency, 8),
+        reconcileBasis: ["gross", "net", "displayed"].includes(String((parsed as any).reconcileBasis)) ? (parsed as any).reconcileBasis : null,
+        unrecognizedFields: Array.isArray((parsed as any).unrecognizedFields) ? (parsed as any).unrecognizedFields.map((x: unknown) => cleanText(x, 300)).filter(Boolean).slice(0, 60) as string[] : [],
+        uncertainFields: Array.isArray((parsed as any).uncertainFields) ? (parsed as any).uncertainFields.map((x: unknown) => cleanText(x, 100)).filter(Boolean).slice(0, 40) as string[] : [],
+        sourceText: cleanText((parsed as any).sourceText, 6000),
+        confidence: typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : undefined,
+      }
+      console.log(`[scan-receipt] Platform income read in ${Date.now() - start}ms:`, result.platform, result.documentType, result.displayedTotal)
+      return NextResponse.json({ success: true, result })
+    }
 
     // Pantalla de despacho (kind:"trip"): se sanean los campos del viaje y
     // se devuelve tal cual; no hay categoría de gasto que validar.
