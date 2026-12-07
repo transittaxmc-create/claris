@@ -139,6 +139,7 @@ export function ReceiptScanner({
   const [newCategory, setNewCategory] = useState("")
   const [platformIncome, setPlatformIncome] = useState<PlatformIncomeDraft | null>(null)
   const [incomePlatform, setIncomePlatform] = useState<IncomePlatform>("unknown")
+  const [incomeCurrency, setIncomeCurrency] = useState("USD")
   const [incomeDocType, setIncomeDocType] = useState<IncomeDocumentType>("unknown")
   const [incomeLines, setIncomeLines] = useState<PlatformIncomeDraft["lineItems"]>([])
   const [incomeGross, setIncomeGross] = useState("")
@@ -305,6 +306,7 @@ export function ReceiptScanner({
         }
         setPlatformIncome(draft)
         setIncomePlatform(draft.platform)
+        setIncomeCurrency(draft.currency || "USD")
         setIncomeDocType(draft.documentType)
         setIncomeLines(draft.lineItems.map((line, index) => ({ ...line, id: line.id || `line-${index + 1}` })))
         setIncomeGross(draft.grossAmount == null ? "" : draft.grossAmount.toFixed(2))
@@ -447,7 +449,10 @@ export function ReceiptScanner({
       if (platformIncome) {
         const draft: PlatformIncomeDraft = {
           ...platformIncome,
+          detectedPlatform: platformIncome.platform,
+          userCorrectedPlatform: incomePlatform !== platformIncome.platform ? incomePlatform : undefined,
           platform: incomePlatform,
+          currency: incomeCurrency || undefined,
           platformIdentified: platformIncome.platformIdentified && incomePlatform === platformIncome.platform,
           documentType: incomeDocType,
           date: fecha,
@@ -667,6 +672,7 @@ export function ReceiptScanner({
                 </select>
               </label>
               <div className="mt-2 grid grid-cols-2 gap-2">{[["Gross",incomeGross,setIncomeGross],["Deductions",incomeDeductions,setIncomeDeductions],["Net",incomeNet,setIncomeNet],["Displayed total",incomeDisplayed,setIncomeDisplayed]].map(([label,value,setter]: any) => <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e) => setter(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}</div>
+              <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Currency<input value={incomeCurrency} onChange={(e)=>setIncomeCurrency(e.target.value.toUpperCase().slice(0,8))} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Trip / order ID<input value={incomeTripId} onChange={(e) => setIncomeTripId(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
               <div className="mt-2 grid grid-cols-2 gap-2">{[["Time",incomeTime,setIncomeTime],["Start",incomeStartTime,setIncomeStartTime],["End",incomeEndTime,setIncomeEndTime],["Duration (min)",incomeDuration,setIncomeDuration],["Distance",incomeDistance,setIncomeDistance]].map(([label,value,setter]: any)=><label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e)=>setter(e.target.value)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}
                 <label className="text-[10px] font-bold" style={{ color: SUB }}>Unit<select value={incomeDistanceUnit} onChange={(e)=>setIncomeDistanceUnit(e.target.value as any)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}><option value="unknown">Unknown</option><option value="mi">Miles</option><option value="km">Kilometers</option></select></label>
@@ -680,6 +686,7 @@ export function ReceiptScanner({
               {incomeCheck && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : SUB }}>{incomeCheck.status === "balanced" ? "Line items reconcile exactly." : incomeCheck.status === "discrepancy" ? `REVIEW: line items differ by ${(incomeCheck.differenceCents! / 100).toFixed(2)}. Source amounts are unchanged.` : "No explicit comparable total — review source values."}</p>}
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}
+              {platformIncome.sourceText && <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>Source transcription: {platformIncome.sourceText}</p>}
               <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the extracted fields and accept any flagged uncertainty / discrepancy.</label>
             </div>
           )}
