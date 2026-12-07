@@ -47,6 +47,14 @@ export interface PlatformIncomeDraft {
   reviewedByUser?: boolean
   reviewedAt?: string
   reviewNote?: string
+  evidence?: {
+    bucket: "crm-client-photos"
+    path: string
+    sha256: string
+    mimeType: string
+    byteSize: number
+    savedAt: string
+  }
   schemaVersion: 1
   platform: IncomePlatform
   platformIdentified: boolean
