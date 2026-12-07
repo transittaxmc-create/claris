@@ -36,20 +36,35 @@ function openDatabase(): Promise<IDBDatabase> {
 export async function saveTemporaryScan(file: File): Promise<number> {
   const db = await openDatabase()
   try {
+    const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : "capture-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)
+    const savedAt = new Date().toISOString()
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite")
       const store = tx.objectStore(STORE_NAME)
       store.put({
-        id: crypto.randomUUID(),
-        file,
+        id,
+        file: new Blob([file], { type: file.type || "image/jpeg" }),
         name: file.name || "income-capture",
         mimeType: file.type || "image/jpeg",
-        savedAt: new Date().toISOString(),
+        savedAt,
       } satisfies TemporaryCapture)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error || new Error("Could not save temporary capture."))
       tx.onabort = () => reject(tx.error || new Error("Temporary capture save was interrupted."))
     })
+    // Do not report success from a transaction event alone: read the object
+    // back and verify its stored bytes before showing the saved confirmation.
+    const verified = await new Promise<TemporaryCapture | undefined>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly")
+      const request = tx.objectStore(STORE_NAME).get(id)
+      request.onsuccess = () => resolve(request.result as TemporaryCapture | undefined)
+      request.onerror = () => reject(request.error || new Error("Could not verify temporary capture."))
+    })
+    if (!verified || !(verified.file instanceof Blob) || verified.file.size !== file.size) {
+      throw new Error("The phone did not verify the saved photo. Please try again.")
+    }
     const count = await new Promise<number>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readonly")
       const request = tx.objectStore(STORE_NAME).count()
