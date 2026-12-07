@@ -126,11 +126,11 @@ test("original income evidence is owner-authenticated and stored only in the pri
 
 
 test("iPhone scan-inbox captures are explicitly routed through platform-income extraction", () => {
-  assert.match(incomeScanner, /const escanear = useCallback\\(async \\(file: File, directionOverride\\?: Direccion\\)/)
-  assert.match(incomeScanner, /const scanDirection = directionOverride \\?\\? direccion/)
-  assert.match(incomeScanner, /setDireccion\\("ingreso"\\)[\\s\\S]*?escanear\\(initialFile, "ingreso"\\)/)
+  assert.match(incomeScanner, /const escanear = useCallback\(async \(file: File, directionOverride\?: Direccion\)/)
+  assert.match(incomeScanner, /const scanDirection = directionOverride \?\? direccion/)
+  assert.match(incomeScanner, /setDireccion\("ingreso"\)[\s\S]*?escanear\(initialFile, "ingreso"\)/)
   const inboxEffect = incomeScanner.slice(incomeScanner.indexOf("// Foto del buzón"), incomeScanner.indexOf("async function guardar"))
-  assert.match(inboxEffect, /escanear\\(initialFile, "ingreso"\\)/)
+  assert.match(inboxEffect, /escanear\(initialFile, "ingreso"\)/)
 })
 
 test("TODAY requires an explicit Expense or Income choice before camera or gallery scanning", () => {
