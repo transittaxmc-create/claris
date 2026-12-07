@@ -74,6 +74,7 @@ test("gross reconciliation excludes withholding rows while net includes their ne
 test("voucher and pickup timing fields remain part of the income draft contract", () => {
   const value = draft({ documentType: "voucher", requestTime: "08:02 AM", timeToPickup: "6 min", pickupTime: "08:08 AM", dropoffTime: "08:41 AM", voucherNo: "V-104", confirmationNo: "C-22", referenceId: "R-3" })
   assert.equal(value.documentType, "voucher")
+  assert.equal(draft({ documentType: "income_screenshot" }).documentType, "income_screenshot")
   assert.equal(value.timeToPickup, "6 min")
   assert.equal(value.voucherNo, "V-104")
 })
@@ -124,6 +125,49 @@ test("original income evidence is owner-authenticated and stored only in the pri
 })
 
 
+test("iPhone scan-inbox captures are explicitly routed through platform-income extraction", () => {
+  assert.match(incomeScanner, /const escanear = useCallback\(async \(file: File, directionOverride\?: Direccion\)/)
+  assert.match(incomeScanner, /const scanDirection = directionOverride \?\? direccion/)
+  assert.match(incomeScanner, /setDireccion\("ingreso"\)[\s\S]*?escanear\(initialFile, "ingreso"\)/)
+  const inboxEffect = incomeScanner.slice(incomeScanner.indexOf("// Foto del buzón"), incomeScanner.indexOf("async function guardar"))
+  assert.match(inboxEffect, /escanear\(initialFile, "ingreso"\)/)
+})
+
+test("received iPhone income captures are forced into income extraction even when scanner defaults to Expense", () => {
+  assert.match(incomeScanner, /const escanear = useCallback\(async \(file: File, directionOverride\?: Direccion\)/)
+  assert.match(incomeScanner, /const scanDirection = directionOverride \?\? direccion/)
+  const inboxEffect = incomeScanner.slice(incomeScanner.indexOf("// Foto del buzón"), incomeScanner.indexOf("async function guardar"))
+  assert.match(inboxEffect, /setDireccion\("ingreso"\)/)
+  assert.match(inboxEffect, /escanear\(initialFile, "ingreso"\)/)
+  assert.match(incomeScanner, /body: JSON.stringify\(\{ image, mimeType, \.\.\.\(scanDirection === "ingreso" \? \{ kind: "platform-income" \}/)
+})
+
+test("temporary capture confirmation is immediate, visible above camera controls, and read-back verified", () => {
+  const saveBlock = incomeScanner.slice(incomeScanner.indexOf("const escanear"), incomeScanner.indexOf("// Foto del buzón"))
+  assert.ok(saveBlock.indexOf('setTemporaryCaptureStatus("Saving a temporary copy on this phone…")') < saveBlock.indexOf("new FileReader()"))
+  assert.match(incomeScanner, /✓ Capture saved on this phone/)
+  assert.match(incomeScanner, /Temporary copy NOT saved/)
+  assert.ok(incomeScanner.indexOf("{temporaryCaptureStatus &&") < incomeScanner.indexOf('TAKE PHOTO'))
+  const localVault = readFileSync(new URL("../components/copiloto/scan-temp-vault.ts", import.meta.url), "utf8")
+  assert.match(localVault, /\.get\(id\)/)
+  assert.match(localVault, /verified\.file\.size !== file\.size/)
+})
+
+test("temporary iPhone capture folder is local-only, manually clearable, and bounded", () => {
+  const localVault = readFileSync(new URL("../components/copiloto/scan-temp-vault.ts", import.meta.url), "utf8")
+  assert.match(localVault, /indexedDB\.open\(DB_NAME, 1\)/)
+  assert.match(localVault, /MAX_LOCAL_COPIES = 20/)
+  assert.match(localVault, /export async function saveTemporaryScan/)
+  assert.match(localVault, /export async function clearTemporaryScans/)
+  assert.doesNotMatch(localVault, /fetch\(|supabase|localStorage/)
+  assert.match(incomeScanner, /saveTemporaryScan\(file\)/)
+  assert.match(incomeScanner, /onTemporaryCaptureSaved\?\.\(temporaryCount\)/)
+  assert.match(appRoot, /onTemporaryCaptureSaved=\{/)
+  assert.match(appRoot, /Temporary captures on this phone/)
+  assert.match(appRoot, /stored only in this browser/)
+  assert.match(appRoot, /await clearTemporaryScans\(\)/)
+})
+
 test("TODAY requires an explicit Expense or Income choice before camera or gallery scanning", () => {
   assert.match(incomeScanner, /modeConfirmed/)
   assert.match(incomeScanner, /Choose EXPENSE or INCOME above before taking a photo/)
@@ -138,7 +182,7 @@ test("platform income extraction requests all trip timings, voucher identifiers 
   assert.match(incomeApi, /encode amount as NEGATIVE/)
   assert.match(incomeApi, /sourceText, 6000/)
   assert.match(incomeScanner, /Time to pickup/)
-  assert.match(incomeScanner, /Medical \/ platform voucher/)
+  assert.match(incomeScanner, /value="voucher">Voucher \/ payment confirmation/)
 })
 
 
@@ -152,12 +196,31 @@ test("income category suggestions stay separate from expense categories", () => 
   assert.equal(suggestIncomeCategory({ platform: "unknown", documentType: "unknown" }), "Other Income")
   assert.ok(INCOME_CATEGORIES.includes("Toll Reimbursement"))
   assert.match(incomeScanner, /claris_custom_income_categories/)
-  assert.match(incomeScanner, /incomeCategory: categoriaFinal/)
+  assert.match(incomeScanner, /incomeCategory: incomeCategoryFinal/)
   assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines \}\)\)/)
   assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: incomePlatform, documentType: nextType, lineItems: incomeLines \}\)\)/)
   assert.match(incomeScanner, /direccion === "ingreso" \? \[\.\.\.INCOME_CATEGORIES, \.\.\.incomeCustomCategories\]/)
 })
 
+
+test("scanner duplicate detection reads EARNINGS inbox, not recurring schedules", () => {
+  assert.match(incomeScanner, /localStorage\.getItem\("claris_platform_income_inbox_v1"\)/)
+  assert.match(incomeScanner, /existingIncome\.map\(\(entry: any\) => \(\{ duplicateKey: entry\?\.platformIncome\?\.duplicateKey \}\)\)/)
+  assert.doesNotMatch(incomeScanner, /isPlatformIncomeDuplicate\(existing\.map/)
+  assert.match(incomeScanner, /Original screenshot could not be archived\. Income was NOT saved/)
+  assert.match(incomeScanner, /The original screenshot is missing\. Income was NOT saved/)
+})
+
+test("scanned income is grouped and totalled by platform on the existing REGISTER page", () => {
+  assert.match(earningsScreen, /const platformIncomeGroups = useMemo/)
+  assert.match(earningsScreen, /item\.platformIncome\?\.platform \|\| "unknown"/)
+  assert.match(earningsScreen, /total: items\.reduce\(\(sum, item\) => sum \+ \(Number\(item\.amount\) \|\| 0\), 0\)/)
+  assert.match(earningsScreen, /platformIncomeGroups\.map\(\(group\) =>/)
+  assert.match(earningsScreen, /SCANNED INCOME · BY PLATFORM/)
+  assert.match(earningsScreen, /group\.items\.map\(\(item\) =>/)
+  assert.match(earningsScreen, /review totals kept separate from trip earnings/)
+  assert.match(earningsScreen, /const platformGroups = useMemo\(\(\) => groupByPlatform\(visible\), \[visible\]\)/)
+})
 
 test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the ledger", () => {
   assert.match(appRoot, /claris_platform_income_inbox_v1/)
@@ -165,7 +228,19 @@ test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the 
   assert.match(appRoot, /claris:platform-income-inbox-updated/)
   const saveBlock = appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales"))
   assert.doesNotMatch(saveBlock, /FINANCE_SCHEDULES_KEY|FINANCE_SYNCED_EVENT|guardarMovimiento/)
-  assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
-  assert.match(earningsScreen, /awaiting review and reconciliation/)
+  assert.match(earningsScreen, /SCANNED INCOME · BY PLATFORM/)
+  assert.match(earningsScreen, /pending review/)
   assert.match(earningsScreen, /platformIncome\.lineItems\.map/)
+  assert.match(earningsScreen, /api\/crm\/platform-income\/evidence\?path=/)
+  assert.match(earningsScreen, /No screenshot is attached to this income entry/)
+  assert.match(earningsScreen, /Original screenshot archived/)
+})
+
+
+test("expense document type controls are hidden for income and income screenshots have their own document type", () => {
+  assert.match(incomeScanner, /direccion === "gasto" && \(/)
+  assert.match(incomeScanner, /value="income_screenshot">Income screenshot/)
+  assert.match(incomeScanner, /"income_screenshot", "trip_receipt"/)
+  assert.match(incomeScanner, /value="weekly_statement">Weekly \/ monthly earnings statement/)
+  assert.match(incomeApi, /"income_screenshot"/)
 })

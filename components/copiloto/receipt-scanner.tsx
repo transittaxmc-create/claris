@@ -13,6 +13,7 @@ import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
 import { INCOME_CATEGORIES, isPlatformIncomeDuplicate, platformIncomeDuplicateKey, reconcilePlatformIncome, suggestIncomeCategory, type IncomeDocumentType, type IncomeLineKind, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { saveTemporaryScan } from "./scan-temp-vault"
 
 // Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
 // un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
@@ -91,6 +92,7 @@ export function ReceiptScanner({
   onClose,
   onSaveExpense,
   onSaveIncome,
+  onTemporaryCaptureSaved,
   totales,
 }: {
   /** Preselección de tipo de documento al abrir desde un register (factura/recibo). */
@@ -100,6 +102,7 @@ export function ReceiptScanner({
   onClose: () => void
   onSaveExpense: (e: Expense) => void
   onSaveIncome: (e: { id?: string; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean
+  onTemporaryCaptureSaved?: (count: number) => void
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>("gasto")
@@ -107,6 +110,7 @@ export function ReceiptScanner({
   const [foto, setFoto] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error" | "info"; texto: string } | null>(null)
+  const [temporaryCaptureStatus, setTemporaryCaptureStatus] = useState<string | null>(null)
   const [confianza, setConfianza] = useState<number | null>(null)
   const [importe, setImporte] = useState("")
   const [comercio, setComercio] = useState("")
@@ -250,10 +254,15 @@ export function ReceiptScanner({
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
   useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeRequestTime, incomeTimeToPickup, incomePickupTime, incomeDropoffTime, incomeVoucherNo, incomeConfirmationNo, incomeReferenceId, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
-  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (categoria !== "__new__" && Boolean(categoria) && Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
+  // Income testing: only a positive amount is required to create a ledger entry.
+  // Missing metadata is visibly flagged but must not disable Save.
+  const listo = importe !== "" && Number.isFinite(Number(importe)) && Number(importe) > 0
 
-  const escanear = useCallback(async (file: File) => {
-    if (direccion === "ingreso") {
+  const escanear = useCallback(async (file: File, directionOverride?: Direccion) => {
+    // A photo delivered by the dedicated iPhone income shortcut is always an
+    // income source. Do not let the scanner's default Expense tab misroute it.
+    const scanDirection = directionOverride ?? direccion
+    if (scanDirection === "ingreso") {
       originalIncomeFileRef.current = null
       setIncomeEvidenceRequired(true)
       setIncomeEvidenceReady(false)
@@ -292,12 +301,24 @@ export function ReceiptScanner({
     const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
     setAviso({ tipo: "info", texto: isPdf ? "Processing PDF…" : "Processing image…" })
     try {
-      if (direccion === "ingreso") {
+      if (scanDirection === "ingreso") {
         const extension = file.name.split(".").pop()?.toLowerCase()
         const originalMime = file.type || (isPdf || extension === "pdf" ? "application/pdf" : extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : extension === "heic" ? "image/heic" : "image/jpeg")
         const maxOriginalBytes = originalMime === "application/pdf" ? 12 * 1024 * 1024 : 8 * 1024 * 1024
         if (!["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"].includes(originalMime) || file.size > maxOriginalBytes) {
           throw new Error("Choose a JPEG, PNG, WebP, HEIC or PDF under the private archive size limit.")
+        }
+        // Persist the original File immediately, before converting it to a
+        // data URL or starting AI extraction. The confirmation is visible
+        // above the camera controls so it cannot be missed below the fold.
+        setTemporaryCaptureStatus("Saving a temporary copy on this phone…")
+        try {
+          const temporaryCount = await saveTemporaryScan(file)
+          onTemporaryCaptureSaved?.(temporaryCount)
+          setTemporaryCaptureStatus("✓ Capture saved on this phone · " + temporaryCount + " temporary " + (temporaryCount === 1 ? "copy" : "copies"))
+        } catch (error) {
+          // Keep scanning, but never hide a failed local save from the owner.
+          setTemporaryCaptureStatus("Temporary copy NOT saved: " + String((error as Error)?.message || error))
         }
         const originalDataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader()
@@ -340,7 +361,7 @@ export function ReceiptScanner({
           res = await fetch("/api/scan-receipt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ image, mimeType, ...(direccion === "ingreso" ? { kind: "platform-income" } : isPdf ? { kind: "bill" } : {}) }),
+            body: JSON.stringify({ image, mimeType, ...(scanDirection === "ingreso" ? { kind: "platform-income" } : isPdf ? { kind: "bill" } : {}) }),
           })
           json = await res.json().catch(() => null)
         } catch {
@@ -353,14 +374,14 @@ export function ReceiptScanner({
       }
       if (!res || !res.ok || !json?.success) throw new Error(json?.error || "Could not analyze document")
       const r = json.result || {}
-      if (direccion === "ingreso") {
+      if (scanDirection === "ingreso") {
         const detectedPlatform = (["uber", "lyft", "doordash", "instacart", "other"].includes(String(r.platform)) ? r.platform : "unknown") as IncomePlatform
         const draft: PlatformIncomeDraft = {
           schemaVersion: 1,
           platform: detectedPlatform,
           platformIdentified: r.platformIdentified === true,
           platformEvidence: typeof r.platformEvidence === "string" ? r.platformEvidence : undefined,
-          documentType: (["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
+          documentType: (["income_screenshot", "trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
           date: typeof r.date === "string" ? r.date : undefined,
           time: r.time, requestTime: r.requestTime, timeToPickup: r.timeToPickup, pickupTime: r.pickupTime, dropoffTime: r.dropoffTime, voucherNo: r.voucherNo, confirmationNo: r.confirmationNo, referenceId: r.referenceId, startTime: r.startTime, endTime: r.endTime,
           pickup: r.pickup, dropoff: r.dropoff,
@@ -475,7 +496,10 @@ export function ReceiptScanner({
   useEffect(() => {
     if (initialFile && !initialFileHandled.current) {
       initialFileHandled.current = true
-      escanear(initialFile)
+      setDireccion("ingreso")
+      setCategoria("Other Income")
+      setModeConfirmed(true)
+      escanear(initialFile, "ingreso")
     }
   }, [initialFile, escanear])
 
@@ -516,10 +540,9 @@ export function ReceiptScanner({
     // Category fallback is explicit: Other Income for income, first expense category for expenses.
     const categoryOptions = direccion === "ingreso" ? [...INCOME_CATEGORIES, ...incomeCustomCategories] : [...EXPENSE_CATEGORIES, ...customCategories]
     const categoriaFinal = categoria === "__new__" ? (direccion === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]) : categoria
-    if (direccion === "ingreso" && !categoryOptions.includes(categoriaFinal)) {
-      setAviso({ tipo: "error", texto: "Choose a valid income category before saving." })
-      return
-    }
+    const incomeCategoryFinal = direccion === "ingreso"
+      ? (categoryOptions.includes(categoriaFinal) ? categoriaFinal : "Other Income")
+      : categoriaFinal
     // Fin del recurrente: "none" = null explícito (sin fin a propósito);
     // sin elección = undefined (default de 3 meses del helper).
     const endsParam =
@@ -552,7 +575,7 @@ export function ReceiptScanner({
           reviewedAt: new Date().toISOString(),
           reviewNote: incomeReviewAccepted ? "User explicitly accepted flagged uncertainty or reconciliation discrepancy." : undefined,
           platform: incomePlatform,
-          incomeCategory: categoriaFinal,
+          incomeCategory: incomeCategoryFinal,
           currency: incomeCurrency || undefined,
           platformIdentified: platformIncome.platformIdentified && incomePlatform === platformIncome.platform,
           documentType: incomeDocType,
@@ -581,20 +604,34 @@ export function ReceiptScanner({
           displayedTotal: incomeDisplayed.trim() ? Number(incomeDisplayed) : undefined,
           uncertainFields: incomeReviewAccepted ? [] : platformIncome.uncertainFields,
         }
-        const existing = (() => { try { const x = JSON.parse(localStorage.getItem(FINANCE_SCHEDULES_KEY) || "[]"); return Array.isArray(x) ? x : [] } catch { return [] } })()
-        const duplicateKey = platformIncomeDuplicateKey({ platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined })
-        if (isPlatformIncomeDuplicate(existing.map((x: any) => ({ duplicateKey: x?.platformIncome?.duplicateKey })), { platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined })) {
-          setAviso({ tipo: "error", texto: "This platform income screenshot or trip appears to have already been saved. Duplicate blocked." })
+        // Duplicate checks must read the EARNINGS inbox (the destination of
+        // scanned income), never the recurring-schedule store.
+        const existingIncome = (() => {
+          try {
+            const value = JSON.parse(localStorage.getItem("claris_platform_income_inbox_v1") || "[]")
+            return Array.isArray(value) ? value : []
+          } catch { return [] }
+        })()
+        const duplicateCandidate = {
+          platform: draft.platform,
+          documentType: draft.documentType,
+          date: draft.date,
+          tripId: draft.tripId,
+          displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount,
+          imageHash: fotoHashRef.current || undefined,
+        }
+        const duplicateKey = platformIncomeDuplicateKey(duplicateCandidate)
+        if (isPlatformIncomeDuplicate(
+          existingIncome.map((entry: any) => ({ duplicateKey: entry?.platformIncome?.duplicateKey })),
+          duplicateCandidate,
+        )) {
+          setAviso({ tipo: "error", texto: "This platform income screenshot or trip already exists in EARNINGS. Duplicate blocked; nothing was saved." })
           return
         }
         draft.duplicateKey = duplicateKey
         const incomeEntryId = crypto.randomUUID()
-        if (incomeEvidenceRequired) {
+        if (incomeEvidenceRequired && originalIncomeFileRef.current) {
           const original = originalIncomeFileRef.current
-          if (!original) {
-            setAviso({ tipo: "error", texto: "The original screenshot is not available. Select it again before saving." })
-            return
-          }
           setLeyendo(true)
           setAviso({ tipo: "info", texto: "Saving the original screenshot to private owner-only storage…" })
           try {
@@ -610,15 +647,21 @@ export function ReceiptScanner({
             uploadedEvidencePath = result.path
             draft.evidence = { bucket: "crm-client-photos", path: result.path, sha256: result.sha256, mimeType: result.mimeType, byteSize: result.byteSize, savedAt: result.savedAt }
           } catch (error) {
-            setAviso({ tipo: "error", texto: String((error as Error)?.message || error) })
+            // Evidence is required for a scanned platform-income record.
+            // Never create an EARNINGS entry that claims to have a source image
+            // when the private original could not be archived.
+            setAviso({ tipo: "error", texto: `Original screenshot could not be archived. Income was NOT saved. ${String((error as Error)?.message || error)}` })
             return
           } finally {
             setLeyendo(false)
           }
+        } else if (incomeEvidenceRequired) {
+          setAviso({ tipo: "error", texto: "The original screenshot is missing. Income was NOT saved; reopen the capture and try again." })
+          return
         }
-        incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
+        incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
       } else {
-        incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
+        incomeSaved = onSaveIncome({ description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
       }
       if (!incomeSaved) {
         if (uploadedEvidencePath) {
@@ -742,7 +785,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); setTemporaryCaptureStatus(null); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -756,6 +799,16 @@ export function ReceiptScanner({
           </div>
 
           {!modeConfirmed && <p className="mt-2 rounded-lg px-3 py-2 text-center text-xs font-bold" style={{ background: SURFACE, color: INK }}>Choose EXPENSE or INCOME above before taking a photo.</p>}
+          {temporaryCaptureStatus && (
+            <p role="status" aria-live="polite" className="mt-2.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold leading-snug"
+              style={{
+                background: temporaryCaptureStatus.startsWith("✓") ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : "color-mix(in srgb, var(--ink) 7%, transparent)",
+                color: temporaryCaptureStatus.startsWith("✓") ? OK : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? ERR : INK,
+              }}>
+              {temporaryCaptureStatus}
+            </p>
+          )}
+
           <div className="mt-3.5 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -813,7 +866,7 @@ export function ReceiptScanner({
               {platformIncome.platformEvidence && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI evidence: {platformIncome.platformEvidence}</p>}
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Document type
                 <select value={incomeDocType} onChange={(e) => { const nextType = e.target.value as IncomeDocumentType; setIncomeDocType(nextType); setCategoria(suggestIncomeCategory({ platform: incomePlatform, documentType: nextType, lineItems: incomeLines })); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
-                  <option value="unknown">Unknown</option><option value="trip_receipt">Trip receipt</option><option value="trip_summary">Trip summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly statement</option><option value="adjustment">Adjustment</option><option value="voucher">Medical / platform voucher</option>
+                  <option value="unknown">Not sure — review needed</option><option value="income_screenshot">Income screenshot</option><option value="trip_receipt">Trip earnings receipt</option><option value="trip_summary">Trip earnings summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly / monthly earnings statement</option><option value="adjustment">Income adjustment</option><option value="voucher">Voucher / payment confirmation</option>
                 </select>
               </label>
               <div className="mt-2 grid grid-cols-2 gap-2">{[["Gross",incomeGross,(v:string)=>{setIncomeGross(v);if(!incomeDisplayed&&!incomeNet)setImporte(v)}],["Deductions",incomeDeductions,setIncomeDeductions],["Net",incomeNet,(v:string)=>{setIncomeNet(v);if(!incomeDisplayed)setImporte(v)}],["Displayed total",incomeDisplayed,(v:string)=>{setIncomeDisplayed(v);setImporte(v)}]].map(([label,value,setter]: any) => <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e) => setter(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}</div>
@@ -834,12 +887,13 @@ export function ReceiptScanner({
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}
               {platformIncome.sourceText && <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>Source transcription: {platformIncome.sourceText}</p>}
-              <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the income details and accept any flagged uncertainty / discrepancy.</label>
+              <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the income details and accept any flagged uncertainty / discrepancy. (Optional for testing.)</label>
             </div>
           )}
 
           <div className="mt-3.5">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Amount</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Amount <span style={{ color: ERR }}>* Required</span></p>
+            {direccion === "ingreso" && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>For this test, only a positive amount is required to save. Date, platform, category, document type, review checkbox and screenshot archive are optional; complete what is available.</p>}
             <div className="mt-1 flex items-baseline gap-1 rounded-xl px-3 py-2" style={{ background: BG, border: `1px solid ${LINE}` }}>
               <span className="text-xl font-bold" style={{ color: SUB }}>{direccion === "ingreso" && platformIncome ? (incomeCurrency || "Currency") : "$"}</span>
               <span className="font-barlow-condensed flex-1 text-right text-3xl font-extrabold tabular-nums" style={{ color: importe ? INK : FAINT }}>
@@ -950,34 +1004,36 @@ export function ReceiptScanner({
           </label>
 
           {/* REQUIRED dropdown: Factura = por pagar | Recibo = ya pagado */}
-          <div className="mt-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>
-              Document type
-            </p>
-            <select
-              value={docTipo}
-              onChange={(e) => setDocTipo(e.target.value as ExpenseDocType | "")}
-              className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
-              style={{
-                background: BG,
-                border: `2px solid ${docTipo ? LINE : "color-mix(in srgb, var(--ink) 45%, transparent)"}`,
-                color: INK,
-              }}
-            >
-              <option value="">— Choose the type —</option>
-              <option value="factura">Bill — payable (Easy Pass, Tower, invoice)</option>
-              <option value="recibo">Receipt (Receipt) — already paid</option>
-            </select>
-            <p className="mt-1.5 text-[10px] leading-snug" style={{ color: FAINT }}>
-              {docTipo === "factura"
-                ? "Saved as Scanned · Bill: goes to Projected (payable) and doesn't touch the bank yet."
-                : docTipo === "recibo"
-                  ? "Saved as Scanned · Receipt: goes to Bank as Posted (already paid)."
-                  : sugerirTipoDoc(comercio, notas) === "factura"
-                    ? "Suggested: Bill (looks like a toll or a payable account). Your call."
-                    : "Tolls (Easy Pass, SunPass, Tower) are almost always Bills, not receipts."}
-            </p>
-          </div>
+          {direccion === "gasto" && (
+            <div className="mt-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>
+                Document type
+              </p>
+              <select
+                value={docTipo}
+                onChange={(e) => setDocTipo(e.target.value as ExpenseDocType | "")}
+                className="mt-1.5 w-full rounded-xl px-3 py-3 text-[14px] font-bold outline-none"
+                style={{
+                  background: BG,
+                  border: `2px solid ${docTipo ? LINE : "color-mix(in srgb, var(--ink) 45%, transparent)"}`,
+                  color: INK,
+                }}
+              >
+                <option value="">— Choose the type —</option>
+                <option value="factura">Bill — payable (Easy Pass, Tower, invoice)</option>
+                <option value="recibo">Receipt (Receipt) — already paid</option>
+              </select>
+              <p className="mt-1.5 text-[10px] leading-snug" style={{ color: FAINT }}>
+                {docTipo === "factura"
+                  ? "Saved as Scanned · Bill: goes to Projected (payable) and doesn't touch the bank yet."
+                  : docTipo === "recibo"
+                    ? "Saved as Scanned · Receipt: goes to Bank as Posted (already paid)."
+                    : sugerirTipoDoc(comercio, notas) === "factura"
+                      ? "Suggested: Bill (looks like a toll or a payable account). Your call."
+                      : "Tolls (Easy Pass, SunPass, Tower) are almost always Bills, not receipts."}
+              </p>
+            </div>
+          )}
 
           {/* ¿De qué cuenta salió? Dropdown compacto: el recibo no dice la
               cuenta, Miguel la indica y el gasto va directo a ese register. */}
@@ -1101,7 +1157,7 @@ export function ReceiptScanner({
           <button
             type="button"
             onClick={guardar}
-            disabled={!listo}
+            disabled={!listo || leyendo}
             className="mt-3.5 min-h-[44px] w-full rounded-xl py-3.5 text-[14px] font-extrabold uppercase tracking-wide disabled:opacity-40"
             style={{ background: ACCENT, color: "var(--s0)" }}
           >
