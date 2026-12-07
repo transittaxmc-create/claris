@@ -110,6 +110,7 @@ export function ReceiptScanner({
   const [foto, setFoto] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error" | "info"; texto: string } | null>(null)
+  const [temporaryCaptureStatus, setTemporaryCaptureStatus] = useState<string | null>(null)
   const [confianza, setConfianza] = useState<number | null>(null)
   const [importe, setImporte] = useState("")
   const [comercio, setComercio] = useState("")
@@ -316,11 +317,14 @@ export function ReceiptScanner({
         originalIncomeFileRef.current = { dataUrl: originalDataUrl, mimeType: originalMime }
         // Keep a temporary on-device copy of every income scan (camera,
         // gallery, or iPhone inbox); this is independent of cloud evidence.
+        setTemporaryCaptureStatus("Saving a temporary copy on this phone…")
         try {
           const temporaryCount = await saveTemporaryScan(file)
           onTemporaryCaptureSaved?.(temporaryCount)
-        } catch {
-          // The required private evidence archive below remains authoritative.
+          setTemporaryCaptureStatus("✓ Capture saved on this phone · " + temporaryCount + " temporary " + (temporaryCount === 1 ? "copy" : "copies"))
+        } catch (error) {
+          // Keep scanning, but never hide a failed local save from the owner.
+          setTemporaryCaptureStatus("Temporary copy NOT saved: " + String((error as Error)?.message || error))
         }
         setIncomeEvidenceReady(true)
       }
@@ -780,7 +784,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); setTemporaryCaptureStatus(null); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -825,6 +829,16 @@ export function ReceiptScanner({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={foto} alt="Document" className="max-h-40 w-full object-contain" style={{ background: BG }} />
             </div>
+          )}
+
+          {temporaryCaptureStatus && (
+            <p role="status" aria-live="polite" className="mt-2.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold leading-snug"
+              style={{
+                background: temporaryCaptureStatus.startsWith("✓") ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : "color-mix(in srgb, var(--ink) 7%, transparent)",
+                color: temporaryCaptureStatus.startsWith("✓") ? OK : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? ERR : INK,
+              }}>
+              {temporaryCaptureStatus}
+            </p>
           )}
 
           {aviso && (
