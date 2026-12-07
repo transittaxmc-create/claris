@@ -685,7 +685,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setPlatformIncome(null); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; setImporte(""); setFecha(localDateKey(new Date())) }}
+                  onClick={() => { setDireccion(d); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())) }}
                   className="py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
