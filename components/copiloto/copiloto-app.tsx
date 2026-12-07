@@ -650,9 +650,10 @@ export function CopilotoApp() {
     date: string
     notes?: string
     platformIncome?: import("./platform-income").PlatformIncomeDraft
+    id?: string
   }) {
     const entry: ScheduledEntry = {
-      id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `sch-${Date.now()}`,
+      id: e.id || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `sch-${Date.now()}`),
       kind: "income",
       description: e.description || "Income",
       category: e.category,
