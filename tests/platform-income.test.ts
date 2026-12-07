@@ -1,11 +1,16 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { readFileSync } from "node:fs"
 import {
   isPlatformIncomeDuplicate,
   platformIncomeDuplicateKey,
   reconcilePlatformIncome,
   type PlatformIncomeDraft,
 } from "../components/copiloto/platform-income.ts"
+
+const evidenceRoute = readFileSync(new URL("../app/api/crm/platform-income/evidence/route.ts", import.meta.url), "utf8")
+const evidenceMigration = readFileSync(new URL("../supabase/migrations/20261126120000_crm_account_photos_messages.sql", import.meta.url), "utf8")
+const incomeScanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
 
 function draft(overrides: Partial<PlatformIncomeDraft> = {}): PlatformIncomeDraft {
   return {
@@ -77,4 +82,20 @@ test("duplicate detection uses the stable candidate key", () => {
     }),
     true,
   )
+})
+
+
+test("original income evidence is owner-authenticated and stored only in the private CRM bucket", () => {
+  assert.match(evidenceRoute, /crmSupabaseServer/)
+  assert.match(evidenceRoute, /supabase\.auth\.getClaims\(\)/)
+  assert.match(evidenceRoute, /session\.userId \+ "\/platform-income\//)
+  assert.match(evidenceRoute, /storage\.from\(CRM_PHOTO_BUCKET\)\.upload/)
+  assert.match(evidenceRoute, /createSignedUrl\(path, 5 \* 60\)/)
+  assert.match(evidenceRoute, /export async function DELETE/)
+  assert.doesNotMatch(evidenceRoute, /SUPABASE_SERVICE_ROLE_KEY/)
+  assert.match(evidenceMigration, /values \('crm-client-photos', 'crm-client-photos', false\)/)
+  assert.match(evidenceMigration, /storage\.foldername\(name\)\)\[1\] = \(select auth\.uid\(\)\)::text/)
+  assert.match(incomeScanner, /originalIncomeFileRef/)
+  assert.match(incomeScanner, /Saving the original screenshot to private owner-only storage/)
+  assert.match(incomeScanner, /\/api\/crm\/platform-income\/evidence/)
 })
