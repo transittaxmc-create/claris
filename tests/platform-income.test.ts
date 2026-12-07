@@ -49,10 +49,28 @@ test("one-cent discrepancy is flagged without changing source amounts", () => {
   assert.deepEqual(value.lineItems.map((x) => x.amount), before)
 })
 
-test("does not reconcile when source does not define the line-item total relationship", () => {
+test("does not reconcile when source does not define the line-item total relationship and requires review", () => {
   const result = reconcilePlatformIncome(draft({ reconcileBasis: null }))
   assert.equal(result.status, "not_comparable")
   assert.equal(result.expectedCents, null)
+  assert.equal(result.requiresReview, true)
+})
+
+test("gross reconciliation excludes withholding rows while net includes their negative amount", () => {
+  const rows = [
+    { id: "fare", label: "Fare", kind: "base_fare" as const, amount: 20 },
+    { id: "tip", label: "Tip", kind: "tip" as const, amount: 5 },
+    { id: "fee", label: "Platform fee", kind: "fee" as const, amount: -2 },
+  ]
+  assert.equal(reconcilePlatformIncome(draft({ lineItems: rows, grossAmount: 25, reconcileBasis: "gross" })).status, "balanced")
+  assert.equal(reconcilePlatformIncome(draft({ lineItems: rows, netAmount: 23, reconcileBasis: "net" })).status, "balanced")
+})
+
+test("voucher and pickup timing fields remain part of the income draft contract", () => {
+  const value = draft({ documentType: "voucher", requestTime: "08:02 AM", timeToPickup: "6 min", pickupTime: "08:08 AM", dropoffTime: "08:41 AM", voucherNo: "V-104", confirmationNo: "C-22", referenceId: "R-3" })
+  assert.equal(value.documentType, "voucher")
+  assert.equal(value.timeToPickup, "6 min")
+  assert.equal(value.voucherNo, "V-104")
 })
 
 test("duplicate key prefers exact screenshot hash, then trip id", () => {
