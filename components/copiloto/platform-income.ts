@@ -16,6 +16,28 @@ export type IncomeDocumentType =
   | "voucher"
   | "unknown"
 
+export const INCOME_CATEGORIES = [
+  "Rideshare Earnings",
+  "Delivery Earnings",
+  "Medical Transportation Revenue",
+  "Platform Earnings",
+  "Toll Reimbursement",
+  "Adjustments",
+  "Other Income",
+] as const
+
+export type IncomeCategory = (typeof INCOME_CATEGORIES)[number] | (string & {})
+
+export function suggestIncomeCategory(input: { platform?: IncomePlatform; documentType?: IncomeDocumentType; lineItems?: PlatformIncomeLine[] }): IncomeCategory {
+  if (input.documentType === "voucher") return "Medical Transportation Revenue"
+  if (input.documentType === "adjustment") return "Adjustments"
+  if (input.lineItems?.length && input.lineItems.every((line) => line.kind === "toll")) return "Toll Reimbursement"
+  if (input.platform === "uber" || input.platform === "lyft") return "Rideshare Earnings"
+  if (input.platform === "doordash" || input.platform === "instacart") return "Delivery Earnings"
+  if (input.documentType === "earnings_summary" || input.documentType === "weekly_statement") return "Platform Earnings"
+  return "Other Income"
+}
+
 export type IncomeLineKind =
   | "base_fare"
   | "tip"
@@ -58,6 +80,7 @@ export interface PlatformIncomeDraft {
   }
   schemaVersion: 1
   platform: IncomePlatform
+  incomeCategory?: IncomeCategory
   platformIdentified: boolean
   platformEvidence?: string
   documentType: IncomeDocumentType
