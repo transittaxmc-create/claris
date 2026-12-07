@@ -54,7 +54,7 @@ interface AnalysisResult {
   dispatchPhone?: string
   isPlatformIncome?: boolean
   platform?: "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
-  documentType?: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "unknown"
+  documentType?: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown"
   lineItems?: Array<{ id: string; label: string; kind: string; amount: number; currency?: string; note?: string; confidence?: number }>
   grossAmount?: number
   deductionsTotal?: number
@@ -62,6 +62,13 @@ interface AnalysisResult {
   displayedTotal?: number
   currency?: string
   reconcileBasis?: "gross" | "net" | "displayed" | null
+  requestTime?: string
+  timeToPickup?: string
+  pickupTime?: string
+  dropoffTime?: string
+  voucherNo?: string
+  confirmationNo?: string
+  referenceId?: string
   startTime?: string
   endTime?: string
   durationMinutes?: number
@@ -134,7 +141,11 @@ Return a JSON object with these exact keys:
 - platform: "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
 - platformIdentified: true only when a visible name/logo or explicit document wording identifies the platform; otherwise false.
 - platformEvidence: exact visible evidence supporting platform, or null.
-- documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "unknown"
+- documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "unknown". A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher".
+- requestTime: request/accepted time if printed.
+- timeToPickup: preserve source wording such as "6 min" or "0.8 mi / 4 min".
+- pickupTime and dropoffTime: pickup and drop-off times; do not substitute request time.
+- voucherNo, confirmationNo, referenceId: exact visible identifiers.
 - date: YYYY-MM-DD when visible, otherwise null.
 - time, startTime, endTime: visible times as printed (preserve timezone/AM-PM in sourceText if relevant).
 - pickup, dropoff: full visible origin and destination; never infer.
@@ -142,13 +153,13 @@ Return a JSON object with these exact keys:
 - distance: numeric distance only when visible.
 - distanceUnit: "mi" | "km" | "unknown".
 - tripId: trip/order/earning identifier when visible, copied exactly.
-- lineItems: array preserving each separate earning/adjustment row. Each item has id, label (exact visible label), kind, amount, currency, note, confidence. kind must be one of "base_fare", "tip", "bonus", "incentive", "surge", "toll", "fee", "deduction", "adjustment", "tax", "other", "unknown". Keep tips, bonuses, incentives, surge, tolls, fees and deductions separate. Do not fold them into base fare. Keep a negative sign if the source shows a negative amount; otherwise preserve the positive amount as shown. Do not manufacture rows.
+- lineItems: array preserving EVERY separate earning, adjustment and withholding row (up to 100). Each item has id, exact visible label, kind, amount, currency, note, confidence. Never combine tips, bonuses, incentives, surge, tolls, fees, taxes or deductions into base fare. For a deduction/fee/tax that reduces driver payout, encode amount as NEGATIVE even if source prints an unsigned positive amount; note the exact printed amount and wording. Amounts added to earnings are positive. Preserve adjustment sign. Do not manufacture rows.
 - grossAmount, deductionsTotal, netAmount, displayedTotal: include only values explicitly shown. Never assume gross equals net.
 - currency: visible currency code/symbol normalized to ISO when unambiguous; otherwise null.
 - reconcileBasis: "gross" | "net" | "displayed" only if the document explicitly makes clear that the lineItems sum corresponds to that total; otherwise null.
 - unrecognizedFields: visible labels/values you cannot map safely.
 - uncertainFields: field names whose reading is uncertain or clipped.
-- sourceText: concise transcription of other visible details that do not fit fields.
+- sourceText: detailed transcription of ALL remaining legible labels and values not mapped elsewhere, preserving wording, identifiers, and small-print fees, bonuses, tolls, taxes, adjustments and trip details.
 - confidence: number from 0 to 1.
 
 Do not guess a platform from layout, colors, or familiar design. Do not assume missing values. Do not round or alter any amount. Preserve every legible detail and return ONLY valid JSON. If no income amount is visible, return 0 for displayedTotal only if the screen explicitly displays zero; otherwise null.`
@@ -303,7 +314,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       }
       const platforms = ["uber", "lyft", "doordash", "instacart", "other", "unknown"]
       const kinds = ["base_fare", "tip", "bonus", "incentive", "surge", "toll", "fee", "deduction", "adjustment", "tax", "other", "unknown"]
-      const docTypes = ["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "unknown"]
+      const docTypes = ["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher", "unknown"]
       const evidence = cleanText(parsed.platformEvidence, 240)
       const platformIdentified = parsed.platformIdentified === true && Boolean(evidence) && platforms.includes(String((parsed as any).platform))
       const rawLines = Array.isArray((parsed as any).lineItems) ? (parsed as any).lineItems : []
@@ -318,7 +329,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
           kind: kinds.includes(rawKind) ? rawKind : "unknown",
           amount,
           currency: cleanText(line?.currency, 8),
-          note: cleanText(line?.note, 240),
+          note: cleanText(line?.note, 500),
           confidence: typeof line?.confidence === "number" ? Math.max(0, Math.min(1, line.confidence)) : undefined,
         }]
       })
@@ -335,6 +346,13 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         platformEvidence: platformIdentified ? evidence : undefined,
         documentType: docTypes.includes(String((parsed as any).documentType)) ? (parsed as any).documentType : "unknown",
         time: cleanText(parsed.time, 40),
+        requestTime: cleanText((parsed as any).requestTime, 40),
+        timeToPickup: cleanText((parsed as any).timeToPickup, 120),
+        pickupTime: cleanText((parsed as any).pickupTime, 40),
+        dropoffTime: cleanText((parsed as any).dropoffTime, 40),
+        voucherNo: cleanText((parsed as any).voucherNo, 120),
+        confirmationNo: cleanText((parsed as any).confirmationNo, 120),
+        referenceId: cleanText((parsed as any).referenceId, 120),
         startTime: cleanText((parsed as any).startTime, 40),
         endTime: cleanText((parsed as any).endTime, 40),
         pickup: cleanText(parsed.pickup),
@@ -350,9 +368,9 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         displayedTotal: finiteMoney((parsed as any).displayedTotal),
         currency: cleanText((parsed as any).currency, 8),
         reconcileBasis: ["gross", "net", "displayed"].includes(String((parsed as any).reconcileBasis)) ? (parsed as any).reconcileBasis : null,
-        unrecognizedFields: Array.isArray((parsed as any).unrecognizedFields) ? (parsed as any).unrecognizedFields.map((x: unknown) => cleanText(x, 200)).filter(Boolean).slice(0, 40) as string[] : [],
+        unrecognizedFields: Array.isArray((parsed as any).unrecognizedFields) ? (parsed as any).unrecognizedFields.map((x: unknown) => cleanText(x, 300)).filter(Boolean).slice(0, 60) as string[] : [],
         uncertainFields: Array.isArray((parsed as any).uncertainFields) ? (parsed as any).uncertainFields.map((x: unknown) => cleanText(x, 100)).filter(Boolean).slice(0, 40) as string[] : [],
-        sourceText: cleanText((parsed as any).sourceText, 2000),
+        sourceText: cleanText((parsed as any).sourceText, 6000),
         confidence: typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : undefined,
       }
       console.log(`[scan-receipt] Platform income read in ${Date.now() - start}ms:`, result.platform, result.documentType, result.displayedTotal)
