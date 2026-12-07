@@ -11,6 +11,7 @@ import {
 const evidenceRoute = readFileSync(new URL("../app/api/crm/platform-income/evidence/route.ts", import.meta.url), "utf8")
 const evidenceMigration = readFileSync(new URL("../supabase/migrations/20261126120000_crm_account_photos_messages.sql", import.meta.url), "utf8")
 const incomeScanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+const incomeApi = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
 
 function draft(overrides: Partial<PlatformIncomeDraft> = {}): PlatformIncomeDraft {
   return {
@@ -116,4 +117,22 @@ test("original income evidence is owner-authenticated and stored only in the pri
   assert.match(incomeScanner, /originalIncomeFileRef/)
   assert.match(incomeScanner, /Saving the original screenshot to private owner-only storage/)
   assert.match(incomeScanner, /\/api\/crm\/platform-income\/evidence/)
+})
+
+
+test("TODAY requires an explicit Expense or Income choice before camera or gallery scanning", () => {
+  assert.match(incomeScanner, /modeConfirmed/)
+  assert.match(incomeScanner, /Choose EXPENSE or INCOME above before taking a photo/)
+  assert.equal((incomeScanner.match(/disabled=\{leyendo \|\| !modeConfirmed\}/g) || []).length, 2)
+})
+
+test("platform income extraction requests all trip timings, voucher identifiers and separate earning rows", () => {
+  for (const field of ["requestTime", "timeToPickup", "pickupTime", "dropoffTime", "voucherNo", "confirmationNo", "referenceId"]) {
+    assert.match(incomeApi, new RegExp(field))
+  }
+  assert.match(incomeApi, /preserving EVERY separate earning/)
+  assert.match(incomeApi, /encode amount as NEGATIVE/)
+  assert.match(incomeApi, /sourceText, 6000/)
+  assert.match(incomeScanner, /Time to pickup/)
+  assert.match(incomeScanner, /Medical \/ platform voucher/)
 })
