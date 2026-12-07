@@ -38,3 +38,14 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 - If IndexedDB storage fails, the scanner now shows an explicit `Temporary copy NOT saved` error instead of silently swallowing the failure. AI scanning continues, but the user is no longer led to believe the local copy exists.
 - This confirmation is separate from the final **Save Income** action: taking a photo creates only the temporary on-device copy; it does not itself create an EARNINGS ledger entry. The scanned photo remains visible in the scanner preview while the user reviews the extracted fields.
 - Pending verification: exact-head CI and a repeat physical iPhone camera test on the latest Preview. No production deploy, merge, or live data action was performed.
+
+
+### Follow-up 2 — immediate capture persistence and verified save (2026-12-07)
+- After the owner's physical test still showed no visible confirmation, the save sequence was changed: the original `File` is now written to the local IndexedDB vault before reading it into a data URL or beginning AI extraction.
+- The in-progress / success / failure status was moved above the camera controls so it is visible without scrolling below the photo preview or extracted fields.
+- The IndexedDB write now reads the same record back and verifies that a Blob exists with the same byte size before the app reports success. A transaction event alone is no longer treated as proof that the capture is stored.
+- Added a regression test for immediate status ordering, visible placement, explicit failure text, and read-back verification.
+- Commits: scanner `cbe21ad6b905f9f0f4783d764422808f9881a150`; vault `ca00101a53e746c0f6283e1efe0c31f5792121f6`; regression test / current source head `c2ed18c48661693112afb4ef585f947062ee05da`.
+- Pending: exact-head CI, latest Preview availability, and physical iPhone verification. Do not reuse a Preview from an earlier commit as evidence for this change. PR remains Draft/unmerged; no Production action.
+
+**ÚLTIMO PASO:** local capture is now saved first, read-back verified, and its status is placed directly above the capture controls. Await exact-head CI and Preview; then repeat the iPhone test and verify the copy count in More.
