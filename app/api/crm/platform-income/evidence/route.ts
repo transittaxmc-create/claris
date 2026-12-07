@@ -58,6 +58,8 @@ export async function POST(req: Request) {
   const session = await ownerSession()
   if ("error" in session) return session.error
 
+  const declaredLength = Number(req.headers.get("content-length") || 0)
+  if (declaredLength > 18 * 1024 * 1024) return NextResponse.json({ error: "request_too_large" }, { status: 413 })
   let raw = ""
   try { raw = await req.text() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
   if (raw.length > 18 * 1024 * 1024) return NextResponse.json({ error: "request_too_large" }, { status: 413 })
