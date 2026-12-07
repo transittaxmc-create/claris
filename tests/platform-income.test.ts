@@ -133,6 +133,28 @@ test("iPhone scan-inbox captures are explicitly routed through platform-income e
   assert.match(inboxEffect, /escanear\(initialFile, "ingreso"\)/)
 })
 
+test("received iPhone income captures are forced into income extraction even when scanner defaults to Expense", () => {
+  assert.match(incomeScanner, /const escanear = useCallback\\(async \\(file: File, directionOverride\\?: Direccion\\)/)
+  assert.match(incomeScanner, /const scanDirection = directionOverride \\?\\? direccion/)
+  const inboxEffect = incomeScanner.slice(incomeScanner.indexOf("// Foto del buzón"), incomeScanner.indexOf("async function guardar"))
+  assert.match(inboxEffect, /setDireccion\\("ingreso"\\)/)
+  assert.match(inboxEffect, /escanear\\(initialFile, "ingreso"\\)/)
+  assert.match(incomeScanner, /body: JSON.stringify\\(\\{ image, mimeType, \.\.\.\\(scanDirection === "ingreso" \\? \\{ kind: "platform-income" \\}/)
+})
+
+test("temporary iPhone capture folder is local-only, manually clearable, and bounded", () => {
+  const localVault = readFileSync(new URL("../components/copiloto/scan-temp-vault.ts", import.meta.url), "utf8")
+  assert.match(localVault, /indexedDB\\.open\\(DB_NAME, 1\\)/)
+  assert.match(localVault, /MAX_LOCAL_COPIES = 20/)
+  assert.match(localVault, /export async function saveTemporaryScan/)
+  assert.match(localVault, /export async function clearTemporaryScans/)
+  assert.doesNotMatch(localVault, /fetch\\(|supabase|localStorage/)
+  assert.match(appRoot, /saveTemporaryScan\\(file\\)/)
+  assert.match(appRoot, /Temporary captures on this phone/)
+  assert.match(appRoot, /stored only in this browser/)
+  assert.match(appRoot, /await clearTemporaryScans\\(\\)/)
+})
+
 test("TODAY requires an explicit Expense or Income choice before camera or gallery scanning", () => {
   assert.match(incomeScanner, /modeConfirmed/)
   assert.match(incomeScanner, /Choose EXPENSE or INCOME above before taking a photo/)
