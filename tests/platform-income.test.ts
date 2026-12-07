@@ -151,5 +151,7 @@ test("income category suggestions stay separate from expense categories", () => 
   assert.ok(INCOME_CATEGORIES.includes("Toll Reimbursement"))
   assert.match(incomeScanner, /claris_custom_income_categories/)
   assert.match(incomeScanner, /incomeCategory: categoriaFinal/)
+  assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines \}\)\)/)
+  assert.match(incomeScanner, /setCategoria\(suggestIncomeCategory\(\{ platform: incomePlatform, documentType: nextType, lineItems: incomeLines \}\)\)/)
   assert.match(incomeScanner, /direccion === "ingreso" \? \[\.\.\.INCOME_CATEGORIES, \.\.\.incomeCustomCategories\]/)
 })
