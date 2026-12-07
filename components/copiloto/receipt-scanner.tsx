@@ -99,7 +99,7 @@ export function ReceiptScanner({
   initialFile?: File | null
   onClose: () => void
   onSaveExpense: (e: Expense) => void
-  onSaveIncome: (e: { description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => void
+  onSaveIncome: (e: { description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>("gasto")
@@ -471,6 +471,7 @@ export function ReceiptScanner({
       } catch {}
     }
     if (direccion === "ingreso") {
+      let incomeSaved = false
       if (platformIncome) {
         const draft: PlatformIncomeDraft = {
           ...platformIncome,
@@ -507,9 +508,13 @@ export function ReceiptScanner({
           return
         }
         draft.duplicateKey = duplicateKey
-        onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
+        incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
       } else {
-        onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
+        incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
+      }
+      if (!incomeSaved) {
+        setAviso({ tipo: "error", texto: "Income could not be saved on this device. Existing records were left unchanged; please retry." })
+        return
       }
       if (freq !== "once") {
         saveSchedule({
