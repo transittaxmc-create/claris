@@ -42,6 +42,8 @@ export interface PlatformIncomeLine {
 
 export interface PlatformIncomeDraft {
   duplicateKey?: string
+  detectedPlatform?: IncomePlatform
+  userCorrectedPlatform?: IncomePlatform
   schemaVersion: 1
   platform: IncomePlatform
   platformIdentified: boolean
