@@ -308,15 +308,9 @@ export function ReceiptScanner({
         if (!["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"].includes(originalMime) || file.size > maxOriginalBytes) {
           throw new Error("Choose a JPEG, PNG, WebP, HEIC or PDF under the private archive size limit.")
         }
-        const originalDataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result || ""))
-          reader.onerror = () => reject(new Error("Could not read original evidence file"))
-          reader.readAsDataURL(file)
-        })
-        originalIncomeFileRef.current = { dataUrl: originalDataUrl, mimeType: originalMime }
-        // Keep a temporary on-device copy of every income scan (camera,
-        // gallery, or iPhone inbox); this is independent of cloud evidence.
+        // Persist the original File immediately, before converting it to a
+        // data URL or starting AI extraction. The confirmation is visible
+        // above the camera controls so it cannot be missed below the fold.
         setTemporaryCaptureStatus("Saving a temporary copy on this phone…")
         try {
           const temporaryCount = await saveTemporaryScan(file)
@@ -326,6 +320,13 @@ export function ReceiptScanner({
           // Keep scanning, but never hide a failed local save from the owner.
           setTemporaryCaptureStatus("Temporary copy NOT saved: " + String((error as Error)?.message || error))
         }
+        const originalDataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result || ""))
+          reader.onerror = () => reject(new Error("Could not read original evidence file"))
+          reader.readAsDataURL(file)
+        })
+        originalIncomeFileRef.current = { dataUrl: originalDataUrl, mimeType: originalMime }
         setIncomeEvidenceReady(true)
       }
       let image: string
@@ -798,6 +799,16 @@ export function ReceiptScanner({
           </div>
 
           {!modeConfirmed && <p className="mt-2 rounded-lg px-3 py-2 text-center text-xs font-bold" style={{ background: SURFACE, color: INK }}>Choose EXPENSE or INCOME above before taking a photo.</p>}
+          {temporaryCaptureStatus && (
+            <p role="status" aria-live="polite" className="mt-2.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold leading-snug"
+              style={{
+                background: temporaryCaptureStatus.startsWith("✓") ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : "color-mix(in srgb, var(--ink) 7%, transparent)",
+                color: temporaryCaptureStatus.startsWith("✓") ? OK : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? ERR : INK,
+              }}>
+              {temporaryCaptureStatus}
+            </p>
+          )}
+
           <div className="mt-3.5 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -829,16 +840,6 @@ export function ReceiptScanner({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={foto} alt="Document" className="max-h-40 w-full object-contain" style={{ background: BG }} />
             </div>
-          )}
-
-          {temporaryCaptureStatus && (
-            <p role="status" aria-live="polite" className="mt-2.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold leading-snug"
-              style={{
-                background: temporaryCaptureStatus.startsWith("✓") ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : "color-mix(in srgb, var(--ink) 7%, transparent)",
-                color: temporaryCaptureStatus.startsWith("✓") ? OK : temporaryCaptureStatus.startsWith("Temporary copy NOT") ? ERR : INK,
-              }}>
-              {temporaryCaptureStatus}
-            </p>
           )}
 
           {aviso && (
