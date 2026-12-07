@@ -49,3 +49,15 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 - Pending: exact-head CI, latest Preview availability, and physical iPhone verification. Do not reuse a Preview from an earlier commit as evidence for this change. PR remains Draft/unmerged; no Production action.
 
 **ÚLTIMO PASO:** local capture is now saved first, read-back verified, and its status is placed directly above the capture controls. Await exact-head CI and Preview; then repeat the iPhone test and verify the copy count in More.
+
+
+### Verification and deployment gate — follow-up 2
+- GitHub Actions run `47910375225` for source/test commit `c2ed18c48661693112afb4ef585f947062ee05da` completed **SUCCESS, 2/2 jobs**.
+- `Next.js source build (no production credentials)`: TypeScript typecheck passed; TODAY platform-income scanner/reconciliation tests passed, including the new immediate-visible/read-back-verified capture assertion; synthetic Next.js build passed.
+- `Synthetic push endpoint tests`: synthetic validation, bank sync-request tests, and AI Team security boundary regression tests all passed.
+- Attempted a new Vercel Preview for the exact branch HEAD `e19aba573457e1dcd435815c3a75d525e272fd71`. Vercel rejected the deployment with HTTP 402 `api-deployments-free-per-day`: more than 100 deployments; retry after 24 hours. This is a Vercel team quota / plan gate, not an application build failure. No Vercel settings or billing were changed.
+- Existing READY preview `https://claris-68488rgtj-island-city.vercel.app` is from older SHA `b97cea21f91ac13a1c327b97641852777f557c72` and does not include the latest immediate-save UI / read-back verification. Do not ask the owner to test that old Preview for this fix.
+- Next action after quota resets or owner resolves the Vercel plan gate: deploy Preview for latest branch HEAD, then repeat the physical iPhone camera test and verify count in More. Until then, the source is CI-green but the new UI is not deployed for device verification.
+- PR #160 remains OPEN / DRAFT / UNMERGED. No production deployment, merge, live message, payment, or real client-data action.
+
+**ÚLTIMO PASO:** Source/test HEAD `c2ed18c48661693112afb4ef585f947062ee05da` is CI-green (2/2). Latest PR head is documentation-only `e19aba573457e1dcd435815c3a75d525e272fd71`. A Preview attempt was blocked by Vercel's 24-hour free deployment quota. Wait for reset or have the owner resolve the Vercel plan gate, then deploy Preview and finish the physical iPhone test.
