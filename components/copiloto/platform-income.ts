@@ -67,6 +67,7 @@ export interface PlatformIncomeDraft {
   unrecognizedFields: string[]
   uncertainFields: string[]
   confidence?: number
+  sourceText?: string
 }
 
 export interface IncomeReconciliation {
