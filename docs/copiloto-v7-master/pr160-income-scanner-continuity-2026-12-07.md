@@ -101,3 +101,14 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 - Exact-head CI, Preview and physical iPhone test are pending.
 
 **ÚLTIMO PASO:** Verified-save/reset implementation and regression test are on `fix/income-scan-verified-save-reset`. Next verify exact-head CI, create a Preview for this branch, and test two consecutive scans on the iPhone: first save shows verified confirmation and clears the form; second scan starts with no fields or line items from the first. Keep the PR Draft/unmerged; no Production deployment.
+
+
+### Follow-up 5 verification — exact-head CI and Preview gate
+- Draft PR #161: https://github.com/transittaxmc-create/claris/pull/161
+- PR #161 is intentionally stacked on PR #160's branch so its diff contains only the four follow-up files; PR #160 remains separate and untouched.
+- Code/test head `2810c4d150a908e673326cfd8d6c2d8c42ffa974` completed GitHub Actions run `47932142407` with **SUCCESS, 2/2 jobs**: TypeScript, TODAY scanner/reconciliation tests (including verified save/reset), synthetic endpoint tests, bank sync-request tests, AI Team security boundary tests, and synthetic/no-production-credentials Next.js build.
+- A Preview was requested for the exact SHA and project/team. Vercel rejected it with HTTP 402 `api-deployments-free-per-day` and `retryAfter: 86400` (daily deployment quota). The GitHub Vercel check reports `build-rate-limit`. No plan/billing/settings changes and no quota bypass were attempted.
+- No physical iPhone two-document test has been performed; this Preview is not available for device testing. Production remains untouched.
+- A small follow-up refinement makes the date field blank after reset and clears the prior success banner when switching scanner mode. This creates a new source/test HEAD; re-run exact-head CI before calling that refinement validated.
+
+**ÚLTIMO PASO:** Core verified-save/reset source/test HEAD `2810c4d150a908e673326cfd8d6c2d8c42ffa974` is CI-green 2/2. The final date-blank refinement is being committed separately and must receive its own exact-head CI. Vercel Preview is externally blocked by the 24-hour free daily deployment quota. Once available, test two consecutive income documents on iPhone; keep PR #161 Draft and unmerged until Miguel approves.
