@@ -353,6 +353,8 @@ export function RegisterScreen({
   const [tollBills, setTollBills] = useState<TollBill[]>([])
   const [platformIncomeInbox, setPlatformIncomeInbox] = useState<PlatformIncomeInboxRecord[]>([])
   const [incomeEvidenceUrls, setIncomeEvidenceUrls] = useState<Record<string, string>>({})
+  const [editingIncome, setEditingIncome] = useState<PlatformIncomeInboxRecord | null>(null)
+  const [incomeSaveError, setIncomeSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     const loadInbox = () => {
@@ -500,6 +502,51 @@ export function RegisterScreen({
       .reduce((s, t) => s + grossOf(t), 0)
   }, [trips, selectedDate])
   const platformGroups = useMemo(() => groupByPlatform(visible), [visible])
+  // Older unpaid trips remain separate from the selected-day production summary.
+  const olderPendingTrips = useMemo(() => trips.filter((t) => tripDateOf(t) < selectedDate && t.status === "pending"), [trips, selectedDate])
+  const olderPendingGross = useMemo(() => olderPendingTrips.reduce((sum, t) => sum + grossOf(t), 0), [olderPendingTrips])
+  const olderPendingGroups = useMemo(() => groupByPlatform(olderPendingTrips), [olderPendingTrips])
+
+  function saveIncomeCorrection() {
+    if (!editingIncome) return
+    const amount = Number(editingIncome.amount)
+    if (!Number.isFinite(amount) || amount < 0 || !editingIncome.description.trim() || !editingIncome.date) {
+      setIncomeSaveError("Enter a valid amount, description, and date before saving.")
+      return
+    }
+    try {
+      const raw = localStorage.getItem(PLATFORM_INCOME_INBOX_KEY)
+      const current = raw ? JSON.parse(raw) : []
+      if (!Array.isArray(current)) throw new Error("Income inbox data is invalid.")
+      const next = current.map((record: PlatformIncomeInboxRecord) => record.id === editingIncome.id ? {
+        ...record,
+        ...editingIncome,
+        amount,
+        description: editingIncome.description.trim(),
+        category: editingIncome.category.trim() || "Other Income",
+        notes: editingIncome.notes?.trim() || "",
+        platformIncome: editingIncome.platformIncome ? {
+          ...editingIncome.platformIncome,
+          platform: editingIncome.platformIncome.userCorrectedPlatform || editingIncome.platformIncome.platform,
+          userCorrectedPlatform: editingIncome.platformIncome.userCorrectedPlatform || editingIncome.platformIncome.platform,
+          reviewedByUser: true,
+          reviewedAt: new Date().toISOString(),
+        } : undefined,
+      } : record)
+      if (!next.some((record: PlatformIncomeInboxRecord) => record.id === editingIncome.id)) throw new Error("This income record could not be found. Refresh REGISTER and try again.")
+      localStorage.setItem(PLATFORM_INCOME_INBOX_KEY, JSON.stringify(next))
+      const verifyRaw = localStorage.getItem(PLATFORM_INCOME_INBOX_KEY)
+      const verified = verifyRaw ? JSON.parse(verifyRaw) : []
+      const saved = Array.isArray(verified) ? verified.find((record: PlatformIncomeInboxRecord) => record.id === editingIncome.id) : null
+      if (!saved || JSON.stringify(saved) !== JSON.stringify(next.find((record: PlatformIncomeInboxRecord) => record.id === editingIncome.id))) throw new Error("The correction could not be verified after saving. Your edit remains open; retry.")
+      setPlatformIncomeInbox(next)
+      window.dispatchEvent(new Event(PLATFORM_INCOME_INBOX_EVENT))
+      setEditingIncome(null)
+      setIncomeSaveError(null)
+    } catch (error) {
+      setIncomeSaveError(error instanceof Error ? error.message : "Could not save this correction.")
+    }
+  }
   // Scanned income remains in the same REGISTER page, grouped by platform.
   // Keep these review-only totals separate from trip ledger totals until approved.
   const platformIncomeGroups = useMemo(() => {
@@ -619,7 +666,7 @@ export function RegisterScreen({
                   </div>
                   <div className="space-y-2 border-t border-[var(--n1-border)] pt-2">
                     {group.items.map((item) => (
-                      <article key={item.id} className="rounded-lg border border-[var(--n1-border)]/70 p-2">
+                      <article key={item.id} className="rounded-lg border border-[var(--n1-border)]/70 p-2">\n                        <div className="mb-1 flex justify-end"><button type="button" onClick={() => { setEditingIncome({ ...item, platformIncome: item.platformIncome ? { ...item.platformIncome } : undefined }); setIncomeSaveError(null) }} className="rounded-lg border border-[var(--n1-border)] px-2.5 py-1 text-[10px] font-bold text-[var(--ink)]">EDIT SCAN</button></div>
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="truncate text-xs font-bold text-white">{item.description}</p>
@@ -711,7 +758,7 @@ export function RegisterScreen({
         </div>
       </div>
 
-      {showActions && (
+      {editingIncome && (\n        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/75 p-3 backdrop-blur-sm sm:items-center">\n          <section className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950 p-4">\n            <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-extrabold text-white">EDIT SCANNED INCOME</h2><button type="button" onClick={() => { setEditingIncome(null); setIncomeSaveError(null) }} className="rounded-lg p-2 text-neutral-400" aria-label="Close edit"><X className="size-4" /></button></div>\n            <div className="space-y-3">\n              <label className="block text-[10px] font-bold text-neutral-400">DESCRIPTION<input value={editingIncome.description} onChange={(e) => setEditingIncome({ ...editingIncome, description: e.target.value })} className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white" /></label>\n              <div className="grid grid-cols-2 gap-2"><label className="text-[10px] font-bold text-neutral-400">AMOUNT<input type="number" min="0" step="0.01" value={editingIncome.amount} onChange={(e) => setEditingIncome({ ...editingIncome, amount: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white" /></label><label className="text-[10px] font-bold text-neutral-400">DATE<input type="date" value={editingIncome.date} onChange={(e) => setEditingIncome({ ...editingIncome, date: e.target.value })} className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white" /></label></div>\n              <label className="block text-[10px] font-bold text-neutral-400">CATEGORY<input value={editingIncome.category} onChange={(e) => setEditingIncome({ ...editingIncome, category: e.target.value })} className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white" /></label>\n              <label className="block text-[10px] font-bold text-neutral-400">PLATFORM<select value={editingIncome.platformIncome?.userCorrectedPlatform || editingIncome.platformIncome?.platform || "unknown"} onChange={(e) => setEditingIncome({ ...editingIncome, platformIncome: editingIncome.platformIncome ? { ...editingIncome.platformIncome, userCorrectedPlatform: e.target.value as PlatformIncomeDraft["platform"] } : undefined })} className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white"><option value="uber">Uber</option><option value="lyft">Lyft</option><option value="doordash">DoorDash</option><option value="instacart">Instacart</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label>\n              <label className="block text-[10px] font-bold text-neutral-400">NOTES<textarea value={editingIncome.notes || ""} onChange={(e) => setEditingIncome({ ...editingIncome, notes: e.target.value })} rows={3} className="mt-1 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-white" /></label>\n              {incomeSaveError && <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-xs text-rose-300">{incomeSaveError}</p>}\n              <div className="flex gap-2"><button type="button" onClick={() => { setEditingIncome(null); setIncomeSaveError(null) }} className="flex-1 rounded-xl border border-neutral-700 px-3 py-2.5 text-xs font-bold text-neutral-300">CANCEL</button><button type="button" onClick={saveIncomeCorrection} className="flex-1 rounded-xl bg-[var(--ink)] px-3 py-2.5 text-xs font-extrabold text-black">SAVE CORRECTIONS</button></div>\n            </div>\n          </section>\n        </div>\n      )}\n      {showActions && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center">
           <div className="w-full max-w-md rounded-t-2xl border border-neutral-700 bg-neutral-950 p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center justify-between">
