@@ -52,14 +52,14 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 
 ## Planned implementation sequence
 
-- [ ] Add a typed, versioned platform-income record and pure cents-based reconciliation / duplicate helpers.
-- [ ] Add the explicit `platform-income` AI prompt and strict server-side sanitation; keep `trip`, `bill`, and generic receipt branches intact.
-- [ ] Wire the existing Income mode to the new extraction branch and add editable platform, document, trip, time, route, distance, and line-item review fields.
-- [ ] Add discrepancy UI and block accidental save of unresolved data.
-- [ ] Add separate income persistence and idempotency; keep expenses untouched.
-- [ ] Resolve the private screenshot storage authorization gate before enabling screenshot archival.
-- [ ] Add unit, route-validation, and regression tests for expense scanning and income extraction.
-- [ ] Test with user-provided screenshots after the Draft implementation is ready.
+- [x] Add a typed, versioned platform-income record and pure cents-based reconciliation / duplicate helpers.
+- [x] Add the explicit `platform-income` AI prompt and strict server-side sanitation; keep `trip`, `bill`, and generic receipt branches intact.
+- [x] Wire the existing Income mode to the new extraction branch and add editable platform, document, trip, time, route, distance, currency, and line-item review fields.
+- [x] Add cent-level discrepancy UI; require an explicit review acceptance for discrepancies or uncertain fields.
+- [x] Persist versioned platform metadata and itemized lines in the existing finance schedule store; block duplicate image/trip/semantic keys.
+- [ ] Resolve the private screenshot storage authorization gate before enabling screenshot archival. (Blocked: existing receipt-image endpoint lacks caller authorization; original image is not persisted.)
+- [ ] Run unit, route-validation, and regression tests for expense scanning and income extraction; Vercel Preview build is pending.
+- [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots after the Preview build is ready.
 
 ## Acceptance tests
 
