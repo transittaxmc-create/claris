@@ -1,6 +1,6 @@
 # TODAY Platform Income Scanner — implementation plan (2026-12-07)
 
-Status: Draft implementation integrated. Latest source head is under build/Preview validation. No production deployment, database migration, or live income write is authorized by this change.
+Status: Draft implementation integrated. Code head `72b8036be08ad84ecb6b543b50e389d2ebd92d81` passed TypeScript typecheck, platform-income tests, and Next.js source build; Vercel Preview is READY at `https://claris-ikdwttimr-island-city.vercel.app`. Later commits only update this continuity document. Overall CI remains red solely on the pre-existing AI Team security-boundary regression step, which also fails on the PR base. No production deployment, database migration, or live income write is authorized.
 
 ## User outcome
 
@@ -59,7 +59,7 @@ The existing `app/api/receipt-image/route.ts` writes to `app_state` using a serv
 - [x] Persist versioned platform metadata and itemized lines in the existing finance schedule store; block duplicate image/trip/semantic keys.
 - [x] Add authenticated private screenshot upload, owner-only signed retrieval, size/MIME/signature validation, and orphan cleanup; no new migration was needed because the existing private CRM Storage bucket already has owner-folder RLS.
 - [x] Add CI assertions for owner-authenticated evidence storage and the private bucket policies.
-- [ ] Re-run CI and Vercel Preview against the latest head after the final evidence-route hardening commit; do not infer success from the previous head.
+- [x] TypeScript typecheck, platform-income unit/static-security tests, and Next.js source build passed on the final evidence-route code head; Vercel Preview for that code head is READY. The later PR commits only update this continuity document.
 - [ ] Test with user-provided Uber/Lyft/DoorDash/Instacart screenshots and verify owner-session private upload + signed retrieval in Preview. No source screenshots were available in this work block, so extraction accuracy and runtime storage access remain unverified. The unrelated AI Team security regression step also fails on the PR base commit; no AI Team files are changed here.
 
 ## Acceptance tests
