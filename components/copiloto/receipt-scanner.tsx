@@ -838,7 +838,8 @@ export function ReceiptScanner({
           )}
 
           <div className="mt-3.5">
-            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Amount</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>Amount <span style={{ color: ERR }}>* Required</span></p>
+            {direccion === "ingreso" && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>For this test, only a positive amount is required to save. Date, platform, category, document type, review checkbox and screenshot archive are optional; complete what is available.</p>
             <div className="mt-1 flex items-baseline gap-1 rounded-xl px-3 py-2" style={{ background: BG, border: `1px solid ${LINE}` }}>
               <span className="text-xl font-bold" style={{ color: SUB }}>{direccion === "ingreso" && platformIncome ? (incomeCurrency || "Currency") : "$"}</span>
               <span className="font-barlow-condensed flex-1 text-right text-3xl font-extrabold tabular-nums" style={{ color: importe ? INK : FAINT }}>
