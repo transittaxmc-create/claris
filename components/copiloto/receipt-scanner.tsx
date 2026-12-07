@@ -949,8 +949,8 @@ export function ReceiptScanner({
             />
           </label>
 
+          {/* REQUIRED dropdown: Factura = por pagar | Recibo = ya pagado */}
           {direccion === "gasto" && (
-            {/* REQUIRED dropdown: Factura = por pagar | Recibo = ya pagado */}
             <div className="mt-3">
               <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: SUB }}>
                 Document type
