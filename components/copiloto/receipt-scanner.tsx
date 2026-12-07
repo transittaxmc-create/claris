@@ -111,6 +111,7 @@ export function ReceiptScanner({
   const [leyendo, setLeyendo] = useState(false)
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error" | "info"; texto: string } | null>(null)
   const [temporaryCaptureStatus, setTemporaryCaptureStatus] = useState<string | null>(null)
+  const [incomeSaveConfirmation, setIncomeSaveConfirmation] = useState<{ platform: string; amount: number; date: string } | null>(null)
   const [confianza, setConfianza] = useState<number | null>(null)
   const [importe, setImporte] = useState("")
   const [comercio, setComercio] = useState("")
@@ -258,11 +259,67 @@ export function ReceiptScanner({
   // Missing metadata is visibly flagged but must not disable Save.
   const listo = importe !== "" && Number.isFinite(Number(importe)) && Number(importe) > 0
 
+  function resetIncomeCaptureForNext() {
+    setDireccion("ingreso")
+    setModeConfirmed(true)
+    setFoto(null)
+    setAviso(null)
+    setTemporaryCaptureStatus(null)
+    setConfianza(null)
+    setImporte("")
+    setComercio("")
+    setCategoria("Other Income")
+    setNotas("")
+    setInvoiceNo("")
+    setInvoiceRefs([])
+    setFecha("")
+    setVerCategorias(false)
+    setDocTipo("")
+    setFreq("once")
+    setEndsMode("3months")
+    setEndsDate("")
+    setEndsCount("")
+    setNewCategory("")
+    setPlatformIncome(null)
+    setIncomePlatform("unknown")
+    setIncomeCurrency("")
+    setIncomeDocType("unknown")
+    setIncomeLines([])
+    setIncomeGross("")
+    setIncomeNet("")
+    setIncomeDeductions("")
+    setIncomeDisplayed("")
+    setIncomeTripId("")
+    setIncomeTime("")
+    setIncomeRequestTime("")
+    setIncomeTimeToPickup("")
+    setIncomePickupTime("")
+    setIncomeDropoffTime("")
+    setIncomeVoucherNo("")
+    setIncomeConfirmationNo("")
+    setIncomeReferenceId("")
+    setIncomeAmountDerived(false)
+    setIncomeStartTime("")
+    setIncomeEndTime("")
+    setIncomePickup("")
+    setIncomeDropoff("")
+    setIncomeDuration("")
+    setIncomeDistance("")
+    setIncomeDistanceUnit("unknown")
+    setIncomeReviewAccepted(false)
+    setIncomeEvidenceRequired(false)
+    setIncomeEvidenceReady(false)
+    originalIncomeFileRef.current = null
+    rawFileRef.current = null
+    fotoHashRef.current = ""
+  }
+
   const escanear = useCallback(async (file: File, directionOverride?: Direccion) => {
     // A photo delivered by the dedicated iPhone income shortcut is always an
     // income source. Do not let the scanner's default Expense tab misroute it.
     const scanDirection = directionOverride ?? direccion
     if (scanDirection === "ingreso") {
+      setIncomeSaveConfirmation(null)
       originalIncomeFileRef.current = null
       setIncomeEvidenceRequired(true)
       setIncomeEvidenceReady(false)
@@ -661,7 +718,8 @@ export function ReceiptScanner({
         }
         incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
       } else {
-        incomeSaved = onSaveIncome({ description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
+        const incomeEntryId = crypto.randomUUID()
+        incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: incomeCategoryFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
       }
       if (!incomeSaved) {
         if (uploadedEvidencePath) {
@@ -684,7 +742,13 @@ export function ReceiptScanner({
           ...resolveScheduleEnds(fecha, endsParam),
         })
       }
-      onClose()
+      setIncomeSaveConfirmation({
+        platform: incomePlatform === "unknown" ? (comercio.trim() || "Platform income") : incomePlatform.toUpperCase(),
+        amount: monto,
+        date: fecha,
+      })
+      resetIncomeCaptureForNext()
+      setAviso({ tipo: "ok", texto: "Income saved and verified. The form is clear for the next document." })
       return
     }
     const expense: Expense = {
@@ -785,7 +849,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); setTemporaryCaptureStatus(null); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setIncomeSaveConfirmation(null); setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); setTemporaryCaptureStatus(null); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -799,6 +863,15 @@ export function ReceiptScanner({
           </div>
 
           {!modeConfirmed && <p className="mt-2 rounded-lg px-3 py-2 text-center text-xs font-bold" style={{ background: SURFACE, color: INK }}>Choose EXPENSE or INCOME above before taking a photo.</p>}
+          {incomeSaveConfirmation && (
+            <div role="status" aria-live="polite" className="mt-2.5 rounded-xl border p-3" style={{ borderColor: "color-mix(in srgb, var(--n1-pos) 45%, transparent)", background: "color-mix(in srgb, var(--n1-pos) 10%, transparent)" }}>
+              <div className="flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-wide" style={{ color: OK }}>
+                <Check className="size-4" /> INCOME SAVED &amp; VERIFIED
+              </div>
+              <p className="mt-1 text-[12px] font-semibold" style={{ color: INK }}>{incomeSaveConfirmation.platform} · {money(incomeSaveConfirmation.amount)}</p>
+              <p className="mt-1 text-[10.5px] leading-snug" style={{ color: SUB }}>{incomeSaveConfirmation.date || "Date not provided"} · All form fields and line items were saved and read back from EARNINGS. The form is now empty and ready for the next document.</p>
+            </div>
+          )}
           {temporaryCaptureStatus && (
             <p role="status" aria-live="polite" className="mt-2.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold leading-snug"
               style={{

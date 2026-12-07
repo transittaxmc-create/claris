@@ -244,3 +244,25 @@ test("expense document type controls are hidden for income and income screenshot
   assert.match(incomeScanner, /value="weekly_statement">Weekly \/ monthly earnings statement/)
   assert.match(incomeApi, /"income_screenshot"/)
 })
+
+
+test("income save is read-back verified and clears the scanner for the next document without closing it", () => {
+  const saveBlock = appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales"))
+  assert.match(saveBlock, /localStorage\.setItem\(key, JSON\.stringify\(\[entry, \.\.\.entries\]\)\)/)
+  assert.match(saveBlock, /const savedRaw = localStorage\.getItem\(key\)/)
+  assert.match(saveBlock, /verifiedEntry/)
+  assert.match(saveBlock, /JSON\.stringify\(verifiedEntry\) !== JSON\.stringify\(entry\)/)
+  assert.match(incomeScanner, /INCOME SAVED &amp; VERIFIED/)
+  assert.match(incomeScanner, /resetIncomeCaptureForNext\(\)/)
+  assert.match(incomeScanner, /The form is now empty and ready for the next document/)
+  const resetBlock = incomeScanner.slice(incomeScanner.indexOf("function resetIncomeCaptureForNext"), incomeScanner.indexOf("const escanear"))
+  assert.match(resetBlock, /setFecha\(""\)/)
+  assert.match(resetBlock, /setIncomeEvidenceRequired\(false\)/)
+  assert.match(resetBlock, /originalIncomeFileRef\.current = null/)
+  const saveBranchStart = incomeScanner.indexOf('if (direccion === "ingreso") {', incomeScanner.indexOf("async function guardar"))
+  const saveBranch = incomeScanner.slice(saveBranchStart, incomeScanner.indexOf("const expense: Expense", saveBranchStart))
+  assert.doesNotMatch(saveBranch, /onClose\(\)/)
+  for (const field of ["setImporte(\"\")", "setIncomeLines([])", "setIncomeGross(\"\")", "setIncomeNet(\"\")", "setIncomeTripId(\"\")", "setIncomePickup(\"\")", "setIncomeDropoff(\"\")"]) {
+    assert.ok(incomeScanner.includes(field), `scanner reset must clear ${field}`)
+  }
+})
