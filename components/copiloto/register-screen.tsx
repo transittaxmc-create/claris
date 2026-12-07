@@ -641,6 +641,17 @@ export function RegisterScreen({
       </header>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {olderPendingTrips.length > 0 && (
+          <section className="rounded-2xl border border-orange-500/30 bg-[var(--s1)] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div><p className="text-[11px] font-extrabold tracking-wide text-[var(--ink)]">PRIOR-DAY UNRECONCILED</p><p className="text-[10px] text-neutral-500">Earlier dates only · excluded from the selected-day total</p></div>
+              <div className="text-right"><p className="text-sm font-extrabold text-orange-300">{money(olderPendingGross)}</p><p className="text-[10px] text-neutral-500">{olderPendingTrips.length} pending / difference trips</p></div>
+            </div>
+            <div className="space-y-1 border-t border-[var(--n1-border)] pt-2">
+              {olderPendingGroups.map((group) => <div key={group.platform} className="flex items-center justify-between gap-2 text-[10px]"><span className="font-semibold text-neutral-300">{group.platform} · {group.count} jobs</span><span className="font-bold text-neutral-200">{money(group.gross)}</span></div>)}
+            </div>
+          </section>
+        )}
         {platformIncomeGroups.length > 0 && (
           <section className="rounded-2xl border border-amber-500/30 bg-[var(--s1)] p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
