@@ -272,7 +272,7 @@ export function ReceiptScanner({
     setNotas("")
     setInvoiceNo("")
     setInvoiceRefs([])
-    setFecha(localDateKey(new Date()))
+    setFecha("")
     setVerCategorias(false)
     setDocTipo("")
     setFreq("once")
@@ -849,7 +849,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); setTemporaryCaptureStatus(null); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setIncomeSaveConfirmation(null); setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); setTemporaryCaptureStatus(null); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
