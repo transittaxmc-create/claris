@@ -919,7 +919,7 @@ export function ReceiptScanner({
                       setVerCategorias(false)
                     }}
                     className="flex w-full items-center justify-between px-3 py-2.5 text-left text-[13px] font-medium"
-                    style={{ background: c === categoria ? "color-mix(in srgb, var(--ink) 8%, transparent)" : CARD, borderTop: `1px solid ${LINE}` }}
+                    style={{ background: c === categoria ? "color-mix(in srgb, var(--ink) 8%, transparent)" : CARD, color: INK, borderTop: `1px solid ${LINE}` }}
                   >
                     {c}
                     {c === categoria && <Check className="size-3.5" style={{ color: INK }} />}
