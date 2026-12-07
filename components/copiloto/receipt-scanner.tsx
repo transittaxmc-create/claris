@@ -494,6 +494,7 @@ export function ReceiptScanner({
     }
     if (direccion === "ingreso") {
       let incomeSaved = false
+      let uploadedEvidencePath = ""
       if (platformIncome) {
         const draft: PlatformIncomeDraft = {
           ...platformIncome,
@@ -549,6 +550,7 @@ export function ReceiptScanner({
             if (!response.ok || !result?.ok || typeof result.path !== "string") {
               throw new Error(result?.error || "Private screenshot archive failed. Nothing was saved.")
             }
+            uploadedEvidencePath = result.path
             draft.evidence = { bucket: "crm-client-photos", path: result.path, sha256: result.sha256, mimeType: result.mimeType, byteSize: result.byteSize, savedAt: result.savedAt }
           } catch (error) {
             setAviso({ tipo: "error", texto: String((error as Error)?.message || error) })
@@ -562,6 +564,9 @@ export function ReceiptScanner({
         incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
       }
       if (!incomeSaved) {
+        if (uploadedEvidencePath) {
+          await fetch("/api/crm/platform-income/evidence", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: uploadedEvidencePath }) }).catch(() => {})
+        }
         setAviso({ tipo: "error", texto: "Income could not be saved on this device. Existing records were left unchanged; please retry." })
         return
       }
@@ -680,7 +685,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => setDireccion(d)}
+                  onClick={() => { setDireccion(d); setPlatformIncome(null); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; setImporte(""); setFecha(localDateKey(new Date())) }}
                   className="py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
