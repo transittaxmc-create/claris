@@ -228,7 +228,7 @@ test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the 
   assert.match(appRoot, /claris:platform-income-inbox-updated/)
   const saveBlock = appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales"))
   assert.doesNotMatch(saveBlock, /FINANCE_SCHEDULES_KEY|FINANCE_SYNCED_EVENT|guardarMovimiento/)
-  assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
+  assert.match(earningsScreen, /SCANNED INCOME · BY PLATFORM/)
   assert.match(earningsScreen, /awaiting review and reconciliation/)
   assert.match(earningsScreen, /platformIncome\.lineItems\.map/)
   assert.match(earningsScreen, /api\/crm\/platform-income\/evidence\?path=/)
