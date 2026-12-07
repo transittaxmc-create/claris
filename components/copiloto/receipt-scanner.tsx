@@ -226,9 +226,17 @@ export function ReceiptScanner({
   const balance = totales.ingresos - totales.gastos
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
-  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || !platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))
+  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || !platformIncome || (incomePlatform !== "unknown" && Boolean(fecha) && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))
 
   const escanear = useCallback(async (file: File) => {
+    if (direccion === "ingreso") {
+      setPlatformIncome(null)
+      setImporte("")
+      setFecha("")
+      setComercio("")
+      setIncomeLines([])
+      setIncomeReviewAccepted(false)
+    }
     setLeyendo(true)
     const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
     setAviso({ tipo: "info", texto: isPdf ? "Processing PDF…" : "Processing image…" })
@@ -323,7 +331,7 @@ export function ReceiptScanner({
         setIncomeDistance(draft.distance == null ? "" : String(draft.distance))
         setIncomeDistanceUnit(draft.distanceUnit || "unknown")
         setIncomeReviewAccepted(false)
-        if (draft.date) setFecha(String(draft.date).slice(0, 10))
+        setFecha(draft.date ? String(draft.date).slice(0, 10) : "")
         if (draft.displayedTotal != null || draft.netAmount != null || draft.grossAmount != null) {
           const total = draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount
           setImporte(Number(total).toFixed(2))
