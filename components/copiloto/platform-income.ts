@@ -44,6 +44,9 @@ export interface PlatformIncomeDraft {
   duplicateKey?: string
   detectedPlatform?: IncomePlatform
   userCorrectedPlatform?: IncomePlatform
+  reviewedByUser?: boolean
+  reviewedAt?: string
+  reviewNote?: string
   schemaVersion: 1
   platform: IncomePlatform
   platformIdentified: boolean
