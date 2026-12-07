@@ -73,3 +73,10 @@ The temporary folder is an in-app IndexedDB store in the browser on this phone a
 - PR #160 remains Draft, open, and unmerged. No merge, Production deploy, database migration, payment, live message, or real-client-data action was performed.
 
 ÚLTIMO PASO: Scanned income now appears in the same REGISTER page, grouped and totaled by platform, while existing trip groups and ledger totals are unchanged. Verify exact-HEAD CI run 47924300694; after Vercel quota reset, publish only a Preview for 479d54b7411799d980ecc0bacc04fa76e1278133 and complete the physical iPhone capture/review test.
+
+### Follow-up 3 verification correction
+- First CI run for platform grouping (`47924300694`) completed with the synthetic endpoint/security job passing and the source-build job's TypeScript step passing. The scanner test suite found one stale assertion that still expected the old flat-list heading; the new grouping-specific regression test itself passed.
+- Updated the legacy assertion to expect the new grouped heading. Test-only fix commit: `59aece6bea9ae7e9c36f5ed8c295240baedde801`. A fresh exact-HEAD workflow run had not appeared when this note was written; verify it before treating CI as green.
+- The earlier failed run is not being represented as green. Preview and physical iPhone verification remain blocked by the Vercel deployment quota described above.
+
+**ÚLTIMO PASO:** The platform grouping code and its new regression assertion are in the branch. A stale old-heading test was corrected in `59aece6bea9ae7e9c36f5ed8c295240baedde801`; wait for and verify fresh CI on this exact source/test HEAD, then deploy a Preview only after the Vercel quota gate clears.
