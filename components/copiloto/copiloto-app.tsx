@@ -649,6 +649,7 @@ export function CopilotoApp() {
     amount: number
     date: string
     notes?: string
+    platformIncome?: import("./platform-income").PlatformIncomeDraft
   }) {
     const entry: ScheduledEntry = {
       id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `sch-${Date.now()}`,
@@ -660,16 +661,17 @@ export function CopilotoApp() {
       nextDate: e.date,
       frequency: "once",
       active: true,
+      platformIncome: e.platformIncome,
     }
     try {
-      const prev: ScheduledEntry[] = JSON.parse(localStorage.getItem("claris_scheduled_entries") || "[]")
+      const prev: ScheduledEntry[] = JSON.parse(localStorage.getItem(FINANCE_SCHEDULES_KEY) || "[]")
       localStorage.setItem(
-        "claris_scheduled_entries",
+        FINANCE_SCHEDULES_KEY,
         JSON.stringify([entry, ...(Array.isArray(prev) ? prev : [])]),
       )
     } catch {
       try {
-        localStorage.setItem("claris_scheduled_entries", JSON.stringify([entry]))
+        localStorage.setItem(FINANCE_SCHEDULES_KEY, JSON.stringify([entry]))
       } catch {}
     }
   }
