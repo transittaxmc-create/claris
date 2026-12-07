@@ -3,7 +3,7 @@ Date: 2026-12-07
 
 ## Current source checkpoint
 - Branch: `fix/income-document-type-options`
-- HEAD: `ae84281daa29d632c25c93bb6b637b16c8fe638`
+- HEAD: `bddcd0c2286d1691deb1115760f6acb321ef584f`
 - PR: https://github.com/transittaxmc-create/claris/pull/160
 - State: OPEN / DRAFT / UNMERGED
 - No production deployment, database migration, real client data, payment, or live-message action.
@@ -19,16 +19,15 @@ Date: 2026-12-07
 The temporary folder is an in-app IndexedDB store in the browser on this phone and covers inbox, camera, and gallery income captures. It is not a directory visible in the iOS Files app. Clearing Safari/site data or removing the browser's stored website data may remove these temporary copies. The normal owner-authenticated private evidence archive remains a separate step required before saving a scanned platform-income entry to EARNINGS.
 
 ## Verification state
-- Previous checkpoint `27f69b77fe0f10f0b3b3ac44d1f08def46119a7f` had 2/2 GitHub Actions jobs successful. That result predates this continuation and does not certify the current HEAD.
-- At the current HEAD, GitHub's combined status reports the Vercel check failed with the free daily deployment rate limit URL (`build-rate-limit`). No new Preview was produced.
-- No GitHub Actions workflow run is currently returned for the latest commit SHA; therefore the newly added tests and build have not yet been reported as passing for this HEAD.
+- **Exact-HEAD CI now passes:** GitHub Actions run `47907640685` for `bddcd0c2286d1691deb1115760f6acb321ef584f` completed successfully. Both jobs passed: `Synthetic push endpoint tests` and `Next.js source build (no production credentials)`. The build job includes TypeScript typecheck, TODAY platform income scanner/reconciliation tests, and Next.js build.
+- **Vercel Preview remains blocked:** GitHub's Vercel status points to `build-rate-limit`; querying Vercel for the exact HEAD returned no deployment. The latest READY preview is for an older SHA and is not suitable for testing this current change.
+- No physical iPhone capture-to-EARNINGS end-to-end test has been performed in this continuation.
 - No physical iPhone capture-to-EARNINGS end-to-end test has been performed in this continuation.
 
 ## Next gates
-1. Obtain a fresh GitHub Actions run for the exact current HEAD and fix any failures.
-2. After Vercel's daily quota resets or the owner resolves the quota, create a Preview for this exact HEAD only; do not merge or deploy Production.
-3. Test on the owner's iPhone: capture → inbox → Income AI extraction → inspect every extracted field and line item → save → private evidence archive → EARNINGS inbox evidence display.
+1. After Vercel's daily quota resets or the owner resolves the quota, create a Preview for this exact HEAD only; do not merge or deploy Production.
+2. Test on the owner's iPhone: capture → inbox → Income AI extraction → inspect every extracted field and line item → save → private evidence archive → EARNINGS inbox evidence display.
 4. Record the physical result and any corrections here and in the PR conversation before calling the work complete.
 
 ## Handoff
-**ÚLTIMO PASO:** The implementation checkpoint is committed to PR #160 at `ba3878ade5b3e31f992f91df7df6b0dd483c274e` (documentation follow-up may advance HEAD). The income routing fix and local temporary folder are coded; exact-HEAD CI, Preview, and physical iPhone verification remain open. Keep PR Draft and unmerged.
+**ÚLTIMO PASO:** The implementation is committed to PR #160 at `bddcd0c2286d1691deb1115760f6acb321ef584f`. Exact-HEAD GitHub Actions CI passes. Vercel has not produced a Preview for this SHA because of the build-rate limit. Physical iPhone verification remains open. Keep PR Draft and unmerged.
