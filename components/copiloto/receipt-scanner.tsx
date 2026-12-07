@@ -143,6 +143,7 @@ export function ReceiptScanner({
   const [incomeLines, setIncomeLines] = useState<PlatformIncomeDraft["lineItems"]>([])
   const [incomeGross, setIncomeGross] = useState("")
   const [incomeNet, setIncomeNet] = useState("")
+  const [incomeDeductions, setIncomeDeductions] = useState("")
   const [incomeDisplayed, setIncomeDisplayed] = useState("")
   const [incomeTripId, setIncomeTripId] = useState("")
   const [incomeTime, setIncomeTime] = useState("")
@@ -223,7 +224,8 @@ export function ReceiptScanner({
 
   const balance = totales.ingresos - totales.gastos
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
-  const listo = importe !== "" && Number(importe) > 0
+  const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
+  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || !platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))
 
   const escanear = useCallback(async (file: File) => {
     setLeyendo(true)
@@ -307,6 +309,7 @@ export function ReceiptScanner({
         setIncomeLines(draft.lineItems.map((line, index) => ({ ...line, id: line.id || `line-${index + 1}` })))
         setIncomeGross(draft.grossAmount == null ? "" : draft.grossAmount.toFixed(2))
         setIncomeNet(draft.netAmount == null ? "" : draft.netAmount.toFixed(2))
+        setIncomeDeductions(draft.deductionsTotal == null ? "" : draft.deductionsTotal.toFixed(2))
         setIncomeDisplayed(draft.displayedTotal == null ? "" : draft.displayedTotal.toFixed(2))
         setIncomeTripId(draft.tripId || "")
         setIncomeTime(draft.time || "")
@@ -460,6 +463,7 @@ export function ReceiptScanner({
           lineItems: incomeLines,
           grossAmount: incomeGross.trim() ? Number(incomeGross) : undefined,
           netAmount: incomeNet.trim() ? Number(incomeNet) : undefined,
+          deductionsTotal: incomeDeductions.trim() ? Number(incomeDeductions) : undefined,
           displayedTotal: incomeDisplayed.trim() ? Number(incomeDisplayed) : undefined,
           uncertainFields: incomeReviewAccepted ? [] : platformIncome.uncertainFields,
         }
@@ -469,7 +473,7 @@ export function ReceiptScanner({
           setAviso({ tipo: "error", texto: "This platform income screenshot or trip appears to have already been saved. Duplicate blocked." })
           return
         }
-        draft.sourceText = [draft.sourceText, `duplicateKey:${duplicateKey}`].filter(Boolean).join("\\n")
+        draft.duplicateKey = duplicateKey
         onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
       } else {
         onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
@@ -662,7 +666,7 @@ export function ReceiptScanner({
                   <option value="unknown">Unknown</option><option value="trip_receipt">Trip receipt</option><option value="trip_summary">Trip summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly statement</option><option value="adjustment">Adjustment</option>
                 </select>
               </label>
-              <div className="mt-2 grid grid-cols-2 gap-2">{[["Gross",incomeGross,setIncomeGross],["Deductions",String(platformIncome.deductionsTotal ?? ""),(_:string)=>{}],["Net",incomeNet,setIncomeNet],["Displayed total",incomeDisplayed,setIncomeDisplayed]].map(([label,value,setter]: any) => <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e) => setter(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}</div>
+              <div className="mt-2 grid grid-cols-2 gap-2">{[["Gross",incomeGross,setIncomeGross],["Deductions",incomeDeductions,setIncomeDeductions],["Net",incomeNet,setIncomeNet],["Displayed total",incomeDisplayed,setIncomeDisplayed]].map(([label,value,setter]: any) => <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e) => setter(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}</div>
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Trip / order ID<input value={incomeTripId} onChange={(e) => setIncomeTripId(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
               <div className="mt-2 grid grid-cols-2 gap-2">{[["Time",incomeTime,setIncomeTime],["Start",incomeStartTime,setIncomeStartTime],["End",incomeEndTime,setIncomeEndTime],["Duration (min)",incomeDuration,setIncomeDuration],["Distance",incomeDistance,setIncomeDistance]].map(([label,value,setter]: any)=><label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e)=>setter(e.target.value)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}
                 <label className="text-[10px] font-bold" style={{ color: SUB }}>Unit<select value={incomeDistanceUnit} onChange={(e)=>setIncomeDistanceUnit(e.target.value as any)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}><option value="unknown">Unknown</option><option value="mi">Miles</option><option value="km">Kilometers</option></select></label>
@@ -673,7 +677,7 @@ export function ReceiptScanner({
                 {incomeLines.map((line,index)=><div key={line.id} className="mt-2 grid grid-cols-[1fr_92px] gap-2 rounded-lg border p-2" style={{ borderColor: LINE }}><div><input value={line.label} onChange={(e)=>setIncomeLines((prev)=>prev.map((x,i)=>i===index?{...x,label:e.target.value}:x))} className="w-full rounded px-2 py-1 text-xs" style={{ background: CARD,color:INK }} /><select value={line.kind} onChange={(e)=>setIncomeLines((prev)=>prev.map((x,i)=>i===index?{...x,kind:e.target.value as IncomeLineKind}:x))} className="mt-1 w-full rounded px-2 py-1 text-[10px]" style={{ background: CARD,color:INK }}><option value="base_fare">Base fare</option><option value="tip">Tip</option><option value="bonus">Bonus</option><option value="incentive">Incentive</option><option value="surge">Surge</option><option value="toll">Toll</option><option value="fee">Fee</option><option value="deduction">Deduction</option><option value="adjustment">Adjustment</option><option value="tax">Tax</option><option value="other">Other</option><option value="unknown">Unknown</option></select></div><div><input value={String(line.amount)} onChange={(e)=>setIncomeLines((prev)=>prev.map((x,i)=>i===index?{...x,amount:Number(e.target.value)}:x))} inputMode="decimal" className="w-full rounded px-2 py-1 text-xs text-right" style={{ background: CARD,color:INK }} /><button type="button" onClick={()=>setIncomeLines((prev)=>prev.filter((_,i)=>i!==index))} className="mt-1 w-full text-[10px]" style={{ color: ERR }}>Remove</button></div></div>)}
                 <button type="button" onClick={()=>setIncomeLines((prev)=>[...prev,{id:`manual-${Date.now()}`,label:"New line",kind:"unknown",amount:0}])} className="mt-2 rounded-lg px-3 py-2 text-xs font-bold" style={{ background: SURFACE,color:INK }}>+ Add line</button>
               </div>
-              {(() => { const check = reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }); return <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: check.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : SURFACE, color: check.status === "discrepancy" ? ERR : SUB }}>{check.status === "balanced" ? "Line items reconcile exactly." : check.status === "discrepancy" ? `REVIEW: line items differ by ${(check.differenceCents! / 100).toFixed(2)}. Source amounts are unchanged.` : "No explicit comparable total — review source values."}</p> })()}
+              {incomeCheck && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : SUB }}>{incomeCheck.status === "balanced" ? "Line items reconcile exactly." : incomeCheck.status === "discrepancy" ? `REVIEW: line items differ by ${(incomeCheck.differenceCents! / 100).toFixed(2)}. Source amounts are unchanged.` : "No explicit comparable total — review source values."}</p>}
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}
               <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the extracted fields and accept any flagged uncertainty / discrepancy.</label>
