@@ -13,6 +13,7 @@ export type IncomeDocumentType =
   | "earnings_summary"
   | "weekly_statement"
   | "adjustment"
+  | "voucher"
   | "unknown"
 
 export type IncomeLineKind =
@@ -62,8 +63,16 @@ export interface PlatformIncomeDraft {
   documentType: IncomeDocumentType
   date?: string
   time?: string
+  requestTime?: string
+  timeToPickup?: string
+  pickupTime?: string
+  dropoffTime?: string
   startTime?: string
   endTime?: string
+  voucherNo?: string
+  confirmationNo?: string
+  referenceId?: string
+  amountDerivedFromLineItems?: boolean
   pickup?: string
   dropoff?: string
   durationMinutes?: number
@@ -99,7 +108,10 @@ export function toCents(value: unknown): number | null {
 }
 
 export function reconcilePlatformIncome(draft: PlatformIncomeDraft): IncomeReconciliation {
-  const lineItemsCents = draft.lineItems.reduce((sum, item) => sum + (toCents(item.amount) ?? 0), 0)
+  const lineItemsCents = draft.lineItems.reduce((sum, item) => {
+    if (draft.reconcileBasis === "gross" && ["deduction", "fee", "tax"].includes(item.kind)) return sum
+    return sum + (toCents(item.amount) ?? 0)
+  }, 0)
   const expected =
     draft.reconcileBasis === "gross"
       ? draft.grossAmount
@@ -110,7 +122,7 @@ export function reconcilePlatformIncome(draft: PlatformIncomeDraft): IncomeRecon
           : undefined
   const expectedCents = expected == null ? null : toCents(expected)
   if (expectedCents == null) {
-    return { status: "not_comparable", lineItemsCents, expectedCents: null, differenceCents: null, requiresReview: draft.uncertainFields.length > 0 }
+    return { status: "not_comparable", lineItemsCents, expectedCents: null, differenceCents: null, requiresReview: draft.uncertainFields.length > 0 || draft.lineItems.length > 0 }
   }
   const differenceCents = lineItemsCents - expectedCents
   return {
