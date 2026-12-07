@@ -12,7 +12,7 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { isPlatformIncomeDuplicate, platformIncomeDuplicateKey, reconcilePlatformIncome, type IncomeDocumentType, type IncomeLineKind, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { INCOME_CATEGORIES, isPlatformIncomeDuplicate, platformIncomeDuplicateKey, reconcilePlatformIncome, suggestIncomeCategory, type IncomeDocumentType, type IncomeLineKind, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
 
 // Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
 // un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
@@ -137,6 +137,12 @@ export function ReceiptScanner({
       return []
     }
   })
+  const [incomeCustomCategories, setIncomeCustomCategories] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("claris_custom_income_categories") || "[]")
+      return Array.isArray(raw) ? raw.filter((value) => typeof value === "string" && value.trim()) : []
+    } catch { return [] }
+  })
   const [newCategory, setNewCategory] = useState("")
   const [platformIncome, setPlatformIncome] = useState<PlatformIncomeDraft | null>(null)
   const [incomePlatform, setIncomePlatform] = useState<IncomePlatform>("unknown")
@@ -221,16 +227,21 @@ export function ReceiptScanner({
   function addCustomCategory() {
     const name = newCategory.trim()
     if (!name || name === "__new__") return
-    if ([...EXPENSE_CATEGORIES, ...customCategories].some((c) => c.toLowerCase() === name.toLowerCase())) {
+    const available = direccion === "ingreso" ? [...INCOME_CATEGORIES, ...incomeCustomCategories] : [...EXPENSE_CATEGORIES, ...customCategories]
+    if (available.some((value) => value.toLowerCase() === name.toLowerCase())) {
       setCategoria(name)
       setNewCategory("")
       return
     }
-    const next = [...customCategories, name]
-    setCustomCategories(next)
-    try {
-      localStorage.setItem("claris_custom_categories", JSON.stringify(next))
-    } catch {}
+    if (direccion === "ingreso") {
+      const next = [...incomeCustomCategories, name]
+      setIncomeCustomCategories(next)
+      try { localStorage.setItem("claris_custom_income_categories", JSON.stringify(next)) } catch {}
+    } else {
+      const next = [...customCategories, name]
+      setCustomCategories(next)
+      try { localStorage.setItem("claris_custom_categories", JSON.stringify(next)) } catch {}
+    }
     setCategoria(name)
     setNewCategory("")
   }
@@ -239,7 +250,7 @@ export function ReceiptScanner({
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
   useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeRequestTime, incomeTimeToPickup, incomePickupTime, incomeDropoffTime, incomeVoucherNo, incomeConfirmationNo, incomeReferenceId, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
-  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
+  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (categoria !== "__new__" && Boolean(categoria) && Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
 
   const escanear = useCallback(async (file: File) => {
     if (direccion === "ingreso") {
@@ -372,6 +383,7 @@ export function ReceiptScanner({
         setIncomePlatform(draft.platform)
         setIncomeCurrency(draft.currency || "")
         setIncomeDocType(draft.documentType)
+        setCategoria(suggestIncomeCategory({ platform: draft.platform, documentType: draft.documentType, lineItems: draft.lineItems }))
         setIncomeLines(draft.lineItems.map((line, index) => ({ ...line, id: line.id || `line-${index + 1}` })))
         setIncomeGross(draft.grossAmount == null ? "" : draft.grossAmount.toFixed(2))
         setIncomeNet(draft.netAmount == null ? "" : draft.netAmount.toFixed(2))
@@ -408,8 +420,7 @@ export function ReceiptScanner({
           setPlatformIncome({ ...draft })
         }
         setComercio(draft.platform === "unknown" ? "Platform income" : draft.platform.toUpperCase())
-        setCategoria("Income")
-        setAviso({ tipo: "ok", texto: "Income screenshot read. Verify the platform, every amount and trip detail before saving." })
+        setAviso({ tipo: "ok", texto: "Income screenshot read and category suggested. Verify the category, platform, every amount and trip detail before saving." })
         return
       }
       // Para PDFs/statements de bill el API devuelve amountDue / dueDate
@@ -503,7 +514,12 @@ export function ReceiptScanner({
       }
     }
     // Categoría: si quedó en "__new__" sin completar, usar la primera.
-    const categoriaFinal = categoria === "__new__" ? EXPENSE_CATEGORIES[0] : categoria
+    const categoryOptions = direccion === "ingreso" ? [...INCOME_CATEGORIES, ...incomeCustomCategories] : [...EXPENSE_CATEGORIES, ...customCategories]
+    const categoriaFinal = categoria === "__new__" ? (direccion === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]) : categoria
+    if (direccion === "ingreso" && !categoryOptions.includes(categoriaFinal)) {
+      setAviso({ tipo: "error", texto: "Choose a valid income category before saving." })
+      return
+    }
     // Fin del recurrente: "none" = null explícito (sin fin a propósito);
     // sin elección = undefined (default de 3 meses del helper).
     const endsParam =
@@ -536,6 +552,7 @@ export function ReceiptScanner({
           reviewedAt: new Date().toISOString(),
           reviewNote: incomeReviewAccepted ? "User explicitly accepted flagged uncertainty or reconciliation discrepancy." : undefined,
           platform: incomePlatform,
+          incomeCategory: categoriaFinal,
           currency: incomeCurrency || undefined,
           platformIdentified: platformIncome.platformIdentified && incomePlatform === platformIncome.platform,
           documentType: incomeDocType,
@@ -725,7 +742,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -866,11 +883,12 @@ export function ReceiptScanner({
               style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
             >
               {categoria === "__new__" ? "+ New category…" : categoria}
+              {direccion === "ingreso" && <span className="ml-2 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase" style={{ background: SURFACE, color: SUB }}>Income</span>}
               <span style={{ color: FAINT }}>{verCategorias ? "▲" : "▼"}</span>
             </button>
             {verCategorias && (
               <div className="mt-1 overflow-hidden rounded-xl" style={{ border: `1px solid ${LINE}` }}>
-                {[...EXPENSE_CATEGORIES, ...customCategories].map((c) => (
+                {(direccion === "ingreso" ? [...INCOME_CATEGORIES, ...incomeCustomCategories] : [...EXPENSE_CATEGORIES, ...customCategories]).map((c) => (
                   <button
                     key={c}
                     type="button"
@@ -904,7 +922,7 @@ export function ReceiptScanner({
                   autoFocus
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
-                  placeholder="New category name"
+                  placeholder={direccion === "ingreso" ? "New income category" : "New expense category"}
                   className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm font-semibold outline-none"
                   style={{ background: BG, border: `1px solid ${LINE}`, color: INK }}
                 />
