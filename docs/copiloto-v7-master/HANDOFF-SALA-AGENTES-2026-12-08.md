@@ -18,7 +18,11 @@ El hilo se recortaba a los últimos 80 mensajes en tres lugares del cliente (`re
 - No hay `node_modules` ni red de paquetes en este entorno: no corrió `next build` ni pruebas. Un chequeo de tipos aislado no mostró errores nuevos de sintaxis (solo ruido por dependencias faltantes). Hay que correr build y probar en el teléfono antes de unir a main.
 - El GET de `/api/agent-threads` devuelve hasta 30 temas con todos sus mensajes; con hilos largos puede pesar. Si se nota lenta la carga, devolver solo el tema activo completo y los demás sin mensajes.
 
-## Siguiente (paso 2)
+## Hecho (paso 2, mismo día)
+Acceso de proyecto: el interruptor de lectura (GitHub, Vercel, Supabase) ya no se apaga tras cada envío; dura 2 horas y se apaga solo, o al cambiar de tema. Cada encendido y apagado queda como evento en el hilo. Sigue exigiendo el interruptor del servidor y el permiso por agente.
+Paso 3 ("Investigar" uno a uno): ya se logra encendiendo el interruptor de un solo agente; no se agregó modo aparte.
+
+## Siguiente (antes era paso 2, ya hecho; queda como referencia)
 Permiso por proyecto: hoy `serviceAccess` (`lib/crm/service-keys.ts`) es un solo interruptor global sin vencimiento. Propuesta: interruptor por servicio (GitHub, Supabase, Vercel), solo lectura, con vencimiento (apagado al cerrar el proyecto o tras unas horas), y un mensaje de evento en el hilo cada vez que un agente consulta algo. Después, paso 3: modo "Investigar" uno a uno.
 
 ## Pendientes ajenos a este trabajo
