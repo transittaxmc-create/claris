@@ -44,3 +44,8 @@ Pedido de Miguel: poder seguir mejor la conversación. Hecho (solo `agent-worksp
 2. Botón "↓ Último · N nuevos" cuando Miguel subió a releer; la vista ya no lo baja a la fuerza con cada mensaje nuevo (solo sigue si está al final o acaba de enviar).
 Pendiente si Miguel lo quiere: agrupar respuestas bajo su pregunta y recortar respuestas largas con "Ver más".
 Pendiente aparte: el guardado en la nube de los temas no funciona en producción ("Local-only / archive pending"); investigar.
+
+## Causa del "Local-only / archive pending" (2026-12-08, 18:00)
+Registros de producción: `POST /api/agent-threads` → `save failed: 23514` (check_violation) en cada guardado. La tabla existe y la sesión funciona; lo que falla es la restricción `agent_threads_participants_allowed`, que solo admite deepseek/openai/anthropic/gemini/xai, mientras la app ya usa también muse, openrouter, zai, groq, etc. (en la captura de Miguel había OpenRouter en la sala). Lo mismo aplica a `agent_tool_permissions.agent_id`.
+Arreglo propuesto, NO aplicado: `supabase/proposals/20261208_agent_threads_allow_all_agents.sql` (aditivo, en una transacción). Necesita OK de Miguel y respaldo; el conector de Supabase de esta sesión solo ve 4 proyectos pausados y ninguno es claramente el de producción del CRM, así que Miguel debe correrlo en el SQL Editor de su proyecto CRM.
+Mientras tanto, la sala guarda en la nube solo si todos sus agentes son de los 5 originales.
