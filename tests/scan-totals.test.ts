@@ -1215,8 +1215,13 @@ test("§132 the inbox comes DOWN: the pre-§126 Uber $42.41 (saved when the scan
   assert.equal(scannedIncomeBackfillCandidates({ entries: [stuckEntry], trips: [{ raw: { incomeDuplicateKey: "image:uber4241" } }] }).length, 0)
   // La fusión §128 viva de ese ítem → la bajada no lo toca.
   assert.equal(scannedIncomeBackfillCandidates({ entries: [stuckEntry], trips: [], pendingFillEntryId: "income-uber-4241" }).length, 0)
-  // Ya bajado una vez (sello) → jamás resucita un viaje borrado.
-  assert.equal(scannedIncomeBackfillCandidates({ entries: [{ ...stuckEntry, tripBackfilledAt: "2026-12-08T22:30:00.000Z" }], trips: [] }).length, 0)
+  // §133 corrige la lectura del sello: sellado por §132 (sin id de
+  // viaje) y SIN viaje en pie ya NO es «no baja nunca» — es «su viaje
+  // se perdió» y vuelve a bajar (la foto de Miguel, 17:17 EST, probó
+  // que el sello solo dejaba el ítem arriba para siempre). Lo que
+  // jamás resucita es el viaje BORRADO a propósito: eso lo guarda la
+  // tumba con el id del sello §133 — ver el test §133.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [{ ...stuckEntry, tripBackfilledAt: "2026-12-08T22:30:00.000Z" }], trips: [] }).length, 1)
   // Un documento de PERÍODO no es un viaje: se queda en el inbox.
   const periodEntry = { id: "income-period-1", amount: 500, date: DAY, platformIncome: { ...uberDraftFromPhoto(), documentType: "earnings_summary" as const, tripId: undefined, duplicateKey: undefined } }
   assert.equal(scannedIncomeBackfillCandidates({ entries: [periodEntry], trips: [] }).length, 0)
@@ -1224,6 +1229,49 @@ test("§132 the inbox comes DOWN: the pre-§126 Uber $42.41 (saved when the scan
   const dispatchEntry = { id: "income-cr-dispatch-2460822", amount: 59, date: "2026-11-24", platformIncome: classicRydeDispatchDraft() }
   const listEntry = { id: "income-cr-list-2460822", amount: 63.51, date: "2026-11-24", platformIncome: incomeDraftFromListRow({ platform: "classic_ryde", platformIdentified: true, row: { tripId: "2460822", date: "2026-11-24", netAmount: 63.51 } }) }
   assert.equal(scannedIncomeBackfillCandidates({ entries: [dispatchEntry, listEntry], trips: [] }).length, 1)
+})
+
+test("§133 the stamp is not the end: Miguel's exact stuck item (Uber $42.41, Pending review, §132-stamped, no trip) comes down — and a trip deleted on purpose never resurrects", () => {
+  // EL ÍTEM EXACTO de la foto de Miguel (2026-12-08 17:17 EST):
+  // REGISTER Dec 8 enseñaba el Uber de $42.41 en el PLATFORM INCOME
+  // INBOX, «Rideshare Earnings · Pending review», y abajo «No trips
+  // recorded yet» con GROSS/NET $0.00 — la bajada §132 no lo bajó.
+  const miguelEntry = {
+    id: "income-uber-4241",
+    status: "pending_review",
+    description: "Platform income",
+    category: "Rideshare Earnings",
+    amount: 42.41,
+    date: DAY,
+    platformIncome: uberDraftFromPhoto(),
+  }
+  // «Pending review» baja igual: el estado de revisión nunca es una
+  // puerta para un documento de viaje con dinero y sin viaje.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [miguelEntry], trips: [] }).length, 1)
+  // LA FALLA: la pasada §132 lo selló y el viaje no quedó en pie. Con
+  // la regla §132 el ítem quedaba arriba para siempre (candidates = 0
+  // con solo ver el sello); con §133 un sello sin viaje y sin tumba
+  // significa «viaje perdido» y el ítem vuelve a bajar.
+  const sealedBy132 = { ...miguelEntry, tripBackfilledAt: "2026-12-08T22:08:00.000Z" }
+  const healed = scannedIncomeBackfillCandidates({ entries: [sealedBy132], trips: [] })
+  assert.equal(healed.length, 1)
+  assert.equal(healed[0].entryId, "income-uber-4241")
+  const trip = buildTripFromPlatformIncome({ id: "trip-uber-4241-healed", entryId: healed[0].entryId, amount: healed[0].amount, date: healed[0].date, draft: healed[0].draft, nowIso: "2026-12-08T22:20:00.000Z", fallbackTime: "09:00" })
+  const totals = headerTotals(dayTrips([trip], DAY))
+  assert.equal(totals.gross, 42.41) // por fin suma en el día
+  assert.equal(totals.net, 42.41)
+  const groups = groupByPlatform(dayTrips([trip], DAY))
+  assert.equal(groups[0].platform, "Uber")
+  assert.equal(groups[0].gross, 42.41)
+  // Sellado §133 (con el id de su viaje) y el viaje en pie → no baja
+  // otra vez: contado UNA vez.
+  const sealedStanding = { ...miguelEntry, tripBackfilledAt: "2026-12-08T22:20:00.000Z", tripBackfilledTripId: trip.id }
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [sealedStanding], trips: [trip] }).length, 0)
+  // Sellado con id, viaje ausente, SIN tumba → se perdió → baja.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [sealedStanding], trips: [], deletedTripIds: [] }).length, 1)
+  // Sellado con id, viaje ausente, CON tumba → Miguel lo borró a
+  // propósito → no baja jamás.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [sealedStanding], trips: [], deletedTripIds: [trip.id] }).length, 0)
 })
 
 test("§132 totals check (Miguel, same call): platform groups and the day Gross add up with the scanned trips — the §126 damage is NOT back", () => {
@@ -1305,4 +1353,20 @@ test("§132 wiring: batch upload with a queue, the general multi-trip reader, an
   assert.ok(appRoot.includes("scannedIncomeBackfillCandidates"), "the app must select the stuck trip items")
   assert.ok(appRoot.includes("backfillScannedIncomeTrips"), "the app must run the inbox backfill")
   assert.ok(appRoot.includes("tripBackfilledAt"), "a backfilled item must be stamped so a deleted trip never resurrects")
+})
+
+test("§133 wiring: the descent also runs where Miguel looks (REGISTER) and the stamp carries the trip id", async () => {
+  const { readFileSync } = await import("node:fs")
+  const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+  const register = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
+
+  // REGISTER dispara la bajada al entrar y al cambiar el inbox — el
+  // camino real de Miguel, no solo el arranque en frío de la app.
+  assert.ok(register.includes("onInboxDescent"), "REGISTER must receive the descent trigger")
+  assert.ok(appRoot.includes("onInboxDescent={backfillScannedIncomeTrips}"), "the app root must hand the descent to REGISTER")
+  // El sello §133 guarda el id del viaje creado y la selección conoce
+  // las tumbas: sellado sin viaje ni tumba = perdido → baja; con
+  // tumba = borrado a propósito → jamás resucita.
+  assert.ok(appRoot.includes("tripBackfilledTripId"), "the stamp must carry the created trip id")
+  assert.ok(appRoot.includes("deletedTripIds"), "the descent must be told the tombstones")
 })

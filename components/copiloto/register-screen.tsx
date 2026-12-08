@@ -339,6 +339,7 @@ export function RegisterScreen({
   onImport,
   onResetStorage,
   onApplyReconciliation,
+  onInboxDescent,
 }: {
   trips: Trip[]
   onEdit: (t: Trip) => void
@@ -349,6 +350,12 @@ export function RegisterScreen({
   onImport: (file: File) => void
   onResetStorage: () => void
   onApplyReconciliation: (t: Trip) => void
+  /**
+   * §133: la bajada del Platform Income Inbox corre cuando Miguel
+   * ENTRA a esta pantalla (y cuando el inbox cambia), no solo al
+   * arrancar la app — esta es la pantalla donde él mira si bajó.
+   */
+  onInboxDescent?: () => void
 }) {
   const [filter, setFilter] = useState<Filter>("ALL")
   const [sortKey, setSortKey] = useState<SortKey>("platform")
@@ -374,6 +381,17 @@ export function RegisterScreen({
       window.removeEventListener("storage", loadInbox)
     }
   }, [])
+
+  // §133: al entrar a REGISTER/EARNINGS y cada vez que el inbox en
+  // pantalla cambia, la raíz corre la bajada — ningún ítem de viaje
+  // (incluidos los «Pending review») se queda arriba sin su viaje.
+  // La bajada es idempotente y no despacha el evento del inbox, así
+  // que esto no entra en bucle: sin candidatos, no hace nada.
+  const inboxDescentRef = useRef(onInboxDescent)
+  inboxDescentRef.current = onInboxDescent
+  useEffect(() => {
+    try { inboxDescentRef.current?.() } catch {}
+  }, [platformIncomeInbox])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {

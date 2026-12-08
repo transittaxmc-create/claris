@@ -241,10 +241,15 @@ export function CopilotoApp() {
   const incomeFillRef = useRef<typeof incomeFill>(null)
   useEffect(() => { incomeFillRef.current = incomeFill }, [incomeFill])
 
-  /** §126: nace el Trip del REGISTER de un escaneo de ingreso viaje-like. */
-  function createTripFromScannedIncome(entryId: string, amount: number, date: string, draft: PlatformIncomeDraft) {
+  /**
+   * §126: nace el Trip del REGISTER de un escaneo de ingreso viaje-like.
+   * §133: devuelve el viaje creado (o null si ya existía el enlazado) y
+   * lo deja en tripsRef AL MOMENTO — quien lo llama (la bajada §132/§133)
+   * comprueba con ese viaje que la creación quedó en pie antes de sellar.
+   */
+  function createTripFromScannedIncome(entryId: string, amount: number, date: string, draft: PlatformIncomeDraft): Trip | null {
     const linked = tripsRef.current.some((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === entryId)
-    if (linked) return
+    if (linked) return null
     const trip = buildTripFromPlatformIncome({
       id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `trip-${Date.now()}`,
       entryId,
@@ -255,6 +260,7 @@ export function CopilotoApp() {
       fallbackTime: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
     })
     const stamped = stampTrip(normalizeTripStatus(trip))
+    tripsRef.current = [stamped, ...tripsRef.current]
     setTrips((prev) => [stamped, ...prev])
     queueDualSync(stamped)
     // Registro de millas IRS, igual que un viaje guardado en TODAY.
@@ -264,6 +270,7 @@ export function CopilotoApp() {
         tripDateOf(stamped),
       )
     } catch {}
+    return stamped
   }
 
   /** §128: TODAY reporta si el escaneo se fundió en su viaje abierto. */
@@ -290,6 +297,19 @@ export function CopilotoApp() {
    * número y fusiones vivas quedan fuera — nada baja dos veces. Cada
    * ítem bajado se SELLA (tripBackfilledAt) en el propio inbox: si
    * Miguel borra ese viaje a propósito, la bajada no lo resucita.
+   *
+   * §133 (foto de Miguel, 2026-12-08 17:17 EST — el $42.41 SEGUÍA
+   * arriba y abajo «No trips recorded yet»): la pasada sellaba a TODOS
+   * los candidatos sin comprobar que el viaje hubiera quedado en pie,
+   * y lo sellado no se volvía a mirar — una creación perdida por el
+   * camino dejaba el ítem sellado arriba y sin viaje para siempre.
+   * Ahora: (1) solo se sella el ítem cuyo viaje EXISTE tras crearlo, y
+   * el sello guarda su id (tripBackfilledTripId); (2) un ítem sellado
+   * cuyo viaje no está ni vivo ni enterrado (sin tumba) vuelve a bajar
+   * — perdido no es borrado; (3) la bajada corre también tras cada
+   * sincronía de nube que reemplaza los viajes y cuando Miguel entra
+   * a REGISTER/EARNINGS (RegisterScreen la dispara), no solo al
+   * hidratar o volver a primer plano.
    */
   function backfillScannedIncomeTrips() {
     try {
@@ -301,15 +321,33 @@ export function CopilotoApp() {
         entries,
         trips: tripsRef.current,
         pendingFillEntryId: incomeFillRef.current?.entryId,
+        deletedTripIds: Object.keys(tombstonesRef.current ?? {}),
       })
       if (!candidates.length) return
-      const done = new Set(candidates.map((c) => c.entryId))
+      const done = new Map<string, string>()
       for (const c of candidates) {
-        try { createTripFromScannedIncome(c.entryId, c.amount, c.date, c.draft) } catch {}
+        try {
+          const created = createTripFromScannedIncome(c.entryId, c.amount, c.date, c.draft)
+          // §133: se sella SOLO si el viaje quedó en pie (creado ahora o
+          // ya enlazado de antes); si la creación no asentó, el ítem NO
+          // se sella y la próxima pasada lo reintenta.
+          const standing =
+            created ??
+            tripsRef.current.find((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === c.entryId)
+          if (standing) done.set(c.entryId, standing.id)
+        } catch {}
       }
+      if (!done.size) return
       try {
         const nowIso = new Date().toISOString()
-        localStorage.setItem(key, JSON.stringify(entries.map((e: any) => (e && done.has(e.id) ? { ...e, tripBackfilledAt: nowIso } : e))))
+        localStorage.setItem(
+          key,
+          JSON.stringify(
+            entries.map((e: any) =>
+              e && done.has(e.id) ? { ...e, tripBackfilledAt: nowIso, tripBackfilledTripId: done.get(e.id) } : e,
+            ),
+          ),
+        )
       } catch {}
     } catch {}
   }
@@ -952,6 +990,9 @@ export function CopilotoApp() {
         expensesRef.current = nextExp
         setExpenses(nextExp)
         persist(next, nextExp)
+        // §133: la sincronía acaba de reemplazar los viajes — si un
+        // ítem del inbox quedó sin el suyo en el reemplazo, baja ahora.
+        try { backfillScannedIncomeTrips() } catch {}
         setSyncTone("ok")
         setSyncMessage(
           result.financeSkipped
@@ -1032,6 +1073,9 @@ export function CopilotoApp() {
           expensesRef.current = nextExp
           setExpenses(nextExp)
           persist(next, nextExp)
+          // §133: idem — tras el reemplazo de la sincronía, la bajada
+          // del inbox vuelve a mirar si algún ítem quedó sin su viaje.
+          try { backfillScannedIncomeTrips() } catch {}
           lastDataSig.current = dataSigOf(next, nextExp)
           lastFinanceSig.current = financeRawSig()
         }
@@ -1327,6 +1371,7 @@ export function CopilotoApp() {
               onImport={importJson}
               onResetStorage={resetAll}
               onApplyReconciliation={applyReconciliation}
+              onInboxDescent={backfillScannedIncomeTrips}
             />
           )}
           {tab === "EXPENSES" && (

@@ -894,6 +894,25 @@ export function incomeDraftFromCollapsedGroup(input: {
  *    si Miguel borra ese viaje a propósito, la bajada NO lo resucita.
  * Los documentos de período y los marcadores de grupo colapsado no son
  * viajes (no son trip-like): se quedan en el inbox, como siempre.
+ *
+ * §133 (Miguel, 2026-12-08, foto 17:17 EST): EL SELLO NO BASTA. Tras
+ * §132 el $42.41 SEGUÍA arriba con «No trips recorded yet» abajo: la
+ * pasada corría solo al hidratar/en primer plano en la raíz, sellaba
+ * TODOS los candidatos sin comprobar que el viaje hubiera quedado en
+ * pie, y un ítem sellado no se volvía a mirar jamás — si la creación
+ * se perdía por el camino (una sincronía que reemplaza los viajes
+ * justo después, la enfermedad de la copia vieja de esta app), el
+ * ítem quedaba sellado arriba y sin viaje para siempre. Desde §133 el
+ * sello guarda el id del viaje creado (tripBackfilledTripId) y la
+ * regla es de tres vías:
+ *  - sello + su viaje VIVE (está en trips) → no baja (ya bajó);
+ *  - sello + su viaje tiene TUMBA (deletedTripIds) → no baja JAMÁS
+ *    (Miguel lo borró a propósito);
+ *  - sello SIN viaje y SIN tumba → el viaje se PERDIÓ, no se borró:
+ *    el ítem vuelve a ser candidato y baja de nuevo. Los sellos de la
+ *    corrida §132 no guardaron id de viaje: sin viaje enlazado y sin
+ *    forma de atarlo a una tumba, también vuelven a bajar — era el
+ *    caso exacto del $42.41.
  */
 export interface ScannedIncomeBackfillCandidate {
   entryId: string
@@ -903,24 +922,41 @@ export interface ScannedIncomeBackfillCandidate {
 }
 
 export function scannedIncomeBackfillCandidates(input: {
-  entries: Array<{ id?: unknown; amount?: unknown; date?: unknown; platformIncome?: PlatformIncomeDraft; tripBackfilledAt?: unknown }>
-  trips: Array<{ raw?: { platformIncomeId?: unknown; incomeDuplicateKey?: unknown } | null }>
+  entries: Array<{ id?: unknown; amount?: unknown; date?: unknown; platformIncome?: PlatformIncomeDraft; tripBackfilledAt?: unknown; tripBackfilledTripId?: unknown }>
+  trips: Array<{ id?: unknown; raw?: { platformIncomeId?: unknown; incomeDuplicateKey?: unknown } | null }>
   pendingFillEntryId?: string
+  /** §133: ids de viajes con tumba (borrados a propósito por Miguel). */
+  deletedTripIds?: Iterable<string>
 }): ScannedIncomeBackfillCandidate[] {
   const linkedIds = new Set<string>()
   const linkedKeys = new Set<string>()
+  const tripIds = new Set<string>()
   for (const t of input.trips || []) {
+    if (typeof t?.id === "string" && t.id) tripIds.add(t.id)
     const raw = (t?.raw ?? {}) as { platformIncomeId?: unknown; incomeDuplicateKey?: unknown }
     if (typeof raw.platformIncomeId === "string" && raw.platformIncomeId) linkedIds.add(raw.platformIncomeId)
     if (typeof raw.incomeDuplicateKey === "string" && raw.incomeDuplicateKey) linkedKeys.add(raw.incomeDuplicateKey)
   }
+  const deletedTripIds = new Set<string>(input.deletedTripIds ?? [])
   const handled: PlatformIncomeDraft[] = []
   const out: ScannedIncomeBackfillCandidate[] = []
   for (const entry of input.entries || []) {
     const entryId = typeof entry?.id === "string" ? entry.id : ""
     const draft = entry?.platformIncome
     if (!entryId || !draft) continue
-    if (entry.tripBackfilledAt) continue
+    if (entry.tripBackfilledAt) {
+      // §133: el sello solo frena si su viaje vive o fue borrado a
+      // propósito (tumba). Sellado pero sin viaje y sin tumba = el
+      // viaje se perdió tras la bajada §132 → baja otra vez.
+      const stampedTripId = typeof entry.tripBackfilledTripId === "string" ? entry.tripBackfilledTripId : ""
+      if (stampedTripId && deletedTripIds.has(stampedTripId)) continue
+      if (stampedTripId && tripIds.has(stampedTripId)) continue
+      if (stampedTripId) {
+        // Su viaje no está ni vivo ni enterrado: se perdió. Sigue.
+      } else if (linkedIds.has(entryId)) {
+        continue
+      }
+    }
     if (!isTripLikeIncomeDraft(draft)) continue
     if (linkedIds.has(entryId)) continue
     if (draft.duplicateKey && linkedKeys.has(draft.duplicateKey)) continue
