@@ -37,3 +37,10 @@ Solo clases en `agent-workspace.tsx`, sin cambiar lógica: tarjetas de agentes m
 ## Mensajes primero en el teléfono (2026-12-08, 17:45)
 Miguel mandó captura: el brief fijo, el progreso del proyecto y el aviso amarillo seguían empujando el hilo fuera de la pantalla. Cambio (solo teléfono, clases y un estado `panelsOpen`): una barra "Brief y progreso del proyecto · Ver/Ocultar" con ambos bloques plegados por defecto, y el aviso amarillo limitado a 2 líneas. Escritorio sin cambios.
 Hallazgo aparte: la sala muestra "LOCAL-ONLY TEST MODE: cloud topic storage is unavailable" y "Local-only / archive pending": el guardado en la nube de los temas (`/api/agent-threads`, tabla `agent_threads`) no está funcionando en producción; el hilo vive solo en el teléfono. Pendiente investigar (¿migración `20261204200000_agent_threads.sql` sin aplicar en el Supabase de producción? ¿sesión CRM sin iniciar?). No se tocó.
+
+## Seguimiento claro del chat (2026-12-08, 17:50)
+Pedido de Miguel: poder seguir mejor la conversación. Hecho (solo `agent-workspace.tsx`):
+1. Barra fija arriba del hilo: "X y Y están respondiendo…" mientras corre la ronda; al terminar, "Última respuesta: agente · hora".
+2. Botón "↓ Último · N nuevos" cuando Miguel subió a releer; la vista ya no lo baja a la fuerza con cada mensaje nuevo (solo sigue si está al final o acaba de enviar).
+Pendiente si Miguel lo quiere: agrupar respuestas bajo su pregunta y recortar respuestas largas con "Ver más".
+Pendiente aparte: el guardado en la nube de los temas no funciona en producción ("Local-only / archive pending"); investigar.
