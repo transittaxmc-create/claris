@@ -296,3 +296,34 @@ test("§126 wiring: the trip is born inside saveScannedIncome AFTER the duplicat
   const entryScreen = readFileSync(new URL("../components/copiloto/entry-screen.tsx", import.meta.url), "utf8")
   assert.match(entryScreen, /NO CHARGE was read from this photo/)
 })
+
+test("§131 Classic Ryde is a first-class income platform: register name, category, voucher identity", () => {
+  assert.equal(registerPlatformForIncome("classic_ryde"), "Classic Ryde")
+  assert.equal(suggestIncomeCategory({ platform: "classic_ryde", documentType: "voucher" }), "Medical Transportation Revenue")
+  assert.equal(suggestIncomeCategory({ platform: "classic_ryde", documentType: "trip_list" }), "Medical Transportation Revenue")
+  // La lista NO es un solo viaje: sus filas nacen una a una como voucher.
+  assert.equal(isTripLikeIncomeDraft(draft({ platform: "classic_ryde", documentType: "trip_list" })), false)
+  // La identidad anti-duplicado de un job de Classic Ryde es su job #.
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", tripId: "2460822" }),
+    "trip:classic_ryde:2460822",
+  )
+})
+
+test("§131 wiring: the reader knows the Classic Ryde layouts, the scanner carries list rows, and the app enriches instead of duplicating", () => {
+  // Las tres guías de layout de Classic Ryde viven en el prompt del lector.
+  assert.match(incomeApi, /CLASSIC RYDE/)
+  assert.match(incomeApi, /Owed to Base/)
+  assert.match(incomeApi, /READY TO PAY/)
+  assert.match(incomeApi, /trip_list/)
+  assert.match(incomeApi, /listTrips/)
+  assert.match(incomeApi, /classic_ryde/)
+  // El escáner ofrece la plataforma y el tipo, y guarda fila por fila.
+  assert.match(incomeScanner, /value="classic_ryde">Classic Ryde/)
+  assert.match(incomeScanner, /value="trip_list">Trip list/)
+  assert.match(incomeScanner, /incomeListTrips/)
+  assert.match(incomeScanner, /incomeDraftFromListRow/)
+  // El guardado enriquece el registro del mismo job en vez de duplicarlo.
+  assert.match(appRoot, /incomeDraftsSameTrip/)
+  assert.match(appRoot, /mergeIncomeDraftEnrichment/)
+})

@@ -36,7 +36,7 @@ import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
 import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
-import { buildTripFromPlatformIncome, isTripLikeIncomeDraft, type PlatformIncomeDraft } from "./platform-income"
+import { buildTripFromPlatformIncome, incomeDraftsSameTrip, incomeTripAmounts, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, registerPlatformForIncome, type PlatformIncomeDraft } from "./platform-income"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
 import {
@@ -736,7 +736,67 @@ export function CopilotoApp() {
       const previous = raw ? JSON.parse(raw) : []
       const entries = Array.isArray(previous) ? previous : []
       const duplicateKey = e.platformIncome?.duplicateKey
-      if (duplicateKey && entries.some((item: any) => item?.platformIncome?.duplicateKey === duplicateKey)) {
+      // §131 (Miguel, 2026-12-08): el mismo viaje puede llegar por VARIAS
+      // fotos — la de despacho (Charges, ruta, pasajero, voucher), el
+      // popup de ganancias (el desglose con el Amount Earned) y la lista
+      // «Ready to Pay» (el neto por job #). Si ya existe un ítem del MISMO
+      // viaje — por duplicateKey exacto o por identidad de job #/Conf# —
+      // NO se duplica: se ENRIQUECE el registro existente (el desglose
+      // manda; el neto impreso pisa el cargo pelado) y su viaje enlazado
+      // se actualiza con el dinero fundido. El ingreso se cuenta UNA vez.
+      const existingIndex = entries.findIndex(
+        (item: any) =>
+          (duplicateKey && item?.platformIncome?.duplicateKey === duplicateKey) ||
+          (e.platformIncome && item?.platformIncome && incomeDraftsSameTrip(item.platformIncome, e.platformIncome)),
+      )
+      if (existingIndex >= 0) {
+        const existingEntry = entries[existingIndex]
+        if (e.platformIncome && existingEntry?.platformIncome) {
+          const merged = mergeIncomeDraftEnrichment(existingEntry.platformIncome, e.platformIncome)
+          const mergedAmount = merged.displayedTotal ?? merged.netAmount ?? merged.grossAmount ?? existingEntry.amount
+          const updatedEntry = {
+            ...existingEntry,
+            platformIncome: merged,
+            amount: mergedAmount,
+            date: merged.date || existingEntry.date,
+            category: merged.incomeCategory || existingEntry.category,
+          }
+          localStorage.setItem(key, JSON.stringify(entries.map((item: any, i: number) => (i === existingIndex ? updatedEntry : item))))
+          try {
+            const linkedTrip = tripsRef.current.find((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === existingEntry.id)
+            if (linkedTrip) {
+              const amounts = incomeTripAmounts(merged, updatedEntry.amount)
+              // §131: los números del voucher y el pasajero del documento
+              // entrante quedan como datos del viaje (raw), rellenando
+              // solo los huecos — nunca se pisa lo que el viaje ya trae.
+              const nextRaw: Record<string, unknown> = { ...((linkedTrip.raw ?? {}) as Record<string, unknown>) }
+              if (!nextRaw.voucherNo && merged.voucherNo) nextRaw.voucherNo = merged.voucherNo
+              if (!nextRaw.confirmationNo && merged.confirmationNo) nextRaw.confirmationNo = merged.confirmationNo
+              if (!nextRaw.referenceId && merged.referenceId) nextRaw.referenceId = merged.referenceId
+              if (!nextRaw.passengerName && merged.passengerName) nextRaw.passengerName = merged.passengerName
+              const updatedTrip: Trip = {
+                ...linkedTrip,
+                earnings: amounts.earnings,
+                tips: amounts.tips,
+                toll: amounts.toll,
+                platformFee: amounts.platformFee,
+                pickup: linkedTrip.pickup || merged.pickup || "",
+                dropoff: linkedTrip.dropoff || merged.dropoff || "",
+                ref: linkedTrip.ref || merged.tripId || merged.voucherNo || merged.confirmationNo || merged.referenceId || "",
+                isVoucher: linkedTrip.isVoucher || merged.documentType === "voucher",
+                raw: nextRaw,
+              }
+              if ((linkedTrip.platform === "Other" || !linkedTrip.platform) && merged.platformIdentified) {
+                updatedTrip.platform = registerPlatformForIncome(merged.platform)
+              }
+              const stamped = stampTrip(normalizeTripStatus(updatedTrip))
+              setTrips((prev) => prev.map((t) => (t.id === stamped.id ? stamped : t)))
+              queueDualSync(stamped)
+            } else if (isTripLikeIncomeDraft(merged)) {
+              createTripFromScannedIncome(existingEntry.id, updatedEntry.amount, updatedEntry.date, merged)
+            }
+          } catch {}
+        }
         window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
         return true
       }

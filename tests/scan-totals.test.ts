@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, incomeFingerprintTokens, learnIncomeFingerprint, matchLearnedIncomePlatform, reconcilePlatformIncome, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
+import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, flushIncomeEvidence, incomeCaptureDueAt, newIncomeCapture, planIncomeEvidenceFlush, type LocalIncomeCapture } from "../components/copiloto/income-evidence-store.ts"
 import { applyDispatchToTrip, type DispatchScan } from "../components/copiloto/dispatch-scan.ts"
 import { applyBankMatchesToTrips, groupByPlatform, reconStateOf, reconSummary } from "../components/copiloto/reconciliation.ts"
@@ -802,4 +802,305 @@ test("§130 wiring: local-first storage, deferred flush triggers, the register i
   assert.ok(scanner.includes(">Platform"), "the platform selector stays")
   assert.ok(scanner.includes('"Gross"'), "the money breakdown stays")
   assert.ok(scanner.includes(">Document type"), "document type stays (reported doubt: it decides whether a trip is born)")
+})
+
+/**
+ * §131 (Miguel, 2026-12-08, con sus 3 ejemplos): los vouchers/ganancias
+ * de Classic Ryde se escanean en el mismo sitio y el formato se aprende.
+ * Ejemplo 1: el popup de ganancias del job 2462161 (11/25/26) — Base Fare
+ * $59.00, Tolls & Parking $7.46, Grand Total $66.46, Owed to Base ($2.95),
+ * Amount Earned $63.51. El popup NO imprime el nombre de la base.
+ */
+function classicRydePopupDraft(): PlatformIncomeDraft {
+  return {
+    schemaVersion: 1,
+    platform: "unknown",
+    platformIdentified: false,
+    documentType: "voucher",
+    date: "2026-11-25",
+    pickupTime: "11:15 AM",
+    dropoffTime: "12:02 PM",
+    pickup: "43-72 Robinson St Queens NY, Flushing, QU",
+    dropoff: "525 E 68th St Manhattan NY, NYC, NY",
+    tripId: "2462161",
+    lineItems: [
+      { id: "base", label: "Base Fare", kind: "base_fare", amount: 59 },
+      { id: "tolls", label: "Tolls & Parking", kind: "toll", amount: 7.46 },
+      { id: "fee", label: "Owed to Base", kind: "fee", amount: -2.95 },
+    ],
+    grossAmount: 66.46,
+    netAmount: 63.51,
+    displayedTotal: 63.51,
+    reconcileBasis: "net",
+    unrecognizedFields: [],
+    uncertainFields: [],
+    sourceText: "Job 2462161 CH Base Fare 59.00 Tolls & Parking 7.46 Grand Total 66.46 Owed to Base (2.95) Amount Earned 63.51 Robinson Flushing Queens Manhattan",
+  }
+}
+
+test("§131 Classic Ryde earnings popup (example 1): the breakdown closes by the base's own layout — Gross 66.46 / Deductions 2.95 / Net 63.51", () => {
+  const draft = completeIncomeTotals(classicRydePopupDraft())
+  assert.equal(draft.grossAmount, 66.46) // 59.00 + 7.46
+  assert.equal(draft.deductionsTotal, 2.95) // Owed to Base
+  assert.equal(draft.netAmount, 63.51) // 66.46 − 2.95 = Amount Earned
+  assert.equal(reconcilePlatformIncome(draft).status, "balanced")
+  // El popup no imprime el nombre de la base: la plataforma NO se adivina.
+  assert.equal(draft.platformIdentified, false)
+  assert.equal(draft.platform, "unknown")
+  // Con la plataforma confirmada, el viaje reproduce el documento entero.
+  const confirmed: PlatformIncomeDraft = { ...draft, platform: "classic_ryde", platformIdentified: true }
+  const trip = buildTripFromPlatformIncome({ id: "trip-cr-popup", entryId: "income-cr-popup", amount: 63.51, date: "2026-11-25", draft: confirmed, nowIso: "2026-11-25T16:15:00.000Z", fallbackTime: "11:15" })
+  assert.equal(trip.platform, "Classic Ryde")
+  assert.equal(trip.earnings, 59) // Base Fare
+  assert.equal(trip.toll, 7.46) // Tolls & Parking
+  assert.equal(trip.platformFee, 2.95) // Owed to Base
+  assert.equal(round2(grossOf(trip)), 66.46)
+  assert.equal(round2(netOf(trip)), 63.51)
+  assert.equal(trip.ref, "2462161")
+  assert.equal(tripDateOf(trip), "2026-11-25")
+  // El popup SÍ trae número (su Job #): ninguna marca de «sin referencia».
+  assert.ok(!draft.uncertainFields.includes(NO_REFERENCE_MARK))
+  // Auditoría campo por campo (extracción máxima, Miguel 16:09 EST):
+  // NADA de lo que la foto enseña queda fuera del registro.
+  assert.equal(draft.date, "2026-11-25") // el encabezado «11/25/26 - 11:15 AM»
+  assert.equal(draft.pickupTime, "11:15 AM") // la hora junto a la recogida
+  assert.equal(draft.dropoffTime, "12:02 PM") // la hora junto a la dejada
+  assert.equal(trip.time, "11:15")
+  assert.equal(trip.pickup, "43-72 Robinson St Queens NY, Flushing, QU") // dirección + línea de ciudad
+  assert.equal(trip.dropoff, "525 E 68th St Manhattan NY, NYC, NY")
+  assert.ok(draft.sourceText!.includes("CH")) // el canal «CH» no tiene campo: vive en la transcripción del registro
+  assert.ok(draft.sourceText!.includes("2462161"))
+})
+
+test("§131 fingerprint learning: a confirmed Classic Ryde popup teaches the format — the NEXT popup of the same layout is recognized alone", () => {
+  let learned: LearnedIncomeFingerprint[] = []
+  learned = learnIncomeFingerprint(learned, { ...classicRydePopupDraft(), platform: "classic_ryde", platformIdentified: true }, "classic_ryde", "2026-11-25T17:00:00.000Z")
+  assert.equal(learned.length, 1)
+  assert.equal(learned[0].labels["base fare"], "base_fare")
+  assert.equal(learned[0].labels["tolls & parking"], "toll")
+  assert.equal(learned[0].labels["owed to base"], "fee")
+
+  // El siguiente popup (otro job, otros montos) llega SIN identificar y
+  // con las líneas sin campo: la huella lo reconoce y lo clasifica solo.
+  const next: PlatformIncomeDraft = {
+    ...classicRydePopupDraft(),
+    tripId: "2463000",
+    date: "2026-11-26",
+    lineItems: [
+      { id: "base", label: "Base Fare", kind: "unknown", amount: 70 },
+      { id: "tolls", label: "Tolls & Parking", kind: "unknown", amount: 5 },
+      { id: "fee", label: "Owed to Base", kind: "unknown", amount: -3.5 },
+    ],
+    grossAmount: 75,
+    netAmount: 71.5,
+    displayedTotal: 71.5,
+    sourceText: "Job 2463000 CH Base Fare 70.00 Tolls & Parking 5.00 Grand Total 75.00 Owed to Base (3.50) Amount Earned 71.50 Robinson Flushing Queens Manhattan",
+  }
+  const populated = applyLearnedIncomeFormat(learned, next)
+  assert.equal(populated.platform, "classic_ryde")
+  assert.equal(populated.platformIdentified, true)
+  assert.equal(populated.lineItems[0].kind, "base_fare")
+  assert.equal(populated.lineItems[1].kind, "toll")
+  assert.equal(populated.lineItems[2].kind, "fee")
+})
+
+/**
+ * Ejemplo 2: la lista «Ready to Pay» del 11/24/26 — 5 jobs visibles con
+ * sus Amount Earned; el total impreso del día ($239.12) es la suma de
+ * las filas. (El grupo del 11/23 viene colapsado: sin filas, sin jobs.)
+ */
+const READY_TO_PAY_1124 = [
+  { tripId: "2460096", time: "9:00 AM", pickup: "88-55 199th St Hollis, QU", dropoff: "301 E 17 St NYC", netAmount: 66.36 },
+  { tripId: "2460678", time: "9:52 AM", pickup: "301 E 17 St NYC", dropoff: "409 Eastern Pkwy Prospect, BK", netAmount: 44.65 },
+  { tripId: "2460621", time: "11:30 AM", pickup: "260 Penn St Williamsburg, BK", dropoff: "51 W 51 St NYC", netAmount: 46.55 },
+  { tripId: "2460246", time: "3:55 PM", pickup: "61 E 77 St NYC", dropoff: "238 W 106 St NYC", netAmount: 18.05 },
+  { tripId: "2460822", time: "4:34 PM", pickup: "1468 Madison Ave NYC", dropoff: "85-52 151st St Jamaica, QU", netAmount: 63.51 },
+]
+
+test("§131 Ready to Pay list (example 2): FIVE individual trips by job # — the printed day total 239.12 is exactly the sum of the rows", () => {
+  const trips = READY_TO_PAY_1124.map((row) =>
+    buildTripFromPlatformIncome({
+      id: `trip-cr-list-${row.tripId}`,
+      entryId: `income-cr-list-${row.tripId}`,
+      amount: row.netAmount,
+      date: "2026-11-24",
+      draft: incomeDraftFromListRow({ platform: "classic_ryde", platformIdentified: true, row: { ...row, date: "2026-11-24" } }),
+      nowIso: "2026-11-24T22:00:00.000Z",
+      fallbackTime: "09:00",
+    }),
+  )
+  assert.equal(trips.length, 5)
+  assert.deepEqual(trips.map((t) => t.ref), ["2460096", "2460678", "2460621", "2460246", "2460822"])
+  for (const t of trips) {
+    assert.equal(t.platform, "Classic Ryde")
+    assert.equal(tripDateOf(t), "2026-11-24")
+    assert.equal(t.isVoucher, true)
+  }
+  // Añadido de Miguel (16:07 EST): la ruta de CADA fila queda LLENA en su
+  // viaje, tal como la lista la imprime — nada de montos con la ruta a medias.
+  for (let i = 0; i < trips.length; i++) {
+    assert.equal(trips[i].pickup, READY_TO_PAY_1124[i].pickup)
+    assert.equal(trips[i].dropoff, READY_TO_PAY_1124[i].dropoff)
+    assert.ok(trips[i].pickup.length > 0 && trips[i].dropoff.length > 0)
+  }
+  // Y la HORA de cada fila también aterriza en su viaje (16:09 EST).
+  assert.deepEqual(trips.map((t) => t.time), ["09:00", "09:52", "11:30", "15:55", "16:34"])
+  const totals = headerTotals(dayTrips(trips, "2026-11-24"))
+  assert.equal(totals.count, 5)
+  assert.equal(totals.net, 239.12) // 66.36 + 44.65 + 46.55 + 18.05 + 63.51
+  assert.equal(totals.gross, 239.12)
+  const groups = groupByPlatform(dayTrips(trips, "2026-11-24"))
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].platform, "Classic Ryde")
+  assert.equal(groups[0].net, 239.12)
+})
+
+/**
+ * Ejemplo 3: la foto de despacho del MISMO job 2460822 — Conf# 2460822,
+ * Voucher 1980693700-B, RefId 1980693700-426831024, pasajero Rahman, Md,
+ * Charges $59.00. La lista aporta el neto; el despacho, el cargo y la
+ * identidad; el popup, el desglose. Un solo viaje, contado una vez.
+ */
+function classicRydeDispatchDraft(): PlatformIncomeDraft {
+  return {
+    schemaVersion: 1,
+    platform: "classic_ryde",
+    platformIdentified: true,
+    platformEvidence: "Company line shows 'Classic Ryde'",
+    documentType: "voucher",
+    date: "2026-11-24",
+    pickupTime: "4:34 PM",
+    // Las direcciones COMPLETAS tal como la foto las imprime, con sus
+    // cruces y su ciudad (añadido de Miguel, 2026-12-08 16:07 EST).
+    pickup: "1468 Madison Ave (E 99 St / E 101 St): NYC",
+    dropoff: "85-52 151st St (85th Ave / 85th Dr) Jamaica, QU",
+    passengerName: "Rahman, Md",
+    tripId: "2460822",
+    confirmationNo: "2460822",
+    voucherNo: "1980693700-B",
+    referenceId: "1980693700-426831024",
+    lineItems: [{ id: "charges", label: "Charges", kind: "base_fare", amount: 59 }],
+    displayedTotal: 59,
+    reconcileBasis: null,
+    unrecognizedFields: [],
+    uncertainFields: [],
+    sourceText: "Classic Ryde dispatch — passenger Rahman, Md — Conf# 2460822 Voucher 1980693700-B Charges 59.00",
+  }
+}
+
+test("§131 anti-duplicate by job # (example 3): dispatch photo + list row of job 2460822 are ONE enriched trip — the printed net wins, counted once", () => {
+  const dispatch = completeIncomeTotals(classicRydeDispatchDraft())
+  assert.equal(dispatch.grossAmount, 59) // el despacho solo trae el cargo
+  assert.equal(dispatch.netAmount, 59)
+  const tripBefore = buildTripFromPlatformIncome({ id: "trip-cr-2460822", entryId: "income-cr-dispatch", amount: 59, date: "2026-11-24", draft: dispatch, nowIso: "2026-11-24T21:34:00.000Z", fallbackTime: "16:34" })
+  assert.equal(netOf(tripBefore), 59)
+  // TODO lo que la foto muestra queda LLENO en el viaje: ruta completa
+  // con cruces y ciudad, y los números del voucher + el pasajero como
+  // DATOS del registro (añadidos de Miguel, 16:06 y 16:07 EST).
+  assert.equal(tripBefore.pickup, "1468 Madison Ave (E 99 St / E 101 St): NYC")
+  assert.equal(tripBefore.dropoff, "85-52 151st St (85th Ave / 85th Dr) Jamaica, QU")
+  assert.equal((tripBefore.raw as any)?.voucherNo, "1980693700-B")
+  assert.equal((tripBefore.raw as any)?.referenceId, "1980693700-426831024")
+  assert.equal((tripBefore.raw as any)?.confirmationNo, "2460822")
+  assert.equal((tripBefore.raw as any)?.passengerName, "Rahman, Md")
+  assert.equal(tripBefore.ref, "2460822")
+  assert.equal(tripBefore.time, "16:34") // «Tue 11/24/26 4:34 PM» de la foto, en el viaje
+
+  const listRowDraft = incomeDraftFromListRow({ platform: "classic_ryde", row: { tripId: "2460822", date: "2026-11-24", time: "4:34 PM", pickup: "1468 Madison Ave NYC", dropoff: "85-52 151st St Jamaica, QU", netAmount: 63.51 } })
+  assert.equal(incomeDraftsSameTrip(dispatch, listRowDraft), true)
+  const merged = mergeIncomeDraftEnrichment(dispatch, listRowDraft)
+  // El neto impreso de la lista (Amount Earned) manda sobre el cargo pelado.
+  assert.equal(merged.netAmount, 63.51)
+  assert.equal(merged.displayedTotal, 63.51)
+  assert.equal(merged.voucherNo, "1980693700-B") // la identidad del despacho se conserva
+  assert.equal(merged.referenceId, "1980693700-426831024")
+  // La ruta COMPLETA del despacho manda: la forma corta de la fila de la
+  // lista nunca pisa la dirección entera que la foto de despacho trajo.
+  assert.equal(merged.pickup, "1468 Madison Ave (E 99 St / E 101 St): NYC")
+  assert.equal(merged.dropoff, "85-52 151st St (85th Ave / 85th Dr) Jamaica, QU")
+  assert.equal(merged.passengerName, "Rahman, Md")
+  const amounts = incomeTripAmounts(merged, 63.51)
+  assert.deepEqual(amounts, { earnings: 63.51, tips: 0, toll: 0, platformFee: 0 })
+  const tripAfter: Trip = { ...tripBefore, earnings: amounts.earnings, tips: amounts.tips, toll: amounts.toll, platformFee: amounts.platformFee }
+  assert.equal(round2(netOf(tripAfter)), 63.51)
+  const totals = headerTotals(dayTrips([tripAfter], "2026-11-24"))
+  assert.equal(totals.count, 1) // UN solo viaje: jamás dos
+  assert.equal(totals.net, 63.51)
+
+  // Cuando llega el POPUP de ese mismo job, su desglose manda entero.
+  const popupSameJob: PlatformIncomeDraft = { ...classicRydePopupDraft(), tripId: "2460822", date: "2026-11-24" }
+  const enriched = mergeIncomeDraftEnrichment(merged, popupSameJob)
+  assert.equal(enriched.grossAmount, 66.46)
+  assert.equal(enriched.netAmount, 63.51)
+  assert.deepEqual(incomeTripAmounts(enriched, 63.51), { earnings: 59, tips: 0, toll: 7.46, platformFee: 2.95 })
+  // Y en orden inverso el desglose guardado NUNCA se degrada por la fila pelada.
+  const notDowngraded = mergeIncomeDraftEnrichment(enriched, listRowDraft)
+  assert.equal(notDowngraded.grossAmount, 66.46)
+  assert.equal(notDowngraded.netAmount, 63.51)
+  // Otro job NO es el mismo viaje.
+  assert.equal(incomeDraftsSameTrip(dispatch, { ...listRowDraft, tripId: "2460096" }), false)
+})
+
+test("§131 addendum (Miguel, 16:06 EST): a voucher with NO number visible is born with the no-reference mark — never a silent hole", () => {
+  const bare: PlatformIncomeDraft = { ...classicRydePopupDraft(), tripId: undefined, voucherNo: undefined, confirmationNo: undefined, referenceId: undefined }
+  assert.equal(voucherReferenceMissing(bare), true)
+  const marked = markVoucherWithoutReference(bare)
+  assert.ok(marked.uncertainFields.includes(NO_REFERENCE_MARK))
+  // Idempotente: la marca no se duplica.
+  assert.equal(markVoucherWithoutReference(marked).uncertainFields.filter((f) => f === NO_REFERENCE_MARK).length, 1)
+  // Con CUALQUIER número visible no hay marca (el popup trae su Job #).
+  assert.equal(voucherReferenceMissing(classicRydePopupDraft()), false)
+  assert.ok(!markVoucherWithoutReference(classicRydePopupDraft()).uncertainFields.includes(NO_REFERENCE_MARK))
+  assert.ok(!markVoucherWithoutReference(classicRydeDispatchDraft()).uncertainFields.includes(NO_REFERENCE_MARK))
+  // Un documento que NO es voucher no se marca aunque no traiga números.
+  const receipt: PlatformIncomeDraft = { ...bare, documentType: "trip_receipt" }
+  assert.ok(!markVoucherWithoutReference(receipt).uncertainFields.includes(NO_REFERENCE_MARK))
+})
+
+test("§131 maximal extraction (Miguel, 16:09 EST): the COLLAPSED 11/23 group — $49.40 seen, jobs NOT visible — lands as a marked inbox record: no invented job, no trip, nothing lost", () => {
+  const placeholder = incomeDraftFromCollapsedGroup({ platform: "classic_ryde", platformIdentified: false, group: { date: "2026-11-23", trips: 1, total: 49.4 } })
+  assert.equal(placeholder.documentType, "trip_list")
+  assert.equal(placeholder.date, "2026-11-23") // la fecha del encabezado, guardada
+  assert.equal(placeholder.displayedTotal, 49.4) // su total impreso, guardado
+  assert.equal(placeholder.netAmount, 49.4)
+  assert.ok(placeholder.uncertainFields.includes("collapsed_day_group_jobs_not_visible"))
+  assert.ok(placeholder.uncertainFields.includes(NO_REFERENCE_MARK)) // sin job #: marcado, no silencioso
+  // Jamás nace un viaje de un encabezado colapsado: no suma en ningún total.
+  assert.equal(isTripLikeIncomeDraft(placeholder), false)
+  // Su identidad anti-duplicado es semántica (plataforma+tipo+fecha+total):
+  // re-escanear la misma lista no duplica ni el marcador.
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: placeholder.platform, documentType: placeholder.documentType, date: placeholder.date, displayedTotal: placeholder.displayedTotal }),
+    "semantic:classic_ryde:trip_list:2026-11-23:4940",
+  )
+})
+
+test("§131 wiring: the list saves row by row, the capture ties to the first row, and the review shows the jobs before saving", async () => {
+  const { readFileSync } = await import("node:fs")
+  const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+  const route = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
+  const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+
+  // El lector devuelve las filas saneadas y la guía prohíbe inventar
+  // filas para un encabezado de día colapsado.
+  assert.ok(route.includes("listTrips"), "the reader must return the list rows")
+  assert.ok(route.includes("NEVER invent a job row"), "a collapsed day header must never invent jobs")
+  // El escáner guarda fila por fila y enseña los jobs en la revisión.
+  assert.ok(scanner.includes("incomeDraftFromListRow"), "each row must save as its own trip draft")
+  assert.ok(scanner.includes("Jobs in this list — each one saves as its own trip"), "the review must show the jobs before saving")
+  assert.ok(scanner.includes("i === 0 ? incomeScanIdRef.current || undefined : undefined"), "the phone capture ties to the first row's record (§130)")
+  // El desglose de UN documento no se enseña en modo lista.
+  assert.ok(scanner.includes("incomeListTrips.length === 0 && (<div"), "the single-document breakdown stays hidden for a list")
+  // El app enriquece el viaje enlazado con el dinero fundido.
+  assert.ok(appRoot.includes("mergeIncomeDraftEnrichment"), "the app must merge the same job's drafts")
+  assert.ok(appRoot.includes("incomeTripAmounts(merged, updatedEntry.amount)"), "the linked trip must be updated with the merged money")
+  // Añadidos 16:06/16:07 EST: los números SIEMPRE se piden y se guardan,
+  // la ruta se pide COMPLETA, y el voucher sin número nace marcado.
+  assert.ok(route.includes("ALWAYS return EVERY number the document prints"), "the reader must always extract the voucher/invoice/reference numbers")
+  assert.ok(route.includes("COMPLETE origin and destination exactly as printed"), "the reader must return the full route, cross streets included")
+  assert.ok(route.includes("MAXIMUM extraction"), "the reader must extract everything visible — nothing stays only in the photo")
+  assert.ok(route.includes("collapsedGroups"), "a collapsed day group must travel back as data, not be dropped")
+  assert.ok(scanner.includes("markVoucherWithoutReference"), "a voucher without any number must be born with its visible mark")
+  assert.ok(scanner.includes("passengerName"), "the passenger printed on the document must travel into the record")
+  assert.ok(scanner.includes("incomeDraftFromCollapsedGroup"), "a collapsed group must land as a marked inbox record")
 })

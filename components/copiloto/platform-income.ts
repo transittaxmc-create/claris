@@ -7,7 +7,7 @@
  */
 import type { Platform, Trip } from "./types"
 
-export type IncomePlatform = "uber" | "lyft" | "doordash" | "instacart" | "other" | "unknown"
+export type IncomePlatform = "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "other" | "unknown"
 export type IncomeDocumentType =
   | "trip_receipt"
   | "trip_summary"
@@ -15,6 +15,7 @@ export type IncomeDocumentType =
   | "weekly_statement"
   | "adjustment"
   | "voucher"
+  | "trip_list"
   | "unknown"
 
 export const INCOME_CATEGORIES = [
@@ -30,6 +31,9 @@ export const INCOME_CATEGORIES = [
 export type IncomeCategory = (typeof INCOME_CATEGORIES)[number] | (string & {})
 
 export function suggestIncomeCategory(input: { platform?: IncomePlatform; documentType?: IncomeDocumentType; lineItems?: PlatformIncomeLine[] }): IncomeCategory {
+  // §131: Classic Ryde es transporte médico (vouchers de una base) — su
+  // ingreso va a Medical Transportation Revenue en cualquier documento.
+  if (input.platform === "classic_ryde") return "Medical Transportation Revenue"
   if (input.documentType === "voucher") return "Medical Transportation Revenue"
   if (input.documentType === "adjustment") return "Adjustments"
   if (input.lineItems?.length && input.lineItems.every((line) => line.kind === "toll")) return "Toll Reimbursement"
@@ -111,6 +115,8 @@ export interface PlatformIncomeDraft {
   voucherNo?: string
   confirmationNo?: string
   referenceId?: string
+  /** Pasajero impreso en el documento (pantallas de despacho), tal cual. */
+  passengerName?: string
   amountDerivedFromLineItems?: boolean
   pickup?: string
   dropoff?: string
@@ -236,6 +242,8 @@ export function registerPlatformForIncome(platform: IncomePlatform): Platform {
       return "Dasher"
     case "instacart":
       return "Spark Driver"
+    case "classic_ryde":
+      return "Classic Ryde"
     default:
       return "Other"
   }
@@ -298,6 +306,29 @@ export function incomeTripAmounts(draft: PlatformIncomeDraft, fallbackAmount: nu
     gross = round2cents(netTarget + (fee ?? 0))
   } else if (fee == null) {
     fee = round2cents(Math.max(0, gross - netTarget))
+  }
+
+  // §131 (Miguel, 2026-12-08): EL NETO IMPRESO MANDA. Cuando el documento
+  // trae su Amount Earned impreso (netAmount) pero NO trae ni bruto ni
+  // total de deducciones — el caso del despacho de Classic Ryde enriquecido
+  // con la fila de la lista «Ready to Pay»: la foto aporta el cargo base
+  // (Charges $59.00 como línea) y la lista aporta el neto ($63.51), sin
+  // desglose — el bruto se cierra como neto + retenciones de las líneas,
+  // para que el REGISTER reproduzca el neto impreso en vez del cargo pelado.
+  // Solo actúa cuando ningún total del documento contradice: si el lector
+  // trajo grossAmount o deductionsTotal, esos mandan como siempre.
+  if (
+    draft.netAmount != null &&
+    Number.isFinite(Number(draft.netAmount)) &&
+    draft.grossAmount == null &&
+    draft.deductionsTotal == null &&
+    lines.length > 0 &&
+    gross != null
+  ) {
+    const printedNet = round2cents(Number(draft.netAmount))
+    if (round2cents(gross - (fee ?? 0)) !== printedNet) {
+      gross = round2cents(printedNet + (fee ?? 0))
+    }
   }
 
   const grossFinal: number = gross ?? netTarget
@@ -422,6 +453,12 @@ export function applyIncomeScanToOpenTrip(
     source: "today-open-trip+platform-income-scan",
     platformIncomeId: input.entryId,
     ...(draft.duplicateKey ? { incomeDuplicateKey: draft.duplicateKey } : {}),
+    // §131: los números del voucher y el pasajero también son datos de
+    // ESTE registro cuando el documento los trae.
+    ...(draft.voucherNo ? { voucherNo: draft.voucherNo } : {}),
+    ...(draft.confirmationNo ? { confirmationNo: draft.confirmationNo } : {}),
+    ...(draft.referenceId ? { referenceId: draft.referenceId } : {}),
+    ...(draft.passengerName ? { passengerName: draft.passengerName } : {}),
   }
   return next
 }
@@ -670,6 +707,309 @@ export function buildTripFromPlatformIncome(input: {
       platformIncomeId: input.entryId,
       ...(draft.duplicateKey ? { incomeDuplicateKey: draft.duplicateKey } : {}),
       ...(date ? { datetime: `${date}T${time}` } : {}),
+      // §131 (añadido de Miguel, 2026-12-08 16:06 EST): los números de
+      // invoice/referencia del voucher son DATOS del registro, no solo
+      // la clave anti-duplicado — el viaje los guarda todos.
+      ...(draft.voucherNo ? { voucherNo: draft.voucherNo } : {}),
+      ...(draft.confirmationNo ? { confirmationNo: draft.confirmationNo } : {}),
+      ...(draft.referenceId ? { referenceId: draft.referenceId } : {}),
+      ...(draft.passengerName ? { passengerName: draft.passengerName } : {}),
     },
   }
+}
+
+// ---------------------------------------------------------------------------
+// §131 (Miguel, 2026-12-08, con sus 3 ejemplos de Classic Ryde): los
+// vouchers / ganancias de una base también se escanean en el mismo sitio,
+// y el escáner aprende su formato según Miguel los va subiendo. Tres
+// pantallas de la misma base: (1) el popup de detalle de ganancias de UN
+// job (Base Fare / Tolls & Parking / Grand Total / Owed to Base / Amount
+// Earned — la guía de layout vive en el prompt del lector, como la de
+// Uber/Lyft de §129); (2) la lista «Ready to Pay», con VARIOS jobs bajo
+// encabezados de día — cada fila visible es un viaje individual con su
+// job # y su Amount Earned (neto, sin desglose), NUNCA un total de
+// período a repartir; (3) la foto de despacho (Conf# / RefId / Voucher /
+// Charges), que trae el cargo base, la ruta y el pasajero del MISMO job.
+// El mismo viaje puede llegar por las tres vías (el job 2460822 viene en
+// la lista Y en la foto de despacho): la identidad por job #/Conf# lo
+// reconoce y ENRIQUECE el registro existente — el ingreso se cuenta UNA
+// vez, en su origen, como siempre.
+// ---------------------------------------------------------------------------
+
+/** Una fila visible de una lista de jobs («Ready to Pay»): un viaje. */
+export interface IncomeListTripRow {
+  /** Job # / Conf# — la identidad del viaje dentro de su plataforma. */
+  tripId: string
+  date?: string
+  time?: string
+  pickup?: string
+  dropoff?: string
+  /** El Amount Earned de la fila: el neto del conductor, sin desglose. */
+  netAmount: number
+}
+
+/**
+ * El borrador de ingreso de UNA fila de la lista: un voucher de viaje
+ * individual (nace como Trip, §126) con el neto impreso de la fila y su
+ * job # como identidad. Sin líneas: la fila no trae desglose y no se
+ * inventa ninguno.
+ */
+export function incomeDraftFromListRow(input: {
+  platform: IncomePlatform
+  platformIdentified?: boolean
+  platformEvidence?: string
+  row: IncomeListTripRow
+}): PlatformIncomeDraft {
+  const row = input.row
+  return {
+    schemaVersion: 1,
+    platform: input.platform,
+    platformIdentified: input.platformIdentified === true,
+    platformEvidence: input.platformEvidence,
+    documentType: "voucher",
+    date: row.date,
+    pickupTime: row.time,
+    pickup: row.pickup,
+    dropoff: row.dropoff,
+    tripId: row.tripId,
+    lineItems: [],
+    netAmount: row.netAmount,
+    displayedTotal: row.netAmount,
+    reconcileBasis: null,
+    unrecognizedFields: [],
+    uncertainFields: [],
+  }
+}
+
+/** Un grupo de día COLAPSADO de la lista: su total se ve, sus jobs no. */
+export interface IncomeCollapsedGroup {
+  date?: string
+  trips?: number
+  total: number
+}
+
+/**
+ * §131 — principio de extracción máxima (Miguel, 2026-12-08 16:09 EST:
+ * «Tiene que tratar de popular lo más que se pueda. Toda la información,
+ * extraerla.»): un grupo de día colapsado de la lista («11/23/26 · 1
+ * Trip · $49.40») es información visible y NO se pierde — pero tampoco
+ * se inventa un job # que la foto no muestra. Aterriza como registro del
+ * inbox en revisión, con su total y su fecha, marcado sin referencia y
+ * como grupo colapsado; NO nace viaje (trip_list no es viaje-like), así
+ * que nunca suma en los totales del registro. Si Miguel expande el día
+ * y lo vuelve a escanear, las filas reales nacen con su job # y este
+ * marcador se borra editando, como todo antes del Libro.
+ */
+export function incomeDraftFromCollapsedGroup(input: {
+  platform: IncomePlatform
+  platformIdentified?: boolean
+  platformEvidence?: string
+  group: IncomeCollapsedGroup
+}): PlatformIncomeDraft {
+  return {
+    schemaVersion: 1,
+    platform: input.platform,
+    platformIdentified: input.platformIdentified === true,
+    platformEvidence: input.platformEvidence,
+    documentType: "trip_list",
+    date: input.group.date,
+    lineItems: [],
+    netAmount: input.group.total,
+    displayedTotal: input.group.total,
+    reconcileBasis: null,
+    unrecognizedFields: [],
+    uncertainFields: ["collapsed_day_group_jobs_not_visible", NO_REFERENCE_MARK],
+  }
+}
+
+/** La identidad de viaje de un borrador: su job # o su Conf#. */
+function incomeTripIdentity(draft: PlatformIncomeDraft | undefined | null): string {
+  if (!draft) return ""
+  return String(draft.tripId || draft.confirmationNo || "").trim().toLowerCase()
+}
+
+/**
+ * ¿Dos borradores son EL MISMO viaje? Misma identidad (job #/Conf#) y
+ * plataformas compatibles: iguales, o una de las dos sin identificar —
+ * el popup y la lista de Classic Ryde NO imprimen el nombre de la base,
+ * así que su borrador puede llegar «unknown» y aun así es el mismo job
+ * que la foto de despacho identificó.
+ */
+export function incomeDraftsSameTrip(
+  a: PlatformIncomeDraft | undefined | null,
+  b: PlatformIncomeDraft | undefined | null,
+): boolean {
+  const ia = incomeTripIdentity(a)
+  const ib = incomeTripIdentity(b)
+  if (!ia || !ib || ia !== ib) return false
+  const pa = a?.platform || "unknown"
+  const pb = b?.platform || "unknown"
+  return pa === pb || pa === "unknown" || pb === "unknown"
+}
+
+/** ¿El borrador trae el desglose completo (línea de retención, o bruto ≠ neto impresos)? */
+function incomeDraftHasBreakdown(draft: PlatformIncomeDraft): boolean {
+  const lines = Array.isArray(draft?.lineItems) ? draft.lineItems : []
+  if (lines.some((l) => (Number(l?.amount) || 0) < 0)) return true
+  return (
+    draft.grossAmount != null &&
+    draft.netAmount != null &&
+    round2cents(Number(draft.grossAmount)) !== round2cents(Number(draft.netAmount))
+  )
+}
+
+/** ¿El borrador trae SOLO el neto impreso, sin líneas ni bruto? (la fila de la lista) */
+function incomeDraftIsNetOnly(draft: PlatformIncomeDraft): boolean {
+  const lines = Array.isArray(draft?.lineItems) ? draft.lineItems : []
+  return lines.length === 0 && draft.netAmount != null && draft.grossAmount == null
+}
+
+const incomeBlank = (v: unknown): boolean => v == null || (typeof v === "string" && !v.trim())
+
+/**
+ * ENRIQUECIMIENTO anti-duplicado (§131): funde el borrador entrante en el
+ * existente cuando ambos son el mismo viaje (incomeDraftsSameTrip). El
+ * registro existente CONSERVA su identidad (su duplicateKey); el entrante
+ * aporta lo que al existente le falta — ruta, pasajero (en sourceText),
+ * voucher, RefId, horas — y el DINERO sigue una sola regla: el desglose
+ * completo manda entero (el popup de ganancias pisa al cargo pelado del
+ * despacho y al neto pelado de la lista); un neto impreso sin desglose
+ * pisa el monto de un registro que solo traía el cargo base (la lista
+ * enriquece al despacho: Charges $59.00 → Amount Earned $63.51, y el
+ * bruto se cierra en incomeTripAmounts con el neto impreso); un registro
+ * que ya trae desglose NUNCA se degrada por un neto pelado. Nada se
+ * cuenta dos veces: es el mismo registro, enriquecido.
+ */
+export function mergeIncomeDraftEnrichment(
+  existing: PlatformIncomeDraft,
+  incoming: PlatformIncomeDraft,
+): PlatformIncomeDraft {
+  const merged: PlatformIncomeDraft = { ...existing }
+  const fill = <K extends keyof PlatformIncomeDraft>(key: K) => {
+    if (incomeBlank(merged[key]) && !incomeBlank(incoming[key])) merged[key] = incoming[key]
+  }
+  fill("tripId")
+  fill("voucherNo")
+  fill("confirmationNo")
+  fill("referenceId")
+  fill("passengerName")
+  fill("date")
+  fill("time")
+  fill("requestTime")
+  fill("timeToPickup")
+  fill("pickupTime")
+  fill("dropoffTime")
+  fill("startTime")
+  fill("endTime")
+  fill("pickup")
+  fill("dropoff")
+  fill("durationMinutes")
+  fill("distance")
+  fill("currency")
+  if (incomeBlank(merged.distanceUnit) || merged.distanceUnit === "unknown") {
+    if (incoming.distanceUnit && incoming.distanceUnit !== "unknown") merged.distanceUnit = incoming.distanceUnit
+  }
+  // La plataforma identificada con evidencia manda sobre la no identificada.
+  if (!existing.platformIdentified && incoming.platformIdentified) {
+    merged.platform = incoming.platform
+    merged.platformIdentified = true
+    merged.platformEvidence = incoming.platformEvidence
+  } else {
+    fill("platformEvidence")
+  }
+  // El tipo de documento concreto (voucher) manda sobre «unknown».
+  if (existing.documentType === "unknown" && incoming.documentType !== "unknown" && incoming.documentType !== "trip_list") {
+    merged.documentType = incoming.documentType
+  }
+  // EL DINERO — una sola fuente manda, nunca una mezcla de dos documentos.
+  const existingBreakdown = incomeDraftHasBreakdown(existing)
+  const incomingBreakdown = incomeDraftHasBreakdown(incoming)
+  const moneyOf = (d: PlatformIncomeDraft) => ({
+    lineItems: d.lineItems,
+    grossAmount: d.grossAmount,
+    deductionsTotal: d.deductionsTotal,
+    netAmount: d.netAmount,
+    displayedTotal: d.displayedTotal,
+    reconcileBasis: d.reconcileBasis,
+  })
+  if (incomingBreakdown && !existingBreakdown) {
+    Object.assign(merged, moneyOf(incoming))
+  } else if (existingBreakdown && !incomingBreakdown) {
+    // El desglose existente manda entero: el entrante solo rellena identidad/ruta.
+  } else if (!existingBreakdown && !incomingBreakdown && incomeDraftIsNetOnly(incoming) && !incomeDraftIsNetOnly(existing)) {
+    // Neto impreso (la lista) sobre cargo pelado (el despacho): el neto
+    // manda y el bruto queda por cerrar contra ese neto — las líneas del
+    // existente (la evidencia del cargo) se conservan.
+    merged.netAmount = incoming.netAmount
+    merged.displayedTotal = incoming.displayedTotal ?? incoming.netAmount
+    merged.grossAmount = undefined
+    merged.deductionsTotal = undefined
+    // Las líneas conservadas ya no suman a ningún total impreso único:
+    // no hay base de reconciliación honesta para el registro fundido.
+    merged.reconcileBasis = incoming.reconcileBasis ?? null
+  } else if (!existingBreakdown && !incomingBreakdown && incomeDraftIsNetOnly(existing) && !incomeDraftIsNetOnly(incoming)) {
+    // Cargo pelado (el despacho) sobre neto pelado (la lista): entran las
+    // líneas del entrante como evidencia del cargo; el neto impreso del
+    // existente sigue mandando.
+    if (Array.isArray(incoming.lineItems) && incoming.lineItems.length) merged.lineItems = incoming.lineItems
+    merged.grossAmount = undefined
+    merged.deductionsTotal = undefined
+  } else {
+    // Mismo rango: se rellenan los huecos y las líneas se unen por etiqueta.
+    if (merged.grossAmount == null) merged.grossAmount = incoming.grossAmount
+    if (merged.deductionsTotal == null) merged.deductionsTotal = incoming.deductionsTotal
+    if (merged.netAmount == null) merged.netAmount = incoming.netAmount
+    if (merged.displayedTotal == null) merged.displayedTotal = incoming.displayedTotal
+    if (merged.reconcileBasis == null) merged.reconcileBasis = incoming.reconcileBasis
+    const seen = new Set((merged.lineItems ?? []).map((l) => `${incomeLabelKey(l?.label ?? "")}|${l?.kind ?? ""}`))
+    const extra = (incoming.lineItems ?? []).filter((l) => !seen.has(`${incomeLabelKey(l?.label ?? "")}|${l?.kind ?? ""}`))
+    if (extra.length) merged.lineItems = [...(merged.lineItems ?? []), ...extra]
+  }
+  // Los dos testimonios se conservan (el pasajero del despacho vive en su
+  // sourceText; el del popup, en el suyo).
+  const texts = [existing.sourceText, incoming.sourceText].filter(
+    (s, i, arr): s is string => Boolean(s) && arr.indexOf(s) === i,
+  )
+  if (texts.length) merged.sourceText = texts.join("\n").slice(0, 6000)
+  const unionStrings = (a: string[] | undefined, b: string[] | undefined): string[] =>
+    Array.from(new Set([...(a ?? []), ...(b ?? [])]))
+  merged.uncertainFields = unionStrings(existing.uncertainFields, incoming.uncertainFields)
+  merged.unrecognizedFields = unionStrings(existing.unrecognizedFields, incoming.unrecognizedFields)
+  // La identidad guardada del registro existente manda.
+  merged.duplicateKey = existing.duplicateKey || incoming.duplicateKey
+  return merged
+}
+
+// ---------------------------------------------------------------------------
+// §131 — añadido de Miguel (2026-12-08 16:06 EST, textual): «Invoice
+// number o reference number tiene que incluirlo. Para los vouchers.»
+// En TODO escaneo de voucher los números se extraen y se GUARDAN con el
+// registro, siempre — en Classic Ryde: Voucher #, RefId y Conf#/Job #;
+// en cualquier plataforma, el número de voucher/confirmación/referencia
+// que el documento traiga (es la regla vigente del Libro: el escaneo
+// siempre incluye reference e invoice numbers). Y si un voucher no trae
+// NINGÚN número visible, el registro nace con esa marca VISIBLE — nunca
+// un hueco silencioso.
+// ---------------------------------------------------------------------------
+
+export const NO_REFERENCE_MARK = "no_reference_number_in_document"
+
+/** ¿El borrador no trae NINGÚN número de voucher/confirmación/referencia/job? */
+export function voucherReferenceMissing(draft: PlatformIncomeDraft | undefined | null): boolean {
+  if (!draft) return true
+  const any = (v: unknown) => typeof v === "string" && v.trim().length > 0
+  return !any(draft.tripId) && !any(draft.voucherNo) && !any(draft.confirmationNo) && !any(draft.referenceId)
+}
+
+/**
+ * Un voucher sin ningún número visible nace con la marca
+ * «no_reference_number_in_document» en sus uncertainFields — visible en
+ * la revisión y guardada en el registro. Idempotente; un documento que
+ * no es voucher no se marca.
+ */
+export function markVoucherWithoutReference(draft: PlatformIncomeDraft): PlatformIncomeDraft {
+  if (!draft || draft.documentType !== "voucher") return draft
+  if (!voucherReferenceMissing(draft)) return draft
+  if (draft.uncertainFields?.includes(NO_REFERENCE_MARK)) return draft
+  return { ...draft, uncertainFields: [...(draft.uncertainFields ?? []), NO_REFERENCE_MARK] }
 }
