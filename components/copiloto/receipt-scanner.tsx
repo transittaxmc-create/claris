@@ -201,6 +201,19 @@ export function ReceiptScanner({
   // nacen amarrados.
   const incomeCaptureRef = useRef<{ originalDataUrl: string; originalMimeType: string; originalByteSize: number; archiveDataUrl: string; archiveMimeType: string } | null>(null)
   const incomeScanIdRef = useRef<string>("")
+  // §132 (Miguel, 2026-12-08, llamada): VARIAS FOTOS A LA VEZ. Hasta
+  // hoy la subida tomaba UNA foto (files[0]) y empezar otro escaneo
+  // BORRABA la revisión anterior sin guardar — una foto se perdía en
+  // silencio. Ahora las fotos entran a una COLA: cada una se lee por
+  // separado, con su propia revisión, su propio registro y su propia
+  // captura en el teléfono (§130); una foto nueva JAMÁS pisa la
+  // revisión que Miguel está mirando — espera su turno.
+  const scanQueueRef = useRef<File[]>([])
+  const scanningRef = useRef(false)
+  const reviewPendingRef = useRef(false)
+  const scanBatchRef = useRef<{ current: number; total: number } | null>(null)
+  const [scanBatch, setScanBatch] = useState<{ current: number; total: number; waiting: number } | null>(null)
+  const startNextScanRef = useRef<() => void>(() => {})
 
   // Accounts/registers para "Which account did it come from?" (mismos que MONEY).
   const [snapshotAccounts, setSnapshotAccounts] = useState<any[]>([])
@@ -282,7 +295,9 @@ export function ReceiptScanner({
   const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (categoria !== "__new__" && Boolean(categoria) && Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady)))
 
   const escanear = useCallback(async (file: File) => {
+    scanningRef.current = true
     if (direccion === "ingreso") {
+      reviewPendingRef.current = false
       incomeCaptureRef.current = null
       incomeScanIdRef.current = ""
       setIncomeEvidenceRequired(true)
@@ -488,6 +503,17 @@ export function ReceiptScanner({
                 pickup: typeof row?.pickup === "string" ? row.pickup : undefined,
                 dropoff: typeof row?.dropoff === "string" ? row.dropoff : undefined,
                 netAmount: Math.round(net * 100) / 100,
+                // §132: si la foto enseña el desglose o los números de
+                // ESTA fila, la fila los trae y su viaje nace completo.
+                grossAmount: row?.grossAmount != null && Number.isFinite(Number(row.grossAmount)) ? Math.round(Number(row.grossAmount) * 100) / 100 : undefined,
+                deductionsTotal: row?.deductionsTotal != null && Number.isFinite(Number(row.deductionsTotal)) ? Math.round(Number(row.deductionsTotal) * 100) / 100 : undefined,
+                displayedTotal: row?.displayedTotal != null && Number.isFinite(Number(row.displayedTotal)) ? Math.round(Number(row.displayedTotal) * 100) / 100 : undefined,
+                voucherNo: typeof row?.voucherNo === "string" ? row.voucherNo : undefined,
+                confirmationNo: typeof row?.confirmationNo === "string" ? row.confirmationNo : undefined,
+                referenceId: typeof row?.referenceId === "string" ? row.referenceId : undefined,
+                passengerName: typeof row?.passenger === "string" ? row.passenger : undefined,
+                pickupTime: typeof row?.pickupTime === "string" ? row.pickupTime : undefined,
+                dropoffTime: typeof row?.dropoffTime === "string" ? row.dropoffTime : undefined,
               }]
             })
           : []
@@ -555,6 +581,9 @@ export function ReceiptScanner({
         }
         setComercio(draft.platform === "unknown" ? "Platform income" : draft.platform === "classic_ryde" ? "Classic Ryde" : draft.platform.toUpperCase())
         setAviso({ tipo: "ok", texto: "Income screenshot read and category suggested. Verify the category, platform, every amount and trip detail before saving." })
+        // §132: hay una revisión viva esperando su Save — la cola no
+        // avanza hasta que se guarde (o Miguel cierre el escáner).
+        reviewPendingRef.current = true
         return
       }
       // Para PDFs/statements de bill el API devuelve amountDue / dueDate
@@ -601,6 +630,10 @@ export function ReceiptScanner({
       setAviso({ tipo: "error", texto: String((err as Error)?.message || err) })
     } finally {
       setLeyendo(false)
+      scanningRef.current = false
+      // §132: si esta foto no dejó revisión viva (falló la lectura),
+      // la cola sigue con la siguiente — una foto mala no mata la tanda.
+      if (!reviewPendingRef.current) startNextScanRef.current()
     }
   }, [direccion])
 
@@ -612,6 +645,68 @@ export function ReceiptScanner({
       escanear(initialFile)
     }
   }, [initialFile, escanear])
+
+  // §132: el pulso de la tanda (foto N de M, cuántas esperan) vive en
+  // los refs; el estado solo lo pinta.
+  const syncScanBatch = useCallback(() => {
+    const batch = scanBatchRef.current
+    if (!batch) {
+      setScanBatch(null)
+      return
+    }
+    setScanBatch({ current: batch.current, total: batch.total, waiting: scanQueueRef.current.length })
+  }, [])
+
+  // §132: la siguiente foto de la cola entra SOLO si no hay lectura en
+  // curso ni revisión sin guardar — la revisión viva manda.
+  const startNextQueuedScan = useCallback(() => {
+    if (scanningRef.current || reviewPendingRef.current) return
+    const next = scanQueueRef.current.shift()
+    if (!next) {
+      scanBatchRef.current = null
+      setScanBatch(null)
+      return
+    }
+    const batch = scanBatchRef.current ?? { current: 0, total: 1 }
+    batch.current += 1
+    if (batch.total < batch.current) batch.total = batch.current
+    scanBatchRef.current = batch
+    syncScanBatch()
+    void escanear(next)
+  }, [escanear, syncScanBatch])
+  startNextScanRef.current = startNextQueuedScan
+
+  // §132: toda foto que entra (cámara, subida, tanda) pasa por aquí:
+  // en ingreso se encola; en gasto sigue el camino de una sola foto.
+  const enqueueScanFiles = useCallback(
+    (files: File[]) => {
+      if (!files.length) return
+      if (direccion !== "ingreso") {
+        escanear(files[0])
+        return
+      }
+      scanQueueRef.current.push(...files)
+      const batch = scanBatchRef.current ?? { current: 0, total: 0 }
+      batch.total += files.length
+      scanBatchRef.current = batch
+      syncScanBatch()
+      startNextQueuedScan()
+    },
+    [direccion, escanear, startNextQueuedScan, syncScanBatch],
+  )
+
+  // §132: tras guardar una foto de la tanda, la siguiente entra sola;
+  // el escáner solo se cierra cuando la cola se acaba, como siempre.
+  const advanceScanQueueOrClose = useCallback(() => {
+    reviewPendingRef.current = false
+    if (scanQueueRef.current.length > 0) {
+      startNextQueuedScan()
+    } else {
+      scanBatchRef.current = null
+      setScanBatch(null)
+      onClose()
+    }
+  }, [onClose, startNextQueuedScan])
 
   async function guardar() {
     if (!listo || leyendo) return
@@ -732,7 +827,8 @@ export function ReceiptScanner({
         try {
           saveLearnedIncomeFingerprints(learnIncomeFingerprint(loadLearnedIncomeFingerprints(), { ...platformIncome, platform: incomePlatform }, incomePlatform, new Date().toISOString()))
         } catch {}
-        onClose()
+        // §132: si la tanda trae más fotos, la siguiente entra sola.
+        advanceScanQueueOrClose()
         return
       }
       let incomeSaved = false
@@ -782,8 +878,13 @@ export function ReceiptScanner({
         // FINAL (con el tipo de documento que Miguel dejó en el selector).
         draft.uncertainFields = markVoucherWithoutReference(draft).uncertainFields
         const existing = (() => { try { const x = JSON.parse(localStorage.getItem(FINANCE_SCHEDULES_KEY) || "[]"); return Array.isArray(x) ? x : [] } catch { return [] } })()
-        const duplicateKey = platformIncomeDuplicateKey({ platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined })
-        if (isPlatformIncomeDuplicate(existing.map((x: any) => ({ duplicateKey: x?.platformIncome?.duplicateKey })), { platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined })) {
+        // §132 (regla de Miguel): el candidato anti-duplicado de un
+        // VIAJE se identifica por su foto (hash), por su número o por
+        // su escaneo — nunca por plataforma+fecha+monto: dos viajes
+        // parecidos con número distinto NO son duplicado.
+        const dupInput = { platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined, scanId: incomeScanIdRef.current || undefined }
+        const duplicateKey = platformIncomeDuplicateKey(dupInput)
+        if (isPlatformIncomeDuplicate(existing.map((x: any) => ({ duplicateKey: x?.platformIncome?.duplicateKey })), dupInput)) {
           setAviso({ tipo: "error", texto: "This platform income screenshot or trip appears to have already been saved. Duplicate blocked." })
           return
         }
@@ -880,7 +981,8 @@ export function ReceiptScanner({
           ...resolveScheduleEnds(fecha, endsParam),
         })
       }
-      onClose()
+      // §132: si la tanda trae más fotos, la siguiente entra sola.
+      advanceScanQueueOrClose()
       return
     }
     const expense: Expense = {
@@ -947,7 +1049,7 @@ export function ReceiptScanner({
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0]
-          if (f) escanear(f)
+          if (f) enqueueScanFiles([f])
           e.target.value = ""
         }}
       />
@@ -955,10 +1057,11 @@ export function ReceiptScanner({
         ref={uploadRef}
         type="file"
         accept="image/*,application/pdf"
+        multiple
         className="hidden"
         onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) escanear(f)
+          const files = Array.from(e.target.files || [])
+          if (files.length) enqueueScanFiles(files)
           e.target.value = ""
         }}
       />
@@ -981,7 +1084,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeListTrips([]); setIncomeCollapsedGroups([]); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); incomeCaptureRef.current = null; incomeScanIdRef.current = ""; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setDireccion(d); scanQueueRef.current = []; scanBatchRef.current = null; setScanBatch(null); reviewPendingRef.current = false; setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeListTrips([]); setIncomeCollapsedGroups([]); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); incomeCaptureRef.current = null; incomeScanIdRef.current = ""; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -1018,7 +1121,7 @@ export function ReceiptScanner({
             </button>
           </div>
           <p className="mt-1.5 text-center text-[10.5px] leading-snug" style={{ color: FAINT }}>
-            TAKE PHOTO opens the camera. UPLOAD PHOTO picks a photo, screenshot or PDF bill you already have.
+            TAKE PHOTO opens the camera. UPLOAD PHOTO picks a photo, screenshot or PDF bill you already have. For income you can pick SEVERAL photos at once — each one is read separately and saves as its own record, in order; a photo with several trips on it saves one record per trip.
           </p>
 
           {foto && (
@@ -1044,6 +1147,11 @@ export function ReceiptScanner({
             <div className="mt-3 rounded-xl border p-3" style={{ borderColor: LINE, background: BG }}>
               <p className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: SUB }}>Platform income review</p>
               <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Filled in by the scanner. Check the platform, the date and the amounts, then Save — the capture is kept on this phone first and its cloud copy uploads at the end of the day. Anything can be fixed later by editing the record.</p>
+              {scanBatch && scanBatch.total > 1 && (
+                <p className="mt-2 rounded-lg px-3 py-2 text-[11px] font-bold" style={{ background: SURFACE, color: INK }}>
+                  Photo {scanBatch.current} of {scanBatch.total} in this batch — each photo saves as its own record.{scanBatch.waiting > 0 ? ` ${scanBatch.waiting} more waiting after this one.` : ""}
+                </p>
+              )}
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Platform
                 <select value={incomePlatform} onChange={(e) => { const nextPlatform = e.target.value as IncomePlatform; setIncomePlatform(nextPlatform); setCategoria(suggestIncomeCategory({ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines })) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
                   <option value="unknown">Choose platform…</option><option value="uber">Uber</option><option value="lyft">Lyft</option><option value="doordash">DoorDash</option><option value="instacart">Instacart</option><option value="classic_ryde">Classic Ryde</option><option value="other">Other</option>
@@ -1069,14 +1177,20 @@ export function ReceiptScanner({
                 <div className="mt-3">
                   <p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>Jobs in this list — each one saves as its own trip</p>
                   {incomeListTrips.map((row) => (
-                    <div key={row.tripId} className="mt-1 flex items-baseline justify-between gap-2 text-[11px]">
-                      <span className="min-w-0 truncate" style={{ color: SUB }}>{row.time ? `${row.time} · ` : ""}#{row.tripId}{row.pickup || row.dropoff ? ` · ${row.pickup || "—"} → ${row.dropoff || "—"}` : ""}</span>
-                      <span className="shrink-0 font-semibold tabular-nums" style={{ color: INK }}>{row.netAmount.toFixed(2)}</span>
+                    <div key={row.tripId} className="mt-1">
+                      <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                        <span className="min-w-0 truncate" style={{ color: SUB }}>{row.time ? `${row.time} · ` : ""}#{row.tripId}{row.pickup || row.dropoff ? ` · ${row.pickup || "—"} → ${row.dropoff || "—"}` : ""}</span>
+                        <span className="shrink-0 font-semibold tabular-nums" style={{ color: INK }}>{row.netAmount.toFixed(2)}</span>
+                      </div>
+                      {(row.grossAmount != null || row.deductionsTotal != null) && (
+                        <p className="text-[10px]" style={{ color: FAINT }}>{[row.grossAmount != null ? `Gross ${row.grossAmount.toFixed(2)}` : "", row.deductionsTotal != null ? `Deductions ${row.deductionsTotal.toFixed(2)}` : "", `Net ${row.netAmount.toFixed(2)}`].filter(Boolean).join(" · ")}</p>
+                      )}
                     </div>
                   ))}
                   <p className="mt-2 text-[11px] font-bold" style={{ color: SUB }}>
                     List total {incomeListTrips.reduce((s, row) => s + row.netAmount, 0).toFixed(2)}
-                    {platformIncome.displayedTotal != null && Math.abs(platformIncome.displayedTotal - incomeListTrips.reduce((s, row) => s + row.netAmount, 0)) < 0.005 ? " — matches the day total printed on the screen." : ""}
+                    {platformIncome.displayedTotal != null && Math.abs(platformIncome.displayedTotal - incomeListTrips.reduce((s, row) => s + row.netAmount, 0)) < 0.005 ? " — matches the total printed on the screen." : ""}
+                    {platformIncome.displayedTotal != null && Math.abs(platformIncome.displayedTotal - incomeListTrips.reduce((s, row) => s + row.netAmount, 0)) >= 0.005 ? ` — the screen prints a total of ${platformIncome.displayedTotal.toFixed(2)}: difference ${(incomeListTrips.reduce((s, row) => s + row.netAmount, 0) - platformIncome.displayedTotal).toFixed(2)}. The trips save exactly as read — nothing was adjusted to force a match.` : ""}
                   </p>
                   {incomeCollapsedGroups.map((g, i) => (
                     <p key={i} className="mt-1 text-[11px]" style={{ color: SUB }}>Also on this screen: {g.date || "another day"}{g.trips ? ` · ${g.trips} Trip${g.trips === 1 ? "" : "s"}` : ""} · {g.total.toFixed(2)} — its jobs are not visible in this photo, so it saves to the inbox for review with no trip created. Nothing seen is lost.</p>

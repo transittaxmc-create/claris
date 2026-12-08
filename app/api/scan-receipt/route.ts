@@ -58,7 +58,12 @@ interface AnalysisResult {
   documentType?: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "trip_list" | "unknown"
   // §131: filas de una lista de jobs («Ready to Pay» de Classic Ryde):
   // un objeto por fila VISIBLE, cada una un viaje con su job # y su neto.
-  listTrips?: Array<{ tripId?: string; date?: string; time?: string; pickup?: string; dropoff?: string; netAmount?: number }>
+  // §132: el caso general — CUALQUIER imagen con varios viajes separados
+  // (lista de otra plataforma, pantalla de ganancias con varios viajes,
+  // varios vouchers/recibos en una foto): una fila por viaje VISIBLE, y
+  // la fila trae también el desglose y los números de ESE viaje cuando
+  // la foto los enseña.
+  listTrips?: Array<{ tripId?: string; date?: string; time?: string; pickup?: string; dropoff?: string; netAmount?: number; grossAmount?: number; deductionsTotal?: number; displayedTotal?: number; voucherNo?: string; confirmationNo?: string; referenceId?: string; passenger?: string; pickupTime?: string; dropoffTime?: string }>
   // §131: grupos de día COLAPSADOS de esa lista (el total se ve, los
   // jobs no): información visible que no se pierde ni se inventa.
   collapsedGroups?: Array<{ date?: string; trips?: number; total?: number }>
@@ -148,7 +153,7 @@ Return a JSON object with these exact keys:
 - platform: "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "other" | "unknown"
 - platformIdentified: true only when a visible name/logo or explicit document wording identifies the platform; otherwise false.
 - platformEvidence: exact visible evidence supporting platform, or null.
-- documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "trip_list" | "unknown". A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher". A screen listing SEVERAL jobs with their own job numbers and amounts (an earnings list) is "trip_list" — see the listTrips key and the CLASSIC RYDE guide below.
+- documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "trip_list" | "unknown". A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher". A screen listing SEVERAL jobs with their own job numbers and amounts (an earnings list) is "trip_list" — see the listTrips key and the CLASSIC RYDE guide below. MORE GENERALLY (§132): if ONE photo or screenshot shows SEVERAL SEPARATE TRIPS — each one its own trip with its own total (trip cards on an earnings screen of ANY platform, several vouchers or receipts photographed together, a multi-trip payout screen) — it is also "trip_list": return EVERY visible trip in listTrips, one row per trip, never just the first one. A photo of a single trip is never "trip_list".
 - requestTime: request/accepted time if printed.
 - timeToPickup: preserve source wording such as "6 min" or "0.8 mi / 4 min".
 - pickupTime and dropoffTime: pickup and drop-off times; do not substitute request time.
@@ -161,7 +166,7 @@ Return a JSON object with these exact keys:
 - distance: numeric distance only when visible.
 - distanceUnit: "mi" | "km" | "unknown".
 - tripId: trip/order/earning identifier when visible, copied exactly.
-- listTrips: ONLY when the screen is a multi-job earnings LIST (documentType "trip_list"): an array with ONE object per VISIBLE job row — { tripId: the row's job number digits, date: that row's day-header date as YYYY-MM-DD, time: the row's time as printed, pickup, dropoff, netAmount: the row's amount }. Otherwise omit it or return an empty array. NEVER invent a job row for a collapsed day header whose jobs are not visible.
+- listTrips: ONLY when the image shows SEVERAL SEPARATE TRIPS (documentType "trip_list"): an array with ONE object per VISIBLE trip — { tripId: the trip's job/order/voucher number digits exactly as printed, date: that trip's date as YYYY-MM-DD (its day-header date on a grouped list), time: the trip's time as printed, pickup, dropoff, netAmount: the trip's own total (what that trip pays the driver) }. Read EVERY visible trip — a photo with three trips returns three rows, never only the first. When the photo ALSO shows that trip's own breakdown or identifiers, include them in its row: grossAmount, deductionsTotal, displayedTotal, voucherNo, confirmationNo, referenceId, passenger, pickupTime, dropoffTime — only what is actually printed for THAT trip. displayedTotal at the TOP level: when the screen prints ONE grand total covering all the visible trips, return it as displayedTotal so the rows' sum can be checked against it; when it prints none, leave displayedTotal null. Otherwise omit listTrips or return an empty array. NEVER invent a job row for a collapsed day header whose jobs are not visible.
 - collapsedGroups: ONLY for that same list screen: one object per COLLAPSED day header whose jobs are NOT visible — { date: the header date as YYYY-MM-DD, trips: the header's printed trip count, total: the header's printed total }. That money was seen and must not be lost; it is recorded for review without inventing any job. Omit when every group is expanded.
 - lineItems: array preserving EVERY separate earning, adjustment and withholding row (up to 100). Each item has id, exact visible label, kind, amount, currency, note, confidence. Never combine tips, bonuses, incentives, surge, tolls, fees, taxes or deductions into base fare. For a deduction/fee/tax that reduces driver payout, encode amount as NEGATIVE even if source prints an unsigned positive amount; note the exact printed amount and wording. Amounts added to earnings are positive. Preserve adjustment sign. Do not manufacture rows.
 - grossAmount, deductionsTotal, netAmount, displayedTotal: values explicitly shown, PLUS their arithmetic completion when every component row is visible: grossAmount = the sum of the positive component rows, deductionsTotal = the sum of the withholding rows (0 when the document shows none), netAmount = grossAmount − deductionsTotal. Never invent a component row that is not visible, and never emit a printed subtotal as its own row.
@@ -355,11 +360,26 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       // §131: las filas de una lista de jobs se sanean una a una — solo
       // viajan las que traen identidad (job #) y neto legibles; una fila
       // sin job # no es un viaje identificable y no se inventa.
+      // §132: el neto de la fila puede venir derivado de su propio
+      // desglose impreso (bruto − retenciones) o de su total exhibido
+      // cuando la pantalla no separa el neto; y la fila conserva el
+      // desglose y los números de ESE viaje cuando la foto los enseña.
+      // Una fila VISIBLE que se cae por no traer job # NO se pierde en
+      // silencio: se cuenta y la revisión lo enseña (uncertainFields).
       const rawListTrips = Array.isArray((parsed as any).listTrips) ? (parsed as any).listTrips : []
+      let droppedListRows = 0
       const listTrips = rawListTrips.slice(0, 40).flatMap((row: any) => {
         const tripId = cleanText(row?.tripId, 40)?.replace(/[^0-9A-Za-z-]/g, "")
+        const grossAmount = finiteMoney(row?.grossAmount)
+        const deductionsTotal = finiteMoney(row?.deductionsTotal)
+        const rowDisplayed = finiteMoney(row?.displayedTotal)
         const netAmount = finiteMoney(row?.netAmount)
-        if (!tripId || netAmount === undefined) return []
+          ?? (grossAmount !== undefined && deductionsTotal !== undefined ? Math.round((grossAmount - deductionsTotal) * 100) / 100 : undefined)
+          ?? rowDisplayed
+        if (!tripId || netAmount === undefined) {
+          if (row && typeof row === "object" && (row.netAmount !== undefined || row.grossAmount !== undefined || row.displayedTotal !== undefined || row.pickup || row.dropoff)) droppedListRows++
+          return []
+        }
         const rowDate = String(row?.date || "")
         return [{
           tripId,
@@ -368,6 +388,15 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
           pickup: cleanText(row?.pickup),
           dropoff: cleanText(row?.dropoff),
           netAmount,
+          grossAmount,
+          deductionsTotal,
+          displayedTotal: rowDisplayed,
+          voucherNo: cleanText(row?.voucherNo, 120),
+          confirmationNo: cleanText(row?.confirmationNo, 120),
+          referenceId: cleanText(row?.referenceId, 120),
+          passenger: cleanText(row?.passenger, 120),
+          pickupTime: cleanText(row?.pickupTime, 40),
+          dropoffTime: cleanText(row?.dropoffTime, 40),
         }]
       })
       // §131: los grupos colapsados se sanean igual — fecha con forma,
@@ -448,6 +477,11 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       result.deductionsTotal = completedTotals.deductionsTotal
       result.netAmount = completedTotals.netAmount
       result.reconcileBasis = completedTotals.reconcileBasis ?? result.reconcileBasis
+      // §132: una fila visible sin job # no se pierde en silencio — la
+      // revisión lo dice; el viaje no se inventa sin su número.
+      if (droppedListRows > 0) {
+        result.uncertainFields = [...(result.uncertainFields || []), `${droppedListRows}_visible_trip_rows_without_a_job_number_not_saved_as_trips`]
+      }
       console.log(`[scan-receipt] Platform income read in ${Date.now() - start}ms:`, result.platform, result.documentType, result.displayedTotal)
       return NextResponse.json({ success: true, result })
     }

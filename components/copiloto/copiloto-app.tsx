@@ -36,7 +36,7 @@ import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
 import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
-import { buildTripFromPlatformIncome, incomeDraftsSameTrip, incomeTripAmounts, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, registerPlatformForIncome, type PlatformIncomeDraft } from "./platform-income"
+import { buildTripFromPlatformIncome, incomeDraftsSameTrip, incomeTripAmounts, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, registerPlatformForIncome, scannedIncomeBackfillCandidates, type PlatformIncomeDraft } from "./platform-income"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
 import {
@@ -236,6 +236,10 @@ export function CopilotoApp() {
   // nunca se pierde ni se cuenta dos veces.
   const [incomeFill, setIncomeFill] = useState<{ entryId: string; amount: number; date: string; draft: PlatformIncomeDraft; n: number } | null>(null)
   const entryOpenTripRef = useRef(false)
+  // §132: espejo en ref de la fusión §128 viva — la bajada del inbox
+  // no debe tocar el ítem que TODAY está fundiendo en este momento.
+  const incomeFillRef = useRef<typeof incomeFill>(null)
+  useEffect(() => { incomeFillRef.current = incomeFill }, [incomeFill])
 
   /** §126: nace el Trip del REGISTER de un escaneo de ingreso viaje-like. */
   function createTripFromScannedIncome(entryId: string, amount: number, date: string, draft: PlatformIncomeDraft) {
@@ -274,6 +278,53 @@ export function CopilotoApp() {
       } catch {}
     }
   }
+
+  /**
+   * §132 (Miguel, 2026-12-08, llamada ~16:49 EST): LA BAJADA DEL INBOX.
+   * Todo ítem del Platform Income Inbox que ES un viaje y no tiene el
+   * suyo baja con su viaje creado — incluidos los guardados antes de
+   * §126, que nacieron cuando el escáner solo archivaba en el inbox y
+   * ninguna pasada volvía por ellos (el Uber de $42.41 de su foto del
+   * mediodía). La selección es la de platform-income.ts
+   * (scannedIncomeBackfillCandidates): enlazados, duplicados por
+   * número y fusiones vivas quedan fuera — nada baja dos veces. Cada
+   * ítem bajado se SELLA (tripBackfilledAt) en el propio inbox: si
+   * Miguel borra ese viaje a propósito, la bajada no lo resucita.
+   */
+  function backfillScannedIncomeTrips() {
+    try {
+      const key = "claris_platform_income_inbox_v1"
+      const raw = localStorage.getItem(key)
+      const entries = raw ? JSON.parse(raw) : []
+      if (!Array.isArray(entries)) return
+      const candidates = scannedIncomeBackfillCandidates({
+        entries,
+        trips: tripsRef.current,
+        pendingFillEntryId: incomeFillRef.current?.entryId,
+      })
+      if (!candidates.length) return
+      const done = new Set(candidates.map((c) => c.entryId))
+      for (const c of candidates) {
+        try { createTripFromScannedIncome(c.entryId, c.amount, c.date, c.draft) } catch {}
+      }
+      try {
+        const nowIso = new Date().toISOString()
+        localStorage.setItem(key, JSON.stringify(entries.map((e: any) => (e && done.has(e.id) ? { ...e, tripBackfilledAt: nowIso } : e))))
+      } catch {}
+    } catch {}
+  }
+
+  // §132: la bajada corre al terminar de hidratar y cada vez que la
+  // app vuelve a primer plano — los ítems viejos bajan solos, sin
+  // re-escanear ni borrar nada.
+  useEffect(() => {
+    if (!hydrated) return
+    backfillScannedIncomeTrips()
+    const onVis = () => { if (document.visibilityState === "visible") backfillScannedIncomeTrips() }
+    document.addEventListener("visibilitychange", onVis)
+    return () => document.removeEventListener("visibilitychange", onVis)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated])
 
   function handleDispatchFill(scan: DispatchScan): string | null {
     // Anti-duplicado: el mismo trabajo (voucher / Conf#) no entra dos veces.

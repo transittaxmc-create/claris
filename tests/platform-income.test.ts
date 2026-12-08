@@ -3,6 +3,7 @@ import test from "node:test"
 import { readFileSync } from "node:fs"
 import {
   buildTripFromPlatformIncome,
+  incomeDraftFromListRow,
   incomeTripAmounts,
   isPlatformIncomeDuplicate,
   isTripLikeIncomeDraft,
@@ -326,4 +327,73 @@ test("§131 wiring: the reader knows the Classic Ryde layouts, the scanner carri
   // El guardado enriquece el registro del mismo job en vez de duplicarlo.
   assert.match(appRoot, /incomeDraftsSameTrip/)
   assert.match(appRoot, /mergeIncomeDraftEnrichment/)
+})
+
+test("§132 duplicate key: the trip NUMBER rules — look-alike trips are never merged by similarity", () => {
+  // Dos vouchers de Classic Ryde que se ven iguales (misma plataforma,
+  // misma fecha, mismo total) pero de ESCANEOS distintos y sin número
+  // legible: claves distintas — jamás se bloquean como duplicado.
+  const a = platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, scanId: "scan-a" })
+  const b = platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, scanId: "scan-b" })
+  assert.notEqual(a, b)
+  assert.equal(a, "scan:scan-a")
+  assert.equal(
+    isPlatformIncomeDuplicate([{ duplicateKey: a }], { platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, scanId: "scan-b" }),
+    false,
+  )
+  // Con número distinto, más claro todavía: trip: gana siempre.
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, tripId: "2461001", scanId: "scan-a" }),
+    "trip:classic_ryde:2461001",
+  )
+  // La clave semántica sobrevive SOLO donde no hay viaje: el marcador
+  // de grupo colapsado (trip_list) y los documentos de período.
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "trip_list", date: "2026-11-23", displayedTotal: 49.4 }),
+    "semantic:classic_ryde:trip_list:2026-11-23:4940",
+  )
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: "uber", documentType: "weekly_statement", date: "2026-12-07", displayedTotal: 500 }),
+    "semantic:uber:weekly_statement:2026-12-07:50000",
+  )
+})
+
+test("§132 a list row carries its own printed breakdown and numbers into its trip draft", () => {
+  const value = incomeDraftFromListRow({
+    platform: "uber",
+    platformIdentified: true,
+    row: {
+      tripId: "uber-t9",
+      date: "2026-12-08",
+      time: "9:02 AM",
+      pickup: "JFK Airport, Queens, NY",
+      dropoff: "350 5th Ave, New York, NY",
+      netAmount: 27.5,
+      grossAmount: 30,
+      deductionsTotal: 2.5,
+      displayedTotal: 27.5,
+      voucherNo: "V-9",
+      confirmationNo: "C-9",
+      referenceId: "R-9",
+      passengerName: "Doe, Jane",
+    },
+  })
+  assert.equal(value.documentType, "voucher")
+  assert.equal(value.tripId, "uber-t9")
+  assert.equal(value.grossAmount, 30)
+  assert.equal(value.deductionsTotal, 2.5)
+  assert.equal(value.netAmount, 27.5)
+  assert.equal(value.displayedTotal, 27.5)
+  assert.equal(value.voucherNo, "V-9")
+  assert.equal(value.confirmationNo, "C-9")
+  assert.equal(value.referenceId, "R-9")
+  assert.equal(value.passengerName, "Doe, Jane")
+  assert.equal(value.pickup, "JFK Airport, Queens, NY")
+  assert.equal(value.dropoff, "350 5th Ave, New York, NY")
+  // La fila pelada de siempre (solo neto) sigue naciendo igual que en §131.
+  const bare = incomeDraftFromListRow({ platform: "classic_ryde", row: { tripId: "2460096", date: "2026-11-24", netAmount: 66.36 } })
+  assert.equal(bare.grossAmount, undefined)
+  assert.equal(bare.netAmount, 66.36)
+  assert.equal(bare.displayedTotal, 66.36)
+  assert.deepEqual(bare.lineItems, [])
 })

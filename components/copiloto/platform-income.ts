@@ -186,20 +186,43 @@ export function platformIncomeDuplicateKey(input: {
   tripId?: string
   displayedTotal?: number
   imageHash?: string
+  scanId?: string
 }): string {
   const platform = input.platform || "unknown"
   const imageHash = String(input.imageHash || "").trim().toLowerCase()
   if (imageHash) return `image:${imageHash}`
   const tripId = String(input.tripId || "").trim().toLowerCase()
   if (tripId) return `trip:${platform}:${tripId}`
-  const cents = toCents(input.displayedTotal)
-  return [
-    "semantic",
-    platform,
-    input.documentType || "unknown",
-    String(input.date || "").slice(0, 10),
-    cents == null ? "no-total" : String(cents),
-  ].join(":")
+  // §132 (Miguel, 2026-12-08, llamada): EL NÚMERO MANDA. De las fotos
+  // que él mandó, DOS se veían iguales — misma base (Classic Ryde),
+  // misma fecha, montos parecidos — y eran DOS VIAJES DIFERENTES: el
+  // número del viaje es lo único que decide si dos documentos son el
+  // mismo viaje. Sin número NO se fusiona por parecido: cada escaneo
+  // sin número es su propio documento (clave del escaneo, nunca la
+  // semántica de plataforma+fecha+total). La clave semántica queda SOLO
+  // para los registros que NO son un viaje — el marcador de grupo
+  // colapsado de una lista (§131) y los documentos de período/ajuste,
+  // cuyo dinero jamás nace como viaje: re-escanear el mismo statement
+  // sigue sin duplicar su marcador, pero ningún viaje se junta con otro
+  // por parecerse.
+  if (
+    input.documentType === "trip_list" ||
+    input.documentType === "earnings_summary" ||
+    input.documentType === "weekly_statement" ||
+    input.documentType === "adjustment"
+  ) {
+    const cents = toCents(input.displayedTotal)
+    return [
+      "semantic",
+      platform,
+      input.documentType,
+      String(input.date || "").slice(0, 10),
+      cents == null ? "no-total" : String(cents),
+    ].join(":")
+  }
+  const scanId = String(input.scanId || "").trim().toLowerCase()
+  if (scanId) return `scan:${scanId}`
+  return `unique:${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`}`
 }
 
 export function isPlatformIncomeDuplicate(
@@ -746,13 +769,31 @@ export interface IncomeListTripRow {
   dropoff?: string
   /** El Amount Earned de la fila: el neto del conductor, sin desglose. */
   netAmount: number
+  /**
+   * §132: cuando la foto SÍ enseña el desglose de ESTE viaje (bruto,
+   * retenciones, total exhibido) o sus demás números (voucher,
+   * confirmación, referencia, pasajero, horas de recogida/dejada), la
+   * fila los trae y el viaje nace COMPLETO — no solo con el neto pelado.
+   * Lo que la foto no enseña queda vacío: no se inventa nada.
+   */
+  grossAmount?: number
+  deductionsTotal?: number
+  displayedTotal?: number
+  voucherNo?: string
+  confirmationNo?: string
+  referenceId?: string
+  passengerName?: string
+  pickupTime?: string
+  dropoffTime?: string
+  lineItems?: PlatformIncomeLine[]
 }
 
 /**
  * El borrador de ingreso de UNA fila de la lista: un voucher de viaje
  * individual (nace como Trip, §126) con el neto impreso de la fila y su
- * job # como identidad. Sin líneas: la fila no trae desglose y no se
- * inventa ninguno.
+ * job # como identidad. §131: la fila «Ready to Pay» no trae desglose y
+ * no se inventa ninguno. §132: si la foto enseña el desglose de la fila
+ * (otra plataforma, otra pantalla), el borrador lo conserva entero.
  */
 export function incomeDraftFromListRow(input: {
   platform: IncomePlatform
@@ -768,13 +809,21 @@ export function incomeDraftFromListRow(input: {
     platformEvidence: input.platformEvidence,
     documentType: "voucher",
     date: row.date,
-    pickupTime: row.time,
+    time: row.time,
+    pickupTime: row.pickupTime || row.time,
+    dropoffTime: row.dropoffTime,
     pickup: row.pickup,
     dropoff: row.dropoff,
     tripId: row.tripId,
-    lineItems: [],
+    voucherNo: row.voucherNo,
+    confirmationNo: row.confirmationNo,
+    referenceId: row.referenceId,
+    passengerName: row.passengerName,
+    lineItems: Array.isArray(row.lineItems) ? row.lineItems : [],
+    grossAmount: row.grossAmount,
+    deductionsTotal: row.deductionsTotal,
     netAmount: row.netAmount,
-    displayedTotal: row.netAmount,
+    displayedTotal: row.displayedTotal ?? row.netAmount,
     reconcileBasis: null,
     unrecognizedFields: [],
     uncertainFields: [],
@@ -820,6 +869,72 @@ export function incomeDraftFromCollapsedGroup(input: {
     unrecognizedFields: [],
     uncertainFields: ["collapsed_day_group_jobs_not_visible", NO_REFERENCE_MARK],
   }
+}
+
+/**
+ * §132 (Miguel, 2026-12-08, llamada ~16:49 EST): LA BAJADA DEL INBOX.
+ * Su reporte: un ítem del Platform Income Inbox llevaba TODO EL DÍA
+ * arriba y nunca bajó a viaje. La causa, probada en el código: el
+ * viaje de un escaneo nace SOLO en el acto de guardar (§126/§128/§131)
+ * — un ítem guardado ANTES de §126 (el escáner de ese momento solo
+ * archivaba en el inbox: el Uber de $42.41 de su foto del mediodía) no
+ * tiene viaje y NINGUNA pasada volvía a mirar los ítems viejos; la
+ * misma orfandad alcanza a una fusión §128 que nunca se asentó (app
+ * cerrada a mitad) y a cualquier fallo silencioso del nacimiento.
+ *
+ * Esta función elige, entre los ítems del inbox y los viajes actuales,
+ * los que deben bajar AHORA: el ítem ES un viaje (isTripLikeIncomeDraft),
+ * trae dinero, y no existe ya su viaje. NUNCA duplica:
+ *  - se salta si un viaje ya enlaza el ítem (raw.platformIncomeId);
+ *  - se salta si un viaje ya lleva su duplicateKey;
+ *  - se salta si es la fusión §128 viva (pendingFillEntryId);
+ *  - entre los propios candidatos, dos ítems del MISMO viaje (mismo
+ *    job #/Conf#, incomeDraftsSameTrip) bajan UNA sola vez;
+ *  - se salta si el ítem ya bajó por esta vía antes (tripBackfilledAt):
+ *    si Miguel borra ese viaje a propósito, la bajada NO lo resucita.
+ * Los documentos de período y los marcadores de grupo colapsado no son
+ * viajes (no son trip-like): se quedan en el inbox, como siempre.
+ */
+export interface ScannedIncomeBackfillCandidate {
+  entryId: string
+  amount: number
+  date: string
+  draft: PlatformIncomeDraft
+}
+
+export function scannedIncomeBackfillCandidates(input: {
+  entries: Array<{ id?: unknown; amount?: unknown; date?: unknown; platformIncome?: PlatformIncomeDraft; tripBackfilledAt?: unknown }>
+  trips: Array<{ raw?: { platformIncomeId?: unknown; incomeDuplicateKey?: unknown } | null }>
+  pendingFillEntryId?: string
+}): ScannedIncomeBackfillCandidate[] {
+  const linkedIds = new Set<string>()
+  const linkedKeys = new Set<string>()
+  for (const t of input.trips || []) {
+    const raw = (t?.raw ?? {}) as { platformIncomeId?: unknown; incomeDuplicateKey?: unknown }
+    if (typeof raw.platformIncomeId === "string" && raw.platformIncomeId) linkedIds.add(raw.platformIncomeId)
+    if (typeof raw.incomeDuplicateKey === "string" && raw.incomeDuplicateKey) linkedKeys.add(raw.incomeDuplicateKey)
+  }
+  const handled: PlatformIncomeDraft[] = []
+  const out: ScannedIncomeBackfillCandidate[] = []
+  for (const entry of input.entries || []) {
+    const entryId = typeof entry?.id === "string" ? entry.id : ""
+    const draft = entry?.platformIncome
+    if (!entryId || !draft) continue
+    if (entry.tripBackfilledAt) continue
+    if (!isTripLikeIncomeDraft(draft)) continue
+    if (linkedIds.has(entryId)) continue
+    if (draft.duplicateKey && linkedKeys.has(draft.duplicateKey)) continue
+    if (input.pendingFillEntryId && input.pendingFillEntryId === entryId) continue
+    if (handled.some((d) => incomeDraftsSameTrip(d, draft))) continue
+    const amount = Number(entry.amount) || 0
+    const money = Math.max(amount, Number(draft.displayedTotal) || 0, Number(draft.netAmount) || 0, Number(draft.grossAmount) || 0)
+    if (!(money > 0)) continue
+    handled.push(draft)
+    linkedIds.add(entryId)
+    if (draft.duplicateKey) linkedKeys.add(draft.duplicateKey)
+    out.push({ entryId, amount, date: String(entry.date || draft.date || ""), draft })
+  }
+  return out
 }
 
 /** La identidad de viaje de un borrador: su job # o su Conf#. */

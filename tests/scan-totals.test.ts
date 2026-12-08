@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
+import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, flushIncomeEvidence, incomeCaptureDueAt, newIncomeCapture, planIncomeEvidenceFlush, type LocalIncomeCapture } from "../components/copiloto/income-evidence-store.ts"
 import { applyDispatchToTrip, type DispatchScan } from "../components/copiloto/dispatch-scan.ts"
 import { applyBankMatchesToTrips, groupByPlatform, reconStateOf, reconSummary } from "../components/copiloto/reconciliation.ts"
@@ -1103,4 +1103,206 @@ test("§131 wiring: the list saves row by row, the capture ties to the first row
   assert.ok(scanner.includes("markVoucherWithoutReference"), "a voucher without any number must be born with its visible mark")
   assert.ok(scanner.includes("passengerName"), "the passenger printed on the document must travel into the record")
   assert.ok(scanner.includes("incomeDraftFromCollapsedGroup"), "a collapsed group must land as a marked inbox record")
+})
+
+/**
+ * §132 (Miguel, 2026-12-08, llamada ~16:43–16:49 EST): TRES frentes.
+ * (1) UNA foto con VARIOS viajes separados — cada uno con su total —
+ *     debe leerlos TODOS: el otro día subió una y solo leyó uno.
+ * (2) VARIAS fotos a la vez: cada una su propio registro (él va a
+ *     mandar los viajes por separado, una foto por viaje); dos fotos
+ *     que se ven IGUALES pero son viajes distintos NO se juntan — el
+ *     número manda.
+ * (3) LA BAJADA DEL INBOX: un ítem que es un viaje y quedó sin el suyo
+ *     (el Uber de $42.41 guardado antes de §126) baja con su viaje
+ *     creado, sin duplicar.
+ * Y la verificación de totales que pidió en la misma llamada: los
+ * grupos por plataforma y el Gross del día cuadran con los viajes
+ * escaneados — el daño de §126 no volvió.
+ */
+
+test("§132 one photo with SEVERAL separate trips (another platform): every trip is read and born — none lost in silence", () => {
+  // Una pantalla de ganancias de Uber con TRES viajes visibles, cada
+  // uno con su número y su total; dos traen su desglose impreso.
+  const rows = [
+    { tripId: "uber-t1", date: DAY, time: "9:02 AM", pickup: "JFK Airport, Queens, NY", dropoff: "350 5th Ave, New York, NY", grossAmount: 30, deductionsTotal: 2.5, netAmount: 27.5, displayedTotal: 27.5 },
+    { tripId: "uber-t2", date: DAY, time: "11:47 AM", pickup: "LaGuardia Airport, Queens, NY", dropoff: "120 E 86th St, New York, NY", grossAmount: 22.4, deductionsTotal: 0, netAmount: 22.4, displayedTotal: 22.4 },
+    { tripId: "uber-t3", date: DAY, time: "2:15 PM", pickup: "Penn Station, New York, NY", dropoff: "1 MetLife Stadium Dr, East Rutherford, NJ", netAmount: 15.75, displayedTotal: 15.75 },
+  ]
+  const trips = rows.map((row, i) =>
+    buildTripFromPlatformIncome({
+      id: `trip-uber-multi-${row.tripId}`,
+      entryId: `income-uber-multi-${row.tripId}`,
+      amount: row.netAmount,
+      date: DAY,
+      draft: incomeDraftFromListRow({ platform: "uber", platformIdentified: true, row }),
+      nowIso: "2026-12-08T22:00:00.000Z",
+      fallbackTime: "09:00",
+    }),
+  )
+  // TODOS nacen — antes solo nacía el primero.
+  assert.equal(trips.length, 3)
+  assert.deepEqual(trips.map((t) => t.ref), ["uber-t1", "uber-t2", "uber-t3"])
+  // Cada uno con SU dinero: el desglose de la fila manda en su viaje.
+  assert.equal(grossOf(trips[0]), 30)
+  assert.equal(netOf(trips[0]), 27.5)
+  assert.equal(grossOf(trips[1]), 22.4)
+  assert.equal(netOf(trips[2]), 15.75)
+  // El cuadre del conjunto: la suma de los viajes ES el total impreso.
+  const rowsNet = rows.reduce((s, r) => s + r.netAmount, 0)
+  assert.equal(round2(rowsNet), 65.65)
+  const totals = headerTotals(dayTrips(trips, DAY))
+  assert.equal(totals.count, 3)
+  assert.equal(totals.net, 65.65)
+  assert.equal(totals.gross, 68.15) // 30.00 + 22.40 + 15.75
+  const groups = groupByPlatform(dayTrips(trips, DAY))
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].platform, "Uber")
+  assert.equal(groups[0].net, 65.65)
+})
+
+test("§132 the NUMBER rules: two look-alike Classic Ryde photos with different job numbers are TWO trips — never merged by similarity", () => {
+  // Las dos fotos que Miguel mandó se veían iguales — misma base,
+  // misma fecha, mismo cargo $59.00 — y eran DOS viajes. Solo el
+  // número las distingue, y el número manda.
+  const a = { ...classicRydeDispatchDraft(), tripId: "2461001", confirmationNo: "2461001" }
+  const b = { ...classicRydeDispatchDraft(), tripId: "2461002", confirmationNo: "2461002" }
+  assert.equal(incomeDraftsSameTrip(a, b), false)
+  const keyA = platformIncomeDuplicateKey({ platform: a.platform, documentType: a.documentType, date: a.date, tripId: a.tripId, displayedTotal: a.displayedTotal })
+  const keyB = platformIncomeDuplicateKey({ platform: b.platform, documentType: b.documentType, date: b.date, tripId: b.tripId, displayedTotal: b.displayedTotal })
+  assert.notEqual(keyA, keyB)
+  assert.equal(isPlatformIncomeDuplicate([{ duplicateKey: keyA }], { platform: b.platform, documentType: b.documentType, date: b.date, tripId: b.tripId, displayedTotal: b.displayedTotal }), false)
+  // Y SIN número tampoco hay fusión por parecido: misma plataforma,
+  // misma fecha, mismo monto — dos escaneos distintos, dos claves.
+  const noNumA = platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, scanId: "scan-a" })
+  const noNumB = platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, scanId: "scan-b" })
+  assert.notEqual(noNumA, noNumB)
+  assert.equal(isPlatformIncomeDuplicate([{ duplicateKey: noNumA }], { platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, scanId: "scan-b" }), false)
+  // La MISMA foto sí es duplicado (su hash manda), y el mismo escaneo
+  // sin número conserva su clave (scan:).
+  assert.equal(
+    platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, imageHash: "FOTO1", scanId: "scan-a" }),
+    platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, imageHash: "foto1", scanId: "scan-b" }),
+  )
+  assert.equal(noNumA, platformIncomeDuplicateKey({ platform: "classic_ryde", documentType: "voucher", date: "2026-11-24", displayedTotal: 59, scanId: "scan-a" }))
+  // Los dos viajes parecidos NACEN y SUMAN los dos: 59 + 59.
+  const trips = [a, b].map((draft, i) =>
+    buildTripFromPlatformIncome({ id: `trip-cr-twin-${i}`, entryId: `income-cr-twin-${i}`, amount: 59, date: "2026-11-24", draft, nowIso: "2026-11-24T22:00:00.000Z", fallbackTime: "09:00" }),
+  )
+  const groups = groupByPlatform(dayTrips(trips, "2026-11-24"))
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].platform, "Classic Ryde")
+  assert.equal(groups[0].gross, 118)
+  assert.equal(groups[0].net, 118)
+})
+
+test("§132 the inbox comes DOWN: the pre-§126 Uber $42.41 (saved when the scanner was inbox-only) gets its trip — and every guard against double-counting holds", () => {
+  const stuckEntry = { id: "income-uber-4241", amount: 42.41, date: DAY, platformIncome: uberDraftFromPhoto() }
+  // Sin viajes: el ítem atascado ES candidato y baja.
+  const candidates = scannedIncomeBackfillCandidates({ entries: [stuckEntry], trips: [] })
+  assert.equal(candidates.length, 1)
+  assert.equal(candidates[0].entryId, "income-uber-4241")
+  const trip = buildTripFromPlatformIncome({ id: "trip-uber-backfill", entryId: candidates[0].entryId, amount: candidates[0].amount, date: candidates[0].date, draft: candidates[0].draft, nowIso: "2026-12-08T22:30:00.000Z", fallbackTime: "09:00" })
+  const totals = headerTotals(dayTrips([trip], DAY))
+  assert.equal(totals.gross, 42.41) // el $42.41 por fin suma
+  assert.equal(totals.net, 42.41)
+  const groups = groupByPlatform(dayTrips([trip], DAY))
+  assert.equal(groups[0].platform, "Uber")
+  assert.equal(groups[0].gross, 42.41)
+  // Ya enlazado → no baja otra vez.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [stuckEntry], trips: [trip] }).length, 0)
+  // Un viaje con su misma duplicateKey (image:uber4241) → tampoco.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [stuckEntry], trips: [{ raw: { incomeDuplicateKey: "image:uber4241" } }] }).length, 0)
+  // La fusión §128 viva de ese ítem → la bajada no lo toca.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [stuckEntry], trips: [], pendingFillEntryId: "income-uber-4241" }).length, 0)
+  // Ya bajado una vez (sello) → jamás resucita un viaje borrado.
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [{ ...stuckEntry, tripBackfilledAt: "2026-12-08T22:30:00.000Z" }], trips: [] }).length, 0)
+  // Un documento de PERÍODO no es un viaje: se queda en el inbox.
+  const periodEntry = { id: "income-period-1", amount: 500, date: DAY, platformIncome: { ...uberDraftFromPhoto(), documentType: "earnings_summary" as const, tripId: undefined, duplicateKey: undefined } }
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [periodEntry], trips: [] }).length, 0)
+  // Dos ítems del MISMO job (despacho + fila de la lista) bajan UNA vez.
+  const dispatchEntry = { id: "income-cr-dispatch-2460822", amount: 59, date: "2026-11-24", platformIncome: classicRydeDispatchDraft() }
+  const listEntry = { id: "income-cr-list-2460822", amount: 63.51, date: "2026-11-24", platformIncome: incomeDraftFromListRow({ platform: "classic_ryde", platformIdentified: true, row: { tripId: "2460822", date: "2026-11-24", netAmount: 63.51 } }) }
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [dispatchEntry, listEntry], trips: [] }).length, 1)
+})
+
+test("§132 totals check (Miguel, same call): platform groups and the day Gross add up with the scanned trips — the §126 damage is NOT back", () => {
+  // Día mixto 2026-11-24: la lista de Classic Ryde (5 viajes, $239.12)
+  // + el recibo de Uber de $42.41 escaneado ese día.
+  const crTrips = READY_TO_PAY_1124.map((row) =>
+    buildTripFromPlatformIncome({
+      id: `trip-cr-132-${row.tripId}`,
+      entryId: `income-cr-132-${row.tripId}`,
+      amount: row.netAmount,
+      date: "2026-11-24",
+      draft: incomeDraftFromListRow({ platform: "classic_ryde", platformIdentified: true, row: { ...row, date: "2026-11-24" } }),
+      nowIso: "2026-11-24T22:00:00.000Z",
+      fallbackTime: "09:00",
+    }),
+  )
+  const uberTrip = buildTripFromPlatformIncome({
+    id: "trip-uber-132",
+    entryId: "income-uber-132",
+    amount: 42.41,
+    date: "2026-11-24",
+    draft: { ...uberDraftFromPhoto(), date: "2026-11-24" },
+    nowIso: "2026-11-24T22:00:00.000Z",
+    fallbackTime: "09:00",
+  })
+  const day = dayTrips([...crTrips, uberTrip], "2026-11-24")
+  const totals = headerTotals(day)
+  assert.equal(totals.count, 6)
+  assert.equal(totals.gross, 281.53) // 239.12 + 42.41
+  assert.equal(totals.net, 281.53)
+  const groups = groupByPlatform(day)
+  assert.equal(groups.length, 2)
+  const crGroup = groups.find((g) => g.platform === "Classic Ryde")!
+  const uberGroup = groups.find((g) => g.platform === "Uber")!
+  assert.equal(crGroup.gross, 239.12) // el grupo Classic Ryde, exacto
+  assert.equal(crGroup.net, 239.12)
+  assert.equal(uberGroup.gross, 42.41)
+  // El día ES la suma de sus grupos — ni un centavo fuera.
+  assert.equal(round2(groups.reduce((s, g) => s + g.gross, 0)), totals.gross)
+  assert.equal(round2(groups.reduce((s, g) => s + g.net, 0)), totals.net)
+  // Y el popup de Classic Ryde (11/25) reproduce su papel en su grupo:
+  // Gross 66.46 (59 + 7.46 de peaje, que en Classic Ryde SÍ suma) y
+  // Net 63.51 tras los $2.95 owed to base.
+  const popupTrip = buildTripFromPlatformIncome({
+    id: "trip-cr-popup-132",
+    entryId: "income-cr-popup-132",
+    amount: 63.51,
+    date: "2026-11-25",
+    draft: { ...classicRydePopupDraft(), platform: "classic_ryde", platformIdentified: true },
+    nowIso: "2026-11-25T22:00:00.000Z",
+    fallbackTime: "09:00",
+  })
+  assert.equal(round2(grossOf(popupTrip)), 66.46)
+  assert.equal(round2(netOf(popupTrip)), 63.51)
+  const popupGroups = groupByPlatform(dayTrips([popupTrip], "2026-11-25"))
+  assert.equal(round2(popupGroups[0].gross), 66.46)
+  assert.equal(round2(popupGroups[0].net), 63.51)
+})
+
+test("§132 wiring: batch upload with a queue, the general multi-trip reader, and the inbox backfill are all connected", async () => {
+  const { readFileSync } = await import("node:fs")
+  const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+  const route = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
+  const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+
+  // La subida acepta VARIAS fotos y pasan por la cola — ninguna pisa
+  // la revisión viva ni se pierde en silencio.
+  assert.ok(scanner.includes("multiple"), "the upload input must accept several photos at once")
+  assert.ok(scanner.includes("enqueueScanFiles"), "every photo must enter through the queue")
+  assert.ok(scanner.includes("scanQueueRef"), "the queue must hold the waiting photos")
+  assert.ok(scanner.includes("reviewPendingRef"), "a live review must never be wiped by the next photo")
+  assert.ok(scanner.includes("advanceScanQueueOrClose"), "saving one photo must bring the next one in")
+  assert.ok(scanner.includes("Photo {scanBatch.current} of {scanBatch.total}"), "the batch progress must be visible")
+  // El lector general: una foto con varios viajes devuelve TODOS.
+  assert.ok(route.includes("SEVERAL SEPARATE TRIPS"), "the reader must handle any multi-trip photo, not only the Ready to Pay list")
+  assert.ok(route.includes("never just the first one"), "the reader must return every visible trip")
+  assert.ok(route.includes("droppedListRows"), "a visible row without a job number must be reported, not silently lost")
+  // La bajada del inbox está conectada en la raíz.
+  assert.ok(appRoot.includes("scannedIncomeBackfillCandidates"), "the app must select the stuck trip items")
+  assert.ok(appRoot.includes("backfillScannedIncomeTrips"), "the app must run the inbox backfill")
+  assert.ok(appRoot.includes("tripBackfilledAt"), "a backfilled item must be stamped so a deleted trip never resurrects")
 })
