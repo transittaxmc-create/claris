@@ -316,13 +316,18 @@ function readLocalParticipants(id: string): SpecialistId[] {
     )
   } catch { return [] }
 }
+// §115: the thread no longer forgets. The old cap of 80 messages
+// silently dropped the oldest turns (one agent's words vanished
+// while another spoke). The cap is now a safety ceiling only; it
+// must stay equal to MAX_MESSAGES in app/api/agent-threads/route.ts.
+const LOCAL_MESSAGE_CAP = 600
 function readLocal(id: string): ChatMessage[] {
   try {
     const raw = localStorage.getItem(localKey(id))
     const parsed = raw ? JSON.parse(raw) : null
     if (!Array.isArray(parsed)) return []
     return parsed.filter((m) => m && typeof m.id === "string" &&
-      (m.role === "user" || m.role === "assistant" || m.role === "event") && typeof m.content === "string").slice(-80)
+      (m.role === "user" || m.role === "assistant" || m.role === "event") && typeof m.content === "string").slice(-LOCAL_MESSAGE_CAP)
   } catch { return [] }
 }
 
@@ -653,7 +658,7 @@ export function AgentWorkspace() {
     // being written once the closing summary is the saved record.
     if (archivedLocalRef.current.has(id)) return
     try {
-      localStorage.setItem(localKey(id), JSON.stringify(next.slice(-80)))
+      localStorage.setItem(localKey(id), JSON.stringify(next.slice(-LOCAL_MESSAGE_CAP)))
       localStorage.setItem(LOCAL_ACTIVE_THREAD, id)
     } catch {}
   }, [])
@@ -705,7 +710,7 @@ export function AgentWorkspace() {
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory,
           participantIds: Array.from(new Set(selected)),
-          messages: next.slice(-80),
+          messages: next.slice(-LOCAL_MESSAGE_CAP),
         }),
       })
       const data = await response.json()
@@ -947,6 +952,19 @@ export function AgentWorkspace() {
   // every File line an agent reported, the latest touch per file
   // (who has it open) and per agent, and the short timeline of real
   // actions for the top of the Live Activity panel.
+  // §115: per-agent filter over the one shared thread. "all" shows
+  // everything in order; an agent id shows Miguel's messages plus
+  // that agent's — nothing is removed from the record, only hidden.
+  const [threadFilter, setThreadFilter] = useState<"all" | ProviderId>("all")
+  const threadAuthors = useMemo(() => {
+    const seen = new Set<ProviderId>()
+    for (const m of messages) if (m.role === "assistant" && m.agentId) seen.add(m.agentId)
+    return Array.from(seen)
+  }, [messages])
+  const visibleMessages = useMemo(() => {
+    if (threadFilter === "all" || !threadAuthors.includes(threadFilter)) return messages
+    return messages.filter((m) => m.role === "user" || (m.role === "assistant" && m.agentId === threadFilter))
+  }, [messages, threadFilter, threadAuthors])
   const fileTouches = useMemo(() => messages.map(parseFileTouch).filter((touch): touch is FileTouch => touch !== null), [messages])
   const fileMap = useMemo(() => {
     const byFile = new Map<string, FileTouch>()
@@ -2424,8 +2442,17 @@ export function AgentWorkspace() {
                     </div>
                   </div>
                 )}
+                {threadAuthors.length > 1 && (
+                  <div className="mx-auto mb-3 flex w-full max-w-[1240px] flex-wrap items-center gap-2 2xl:max-w-[1680px]" role="group" aria-label="Filter the thread by agent">
+                    <button type="button" aria-pressed={threadFilter === "all"} onClick={() => setThreadFilter("all")} className={"rounded-lg border px-3 py-1.5 text-xs font-semibold " + (threadFilter === "all" ? "border-[#F5C518] bg-[#F5C518] text-[#0B2A4A]" : "border-slate-700 text-slate-300 hover:bg-slate-800")}>All · {messages.length}</button>
+                    {threadAuthors.map((id) => {
+                      const count = messages.filter((m) => m.role === "assistant" && m.agentId === id).length
+                      return <button key={id} type="button" aria-pressed={threadFilter === id} onClick={() => setThreadFilter(id)} className={"rounded-lg border px-3 py-1.5 text-xs font-semibold " + (threadFilter === id ? "border-[#F5C518] bg-[#F5C518] text-[#0B2A4A]" : "border-slate-700 text-slate-300 hover:bg-slate-800")}>{AGENT_NAMES[id]} · {count}</button>
+                    })}
+                  </div>
+                )}
                 <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-4 2xl:max-w-[1680px] lg:grid-cols-2">
-                {messages.map((message) => {
+                {visibleMessages.map((message) => {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 lg:col-span-2">
                       <div className="mb-1 flex items-center justify-between gap-3">
