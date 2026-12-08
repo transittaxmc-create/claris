@@ -16,6 +16,7 @@ import {
 } from "../lib/crm/message-providers.ts"
 
 const zapRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts", import.meta.url), "utf8")
+const zapAccounts = readFileSync(new URL("../lib/crm/zapclaw-accounts.ts", import.meta.url), "utf8")
 const zapDeliveryRoute = readFileSync(new URL("../app/api/crm/incoming/zapclaw/deliveries/route.ts", import.meta.url), "utf8")
 const migration = readFileSync(new URL("../supabase/migrations/20261202010000_crm_message_provider_delivery.sql", import.meta.url), "utf8")
 const preferencesMigration = readFileSync(new URL("../supabase/migrations/20261202020000_crm_message_contact_preferences.sql", import.meta.url), "utf8")
@@ -101,7 +102,12 @@ test("provider identity helpers normalize phone numbers and make stable event ke
 
 test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events and applies delivery receipts", () => {
   assert.ok(zapRoute.includes("x-zapclaw-signature"))
-  assert.ok(zapRoute.includes("verifyZapClawSignature"))
+  // §124: the route resolves the account by the secret that verifies —
+  // the HMAC check itself still runs, inside lib/crm/zapclaw-accounts.ts.
+  assert.ok(zapRoute.includes("zapclawAccountForSignature"))
+  assert.ok(zapRoute.includes("zapclawAccountsFromEnv"))
+  assert.ok(zapAccounts.includes("verifyZapClawSignature"))
+  assert.ok(zapRoute.includes("classifyZapClawPersonalInbound"))
   assert.ok(zapRoute.includes("crm_message_provider_events"))
   assert.ok(zapRoute.includes("message.received"))
   assert.ok(zapRoute.includes("message.echo"))
@@ -119,7 +125,9 @@ test("ZapClaw webhook authenticates raw payloads, persists inbound/echo events a
   assert.ok(zapRoute.includes("zapclaw_echo_match_ambiguous"))
   assert.ok(zapRoute.includes("eq(\"approved_reply\", messageText)"))
   assert.ok(zapRoute.includes("uniqueClientIdForPhone"))
-  assert.ok(zapRoute.includes("client_id: clientId"))
+  // §124: the filed client id comes from the per-account filing (a group
+  // message on the personal account never links to a 1:1 client file).
+  assert.ok(zapRoute.includes("client_id: filing.clientId"))
 })
 
 test("ZapClaw webhook delivery audit is owner/AAL2 scoped and only redelivers failed stored native events", () => {

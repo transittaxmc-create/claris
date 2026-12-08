@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
-import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone, verifyZapClawSignature } from "@/lib/crm/message-providers"
+import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone } from "@/lib/crm/message-providers"
 import { downloadZapClawMediaToPrivateStorage } from "@/lib/crm/message-media"
+import {
+  classifyZapClawPersonalInbound,
+  zapclawAccountForSignature,
+  zapclawAccountsFromEnv,
+  zapclawChatIdentity,
+} from "@/lib/crm/zapclaw-accounts"
+import { classifyInbound, type CrmGroupLike } from "@/lib/crm/classify-inbound"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -107,11 +114,14 @@ async function finishEvent(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin
 }
 
 export async function POST(req: Request) {
-  const secret = process.env.ZAPCLAW_WEBHOOK_SIGNING_SECRET || ""
   const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || process.env.CRM_OWNER_USER_ID || ""
-  const expectedPhoneId = process.env.ZAPCLAW_PHONE_NUMBER_ID || ""
+  // §124: two ZapClaw accounts share this one URL — the business account
+  // (1400, transport) and Miguel's personal account (8109). Each account
+  // has its own signing secret, so the secret that verifies the body
+  // names the account; the payload's phone_number_id must match it.
+  const accounts = zapclawAccountsFromEnv(process.env)
   const admin = crmSupabaseAdmin()
-  if (!secret || !UUID.test(ownerId) || !expectedPhoneId || !admin) {
+  if (!accounts.length || !UUID.test(ownerId) || !admin) {
     return NextResponse.json({ ok: false, error: "zapclaw_webhook_not_configured" }, { status: 503 })
   }
 
@@ -120,7 +130,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "request_too_large" }, { status: 413 })
   }
   const signature = req.headers.get("x-zapclaw-signature") || ""
-  if (!verifyZapClawSignature(rawBody, signature, secret)) {
+  const account = zapclawAccountForSignature(accounts, rawBody, signature)
+  if (!account) {
     return NextResponse.json({ ok: false, error: "invalid_zapclaw_signature" }, { status: 401 })
   }
 
@@ -140,17 +151,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "invalid_zapclaw_event" }, { status: 400 })
   }
   const phoneNumberId = String(event.account?.phone_number_id || "")
-  if (!phoneNumberId || phoneNumberId !== expectedPhoneId) {
+  if (!phoneNumberId || phoneNumberId !== account.phoneNumberId) {
     return NextResponse.json({ ok: false, error: "zapclaw_number_mismatch" }, { status: 403 })
   }
 
   const providerStatus = String(data.status || "").toLowerCase()
   const eventTimestamp = parseProviderTimestamp(data.timestamp) || parseProviderTimestamp(event.timestamp) || new Date().toISOString()
   const key = eventType === "message.status"
-    ? providerEventKey(["zapclaw", messageId, providerStatus, String(data.timestamp || event.timestamp || "")])
-    : providerEventKey(["zapclaw", eventType, messageId])
+    ? providerEventKey(["zapclaw", account.id, messageId, providerStatus, String(data.timestamp || event.timestamp || "")])
+    : providerEventKey(["zapclaw", account.id, eventType, messageId])
   const safePayload: Record<string, unknown> = {
     event: eventType, message_id: messageId, timestamp: eventTimestamp,
+    account: account.id,
     phone_number_id: phoneNumberId,
     status: eventType === "message.status" ? providerStatus : undefined,
     from: eventType === "message.received" ? data.from : undefined,
@@ -205,7 +217,10 @@ export async function POST(req: Request) {
     const toRaw = inbound ? event.account?.display_phone_number : data.to
     const fromPhone = normalizeProviderPhone(fromRaw)
     const toPhone = normalizeProviderPhone(toRaw)
-    const chatId = String(data.user_id || "")
+    // §124: a group chat files under its own chat id (and the group name),
+    // a 1:1 chat under the contact id — as the original route filed them.
+    const chat = zapclawChatIdentity(data)
+    const chatId = chat.chatId
     if (!inbound && eventType === "message.echo") {
       const { data: existingOutbound, error: existingOutboundError } = await admin.from("crm_messages")
         .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
@@ -267,35 +282,93 @@ export async function POST(req: Request) {
       ? await admin.from("crm_clients").select("id,phone").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
       : { data: [], error: null }
     if (contactError) throw new Error("zapclaw_contact_lookup_failed")
-    const clientId = uniqueClientIdForPhone(clientRows || [], contactPhone)
+    const matchedClientId = uniqueClientIdForPhone(clientRows || [], contactPhone)
     const { body, media } = textFor(data)
     if (!body && !media.length) throw new Error("zapclaw_message_content_missing")
     // Provider media URLs are temporary. Download, hash-check and save the
     // bytes to the owner's private CRM bucket before acknowledging the event.
+    // §124: media is fetched with the API key of the account it arrived on.
     const storedMedia = await Promise.all(media.map((item) =>
-      downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item)
+      downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item, account.apiKey || undefined)
     ))
     const parsed = parseMessageForReservation(body)
+    // §124 filing: the transport account files exactly as it always has.
+    // The personal account (8109) files in its own lane — group chats by
+    // Miguel's group labels (WORK GROUPS = a detected job offer), 1:1
+    // chats to taxes, carrier/system junk discarded out of every lane —
+    // and a group message never links to a 1:1 client file.
+    let filing = {
+      lane: "wa_business_transport",
+      fn: "transport",
+      status: inbound ? "pending" : "sent",
+      needsFollowUp: inbound && (waHelp || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)),
+      draftReply: inbound && waHelp ? "Thanks for reaching out. What can we help you with?" : "",
+      clientId: matchedClientId,
+      outboundName: "Island City Transit",
+    }
+    if (account.kind === "personal") {
+      let groupRows: CrmGroupLike[] = []
+      try {
+        const { data: gRows, error: groupError } = await admin.from("crm_groups")
+          .select("group_key,fn").eq("user_id", ownerId).limit(5000)
+        if (!groupError) {
+          groupRows = (gRows || []).map((g) => ({
+            groupId: String((g as { group_key?: unknown }).group_key || ""),
+            fn: String((g as { fn?: unknown }).fn || ""),
+          }))
+        }
+      } catch { groupRows = [] }
+      if (inbound) {
+        const personal = classifyZapClawPersonalInbound({
+          isGroup: chat.isGroup,
+          chatId,
+          groups: groupRows,
+          rawFrom: data.from,
+          body,
+          clientMatched: !!matchedClientId,
+        })
+        filing = {
+          lane: personal.lane,
+          fn: personal.fn,
+          status: personal.junk ? "discarded" : "pending",
+          needsFollowUp: personal.needsFollowUp,
+          draftReply: "",
+          clientId: chat.isGroup ? null : matchedClientId,
+          outboundName: filing.outboundName,
+        }
+      } else {
+        filing = {
+          ...filing,
+          lane: "wa_personal",
+          fn: classifyInbound({ lane: "wa_personal", isGroup: chat.isGroup, chatId }, groupRows),
+          status: "sent",
+          needsFollowUp: false,
+          draftReply: "",
+          clientId: chat.isGroup ? null : matchedClientId,
+          outboundName: String(event.account?.display_name || "").slice(0, 120) || "Miguel Cabrera",
+        }
+      }
+    }
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
-      client_id: clientId,
+      client_id: filing.clientId,
       reservation_id: null,
       channel: "WhatsApp",
-      from_name: inbound ? String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120) : "Island City Transit",
+      from_name: inbound ? String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120) : filing.outboundName,
       from_phone: fromPhone,
       to_phone: toPhone,
       body,
-      draft_reply: inbound && waHelp ? "Thanks for reaching out. What can we help you with?" : "",
+      draft_reply: filing.draftReply,
       approved_reply: "",
-      status: inbound ? "pending" : "sent",
+      status: filing.status,
       send_state: inbound ? "" : "sent",
       send_error: "",
       send_via: inbound ? "" : "whatsapp_business_app",
       sent_at: inbound ? null : eventTimestamp,
       approved_at: null,
-      needs_follow_up: inbound && (waHelp || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)),
-      lane: "wa_business_transport",
-      fn: "transport",
+      needs_follow_up: filing.needsFollowUp,
+      lane: filing.lane,
+      fn: filing.fn,
       direction: inbound ? "inbound" : "outbound",
       ext_source: "zapclaw",
       ext_id: messageId,
@@ -304,13 +377,13 @@ export async function POST(req: Request) {
       provider_status_at: eventTimestamp,
       media: storedMedia,
       chat_id: chatId,
-      chat_name: String(data.contact_name || ""),
+      chat_name: chat.chatName,
       created_at: eventTimestamp,
       updated_at: new Date().toISOString(),
     })
     if (insertError && insertError.code !== "23505") throw new Error("zapclaw_message_persist_failed")
     await finishEvent(admin, ownerId, saved.id)
-    return NextResponse.json({ ok: true, duplicate: insertError?.code === "23505", direction: inbound ? "inbound" : "outbound" })
+    return NextResponse.json({ ok: true, duplicate: insertError?.code === "23505", direction: inbound ? "inbound" : "outbound", account: account.id, lane: filing.lane, fn: filing.fn })
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "zapclaw_webhook_processing_failed" }, { status: 503 })
   }

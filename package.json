@@ -34,6 +34,7 @@
     "test:square-invoices": "node --test tests/square-invoice-receipt-security.test.mjs",
     "test:reservation-scan": "node --experimental-strip-types --test tests/reservation-scan-validation.test.ts",
     "test:zapclaw-webhook": "node --experimental-strip-types --test tests/zapclaw-webhook.test.ts",
+    "test:zapclaw-8109": "node --experimental-strip-types --test tests/zapclaw-8109-lane.test.ts",
     "test:incoming-webhook-security": "node --experimental-strip-types --test tests/incoming-webhook-security.test.ts",
     "test:whatsapp-lane-routing": "node --experimental-strip-types --test tests/whatsapp-lane-routing.test.ts",
     "test:whatsapp-chat-routing": "node --experimental-strip-types --test tests/whatsapp-chat-routing.test.ts",

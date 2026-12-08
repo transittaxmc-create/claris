@@ -47,10 +47,13 @@ export async function downloadZapClawMediaToPrivateStorage(
   userId: string,
   eventKey: string,
   media: Record<string, unknown>,
+  /** §124: the API key of the ZapClaw account the media arrived on.
+   *  Defaults to the original account's ZAPCLAW_API_KEY. */
+  apiKeyOverride?: string,
 ): Promise<Record<string, unknown>> {
   const mediaId = String(media.id || media.media_id || "")
   const expectedMime = String(media.mime_type || "").split(";")[0].trim().toLowerCase()
-  const apiKey = process.env.ZAPCLAW_API_KEY || ""
+  const apiKey = apiKeyOverride || process.env.ZAPCLAW_API_KEY || ""
   const base = (process.env.ZAPCLAW_API_BASE_URL || "https://api.zapclaw.app").replace(/\/$/, "")
   if (!apiKey || !/^[A-Za-z0-9._:-]{1,200}$/.test(mediaId) || !ALLOWED_MIME.has(expectedMime)) {
     throw new Error("zapclaw_media_metadata_invalid_or_api_not_configured")
