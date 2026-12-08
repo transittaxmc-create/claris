@@ -22,6 +22,7 @@ import {
   type FullBackup,
 } from "./backup"
 import { AccountsPanel } from "./accounts-panel"
+import { planCrmReset, type CrmResetPlan } from "@/lib/crm/crm-reset"
 
 function Row({ label, value, tone = "text-[var(--ink)]" }: { label: string; value: string; tone?: string }) {
   return (
@@ -90,6 +91,31 @@ export function DataScreen({
 }) {
   const [codeDraft, setCodeDraft] = useState("")
   const [confirmReset, setConfirmReset] = useState(false)
+  const [resetPlan, setResetPlan] = useState<CrmResetPlan | null>(null)
+  const [resetProjCount, setResetProjCount] = useState(0)
+
+  // Conteo PREVIO del reset total (Miguel, 2026-12-08): antes de
+  // ejecutar, el botón enseña cuánto borra y qué se queda (Shah). El
+  // plan sale del mismo módulo que ejecuta el reset — lo que se
+  // enseña es lo que se hace.
+  const contarReset = () => {
+    try {
+      setResetPlan(planCrmReset(window.localStorage))
+    } catch {
+      setResetPlan(null)
+    }
+    try {
+      const sch = JSON.parse(localStorage.getItem(FINANCE_SCHEDULES_KEY) || "[]")
+      const led = JSON.parse(localStorage.getItem(FINANCE_LEDGER_KEY) || "[]")
+      const projected = (Array.isArray(led) ? led : []).filter(
+        (e: any) => e && e.status === "projected" && !String(e.id).startsWith("claris:cobro:"),
+      ).length
+      setResetProjCount((Array.isArray(sch) ? sch.length : 0) + projected)
+    } catch {
+      setResetProjCount(0)
+    }
+    setConfirmReset(true)
+  }
   const [confirmProj, setConfirmProj] = useState(false)
   const [projCounts, setProjCounts] = useState<{ schedules: number; projected: number } | null>(null)
 
@@ -785,34 +811,50 @@ export function DataScreen({
 
           {/* Opción 2: reset desde cero (todo) */}
           <p className="mb-2 mt-3 border-t border-rose-900/40 pt-2 text-[10px] leading-tight text-neutral-400">
-            <strong className="text-rose-300">From zero (ALL):</strong> deletes all trips from this
-            phone: memory, localStorage, backup copy, temporary GPS and IndexedDB. The sync code is kept
-            so you can download your data again.
+            <strong className="text-rose-300">From zero (ALL):</strong> deletes EVERYTHING from the
+            cloud AND this phone — CRM clients, reservations and messages, trips, expenses and
+            projections — and nothing comes back on sync. The ONLY exception: Mr. Shah
+            (ACT-0-100) — his client file, his reservations and his messages are kept.
           </p>
           {confirmReset ? (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmReset(false)
-                  onResetAll()
-                }}
-                className="flex-1 rounded-xl bg-rose-600 py-2.5 text-[11px] font-extrabold text-white active:scale-[0.99]"
-              >
-                YES, DELETE ALL
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="flex-1 rounded-xl border border-neutral-700 py-2.5 text-[11px] font-bold text-neutral-300"
-              >
-                CANCEL
-              </button>
+            <div>
+              {resetPlan && (
+                <p className="mb-2 text-[10px] leading-tight text-neutral-300">
+                  Deletes: {resetPlan.counts.clients} clients, {resetPlan.counts.reservations}{" "}
+                  reservations, {resetPlan.counts.messages} messages, {trips.length} trips and{" "}
+                  {resetProjCount} projection items.
+                  {resetPlan.counts.protectedMessages > 0 &&
+                    ` ${resetPlan.counts.protectedMessages} sent-message record(s) cannot be erased from the cloud (dispatch audit) — they leave this phone and stay marked deleted.`}{" "}
+                  Keeps:{" "}
+                  {resetPlan.shah
+                    ? `${resetPlan.shah.name || "Mr. Shah"} (${resetPlan.shah.accountNumber}) with ${resetPlan.counts.keepReservations} reservation(s) and ${resetPlan.counts.keepMessages} message(s).`
+                    : "nothing — no ACT-0-100 client found on this phone."}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmReset(false)
+                    onResetAll()
+                  }}
+                  className="flex-1 rounded-xl bg-rose-600 py-2.5 text-[11px] font-extrabold text-white active:scale-[0.99]"
+                >
+                  YES, DELETE ALL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="flex-1 rounded-xl border border-neutral-700 py-2.5 text-[11px] font-bold text-neutral-300"
+                >
+                  CANCEL
+                </button>
+              </div>
             </div>
           ) : (
             <button
               type="button"
-              onClick={() => setConfirmReset(true)}
+              onClick={contarReset}
               className="w-full rounded-xl border border-rose-500/50 bg-rose-500/10 py-2.5 text-[11px] font-extrabold text-rose-300 active:scale-[0.99]"
             >
               RESET EVERYTHING FROM SCRATCH (ALL)

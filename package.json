@@ -18,6 +18,7 @@
     "start": "next start",
     "test:crm-push": "node --experimental-strip-types --test tests/crm-push-validation.test.ts",
     "test:crm-delete": "node --experimental-strip-types --test tests/crm-delete-sync.test.mjs",
+    "test:crm-reset": "node --experimental-strip-types --test tests/crm-reset.test.mjs",
     "test:panel-reservation": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/panel-reservation.test.ts",
     "test:crm-incoming": "node --experimental-strip-types --test tests/crm-incoming-validation.test.ts",
     "test:bank-sync": "node --test tests/bank-sync-request.test.mjs",

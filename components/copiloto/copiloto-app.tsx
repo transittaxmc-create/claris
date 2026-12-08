@@ -32,7 +32,8 @@ import { requestOpenAccount } from "./account-flags"
 import { useShift } from "./shift"
 import { resolvePanelReservation, type PanelClientLike, type PanelReservationDraft, type PanelReservationOutcome } from "@/lib/crm/panel-reservation"
 import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
-import { startFinanceCloud } from "./finance-cloud"
+import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
+import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
@@ -944,12 +945,50 @@ export function CopilotoApp() {
   }
 
   async function resetAll() {
-    // RESET TOTAL: primero se borra el documento CIFRADO de la nube (Supabase
-    // sync_docs) con el código de sync activo — así al probar la sync (y el
-    // feed de Plaid) todo arranca con datos frescos, sin historia vieja.
+    // RESET TOTAL (orden de Miguel, 2026-12-08 00:15 EST): cero en la
+    // NUBE y cero en el TELÉFONO, con UNA excepción — Mr. Shah
+    // (ACT-0-100): su ficha, sus reservaciones y sus mensajes se
+    // quedan. El orden importa (anti-resurrección):
+    //  1. CRM: el plan se lee del teléfono ANTES del barrido y los
+    //     borrados se ejecutan contra la nube por /api/crm/state
+    //     (la vía §94, con confirmación por id). Lo que la nube no
+    //     confirme queda como tombstone persistido: la fusión del
+    //     pull lo excluye y el push lo reintenta — no resucita.
+    const crmStorage = window.localStorage
+    const crmPlan = planCrmReset(crmStorage)
+    const crmRegistries = readCrmRegistries(crmStorage)
+    const crmCloud = await executeCrmCloudReset(crmPlan, (url, init) => fetch(url, init))
+    //  2. Se borra el documento CIFRADO de la nube (Supabase
+    //     sync_docs) con el código de sync activo — así al probar la
+    //     sync (y el feed de Plaid) todo arranca con datos frescos.
     const code = loadSyncCode()
     if (code) await deleteCloudDoc(code)
-    clearAllData()
+    //  3. Barrido total del teléfono (quita TODAS las claves
+    //     claris_*, incluidas las del CRM).
+    await clearAllData()
+    //  4. El resto del CRM se escribe DESPUÉS del barrido: solo Shah
+    //     + los tombstones del paso 1.
+    writeCrmResetRemainder(crmStorage, crmPlan, crmCloud, crmRegistries.pending, crmRegistries.synced)
+    //  5. Finanzas/Proyecciones: intento de cero en la nube del
+    //     documento finance; si no responde (502 del proyecto viejo),
+    //     queda la marca de purga y el cero se impone al primer
+    //     contacto bueno (ver finance-cloud).
+    const financeCloudZeroed = await purgeFinanceCloud()
+    const crmPendingCount =
+      crmCloud.unconfirmed.clients.length +
+      crmCloud.unconfirmed.reservations.length +
+      crmCloud.unconfirmed.messages.length +
+      crmPlan.protectedMessageIds.length
+    setSyncTone(crmPendingCount || !financeCloudZeroed ? "info" : "ok")
+    setSyncMessage(
+      `Reset done: cloud and phone at zero except Mr. Shah (ACT-0-100).` +
+        (crmPendingCount
+          ? ` ${crmPendingCount} CRM record(s) are still marked for cloud deletion and will finish on the next CRM sync — they will not come back on this phone.`
+          : "") +
+        (!financeCloudZeroed
+          ? " The finance cloud did not respond; the purge is marked and zero will be imposed the moment it answers."
+          : ""),
+    )
     tripsRef.current = []
     expensesRef.current = []
     setTrips([])

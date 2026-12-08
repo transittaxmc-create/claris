@@ -513,6 +513,46 @@ async function fetchCloud(): Promise<{ ok: true; keys: Record<string, string> } 
   }
 }
 
+/** Marca de purga del RESET TOTAL (Miguel, 2026-12-08): el botón de
+ *  reset deja el teléfono en cero y, si la nube de finanzas no responde
+ *  en ese momento (el proyecto viejo devuelve 502), deja esta marca.
+ *  Al primer contacto bueno, syncNow IMPONE el cero a la nube en vez
+ *  de adoptar el documento viejo — sin la marca, el «primer contacto»
+ *  (que prefiere la nube) resucitaba toda la historia borrada. */
+export const FINANCE_PURGE_KEY = "claris_finance_purge_v1"
+
+function financePurgePending(): boolean {
+  try {
+    return !!localStorage.getItem(FINANCE_PURGE_KEY)
+  } catch {
+    return false
+  }
+}
+
+function clearFinancePurge(): void {
+  try {
+    localStorage.removeItem(FINANCE_PURGE_KEY)
+  } catch {}
+}
+
+/** Lo llama el RESET TOTAL: deja la marca puesta e intenta imponer el
+ *  documento vacío a la nube AHORA. Devuelve true si la nube quedó en
+ *  cero (marca retirada); false si no respondió (la marca queda y el
+ *  próximo ciclo que la nube responda impone el cero). */
+export async function purgeFinanceCloud(): Promise<boolean> {
+  try {
+    localStorage.setItem(FINANCE_PURGE_KEY, String(Date.now()))
+  } catch {}
+  const ok = await postCloud({})
+  if (ok) {
+    clearFinancePurge()
+    baseIdx = {}
+    saveBaseIdx(baseIdx)
+    hadDataThisSession = false
+  }
+  return ok
+}
+
 async function postCloud(keys: Record<string, string>): Promise<boolean> {
   try {
     const r = await fetch("/api/finance/state", {
@@ -557,6 +597,24 @@ async function syncNow() {
     if (baseIdx === null) baseIdx = loadBaseIdx()
     const firstContact = baseIdx === null
     if (firstContact) baseIdx = {}
+
+    // PURGA DEL RESET TOTAL (Miguel, 2026-12-08): si el reset dejó la
+    // marca (la nube no respondió cuando se oprimió), el cero se impone
+    // a la nube ANTES de cualquier fusión — nunca se adopta el
+    // documento viejo. Si la imposición falla, no se toca nada y el
+    // próximo ciclo lo reintenta.
+    if (financePurgePending()) {
+      if (!keysHaveData(cloud) || (await postCloud({}))) {
+        clearFinancePurge()
+        baseIdx = {}
+        saveBaseIdx(baseIdx)
+        hadDataThisSession = false
+        const changed = applyMerged({})
+        lastLocalHash = hashOf(collectLocal())
+        if (changed) window.dispatchEvent(new Event(FINANCE_SYNCED_EVENT))
+      }
+      return
+    }
 
     // Reset total deliberado: en esta sesión ya hubo datos sincronizados
     // y las claves del libro desaparecieron del todo → limpiar la nube.
