@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Camera, Mail, Home } from "lucide-react"
+import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Camera, Mail, Home, ScanLine } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PLATFORMS, type Platform, type Trip, type LocationPoint, newTrip, grossOf, tripDateOf } from "./types"
 import { PlatformBadge } from "./platform-avatar"
@@ -264,6 +264,7 @@ export function EntryScreen({
   trips = [],
   shift,
   onScan,
+  onScanIncome,
   onGoMessages,
   dispatchFill,
   onDispatchConsumed,
@@ -272,6 +273,10 @@ export function EntryScreen({
   trips?: Trip[]
   shift: ShiftApi
   onScan?: () => void
+  /** §127 (Miguel, 2026-12-08): botón chiquito de escáner de INGRESO
+   *  junto al SCAN — la función del escáner de Earnings (recibo de
+   *  plataforma → Platform Income Inbox + viaje §126), no el SCAN. */
+  onScanIncome?: () => void
   onGoMessages?: () => void
   /** Lectura de una foto de despacho (botón flotante) lista para llenar el borrador. */
   dispatchFill?: { scan: DispatchScan; n: number } | null
@@ -749,6 +754,26 @@ export function EntryScreen({
               TODAY — "semáforo honesto" — afinación del header: fila a
               44px, align-items center, gap 8px). */}
           <div className="flex items-center gap-2">
+          {/* Botón CHIQUITO de escáner de ingreso (§127, Miguel,
+              2026-12-08 ~13:32 EST, sitio confirmado por él: «en TODAY,
+              chiquito junto al SCAN»): solo el icono, compacto, en el
+              estilo del header. Hace la función del escáner de EARNINGS
+              — recibo de plataforma → Platform Income Inbox + el viaje
+              que nace con §126 en el grupo de su plataforma — abriendo
+              el MISMO ReceiptScanner ya preseleccionado en ingreso. NO
+              es el flujo del SCAN (que sigue intacto a su derecha) ni
+              mueve/quita/cambia ningún elemento existente de TODAY. */}
+          {onScanIncome ? (
+            <button
+              type="button"
+              onClick={onScanIncome}
+              title="Scan a platform receipt — income, goes to Earnings"
+              aria-label="Scan platform income"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--ink)]/[0.14] bg-[var(--s1)] text-[var(--ink)]/90 active:scale-[0.98]"
+            >
+              <ScanLine className="size-4" />
+            </button>
+          ) : null}
           {/* Botón SCAN (Miguel, 2026-11-29): ocupa EL LUGAR de la
               píldora DASH en este header — arriba, junto al sobre —
               porque el scanner no va escondido en un menú. La píldora

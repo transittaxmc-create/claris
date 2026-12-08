@@ -187,6 +187,11 @@ export function CopilotoApp() {
   const [scannerOpen, setScannerOpen] = useState(false)
   /** Document type preseleccionado al abrir el escáner desde un register. */
   const [scannerHint, setScannerHint] = useState<ExpenseDocType | "">("")
+  /** §127 (Miguel, 2026-12-08): true SOLO cuando el escáner se abre
+   *  desde el botón chiquito de TODAY — abre preseleccionado en INGRESO
+   *  (la función del escáner de Earnings). Toda otra apertura lo deja en
+   *  false y el escáner se comporta como siempre. */
+  const [scannerIncome, setScannerIncome] = useState(false)
   // Buzón de fotos del escáner (atajo de iOS): ids esperando en el buzón,
   // la foto ya recogida lista para el escáner, y si Miguel descartó el aviso.
   const [inboxIds, setInboxIds] = useState<string[]>([])
@@ -1138,6 +1143,11 @@ export function CopilotoApp() {
           {tab === "ENTRY" && (
             <EntryScreen onSave={saveNewFromEntry} trips={trips} shift={shift} onScan={() => {
               setScannerHint("")
+              setScannerIncome(false)
+              setScannerOpen(true)
+            }} onScanIncome={() => {
+              setScannerHint("")
+              setScannerIncome(true)
               setScannerOpen(true)
             }} onGoMessages={() => { setCrmMessagesNonce((n) => n + 1); setTab("CRM") }} dispatchFill={dispatchFill} onDispatchConsumed={() => setDispatchFill(null)} />
           )}
@@ -1161,6 +1171,7 @@ export function CopilotoApp() {
               onDelete={deleteExpense}
               onScanReceipt={() => {
               setScannerHint("")
+              setScannerIncome(false)
               setScannerOpen(true)
             }}
             />
@@ -1172,6 +1183,7 @@ export function CopilotoApp() {
               onSave={saveExpense}
               onOpenScanner={(t) => {
                 setScannerHint(((t === "factura" ? "factura" : t === "recibo" ? "recibo" : "") as ExpenseDocType | ""))
+                setScannerIncome(false)
                 setScannerOpen(true)
               }}
             />
@@ -1248,8 +1260,10 @@ export function CopilotoApp() {
         <ReceiptScanner
           initialDocTipo={scannerHint}
           initialFile={inboxFile}
+          initialDireccion={scannerIncome ? "ingreso" : undefined}
           onClose={() => {
             setScannerOpen(false)
+            setScannerIncome(false)
             setInboxFile(null)
             refreshScanInbox()
           }}
@@ -1542,6 +1556,7 @@ export function CopilotoApp() {
               try {
                 const file = await pickupScanInboxFile(inboxIds[0])
                 setInboxFile(file)
+                setScannerIncome(false)
                 setScannerOpen(true)
               } catch {
                 refreshScanInbox()

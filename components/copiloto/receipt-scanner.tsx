@@ -88,6 +88,7 @@ function aplicarTecla(actual: string, tecla: string): string {
 export function ReceiptScanner({
   initialDocTipo,
   initialFile,
+  initialDireccion,
   onClose,
   onSaveExpense,
   onSaveIncome,
@@ -95,6 +96,13 @@ export function ReceiptScanner({
 }: {
   /** Preselección de tipo de documento al abrir desde un register (factura/recibo). */
   initialDocTipo?: ExpenseDocType | ""
+  /** §127 (Miguel, 2026-12-08): abrir DIRECTO en un sentido — el botón
+   *  chiquito de TODAY abre en "ingreso" (la función del escáner de
+   *  Earnings), sin el paso de elegir Expense/Income. Es el MISMO estado
+   *  que produce tocar INCOME en el selector: direccion, categoría
+   *  "Other Income" y modo confirmado. Sin esta prop, el escáner abre
+   *  como siempre (gasto, sin confirmar). */
+  initialDireccion?: Direccion
   /** Foto que llega del buzón (atajo de iOS): se escanea una sola vez al abrir. */
   initialFile?: File | null
   onClose: () => void
@@ -102,15 +110,15 @@ export function ReceiptScanner({
   onSaveIncome: (e: { id?: string; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean
   totales: Totales
 }) {
-  const [direccion, setDireccion] = useState<Direccion>("gasto")
-  const [modeConfirmed, setModeConfirmed] = useState(Boolean(initialDocTipo || initialFile))
+  const [direccion, setDireccion] = useState<Direccion>(initialDireccion ?? "gasto")
+  const [modeConfirmed, setModeConfirmed] = useState(Boolean(initialDocTipo || initialFile || initialDireccion))
   const [foto, setFoto] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error" | "info"; texto: string } | null>(null)
   const [confianza, setConfianza] = useState<number | null>(null)
   const [importe, setImporte] = useState("")
   const [comercio, setComercio] = useState("")
-  const [categoria, setCategoria] = useState<string>(EXPENSE_CATEGORIES[0])
+  const [categoria, setCategoria] = useState<string>(initialDireccion === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0])
   const [notas, setNotas] = useState("")
   // Número de invoice de la compañía (identidad de la factura, Miguel
   // 2026-11-03) y, en confirmaciones de pago, los invoices que cubre.

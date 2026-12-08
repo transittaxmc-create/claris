@@ -177,3 +177,47 @@ test("a period document (weekly statement) creates NO trip — its money must no
   const weekly: PlatformIncomeDraft = { ...uberDraftFromPhoto(), documentType: "weekly_statement", displayedTotal: 412.1 }
   assert.equal(isTripLikeIncomeDraft(weekly), false)
 })
+
+test("§127 wiring: TODAY gains ONE small income-scan button next to SCAN — same Earnings pipeline, nothing else on TODAY moves, and a failed save can never pass silently", async () => {
+  const { readFileSync } = await import("node:fs")
+  const entryScreen = readFileSync(new URL("../components/copiloto/entry-screen.tsx", import.meta.url), "utf8")
+  const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+  const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+
+  // El botón existe: icono ScanLine, compacto (h-9 w-9), solo con onScanIncome.
+  assert.ok(entryScreen.includes('aria-label="Scan platform income"'), "small income-scan button missing from TODAY header")
+  assert.ok(entryScreen.includes("<ScanLine className=\"size-4\" />"), "button must be icon-only (ScanLine)")
+  assert.ok(entryScreen.includes("flex h-9 w-9 shrink-0 items-center justify-center rounded-full"), "button must stay VERY small (36px)")
+
+  // Va JUNTO al SCAN: dentro del grupo derecho, ANTES de la píldora SCAN,
+  // y la píldora SCAN y el sobre quedan con su markup de siempre.
+  const btnAt = entryScreen.indexOf('aria-label="Scan platform income"')
+  const scanPillAt = entryScreen.indexOf('aria-label="Scan"')
+  const mailAt = entryScreen.indexOf("<Mail className=\"size-5\" />")
+  assert.ok(btnAt > -1 && scanPillAt > btnAt, "income button must sit immediately before the SCAN pill")
+  assert.ok(mailAt > scanPillAt, "mail button must remain after SCAN, untouched")
+  assert.ok(entryScreen.includes(">SCAN</span>"), "SCAN pill label unchanged")
+
+  // Cableado: TODAY pasa onScanIncome; el escáner recibe la preselección;
+  // TODA otra apertura (SCAN, EXPENSES, MONEY, buzón) resetea el flag.
+  assert.ok(appRoot.includes("onScanIncome={() => {"), "EntryScreen must receive onScanIncome")
+  assert.ok(appRoot.includes('initialDireccion={scannerIncome ? "ingreso" : undefined}'), "ReceiptScanner must receive the income preselection")
+  assert.ok((appRoot.match(/setScannerIncome\(false\)/g) || []).length >= 4, "every non-income opening must reset scannerIncome")
+
+  // El escáner abre en ingreso con el MISMO estado que produce tocar
+  // INCOME hoy: direccion "ingreso", modo confirmado, categoría Other Income.
+  assert.ok(scanner.includes("initialDireccion?: Direccion"), "scanner must accept initialDireccion")
+  assert.ok(scanner.includes('useState<Direccion>(initialDireccion ?? "gasto")'), "direction must start at the preselection")
+  assert.ok(scanner.includes("Boolean(initialDocTipo || initialFile || initialDireccion)"), "income opening must start mode-confirmed")
+  assert.ok(scanner.includes('initialDireccion === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]'), "income opening must start on Other Income, like tapping INCOME")
+
+  // SIN PERDER LAS CAPTURAS: los avisos visibles de fallo del camino de
+  // ingreso siguen en pie — si el archivo privado falla, nada se guarda y
+  // se avisa; si el guardado en el dispositivo falla, se avisa y no se
+  // finge éxito (el escáner NO se cierra).
+  assert.ok(scanner.includes("Private screenshot archive failed. Nothing was saved."), "evidence failure must stay loud")
+  assert.ok(scanner.includes("Income could not be saved on this device."), "income save failure must stay loud")
+  const incomeFailAt = scanner.indexOf("if (!incomeSaved)")
+  const closeAfterIncomeSave = scanner.indexOf("onClose()", incomeFailAt)
+  assert.ok(incomeFailAt > -1 && closeAfterIncomeSave > incomeFailAt, "scanner may only close after a successful income save")
+})
