@@ -52,9 +52,21 @@ export type Client = {
    *  ni lo guarda aunque el documento lo trajera, y al ser EXTRA de
    *  dispositivo jamás viaja a la nube. */
   ssn: string
+  /** Lista a la que pertenece el cliente, con las etiquetas
+   *  EXACTAS que dictó Miguel (2026-12-08 12:51 EST) para el
+   *  escáner §125: al subir una lista él elige el indicador y cada
+   *  cliente importado queda en ese grupo. Es un eje DISTINTO del
+   *  carril (laneLabel Transporte/Impuestos): esto dice de qué
+   *  lista es el cliente, no qué servicio usa. */
+  listTag: string
 }
 
-export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy", "ssn"] as const
+export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy", "ssn", "listTag"] as const
+
+/** Los TRES indicadores del escáner, con las etiquetas exactas de
+ *  Miguel (2026-12-08 12:51 EST) — reemplazan el juego anterior
+ *  (…/Transportación/Island City). No renombrar ni fusionar. */
+export const CLIENT_LIST_TAGS = ["Ground Transportation", "Island City Transportation", "Island City Transit"] as const
 
 export type ReservationStatus = "Requested" | "Confirmed" | "Completed" | "Cancelled"
 export type PickupKind = "standard" | "airport"
@@ -387,7 +399,7 @@ export const uid = (): string =>
 export const emptyClient = (): Client => ({
   id: uid(), name: "", company: "", phone: "", email: "", status: "Lead", source: "Referral",
   notes: "", nextContact: "", accountNumber: "", photos: [], createdAt: new Date().toISOString(),
-  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport", referredBy: "", ssn: "",
+  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport", referredBy: "", ssn: "", listTag: "",
 })
 
 export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
@@ -403,6 +415,7 @@ export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
     laneLabel: raw.laneLabel === "taxes" || raw.laneLabel === "both" ? raw.laneLabel : "transport",
     referredBy: typeof raw.referredBy === "string" ? raw.referredBy : "",
     ssn: typeof raw.ssn === "string" ? raw.ssn : "",
+    listTag: typeof raw.listTag === "string" ? raw.listTag : "",
   }
 }
 

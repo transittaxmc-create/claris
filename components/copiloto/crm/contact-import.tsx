@@ -21,7 +21,7 @@
 import { useMemo, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
-import { emptyClient, type Client } from "./types"
+import { CLIENT_LIST_TAGS, emptyClient, type Client } from "./types"
 import {
   parseContactsCsv,
   planContactImport,
@@ -48,6 +48,11 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
   const [phase, setPhase] = useState<Phase>("pick")
   const [error, setError] = useState("")
   const [fileName, setFileName] = useState("")
+  // El indicador de lista que Miguel elige ANTES de subir (orden
+  // 2026-12-08 12:51 EST, etiquetas exactas): decide a qué
+  // grupo/lista va cada cliente de esta subida. Sin elección no se
+  // lee el documento.
+  const [listTag, setListTag] = useState("")
   const [items, setItems] = useState<ImportPlanItem[]>([])
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [applied, setApplied] = useState("")
@@ -88,7 +93,7 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
         setPhase("pick")
         return
       }
-      const plan = planContactImport(contacts, ctx.clients, ctx.messages)
+      const plan = planContactImport(contacts, ctx.clients, ctx.messages, listTag)
       setItems(plan)
       setChecked(new Set(plan.map((it, i) => (it.action === "skip" ? -1 : i)).filter((i) => i >= 0)))
       setPhase("preview")
@@ -108,6 +113,7 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
         if (!client) return
         const next: Client = { ...client }
         for (const fill of item.fills) next[fill.field] = fill.value
+        if (item.appliesTag) next.listTag = item.listTag
         ctx.saveClient(next)
         ctx.mergeClientHistory(next)
         updated++
@@ -122,6 +128,7 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
           notes: item.contact.notes,
           source: "Other",
           laneLabel: item.laneHint,
+          listTag: item.listTag,
         }
         ctx.saveClient(c)
         ctx.mergeClientHistory(c)
@@ -147,12 +154,29 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
         {phase === "pick" && (
           <>
             <div className="fld">
+              <label>{tx("This list belongs to")}</label>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {CLIENT_LIST_TAGS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={listTag === tag ? "btn primary" : "btn"}
+                    onClick={() => setListTag(tag)}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="fld">
               <label>{tx("Document")}</label>
               <input
                 type="file"
+                disabled={!listTag}
                 accept=".csv,.xlsx,.pdf,image/jpeg,image/png,image/webp,text/csv"
                 onChange={(e) => { void onFile(e.target.files?.[0] ?? null); e.currentTarget.value = "" }}
               />
+              {!listTag && <div style={{ fontSize: 12, color: "var(--muted)" }}>{tx("Choose the list first — every client in this upload goes to that list.")}</div>}
             </div>
             {!ctx.signedIn && <p style={{ fontSize: 12, color: "var(--muted)" }}>{tx("Sign in is required to read Excel, PDF or photo documents.")}</p>}
           </>
@@ -163,7 +187,7 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
         {phase === "preview" && (
           <>
             <div className="notebox" style={{ marginTop: 4 }}>
-              {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}
+              {tx("List")}: <b>{listTag}</b> · {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}
             </div>
             {items.map((item, i) => (
               <div key={i} style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}>
@@ -188,6 +212,11 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
                     {item.action !== "skip" && item.fills.length > 0 && (
                       <span style={{ display: "block", color: "var(--muted)", fontSize: 12 }}>
                         {tx("Adds")}: {item.fills.map((f) => `${tx(FIELD_LABEL[f.field])}: ${f.value}`).join(" · ")}
+                      </span>
+                    )}
+                    {item.action !== "skip" && item.appliesTag && (
+                      <span style={{ display: "block", color: "var(--muted)", fontSize: 12 }}>
+                        {tx("List")}: {item.listTag}
                       </span>
                     )}
                   </span>

@@ -221,6 +221,7 @@ export type ImportClientLike = {
   company?: string
   address?: string
   notes?: string
+  listTag?: string
 }
 
 export type ImportMessageLike = {
@@ -244,6 +245,14 @@ export type ImportPlanItem = {
    *  cuando la ficha nace, por el merge de historial de la app). */
   messageCount: number
   laneHint: "taxes" | "transport"
+  /** El indicador de lista que Miguel eligió al subir (etiquetas
+   *  exactas de CLIENT_LIST_TAGS) y si este ítem lo APLICA: en una
+   *  ficha nueva siempre; en una existente, cuando la ficha aún no
+   *  lleva ese indicador — la lista elegida manda sobre estos
+   *  contactos, y una ficha con los datos completos pero de otra
+   *  lista (o sin lista) se actualiza SOLO por el indicador. */
+  listTag: string
+  appliesTag: boolean
 }
 
 const blank = (v: unknown) => !String(v ?? "").trim()
@@ -281,11 +290,16 @@ function fillsForNew(contact: ExtractedContact): ImportFill[] {
 
 /** Arma el plan completo del cruce. Puro y determinista: la vista
  *  previa lo pinta tal cual y la aplicación ejecuta exactamente
- *  estos ítems marcados por Miguel. */
+ *  estos ítems marcados por Miguel. `listTag` es el indicador de
+ *  lista que Miguel eligió al subir (uno de CLIENT_LIST_TAGS, con
+ *  su etiqueta exacta): decide a qué grupo/lista va cada cliente
+ *  importado, en la misma ficha donde el cruce enlaza sus mensajes
+ *  de WhatsApp por número. */
 export function planContactImport(
   contacts: ExtractedContact[],
   clients: ImportClientLike[],
   messages: ImportMessageLike[],
+  listTag = "",
 ): ImportPlanItem[] {
   const clientByKey = new Map<string, ImportClientLike>()
   for (const c of clients) {
@@ -299,19 +313,20 @@ export function planContactImport(
       : []
     const laneHint: "taxes" | "transport" = unlinked.some((m) => m.lane === "wa_personal" || m.fn === "taxes") ? "taxes" : "transport"
     if (!key || key.length < 7) {
-      return { contact, phoneKey: key, action: "skip" as const, reason: "no_phone" as const, clientId: "", clientName: "", fills: [], messageCount: 0, laneHint }
+      return { contact, phoneKey: key, action: "skip" as const, reason: "no_phone" as const, clientId: "", clientName: "", fills: [], messageCount: 0, laneHint, listTag, appliesTag: false }
     }
     const client = clientByKey.get(key)
     if (client) {
       const fills = fillsForExisting(contact, client)
-      if (!fills.length) {
-        return { contact, phoneKey: key, action: "skip" as const, reason: "already_complete" as const, clientId: client.id, clientName: client.name, fills, messageCount: unlinked.length, laneHint }
+      const appliesTag = !!listTag && String(client.listTag ?? "") !== listTag
+      if (!fills.length && !appliesTag) {
+        return { contact, phoneKey: key, action: "skip" as const, reason: "already_complete" as const, clientId: client.id, clientName: client.name, fills, messageCount: unlinked.length, laneHint, listTag, appliesTag }
       }
-      return { contact, phoneKey: key, action: "update" as const, reason: "" as const, clientId: client.id, clientName: client.name, fills, messageCount: unlinked.length, laneHint }
+      return { contact, phoneKey: key, action: "update" as const, reason: "" as const, clientId: client.id, clientName: client.name, fills, messageCount: unlinked.length, laneHint, listTag, appliesTag }
     }
     if (unlinked.length) {
-      return { contact, phoneKey: key, action: "create-linked" as const, reason: "" as const, clientId: "", clientName: "", fills: fillsForNew(contact), messageCount: unlinked.length, laneHint }
+      return { contact, phoneKey: key, action: "create-linked" as const, reason: "" as const, clientId: "", clientName: "", fills: fillsForNew(contact), messageCount: unlinked.length, laneHint, listTag, appliesTag: !!listTag }
     }
-    return { contact, phoneKey: key, action: "create-new" as const, reason: "" as const, clientId: "", clientName: "", fills: fillsForNew(contact), messageCount: 0, laneHint }
+    return { contact, phoneKey: key, action: "create-new" as const, reason: "" as const, clientId: "", clientName: "", fills: fillsForNew(contact), messageCount: 0, laneHint, listTag, appliesTag: !!listTag }
   })
 }

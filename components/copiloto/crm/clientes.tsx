@@ -16,7 +16,7 @@ import { fmtDateTime, fmtPickupTime, frequentPlaces, initials, money, normalizeA
 import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
-import { CLIENT_SOURCES, CLIENT_STATUSES, emptyClient, type Client, type ClientStatus } from "./types"
+import { CLIENT_LIST_TAGS, CLIENT_SOURCES, CLIENT_STATUSES, emptyClient, type Client, type ClientStatus } from "./types"
 import { ContactImportSheet } from "./contact-import"
 
 export function clientValue(ctx: CrmCtx, clientId: string): { trips: number; value: number } {
@@ -38,7 +38,8 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
         c.name.toLowerCase().includes(q) ||
         (c.company || "").toLowerCase().includes(q) ||
         (c.phone || "").includes(q) ||
-        (c.accountNumber || "").toLowerCase().includes(q),
+        (c.accountNumber || "").toLowerCase().includes(q) ||
+        (c.listTag || "").toLowerCase().includes(q),
     )
     .sort((a, b) => a.name.localeCompare(b.name))
   const counts = (s: string) => (s === "All" ? ctx.clients.length : ctx.clients.filter((c) => c.status === s).length)
@@ -90,6 +91,7 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
             <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
               <span className={"stchip st-" + c.status}>{tx(c.status)}</span>
               <span className="chip">{tx(LANE_LABEL[c.laneLabel] || "Transport")}</span>
+              {c.listTag && <span className="chip">{c.listTag}</span>}
             </span>
           </button>
         )
@@ -161,6 +163,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </>
           )}
           <span className="chip">{tx(LANE_LABEL[c.laneLabel] || "Transport")}</span>
+          {c.listTag && <span className="chip">{c.listTag}</span>}
           {c.vip && <span className="chip">⭐ VIP</span>}
         </div>
         <div className="fld">
@@ -418,6 +421,15 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
               ))}
             </select>
           </div>
+        </div>
+        <div className="fld">
+          <label>{tx("List")}</label>
+          <select value={draft.listTag} onChange={(e) => set({ listTag: e.target.value })}>
+            <option value="">—</option>
+            {CLIENT_LIST_TAGS.map((tag) => (
+              <option key={tag} value={tag}>{tag}</option>
+            ))}
+          </select>
         </div>
         <div className="grid2">
           <div className="fld">

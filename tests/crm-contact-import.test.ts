@@ -221,6 +221,33 @@ test("plan completo del CSV de ejemplo: 1 update/create por categoría, sin dupl
   assert.equal(byName.get("No Phone Person"), "skip")
 })
 
+/* ---------- el indicador de lista (orden 12:51 EST) ---------- */
+
+test("plan: el indicador elegido viaja en cada ítem y manda sobre la ficha", () => {
+  const contacts: ExtractedContact[] = [
+    { name: "New Client One", phone: "3474089770", email: "new@example.com", company: "ABC LLC", address: "5 Pine Ave", notes: "" },
+  ]
+  const plan = planContactImport(contacts, CLIENTS, MESSAGES, "Island City Transit")
+  assert.equal(plan[0].action, "create-linked")
+  assert.equal(plan[0].listTag, "Island City Transit")
+  assert.equal(plan[0].appliesTag, true)
+})
+
+test("plan: ficha completa pero de OTRA lista (o sin lista) → UPDATE solo por el indicador", () => {
+  const contacts: ExtractedContact[] = [
+    { name: "Margaret Sullivan", phone: "516-555-0142", email: "margaret@example.com", company: "", address: "12 Oak St, Massapequa NY", notes: "Prefers mornings" },
+  ]
+  const tagged = planContactImport(contacts, CLIENTS, MESSAGES, "Ground Transportation")
+  assert.equal(tagged[0].action, "update")
+  assert.equal(tagged[0].fills.length, 0)
+  assert.equal(tagged[0].appliesTag, true)
+  const already = planContactImport(contacts, [{ ...CLIENTS[1], listTag: "Ground Transportation" }], MESSAGES, "Ground Transportation")
+  assert.equal(already[0].action, "skip")
+  assert.equal(already[0].reason, "already_complete")
+  const untaggedArg = planContactImport(contacts, CLIENTS, MESSAGES)
+  assert.equal(untaggedArg[0].action, "skip", "sin indicador elegido el comportamiento anterior no cambia")
+})
+
 /* ---------- pines de fuente: el campo Social y la hoja ---------- */
 
 test("fuente: la ficha tiene campo ssn EXTRA y la hoja de importación está montada en CLIENTES", () => {
@@ -234,4 +261,12 @@ test("fuente: la ficha tiene campo ssn EXTRA y la hoja de importación está mon
   assert.ok(route.includes('body.kind === "xlsx"') && route.includes('body.kind === "doc"'))
   const doc = readFileSync(new URL("../lib/crm/contact-doc.ts", import.meta.url), "utf8")
   assert.ok(doc.includes("NEVER extract Social Security"), "el prompt del lector prohíbe el Social expresamente")
+  // Las tres etiquetas EXACTAS del ajuste final (12:51 EST).
+  for (const tag of ["Ground Transportation", "Island City Transportation", "Island City Transit"]) {
+    assert.ok(types.includes(`"${tag}"`), `CLIENT_LIST_TAGS lleva «${tag}» tal cual`)
+  }
+  assert.ok(types.includes('"listTag"'), "listTag es EXTRA de dispositivo como ssn")
+  const sheet = readFileSync(new URL("../components/copiloto/crm/contact-import.tsx", import.meta.url), "utf8")
+  assert.ok(sheet.includes("This list belongs to") && sheet.includes("CLIENT_LIST_TAGS"), "la hoja pide elegir la lista")
+  assert.ok(sheet.includes("disabled={!listTag}"), "sin elección no se lee el documento")
 })
