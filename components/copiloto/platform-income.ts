@@ -79,6 +79,21 @@ export interface PlatformIncomeDraft {
     byteSize: number
     savedAt: string
   }
+  /**
+   * §130 (Miguel, 2026-12-08): la captura ORIGINAL vive primero en ESTE
+   * teléfono (income-evidence-store.ts) — el registro nunca depende de
+   * la subida para existir. onDevice dice que el original quedó en el
+   * aparato; cloudUploaded dice que la copia de la nube (la legible más
+   * grande que cabe por la puerta, §129) ya subió — al guardar o en la
+   * subida diferida de fin del día. El indicador del REGISTER sale de
+   * aquí y de `evidence`.
+   */
+  localEvidence?: {
+    onDevice: boolean
+    cloudUploaded: boolean
+    originalMimeType?: string
+    originalByteSize?: number
+  }
   schemaVersion: 1
   platform: IncomePlatform
   incomeCategory?: IncomeCategory
@@ -291,6 +306,313 @@ export function incomeTripAmounts(draft: PlatformIncomeDraft, fallbackAmount: nu
   const tollCounts = platform !== "Uber" && platform !== "Lyft"
   const earnings = round2cents(grossFinal - tips - (tollCounts ? toll : 0))
   return { earnings, tips, toll, platformFee: feeFinal }
+}
+
+/**
+ * §129 (Miguel, 2026-12-08, en vivo ~14:36 EST): CIERRE DEL DESGLOSE.
+ * El lector de IA a veces devuelve solo el total exhibido y deja
+ * grossAmount / deductionsTotal / netAmount en null AUNQUE el documento
+ * trae cada línea visible (caso real: Trip Details de Uber — Fare $18.80
+ * + Toll $14.79 = Trip balance $33.59 — y el formulario abrió con Gross,
+ * Deductions y Net VACÍOS). Esta función completa el desglose con la
+ * MISMA aritmética que incomeTripAmounts usa al nacer el viaje, sin
+ * inventar ni una línea: bruto = suma de las líneas positivas;
+ * deducciones = suma de las retenciones (líneas negativas, 0 si el
+ * documento no muestra ninguna); neto = bruto − deducciones. Y fija la
+ * base de reconciliación cuando la suma firmada de las líneas ES
+ * exactamente un total que el documento exhibe (centavo a centavo) —
+ * eso es verificación, no adivinanza. Nunca pisa un valor que el lector
+ * sí trajo. Sin líneas visibles no hay nada que derivar: se devuelve el
+ * borrador intacto y manda el camino de siempre (el total exhibido).
+ */
+export function completeIncomeTotals(draft: PlatformIncomeDraft): PlatformIncomeDraft {
+  const lines = Array.isArray(draft?.lineItems) ? draft.lineItems : []
+  if (!lines.length) return draft
+  const positive = round2cents(lines.filter((l) => (Number(l.amount) || 0) > 0).reduce((s, l) => s + (Number(l.amount) || 0), 0))
+  const negativeAbs = round2cents(Math.abs(lines.filter((l) => (Number(l.amount) || 0) < 0).reduce((s, l) => s + (Number(l.amount) || 0), 0)))
+  let grossAmount = draft.grossAmount
+  let deductionsTotal = draft.deductionsTotal
+  let netAmount = draft.netAmount
+  let reconcileBasis = draft.reconcileBasis
+  let changed = false
+  if (grossAmount == null && positive > 0) {
+    grossAmount = positive
+    changed = true
+  }
+  if (deductionsTotal == null) {
+    deductionsTotal = negativeAbs
+    changed = true
+  }
+  if (netAmount == null && grossAmount != null) {
+    netAmount = round2cents(grossAmount - (deductionsTotal ?? 0))
+    changed = true
+  }
+  if (reconcileBasis == null) {
+    const signed = round2cents(positive - negativeAbs)
+    if (draft.displayedTotal != null && signed === round2cents(draft.displayedTotal)) reconcileBasis = "displayed"
+    else if (netAmount != null && signed === round2cents(netAmount)) reconcileBasis = "net"
+    else if (grossAmount != null && positive === round2cents(grossAmount)) reconcileBasis = "gross"
+    if (reconcileBasis != null) changed = true
+  }
+  if (!changed) return draft
+  return { ...draft, grossAmount, deductionsTotal, netAmount, reconcileBasis }
+}
+
+/**
+ * §129 — LA PUERTA DE LA PLATAFORMA PARA EL ARCHIVO DE EVIDENCIA.
+ * La ruta /api/crm/platform-income/evidence corre como función de
+ * Vercel, y Vercel rechaza en la puerta cualquier cuerpo de petición
+ * mayor de ~4.5 MB — con una respuesta SIN JSON, antes de que la ruta
+ * se ejecute. El escáner enviaba la foto ORIGINAL como data URL en el
+ * JSON: una foto de iPhone a resolución completa (3–6 MB → 4–9 MB en
+ * base64) moría en esa puerta y el cliente solo podía enseñar el
+ * mensaje genérico «Private screenshot archive failed» (la respuesta
+ * no traía el error de la ruta porque la ruta nunca corrió). Por eso
+ * el MISMO fallo del 2026-12-07: no era el bucket — las demás subidas
+ * al mismo bucket (fotos del CRM reducidas a 1024px) siempre cupieron.
+ * Regla: el original se archiva tal cual SOLO si cabe con margen; si
+ * no, se archiva la copia legible más grande que sí cabe — la captura
+ * queda guardada siempre, nunca se pierde en la puerta.
+ */
+export const EVIDENCE_ARCHIVE_MAX_DATA_URL = 4_000_000
+
+export function evidenceArchiveTooLarge(dataUrl: unknown): boolean {
+  return typeof dataUrl === "string" && dataUrl.length > EVIDENCE_ARCHIVE_MAX_DATA_URL
+}
+
+/**
+ * §128 (Miguel, 2026-12-08, llamada 13:39–13:42 EST): el escaneo hecho al
+ * TERMINAR el viaje de TODAY se añade a ESE MISMO viaje — el que ya tiene
+ * las capturas de pickup y dropoff — en vez de crear otra transacción.
+ * Esta función funde el recibo en el viaje abierto: los montos del
+ * documento (FARE / TIPS / TOLL / PLATFORM FEE, con el mismo reparto de
+ * incomeTripAmounts) entran en los campos del viaje abierto; pickup y
+ * dropoff del viaje abierto MANDAN (solo se rellenan desde el recibo si
+ * están vacíos); la plataforma del recibo se aplica SOLO si el documento
+ * la evidencia (la misma puerta única del flujo de despacho, 2026-11-25:
+ * sin evidencia, el borrador conserva la plataforma que Miguel tocó).
+ * El viaje queda enlazado al ítem del inbox por raw.platformIncomeId —
+ * el mismo enlace de §126 — así el ingreso se cuenta UNA vez y re-escanear
+ * el mismo recibo nunca lo duplica: si el viaje ya lleva un enlace, la
+ * función no toca nada.
+ */
+export function applyIncomeScanToOpenTrip(
+  openTrip: Trip,
+  input: { entryId: string; amount: number; draft: PlatformIncomeDraft },
+): Trip {
+  const existingRaw = (openTrip.raw ?? {}) as { platformIncomeId?: unknown }
+  if (existingRaw.platformIncomeId) return openTrip
+  const draft = input.draft
+  const amounts = incomeTripAmounts(draft, input.amount)
+  const identified = draft.platformIdentified && draft.platform !== "unknown"
+  const next: Trip = {
+    ...openTrip,
+    earnings: amounts.earnings,
+    tips: amounts.tips,
+    toll: amounts.toll,
+    platformFee: amounts.platformFee,
+    isVoucher: openTrip.isVoucher || draft.documentType === "voucher",
+  }
+  if (identified) next.platform = registerPlatformForIncome(draft.platform)
+  if (!next.pickup && draft.pickup) next.pickup = draft.pickup
+  if (!next.dropoff && draft.dropoff) next.dropoff = draft.dropoff
+  if (!next.ref) next.ref = draft.tripId || draft.voucherNo || draft.confirmationNo || draft.referenceId || ""
+  next.raw = {
+    ...(openTrip.raw ?? {}),
+    source: "today-open-trip+platform-income-scan",
+    platformIncomeId: input.entryId,
+    ...(draft.duplicateKey ? { incomeDuplicateKey: draft.duplicateKey } : {}),
+  }
+  return next
+}
+
+// ---------------------------------------------------------------------------
+// §128 — APRENDIZAJE DE HUELLAS (regla permanente de Miguel para el
+// escáner): cada escaneo de ingreso que Miguel guarda con su plataforma
+// confirmada enseña la huella de esa plataforma — las palabras distintivas
+// de su evidencia y de su texto fuente. Cuando un escaneo nuevo llega sin
+// plataforma identificada, la huella aprendida la reconoce y el formulario
+// abre ya poblado con esa plataforma (y su logo), con más certeza en cada
+// escaneo. La huella vive SOLO en este aparato (localStorage), igual que
+// lo aprendido de la autocategorización (auto-categorize.ts). El acierto
+// exige al menos 2 palabras distintivas compartidas y un ganador único:
+// ante la duda, no se adivina ninguna plataforma.
+// ---------------------------------------------------------------------------
+
+export interface LearnedIncomeFingerprint {
+  platform: IncomePlatform
+  tokens: string[]
+  /** §128 — el FORMATO aprendido: etiqueta normalizada → campo del formulario. */
+  labels: Record<string, IncomeLineKind>
+  /** Escaneos confirmados/guardados que alimentan esta huella. */
+  scans: number
+  savedAt: string
+}
+
+export const LEARNED_INCOME_FINGERPRINTS_KEY = "claris_income_fingerprints_v1"
+
+const FINGERPRINT_STOPWORDS = new Set([
+  "trip", "fare", "total", "amount", "receipt", "earnings", "payment", "driver",
+  "with", "from", "your", "this", "that", "have", "been", "will", "just",
+  "completed", "pickup", "dropoff", "airport", "street", "avenue", "minutes",
+  "miles", "time", "date", "card", "cash", "paid", "price", "charge",
+  "charges", "service", "services", "the", "and", "for", "you", "are",
+  "per", "via", "inc", "llc", "help", "support", "rider", "rides",
+])
+
+/** Palabras distintivas de la evidencia/texto de un documento escaneado. */
+export function incomeFingerprintTokens(draft: PlatformIncomeDraft): string[] {
+  const text = `${draft?.platformEvidence || ""} ${draft?.sourceText || ""}`.toLowerCase()
+  const seen = new Set<string>()
+  const tokens: string[] = []
+  for (const raw of text.split(/[^a-z0-9]+/)) {
+    if (raw.length < 4 || FINGERPRINT_STOPWORDS.has(raw) || seen.has(raw)) continue
+    seen.add(raw)
+    tokens.push(raw)
+    if (tokens.length >= 24) break
+  }
+  return tokens
+}
+
+/** Clave comparable de una etiqueta de línea ("Trip fare:" → "trip fare"). */
+export function incomeLabelKey(label: string): string {
+  return (label || "").toLowerCase().replace(/\s+/g, " ").replace(/:$/, "").trim()
+}
+
+/**
+ * Enseña (o refuerza) la huella de una plataforma con un documento
+ * confirmado por Miguel: palabras distintivas (identidad) Y el mapa de
+ * etiquetas del formato (qué etiqueta de ESA plataforma es el fare, el
+ * tip, el toll, el fee). Cada guardado confirmado suma un escaneo a la
+ * huella — la barra de Miguel: a la tercera vez el formulario se puebla
+ * solo, sin corregir ni buscar campos.
+ */
+export function learnIncomeFingerprint(
+  list: LearnedIncomeFingerprint[],
+  draft: PlatformIncomeDraft,
+  platform: IncomePlatform,
+  nowIso: string,
+): LearnedIncomeFingerprint[] {
+  if (!platform || platform === "unknown") return list
+  const tokens = incomeFingerprintTokens(draft)
+  const labels: Record<string, IncomeLineKind> = {}
+  for (const li of draft?.lineItems ?? []) {
+    const key = incomeLabelKey(li?.label ?? "")
+    if (key.length < 2 || !li?.kind || li.kind === "unknown" || li.kind === "other") continue
+    labels[key] = li.kind
+  }
+  if (tokens.length === 0 && Object.keys(labels).length === 0) return list
+  const existing = list.find((f) => f.platform === platform)
+  const merged = Array.from(new Set([...(existing?.tokens ?? []), ...tokens])).slice(0, 40)
+  const entry: LearnedIncomeFingerprint = {
+    platform,
+    tokens: merged,
+    labels: { ...(existing?.labels ?? {}), ...labels },
+    scans: (existing?.scans ?? 0) + 1,
+    savedAt: nowIso,
+  }
+  return [...list.filter((f) => f.platform !== platform), entry]
+}
+
+/**
+ * Reconoce la plataforma de un documento SIN identificar por su huella
+ * aprendida. Devuelve null si ninguna huella acierta con claridad.
+ */
+export function matchLearnedIncomePlatform(
+  list: LearnedIncomeFingerprint[],
+  draft: PlatformIncomeDraft,
+): IncomePlatform | null {
+  if (!list.length) return null
+  const tokens = new Set(incomeFingerprintTokens(draft))
+  const labelKeys = new Set((draft?.lineItems ?? []).map((li) => incomeLabelKey(li?.label ?? "")).filter((k) => k.length >= 2))
+  if (tokens.size === 0 && labelKeys.size === 0) return null
+  let best: { platform: IncomePlatform; score: number; viaLabels: boolean } | null = null
+  let second = 0
+  for (const entry of list) {
+    const tokenScore = entry.tokens.reduce((s, t) => s + (tokens.has(t) ? 1 : 0), 0)
+    const labelScore = Object.keys(entry.labels ?? {}).reduce((s, k) => s + (labelKeys.has(k) ? 1 : 0), 0)
+    const score = tokenScore + labelScore
+    if (best && score > best.score) {
+      second = best.score
+      best = { platform: entry.platform, score, viaLabels: labelScore >= 2 }
+    } else if (!best) {
+      best = { platform: entry.platform, score, viaLabels: labelScore >= 2 }
+    } else if (score > second) {
+      second = score
+    }
+  }
+  if (!best || best.score <= second) return null
+  // Identidad por palabras: 2+ distintivas. Identidad por FORMATO (las
+  // etiquetas aprendidas de esa plataforma): 2+ etiquetas y total 3+.
+  if (best.score >= 2 && !best.viaLabels) return best.platform
+  if (best.viaLabels && best.score >= 3) return best.platform
+  return null
+}
+
+/**
+ * §128 — Aplica lo aprendido a un escaneo nuevo ANTES de abrir el
+ * formulario: (1) si la plataforma no vino identificada, la huella la
+ * reconoce; (2) las líneas que el lector dejó sin campo (unknown/other)
+ * se clasifican con el mapa de etiquetas aprendido de esa plataforma —
+ * así el fare/tip/toll/fee caen en SU campo sin que Miguel los busque.
+ * Nunca pisa una clasificación que el lector sí hizo.
+ */
+export function applyLearnedIncomeFormat(
+  list: LearnedIncomeFingerprint[],
+  draft: PlatformIncomeDraft,
+): PlatformIncomeDraft {
+  let out = draft
+  if (!out.platformIdentified || out.platform === "unknown") {
+    const matched = matchLearnedIncomePlatform(list, out)
+    if (matched) {
+      out = {
+        ...out,
+        platform: matched,
+        platformIdentified: true,
+        platformEvidence: out.platformEvidence || "Recognized from this phone's learned scanner fingerprint.",
+      }
+    }
+  }
+  const entry = list.find((f) => f.platform === out.platform)
+  if (entry && Object.keys(entry.labels ?? {}).length > 0) {
+    let changed = false
+    const lineItems = (out.lineItems ?? []).map((li) => {
+      if (li.kind && li.kind !== "unknown" && li.kind !== "other") return li
+      const learned = entry.labels[incomeLabelKey(li.label ?? "")]
+      if (!learned) return li
+      changed = true
+      return { ...li, kind: learned }
+    })
+    if (changed) out = { ...out, lineItems }
+  }
+  return out
+}
+
+export function loadLearnedIncomeFingerprints(): LearnedIncomeFingerprint[] {
+  try {
+    if (typeof localStorage === "undefined") return []
+    const raw = localStorage.getItem(LEARNED_INCOME_FINGERPRINTS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((f) => Boolean(f) && typeof f.platform === "string" && Array.isArray(f.tokens))
+      .map((f) => ({
+        platform: f.platform as IncomePlatform,
+        tokens: f.tokens as string[],
+        labels: f.labels && typeof f.labels === "object" ? (f.labels as Record<string, IncomeLineKind>) : {},
+        scans: typeof f.scans === "number" && f.scans > 0 ? f.scans : 1,
+        savedAt: typeof f.savedAt === "string" ? f.savedAt : "",
+      }))
+  } catch {
+    return []
+  }
+}
+
+export function saveLearnedIncomeFingerprints(list: LearnedIncomeFingerprint[]): void {
+  try {
+    if (typeof localStorage === "undefined") return
+    localStorage.setItem(LEARNED_INCOME_FINGERPRINTS_KEY, JSON.stringify(list))
+  } catch {}
 }
 
 /** "08:08 AM" / "8:08 pm" / "12:40" → "HH:MM" 24h; null si no se reconoce. */

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
+import { completeIncomeTotals, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -154,7 +155,10 @@ Return a JSON object with these exact keys:
 - distanceUnit: "mi" | "km" | "unknown".
 - tripId: trip/order/earning identifier when visible, copied exactly.
 - lineItems: array preserving EVERY separate earning, adjustment and withholding row (up to 100). Each item has id, exact visible label, kind, amount, currency, note, confidence. Never combine tips, bonuses, incentives, surge, tolls, fees, taxes or deductions into base fare. For a deduction/fee/tax that reduces driver payout, encode amount as NEGATIVE even if source prints an unsigned positive amount; note the exact printed amount and wording. Amounts added to earnings are positive. Preserve adjustment sign. Do not manufacture rows.
-- grossAmount, deductionsTotal, netAmount, displayedTotal: include only values explicitly shown. Never assume gross equals net.
+- grossAmount, deductionsTotal, netAmount, displayedTotal: values explicitly shown, PLUS their arithmetic completion when every component row is visible: grossAmount = the sum of the positive component rows, deductionsTotal = the sum of the withholding rows (0 when the document shows none), netAmount = grossAmount − deductionsTotal. Never invent a component row that is not visible, and never emit a printed subtotal as its own row.
+- PLATFORM LAYOUT GUIDES (each platform's own breakdown structure — use them to map the visible rows, never to invent values):
+  * UBER trip receipt / "Trip Details" (the "Your earnings" breakdown): the component rows (Fare, Tip, Toll, Surge…) are the lineItems. The row labeled "Your earnings" that repeats the components' sum is a SUBTOTAL — never a line item. A "Refunds" row carrying a value is the SUBTOTAL HEADER of the refund rows beneath it (for example "Toll") — emit only the child rows, once: a toll refund is kind "toll", POSITIVE (Uber pays it TO the driver as reimbursement). If the same toll amount appears both inside the earnings list and under Refunds, it is the same money — emit it once. "Trip balance" is the displayedTotal (earnings + refunds). The trip date is printed near the top of Trip Details (for example "Dec 8, 2026") — return it as date.
+  * LYFT trip receipt: the amount at the top is the displayedTotal (what the driver receives for the trip). Rows: "Lyft fare" / "Ride fare" → base_fare; "Tip" → tip; "Tolls" → toll (POSITIVE, reimbursed to the driver); "Lyft fee" / "Platform fee" / "Service fee" → fee, NEGATIVE. A row that repeats the top total is a subtotal, not a line item.
 - currency: visible currency code/symbol normalized to ISO when unambiguous; otherwise null.
 - reconcileBasis: "gross" | "net" | "displayed" only if the document explicitly makes clear that the lineItems sum corresponds to that total; otherwise null.
 - unrecognizedFields: visible labels/values you cannot map safely.
@@ -373,6 +377,29 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         sourceText: cleanText((parsed as any).sourceText, 6000),
         confidence: typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : undefined,
       }
+      // §129: cierre determinista del desglose — si el modelo dejó
+      // Gross/Deductions/Net en null pero el documento trae las líneas,
+      // se completan aquí con la aritmética de las líneas visibles (la
+      // misma de incomeTripAmounts), para que el formulario de revisión
+      // NUNCA abra con el desglose vacío habiendo cifras en el papel.
+      const completedTotals = completeIncomeTotals({
+        schemaVersion: 1,
+        platform: (result.platform || "unknown") as PlatformIncomeDraft["platform"],
+        platformIdentified: result.platformIdentified === true,
+        documentType: (result.documentType || "unknown") as PlatformIncomeDraft["documentType"],
+        lineItems: (result.lineItems || []) as PlatformIncomeDraft["lineItems"],
+        grossAmount: result.grossAmount,
+        deductionsTotal: result.deductionsTotal,
+        netAmount: result.netAmount,
+        displayedTotal: result.displayedTotal,
+        reconcileBasis: result.reconcileBasis ?? null,
+        unrecognizedFields: result.unrecognizedFields || [],
+        uncertainFields: result.uncertainFields || [],
+      })
+      result.grossAmount = completedTotals.grossAmount
+      result.deductionsTotal = completedTotals.deductionsTotal
+      result.netAmount = completedTotals.netAmount
+      result.reconcileBasis = completedTotals.reconcileBasis ?? result.reconcileBasis
       console.log(`[scan-receipt] Platform income read in ${Date.now() - start}ms:`, result.platform, result.documentType, result.displayedTotal)
       return NextResponse.json({ success: true, result })
     }

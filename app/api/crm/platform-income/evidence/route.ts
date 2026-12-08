@@ -6,6 +6,9 @@ import { matchesReservationImageSignature } from "@/lib/crm/reservation-scan-val
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+// §129: una subida lenta al bucket no debe morir por el corte por
+// defecto de la función — el archivo tiene su propio margen.
+export const maxDuration = 60
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_PDF_BYTES = 12 * 1024 * 1024
@@ -89,7 +92,13 @@ export async function POST(req: Request) {
     upsert: false,
     cacheControl: "0",
   })
-  if (error) return NextResponse.json({ error: "private_evidence_upload_failed" }, { status: 502 })
+  // §129: la causa real queda en el log del servidor — el cliente solo
+  // recibe el código estable; el próximo fallo se diagnostica aquí, no
+  // adivinando desde el banner.
+  if (error) {
+    console.error("[platform-income-evidence] storage upload failed:", error.message)
+    return NextResponse.json({ error: "private_evidence_upload_failed" }, { status: 502 })
+  }
 
   return NextResponse.json({
     ok: true,

@@ -12,7 +12,9 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { INCOME_CATEGORIES, isPlatformIncomeDuplicate, platformIncomeDuplicateKey, reconcilePlatformIncome, suggestIncomeCategory, type IncomeDocumentType, type IncomeLineKind, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeDocumentType, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { SelectorLogo } from "./selector-logo"
+import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
 
 // Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
 // un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
@@ -178,7 +180,6 @@ export function ReceiptScanner({
   const [incomeDuration, setIncomeDuration] = useState("")
   const [incomeDistance, setIncomeDistance] = useState("")
   const [incomeDistanceUnit, setIncomeDistanceUnit] = useState<"mi" | "km" | "unknown">("unknown")
-  const [incomeReviewAccepted, setIncomeReviewAccepted] = useState(false)
   const [incomeEvidenceRequired, setIncomeEvidenceRequired] = useState(false)
   const [incomeEvidenceReady, setIncomeEvidenceReady] = useState(false)
   const cameraRef = useRef<HTMLInputElement>(null)
@@ -187,7 +188,13 @@ export function ReceiptScanner({
   const fotoHashRef = useRef<string>("")
   // Datos crudos del archivo (para archivar PDFs de statements).
   const rawFileRef = useRef<{ dataUrl: string; mimeType: string } | null>(null)
-  const originalIncomeFileRef = useRef<{ dataUrl: string; mimeType: string } | null>(null)
+  // §130: la captura del escaneo de ingreso — el ORIGINAL y la copia de
+  // archivo (§129) — y el id bajo el que el original queda guardado en
+  // ESTE teléfono (income-evidence-store) en el acto del escaneo. Ese
+  // mismo id es el del ítem del inbox al guardar: captura y registro
+  // nacen amarrados.
+  const incomeCaptureRef = useRef<{ originalDataUrl: string; originalMimeType: string; originalByteSize: number; archiveDataUrl: string; archiveMimeType: string } | null>(null)
+  const incomeScanIdRef = useRef<string>("")
 
   // Accounts/registers para "Which account did it come from?" (mismos que MONEY).
   const [snapshotAccounts, setSnapshotAccounts] = useState<any[]>([])
@@ -257,12 +264,21 @@ export function ReceiptScanner({
   const balance = totales.ingresos - totales.gastos
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
-  useEffect(() => { setIncomeReviewAccepted(false) }, [platformIncome, incomePlatform, incomeDocType, incomeLines, incomeGross, incomeDeductions, incomeNet, incomeDisplayed, incomeTripId, incomeTime, incomeRequestTime, incomeTimeToPickup, incomePickupTime, incomeDropoffTime, incomeVoucherNo, incomeConfirmationNo, incomeReferenceId, incomeStartTime, incomeEndTime, incomePickup, incomeDropoff, incomeDuration, incomeDistance, incomeDistanceUnit, fecha])
-  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (categoria !== "__new__" && Boolean(categoria) && Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady) && (!platformIncome || (incomePlatform !== "unknown" && (!(incomeCheck?.requiresReview) || incomeReviewAccepted)))))
+  // §129 (Miguel, 2026-12-08, en vivo): GUARDAR NO SE CAZA. Tras el mejor
+  // esfuerzo del escáner, ningún campo vacío o imperfecto bloquea el
+  // guardado — ni la plataforma sin identificar, ni la revisión sin
+  // aceptar: se guarda con lo que el escáner puso (el registro conserva
+  // sus marcas de incertidumbre) y cualquier corrección se hace DESPUÉS
+  // editando el registro, que antes de entrar al Libro es editable. Lo
+  // único exigible es lo de siempre: un monto, y la categoría y la fecha
+  // que el propio escáner ya puebla solo (la fecha cae a hoy si el
+  // documento no la trae).
+  const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (categoria !== "__new__" && Boolean(categoria) && Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady)))
 
   const escanear = useCallback(async (file: File) => {
     if (direccion === "ingreso") {
-      originalIncomeFileRef.current = null
+      incomeCaptureRef.current = null
+      incomeScanIdRef.current = ""
       setIncomeEvidenceRequired(true)
       setIncomeEvidenceReady(false)
       setPlatformIncome({ schemaVersion: 1, platform: "unknown", platformIdentified: false, documentType: "unknown", lineItems: [], unrecognizedFields: [], uncertainFields: ["ai_extraction_failed_or_not_run"] })
@@ -294,7 +310,6 @@ export function ReceiptScanner({
       setFecha("")
       setComercio("")
       setIncomeLines([])
-      setIncomeReviewAccepted(false)
     }
     setLeyendo(true)
     const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
@@ -313,7 +328,42 @@ export function ReceiptScanner({
           reader.onerror = () => reject(new Error("Could not read original evidence file"))
           reader.readAsDataURL(file)
         })
-        originalIncomeFileRef.current = { dataUrl: originalDataUrl, mimeType: originalMime }
+        // §129: la puerta de la plataforma (Vercel rechaza cuerpos de
+        // ~4.5 MB antes de ejecutar la ruta, sin JSON) mataba el archivo
+        // de la foto original en base64 — el «archive failed» del 7-dic
+        // y del 8-dic en vivo. Si el original no cabe con margen, se
+        // archiva la copia legible más grande que sí cabe (2048 → 1600
+        // → 1280 → 1024 px): la captura queda guardada SIEMPRE. Un PDF
+        // no se reduce en el teléfono: viaja como está.
+        let archiveDataUrl = originalDataUrl
+        let archiveMime = originalMime
+        if (originalMime.startsWith("image/") && evidenceArchiveTooLarge(originalDataUrl)) {
+          try {
+            for (const maxDim of [2048, 1600, 1280, 1024]) {
+              const copy = await reducir(file, maxDim)
+              archiveDataUrl = copy.image
+              archiveMime = copy.mimeType
+              if (!evidenceArchiveTooLarge(archiveDataUrl)) break
+            }
+          } catch {
+            archiveDataUrl = originalDataUrl
+            archiveMime = originalMime
+          }
+        }
+        incomeCaptureRef.current = { originalDataUrl, originalMimeType: originalMime, originalByteSize: file.size, archiveDataUrl, archiveMimeType: archiveMime }
+        // §130 (Miguel, 2026-12-08): EL ORIGINAL QUEDA EN EL TELÉFONO EN
+        // EL ACTO — antes de leer el documento y sin depender de ninguna
+        // subida. Si el almacén del aparato no responde, el escaneo
+        // sigue con la copia en memoria: jamás se cae por esto.
+        incomeScanIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `income-${Date.now()}`
+        try {
+          const now = new Date()
+          await storeLocalIncomeCapture(newIncomeCapture(
+            { entryId: incomeScanIdRef.current, originalDataUrl, originalMimeType: originalMime, originalByteSize: file.size, archiveDataUrl, archiveMimeType: archiveMime },
+            now.toISOString(),
+            incomeCaptureDueAt(now),
+          ))
+        } catch {}
         setIncomeEvidenceReady(true)
       }
       let image: string
@@ -387,6 +437,30 @@ export function ReceiptScanner({
           confidence: typeof r.confidence === "number" ? r.confidence : undefined,
           sourceText: r.sourceText,
         }
+        // §128 (Miguel, 2026-12-08): huella aprendida — identidad Y
+        // formato. Si la IA no identificó la plataforma, la huella de los
+        // escaneos que Miguel ya confirmó la reconoce; y las líneas que el
+        // lector dejó sin campo se clasifican con el mapa de etiquetas
+        // aprendido de esa plataforma. El formulario abre poblado solo:
+        // a la tercera vez del mismo formato, sin corregir ni buscar.
+        const wasIdentified = draft.platformIdentified && draft.platform !== "unknown"
+        const learnedDraft = applyLearnedIncomeFormat(loadLearnedIncomeFingerprints(), draft)
+        draft.platform = learnedDraft.platform
+        draft.platformIdentified = learnedDraft.platformIdentified
+        draft.lineItems = learnedDraft.lineItems
+        // §129: el desglose llega COMPLETO al formulario — si el lector
+        // dejó Gross/Deductions/Net vacíos pero el documento trae las
+        // líneas visibles, se cierran con la aritmética de esas líneas
+        // (la ruta ya lo hace al leer; esto lo garantiza también aquí,
+        // después de aplicar la huella aprendida a las líneas).
+        const completedDraft = completeIncomeTotals(draft)
+        draft.grossAmount = completedDraft.grossAmount
+        draft.deductionsTotal = completedDraft.deductionsTotal
+        draft.netAmount = completedDraft.netAmount
+        draft.reconcileBasis = completedDraft.reconcileBasis
+        if (!wasIdentified && learnedDraft.platform !== "unknown") {
+          draft.platformEvidence = [draft.platformEvidence, "Recognized from your earlier confirmed scans of this platform (fingerprint learning)."].filter(Boolean).join(" ")
+        }
         setPlatformIncome(draft)
         setIncomePlatform(draft.platform)
         setIncomeCurrency(draft.currency || "")
@@ -413,8 +487,10 @@ export function ReceiptScanner({
         setIncomeDuration(draft.durationMinutes == null ? "" : String(draft.durationMinutes))
         setIncomeDistance(draft.distance == null ? "" : String(draft.distance))
         setIncomeDistanceUnit(draft.distanceUnit || "unknown")
-        setIncomeReviewAccepted(false)
-        setFecha(draft.date ? String(draft.date).slice(0, 10) : "")
+        // §129: la fecha NUNCA queda vacía — la del documento si la
+        // trae; si no la trae, la de HOY. Antes quedaba "" y el propio
+        // formulario bloqueaba el guardado por su fecha vacía.
+        setFecha(draft.date ? String(draft.date).slice(0, 10) : localDateKey(new Date()))
         if (draft.displayedTotal != null || draft.netAmount != null || draft.grossAmount != null) {
           const total = draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount
           setImporte(Number(total).toFixed(2))
@@ -558,7 +634,6 @@ export function ReceiptScanner({
           userCorrectedPlatform: incomePlatform !== platformIncome.platform ? incomePlatform : undefined,
           reviewedByUser: true,
           reviewedAt: new Date().toISOString(),
-          reviewNote: incomeReviewAccepted ? "User explicitly accepted flagged uncertainty or reconciliation discrepancy." : undefined,
           platform: incomePlatform,
           incomeCategory: categoriaFinal,
           currency: incomeCurrency || undefined,
@@ -587,7 +662,11 @@ export function ReceiptScanner({
           netAmount: incomeNet.trim() ? Number(incomeNet) : undefined,
           deductionsTotal: incomeDeductions.trim() ? Number(incomeDeductions) : undefined,
           displayedTotal: incomeDisplayed.trim() ? Number(incomeDisplayed) : undefined,
-          uncertainFields: incomeReviewAccepted ? [] : platformIncome.uncertainFields,
+          // §130: las marcas de incertidumbre del escáner se CONSERVAN
+          // siempre en el registro — la casilla de aceptación se fue del
+          // formulario y nada se limpia para fingir certeza; la
+          // corrección se hace después, editando el registro.
+          uncertainFields: platformIncome.uncertainFields,
         }
         const existing = (() => { try { const x = JSON.parse(localStorage.getItem(FINANCE_SCHEDULES_KEY) || "[]"); return Array.isArray(x) ? x : [] } catch { return [] } })()
         const duplicateKey = platformIncomeDuplicateKey({ platform: draft.platform, documentType: draft.documentType, date: draft.date, tripId: draft.tripId, displayedTotal: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount, imageHash: fotoHashRef.current || undefined })
@@ -596,35 +675,71 @@ export function ReceiptScanner({
           return
         }
         draft.duplicateKey = duplicateKey
-        const incomeEntryId = crypto.randomUUID()
-        if (incomeEvidenceRequired) {
-          const original = originalIncomeFileRef.current
-          if (!original) {
-            setAviso({ tipo: "error", texto: "The original screenshot is not available. Select it again before saving." })
-            return
-          }
+        // §130: el id del ítem es el MISMO bajo el que el original ya
+        // quedó guardado en este teléfono al escanear — captura y
+        // registro nacen amarrados.
+        const incomeEntryId = incomeScanIdRef.current || crypto.randomUUID()
+        if (incomeEvidenceRequired && incomeCaptureRef.current) {
+          const cap = incomeCaptureRef.current
+          // La captura en el teléfono manda: si el escaneo no la pudo
+          // escribir (almacén no disponible), se reintenta ahora con la
+          // copia en memoria. Su estado entra en el registro
+          // (localEvidence) y el REGISTER lo enseña: en el teléfono /
+          // subida. Nada de esto bloquea el guardado.
+          const nowForCapture = new Date()
+          let capture: LocalIncomeCapture = newIncomeCapture(
+            { entryId: incomeEntryId, originalDataUrl: cap.originalDataUrl, originalMimeType: cap.originalMimeType, originalByteSize: cap.originalByteSize, archiveDataUrl: cap.archiveDataUrl, archiveMimeType: cap.archiveMimeType },
+            nowForCapture.toISOString(),
+            incomeCaptureDueAt(nowForCapture),
+          )
+          let onDevice = false
+          try { onDevice = await storeLocalIncomeCapture(capture) } catch { onDevice = false }
+          draft.localEvidence = { onDevice, cloudUploaded: false, originalMimeType: cap.originalMimeType, originalByteSize: cap.originalByteSize }
+          // La copia de la nube (§129) se intenta ahora, como vía
+          // rápida — si la plataforma la rechaza o la red cae, el
+          // registro SE GUARDA IGUAL: la captura queda pendiente en el
+          // teléfono y la subida diferida la procesa al final del día.
           setLeyendo(true)
-          setAviso({ tipo: "info", texto: "Saving the original screenshot to private owner-only storage…" })
+          setAviso({ tipo: "info", texto: "Saving the screenshot — on this phone first, then to private storage…" })
           try {
             const response = await fetch("/api/crm/platform-income/evidence", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ entryId: incomeEntryId, image: original.dataUrl, mimeType: original.mimeType }),
+              body: JSON.stringify({ entryId: incomeEntryId, image: cap.archiveDataUrl, mimeType: cap.archiveMimeType }),
             })
             const result = await response.json().catch(() => null)
             if (!response.ok || !result?.ok || typeof result.path !== "string") {
-              throw new Error(result?.error || "Private screenshot archive failed. Nothing was saved.")
+              // §129: si la respuesta no trae el error de la ruta (la
+              // puerta de la plataforma la rechazó antes de ejecutarla),
+              // el error guarda su HTTP — el fallo queda diagnosticable
+              // en vez de un genérico sin causa.
+              throw new Error(result?.error || `Private screenshot archive failed. (HTTP ${response.status})`)
             }
             uploadedEvidencePath = result.path
             draft.evidence = { bucket: "crm-client-photos", path: result.path, sha256: result.sha256, mimeType: result.mimeType, byteSize: result.byteSize, savedAt: result.savedAt }
+            draft.localEvidence = { ...draft.localEvidence, cloudUploaded: true }
+            if (onDevice) {
+              capture = applyIncomeUploadSuccess(capture, result.path, new Date().toISOString())
+              try { await storeLocalIncomeCapture(capture) } catch {}
+            }
           } catch (error) {
-            setAviso({ tipo: "error", texto: String((error as Error)?.message || error) })
-            return
+            if (onDevice) {
+              capture = applyIncomeUploadFailure(capture, String((error as Error)?.message || error), new Date().toISOString())
+              try { await storeLocalIncomeCapture(capture) } catch {}
+            }
           } finally {
             setLeyendo(false)
           }
         }
         incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
+        // §128: cada guardado CONFIRMADO enseña la huella de su
+        // plataforma — el próximo escaneo de la misma plataforma puebla
+        // con más certeza. Solo se aprende de lo que sí se guardó.
+        if (incomeSaved) {
+          try {
+            saveLearnedIncomeFingerprints(learnIncomeFingerprint(loadLearnedIncomeFingerprints(), draft, draft.platform, new Date().toISOString()))
+          } catch {}
+        }
       } else {
         incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
       }
@@ -632,6 +747,9 @@ export function ReceiptScanner({
         if (uploadedEvidencePath) {
           await fetch("/api/crm/platform-income/evidence", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: uploadedEvidencePath }) }).catch(() => {})
         }
+        // §130: si el registro no nació, su captura local tampoco queda
+        // huérfana en el teléfono.
+        try { await deleteLocalIncomeCapture(incomeScanIdRef.current) } catch {}
         setAviso({ tipo: "error", texto: "Income could not be saved on this device. Existing records were left unchanged; please retry." })
         return
       }
@@ -750,7 +868,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); originalIncomeFileRef.current = null; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setDireccion(d); setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); incomeCaptureRef.current = null; incomeScanIdRef.current = ""; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -812,37 +930,63 @@ export function ReceiptScanner({
           {direccion === "ingreso" && platformIncome && (
             <div className="mt-3 rounded-xl border p-3" style={{ borderColor: LINE, background: BG }}>
               <p className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: SUB }}>Platform income review</p>
-              <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI extraction is a draft. Correct every field before saving. The original file is archived privately only after you tap Save.</p>
+              <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Filled in by the scanner. Check the platform, the date and the amounts, then Save — the capture is kept on this phone first and its cloud copy uploads at the end of the day. Anything can be fixed later by editing the record.</p>
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Platform
-                <select value={incomePlatform} onChange={(e) => { const nextPlatform = e.target.value as IncomePlatform; setIncomePlatform(nextPlatform); setCategoria(suggestIncomeCategory({ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines })); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
+                <select value={incomePlatform} onChange={(e) => { const nextPlatform = e.target.value as IncomePlatform; setIncomePlatform(nextPlatform); setCategoria(suggestIncomeCategory({ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines })) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
                   <option value="unknown">Choose platform…</option><option value="uber">Uber</option><option value="lyft">Lyft</option><option value="doordash">DoorDash</option><option value="instacart">Instacart</option><option value="other">Other</option>
                 </select>
               </label>
+              {incomePlatform !== "unknown" && (
+                <div className="mt-2 flex items-center gap-2">
+                  <SelectorLogo platform={registerPlatformForIncome(incomePlatform)} width={56} height={30} />
+                  <span className="text-[10px]" style={{ color: FAINT }}>This trip saves with this platform and its logo (§128).</span>
+                </div>
+              )}
               {platformIncome.platformEvidence && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>AI evidence: {platformIncome.platformEvidence}</p>}
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Document type
-                <select value={incomeDocType} onChange={(e) => { const nextType = e.target.value as IncomeDocumentType; setIncomeDocType(nextType); setCategoria(suggestIncomeCategory({ platform: incomePlatform, documentType: nextType, lineItems: incomeLines })); setIncomeReviewAccepted(false) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
+                <select value={incomeDocType} onChange={(e) => { const nextType = e.target.value as IncomeDocumentType; setIncomeDocType(nextType); setCategoria(suggestIncomeCategory({ platform: incomePlatform, documentType: nextType, lineItems: incomeLines })) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
                   <option value="unknown">Unknown</option><option value="trip_receipt">Trip receipt</option><option value="trip_summary">Trip summary</option><option value="earnings_summary">Earnings summary</option><option value="weekly_statement">Weekly statement</option><option value="adjustment">Adjustment</option><option value="voucher">Medical / platform voucher</option>
                 </select>
               </label>
               <div className="mt-2 grid grid-cols-2 gap-2">{[["Gross",incomeGross,(v:string)=>{setIncomeGross(v);if(!incomeDisplayed&&!incomeNet)setImporte(v)}],["Deductions",incomeDeductions,setIncomeDeductions],["Net",incomeNet,(v:string)=>{setIncomeNet(v);if(!incomeDisplayed)setImporte(v)}],["Displayed total",incomeDisplayed,(v:string)=>{setIncomeDisplayed(v);setImporte(v)}]].map(([label,value,setter]: any) => <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e) => setter(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}</div>
-              <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Currency<input value={incomeCurrency} onChange={(e)=>setIncomeCurrency(e.target.value.toUpperCase().slice(0,8))} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
-              <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Trip / order ID<input value={incomeTripId} onChange={(e) => setIncomeTripId(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
-              <div className="mt-2 grid grid-cols-2 gap-2">{[["Time",incomeTime,setIncomeTime],["Request / accepted time",incomeRequestTime,setIncomeRequestTime],["Time to pickup",incomeTimeToPickup,setIncomeTimeToPickup],["Pickup time",incomePickupTime,setIncomePickupTime],["Drop-off time",incomeDropoffTime,setIncomeDropoffTime],["Start",incomeStartTime,setIncomeStartTime],["End",incomeEndTime,setIncomeEndTime],["Duration (min)",incomeDuration,setIncomeDuration],["Distance",incomeDistance,setIncomeDistance]].map(([label,value,setter]: any)=><label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}<input value={value} onChange={(e)=>setter(e.target.value)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>)}
-                <label className="text-[10px] font-bold" style={{ color: SUB }}>Unit<select value={incomeDistanceUnit} onChange={(e)=>setIncomeDistanceUnit(e.target.value as any)} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}><option value="unknown">Unknown</option><option value="mi">Miles</option><option value="km">Kilometers</option></select></label>
-              </div>
-              <div className="mt-2 grid grid-cols-1 gap-2"><label className="text-[10px] font-bold" style={{ color: SUB }}>Voucher number<input value={incomeVoucherNo} onChange={(e)=>setIncomeVoucherNo(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK }} /></label><label className="text-[10px] font-bold" style={{ color: SUB }}>Confirmation number<input value={incomeConfirmationNo} onChange={(e)=>setIncomeConfirmationNo(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK }} /></label><label className="text-[10px] font-bold" style={{ color: SUB }}>Reference ID<input value={incomeReferenceId} onChange={(e)=>setIncomeReferenceId(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK }} /></label></div>
-              <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Pickup / origin<input value={incomePickup} onChange={(e)=>setIncomePickup(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
-              <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Drop-off / destination<input value={incomeDropoff} onChange={(e)=>setIncomeDropoff(e.target.value)} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} /></label>
-              <div className="mt-3"><p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>Every earning / adjustment line</p>
-                {incomeLines.map((line,index)=><div key={line.id} className="mt-2 grid grid-cols-[1fr_92px] gap-2 rounded-lg border p-2" style={{ borderColor: LINE }}><div><input value={line.label} onChange={(e)=>setIncomeLines((prev)=>prev.map((x,i)=>i===index?{...x,label:e.target.value}:x))} className="w-full rounded px-2 py-1 text-xs" style={{ background: CARD,color:INK }} /><select value={line.kind} onChange={(e)=>setIncomeLines((prev)=>prev.map((x,i)=>i===index?{...x,kind:e.target.value as IncomeLineKind}:x))} className="mt-1 w-full rounded px-2 py-1 text-[10px]" style={{ background: CARD,color:INK }}><option value="base_fare">Base fare</option><option value="tip">Tip</option><option value="bonus">Bonus</option><option value="incentive">Incentive</option><option value="surge">Surge</option><option value="toll">Toll</option><option value="fee">Fee</option><option value="deduction">Deduction</option><option value="adjustment">Adjustment</option><option value="tax">Tax</option><option value="other">Other</option><option value="unknown">Unknown</option></select><input value={line.note || ""} onChange={(e)=>setIncomeLines((prev)=>prev.map((x,i)=>i===index?{...x,note:e.target.value}:x))} placeholder="Source note (optional)" className="mt-1 w-full rounded px-2 py-1 text-[10px]" style={{ background: CARD,color:INK }} /></div><div><input value={String(line.amount)} onChange={(e)=>setIncomeLines((prev)=>prev.map((x,i)=>i===index?{...x,amount:Number(e.target.value)}:x))} inputMode="decimal" className="w-full rounded px-2 py-1 text-xs text-right" style={{ background: CARD,color:INK }} /><button type="button" onClick={()=>setIncomeLines((prev)=>prev.filter((_,i)=>i!==index))} className="mt-1 w-full text-[10px]" style={{ color: ERR }}>Remove</button></div></div>)}
-                <button type="button" onClick={()=>setIncomeLines((prev)=>[...prev,{id:`manual-${Date.now()}`,label:"New line",kind:"unknown",amount:0}])} className="mt-2 rounded-lg px-3 py-2 text-xs font-bold" style={{ background: SURFACE,color:INK }}>+ Add line</button>
-              </div>
+              {/* §130 (Miguel, 2026-12-08): EL FORMULARIO SE REVISÓ Y SE
+                  QUITÓ LO QUE SOBRA — la moneda editable (el escáner la
+                  fija; en la práctica USD), el ID del viaje, la parrilla
+                  de horas (solicitud / recogida / dejada / inicio / fin /
+                  duración / distancia / unidad) y los números de voucher
+                  / confirmación / referencia como CAMPOS: todo eso lo
+                  determina el escáner y viaja en el registro sin que
+                  Miguel lo toque. Lo que el documento trajo se enseña
+                  abajo en una sola línea de lectura, para confirmar de un
+                  vistazo — y cualquier corrección se hace después,
+                  editando el registro. */}
+              {(incomePickup || incomeDropoff) && (
+                <p className="mt-2 text-[11px] leading-snug" style={{ color: SUB }}>{incomePickup || "—"} <span style={{ color: FAINT }}>→</span> {incomeDropoff || "—"}</p>
+              )}
+              {(incomeTripId || incomeVoucherNo || incomeConfirmationNo || incomeReferenceId || incomePickupTime || incomeDropoffTime || incomeDuration || incomeDistance) && (
+                <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>
+                  {[
+                    incomePickupTime ? `Pickup ${incomePickupTime}` : "",
+                    incomeDropoffTime ? `Drop-off ${incomeDropoffTime}` : "",
+                    incomeDuration ? `${incomeDuration} min` : "",
+                    incomeDistance ? `${incomeDistance} ${incomeDistanceUnit === "unknown" ? "" : incomeDistanceUnit}`.trim() : "",
+                    incomeTripId ? `Trip ${incomeTripId}` : "",
+                    incomeVoucherNo ? `Voucher ${incomeVoucherNo}` : "",
+                    incomeConfirmationNo ? `Conf. ${incomeConfirmationNo}` : "",
+                    incomeReferenceId ? `Ref. ${incomeReferenceId}` : "",
+                  ].filter(Boolean).join(" · ")}
+                </p>
+              )}
+              {incomeLines.length > 0 && (
+                <div className="mt-3"><p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>What the document shows</p>
+                  {incomeLines.map((line) => <div key={line.id} className="mt-1 flex items-baseline justify-between gap-2 text-[11px]"><span className="min-w-0 truncate" style={{ color: SUB }}>{line.label} <span style={{ color: FAINT }}>· {line.kind.replaceAll("_", " ")}</span></span><span className="shrink-0 font-semibold tabular-nums" style={{ color: INK }}>{Number(line.amount || 0).toFixed(2)}</span></div>)}
+                </div>
+              )}
               {incomeCheck && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : SUB }}>{incomeCheck.status === "balanced" ? "Line items reconcile exactly." : incomeCheck.status === "discrepancy" ? `REVIEW: line items differ by ${(incomeCheck.differenceCents! / 100).toFixed(2)}. Source amounts are unchanged.` : "No explicit comparable total — review source values."}</p>}
               {incomeAmountDerived && <p className="mt-2 rounded-lg p-2 text-[10px] font-bold" style={{ background: SURFACE, color: ERR }}>No source total was visible. Ledger amount is calculated from the visible line items; verify it before saving.</p>}
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}
               {platformIncome.sourceText && <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>Source transcription: {platformIncome.sourceText}</p>}
-              <label className="mt-3 flex items-start gap-2 text-[11px]" style={{ color: SUB }}><input type="checkbox" checked={incomeReviewAccepted} onChange={(e)=>setIncomeReviewAccepted(e.target.checked)} /> I reviewed the income details and accept any flagged uncertainty / discrepancy.</label>
             </div>
           )}
 

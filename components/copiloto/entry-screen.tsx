@@ -23,6 +23,7 @@ import { moneyTextFromNumber, moneyTextToNumber, normalizeMoneyText } from "@/li
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { detectNewTolls, rateFor, formatTollNote, appendNote } from "./toll-detect"
 import { applyDispatchToTrip, findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
+import { applyIncomeScanToOpenTrip, type PlatformIncomeDraft } from "./platform-income"
 import { checkFeeAgainstProfile } from "./fee-profiles"
 import { loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
 import { perHourOf, shiftGrossOf, shiftWindowOf, shiftWindowTrips } from "./per-hour"
@@ -268,6 +269,9 @@ export function EntryScreen({
   onGoMessages,
   dispatchFill,
   onDispatchConsumed,
+  incomeFill,
+  onIncomeFillSettled,
+  onOpenTripChange,
 }: {
   onSave: (t: Trip) => void
   trips?: Trip[]
@@ -275,12 +279,24 @@ export function EntryScreen({
   onScan?: () => void
   /** §127 (Miguel, 2026-12-08): botón chiquito de escáner de INGRESO
    *  junto al SCAN — la función del escáner de Earnings (recibo de
-   *  plataforma → Platform Income Inbox + viaje §126), no el SCAN. */
+   *  plataforma → Platform Income Inbox + viaje §126), no el SCAN.
+   *  §128: con un viaje abierto aquí, el escaneo se funde en ESE viaje
+   *  (incomeFill) en vez de crear otra transacción. */
   onScanIncome?: () => void
   onGoMessages?: () => void
   /** Lectura de una foto de despacho (botón flotante) lista para llenar el borrador. */
   dispatchFill?: { scan: DispatchScan; n: number } | null
   onDispatchConsumed?: () => void
+  /** §128 (Miguel, 2026-12-08): escaneo de ingreso hecho con un viaje
+   *  ABIERTO en TODAY — se funde en ESTE borrador (el que ya tiene las
+   *  capturas de pickup/dropoff) en vez de crear otra transacción.
+   *  onIncomeFillSettled(true) = fundido aquí; (false) = no se fundió
+   *  (sin ruta abierta o el borrador ya llevaba un recibo) y el app
+   *  crea el viaje §126 para que el ingreso nunca se pierda. */
+  incomeFill?: { entryId: string; amount: number; date: string; draft: PlatformIncomeDraft; n: number } | null
+  onIncomeFillSettled?: (merged: boolean) => void
+  /** §128: avisa al app si este borrador es un viaje abierto (pickup o dropoff ya capturados). */
+  onOpenTripChange?: (open: boolean) => void
 }) {
   const [draft, setDraft] = useState<Trip>(() => {
     const initial = newTrip()
@@ -458,6 +474,51 @@ export function EntryScreen({
     onDispatchConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatchFill])
+
+  // §128: el app sabe si este borrador es un viaje ABIERTO (pickup o
+  // dropoff ya capturados) — solo entonces el escaneo de ingreso se funde
+  // aquí en vez de nacer como otra transacción.
+  const lastOpenReported = useRef<boolean | null>(null)
+  useEffect(() => {
+    const open = Boolean((draft.pickup || "").trim() || (draft.dropoff || "").trim())
+    if (lastOpenReported.current !== open) {
+      lastOpenReported.current = open
+      onOpenTripChange?.(open)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.pickup, draft.dropoff])
+
+  // §128: el escaneo de ingreso se funde en ESTE borrador — el formulario
+  // queda poblado con TODO (las capturas de pickup/dropoff que ya tenía +
+  // fare/tips/tolls/fee y la plataforma del recibo) y Miguel solo revisa
+  // y toca SAVE: al guardar, el registro único lleva toda la información.
+  // Si el borrador ya llevaba un recibo fundido, NO se pisa: se avisa y
+  // el app crea el viaje §126 del nuevo escaneo (el ingreso nunca se
+  // pierde ni se cuenta dos veces).
+  const lastIncomeN = useRef(0)
+  useEffect(() => {
+    if (!incomeFill || incomeFill.n === lastIncomeN.current) return
+    lastIncomeN.current = incomeFill.n
+    const hasRoute = Boolean((draft.pickup || "").trim() || (draft.dropoff || "").trim())
+    const alreadyLinked = Boolean((draft.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId)
+    if (hasRoute && !alreadyLinked) {
+      setDraft((d) => applyIncomeScanToOpenTrip(d, incomeFill))
+      const noCharge = !(incomeFill.amount > 0)
+      showScanMsg(
+        noCharge ? "error" : "ok",
+        noCharge
+          ? "Receipt added to THIS trip — NO CHARGE was read from it: type the amount before saving, or this trip will be saved as $0.00."
+          : "Receipt added to THIS trip — pickup, drop-off and the scan are all in one record. Review it and tap SAVE.",
+      )
+      onIncomeFillSettled?.(true)
+    } else {
+      if (alreadyLinked) {
+        showScanMsg("error", "This trip already has a receipt added — save it first. The new scan was filed as its own trip.")
+      }
+      onIncomeFillSettled?.(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomeFill])
 
   // Cruce del fee del documento contra el perfil de la plataforma
   // (fee-profiles.ts): corre cuando la plataforma del borrador de cámara

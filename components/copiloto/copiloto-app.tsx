@@ -25,6 +25,7 @@ import { addShiftTolls, loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
 import { CURRENT_PICKUP_KEY } from "./geo"
 import { TripEditSheet } from "./trip-edit-sheet"
 import { ReceiptScanner } from "./receipt-scanner"
+import { runIncomeEvidenceFlush } from "./income-evidence-store"
 import { checkScanInbox, pickupScanInboxFile } from "./scan-inbox"
 import { DispatchFab } from "./dispatch-fab"
 import { findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
@@ -35,7 +36,7 @@ import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
 import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
-import { buildTripFromPlatformIncome, isTripLikeIncomeDraft } from "./platform-income"
+import { buildTripFromPlatformIncome, isTripLikeIncomeDraft, type PlatformIncomeDraft } from "./platform-income"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
 import {
@@ -138,6 +139,19 @@ export function CopilotoApp() {
     window.addEventListener(LANG_EVENT, onLang)
     return () => window.removeEventListener(LANG_EVENT, onLang)
   }, [])
+  // §130 (Miguel, 2026-12-08): la subida diferida de las capturas de
+  // ingreso — cada captura vence al final de SU día y esta pasada corre
+  // al abrir la app, al volver a ella y cada 10 minutos con la app
+  // abierta. Una captura pendiente jamás bloquea nada: vive en el
+  // teléfono hasta que su copia sube (income-evidence-store).
+  useEffect(() => {
+    const run = () => { void runIncomeEvidenceFlush().catch(() => {}) }
+    run()
+    const iv = setInterval(run, 10 * 60 * 1000)
+    const onVis = () => { if (document.visibilityState === "visible") run() }
+    document.addEventListener("visibilitychange", onVis)
+    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis) }
+  }, [])
   // Bombillito MESSAGE de TODAY (Miguel, 2026-11-26): tocarlo abre el CRM
   // directo en la pestaña Messages — el nonce le avisa al CRM cada vez.
   const [crmMessagesNonce, setCrmMessagesNonce] = useState(0)
@@ -215,6 +229,51 @@ export function CopilotoApp() {
   }, [fabOn])
   // Lectura de una foto de despacho lista para llenar TODAY.
   const [dispatchFill, setDispatchFill] = useState<{ scan: DispatchScan; n: number } | null>(null)
+
+  // §128 (Miguel, 2026-12-08): escaneo de ingreso esperando fundirse en
+  // el viaje ABIERTO de TODAY (el que ya tiene pickup/dropoff), y si ese
+  // viaje abierto existe. Si no se funde, nace el viaje §126 — el ingreso
+  // nunca se pierde ni se cuenta dos veces.
+  const [incomeFill, setIncomeFill] = useState<{ entryId: string; amount: number; date: string; draft: PlatformIncomeDraft; n: number } | null>(null)
+  const entryOpenTripRef = useRef(false)
+
+  /** §126: nace el Trip del REGISTER de un escaneo de ingreso viaje-like. */
+  function createTripFromScannedIncome(entryId: string, amount: number, date: string, draft: PlatformIncomeDraft) {
+    const linked = tripsRef.current.some((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === entryId)
+    if (linked) return
+    const trip = buildTripFromPlatformIncome({
+      id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `trip-${Date.now()}`,
+      entryId,
+      amount,
+      date,
+      draft,
+      nowIso: new Date().toISOString(),
+      fallbackTime: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
+    })
+    const stamped = stampTrip(normalizeTripStatus(trip))
+    setTrips((prev) => [stamped, ...prev])
+    queueDualSync(stamped)
+    // Registro de millas IRS, igual que un viaje guardado en TODAY.
+    try {
+      recordTrip(
+        { pickup: stamped.pickup, dropoff: stamped.dropoff, platform: String(stamped.platform ?? ""), time: stamped.time },
+        tripDateOf(stamped),
+      )
+    } catch {}
+  }
+
+  /** §128: TODAY reporta si el escaneo se fundió en su viaje abierto. */
+  function settleIncomeFill(merged: boolean) {
+    const fill = incomeFill
+    setIncomeFill(null)
+    if (!merged && fill) {
+      // No se fundió (sin viaje abierto o el borrador ya llevaba un
+      // recibo): nace el viaje §126 para que el ingreso cuente una vez.
+      try {
+        createTripFromScannedIncome(fill.entryId, fill.amount, fill.date, fill.draft)
+      } catch {}
+    }
+  }
 
   function handleDispatchFill(scan: DispatchScan): string | null {
     // Anti-duplicado: el mismo trabajo (voucher / Conf#) no entra dos veces.
@@ -693,29 +752,24 @@ export function CopilotoApp() {
       // ingreso se cuenta UNA vez. Los documentos de período (resumen /
       // estado semanal / ajuste) no crean viaje. Este paso NUNCA puede
       // tumbar el guardado del inbox: va en su propio try.
+      //
+      // §128 (Miguel, 2026-12-08, llamada 13:39 EST): si en TODAY hay un
+      // viaje ABIERTO (pickup/dropoff ya capturados en su borrador), el
+      // escaneo NO crea otra transacción: se funde en ESE MISMO viaje
+      // (incomeFill → EntryScreen lo puebla todo en su formulario y al
+      // guardar queda un solo registro con pickup + dropoff + escáner).
+      // Sin viaje abierto, nace el viaje §126 como hasta ahora. Si la
+      // fusión no se logra, TODAY lo reporta y nace el viaje §126 — el
+      // ingreso se cuenta UNA vez en todos los caminos.
       if (e.platformIncome && isTripLikeIncomeDraft(e.platformIncome)) {
         try {
           const linked = tripsRef.current.some((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === entry.id)
           if (!linked) {
-            const trip = buildTripFromPlatformIncome({
-              id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `trip-${Date.now()}`,
-              entryId: entry.id,
-              amount: entry.amount,
-              date: entry.date,
-              draft: e.platformIncome,
-              nowIso: new Date().toISOString(),
-              fallbackTime: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
-            })
-            const stamped = stampTrip(normalizeTripStatus(trip))
-            setTrips((prev) => [stamped, ...prev])
-            queueDualSync(stamped)
-            // Registro de millas IRS, igual que un viaje guardado en TODAY.
-            try {
-              recordTrip(
-                { pickup: stamped.pickup, dropoff: stamped.dropoff, platform: String(stamped.platform ?? ""), time: stamped.time },
-                tripDateOf(stamped),
-              )
-            } catch {}
+            if (tab === "ENTRY" && entryOpenTripRef.current) {
+              setIncomeFill({ entryId: entry.id, amount: entry.amount, date: entry.date, draft: e.platformIncome, n: Date.now() })
+            } else {
+              createTripFromScannedIncome(entry.id, entry.amount, entry.date, e.platformIncome)
+            }
           }
         } catch {}
       }
@@ -1149,7 +1203,7 @@ export function CopilotoApp() {
               setScannerHint("")
               setScannerIncome(true)
               setScannerOpen(true)
-            }} onGoMessages={() => { setCrmMessagesNonce((n) => n + 1); setTab("CRM") }} dispatchFill={dispatchFill} onDispatchConsumed={() => setDispatchFill(null)} />
+            }} onGoMessages={() => { setCrmMessagesNonce((n) => n + 1); setTab("CRM") }} dispatchFill={dispatchFill} onDispatchConsumed={() => setDispatchFill(null)} incomeFill={incomeFill} onIncomeFillSettled={settleIncomeFill} onOpenTripChange={(open) => { entryOpenTripRef.current = open }} />
           )}
           {tab === "REGISTER" && (
             <RegisterScreen

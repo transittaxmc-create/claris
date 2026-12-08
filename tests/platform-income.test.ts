@@ -122,8 +122,12 @@ test("original income evidence is owner-authenticated and stored only in the pri
   assert.doesNotMatch(evidenceRoute, /SUPABASE_SERVICE_ROLE_KEY/)
   assert.match(evidenceMigration, /values \('crm-client-photos', 'crm-client-photos', false\)/)
   assert.match(evidenceMigration, /storage\.foldername\(name\)\)\[1\] = \(select auth\.uid\(\)\)::text/)
-  assert.match(incomeScanner, /originalIncomeFileRef/)
-  assert.match(incomeScanner, /Saving the original screenshot to private owner-only storage/)
+  // §130: el original vive primero en el teléfono (incomeCaptureRef +
+  // almacén local); la copia de la nube sigue yendo SOLO al bucket
+  // privado del dueño por esta misma ruta autenticada.
+  assert.match(incomeScanner, /incomeCaptureRef/)
+  assert.match(incomeScanner, /storeLocalIncomeCapture/)
+  assert.match(incomeScanner, /on this phone first, then to private storage/)
   assert.match(incomeScanner, /\/api\/crm\/platform-income\/evidence/)
 })
 
@@ -141,7 +145,11 @@ test("platform income extraction requests all trip timings, voucher identifiers 
   assert.match(incomeApi, /preserving EVERY separate earning/)
   assert.match(incomeApi, /encode amount as NEGATIVE/)
   assert.match(incomeApi, /sourceText, 6000/)
-  assert.match(incomeScanner, /Time to pickup/)
+  // §130: la extracción sigue pidiendo TODOS los tiempos e ids y el
+  // escáner los sigue llevando al registro (timeToPickup viaja en el
+  // borrador) — lo que se eliminó del formulario es el CAMPO editable,
+  // no el dato.
+  assert.match(incomeScanner, /timeToPickup: incomeTimeToPickup/)
   assert.match(incomeScanner, /Medical \/ platform voucher/)
 })
 
@@ -270,9 +278,14 @@ test("§126 the trip built from a scan carries the money in the REGISTER fields 
 test("§126 wiring: the trip is born inside saveScannedIncome AFTER the duplicate guard, and the REGISTER group header presents the platform like TODAY", () => {
   const saveBlock = appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales"))
   assert.match(saveBlock, /isTripLikeIncomeDraft/)
-  assert.match(saveBlock, /buildTripFromPlatformIncome/)
+  // §128: el nacimiento §126 vive en createTripFromScannedIncome (el
+  // constructor compartido del camino frío y del fallback de la fusión),
+  // y saveScannedIncome lo llama en el MISMO guardado.
+  assert.match(saveBlock, /createTripFromScannedIncome/)
+  const createBlock = appRoot.slice(appRoot.indexOf("function createTripFromScannedIncome"), appRoot.indexOf("function settleIncomeFill"))
+  assert.match(createBlock, /buildTripFromPlatformIncome/)
   // El guard de duplicados retorna ANTES de crear el viaje: re-escanear lo mismo no duplica.
-  assert.ok(saveBlock.indexOf("duplicateKey") < saveBlock.indexOf("buildTripFromPlatformIncome"))
+  assert.ok(saveBlock.indexOf("duplicateKey") < saveBlock.indexOf("createTripFromScannedIncome"))
   assert.match(saveBlock, /platformIncomeId/)
   // Grupo del REGISTER con el logo ancho de TODAY (SelectorLogo 56×30), no texto plano.
   assert.match(earningsScreen, /<SelectorLogo platform=\{group\.platform\} width=\{56\} height=\{30\} \/>/)
