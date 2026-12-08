@@ -18,7 +18,10 @@ type ZapDelivery = {
 }
 
 function authorizeZapClawOwner(userId: string): boolean {
-  const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || ""
+  // Misma cadena de respaldo que la ruta del webhook (zapclaw/route.ts):
+  // si CRM_WEBHOOK_OWNER_ID falta en el entorno, el audit no queda ciego
+  // con owner_only — cae a las mismas variables que el webhook acepta.
+  const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || process.env.CRM_OWNER_USER_ID || ""
   return !!ownerId && userId === ownerId
 }
 
