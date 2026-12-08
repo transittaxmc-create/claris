@@ -47,7 +47,7 @@ import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/li
 import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
-import { isClosedTrip } from "@/lib/crm/stage"
+import { canEditOrDeleteReservation, isPostedReservation } from "@/lib/crm/stage"
 import { planHistoryMerge } from "@/lib/crm/account-merge"
 import { appendStageProofs, patchReopensTrip, proofStagesForPatch, removeStageProof } from "@/lib/crm/stage-proof"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -744,10 +744,22 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setMessages((prev) => prev.map((m) => (m.clientId === id ? { ...m, clientId: "" } : m)))
   }, [])
   const removeReservation = useCallback((id: string) => {
+    // REGLA DEL LIBRO (Miguel, 2026-12-08): una reserva ya asentada
+    // (paid) NO se borra directo — el original queda intacto y la
+    // corrección va por contra-asiento. Mismo patrón que la guarda
+    // de mensajes aprobados/despachados de removeMessage. Todo lo
+    // demás (no cobrado aún, cerrado o no, con ficha o huérfano) se
+    // borra: el id queda en borrados pendientes hasta que la nube
+    // confirma, para que el pull no lo resucite.
+    const existing = reservations.find((r) => r.id === id)
+    if (existing && !canEditOrDeleteReservation(existing)) {
+      toast(tx("Already in the books — a paid trip can't be deleted. Corrections are made with a compensating entry."))
+      return
+    }
     dirty.current.reservations.delete(id)
     if (synced.current.reservations.has(id)) { pendingDeletes.current.reservations.add(id); persistPendingDeletes("reservations") }
     setReservations((prev) => prev.filter((r) => r.id !== id))
-  }, [])
+  }, [reservations, toast, persistPendingDeletes])
   const removeMessage = useCallback((id: string) => {
     const existing = messages.find((m) => m.id === id)
     const sendState = String(existing?.sendState || "").trim().toLowerCase()
@@ -1089,39 +1101,42 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   // ficha o una reserva desde cualquier sitio CIERRA la hoja de
   // mensaje: la vista pedida queda arriba y visible, siempre.
   const openClient = useCallback((id: string, from: CrmTab) => patchUi({ clientSel: id, retTab: from, msgSel: null }), [patchUi])
-  // CANDADO DEL VIAJE TERMINADO (regla de Miguel, 2026-12-01
-  // ~18:16 EST): una reserva Completed/Cancelled NO se abre por
-  // ningún camino — ni desde Reservas, Hoy, Agenda, Cobros o
-  // Mensajes. ÚNICA excepción (Miguel, 2026-12-08): desde la
-  // cuenta del cliente SÍ abre, en su vista cerrada con Edit y
-  // Delete alcanzables — es la corrección desde la cuenta del
-  // cliente que el aviso promete. Sin abrirla no hay navegación del viaje ni
-  // mensajes desde él; las correcciones se hacen desde la cuenta
-  // del cliente. Este es el ÚNICO sitio que fija ui.resSel, así que
-  // el candado aquí cubre todas las entradas; TripDetailScreen
-  // trae además su propia guarda para el viaje que se termina con
-  // el detalle ya abierto.
+  // REGLA DEL LIBRO (Miguel, 2026-12-08 06:36–06:38 EST, en vivo —
+  // sustituye al candado del viaje terminado del 2026-12-01 y a la
+  // excepción de la cuenta del cliente de esta madrugada): TODA
+  // reserva que NO ha llegado al Libro se puede abrir, editar y
+  // borrar desde donde se vea — cualquier pestaña, esté cerrada o
+  // no, tenga ficha de cliente o sea huérfana (client_id null; el
+  // caso real: "QA Fresh Client 02", Completed con saldo de
+  // $3,932, sin ficha en ningún lado — la lista CLIENTS salía vacía
+  // y el viaje era inborrable). La marca de "llegó al Libro" es la
+  // que el sistema ya impone: `paid` (candado financiero de la
+  // migración 20261201172000 — ver isPostedReservation en
+  // lib/crm/stage.ts). Si ya está en el Libro, el detalle abre en
+  // su vista cerrada INERTE (sin Edit/Delete): el original queda
+  // intacto y la corrección va por contra-asiento. Abrir nunca
+  // habilita navegación ni mensajes de un viaje cerrado: eso lo
+  // sigue pintando la vista cerrada de TripDetailScreen.
   const openReservation = useCallback(
     (id: string, from: CrmTab) => {
-      const r = reservations.find((x) => x.id === id)
-      // EXCEPCIÓN (Miguel, 2026-12-08 00:13 EST, en vivo): desde la
-      // cuenta del cliente (from === "clients") el viaje cerrado SÍ
-      // abre — es la puerta de corrección que el propio aviso
-      // promete, y la única vía para llegar al Delete de Trip
-      // Detail. Desde cualquier otra pestaña el candado y el toast
-      // quedan intactos; mensajear un viaje cerrado sigue bloqueado
-      // (la guarda de TripDetailScreen pinta su vista cerrada).
-      if (r && isClosedTrip(r.status) && from !== "clients") {
-        toast(tx("Trip closed — a finished trip can't be opened or messaged. Corrections are made from the client's account."))
-        return
-      }
       patchUi({ resSel: id, retTab: from, msgSel: null })
     },
-    [patchUi, reservations, toast],
+    [patchUi],
   )
   const openMessage = useCallback((id: string) => patchUi({ msgSel: id }), [patchUi])
   const openReservationForm = useCallback(
     (opts: { id?: string; clientId?: string; prefill?: Partial<CRMReservation> }) => {
+      // REGLA DEL LIBRO: una reserva ya asentada (paid) NO se edita
+      // por ningún camino — ni desde Trip Detail ni desde el chip de
+      // Hoy. El original queda intacto; la corrección va por
+      // contra-asiento en el camino auditado.
+      if (opts.id) {
+        const r = reservations.find((x) => x.id === opts.id)
+        if (r && isPostedReservation(r)) {
+          toast(tx("Already in the books — a paid trip can't be edited. Corrections are made with a compensating entry."))
+          return
+        }
+      }
       patchUi({
         resForm: opts.id || "new",
         resFormClientId: opts.clientId || "",
@@ -1129,7 +1144,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         resFromMessage: "",
       })
     },
-    [patchUi],
+    [patchUi, reservations, toast],
   )
 
   // El shell (HOY de Copiloto) pide abrir la bandeja: nonce nuevo =

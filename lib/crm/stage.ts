@@ -62,6 +62,33 @@ export const stageBtnLabel = (stage: string): string =>
 export const isClosedTrip = (status: string | undefined | null): boolean =>
   status === "Completed" || status === "Cancelled"
 
+/**
+ * ¿La reserva YA LLEGÓ AL LIBRO? (regla de Miguel, 2026-12-08
+ * 06:36–06:38 EST): lo que no ha llegado al Libro se edita y se
+ * borra directo, desde donde se vea; lo que ya está en el Libro NO
+ * se edita ni se borra — el original queda intacto y la corrección
+ * se hace con OTRA entrada (contra-asiento) por el camino auditado.
+ *
+ * La marca real que el sistema YA tiene es `paid`: al cobrarse el
+ * viaje, el candado financiero de la migración
+ * 20261201172000_crm_paid_reservation_financial_lock (PR #95)
+ * congela sus campos financieros en la base de datos — solo el RPC
+ * de corrección con service_role puede tocarlos — y la ruta
+ * /api/crm/state retira esos campos de cualquier upsert del
+ * dispositivo. Es decir: `paid === true` es el asiento asentado.
+ * Mientras `paid` sea falso — viaje Completed con saldo (cuentas
+ * por cobrar, como el QA de $3,932 del 2026-12-06), Cancelled, o
+ * abierto, tenga ficha de cliente o sea huérfano (client_id null) —
+ * la reserva NO ha llegado al Libro y Miguel la puede editar y
+ * borrar desde cualquier pestaña donde la vea. No se inventa
+ * ninguna marca paralela: se usa esta, la que el sistema ya impone.
+ */
+export const isPostedReservation = (r: { paid?: boolean | null } | undefined | null): boolean => !!r?.paid
+
+/** ¿Miguel puede editar/borrar esta reserva directamente? Solo si NO ha llegado al Libro. */
+export const canEditOrDeleteReservation = (r: { paid?: boolean | null } | undefined | null): boolean =>
+  !isPostedReservation(r)
+
 export type StagePatch = {
   status?: "Requested" | "Confirmed" | "Completed" | "Cancelled"
   stage?: string

@@ -88,7 +88,7 @@
  * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { stageButtonPress } from "@/lib/crm/stage"
+import { canEditOrDeleteReservation, stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
 import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
@@ -356,16 +356,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
   const total = chargeTotal(r)
   const closed = r.status === "Completed" || r.status === "Cancelled"
-  /* CANDADO DEL VIAJE TERMINADO (regla de Miguel, 2026-12-01
-     ~18:16 EST): openReservation ya impide ABRIR una reserva
-     cerrada; esta guarda cubre el caso que queda — el viaje se
-     TERMINA con este detalle ya abierto (o resSel venía fijado):
-     el detalle se vuelve inerte al instante. Sin botones de
-     etapa, sin navegación (FULL ROUTE / Navigate), sin "I've
-     arrived" (sin mensajes), sin CHARGE. Edit y Delete SOLO
-     aparecen si el viaje se abrió desde la cuenta del cliente
-     (excepción de Miguel, 2026-12-08: la corrección desde la
-     cuenta del cliente que el aviso promete). */
+  /* VISTA DEL VIAJE TERMINADO (regla del Libro de Miguel,
+     2026-12-08 06:36–06:38 EST): el detalle de un viaje cerrado es
+     inerte — sin botones de etapa, sin navegación (FULL ROUTE /
+     Navigate), sin "I've arrived" (sin mensajes), sin CHARGE. Lo
+     ÚNICO que ofrece es Edit y Delete, y solo mientras la reserva
+     NO ha llegado al Libro (marca real: `paid`, ver
+     isPostedReservation en lib/crm/stage.ts): así Miguel borra
+     desde donde la vea — BOOKINGS incluido — un viaje de ejemplo o
+     mal puesto, esté cerrado o no, tenga ficha de cliente o sea
+     huérfano. Si ya está en el Libro, ni Edit ni Delete: el
+     original queda intacto y la corrección va por contra-asiento. */
   if (closed) {
     return (
       <div className="tdscreen">
@@ -384,7 +385,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {resTitle(ctx, r)} · {r.serviceDate} · {r.pickupTime}
             </div>
             <div style={{ marginTop: 6, fontSize: 13, color: "var(--muted)" }}>
-              {tx("Corrections are made from the client's account.")}
+              {canEditOrDeleteReservation(r)
+                ? tx("This trip hasn't reached the books yet — you can edit or delete it below.")
+                : tx("Already in the books — the original entry stays. Corrections are made with a compensating entry.")}
             </div>
             {!!r.clientId && (
               <button
@@ -400,15 +403,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               </button>
             )}
           </div>
-          {/* EXCEPCIÓN (Miguel, 2026-12-08 00:13 EST): si este viaje
-              cerrado se abrió DESDE la cuenta del cliente, la vista
-              cerrada ofrece Edit y Delete — la corrección prometida
-              por el aviso «Corrections are made from the client's
-              account.». Sin navegación, sin etapas, sin mensajes:
-              solo corregir o borrar. Si el viaje se cerró con el
-              detalle abierto desde otra pestaña, la vista queda
-              inerte, como siempre. */}
-          {ctx.ui.retTab === "clients" && (
+          {/* REGLA DEL LIBRO (Miguel, 2026-12-08): la vista cerrada
+              ofrece Edit y Delete desde CUALQUIER pestaña mientras
+              la reserva no ha llegado al Libro (paid === false) —
+              tenga ficha de cliente o sea huérfana. Sin navegación,
+              sin etapas, sin mensajes: solo corregir o borrar. Si ya
+              está en el Libro (paid), este bloque no se pinta: el
+              original queda intacto. */}
+          {canEditOrDeleteReservation(r) && (
             <>
               <div className="td-edrow">
                 <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
@@ -1063,7 +1065,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
 
-        {/* Edit / Delete */}
+        {/* Edit / Delete — REGLA DEL LIBRO (Miguel, 2026-12-08):
+            si la reserva ya llegó al Libro (paid), el original no se
+            edita ni se borra desde aquí: en vez de la fila va la
+            nota de contra-asiento. */}
+        {canEditOrDeleteReservation(r) ? (
+        <>
         <div className="td-edrow">
           <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
             {I.pencil} {tx("Edit")}
@@ -1094,6 +1101,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                   {I.trash} {tx("Delete")}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+        </>
+        ) : (
+          <div className="tdcard" style={{ textAlign: "center", padding: 14 }}>
+            <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>
+              {tx("Already in the books — the original entry stays. Corrections are made with a compensating entry.")}
             </div>
           </div>
         )}
