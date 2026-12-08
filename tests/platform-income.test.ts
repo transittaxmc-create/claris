@@ -297,4 +297,5 @@ test("EARNINGS history supports day, week, month and year drill-down without cha
   assert.match(earningsScreen, /TRIPS BY PLATFORM/)
   assert.match(earningsScreen, /groupByPlatform\(visible\)/)
   assert.match(earningsScreen, /tripDateOf\(t\) === selectedDate/)
+  assert.doesNotMatch(earningsScreen, /weekTotal|wk \\$\{weekTotal/)
 })
