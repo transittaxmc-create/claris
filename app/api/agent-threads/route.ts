@@ -4,8 +4,10 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 export const runtime = "nodejs"
 
 const ALLOWED = new Set(["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"])
-const MAX_MESSAGES = 80
-const MAX_CHARS = 120000
+// §115: ceiling raised from 80 messages / 120k chars so the thread is not
+// truncated; keep MAX_MESSAGES equal to LOCAL_MESSAGE_CAP in agent-workspace.tsx.
+const MAX_MESSAGES = 600
+const MAX_CHARS = 400000
 
 async function authClient() {
   const supabase = await crmSupabaseServer()

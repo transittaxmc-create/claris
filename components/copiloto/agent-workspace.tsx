@@ -316,13 +316,19 @@ function readLocalParticipants(id: string): SpecialistId[] {
     )
   } catch { return [] }
 }
+// §115: the thread no longer forgets. The old cap of 80 messages
+// silently dropped the oldest turns (one agent's words vanished
+// while another spoke). The cap is now a safety ceiling only; it
+// must stay equal to MAX_MESSAGES in app/api/agent-threads/route.ts.
+const LOCAL_MESSAGE_CAP = 600
+const RESEARCH_WINDOW_MS = 2 * 60 * 60 * 1000
 function readLocal(id: string): ChatMessage[] {
   try {
     const raw = localStorage.getItem(localKey(id))
     const parsed = raw ? JSON.parse(raw) : null
     if (!Array.isArray(parsed)) return []
     return parsed.filter((m) => m && typeof m.id === "string" &&
-      (m.role === "user" || m.role === "assistant" || m.role === "event") && typeof m.content === "string").slice(-80)
+      (m.role === "user" || m.role === "assistant" || m.role === "event") && typeof m.content === "string").slice(-LOCAL_MESSAGE_CAP)
   } catch { return [] }
 }
 
@@ -557,7 +563,15 @@ export function AgentWorkspace() {
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
   const [services, setServices] = useState<ServiceStatus | null>(null)
-  const [research, setResearch] = useState(false)
+  // §116: project access. The read-only research grant is no longer a
+  // one-shot flag that resets after every send: Miguel turns it on for
+  // the project and it stays on for RESEARCH_WINDOW_MS, then expires
+  // by itself (also reset when the topic changes). Every on/off is
+  // written into the thread as an activity event, so the record shows
+  // when agents could read GitHub / Vercel / Supabase.
+  const [researchUntil, setResearchUntil] = useState(0)
+  const [nowTick, setNowTick] = useState(() => Date.now())
+  const research = researchUntil > nowTick
   const [permissions, setPermissions] = useState<Record<string, boolean>>({})
   const [accessOpen, setAccessOpen] = useState(false)
   const [statusError, setStatusError] = useState("")
@@ -653,7 +667,7 @@ export function AgentWorkspace() {
     // being written once the closing summary is the saved record.
     if (archivedLocalRef.current.has(id)) return
     try {
-      localStorage.setItem(localKey(id), JSON.stringify(next.slice(-80)))
+      localStorage.setItem(localKey(id), JSON.stringify(next.slice(-LOCAL_MESSAGE_CAP)))
       localStorage.setItem(LOCAL_ACTIVE_THREAD, id)
     } catch {}
   }, [])
@@ -705,7 +719,7 @@ export function AgentWorkspace() {
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory,
           participantIds: Array.from(new Set(selected)),
-          messages: next.slice(-80),
+          messages: next.slice(-LOCAL_MESSAGE_CAP),
         }),
       })
       const data = await response.json()
@@ -947,6 +961,19 @@ export function AgentWorkspace() {
   // every File line an agent reported, the latest touch per file
   // (who has it open) and per agent, and the short timeline of real
   // actions for the top of the Live Activity panel.
+  // §115: per-agent filter over the one shared thread. "all" shows
+  // everything in order; an agent id shows Miguel's messages plus
+  // that agent's — nothing is removed from the record, only hidden.
+  const [threadFilter, setThreadFilter] = useState<"all" | ProviderId>("all")
+  const threadAuthors = useMemo(() => {
+    const seen = new Set<ProviderId>()
+    for (const m of messages) if (m.role === "assistant" && m.agentId) seen.add(m.agentId)
+    return Array.from(seen)
+  }, [messages])
+  const visibleMessages = useMemo(() => {
+    if (threadFilter === "all" || !threadAuthors.includes(threadFilter)) return messages
+    return messages.filter((m) => m.role === "user" || (m.role === "assistant" && m.agentId === threadFilter))
+  }, [messages, threadFilter, threadAuthors])
   const fileTouches = useMemo(() => messages.map(parseFileTouch).filter((touch): touch is FileTouch => touch !== null), [messages])
   const fileMap = useMemo(() => {
     const byFile = new Map<string, FileTouch>()
@@ -1117,7 +1144,7 @@ export function AgentWorkspace() {
   useEffect(() => {
     if (!threadId) return
     let alive = true
-    setResearch(false)
+    setResearchUntil(0)
     setPermissions({})
     fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(threadId)}`, { cache: "no-store" })
       .then(async (response) => {
@@ -1140,6 +1167,31 @@ export function AgentWorkspace() {
   }, [threadId])
 
   const hasReadGrant = Object.values(permissions).some(Boolean)
+  useEffect(() => {
+    if (!researchUntil) return
+    const iv = setInterval(() => {
+      const now = Date.now()
+      setNowTick(now)
+      if (now >= researchUntil) setResearchUntil(0)
+    }, 30000)
+    return () => clearInterval(iv)
+  }, [researchUntil])
+  const toggleResearch = () => {
+    const now = Date.now()
+    const turningOn = !(researchUntil > now)
+    setNowTick(now)
+    setResearchUntil(turningOn ? now + RESEARCH_WINDOW_MS : 0)
+    if (!threadId) return
+    const event: ChatMessage = {
+      id: crypto.randomUUID(), role: "event", eventStatus: "info", eventSource: "Project access", eventVerified: true,
+      content: turningOn
+        ? "Project access ON for 2 hours — agents may consult GitHub, Vercel and Supabase (read-only)."
+        : "Project access OFF — agents no longer consult GitHub, Vercel or Supabase.",
+      time: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    }
+    const next = [...messages, event]
+    setMessages(next); saveLocal(threadId, next)
+  }
 
   // §90: the quota light for one agent — green while it can work,
   // red when its documented quota is used up, with the moment it can
@@ -2004,7 +2056,7 @@ export function AgentWorkspace() {
     if (!localOnly) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
-    setWorkingIds([]); setResearch(false); setSending(false)
+    setWorkingIds([]); setSending(false)
   }
 
   const send = async () => {
@@ -2183,9 +2235,9 @@ export function AgentWorkspace() {
             <p className="text-[11px] leading-5 text-slate-500">Each provider receives this topic&apos;s pinned brief, its rolling summary and your new message — never the full transcript, and never other topics.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
-            <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only GitHub, Vercel and Supabase lookups. Requires the server switch and a grant for each agent.</p>
-            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access · read-only{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
+            <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only GitHub, Vercel and Supabase lookups for the whole project. Stays on for 2 hours, then turns itself off; every on/off is logged in the thread. Requires the server switch and a grant for each agent.</p>
+            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is enabled." : "Server access is off."} GitHub {services?.github.configured ? "ready" : "not configured"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
@@ -2251,9 +2303,9 @@ export function AgentWorkspace() {
               <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access · read-only{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
               <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only lookups. Requires server access and a per-agent read grant.</p>
-              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
@@ -2424,8 +2476,17 @@ export function AgentWorkspace() {
                     </div>
                   </div>
                 )}
+                {threadAuthors.length > 1 && (
+                  <div className="mx-auto mb-3 flex w-full max-w-[1240px] flex-wrap items-center gap-2 2xl:max-w-[1680px]" role="group" aria-label="Filter the thread by agent">
+                    <button type="button" aria-pressed={threadFilter === "all"} onClick={() => setThreadFilter("all")} className={"rounded-lg border px-3 py-1.5 text-xs font-semibold " + (threadFilter === "all" ? "border-[#F5C518] bg-[#F5C518] text-[#0B2A4A]" : "border-slate-700 text-slate-300 hover:bg-slate-800")}>All · {messages.length}</button>
+                    {threadAuthors.map((id) => {
+                      const count = messages.filter((m) => m.role === "assistant" && m.agentId === id).length
+                      return <button key={id} type="button" aria-pressed={threadFilter === id} onClick={() => setThreadFilter(id)} className={"rounded-lg border px-3 py-1.5 text-xs font-semibold " + (threadFilter === id ? "border-[#F5C518] bg-[#F5C518] text-[#0B2A4A]" : "border-slate-700 text-slate-300 hover:bg-slate-800")}>{AGENT_NAMES[id]} · {count}</button>
+                    })}
+                  </div>
+                )}
                 <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-4 2xl:max-w-[1680px] lg:grid-cols-2">
-                {messages.map((message) => {
+                {visibleMessages.map((message) => {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 lg:col-span-2">
                       <div className="mb-1 flex items-center justify-between gap-3">
