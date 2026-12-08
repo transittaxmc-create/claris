@@ -17,10 +17,10 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { localDateKey } from "@/lib/dates"
-import { weekStartOf } from "./dinero-forecast"
 import { type Trip, type TollBill, grossOf, netOf, money, tripDateOf } from "./types"
 import { fechasReconciliacionAuto, limpiarCobrosSinViajes, validarCobros, leerLibroMayor, reconciliarCobrosAlLibro } from "./cash-flow-store"
 import { PlatformAvatar, PlatformBadge } from "./platform-avatar"
+import { EarningsHistoryPanel } from "./earnings-history"
 import { isVoucherPlatform } from "./platform-meta"
 import type { PlatformIncomeDraft } from "./platform-income"
 import {
@@ -495,12 +495,6 @@ export function RegisterScreen({
     return { gross, fee, net, pending: visible.filter((t) => t.status === "pending").length }
   }, [visible])
 
-  const weekTotal = useMemo(() => {
-    const start = weekStartOf(selectedDate)
-    return trips
-      .filter((t) => weekStartOf(tripDateOf(t)) === start)
-      .reduce((s, t) => s + grossOf(t), 0)
-  }, [trips, selectedDate])
   const platformGroups = useMemo(() => groupByPlatform(visible), [visible])
   // Older unpaid trips remain separate from the selected-day production summary.
   const olderPendingTrips = useMemo(() => trips.filter((t) => tripDateOf(t) < selectedDate && reconStateOf(t) !== "ok"), [trips, selectedDate])
@@ -622,7 +616,6 @@ export function RegisterScreen({
           </span>
           <span className="shrink-0 text-[10px] font-bold tracking-wide text-neutral-500">
             NET <strong className="text-base text-green-400">{money(totals.net)}</strong>
-            <span className="ml-1 text-[9px] text-neutral-500">wk ${weekTotal.toFixed(0)}</span>
             {summary.problemCount > 0 && (
               <span className="ml-1 inline-block size-2 rounded-full bg-rose-500" title={`${summary.problemCount} with difference`} />
             )}
@@ -641,6 +634,7 @@ export function RegisterScreen({
       </header>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <EarningsHistoryPanel trips={trips} selectedDate={selectedDate} onSelectDate={(date) => { setSelectedDate(date); setFilter("ALL") }} />
         {olderPendingTrips.length > 0 && (
           <section className="rounded-2xl border border-orange-500/30 bg-[var(--s1)] p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -717,6 +711,10 @@ export function RegisterScreen({
             </div>
           </section>
         )}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--n1-border)] px-1 pb-1">
+          <p className="text-[10px] font-extrabold tracking-[0.12em] text-neutral-400">TRIPS BY PLATFORM</p>
+          <p className="text-[10px] font-semibold text-neutral-500">{new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · {tripsForDay.length} trips</p>
+        </div>
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {filterChips.map((chip) => (
             <button

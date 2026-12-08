@@ -16,6 +16,7 @@ const incomeScanner = readFileSync(new URL("../components/copiloto/receipt-scann
 const incomeApi = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
 const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
 const earningsScreen = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
+const earningsHistory = readFileSync(new URL("../components/copiloto/earnings-history.tsx", import.meta.url), "utf8")
 
 function draft(overrides: Partial<PlatformIncomeDraft> = {}): PlatformIncomeDraft {
   return {
@@ -282,4 +283,19 @@ test("income save is read-back verified and clears the scanner for the next docu
   for (const field of ["setImporte(\"\")", "setIncomeLines([])", "setIncomeGross(\"\")", "setIncomeNet(\"\")", "setIncomeTripId(\"\")", "setIncomePickup(\"\")", "setIncomeDropoff(\"\")"]) {
     assert.ok(incomeScanner.includes(field), `scanner reset must clear ${field}`)
   }
+})
+
+
+test("EARNINGS history supports day, week, month and year drill-down without changing platform grouping", () => {
+  assert.match(earningsHistory, /type HistoryView = "DAY" \| "WEEK" \| "MONTH" \| "YEAR"/)
+  assert.match(earningsHistory, /Array\.from\(\{ length: 7 \}/)
+  assert.match(earningsHistory, /Array\.from\(\{ length: 12 \}/)
+  assert.match(earningsHistory, /weekStartOf\(selectedDate\)/)
+  assert.match(earningsHistory, /grossOf\(trip\)/)
+  assert.match(earningsHistory, /Tap a day to open its platform groups and trips/)
+  assert.match(earningsScreen, /<EarningsHistoryPanel trips=\{trips\} selectedDate=\{selectedDate\}/)
+  assert.match(earningsScreen, /TRIPS BY PLATFORM/)
+  assert.match(earningsScreen, /groupByPlatform\(visible\)/)
+  assert.match(earningsScreen, /tripDateOf\(t\) === selectedDate/)
+  assert.doesNotMatch(earningsScreen, /weekTotal|wk \\$\{weekTotal/)
 })
