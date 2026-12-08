@@ -930,7 +930,32 @@ export function AgentWorkspace() {
     if (messages.length) saveLocal(threadId, messages)
   }, [threadId, messages, participants, topicNotes, saveLocal, historyLoading])
 
+  // §119: follow the thread without fighting the reader. The view
+  // follows new messages only while Miguel is at the bottom (or just
+  // sent something); if he scrolled up to re-read, it stays put and a
+  // "latest" button with the unread count appears instead.
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const atBottomRef = useRef(true)
+  const prevSendingRef = useRef(false)
+  const [atBottom, setAtBottom] = useState(true)
+  const [seenCount, setSeenCount] = useState(0)
   useEffect(() => {
+    const el = bottomRef.current
+    if (!el || typeof IntersectionObserver === "undefined") return
+    const io = new IntersectionObserver(([entry]) => { atBottomRef.current = entry.isIntersecting; setAtBottom(entry.isIntersecting) }, { rootMargin: "0px 0px 160px 0px" })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [threadId])
+  useEffect(() => { if (atBottom) setSeenCount(messages.length) }, [atBottom, messages.length])
+  const jumpToLatest = () => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
+    const wrap = roomScrollRef.current
+    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTo({ top: wrap.scrollHeight, behavior: "smooth" })
+  }
+  useEffect(() => {
+    const justSent = sending && !prevSendingRef.current
+    prevSendingRef.current = sending
+    if (!atBottomRef.current && !justSent) return
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
     // §114: on the phone the room's lower region scrolls as one
     // (see roomScrollRef below) — follow the thread there too, so
@@ -2455,6 +2480,21 @@ export function AgentWorkspace() {
                   inside the Live Activity full screen instead. */}
               {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
               <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5 max-xl:flex-none max-xl:overflow-visible max-md:min-h-[58dvh]" + (openDoc ? " xl:hidden" : "")}>
+                {messages.length > 0 && (() => {
+                  const last = [...messages].reverse().find((m) => m.role === "assistant")
+                  return (
+                    <div className="sticky top-0 z-10 -mx-3 -mt-4 mb-2 flex items-center gap-2 border-b border-white/[0.08] bg-[#0B2440]/95 px-3 py-2 text-[11px] font-semibold text-slate-200 backdrop-blur sm:-mx-6 sm:px-6" role="status" aria-live="polite">
+                      {sending && workingIds.length > 0 ? (
+                        <>
+                          <span className="flex items-end gap-1" aria-hidden="true"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "150ms" }} /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "300ms" }} /></span>
+                          <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "está respondiendo…" : "están respondiendo…"}</span>
+                        </>
+                      ) : last ? (
+                        <span className="min-w-0 truncate text-slate-300">Última respuesta: <b style={{ color: AGENT_COLORS[last.agentId || "openai"] }}>{last.agentName || AGENT_NAMES[last.agentId || "openai"]}</b> · {last.time}</span>
+                      ) : <span className="text-slate-400">Aún no responde ningún agente</span>}
+                    </div>
+                  )
+                })()}
                 {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200 max-md:line-clamp-2 max-md:p-2 max-md:text-xs">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
@@ -2544,7 +2584,13 @@ export function AgentWorkspace() {
                 })}
                 {sending && <div className="flex items-center gap-2 text-xs text-slate-400 lg:col-span-2"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
                 </div>
+                <div ref={bottomRef} aria-hidden="true" className="h-px" />
               </div>
+              {!atBottom && messages.length > 0 && (
+                <button type="button" onClick={jumpToLatest} className="fixed bottom-28 right-4 z-30 flex items-center gap-2 rounded-lg bg-[#F5C518] px-3 py-2 text-xs font-bold text-[#0B2A4A] shadow-lg" aria-label="Ir al último mensaje">
+                  ↓ Último{messages.length - seenCount > 0 ? " · " + (messages.length - seenCount) + " nuevo" + (messages.length - seenCount === 1 ? "" : "s") : ""}
+                </button>
+              )}
 
               <div className="border-t border-white/[0.06] bg-[#0B2440]/70 px-3 py-3 sm:px-6 sm:py-4">
                 <div className="mx-auto w-full max-w-[1400px]">
