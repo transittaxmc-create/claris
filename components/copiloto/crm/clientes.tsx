@@ -234,7 +234,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <button
             type="button"
             className="btn"
-            disabled={squareSyncing}
+            disabled
             onClick={async () => {
               setSquareSyncing(true)
               try {
