@@ -21,6 +21,7 @@ import { weekStartOf } from "./dinero-forecast"
 import { type Trip, type TollBill, grossOf, netOf, money, tripDateOf } from "./types"
 import { fechasReconciliacionAuto, limpiarCobrosSinViajes, validarCobros, leerLibroMayor, reconciliarCobrosAlLibro } from "./cash-flow-store"
 import { PlatformAvatar, PlatformBadge } from "./platform-avatar"
+import { SelectorLogo } from "./selector-logo"
 import { isVoucherPlatform } from "./platform-meta"
 import type { PlatformIncomeDraft } from "./platform-income"
 import {
@@ -270,7 +271,11 @@ function PlatformGroupBlock({
       <header className="mb-2 flex items-start justify-between gap-2 px-1.5 pt-1">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-1.5">
-            <PlatformAvatar platform={group.platform} size={18} />
+            {/* §126 (Miguel, 2026-12-08): la plataforma del grupo se presenta
+                IGUAL que en TODAY — el logo ancho del selector (SelectorLogo
+                56×30, el mismo de las filas de TODAY) + nombre + distintivo,
+                no el círculo chico. */}
+            <SelectorLogo platform={group.platform} width={56} height={30} />
             <span className="truncate text-xs font-extrabold tracking-wide text-white">{group.platform}</span>
             <PlatformBadge platform={group.platform} />
             <span className="shrink-0 rounded-full border border-neutral-700 px-1.5 py-0.5 text-[9px] font-bold text-neutral-400">

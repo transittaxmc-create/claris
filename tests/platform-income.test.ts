@@ -2,9 +2,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { readFileSync } from "node:fs"
 import {
+  buildTripFromPlatformIncome,
+  incomeTripAmounts,
   isPlatformIncomeDuplicate,
+  isTripLikeIncomeDraft,
   platformIncomeDuplicateKey,
   reconcilePlatformIncome,
+  registerPlatformForIncome,
   suggestIncomeCategory,
   INCOME_CATEGORIES,
   type PlatformIncomeDraft,
@@ -168,4 +172,114 @@ test("scanner saves platform income to pending EARNINGS inbox, not MONEY or the 
   assert.match(earningsScreen, /PLATFORM INCOME INBOX/)
   assert.match(earningsScreen, /awaiting review and reconciliation/)
   assert.match(earningsScreen, /platformIncome\.lineItems\.map/)
+})
+
+test("§126 income platforms map to their REGISTER platform (logo group)", () => {
+  assert.equal(registerPlatformForIncome("uber"), "Uber")
+  assert.equal(registerPlatformForIncome("lyft"), "Lyft")
+  assert.equal(registerPlatformForIncome("doordash"), "Dasher")
+  assert.equal(registerPlatformForIncome("instacart"), "Spark Driver")
+  assert.equal(registerPlatformForIncome("other"), "Other")
+  assert.equal(registerPlatformForIncome("unknown"), "Other")
+})
+
+test("§126 only single-trip documents become REGISTER trips — period documents never double count", () => {
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "trip_receipt" })), true)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "trip_summary" })), true)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "voucher" })), true)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "earnings_summary" })), false)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "weekly_statement" })), false)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "adjustment" })), false)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "unknown" })), false)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "unknown", dropoff: "Shell, Rockaway Turnpike" })), true)
+  assert.equal(isTripLikeIncomeDraft(draft({ documentType: "unknown", voucherNo: "V-9" })), true)
+})
+
+test("§126 trip amounts reproduce the document under the REGISTER formulas", () => {
+  // Documento base del fixture: 18.50 + tip 5 + bono 3.50 = bruto 27 (Uber: el peaje no aplica).
+  assert.deepEqual(incomeTripAmounts(draft(), 27), { earnings: 22, tips: 5, toll: 0, platformFee: 0 })
+  // Con retención: fare 20 + tip 5 − fee 2 → bruto 25, neto 23.
+  const withFee = draft({
+    lineItems: [
+      { id: "fare", label: "Fare", kind: "base_fare", amount: 20 },
+      { id: "tip", label: "Tip", kind: "tip", amount: 5 },
+      { id: "fee", label: "Platform fee", kind: "fee", amount: -2 },
+    ],
+    grossAmount: 25,
+    netAmount: 23,
+    displayedTotal: 23,
+  })
+  assert.deepEqual(incomeTripAmounts(withFee, 23), { earnings: 20, tips: 5, toll: 0, platformFee: 2 })
+  // Foto de Miguel (2026-12-08): SOLO el total exhibido ($42.41), sin líneas ni desglose —
+  // todo el monto cae en FARE y el viaje suma 42.41, nunca $0.00.
+  const photoCase = draft({ lineItems: [], grossAmount: undefined, displayedTotal: 42.41, reconcileBasis: "displayed" })
+  assert.deepEqual(incomeTripAmounts(photoCase, 42.41), { earnings: 42.41, tips: 0, toll: 0, platformFee: 0 })
+  // Peaje fuera de Uber/Lyft: base 30 + toll 6 → FARE 30, TOLL 6, bruto 36.
+  const tollCase = draft({
+    platform: "other",
+    lineItems: [
+      { id: "base", label: "Base fare", kind: "base_fare", amount: 30 },
+      { id: "toll", label: "Toll", kind: "toll", amount: 6 },
+    ],
+    grossAmount: 36,
+    displayedTotal: 36,
+  })
+  assert.deepEqual(incomeTripAmounts(tollCase, 36), { earnings: 30, tips: 0, toll: 6, platformFee: 0 })
+  // Solo deductionsTotal conocido: el bruto se deriva del neto revisado + retención.
+  const feeOnly = draft({ lineItems: [], grossAmount: undefined, deductionsTotal: 4, netAmount: 40, displayedTotal: 40 })
+  assert.deepEqual(incomeTripAmounts(feeOnly, 40), { earnings: 44, tips: 0, toll: 0, platformFee: 4 })
+})
+
+test("§126 the trip built from a scan carries the money in the REGISTER fields and links to its inbox item", () => {
+  const trip = buildTripFromPlatformIncome({
+    id: "trip-126",
+    entryId: "income-126",
+    amount: 42.41,
+    date: "2026-12-08",
+    draft: draft({
+      lineItems: [
+        { id: "fare", label: "Fare", kind: "base_fare", amount: 30.41 },
+        { id: "tip", label: "Tip", kind: "tip", amount: 12 },
+      ],
+      grossAmount: undefined,
+      displayedTotal: 42.41,
+      date: "2026-12-08",
+      pickupTime: "12:40 PM",
+      pickup: "W 57th St, New York, NY",
+      dropoff: "Avenue of the Americas, New York, NY",
+      tripId: "uber-trip-1",
+      duplicateKey: "image:abc",
+    }),
+    nowIso: "2026-12-08T17:44:00.000Z",
+    fallbackTime: "09:00",
+  })
+  assert.equal(trip.platform, "Uber")
+  assert.equal(trip.status, "pending")
+  assert.equal(trip.earnings, 30.41) // FARE poblado — Edit trip ya no enseña $0.00
+  assert.equal(trip.tips, 12)
+  assert.equal(trip.toll, 0)
+  assert.equal(trip.platformFee, 0)
+  assert.equal(trip.earnings + trip.extraCash + trip.tips, 42.41) // grossOf de Uber
+  assert.equal(trip.time, "12:40") // "12:40 PM" → 24h, formato de la casa
+  assert.equal(trip.ref, "uber-trip-1")
+  assert.equal((trip.raw as any)?.platformIncomeId, "income-126")
+  assert.equal((trip.raw as any)?.incomeDuplicateKey, "image:abc")
+  assert.equal((trip.raw as any)?.datetime, "2026-12-08T12:40")
+})
+
+test("§126 wiring: the trip is born inside saveScannedIncome AFTER the duplicate guard, and the REGISTER group header presents the platform like TODAY", () => {
+  const saveBlock = appRoot.slice(appRoot.indexOf("function saveScannedIncome"), appRoot.indexOf("const escanerTotales"))
+  assert.match(saveBlock, /isTripLikeIncomeDraft/)
+  assert.match(saveBlock, /buildTripFromPlatformIncome/)
+  // El guard de duplicados retorna ANTES de crear el viaje: re-escanear lo mismo no duplica.
+  assert.ok(saveBlock.indexOf("duplicateKey") < saveBlock.indexOf("buildTripFromPlatformIncome"))
+  assert.match(saveBlock, /platformIncomeId/)
+  // Grupo del REGISTER con el logo ancho de TODAY (SelectorLogo 56×30), no texto plano.
+  assert.match(earningsScreen, /<SelectorLogo platform=\{group\.platform\} width=\{56\} height=\{30\} \/>/)
+  assert.match(earningsScreen, /from "\.\/selector-logo"/)
+  // El prompt de despacho ya no busca SOLO la línea "Charges": acepta Fare/Total/Amount…
+  assert.match(incomeApi, /"Trip Fare", "Trip Amount", "Total", "Amount" or "Price"/)
+  // …y TODAY avisa en vez de guardar un viaje de despacho en $0.00 en silencio.
+  const entryScreen = readFileSync(new URL("../components/copiloto/entry-screen.tsx", import.meta.url), "utf8")
+  assert.match(entryScreen, /NO CHARGE was read from this photo/)
 })

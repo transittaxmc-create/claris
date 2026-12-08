@@ -116,7 +116,7 @@ export async function POST(req: Request) {
 1. company: The company / base name shown on the screen (e.g.: "Classic Ryde"). Copy it exactly as printed.
 2. date: The trip date in exactly YYYY-MM-DD format. The screen shows it like "Tue 11/24/26 - 9:00 AM": convert to the full date (2026-11-24). Two-digit years are 20xx.
 3. time: The trip pickup time in 24-hour "HH:MM" format (e.g.: "09:00"). Use the scheduled trip Time, NOT the ETA.
-4. amount: The trip charge — the value on the "Charges" line — as a float (e.g.: 62.00). No currency symbols or commas. If there is no charge visible, return 0.
+4. amount: The total amount this trip pays — the trip charge / fare for the service — as a float (e.g.: 62.00). No currency symbols or commas. Bases label it differently: it may appear as "Charges", "Fare", "Trip Fare", "Trip Amount", "Total", "Amount" or "Price", or next to the voucher number. If several money amounts appear, use the trip's TOTAL charge/fare — not the platform fee, not a toll, not a partial line item. If no amount is visible anywhere on the screen, return 0.
 5. passenger: The passenger name exactly as printed (e.g.: "Benjamin, Reign").
 6. pickup: The FULL pickup address exactly as printed, on ONE line, keeping street, cross streets in parentheses and city (e.g.: "88-55 199th St (State Hwy 25 / 89th Ave) Hollis, QU").
 7. dropoff: The FULL drop-off address exactly as printed, on ONE line, same rule.

@@ -436,11 +436,18 @@ export function EntryScreen({
       )
       setFeeFlag(null)
       setFeeFlagConfirmed(false)
+      // §126 (Miguel, 2026-12-08): si la foto no trajo monto, el aviso lo
+      // dice EN ROJO y por su nombre — un viaje de despacho guardado en
+      // $0.00 no suma en ningún total y antes entraba en silencio.
+      const noCharge = !(scan.amount > 0)
       showScanMsg(
-        "ok",
-        identified
+        noCharge ? "error" : "ok",
+        (identified
           ? "Trip filled from the photo — review it and tap SAVE"
-          : "Trip filled from the photo — the platform isn't named in it: tap its logo below, then SAVE",
+          : "Trip filled from the photo — the platform isn't named in it: tap its logo below, then SAVE") +
+          (noCharge
+            ? " — NO CHARGE was read from this photo: type the amount before saving, or this trip will be saved as $0.00."
+            : ""),
       )
     }
     onDispatchConsumed?.()

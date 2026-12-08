@@ -35,6 +35,7 @@ import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
 import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
+import { buildTripFromPlatformIncome, isTripLikeIncomeDraft } from "./platform-income"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
 import {
@@ -677,6 +678,42 @@ export function CopilotoApp() {
       }
       localStorage.setItem(key, JSON.stringify([entry, ...entries]))
       window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
+      // §126 (Miguel, 2026-12-08): si el documento ES un viaje, el viaje
+      // nace AQUÍ, en el mismo guardado, con el monto y su desglose en los
+      // campos del registro — el header del día y el total por plataforma
+      // del REGISTER salen SOLO de los viajes, y un escaneo que solo caía
+      // en el inbox no sumaba en ninguno. El viaje queda enlazado al ítem
+      // del inbox (raw.platformIncomeId): el inbox es la evidencia en
+      // revisión y el viaje es la única fuente de los totales, así el
+      // ingreso se cuenta UNA vez. Los documentos de período (resumen /
+      // estado semanal / ajuste) no crean viaje. Este paso NUNCA puede
+      // tumbar el guardado del inbox: va en su propio try.
+      if (e.platformIncome && isTripLikeIncomeDraft(e.platformIncome)) {
+        try {
+          const linked = tripsRef.current.some((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === entry.id)
+          if (!linked) {
+            const trip = buildTripFromPlatformIncome({
+              id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `trip-${Date.now()}`,
+              entryId: entry.id,
+              amount: entry.amount,
+              date: entry.date,
+              draft: e.platformIncome,
+              nowIso: new Date().toISOString(),
+              fallbackTime: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
+            })
+            const stamped = stampTrip(normalizeTripStatus(trip))
+            setTrips((prev) => [stamped, ...prev])
+            queueDualSync(stamped)
+            // Registro de millas IRS, igual que un viaje guardado en TODAY.
+            try {
+              recordTrip(
+                { pickup: stamped.pickup, dropoff: stamped.dropoff, platform: String(stamped.platform ?? ""), time: stamped.time },
+                tripDateOf(stamped),
+              )
+            } catch {}
+          }
+        } catch {}
+      }
       return true
     } catch { return false }
   }
