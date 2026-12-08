@@ -27,3 +27,6 @@ Permiso por proyecto: hoy `serviceAccess` (`lib/crm/service-keys.ts`) es un solo
 
 ## Pendientes ajenos a este trabajo
 Claude aparece "Needs key" en la sala: falta pegar su llave en Settings → AGENTS — API KEYS.
+
+## Despliegue (2026-12-08)
+PR #164 unido a main (commit b32cc4f). Vercel: preview y producción en estado success; "Next.js source build" pasó. El chequeo "Synthetic push endpoint tests" falla igual en main antes de este cambio (no es de este trabajo). Falta que Miguel pruebe en su teléfono: abrir la Sala, comprobar que el hilo conserva más de 80 mensajes, usar el filtro por agente y encender/apagar el acceso de proyecto (debe aparecer un evento en el hilo).
