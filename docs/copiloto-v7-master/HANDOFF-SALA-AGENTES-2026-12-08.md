@@ -33,3 +33,7 @@ PR #164 unido a main (commit b32cc4f). Vercel: preview y producción en estado s
 
 ## Más espacio para los mensajes en el teléfono (2026-12-08, tarde)
 Solo clases en `agent-workspace.tsx`, sin cambiar lógica: tarjetas de agentes más compactas (88 px, avatar 36), encabezado del tema más bajo (sin la línea de estado), textos de ayuda del cierre y del micrófono ocultos en teléfono (el error de voz sí se ve), y el hilo reserva al menos 58 % del alto de la pantalla. Escritorio sin cambios. Falta que Miguel lo vea en su teléfono; si aún falta espacio, siguiente candidato: colapsar la franja de agentes con un botón.
+
+## Mensajes primero en el teléfono (2026-12-08, 17:45)
+Miguel mandó captura: el brief fijo, el progreso del proyecto y el aviso amarillo seguían empujando el hilo fuera de la pantalla. Cambio (solo teléfono, clases y un estado `panelsOpen`): una barra "Brief y progreso del proyecto · Ver/Ocultar" con ambos bloques plegados por defecto, y el aviso amarillo limitado a 2 líneas. Escritorio sin cambios.
+Hallazgo aparte: la sala muestra "LOCAL-ONLY TEST MODE: cloud topic storage is unavailable" y "Local-only / archive pending": el guardado en la nube de los temas (`/api/agent-threads`, tabla `agent_threads`) no está funcionando en producción; el hilo vive solo en el teléfono. Pendiente investigar (¿migración `20261204200000_agent_threads.sql` sin aplicar en el Supabase de producción? ¿sesión CRM sin iniciar?). No se tocó.

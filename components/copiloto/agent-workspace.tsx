@@ -964,6 +964,9 @@ export function AgentWorkspace() {
   // §115: per-agent filter over the one shared thread. "all" shows
   // everything in order; an agent id shows Miguel's messages plus
   // that agent's — nothing is removed from the record, only hidden.
+  // §117: on phones the brief and the project progress start folded so the
+  // thread gets the screen; one bar opens/closes both.
+  const [panelsOpen, setPanelsOpen] = useState(false)
   const [threadFilter, setThreadFilter] = useState<"all" | ProviderId>("all")
   const threadAuthors = useMemo(() => {
     const seen = new Set<ProviderId>()
@@ -2377,7 +2380,10 @@ export function AgentWorkspace() {
             </div>
           )}
 
-          <div className="shrink-0 px-3 pt-3 sm:px-6">
+          <div className="shrink-0 px-3 pt-2 md:hidden">
+            <button type="button" aria-expanded={panelsOpen} onClick={() => setPanelsOpen((v) => !v)} className="flex w-full items-center justify-between rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200"><span>Brief y progreso del proyecto</span><span className="text-[#F5C518]">{panelsOpen ? "Ocultar" : "Ver"}</span></button>
+          </div>
+          <div className={"shrink-0 px-3 pt-3 sm:px-6" + (panelsOpen ? "" : " max-md:hidden")}>
             <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <Pin size={15} className="text-[#F5C518]" />
@@ -2416,7 +2422,7 @@ export function AgentWorkspace() {
             </div>
           )}
           {!activityOpen && !roomOpen && (
-            <div className="shrink-0 px-3 pt-3 sm:px-6 xl:hidden">
+            <div className={"shrink-0 px-3 pt-3 sm:px-6 xl:hidden" + (panelsOpen ? "" : " max-md:hidden")}>
               <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-white/[0.06] bg-[#0B2440] p-3">
                 {renderProgress()}
               </div>
@@ -2449,7 +2455,7 @@ export function AgentWorkspace() {
                   inside the Live Activity full screen instead. */}
               {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
               <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5 max-xl:flex-none max-xl:overflow-visible max-md:min-h-[58dvh]" + (openDoc ? " xl:hidden" : "")}>
-                {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
+                {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200 max-md:line-clamp-2 max-md:p-2 max-md:text-xs">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
                   <form onSubmit={signInToWorkspace} className="mx-auto w-full max-w-[620px] rounded-2xl border border-emerald-800/70 bg-[#0E2C4E] p-5 shadow-xl sm:p-7">
