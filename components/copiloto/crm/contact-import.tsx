@@ -1,0 +1,219 @@
+"use client"
+
+/**
+ * §125 — Hoja de IMPORTAR CONTACTOS de la lista de clientes
+ * (CLIENTES → IMPORT): Miguel sube el documento con su lista
+ * (Excel .xlsx, CSV, PDF o foto/screenshot), la app lo lee, cruza
+ * cada contacto por número contra las fichas y los mensajes que ya
+ * existen, y le muestra la VISTA PREVIA completa — cuántos leyó,
+ * cuántos completan una ficha, cuántos son fichas nuevas — antes
+ * de aplicar nada. Nada se aplica sin su confirmación aquí, y los
+ * ítems que no cruzan quedan fuera con su motivo a la vista.
+ * Completar una ficha llena SOLO sus campos vacíos (el nombre
+ * cuenta como vacío cuando la ficha quedó con el puro número, el
+ * caso de los mensajes de WhatsApp); una ficha nueva nace sin
+ * número de cuenta, como todas, y su historial sin dueño se enlaza
+ * en el mismo acto (mergeClientHistory, la regla de la casa).
+ * El Social NUNCA se importa: la extracción lo prohíbe y la
+ * limpieza de lib/crm/contact-import.ts lo descarta — la ficha
+ * tiene el campo, creado y vacío (orden de Miguel, 2026-12-08).
+ */
+import { useMemo, useState } from "react"
+import type { CrmCtx } from "./ctx"
+import { tx } from "./i18n"
+import { emptyClient, type Client } from "./types"
+import {
+  parseContactsCsv,
+  planContactImport,
+  type ExtractedContact,
+  type ImportPlanItem,
+} from "@/lib/crm/contact-import"
+
+type Phase = "pick" | "reading" | "preview" | "done"
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error("file_read_failed"))
+    reader.onload = () => resolve(String(reader.result))
+    reader.readAsDataURL(file)
+  })
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  name: "Name", email: "Email", company: "Company", address: "Address", notes: "Notes",
+}
+
+export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () => void }) {
+  const [phase, setPhase] = useState<Phase>("pick")
+  const [error, setError] = useState("")
+  const [fileName, setFileName] = useState("")
+  const [items, setItems] = useState<ImportPlanItem[]>([])
+  const [checked, setChecked] = useState<Set<number>>(new Set())
+  const [applied, setApplied] = useState("")
+
+  const counts = useMemo(() => ({
+    read: items.length,
+    updates: items.filter((i) => i.action === "update").length,
+    news: items.filter((i) => i.action === "create-linked" || i.action === "create-new").length,
+    skips: items.filter((i) => i.action === "skip").length,
+  }), [items])
+
+  async function extract(file: File): Promise<ExtractedContact[]> {
+    const name = file.name.toLowerCase()
+    if (name.endsWith(".csv") || file.type === "text/csv" || file.type === "text/plain") {
+      return parseContactsCsv(await file.text())
+    }
+    const data = await readAsDataUrl(file)
+    const kind = name.endsWith(".xlsx") ? "xlsx" : "doc"
+    const res = await fetch("/api/crm/contact-import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, mimeType: file.type, data }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || "extract_failed")
+    return Array.isArray(body.contacts) ? (body.contacts as ExtractedContact[]) : []
+  }
+
+  async function onFile(file: File | null) {
+    if (!file) return
+    setError("")
+    setFileName(file.name)
+    setPhase("reading")
+    try {
+      const contacts = await extract(file)
+      if (!contacts.length) {
+        setError(tx("No contacts could be read from that document. Check that it lists names with phone numbers."))
+        setPhase("pick")
+        return
+      }
+      const plan = planContactImport(contacts, ctx.clients, ctx.messages)
+      setItems(plan)
+      setChecked(new Set(plan.map((it, i) => (it.action === "skip" ? -1 : i)).filter((i) => i >= 0)))
+      setPhase("preview")
+    } catch {
+      setError(tx("The document could not be read. Check the file and your connection, then try again."))
+      setPhase("pick")
+    }
+  }
+
+  function apply() {
+    let updated = 0
+    let created = 0
+    items.forEach((item, i) => {
+      if (!checked.has(i) || item.action === "skip") return
+      if (item.action === "update") {
+        const client = ctx.clients.find((c) => c.id === item.clientId)
+        if (!client) return
+        const next: Client = { ...client }
+        for (const fill of item.fills) next[fill.field] = fill.value
+        ctx.saveClient(next)
+        ctx.mergeClientHistory(next)
+        updated++
+      } else {
+        const c: Client = {
+          ...emptyClient(),
+          name: item.contact.name || item.contact.phone,
+          phone: item.contact.phone,
+          email: item.contact.email,
+          company: item.contact.company,
+          address: item.contact.address,
+          notes: item.contact.notes,
+          source: "Other",
+          laneLabel: item.laneHint,
+        }
+        ctx.saveClient(c)
+        ctx.mergeClientHistory(c)
+        created++
+      }
+    })
+    setApplied(`${updated} ${tx("files completed")} · ${created} ${tx("new files created")}`)
+    setPhase("done")
+    ctx.toast(tx("Contact import applied."))
+  }
+
+  return (
+    <div className="sheetwrap">
+      <div className="sheet">
+        <div className="sheet-h">
+          <b>{tx("Import contacts")}</b>
+          <button type="button" className="x" aria-label={tx("Close")} onClick={onClose}>✕</button>
+        </div>
+        <p style={{ fontSize: 12.5, color: "var(--muted)" }}>
+          {tx("Upload your client list (Excel, CSV, PDF or a photo of it). Each contact is matched by phone number: an existing file is completed, a new one is proposed. Nothing is applied until you confirm the preview. Social Security numbers are never imported.")}
+        </p>
+
+        {phase === "pick" && (
+          <>
+            <div className="fld">
+              <label>{tx("Document")}</label>
+              <input
+                type="file"
+                accept=".csv,.xlsx,.pdf,image/jpeg,image/png,image/webp,text/csv"
+                onChange={(e) => { void onFile(e.target.files?.[0] ?? null); e.currentTarget.value = "" }}
+              />
+            </div>
+            {!ctx.signedIn && <p style={{ fontSize: 12, color: "var(--muted)" }}>{tx("Sign in is required to read Excel, PDF or photo documents.")}</p>}
+          </>
+        )}
+
+        {phase === "reading" && <p style={{ fontSize: 13 }}>{tx("Reading")} {fileName}…</p>}
+
+        {phase === "preview" && (
+          <>
+            <div className="notebox" style={{ marginTop: 4 }}>
+              {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}
+            </div>
+            {items.map((item, i) => (
+              <div key={i} style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}>
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
+                  <input
+                    type="checkbox"
+                    disabled={item.action === "skip"}
+                    checked={checked.has(i)}
+                    onChange={(e) => setChecked((prev) => { const next = new Set(prev); if (e.target.checked) next.add(i); else next.delete(i); return next })}
+                  />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <b>{item.contact.name || item.contact.phone || "—"}</b> · {item.contact.phone || "—"}
+                    <br />
+                    {item.action === "update" && <span className="chip">{tx("COMPLETES FILE")}: {item.clientName}</span>}
+                    {item.action === "create-linked" && <span className="chip">{tx("NEW FILE")} · {item.messageCount} {tx("messages waiting")}</span>}
+                    {item.action === "create-new" && <span className="chip">{tx("NEW FILE")}</span>}
+                    {item.action === "skip" && (
+                      <span style={{ color: "var(--muted)" }}>
+                        {item.reason === "no_phone" ? tx("Skipped — no phone number to match.") : tx("Skipped — the file already has this data.")}
+                      </span>
+                    )}
+                    {item.action !== "skip" && item.fills.length > 0 && (
+                      <span style={{ display: "block", color: "var(--muted)", fontSize: 12 }}>
+                        {tx("Adds")}: {item.fills.map((f) => `${tx(FIELD_LABEL[f.field])}: ${f.value}`).join(" · ")}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              </div>
+            ))}
+            <div className="sheet-actions">
+              <button type="button" className="btn" onClick={onClose}>{tx("Cancel")}</button>
+              <button type="button" className="btn primary" disabled={checked.size === 0} onClick={apply}>
+                {tx("APPLY IMPORT")} ({checked.size})
+              </button>
+            </div>
+          </>
+        )}
+
+        {phase === "done" && (
+          <>
+            <div className="notebox" style={{ marginTop: 4 }}>{tx("Done")}: {applied}.</div>
+            <div className="sheet-actions">
+              <button type="button" className="btn primary" onClick={onClose}>{tx("Close")}</button>
+            </div>
+          </>
+        )}
+
+        {error && <div className="err">{error}</div>}
+      </div>
+    </div>
+  )
+}

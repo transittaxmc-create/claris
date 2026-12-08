@@ -17,6 +17,7 @@ import { tx } from "./i18n"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
 import { CLIENT_SOURCES, CLIENT_STATUSES, emptyClient, type Client, type ClientStatus } from "./types"
+import { ContactImportSheet } from "./contact-import"
 
 export function clientValue(ctx: CrmCtx, clientId: string): { trips: number; value: number } {
   const rs = ctx.reservations.filter((r) => r.clientId === clientId && r.status === "Completed")
@@ -26,6 +27,7 @@ export function clientValue(ctx: CrmCtx, clientId: string): { trips: number; val
 const LANE_LABEL: Record<string, string> = { transport: "Transport", taxes: "Taxes", both: "Transport + Taxes" }
 
 export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
+  const [importOpen, setImportOpen] = useState(false)
   const q = ctx.ui.clientQuery.trim().toLowerCase()
   const f = ctx.ui.clientFilter
   const list = ctx.clients
@@ -52,10 +54,14 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
             onChange={(e) => ctx.patchUi({ clientQuery: e.target.value })}
           />
         </div>
+        <button type="button" className="btn" onClick={() => setImportOpen(true)}>
+          ⇪ {tx("IMPORT")}
+        </button>
         <button type="button" className="btn primary" onClick={() => ctx.patchUi({ clientForm: "new" })}>
           + {tx("NEW")}
         </button>
       </div>
+      {importOpen && <ContactImportSheet ctx={ctx} onClose={() => setImportOpen(false)} />}
       <div className="fchips">
         {["All", ...CLIENT_STATUSES].map((s) => (
           <button key={s} type="button" className={f === s ? "on" : ""} onClick={() => ctx.patchUi({ clientFilter: s })}>
@@ -179,6 +185,10 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
         {c.email && <div className="kv"><span>{tx("Email")}</span><b>{c.email}</b></div>}
+        {/* §125: el campo Social EXISTE en la ficha (orden de
+            Miguel, 2026-12-08) y queda vacío — el dato no se pone
+            por ahora y la importación nunca lo trae. */}
+        <div className="kv"><span>{tx("Social Security")}</span><b>{c.ssn || "—"}</b></div>
         {c.address && (
           <>
             <div className="kv"><span>{tx("Home address")}</span><b>{c.address}</b></div>
@@ -377,6 +387,11 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
             <label>{tx("Email")}</label>
             <input type="email" value={draft.email} onChange={(e) => set({ email: e.target.value })} />
           </div>
+        </div>
+        <div className="fld">
+          <label>{tx("Social Security (SSN)")}</label>
+          <input value="" disabled placeholder="—" />
+          <div style={{ fontSize: 12, color: "var(--muted)" }}>{tx("The field is on the file; the number is not collected for now, and imports never fill it.")}</div>
         </div>
         <div className="fld">
           <label>{tx("Company")}</label>

@@ -42,7 +42,8 @@
     "test:infinireach-webhook": "node --experimental-strip-types --test tests/infinireach-webhook.test.ts",
     "test:crm-trip-detail": "node --experimental-strip-types --test tests/crm-trip-detail-mapping.test.ts",
     "test:crm-square": "node --experimental-strip-types --test tests/crm-square-core.test.ts",
-    "test:platform-income": "node --experimental-strip-types --test tests/platform-income.test.ts"
+    "test:platform-income": "node --experimental-strip-types --test tests/platform-income.test.ts",
+    "test:contact-import": "node --experimental-strip-types --test tests/crm-contact-import.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

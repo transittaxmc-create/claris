@@ -46,9 +46,15 @@ export type Client = {
   vip: boolean
   laneLabel: "transport" | "taxes" | "both"
   referredBy: string
+  /** Social (SSN) — el CAMPO existe en la ficha por orden expresa
+   *  de Miguel (2026-12-08 12:48 EST), pero el DATO no se pone por
+   *  ahora: nace y queda vacío, la importación §125 NUNCA lo extrae
+   *  ni lo guarda aunque el documento lo trajera, y al ser EXTRA de
+   *  dispositivo jamás viaja a la nube. */
+  ssn: string
 }
 
-export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy"] as const
+export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy", "ssn"] as const
 
 export type ReservationStatus = "Requested" | "Confirmed" | "Completed" | "Cancelled"
 export type PickupKind = "standard" | "airport"
@@ -381,7 +387,7 @@ export const uid = (): string =>
 export const emptyClient = (): Client => ({
   id: uid(), name: "", company: "", phone: "", email: "", status: "Lead", source: "Referral",
   notes: "", nextContact: "", accountNumber: "", photos: [], createdAt: new Date().toISOString(),
-  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport", referredBy: "",
+  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport", referredBy: "", ssn: "",
 })
 
 export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
@@ -396,6 +402,7 @@ export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
     vip: !!raw.vip,
     laneLabel: raw.laneLabel === "taxes" || raw.laneLabel === "both" ? raw.laneLabel : "transport",
     referredBy: typeof raw.referredBy === "string" ? raw.referredBy : "",
+    ssn: typeof raw.ssn === "string" ? raw.ssn : "",
   }
 }
 
