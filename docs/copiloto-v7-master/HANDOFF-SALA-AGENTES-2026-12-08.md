@@ -30,3 +30,6 @@ Claude aparece "Needs key" en la sala: falta pegar su llave en Settings → AGEN
 
 ## Despliegue (2026-12-08)
 PR #164 unido a main (commit b32cc4f). Vercel: preview y producción en estado success; "Next.js source build" pasó. El chequeo "Synthetic push endpoint tests" falla igual en main antes de este cambio (no es de este trabajo). Falta que Miguel pruebe en su teléfono: abrir la Sala, comprobar que el hilo conserva más de 80 mensajes, usar el filtro por agente y encender/apagar el acceso de proyecto (debe aparecer un evento en el hilo).
+
+## Más espacio para los mensajes en el teléfono (2026-12-08, tarde)
+Solo clases en `agent-workspace.tsx`, sin cambiar lógica: tarjetas de agentes más compactas (88 px, avatar 36), encabezado del tema más bajo (sin la línea de estado), textos de ayuda del cierre y del micrófono ocultos en teléfono (el error de voz sí se ve), y el hilo reserva al menos 58 % del alto de la pantalla. Escritorio sin cambios. Falta que Miguel lo vea en su teléfono; si aún falta espacio, siguiente candidato: colapsar la franja de agentes con un botón.
