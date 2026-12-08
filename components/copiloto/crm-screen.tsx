@@ -1091,8 +1091,11 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const openClient = useCallback((id: string, from: CrmTab) => patchUi({ clientSel: id, retTab: from, msgSel: null }), [patchUi])
   // CANDADO DEL VIAJE TERMINADO (regla de Miguel, 2026-12-01
   // ~18:16 EST): una reserva Completed/Cancelled NO se abre por
-  // ningún camino — ni desde Reservas, Hoy, Agenda, Clientes,
-  // Cobros o Mensajes. Sin abrirla no hay navegación del viaje ni
+  // ningún camino — ni desde Reservas, Hoy, Agenda, Cobros o
+  // Mensajes. ÚNICA excepción (Miguel, 2026-12-08): desde la
+  // cuenta del cliente SÍ abre, en su vista cerrada con Edit y
+  // Delete alcanzables — es la corrección desde la cuenta del
+  // cliente que el aviso promete. Sin abrirla no hay navegación del viaje ni
   // mensajes desde él; las correcciones se hacen desde la cuenta
   // del cliente. Este es el ÚNICO sitio que fija ui.resSel, así que
   // el candado aquí cubre todas las entradas; TripDetailScreen
@@ -1101,7 +1104,14 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const openReservation = useCallback(
     (id: string, from: CrmTab) => {
       const r = reservations.find((x) => x.id === id)
-      if (r && isClosedTrip(r.status)) {
+      // EXCEPCIÓN (Miguel, 2026-12-08 00:13 EST, en vivo): desde la
+      // cuenta del cliente (from === "clients") el viaje cerrado SÍ
+      // abre — es la puerta de corrección que el propio aviso
+      // promete, y la única vía para llegar al Delete de Trip
+      // Detail. Desde cualquier otra pestaña el candado y el toast
+      // quedan intactos; mensajear un viaje cerrado sigue bloqueado
+      // (la guarda de TripDetailScreen pinta su vista cerrada).
+      if (r && isClosedTrip(r.status) && from !== "clients") {
         toast(tx("Trip closed — a finished trip can't be opened or messaged. Corrections are made from the client's account."))
         return
       }

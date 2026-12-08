@@ -362,8 +362,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      TERMINA con este detalle ya abierto (o resSel venía fijado):
      el detalle se vuelve inerte al instante. Sin botones de
      etapa, sin navegación (FULL ROUTE / Navigate), sin "I've
-     arrived" (sin mensajes), sin CHARGE, sin Edit ni Delete
-     desde aquí. La única puerta es la cuenta del cliente. */
+     arrived" (sin mensajes), sin CHARGE. Edit y Delete SOLO
+     aparecen si el viaje se abrió desde la cuenta del cliente
+     (excepción de Miguel, 2026-12-08: la corrección desde la
+     cuenta del cliente que el aviso promete). */
   if (closed) {
     return (
       <div className="tdscreen">
@@ -398,6 +400,51 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               </button>
             )}
           </div>
+          {/* EXCEPCIÓN (Miguel, 2026-12-08 00:13 EST): si este viaje
+              cerrado se abrió DESDE la cuenta del cliente, la vista
+              cerrada ofrece Edit y Delete — la corrección prometida
+              por el aviso «Corrections are made from the client's
+              account.». Sin navegación, sin etapas, sin mensajes:
+              solo corregir o borrar. Si el viaje se cerró con el
+              detalle abierto desde otra pestaña, la vista queda
+              inerte, como siempre. */}
+          {ctx.ui.retTab === "clients" && (
+            <>
+              <div className="td-edrow">
+                <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
+                  {I.pencil} {tx("Edit")}
+                </button>
+                <button type="button" className="td-del" onClick={() => setConfirmDelete(true)}>
+                  {I.trash} {tx("Delete")}
+                </button>
+              </div>
+              {confirmDelete && (
+                <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Delete this reservation?")}>
+                  <div className="td-confirm-card">
+                    <div className="td-confirm-title">{tx("Delete this reservation?")}</div>
+                    <div className="td-confirm-sub">
+                      {resTitle(ctx, r)} · {r.serviceDate} · {r.pickupTime}
+                    </div>
+                    <div className="td-confirm-row">
+                      <button type="button" className="td-confirm-cancel" onClick={() => setConfirmDelete(false)}>
+                        {tx("Cancel")}
+                      </button>
+                      <button
+                        type="button"
+                        className="td-confirm-del"
+                        onClick={() => {
+                          ctx.removeReservation(r.id)
+                          ctx.patchUi({ resSel: null })
+                        }}
+                      >
+                        {I.trash} {tx("Delete")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
     )
