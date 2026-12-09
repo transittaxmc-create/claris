@@ -1405,3 +1405,24 @@ test("§134 wiring: the currency is normalized in the reader route, in the scann
   assert.ok(register.includes("normalizeIncomeCurrency(item.platformIncome?.currency) || \"USD\""), "REGISTER must render the inbox amount with the normalized currency")
   assert.ok(!register.includes("currency: item.platformIncome?.currency || \"USD\""), "the raw draft currency must never reach Intl.NumberFormat again")
 })
+
+test("§135 wiring: in REGISTER the PLATFORM INCOME INBOX paints BELOW the platform-grouped trips — the block moved whole, nothing else moved", async () => {
+  const { readFileSync } = await import("node:fs")
+  const register = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
+
+  // El cuadro del escáner sigue existiendo, entero: header, subtítulo y chip PENDING.
+  assert.ok(register.includes("PLATFORM INCOME INBOX"), "the inbox section must still exist in REGISTER")
+  assert.ok(register.includes("Captured from TODAY · awaiting review and reconciliation"), "the inbox subtitle must be unchanged")
+  assert.ok(register.includes("PENDING</span>"), "the inbox PENDING chip must be unchanged")
+
+  // Orden en el render: los viajes agrupados por plataforma se pintan ANTES
+  // que el inbox — el inbox es el último bloque de la zona de scroll.
+  const groupsAt = register.indexOf("platformGroups.map((group)")
+  const inboxAt = register.indexOf("PLATFORM INCOME INBOX")
+  assert.ok(groupsAt > -1, "the platform groups must still render in REGISTER")
+  assert.ok(inboxAt > groupsAt, "§135: the inbox must paint AFTER the platform-grouped trips (below them)")
+
+  // Y sigue dentro de la misma zona de scroll de la página, no fuera:
+  const scrollAt = register.indexOf("overflow-y-auto")
+  assert.ok(scrollAt > -1 && scrollAt < groupsAt && scrollAt < inboxAt, "groups and inbox stay in the same scroll area")
+})
