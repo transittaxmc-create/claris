@@ -63,10 +63,13 @@ export type Client = {
 
 export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy", "ssn", "listTag"] as const
 
-/** Los TRES indicadores del escáner, con las etiquetas exactas de
+/** Los indicadores del escáner, con las etiquetas exactas de
  *  Miguel (2026-12-08 12:51 EST) — reemplazan el juego anterior
- *  (…/Transportación/Island City). No renombrar ni fusionar. */
-export const CLIENT_LIST_TAGS = ["Ground Transportation", "Island City Transportation", "Island City Transit"] as const
+ *  (…/Transportación/Island City). No renombrar ni fusionar.
+ *  §139 (2026-12-09): se añade la CUARTA, la otra compañía de
+ *  Miguel — «Brakha Group Tax Services», sus impuestos — con el
+ *  mismo comportamiento que las tres de transporte. */
+export const CLIENT_LIST_TAGS = ["Ground Transportation", "Island City Transportation", "Island City Transit", "Brakha Group Tax Services"] as const
 
 export type ReservationStatus = "Requested" | "Confirmed" | "Completed" | "Cancelled"
 export type PickupKind = "standard" | "airport"

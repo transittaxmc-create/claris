@@ -248,6 +248,28 @@ test("plan: ficha completa pero de OTRA lista (o sin lista) → UPDATE solo por 
   assert.equal(untaggedArg[0].action, "skip", "sin indicador elegido el comportamiento anterior no cambia")
 })
 
+test("plan §139: la cuarta lista — Brakha Group Tax Services — se acepta y se guarda igual que las demás", () => {
+  const contacts: ExtractedContact[] = [
+    { name: "New Client One", phone: "3474089770", email: "new@example.com", company: "ABC LLC", address: "5 Pine Ave", notes: "" },
+  ]
+  const plan = planContactImport(contacts, CLIENTS, MESSAGES, "Brakha Group Tax Services")
+  assert.equal(plan[0].action, "create-linked")
+  assert.equal(plan[0].listTag, "Brakha Group Tax Services")
+  assert.equal(plan[0].appliesTag, true)
+  // Ficha completa de otra lista → UPDATE solo por el indicador, igual que con las de transporte.
+  const done: ExtractedContact[] = [
+    { name: "Margaret Sullivan", phone: "516-555-0142", email: "margaret@example.com", company: "", address: "12 Oak St, Massapequa NY", notes: "Prefers mornings" },
+  ]
+  const tagged = planContactImport(done, CLIENTS, MESSAGES, "Brakha Group Tax Services")
+  assert.equal(tagged[0].action, "update")
+  assert.equal(tagged[0].listTag, "Brakha Group Tax Services")
+  assert.equal(tagged[0].appliesTag, true)
+  // Y una ficha que ya lleva esa etiqueta no se vuelve a tocar por el indicador.
+  const already = planContactImport(done, [{ ...CLIENTS[1], listTag: "Brakha Group Tax Services" }], MESSAGES, "Brakha Group Tax Services")
+  assert.equal(already[0].action, "skip")
+  assert.equal(already[0].reason, "already_complete")
+})
+
 /* ---------- pines de fuente: el campo Social y la hoja ---------- */
 
 test("fuente: la ficha tiene campo ssn EXTRA y la hoja de importación está montada en CLIENTES", () => {
@@ -261,8 +283,8 @@ test("fuente: la ficha tiene campo ssn EXTRA y la hoja de importación está mon
   assert.ok(route.includes('body.kind === "xlsx"') && route.includes('body.kind === "doc"'))
   const doc = readFileSync(new URL("../lib/crm/contact-doc.ts", import.meta.url), "utf8")
   assert.ok(doc.includes("NEVER extract Social Security"), "el prompt del lector prohíbe el Social expresamente")
-  // Las tres etiquetas EXACTAS del ajuste final (12:51 EST).
-  for (const tag of ["Ground Transportation", "Island City Transportation", "Island City Transit"]) {
+  // Las tres etiquetas EXACTAS del ajuste final (12:51 EST) + la cuarta de §139 (2026-12-09).
+  for (const tag of ["Ground Transportation", "Island City Transportation", "Island City Transit", "Brakha Group Tax Services"]) {
     assert.ok(types.includes(`"${tag}"`), `CLIENT_LIST_TAGS lleva «${tag}» tal cual`)
   }
   assert.ok(types.includes('"listTag"'), "listTag es EXTRA de dispositivo como ssn")
