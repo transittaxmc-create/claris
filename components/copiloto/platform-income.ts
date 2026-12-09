@@ -255,6 +255,34 @@ const round2cents = (n: number): number => {
 }
 
 /** Plataforma del REGISTER (con su logo y su grupo) de una plataforma de ingreso. */
+/**
+ * §134 (Miguel, 2026-12-09 09:05 EST — tras subir un screenshot, la
+ * página de EARNINGS/REGISTER no abría: «This page couldn't load»): la
+ * moneda del borrador viaja CRUDA desde el lector de IA — su prompt pide
+ * «code/symbol», así que puede devolver «$», «US Dollar» o cualquier
+ * texto — y REGISTER la metía tal cual en
+ * `new Intl.NumberFormat(..., { style: "currency", currency })`, que
+ * LANZA RangeError con todo código que no sea ISO 4217. Sin frontera de
+ * error en la app, esa excepción en el render tumba la página entera, y
+ * como el ítem vive en el inbox (localStorage), tumba CADA apertura
+ * hasta que alguien lo borre a mano. Esta es la única puerta por la que
+ * una moneda puede llegar a un formateador: solo pasa un código de 3
+ * letras que Intl acepte de verdad; todo lo demás es «sin moneda» y el
+ * render cae a USD. Un ítem ya guardado con la moneda mala se cura solo
+ * al pintar — no hay que tocar el dato de Miguel.
+ */
+export function normalizeIncomeCurrency(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const code = value.trim().toUpperCase()
+  if (!/^[A-Z]{3}$/.test(code)) return undefined
+  try {
+    new Intl.NumberFormat("en-US", { style: "currency", currency: code })
+    return code
+  } catch {
+    return undefined
+  }
+}
+
 export function registerPlatformForIncome(platform: IncomePlatform): Platform {
   switch (platform) {
     case "uber":

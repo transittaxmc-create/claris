@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
-import { completeIncomeTotals, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
+import { completeIncomeTotals, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -350,7 +350,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
           label,
           kind: kinds.includes(rawKind) ? rawKind : "unknown",
           amount,
-          currency: cleanText(line?.currency, 8),
+          currency: normalizeIncomeCurrency(cleanText(line?.currency, 8)),
           note: cleanText(line?.note, 500),
           confidence: typeof line?.confidence === "number" ? Math.max(0, Math.min(1, line.confidence)) : undefined,
         }]
@@ -447,7 +447,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         deductionsTotal: finiteMoney((parsed as any).deductionsTotal),
         netAmount: finiteMoney((parsed as any).netAmount),
         displayedTotal: finiteMoney((parsed as any).displayedTotal),
-        currency: cleanText((parsed as any).currency, 8),
+        currency: normalizeIncomeCurrency(cleanText((parsed as any).currency, 8)),
         reconcileBasis: ["gross", "net", "displayed"].includes(String((parsed as any).reconcileBasis)) ? (parsed as any).reconcileBasis : null,
         unrecognizedFields: Array.isArray((parsed as any).unrecognizedFields) ? (parsed as any).unrecognizedFields.map((x: unknown) => cleanText(x, 300)).filter(Boolean).slice(0, 60) as string[] : [],
         uncertainFields: Array.isArray((parsed as any).uncertainFields) ? (parsed as any).uncertainFields.map((x: unknown) => cleanText(x, 100)).filter(Boolean).slice(0, 40) as string[] : [],

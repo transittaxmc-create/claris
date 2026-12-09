@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
+import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, normalizeIncomeCurrency, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, flushIncomeEvidence, incomeCaptureDueAt, newIncomeCapture, planIncomeEvidenceFlush, type LocalIncomeCapture } from "../components/copiloto/income-evidence-store.ts"
 import { applyDispatchToTrip, type DispatchScan } from "../components/copiloto/dispatch-scan.ts"
 import { applyBankMatchesToTrips, groupByPlatform, reconStateOf, reconSummary } from "../components/copiloto/reconciliation.ts"
@@ -1369,4 +1369,39 @@ test("§133 wiring: the descent also runs where Miguel looks (REGISTER) and the 
   // tumba = borrado a propósito → jamás resucita.
   assert.ok(appRoot.includes("tripBackfilledTripId"), "the stamp must carry the created trip id")
   assert.ok(appRoot.includes("deletedTripIds"), "the descent must be told the tombstones")
+})
+
+test("§134: a scan whose reader returns a currency SYMBOL can no longer kill REGISTER — the code is normalized at every door and the render falls back to USD", async () => {
+  // El lector de IA puede devolver el símbolo («$») o texto («US Dollar»)
+  // en vez del código ISO: eso es lo que su prompt pide («code/symbol»).
+  assert.equal(normalizeIncomeCurrency("$"), undefined)
+  assert.equal(normalizeIncomeCurrency("US Dollar"), undefined)
+  assert.equal(normalizeIncomeCurrency("USD$"), undefined)
+  assert.equal(normalizeIncomeCurrency(""), undefined)
+  assert.equal(normalizeIncomeCurrency(null), undefined)
+  assert.equal(normalizeIncomeCurrency(undefined), undefined)
+  assert.equal(normalizeIncomeCurrency(42), undefined)
+  // Los códigos de verdad pasan, normalizados.
+  assert.equal(normalizeIncomeCurrency("USD"), "USD")
+  assert.equal(normalizeIncomeCurrency("usd"), "USD")
+  assert.equal(normalizeIncomeCurrency(" eur "), "EUR")
+  // La expresión EXACTA del render del inbox en REGISTER: con la moneda
+  // envenenada de un ítem ya guardado, pintar NO lanza y sale en USD.
+  const poisoned = "$"
+  const rendered = new Intl.NumberFormat("en-US", { style: "currency", currency: normalizeIncomeCurrency(poisoned) || "USD" }).format(42.41)
+  assert.equal(rendered, "$42.41")
+  // Y la prueba de que el camino viejo sí era el crash:
+  assert.throws(() => new Intl.NumberFormat("en-US", { style: "currency", currency: poisoned }), RangeError)
+})
+
+test("§134 wiring: the currency is normalized in the reader route, in the scanner draft, and at the REGISTER render", async () => {
+  const { readFileSync } = await import("node:fs")
+  const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+  const route = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
+  const register = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
+
+  assert.ok(route.includes("normalizeIncomeCurrency(cleanText((parsed as any).currency, 8))"), "the reader route must normalize the currency it returns")
+  assert.ok(scanner.includes("currency: normalizeIncomeCurrency(r.currency)"), "the scanner must not copy the reader's raw currency into the draft")
+  assert.ok(register.includes("normalizeIncomeCurrency(item.platformIncome?.currency) || \"USD\""), "REGISTER must render the inbox amount with the normalized currency")
+  assert.ok(!register.includes("currency: item.platformIncome?.currency || \"USD\""), "the raw draft currency must never reach Intl.NumberFormat again")
 })

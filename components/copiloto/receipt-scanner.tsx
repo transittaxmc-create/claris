@@ -12,7 +12,7 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { applyLearnedIncomeFormat, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
 
@@ -455,7 +455,7 @@ export function ReceiptScanner({
           deductionsTotal: Number.isFinite(Number(r.deductionsTotal)) && r.deductionsTotal != null ? Number(r.deductionsTotal) : undefined,
           netAmount: Number.isFinite(Number(r.netAmount)) && r.netAmount != null ? Number(r.netAmount) : undefined,
           displayedTotal: Number.isFinite(Number(r.displayedTotal)) && r.displayedTotal != null ? Number(r.displayedTotal) : undefined,
-          currency: r.currency, reconcileBasis: r.reconcileBasis || null,
+          currency: normalizeIncomeCurrency(r.currency), reconcileBasis: r.reconcileBasis || null,
           unrecognizedFields: Array.isArray(r.unrecognizedFields) ? r.unrecognizedFields : [],
           uncertainFields: Array.isArray(r.uncertainFields) ? r.uncertainFields : [],
           confidence: typeof r.confidence === "number" ? r.confidence : undefined,
