@@ -7,7 +7,23 @@
  */
 import type { Platform, Trip } from "./types"
 
-export type IncomePlatform = "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "other" | "unknown"
+export type IncomePlatform = "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "limosys" | "eco_ride" | "throo" | "aki_technology" | "aventus_ride" | "jurny" | "curb" | "coop_drive" | "other" | "unknown"
+
+/**
+ * §136 (Miguel, 2026-12-09): la lista ÚNICA de plataformas que el escáner
+ * de ingresos puede nombrar — la usan el lector (ruta), el escáner y las
+ * pruebas para que nunca vuelvan a divergir. Hasta §135 la lista estaba
+ * cerrada en 7 valores y la mayoría de las plataformas reales de Miguel
+ * (Eco Ride, Aventus Ride, Limosys…) NO existían para el escáner: un
+ * documento que IMPRIME su plataforma arriba no podía nacer con ella y
+ * el lector lo encajaba en otra. Toda plataforma del REGISTER tiene su
+ * valor aquí.
+ */
+export const INCOME_PLATFORM_VALUES: IncomePlatform[] = [
+  "uber", "lyft", "doordash", "instacart", "classic_ryde", "limosys",
+  "eco_ride", "throo", "aki_technology", "aventus_ride", "jurny", "curb",
+  "coop_drive", "other", "unknown",
+]
 export type IncomeDocumentType =
   | "trip_receipt"
   | "trip_summary"
@@ -33,7 +49,8 @@ export type IncomeCategory = (typeof INCOME_CATEGORIES)[number] | (string & {})
 export function suggestIncomeCategory(input: { platform?: IncomePlatform; documentType?: IncomeDocumentType; lineItems?: PlatformIncomeLine[] }): IncomeCategory {
   // §131: Classic Ryde es transporte médico (vouchers de una base) — su
   // ingreso va a Medical Transportation Revenue en cualquier documento.
-  if (input.platform === "classic_ryde") return "Medical Transportation Revenue"
+  // §136: las demás bases médicas/voucher comparten la misma categoría.
+  if (input.platform === "classic_ryde" || input.platform === "eco_ride" || input.platform === "aventus_ride" || input.platform === "limosys") return "Medical Transportation Revenue"
   if (input.documentType === "voucher") return "Medical Transportation Revenue"
   if (input.documentType === "adjustment") return "Adjustments"
   if (input.lineItems?.length && input.lineItems.every((line) => line.kind === "toll")) return "Toll Reimbursement"
@@ -295,6 +312,22 @@ export function registerPlatformForIncome(platform: IncomePlatform): Platform {
       return "Spark Driver"
     case "classic_ryde":
       return "Classic Ryde"
+    case "limosys":
+      return "Limosys"
+    case "eco_ride":
+      return "Eco Ride"
+    case "throo":
+      return "Throo"
+    case "aki_technology":
+      return "AKI Technology"
+    case "aventus_ride":
+      return "Aventus Ride"
+    case "jurny":
+      return "Jurny"
+    case "curb":
+      return "Curb"
+    case "coop_drive":
+      return "CO-OP Drive"
     default:
       return "Other"
   }
@@ -765,6 +798,12 @@ export function buildTripFromPlatformIncome(input: {
       ...(draft.confirmationNo ? { confirmationNo: draft.confirmationNo } : {}),
       ...(draft.referenceId ? { referenceId: draft.referenceId } : {}),
       ...(draft.passengerName ? { passengerName: draft.passengerName } : {}),
+      // §136 (precisión de Miguel, 2026-12-09): la hora de recogida y la
+      // de dejada son DATOS del registro del viaje, como los números del
+      // voucher — quedan guardadas en el viaje tal cual las imprime el
+      // documento (la hora del viaje, `time`, ya sale de pickupTime).
+      ...(draft.pickupTime ? { pickupTime: draft.pickupTime } : {}),
+      ...(draft.dropoffTime ? { dropoffTime: draft.dropoffTime } : {}),
     },
   }
 }

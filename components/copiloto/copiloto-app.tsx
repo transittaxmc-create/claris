@@ -863,6 +863,10 @@ export function CopilotoApp() {
               if (!nextRaw.confirmationNo && merged.confirmationNo) nextRaw.confirmationNo = merged.confirmationNo
               if (!nextRaw.referenceId && merged.referenceId) nextRaw.referenceId = merged.referenceId
               if (!nextRaw.passengerName && merged.passengerName) nextRaw.passengerName = merged.passengerName
+              // §136: las horas de recogida/dejada del documento entrante
+              // quedan también como datos del viaje, rellenando huecos.
+              if (!nextRaw.pickupTime && merged.pickupTime) nextRaw.pickupTime = merged.pickupTime
+              if (!nextRaw.dropoffTime && merged.dropoffTime) nextRaw.dropoffTime = merged.dropoffTime
               const updatedTrip: Trip = {
                 ...linkedTrip,
                 earnings: amounts.earnings,

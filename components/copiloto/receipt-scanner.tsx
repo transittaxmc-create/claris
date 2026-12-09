@@ -12,7 +12,7 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { applyLearnedIncomeFormat, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
 
@@ -435,7 +435,11 @@ export function ReceiptScanner({
       if (!res || !res.ok || !json?.success) throw new Error(json?.error || "Could not analyze document")
       const r = json.result || {}
       if (direccion === "ingreso") {
-        const detectedPlatform = (["uber", "lyft", "doordash", "instacart", "classic_ryde", "other"].includes(String(r.platform)) ? r.platform : "unknown") as IncomePlatform
+        // §136: la lista ÚNICA de plataformas (INCOME_PLATFORM_VALUES) —
+        // antes el escáner solo aceptaba 6 valores y cualquier otra
+        // plataforma que el lector identificara (Eco Ride, Aventus Ride…)
+        // caía a "unknown" y el registro nacía con otra plataforma.
+        const detectedPlatform = ((INCOME_PLATFORM_VALUES as string[]).includes(String(r.platform)) ? r.platform : "unknown") as IncomePlatform
         const draft: PlatformIncomeDraft = {
           schemaVersion: 1,
           platform: detectedPlatform,
@@ -579,7 +583,7 @@ export function ReceiptScanner({
           // suma de las filas — cada fila se guarda con SU neto.
           setImporte(listRows.reduce((s, row) => s + row.netAmount, 0).toFixed(2))
         }
-        setComercio(draft.platform === "unknown" ? "Platform income" : draft.platform === "classic_ryde" ? "Classic Ryde" : draft.platform.toUpperCase())
+        setComercio(draft.platform === "unknown" ? "Platform income" : draft.platform === "classic_ryde" ? "Classic Ryde" : (["limosys", "eco_ride", "throo", "aki_technology", "aventus_ride", "jurny", "curb", "coop_drive"] as IncomePlatform[]).includes(draft.platform) ? registerPlatformForIncome(draft.platform) : draft.platform.toUpperCase())
         setAviso({ tipo: "ok", texto: "Income screenshot read and category suggested. Verify the category, platform, every amount and trip detail before saving." })
         // §132: hay una revisión viva esperando su Save — la cola no
         // avanza hasta que se guarde (o Miguel cierre el escáner).
@@ -1154,7 +1158,7 @@ export function ReceiptScanner({
               )}
               <label className="mt-2 block text-[11px] font-bold" style={{ color: SUB }}>Platform
                 <select value={incomePlatform} onChange={(e) => { const nextPlatform = e.target.value as IncomePlatform; setIncomePlatform(nextPlatform); setCategoria(suggestIncomeCategory({ platform: nextPlatform, documentType: incomeDocType, lineItems: incomeLines })) }} className="mt-1 w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }}>
-                  <option value="unknown">Choose platform…</option><option value="uber">Uber</option><option value="lyft">Lyft</option><option value="doordash">DoorDash</option><option value="instacart">Instacart</option><option value="classic_ryde">Classic Ryde</option><option value="other">Other</option>
+                  <option value="unknown">Choose platform…</option><option value="uber">Uber</option><option value="lyft">Lyft</option><option value="doordash">DoorDash</option><option value="instacart">Instacart</option><option value="classic_ryde">Classic Ryde</option><option value="aventus_ride">Aventus Ride</option><option value="eco_ride">Eco Ride</option><option value="limosys">Limosys</option><option value="throo">Throo</option><option value="aki_technology">AKI Technology</option><option value="jurny">Jurny</option><option value="curb">Curb</option><option value="coop_drive">CO-OP Drive</option><option value="other">Other</option>
                 </select>
               </label>
               {incomePlatform !== "unknown" && (

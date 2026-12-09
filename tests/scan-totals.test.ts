@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, normalizeIncomeCurrency, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
+import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, normalizeIncomeCurrency, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, flushIncomeEvidence, incomeCaptureDueAt, newIncomeCapture, planIncomeEvidenceFlush, type LocalIncomeCapture } from "../components/copiloto/income-evidence-store.ts"
 import { applyDispatchToTrip, type DispatchScan } from "../components/copiloto/dispatch-scan.ts"
 import { applyBankMatchesToTrips, groupByPlatform, reconStateOf, reconSummary } from "../components/copiloto/reconciliation.ts"
@@ -1425,4 +1425,244 @@ test("§135 wiring: in REGISTER the PLATFORM INCOME INBOX paints BELOW the platf
   // Y sigue dentro de la misma zona de scroll de la página, no fuera:
   const scrollAt = register.indexOf("overflow-y-auto")
   assert.ok(scrollAt > -1 && scrollAt < groupsAt && scrollAt < inboxAt, "groups and inbox stay in the same scroll area")
+})
+
+// ---------------------------------------------------------------------------
+// §136 (Miguel, 2026-12-09 ~10:19–10:23 EST): «Asegúrate que cuando yo esté
+// escaneando lea bien esos vouchers. Toda la información la ponga: la
+// invoice number, reference number, la plataforma, la fecha, todo.» Y el
+// dato clave: en sus últimos screenshots el documento DICE el nombre de la
+// plataforma ARRIBA — y el escáner puso OTRA. Causa probada en el código:
+// la lista de plataformas del escáner de ingresos estaba cerrada en 7
+// valores (prompt, saneador de la ruta, escáner, selector) y la mayoría
+// de las plataformas reales de Miguel (Eco Ride, Aventus Ride, Limosys…)
+// NO existían para el escáner: el nombre impreso no tenía puerta por
+// donde entrar y el lector encajaba el documento en otra plataforma.
+// ---------------------------------------------------------------------------
+
+function classicPopupDraft136(): PlatformIncomeDraft {
+  // Ejemplo 1 de Miguel: popup de ganancias de Classic Ryde, Job #2462161.
+  return {
+    schemaVersion: 1,
+    platform: "classic_ryde",
+    platformIdentified: false, // el popup NO imprime el nombre de la base (§131)
+    documentType: "voucher",
+    date: "2026-11-25",
+    pickupTime: "11:15 AM",
+    pickup: "43-72 Robinson St, Queens",
+    dropoff: "525 E 68th St, Manhattan",
+    tripId: "2462161",
+    lineItems: [
+      { id: "l1", label: "Base Fare", kind: "base_fare", amount: 59.0 },
+      { id: "l2", label: "Tolls & Parking", kind: "toll", amount: 7.46 },
+      { id: "l3", label: "Owed to Base", kind: "fee", amount: -2.95 },
+    ],
+    grossAmount: 66.46,
+    deductionsTotal: 2.95,
+    netAmount: 63.51,
+    displayedTotal: 63.51,
+    reconcileBasis: "net",
+    unrecognizedFields: [],
+    uncertainFields: [],
+    sourceText: "Job #2462161 CH · Base Fare 59.00 · Tolls & Parking 7.46 · Grand Total 66.46 · Owed to Base (2.95) · Amount Earned 63.51",
+  }
+}
+
+test("§136 field-by-field — Classic Ryde earnings popup (example 1): every visible datum lands in the record", () => {
+  const draft = classicPopupDraft136()
+  const trip = buildTripFromPlatformIncome({ id: "t-popup", entryId: "e-popup", amount: 63.51, date: "2026-11-25", draft, nowIso: "2026-12-09T15:00:00.000Z", fallbackTime: "00:00" })
+  assert.equal(trip.platform, "Classic Ryde")
+  assert.equal(trip.pickup, "43-72 Robinson St, Queens")
+  assert.equal(trip.dropoff, "525 E 68th St, Manhattan")
+  assert.equal(trip.time, "11:15") // la hora de recogida impresa, en el viaje
+  assert.equal(trip.ref, "2462161") // el Job # es la referencia del viaje
+  assert.equal(trip.isVoucher, true)
+  // Desglose completo: Gross 66.46 (59.00 + 7.46) y Net 63.51 (− 2.95).
+  assert.equal(trip.earnings, 59.0)
+  assert.equal(trip.toll, 7.46)
+  assert.equal(trip.platformFee, 2.95)
+  assert.equal(grossOf(trip), 66.46)
+  assert.equal(round2(netOf(trip)), 63.51)
+  // §136: la hora de recogida queda guardada como DATO del registro.
+  assert.equal((trip.raw as any).pickupTime, "11:15 AM")
+  // El canal «CH», sin casilla propia, vive en la transcripción — no se pierde.
+  assert.ok(draft.sourceText?.includes("CH"))
+})
+
+test("§136 field-by-field — Ready to Pay list (example 2): five jobs, five records, $239.12; the collapsed 11/23 group invents NO job", () => {
+  const rows = [
+    { tripId: "2460096", netAmount: 66.36 },
+    { tripId: "2460678", netAmount: 44.65 },
+    { tripId: "2460621", netAmount: 46.55 },
+    { tripId: "2460246", netAmount: 18.05 },
+    { tripId: "2460822", netAmount: 63.51 },
+  ]
+  let sum = 0
+  for (const row of rows) {
+    const draft = incomeDraftFromListRow({ platform: "classic_ryde", row: { ...row, date: "2026-11-24" } })
+    const trip = buildTripFromPlatformIncome({ id: `t-${row.tripId}`, entryId: `e-${row.tripId}`, amount: row.netAmount, date: "2026-11-24", draft, nowIso: "2026-12-09T15:00:00.000Z", fallbackTime: "00:00" })
+    assert.equal(trip.platform, "Classic Ryde")
+    assert.equal(trip.ref, row.tripId)
+    assert.equal(round2(netOf(trip)), row.netAmount)
+    sum = Math.round((sum + round2(netOf(trip))) * 100) / 100
+  }
+  assert.equal(sum, 239.12)
+  // El grupo colapsado del 23-nov: dinero visto, NINGÚN job inventado.
+  const marker = incomeDraftFromCollapsedGroup({ platform: "classic_ryde", group: { date: "2026-11-23", trips: 1, total: 49.4 } })
+  assert.equal(marker.displayedTotal, 49.4)
+  assert.equal(marker.date, "2026-11-23")
+  assert.equal(marker.tripId, undefined)
+  assert.equal(isTripLikeIncomeDraft(marker), false) // no nace viaje de un encabezado colapsado
+})
+
+test("§136 field-by-field — dispatch photo (example 3) enriches the SAME record: voucher, RefId, Conf#, passenger and both times are record data", () => {
+  const listDraft = incomeDraftFromListRow({ platform: "classic_ryde", row: { tripId: "2460822", date: "2026-11-24", netAmount: 63.51 } })
+  const dispatchDraft: PlatformIncomeDraft = {
+    schemaVersion: 1,
+    platform: "classic_ryde",
+    platformIdentified: true,
+    platformEvidence: "Company line shows 'Classic Ryde'",
+    documentType: "voucher",
+    date: "2026-11-24",
+    pickupTime: "4:34 PM",
+    tripId: "2460822",
+    confirmationNo: "2460822",
+    referenceId: "1980693700-426831024",
+    voucherNo: "1980693700-B",
+    passengerName: "Rahman, Md",
+    pickup: "1468 Madison Ave (E 99 St / E 101 St): NYC",
+    dropoff: "85-52 151st St (85th Ave / 85th Dr) Jamaica, QU",
+    lineItems: [{ id: "l1", label: "Charges", kind: "base_fare", amount: 59.0 }],
+    unrecognizedFields: [],
+    uncertainFields: [],
+    sourceText: "Conf# 2460822 · RefId 1980693700-426831024 · Voucher 1980693700-B · Rahman, Md · Charges 59.00",
+  }
+  assert.equal(incomeDraftsSameTrip(listDraft, dispatchDraft), true) // mismo job = mismo record
+  const merged = mergeIncomeDraftEnrichment(listDraft, dispatchDraft)
+  assert.equal(merged.voucherNo, "1980693700-B") // invoice/voucher number → su campo
+  assert.equal(merged.referenceId, "1980693700-426831024") // reference number → su campo
+  assert.equal(merged.confirmationNo, "2460822") // confirmation → su campo
+  assert.equal(merged.passengerName, "Rahman, Md") // pasajero → dato del record (nota/detalle)
+  assert.equal(merged.pickup, "1468 Madison Ave (E 99 St / E 101 St): NYC") // ruta COMPLETA con cross streets
+  assert.equal(merged.dropoff, "85-52 151st St (85th Ave / 85th Dr) Jamaica, QU")
+  assert.equal(merged.pickupTime, "4:34 PM")
+  const trip = buildTripFromPlatformIncome({ id: "t-disp", entryId: "e-disp", amount: 63.51, date: "2026-11-24", draft: merged, nowIso: "2026-12-09T15:00:00.000Z", fallbackTime: "00:00" })
+  const raw = trip.raw as any
+  assert.equal(raw.voucherNo, "1980693700-B")
+  assert.equal(raw.referenceId, "1980693700-426831024")
+  assert.equal(raw.confirmationNo, "2460822")
+  assert.equal(raw.passengerName, "Rahman, Md")
+  assert.equal(raw.pickupTime, "4:34 PM") // §136: la hora queda guardada en el viaje
+  assert.equal(round2(netOf(trip)), 63.51) // el neto impreso manda: contado UNA vez
+})
+
+test("§136 THE PRINTED NAME RULES: a document that prints 'Eco Ride' / 'Aventus Ride' at the top is BORN with that platform — and the printed name beats a learned fingerprint", () => {
+  for (const [value, printed, registerName] of [
+    ["eco_ride", "Eco Ride", "Eco Ride"],
+    ["aventus_ride", "Aventus Ride", "Aventus Ride"],
+    ["limosys", "Limosys", "Limosys"],
+  ] as const) {
+    assert.equal(registerPlatformForIncome(value), registerName)
+    const draft: PlatformIncomeDraft = {
+      schemaVersion: 1,
+      platform: value,
+      platformIdentified: true,
+      platformEvidence: `Header shows '${printed}'`,
+      documentType: "voucher",
+      date: "2026-12-09",
+      pickupTime: "9:05 AM",
+      pickup: "1 Main St",
+      dropoff: "2 Oak Ave",
+      lineItems: [{ id: "l1", label: "Charges", kind: "base_fare", amount: 40 }],
+      netAmount: 40,
+      unrecognizedFields: [],
+      uncertainFields: [],
+      sourceText: `${printed} voucher limosys driver earnings amount earned`,
+    }
+    const trip = buildTripFromPlatformIncome({ id: `t-${value}`, entryId: `e-${value}`, amount: 40, date: "2026-12-09", draft, nowIso: "2026-12-09T15:00:00.000Z", fallbackTime: "00:00" })
+    assert.equal(trip.platform, registerName)
+    // Ni siquiera una huella aprendida de OTRA base con el mismo formato
+    // Limosys puede renombrar un documento que imprime su plataforma:
+    // el nombre impreso manda sobre la huella, siempre.
+    const foreign = learnIncomeFingerprint([], { ...draft, platform: "classic_ryde", platformIdentified: true, platformEvidence: "Company line shows 'Classic Ryde'" }, "classic_ryde", "2026-12-09T15:00:00.000Z")
+    const after = applyLearnedIncomeFormat(foreign, draft)
+    assert.equal(after.platform, value)
+    assert.equal(after.platformIdentified, true)
+  }
+})
+
+test("§136 learning: a confirmed save teaches the format — the NEXT scan of the same format is recognized alone (printed-name platforms included)", () => {
+  const confirmedEco: PlatformIncomeDraft = {
+    schemaVersion: 1,
+    platform: "eco_ride",
+    platformIdentified: true,
+    platformEvidence: "Header shows 'Eco Ride'",
+    documentType: "voucher",
+    lineItems: [
+      { id: "l1", label: "Trip Amount", kind: "base_fare", amount: 52 },
+      { id: "l2", label: "Tolls & Parking", kind: "toll", amount: 5 },
+    ],
+    unrecognizedFields: [],
+    uncertainFields: [],
+    sourceText: "Eco Ride access-a-ride voucher earnings summary for driver",
+  }
+  // Guardado confirmado (con el nombre impreso) → la huella se aprende
+  // bajo ESA plataforma: el aprendizaje se alimenta del nombre impreso.
+  let fingerprints = learnIncomeFingerprint([], confirmedEco, "eco_ride", "2026-12-09T15:00:00.000Z")
+  assert.equal(fingerprints.length, 1)
+  assert.equal(fingerprints[0].platform, "eco_ride")
+  // El siguiente scan del mismo formato SIN nombre visible se reconoce solo.
+  const nextScan: PlatformIncomeDraft = {
+    ...confirmedEco,
+    platform: "unknown",
+    platformIdentified: false,
+    platformEvidence: undefined,
+    lineItems: confirmedEco.lineItems.map((l) => ({ ...l, kind: "unknown" as const })),
+  }
+  const recognized = applyLearnedIncomeFormat(fingerprints, nextScan)
+  assert.equal(recognized.platform, "eco_ride")
+  assert.equal(recognized.platformIdentified, true)
+  // Y el mapa de etiquetas aprendido clasifica las líneas sin campo.
+  assert.equal(recognized.lineItems[0].kind, "base_fare")
+  assert.equal(recognized.lineItems[1].kind, "toll")
+  // Si Miguel elige la plataforma A MANO en un formato nuevo (el lector
+  // no la identificó), ese guardado también enseña: el próximo scan de
+  // ese formato sale solo con esa plataforma.
+  const manualPick: PlatformIncomeDraft = {
+    schemaVersion: 1,
+    platform: "unknown",
+    platformIdentified: false,
+    documentType: "voucher",
+    lineItems: [{ id: "l1", label: "Charges", kind: "base_fare", amount: 61 }],
+    unrecognizedFields: [],
+    uncertainFields: [],
+    sourceText: "Aventus Ride voucher dispatch earnings amount earned total",
+  }
+  fingerprints = learnIncomeFingerprint(fingerprints, manualPick, "aventus_ride", "2026-12-09T15:01:00.000Z")
+  const nextAventus = applyLearnedIncomeFormat(fingerprints, { ...manualPick })
+  assert.equal(nextAventus.platform, "aventus_ride")
+})
+
+test("§136 coverage: every platform the scanner can name maps to its OWN register platform — none falls into 'Other'", () => {
+  for (const value of INCOME_PLATFORM_VALUES) {
+    if (value === "other" || value === "unknown") continue
+    assert.notEqual(registerPlatformForIncome(value), "Other", `${value} must map to its own register platform`)
+  }
+  assert.equal(registerPlatformForIncome("eco_ride"), "Eco Ride")
+  assert.equal(registerPlatformForIncome("aventus_ride"), "Aventus Ride")
+  assert.equal(registerPlatformForIncome("thoo" as never), "Other") // un valor inexistente sí cae a Other
+})
+
+test("§136 wiring: ONE platform list in the reader route, the scanner draft and the review selector — and the prompt carries the printed-name rule", async () => {
+  const { readFileSync } = await import("node:fs")
+  const route = readFileSync(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
+  const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+
+  assert.ok(route.includes("INCOME_PLATFORM_VALUES"), "the reader route must sanitize against the shared platform list")
+  assert.ok(route.includes("THE PRINTED NAME RULES"), "the reader prompt must carry the printed-name rule")
+  assert.ok(route.includes("\"aventus_ride\"") && route.includes("\"eco_ride\""), "the reader prompt enum must include the real bases")
+  assert.ok(scanner.includes("INCOME_PLATFORM_VALUES"), "the scanner must accept the shared platform list, not its own closed list")
+  assert.ok(!scanner.includes('"classic_ryde", "other"].includes'), "the scanner's old closed whitelist must be gone")
+  assert.ok(scanner.includes('<option value="eco_ride">Eco Ride</option>'), "Miguel must be able to pick Eco Ride in the review")
+  assert.ok(scanner.includes('<option value="aventus_ride">Aventus Ride</option>'), "Miguel must be able to pick Aventus Ride in the review")
 })

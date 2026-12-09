@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
-import { completeIncomeTotals, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
+import { completeIncomeTotals, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -54,7 +54,7 @@ interface AnalysisResult {
   classType?: string
   dispatchPhone?: string
   isPlatformIncome?: boolean
-  platform?: "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "other" | "unknown"
+  platform?: PlatformIncomeDraft["platform"]
   documentType?: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "trip_list" | "unknown"
   // §131: filas de una lista de jobs («Ready to Pay» de Classic Ryde):
   // un objeto por fila VISIBLE, cada una un viaje con su job # y su neto.
@@ -150,9 +150,10 @@ Respond with ONLY a valid JSON object with these exact keys: company, date, time
       ? `You are an expert platform-earnings document analyst. This is an INCOME screenshot or photo from a driver/delivery platform. It is not an expense receipt and not a dispatch booking. Extract EVERY legible field and EVERY separate money row. Do not assume all screenshots from one platform share the same layout.
 
 Return a JSON object with these exact keys:
-- platform: "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "other" | "unknown"
+- platform: "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "limosys" | "eco_ride" | "throo" | "aki_technology" | "aventus_ride" | "jurny" | "curb" | "coop_drive" | "other" | "unknown"
 - platformIdentified: true only when a visible name/logo or explicit document wording identifies the platform; otherwise false.
 - platformEvidence: exact visible evidence supporting platform, or null.
+- PLATFORM IDENTIFICATION — THE PRINTED NAME RULES (§136): FIRST read the name printed in the document itself — the header or title at the TOP of the screenshot, the app/company name shown on the screen, a Company line. If the document prints its platform/base name, THAT is the platform: return it with platformIdentified true and platformEvidence quoting the printed name exactly (for example "Header shows 'Eco Ride'"). The printed name wins over EVERY layout resemblance: several bases share the same Limosys-style screens (Classic Ryde, Aventus Ride, Eco Ride, Limosys itself and others), so a familiar layout NEVER identifies a platform by itself — when the printed name is a DIFFERENT base than the layout you recognize, the PRINTED name is the answer and the layout guide below only maps the money rows. Only when NO platform name is printed anywhere in the document does platformIdentified stay false.
 - documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "trip_list" | "unknown". A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher". A screen listing SEVERAL jobs with their own job numbers and amounts (an earnings list) is "trip_list" — see the listTrips key and the CLASSIC RYDE guide below. MORE GENERALLY (§132): if ONE photo or screenshot shows SEVERAL SEPARATE TRIPS — each one its own trip with its own total (trip cards on an earnings screen of ANY platform, several vouchers or receipts photographed together, a multi-trip payout screen) — it is also "trip_list": return EVERY visible trip in listTrips, one row per trip, never just the first one. A photo of a single trip is never "trip_list".
 - requestTime: request/accepted time if printed.
 - timeToPickup: preserve source wording such as "6 min" or "0.8 mi / 4 min".
@@ -173,10 +174,10 @@ Return a JSON object with these exact keys:
 - PLATFORM LAYOUT GUIDES (each platform's own breakdown structure — use them to map the visible rows, never to invent values):
   * UBER trip receipt / "Trip Details" (the "Your earnings" breakdown): the component rows (Fare, Tip, Toll, Surge…) are the lineItems. The row labeled "Your earnings" that repeats the components' sum is a SUBTOTAL — never a line item. A "Refunds" row carrying a value is the SUBTOTAL HEADER of the refund rows beneath it (for example "Toll") — emit only the child rows, once: a toll refund is kind "toll", POSITIVE (Uber pays it TO the driver as reimbursement). If the same toll amount appears both inside the earnings list and under Refunds, it is the same money — emit it once. "Trip balance" is the displayedTotal (earnings + refunds). The trip date is printed near the top of Trip Details (for example "Dec 8, 2026") — return it as date.
   * LYFT trip receipt: the amount at the top is the displayedTotal (what the driver receives for the trip). Rows: "Lyft fare" / "Ride fare" → base_fare; "Tip" → tip; "Tolls" → toll (POSITIVE, reimbursed to the driver); "Lyft fee" / "Platform fee" / "Service fee" → fee, NEGATIVE. A row that repeats the top total is a subtotal, not a line item.
-  * CLASSIC RYDE (a medical-transportation base; Limosys-style driver app) — the base's name is usually NOT printed on its earnings screens, so platformIdentified is false there unless the name is actually visible; the LAYOUT still maps exactly the same way. Three screens:
+  * CLASSIC RYDE (a medical-transportation base; Limosys-style driver app) — the base's name is usually NOT printed on its earnings screens, so platformIdentified is false there unless the name is actually visible; the LAYOUT still maps exactly the same way. §136: this SAME Limosys-style layout also serves other bases (Aventus Ride, Eco Ride, Limosys) — if one of THOSE names is printed in the document, that printed platform is the answer (aventus_ride / eco_ride / limosys) and this guide still maps the money rows; never let the layout rename a document whose name is printed. Three screens:
     - EARNINGS DETAIL POPUP (one job; a header like "11/25/26 - 11:15 AM" over "Job #2462161 CH", then the route with a time beside each address, then money rows): the "Job #" digits → tripId. The header date → date (YYYY-MM-DD); the time beside the pickup address → pickupTime; the time beside the dropoff address → dropoffTime. The route addresses COMPLETE as printed, with their city lines. Money rows: "Base Fare" → base_fare line (positive); "Tolls & Parking" → toll line (positive); "Owed to Base" — usually printed in parentheses, e.g. ($2.95) — → fee line, NEGATIVE (it is what the driver owes the base). "Grand Total" → grossAmount. "Amount Earned" → netAmount AND displayedTotal. reconcileBasis "net". documentType "voucher". Check with the printed example: 59.00 + 7.46 = 66.46 (Grand Total) and 66.46 − 2.95 = 63.51 (Amount Earned).
     - "READY TO PAY" LIST (jobs grouped under day headers like "11/24/26 · 5 Trips · $239.12", each visible row showing a time, a # job number, pickup, dropoff and one amount): documentType "trip_list" and return listTrips with one object per VISIBLE job row — the row's amount is its Amount Earned (the driver's NET for that job; there is no breakdown on this screen). Each row's date is its day-header date, and each row's pickup and dropoff COMPLETE as printed on that row. displayedTotal = the printed total of the day group whose rows are visible. A COLLAPSED day header (its jobs not visible) contributes NO rows — never invent a job number for it — but DO return it in collapsedGroups with its date, trip count and printed total: that money was seen and is recorded for review, unidentified.
-    - DISPATCH SCREEN reached through THIS income reader (the assigned job: "Conf#", "RefId", "Company", "Voucher", "Charges"): the Company line names the base — platform "classic_ryde" with platformIdentified true when it shows Classic Ryde. Conf# → tripId AND confirmationNo; Voucher → voucherNo; RefId → referenceId — ALL of them, always: they are part of the record. "Charges" → ONE base_fare line with that amount (the job's base charge, before the earnings split — the Amount Earned arrives on the earnings screens). The passenger name → passenger AND sourceText. Pickup and dropoff COMPLETE as printed, cross streets in parentheses and city included. documentType "voucher". Date and time come from the screen's Time line.
+    - DISPATCH SCREEN reached through THIS income reader (the assigned job: "Conf#", "RefId", "Company", "Voucher", "Charges"): the Company line names the base — return THAT base as platform with platformIdentified true (Classic Ryde → "classic_ryde", Aventus Ride → "aventus_ride", Eco Ride → "eco_ride", Limosys → "limosys"). Conf# → tripId AND confirmationNo; Voucher → voucherNo; RefId → referenceId — ALL of them, always: they are part of the record. "Charges" → ONE base_fare line with that amount (the job's base charge, before the earnings split — the Amount Earned arrives on the earnings screens). The passenger name → passenger AND sourceText. Pickup and dropoff COMPLETE as printed, cross streets in parentheses and city included. documentType "voucher". Date and time come from the screen's Time line.
 - currency: visible currency code/symbol normalized to ISO when unambiguous; otherwise null.
 - reconcileBasis: "gross" | "net" | "displayed" only if the document explicitly makes clear that the lineItems sum corresponds to that total; otherwise null.
 - unrecognizedFields: visible labels/values you cannot map safely.
@@ -334,7 +335,11 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         const n = Number(v)
         return Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined
       }
-      const platforms = ["uber", "lyft", "doordash", "instacart", "classic_ryde", "other", "unknown"]
+      // §136: la lista ÚNICA de plataformas (platform-income.ts) — el
+      // saneador acepta exactamente los valores que el escáner puede
+      // nombrar; antes la lista estaba cerrada y cortaba plataformas
+      // reales (Eco Ride, Aventus Ride…) aunque vinieran identificadas.
+      const platforms: string[] = [...INCOME_PLATFORM_VALUES]
       const kinds = ["base_fare", "tip", "bonus", "incentive", "surge", "toll", "fee", "deduction", "adjustment", "tax", "other", "unknown"]
       const docTypes = ["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher", "trip_list", "unknown"]
       const evidence = cleanText(parsed.platformEvidence, 240)
