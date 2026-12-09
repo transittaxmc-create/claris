@@ -393,14 +393,15 @@ test("§127 wiring: TODAY gains ONE small income-scan button next to SCAN — sa
   assert.ok(entryScreen.includes("<ScanLine className=\"size-4\" />"), "button must be icon-only (ScanLine)")
   assert.ok(entryScreen.includes("flex h-9 w-9 shrink-0 items-center justify-center rounded-full"), "button must stay VERY small (36px)")
 
-  // Va JUNTO al SCAN: dentro del grupo derecho, ANTES de la píldora SCAN,
-  // y la píldora SCAN y el sobre quedan con su markup de siempre.
+  // Va en el grupo derecho del header, ANTES del sobre, con su markup de
+  // siempre. (En §127 iba «junto al SCAN»; §137 — Miguel, 2026-12-09 —
+  // retiró la píldora SCAN y el chiquito quedó como el acceso al
+  // escáner: la píldora ya no existe y el sobre sigue intacto tras él.)
   const btnAt = entryScreen.indexOf('aria-label="Scan platform income"')
-  const scanPillAt = entryScreen.indexOf('aria-label="Scan"')
   const mailAt = entryScreen.indexOf("<Mail className=\"size-5\" />")
-  assert.ok(btnAt > -1 && scanPillAt > btnAt, "income button must sit immediately before the SCAN pill")
-  assert.ok(mailAt > scanPillAt, "mail button must remain after SCAN, untouched")
-  assert.ok(entryScreen.includes(">SCAN</span>"), "SCAN pill label unchanged")
+  assert.ok(btnAt > -1 && mailAt > btnAt, "income button must sit in the header's right group, before the mail button")
+  assert.ok(!entryScreen.includes('aria-label="Scan"'), "§137: the SCAN pill is gone from TODAY")
+  assert.ok(!entryScreen.includes(">SCAN</span>"), "§137: the SCAN pill label is gone")
 
   // Cableado: TODAY pasa onScanIncome; el escáner recibe la preselección;
   // TODA otra apertura (SCAN, EXPENSES, MONEY, buzón) resetea el flag.
@@ -1665,4 +1666,34 @@ test("§136 wiring: ONE platform list in the reader route, the scanner draft and
   assert.ok(!scanner.includes('"classic_ryde", "other"].includes'), "the scanner's old closed whitelist must be gone")
   assert.ok(scanner.includes('<option value="eco_ride">Eco Ride</option>'), "Miguel must be able to pick Eco Ride in the review")
   assert.ok(scanner.includes('<option value="aventus_ride">Aventus Ride</option>'), "Miguel must be able to pick Aventus Ride in the review")
+})
+
+test("§137 wiring: TODAY keeps ONLY the small §127 scanner icon — the SCAN pill is gone and no scanner function hung on it", async () => {
+  const { readFileSync } = await import("node:fs")
+  const entry = readFileSync(new URL("../components/copiloto/entry-screen.tsx", import.meta.url), "utf8")
+  const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+  const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+
+  // La píldora SCAN ya no existe en TODAY: ni el botón, ni su ruta, ni su icono.
+  assert.ok(!entry.includes(">SCAN<"), "the SCAN pill label must be gone from TODAY")
+  assert.ok(!entry.includes("onClick={onScan}"), "the pill's onScan route must be gone from TODAY")
+  assert.ok(!entry.includes('aria-label="Scan"'), "the pill's button must be gone from TODAY")
+
+  // El icono chiquito de §127 queda TAL CUAL: mismo handler, misma etiqueta, mismo tamaño.
+  assert.ok(entry.includes('aria-label="Scan platform income"'), "the §127 small icon must stay")
+  assert.ok(entry.includes("onClick={onScanIncome}"), "the small icon keeps its §127 handler")
+  assert.ok(entry.includes("h-9 w-9"), "the small icon keeps its §127 size")
+  assert.ok(app.includes("onScanIncome={() => {"), "the app must still wire the small icon")
+  assert.ok(!app.includes("<EntryScreen onSave={saveNewFromEntry} trips={trips} shift={shift} onScan="), "the app no longer passes the pill's onScan to TODAY")
+
+  // Ninguna función colgaba SOLO de la píldora:
+  // (a) el escáner que abre el icono es el COMPLETO — su selector
+  // EXPENSE/INCOME interno da también la ruta de gastos de la píldora;
+  assert.ok(scanner.includes('d === "gasto" ? "Expense" : "Income"'), "the full scanner's EXPENSE/INCOME toggle must exist — the expense route survives the pill")
+  // (b) la fusión en el viaje abierto (§128) vive en el guardado del
+  // ingreso, no en el botón: sigue ahí, con su condición intacta.
+  assert.ok(app.includes('if (tab === "ENTRY" && entryOpenTripRef.current)'), "the §128 open-trip merge must still guard the income save")
+  // (c) la bandeja de escaneo (scan-inbox) tiene su PROPIO botón en el
+  // app — nunca colgó de la píldora.
+  assert.ok(app.includes("pickupScanInboxFile(inboxIds[0])"), "the scan-inbox tray keeps its own open route")
 })

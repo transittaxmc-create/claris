@@ -1354,11 +1354,7 @@ export function CopilotoApp() {
       <main className="min-h-0 flex-1 overflow-hidden">
         <div className={tab === "AI" ? "h-full min-h-0 overflow-hidden overflow-x-clip" : "h-full overflow-y-auto overflow-x-clip"}>
           {tab === "ENTRY" && (
-            <EntryScreen onSave={saveNewFromEntry} trips={trips} shift={shift} onScan={() => {
-              setScannerHint("")
-              setScannerIncome(false)
-              setScannerOpen(true)
-            }} onScanIncome={() => {
+            <EntryScreen onSave={saveNewFromEntry} trips={trips} shift={shift} onScanIncome={() => {
               setScannerHint("")
               setScannerIncome(true)
               setScannerOpen(true)

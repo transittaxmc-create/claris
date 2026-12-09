@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Camera, Mail, Home, ScanLine } from "lucide-react"
+import { ChevronDown, MapPin, Coffee, Loader2, X, AlertTriangle, RotateCw, Edit2, Mail, Home, ScanLine } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PLATFORMS, type Platform, type Trip, type LocationPoint, newTrip, grossOf, tripDateOf } from "./types"
 import { PlatformBadge } from "./platform-avatar"
@@ -264,7 +264,6 @@ export function EntryScreen({
   onSave,
   trips = [],
   shift,
-  onScan,
   onScanIncome,
   onGoMessages,
   dispatchFill,
@@ -276,12 +275,15 @@ export function EntryScreen({
   onSave: (t: Trip) => void
   trips?: Trip[]
   shift: ShiftApi
-  onScan?: () => void
   /** §127 (Miguel, 2026-12-08): botón chiquito de escáner de INGRESO
-   *  junto al SCAN — la función del escáner de Earnings (recibo de
-   *  plataforma → Platform Income Inbox + viaje §126), no el SCAN.
+   *  — la función del escáner de Earnings (recibo de plataforma →
+   *  Platform Income Inbox + viaje §126).
    *  §128: con un viaje abierto aquí, el escaneo se funde en ESE viaje
-   *  (incomeFill) en vez de crear otra transacción. */
+   *  (incomeFill) en vez de crear otra transacción.
+   *  §137 (Miguel, 2026-12-09): la píldora SCAN original se retiró y
+   *  este icono queda como EL acceso al escáner desde TODAY — abre el
+   *  ReceiptScanner completo (dentro, el selector EXPENSE/INCOME da
+   *  también la ruta de gastos que abría la píldora). */
   onScanIncome?: () => void
   onGoMessages?: () => void
   /** Lectura de una foto de despacho (botón flotante) lista para llenar el borrador. */
@@ -810,10 +812,12 @@ export function EntryScreen({
             <img src="/crm-logo-blue.svg" alt="Island City" className="block h-[54px] w-auto mix-blend-screen" />
             <h1 className="text-xl font-bold text-white">Copiloto <span className="text-[var(--ink)]/60">V7</span></h1>
           </div>
-          {/* Grupo de la derecha: SCAN + sobre, juntos al borde, en una
-              sola línea de mando alineada (Propuesta B de Gemini para
-              TODAY — "semáforo honesto" — afinación del header: fila a
-              44px, align-items center, gap 8px). */}
+          {/* Grupo de la derecha: escáner + sobre, juntos al borde, en
+              una sola línea de mando alineada (Propuesta B de Gemini
+              para TODAY — "semáforo honesto" — afinación del header:
+              fila a 44px, align-items center, gap 8px). §137: la
+              píldora SCAN salió de este grupo; queda el icono chiquito
+              del escáner y el sobre, sin mover nada más. */}
           <div className="flex items-center gap-2">
           {/* Botón CHIQUITO de escáner de ingreso (§127, Miguel,
               2026-12-08 ~13:32 EST, sitio confirmado por él: «en TODAY,
@@ -821,9 +825,16 @@ export function EntryScreen({
               estilo del header. Hace la función del escáner de EARNINGS
               — recibo de plataforma → Platform Income Inbox + el viaje
               que nace con §126 en el grupo de su plataforma — abriendo
-              el MISMO ReceiptScanner ya preseleccionado en ingreso. NO
-              es el flujo del SCAN (que sigue intacto a su derecha) ni
-              mueve/quita/cambia ningún elemento existente de TODAY. */}
+              el MISMO ReceiptScanner ya preseleccionado en ingreso.
+              §137 (Miguel, 2026-12-09 ~10:34 EST): «Deja el chiquito.
+              El chiquito está bien.» — la píldora SCAN original se
+              retiró y este icono es EL acceso al escáner desde TODAY:
+              abre el escáner COMPLETO (el mismo ReceiptScanner; su
+              selector EXPENSE/INCOME interno da también la ruta de
+              gastos/facturas que abría la píldora, y la fusión en el
+              viaje abierto §128 vive en el guardado, no en el botón).
+              El icono no se movió ni cambió: mismo sitio y mismo
+              tamaño de §127. */}
           {onScanIncome ? (
             <button
               type="button"
@@ -833,33 +844,6 @@ export function EntryScreen({
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--ink)]/[0.14] bg-[var(--s1)] text-[var(--ink)]/90 active:scale-[0.98]"
             >
               <ScanLine className="size-4" />
-            </button>
-          ) : null}
-          {/* Botón SCAN (Miguel, 2026-11-29): ocupa EL LUGAR de la
-              píldora DASH en este header — arriba, junto al sobre —
-              porque el scanner no va escondido en un menú. La píldora
-              DASH sale de aquí; el DASHBOARD no se pierde: vive en
-              MORE → DASHBOARD (Operations), un toque desde la barra
-              principal, y la barra MORE se enciende cuando está activo.
-              SCAN abre el escáner REAL que ya usa la app (ReceiptScanner,
-              el mismo que abren EXPENSES y MONEY): cámara o archivo,
-              lectura del documento, categoría elegible por Miguel y
-              guardado como gasto o ingreso; también recoge lo que haya
-              en la bandeja de escaneo (scan-inbox). NO es un botón
-              decorativo. Forma (Gemini B): pastilla de 44px, fondo
-              var(--n1-card-old), borde color-mix(in srgb, var(--ink) 14%, transparent), icono + texto en
-              var(--ink) al 90% — SIN amarillo: el único amarillo de la
-              pantalla sigue siendo SAVE. */}
-          {onScan ? (
-            <button
-              type="button"
-              onClick={onScan}
-              title="Scan a receipt, bill or trip screenshot"
-              aria-label="Scan"
-              className="flex h-11 items-center gap-1.5 rounded-full border border-[var(--ink)]/[0.14] bg-[var(--s1)] px-3 text-[var(--ink)]/90 active:scale-[0.98]"
-            >
-              <Camera className="size-4" />
-              <span className="font-barlow-condensed text-[11px] font-bold tracking-[0.12em]">SCAN</span>
             </button>
           ) : null}
           {/* Acceso a mensajes (Miguel, 2026-11-26; FORMA NUEVA
