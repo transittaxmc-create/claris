@@ -12,7 +12,8 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { applyLearnedIncomeFormat, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, applyRouteTollAddition, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { suggestRouteToll, type RouteTollSuggestion } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
 
@@ -159,6 +160,11 @@ export function ReceiptScanner({
   const [incomeCurrency, setIncomeCurrency] = useState("USD")
   const [incomeDocType, setIncomeDocType] = useState<IncomeDocumentType>("unknown")
   const [incomeLines, setIncomeLines] = useState<PlatformIncomeDraft["lineItems"]>([])
+  // §138 (Miguel, 2026-12-09): la ruta del scan sugiere un toll que el
+  // documento NO imprime → se le pregunta en la revisión («Add the
+  // toll?»). `routeTollDone` apaga la pregunta en cuanto responde.
+  const [routeToll, setRouteToll] = useState<RouteTollSuggestion | null>(null)
+  const [routeTollDone, setRouteTollDone] = useState(false)
   // §131: las filas de una lista de jobs («Ready to Pay») — cada fila es
   // un viaje propio que se guarda por separado, con su job # y su neto.
   const [incomeListTrips, setIncomeListTrips] = useState<IncomeListTripRow[]>([])
@@ -283,6 +289,21 @@ export function ReceiptScanner({
   const balance = totales.ingresos - totales.gastos
   // El tipo se sugiere solo; si no hay sugerencia Miguel lo elige — nunca bloquea guardar.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, deductionsTotal: incomeDeductions ? Number(incomeDeductions) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined }) : null
+  // §138: «SÍ» a la pregunta del toll de ruta — el toll entra como su
+  // línea TOLL y (fuera de Uber/Lyft) los totales suben por su monto.
+  const acceptRouteToll = () => {
+    if (!routeToll) return
+    const next = applyRouteTollAddition(
+      { platform: incomePlatform, lineItems: incomeLines, grossAmount: incomeGross ? Number(incomeGross) : undefined, netAmount: incomeNet ? Number(incomeNet) : undefined, displayedTotal: incomeDisplayed ? Number(incomeDisplayed) : undefined },
+      routeToll,
+    )
+    setIncomeLines(next.lineItems)
+    if (next.grossAmount != null) setIncomeGross(next.grossAmount.toFixed(2))
+    if (next.netAmount != null) setIncomeNet(next.netAmount.toFixed(2))
+    if (next.displayedTotal != null) setIncomeDisplayed(next.displayedTotal.toFixed(2))
+    if (next.amountDelta > 0 && importe !== "") setImporte((Math.round((Number(importe) + next.amountDelta) * 100) / 100).toFixed(2))
+    setRouteTollDone(true)
+  }
   // §129 (Miguel, 2026-12-08, en vivo): GUARDAR NO SE CAZA. Tras el mejor
   // esfuerzo del escáner, ningún campo vacío o imperfecto bloquea el
   // guardado — ni la plataforma sin identificar, ni la revisión sin
@@ -560,6 +581,26 @@ export function ReceiptScanner({
         setIncomeEndTime(draft.endTime || "")
         setIncomePickup(draft.pickup || "")
         setIncomeDropoff(draft.dropoff || "")
+        // §138 (Miguel, 2026-12-09): si el documento NO imprime ningún
+        // toll pero la ruta pickup→drop-off cruza un peaje conocido, la
+        // pregunta «Add the toll?» sale en esta revisión. El toll
+        // impreso entra solo, sin preguntar; el inferido, jamás en
+        // silencio: preguntar es la forma de asegurarse.
+        const printedToll = draft.lineItems.some((line) => line.kind === "toll" && Number(line.amount) > 0)
+        if (!printedToll && draft.documentType !== "trip_list" && (draft.pickup || draft.dropoff)) {
+          const timeText = draft.pickupTime || draft.time || ""
+          const m = timeText.match(/(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/)
+          const when = draft.date ? new Date(`${String(draft.date).slice(0, 10)}T12:00:00`) : new Date()
+          if (m) {
+            let hh = Number(m[1]) % 12
+            if (m[3] && m[3].toLowerCase().startsWith("p")) hh += 12
+            when.setHours(hh, Number(m[2]), 0, 0)
+          }
+          setRouteToll(suggestRouteToll(draft.pickup, draft.dropoff, when))
+        } else {
+          setRouteToll(null)
+        }
+        setRouteTollDone(false)
         setIncomeDuration(draft.durationMinutes == null ? "" : String(draft.durationMinutes))
         setIncomeDistance(draft.distance == null ? "" : String(draft.distance))
         setIncomeDistanceUnit(draft.distanceUnit || "unknown")
@@ -1088,7 +1129,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); scanQueueRef.current = []; scanBatchRef.current = null; setScanBatch(null); reviewPendingRef.current = false; setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeListTrips([]); setIncomeCollapsedGroups([]); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); incomeCaptureRef.current = null; incomeScanIdRef.current = ""; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setDireccion(d); scanQueueRef.current = []; scanBatchRef.current = null; setScanBatch(null); reviewPendingRef.current = false; setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeListTrips([]); setIncomeCollapsedGroups([]); setRouteToll(null); setRouteTollDone(false); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); incomeCaptureRef.current = null; incomeScanIdRef.current = ""; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -1215,6 +1256,19 @@ export function ReceiptScanner({
                   editando el registro. */}
               {incomeListTrips.length === 0 && (incomePickup || incomeDropoff) && (
                 <p className="mt-2 text-[11px] leading-snug" style={{ color: SUB }}>{incomePickup || "—"} <span style={{ color: FAINT }}>→</span> {incomeDropoff || "—"}</p>
+              )}
+              {/* §138 (Miguel, 2026-12-09): el documento no imprime toll
+                  pero la ruta cruza un peaje conocido → UNA pregunta
+                  sí/no en esta misma revisión corta. Con su SÍ el toll
+                  entra en la línea TOLL del viaje; con su NO, no. */}
+              {incomeListTrips.length === 0 && routeToll && !routeTollDone && (
+                <div className="mt-2 rounded-xl border p-3" style={{ borderColor: "#f59e0b", background: SURFACE }}>
+                  <p className="text-[12px] font-bold leading-snug" style={{ color: INK }}>This route usually crosses a toll — {routeToll.plazaName} (${routeToll.amount.toFixed(2)} E-ZPass). It is not printed on the document. Add the toll?</p>
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" onClick={acceptRouteToll} className="flex-1 rounded-lg bg-yellow-400 px-3 py-2 text-[12px] font-extrabold text-black active:scale-[0.98]">Yes — add the toll</button>
+                    <button type="button" onClick={() => setRouteTollDone(true)} className="flex-1 rounded-lg px-3 py-2 text-[12px] font-bold active:scale-[0.98]" style={{ background: CARD, color: SUB, border: `1px solid ${LINE}` }}>No</button>
+                  </div>
+                </div>
               )}
               {incomeListTrips.length === 0 && (incomeTripId || incomeVoucherNo || incomeConfirmationNo || incomeReferenceId || incomePickupTime || incomeDropoffTime || incomeDuration || incomeDistance) && (
                 <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>

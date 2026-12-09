@@ -1030,7 +1030,11 @@ export function scannedIncomeBackfillCandidates(input: {
     if (input.pendingFillEntryId && input.pendingFillEntryId === entryId) continue
     if (handled.some((d) => incomeDraftsSameTrip(d, draft))) continue
     const amount = Number(entry.amount) || 0
-    const money = Math.max(amount, Number(draft.displayedTotal) || 0, Number(draft.netAmount) || 0, Number(draft.grossAmount) || 0)
+    // §138 (Miguel, 2026-12-09): el dinero también puede vivir SOLO en
+    // las líneas (un ítem viejo con los totales en cero pero su desglose
+    // legible) — ese ítem TAMBIÉN baja y cuenta; sin excepciones.
+    const lineMoney = (draft.lineItems || []).reduce((sum, line) => sum + Math.max(0, Number(line?.amount) || 0), 0)
+    const money = Math.max(amount, Number(draft.displayedTotal) || 0, Number(draft.netAmount) || 0, Number(draft.grossAmount) || 0, lineMoney)
     if (!(money > 0)) continue
     handled.push(draft)
     linkedIds.add(entryId)
@@ -1230,4 +1234,57 @@ export function markVoucherWithoutReference(draft: PlatformIncomeDraft): Platfor
   if (!voucherReferenceMissing(draft)) return draft
   if (draft.uncertainFields?.includes(NO_REFERENCE_MARK)) return draft
   return { ...draft, uncertainFields: [...(draft.uncertainFields ?? []), NO_REFERENCE_MARK] }
+}
+
+// ---------------------------------------------------------------------------
+// §138 (Miguel, 2026-12-09): el toll que la RUTA sugiere y Miguel acepta
+// en la revisión («¿Añado el toll?» — SÍ). El toll entra como su propia
+// línea TOLL del viaje. Para Uber/Lyft el toll NO se suma dentro de los
+// totales (regla de Miguel, 2026-10-19: su toll ya vive en su línea y
+// sumarlo duplicaría); para las demás plataformas el toll impreso o
+// aceptado se AÑADE encima de lo que el documento trae — el bruto y el
+// neto suben por el mismo monto, para que el fare quede entero y el
+// toll sume como parte del desglose del viaje. `amountDelta` es lo que
+// sube el monto del registro (0 en Uber/Lyft).
+// ---------------------------------------------------------------------------
+
+export interface RouteTollAddition {
+  lineItems: PlatformIncomeLineItem[]
+  grossAmount?: number
+  netAmount?: number
+  displayedTotal?: number
+  amountDelta: number
+}
+
+export function applyRouteTollAddition(
+  input: {
+    platform: IncomePlatform
+    lineItems: PlatformIncomeLineItem[]
+    grossAmount?: number
+    netAmount?: number
+    displayedTotal?: number
+  },
+  toll: { plazaName: string; amount: number },
+): RouteTollAddition {
+  const amount = Math.round(Number(toll.amount) * 100) / 100
+  const line: PlatformIncomeLineItem = {
+    id: `route-toll-${Date.now()}`,
+    label: toll.plazaName,
+    kind: "toll",
+    amount,
+    note: "Added by Miguel at review — the route crosses this toll; it is not printed on the document (§138).",
+  }
+  const lineItems = [...(input.lineItems || []), line]
+  const countsInTotals = input.platform !== "uber" && input.platform !== "lyft"
+  if (!countsInTotals || !(amount > 0)) {
+    return { lineItems, grossAmount: input.grossAmount, netAmount: input.netAmount, displayedTotal: input.displayedTotal, amountDelta: 0 }
+  }
+  const bump = (v: number | undefined) => (v == null ? v : Math.round((v + amount) * 100) / 100)
+  return {
+    lineItems,
+    grossAmount: bump(input.grossAmount),
+    netAmount: bump(input.netAmount),
+    displayedTotal: bump(input.displayedTotal),
+    amountDelta: amount,
+  }
 }

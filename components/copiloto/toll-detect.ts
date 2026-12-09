@@ -116,3 +116,89 @@ export function appendNote(existing: string | undefined, addition: string): stri
   const base = (existing || "").trim()
   return base ? `${base} | ${addition}` : addition
 }
+
+// §138 (Miguel, 2026-12-09): la ruta del scan SUGIERE un toll — el
+// documento escaneado trae direcciones en TEXTO (sin coordenadas), así
+// que la zona de cada dirección se clasifica por sus nombres y códigos
+// postales, y solo disparan los pares de zonas con UN cruce de peaje
+// dominante y conocido. Los pares con cruce gratis (Queens↔Brooklyn) o
+// con varios peajes posibles (Long Island↔New Jersey) NO disparan: la
+// sugerencia alimenta UNA pregunta en la revisión del scan — nunca se
+// añade en silencio por inferencia, y nunca se pierde sin preguntar.
+export type RouteZone = "manhattan" | "queens" | "brooklyn" | "bronx" | "staten_island" | "long_island" | "westchester" | "new_jersey"
+
+const ZONE_WORDS: Array<[RouteZone, string[]]> = [
+  ["new_jersey", ["new jersey", "newark", "jersey city", "hoboken", "weehawken", "fort lee", "elizabeth", "bayonne", "secaucus", "ewr", ", nj", " nj "]],
+  ["staten_island", ["staten island"]],
+  ["westchester", ["westchester", "yonkers", "white plains", "new rochelle", "mount vernon", "peekskill", "tarrytown", "scarsdale", "port chester", "ossining", "dobbs ferry"]],
+  // Queens va ANTES que Long Island: «Long Island City» es Queens.
+  ["queens", ["queens", "jamaica", "flushing", "astoria", "long island city", "woodside", "elmhurst", "jackson heights", "forest hills", "far rockaway", "corona", "bayside", "whitestone", "college point", "jfk", "kennedy airport", "laguardia", "lga airport"]],
+  ["long_island", ["nassau", "suffolk", "massapequa", "hempstead", "hicksville", "mineola", "garden city", "freeport", "valley stream", "lynbrook", "rockville centre", "babylon", "huntington", "smithtown", "islip", "patchogue", "riverhead", "syosset", "plainview", "bethpage", "farmingdale", "melville", "hauppauge", "ronkonkoma", "bay shore", "deer park", "commack", "glen cove", "long beach", "oceanside", "baldwin", "merrick", "bellmore", "wantagh", "seaford", "levittown", "east meadow", "uniondale", "westbury", "long island"]],
+  ["bronx", ["bronx"]],
+  ["brooklyn", ["brooklyn"]],
+  ["manhattan", ["manhattan", "harlem"]],
+]
+
+export function zoneOfAddress(address: string | undefined): RouteZone | null {
+  const text = ` ${String(address || "").toLowerCase()} `
+  if (!text.trim()) return null
+  // Códigos postales inequívocos de la zona metropolitana.
+  const zip = text.match(/\b(1\d{4})\b/)?.[1]
+  if (zip) {
+    if (zip.startsWith("104")) return "bronx"
+    if (zip.startsWith("112")) return "brooklyn"
+    if (zip.startsWith("103")) return "staten_island"
+    if (zip.startsWith("100") || zip.startsWith("101") || zip.startsWith("102")) return "manhattan"
+    if (zip.startsWith("105") || zip.startsWith("106") || zip.startsWith("107") || zip.startsWith("108")) return "westchester"
+    if (zip.startsWith("115") || zip.startsWith("117") || zip.startsWith("118") || zip.startsWith("119")) return "long_island"
+    if (zip.startsWith("110") || zip.startsWith("111") || zip.startsWith("113") || zip.startsWith("114") || zip.startsWith("116")) return "queens"
+  }
+  for (const [zone, words] of ZONE_WORDS) {
+    if (words.some((w) => text.includes(w))) return zone
+  }
+  // Abreviaturas que imprimen las bases (p. ej. «Jamaica, QU»).
+  if (/\bqu\b/.test(text)) return "queens"
+  if (/\bbk\b/.test(text)) return "brooklyn"
+  if (/\bbx\b/.test(text)) return "bronx"
+  return null
+}
+
+// Pares de zonas con UN cruce de peaje dominante (clave sin orden).
+const ROUTE_TOLL_CROSSINGS: Record<string, string> = {
+  "manhattan|queens": "Queens Midtown Tunnel",
+  "long_island|manhattan": "Queens Midtown Tunnel",
+  "bronx|manhattan": "Robert F. Kennedy Bridge (Triboro)",
+  "manhattan|westchester": "Robert F. Kennedy Bridge (Triboro)",
+  "brooklyn|manhattan": "Hugh L. Carey Tunnel (Brooklyn-Battery)",
+  "manhattan|staten_island": "Verrazzano-Narrows Bridge",
+  "brooklyn|staten_island": "Verrazzano-Narrows Bridge",
+  "queens|staten_island": "Verrazzano-Narrows Bridge",
+  "long_island|staten_island": "Verrazzano-Narrows Bridge",
+  "manhattan|new_jersey": "Lincoln Tunnel",
+  "bronx|queens": "Bronx-Whitestone Bridge",
+  "queens|westchester": "Bronx-Whitestone Bridge",
+  "bronx|long_island": "Throgs Neck Bridge",
+  "long_island|westchester": "Throgs Neck Bridge",
+  "bronx|new_jersey": "George Washington Bridge",
+  "new_jersey|staten_island": "Goethals Bridge",
+}
+
+export interface RouteTollSuggestion {
+  plazaName: string
+  amount: number
+}
+
+/** La ruta pickup→drop-off sugiere UN toll conocido, o nada. El monto
+ *  es la tarifa E-ZPass 2026 del cruce para la fecha/hora del viaje. */
+export function suggestRouteToll(pickup: string | undefined, dropoff: string | undefined, when?: Date): RouteTollSuggestion | null {
+  const from = zoneOfAddress(pickup)
+  const to = zoneOfAddress(dropoff)
+  if (!from || !to || from === to) return null
+  const plazaName = ROUTE_TOLL_CROSSINGS[[from, to].sort().join("|")]
+  if (!plazaName) return null
+  const plaza = TOLL_PLAZAS_2026.find((p) => p.name === plazaName)
+  if (!plaza) return null
+  const amount = rateFor(plaza, when ?? new Date())
+  if (amount == null) return null
+  return { plazaName, amount }
+}

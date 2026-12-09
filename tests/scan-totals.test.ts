@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, normalizeIncomeCurrency, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
+import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, applyRouteTollAddition, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, normalizeIncomeCurrency, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
+import { suggestRouteToll, zoneOfAddress } from "../components/copiloto/toll-detect.ts"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, flushIncomeEvidence, incomeCaptureDueAt, newIncomeCapture, planIncomeEvidenceFlush, type LocalIncomeCapture } from "../components/copiloto/income-evidence-store.ts"
 import { applyDispatchToTrip, type DispatchScan } from "../components/copiloto/dispatch-scan.ts"
 import { applyBankMatchesToTrips, groupByPlatform, reconStateOf, reconSummary } from "../components/copiloto/reconciliation.ts"
@@ -1696,4 +1697,151 @@ test("§137 wiring: TODAY keeps ONLY the small §127 scanner icon — the SCAN p
   // (c) la bandeja de escaneo (scan-inbox) tiene su PROPIO botón en el
   // app — nunca colgó de la píldora.
   assert.ok(app.includes("pickupScanInboxFile(inboxIds[0])"), "the scan-inbox tray keeps its own open route")
+})
+
+test("§138 closed-app cycle: a scan saved before the app closed comes DOWN on open and counts in REGISTER totals AND in TODAY — the pending evidence upload never gates it", () => {
+  // El ítem quedó guardado (con su copia de evidencia TODAVÍA en el
+  // teléfono, sin subir — el estado exacto que deja §130 al cerrar).
+  const entry = {
+    id: "income-closed-app-1",
+    amount: 63.51,
+    date: "2026-11-24",
+    platformIncome: classicRydeDispatchDraft(),
+    localEvidence: { state: "onDevice", sha256: "abc123" },
+    evidence: undefined,
+  }
+  // Al abrir: es candidato aunque su foto nunca subió.
+  const candidates = scannedIncomeBackfillCandidates({ entries: [entry], trips: [] })
+  assert.equal(candidates.length, 1)
+  const trip = buildTripFromPlatformIncome({ id: "trip-closed-app-1", entryId: candidates[0].entryId, amount: candidates[0].amount, date: candidates[0].date, draft: candidates[0].draft, nowIso: "2026-11-24T22:00:00.000Z", fallbackTime: "09:00" })
+  // Cuenta en REGISTER (totales del día + grupo por plataforma) — la
+  // foto de despacho sola trae su cargo impreso, $59.00…
+  const totals = headerTotals(dayTrips([trip], "2026-11-24"))
+  assert.equal(round2(totals.gross), 59)
+  assert.equal(round2(totals.net), 59)
+  assert.equal(groupByPlatform(dayTrips([trip], "2026-11-24"))[0].platform, "Classic Ryde")
+  // …y en TODAY: su filtro es el mismo estado de viajes por fecha.
+  assert.equal(tripDateOf(trip), "2026-11-24")
+  // Segunda pasada con el viaje en pie: no baja otra vez (sin duplicar).
+  assert.equal(scannedIncomeBackfillCandidates({ entries: [entry], trips: [trip] }).length, 0)
+})
+
+test("§138 no exceptions: an item whose money lives ONLY in its line items (totals zeroed) still descends and counts", () => {
+  const linesOnly: PlatformIncomeDraft = {
+    schemaVersion: 1,
+    platform: "eco_ride",
+    platformIdentified: true,
+    documentType: "trip_receipt",
+    date: "2026-11-24",
+    pickup: "12:40 PM · Shell, Rockaway Turnpike",
+    dropoff: "JFK Airport, Queens",
+    lineItems: [{ id: "fare", label: "Fare", kind: "base_fare", amount: 48.5 }],
+    reconcileBasis: "unknown",
+    uncertainFields: [],
+  }
+  const entry = { id: "income-lines-only", amount: 0, date: "2026-11-24", platformIncome: linesOnly }
+  const candidates = scannedIncomeBackfillCandidates({ entries: [entry], trips: [] })
+  assert.equal(candidates.length, 1, "money in the lines alone must be enough to descend")
+  const trip = buildTripFromPlatformIncome({ id: "trip-lines-only", entryId: candidates[0].entryId, amount: candidates[0].amount, date: candidates[0].date, draft: candidates[0].draft, nowIso: "2026-11-24T22:00:00.000Z", fallbackTime: "09:00" })
+  assert.equal(round2(grossOf(trip)), 48.5)
+  assert.equal(round2(netOf(trip)), 48.5)
+})
+
+test("§138 printed toll: it lands in the trip's TOLL line — added into the breakdown for base platforms, recorded but NOT double-counted for Uber (Oct-19 rule)", () => {
+  // Classic Ryde popup (§136 ejemplo 1): toll impreso $7.46.
+  const popupTrip = buildTripFromPlatformIncome({ id: "trip-popup-toll", entryId: "income-popup-toll", amount: 63.51, date: "2026-11-25", draft: classicRydePopupDraft(), nowIso: "2026-11-25T17:00:00.000Z", fallbackTime: "09:00" })
+  assert.equal(round2(popupTrip.toll), 7.46, "the printed toll is recorded in the trip's TOLL line")
+  assert.equal(round2(popupTrip.earnings), 59, "the fare stays whole")
+  assert.equal(round2(grossOf(popupTrip)), 66.46, "fare + toll — the toll ADDS to the trip")
+  assert.equal(round2(netOf(popupTrip)), 63.51)
+  // Uber con toll impreso: queda registrado en su línea TOLL y el total
+  // NO lo duplica (el toll de Uber ya viene dentro de lo que paga).
+  const uberToll: PlatformIncomeDraft = {
+    schemaVersion: 1,
+    platform: "uber",
+    platformIdentified: true,
+    documentType: "trip_receipt",
+    date: DAY,
+    lineItems: [
+      { id: "fare", label: "Fare", kind: "base_fare", amount: 18.8 },
+      { id: "toll", label: "Tolls", kind: "toll", amount: 14.79 },
+    ],
+    grossAmount: 33.59,
+    displayedTotal: 33.59,
+    reconcileBasis: "displayed",
+    uncertainFields: [],
+  }
+  const uberTrip = buildTripFromPlatformIncome({ id: "trip-uber-toll", entryId: "income-uber-toll", amount: 33.59, date: DAY, draft: uberToll, nowIso: "2026-12-08T22:00:00.000Z", fallbackTime: "09:00" })
+  assert.equal(round2(uberTrip.toll), 14.79, "Uber's printed toll is recorded in its TOLL line")
+  assert.equal(round2(grossOf(uberTrip)), 33.59, "and the total does not count it twice")
+  assert.equal(round2(netOf(uberTrip)), 33.59)
+})
+
+test("§138 route toll detection: zone pairs with ONE known tolled crossing fire — free and ambiguous pairs stay silent", () => {
+  const when = new Date("2026-11-24T16:34:00") // lunes 4:34 PM
+  // Manhattan ↔ Queens → Queens Midtown Tunnel $7.46.
+  const qmt = suggestRouteToll("1468 Madison Ave, Manhattan, NY", "85-52 151st St, Jamaica, QU", when)
+  assert.equal(qmt?.plazaName, "Queens Midtown Tunnel")
+  assert.equal(qmt?.amount, 7.46)
+  // Al revés, el mismo cruce.
+  assert.equal(suggestRouteToll("85-52 151st St, Jamaica, QU", "525 E 68th St, Manhattan", when)?.plazaName, "Queens Midtown Tunnel")
+  // Massapequa (Long Island) → Manhattan: primer cruce, el QMT.
+  assert.equal(suggestRouteToll("Massapequa, NY 11758", "1283 York Ave, Manhattan, NY", when)?.plazaName, "Queens Midtown Tunnel")
+  // Brooklyn → Staten Island → Verrazzano.
+  assert.equal(suggestRouteToll("Bay Ridge, Brooklyn, NY 11209", "Staten Island, NY 10301", when)?.plazaName, "Verrazzano-Narrows Bridge")
+  // Bronx → Long Island → Throgs Neck.
+  assert.equal(suggestRouteToll("Bronx, NY 10467", "Hicksville, NY 11801", when)?.plazaName, "Throgs Neck Bridge")
+  // Manhattan → Newark NJ → Lincoln Tunnel (tarifa PANYNJ fuera de pico).
+  const lincoln = suggestRouteToll("Midtown, Manhattan, NY", "Newark Airport, NJ", new Date("2026-11-24T12:00:00"))
+  assert.equal(lincoln?.plazaName, "Lincoln Tunnel")
+  assert.equal(lincoln?.amount, 14.79)
+  // Queens ↔ Brooklyn: puentes GRATIS — no dispara.
+  assert.equal(suggestRouteToll("Astoria, Queens, NY", "Williamsburg, Brooklyn, NY", when), null)
+  // Long Island ↔ New Jersey: varios peajes posibles — no adivina.
+  assert.equal(suggestRouteToll("Massapequa, NY", "Newark, NJ", when), null)
+  // Misma zona o texto sin zona: nada.
+  assert.equal(suggestRouteToll("Astoria, Queens", "Flushing, Queens", when), null)
+  assert.equal(suggestRouteToll("Somewhere", "Elsewhere", when), null)
+  assert.equal(zoneOfAddress("Jamaica, QU"), "queens")
+  assert.equal(zoneOfAddress("Long Island City, Queens"), "queens")
+})
+
+test("§138 the question's YES: the toll joins the trip's TOLL line — on top of the printed amounts for base platforms, totals untouched for Uber/Lyft", () => {
+  // Despacho Classic Ryde SIN toll impreso (Charges $59.00) + SÍ a la
+  // pregunta con el QMT $7.46: el toll se AÑADE encima.
+  const dispatch = classicRydeDispatchDraft()
+  const added = applyRouteTollAddition(
+    { platform: dispatch.platform, lineItems: dispatch.lineItems, grossAmount: 59, netAmount: 59, displayedTotal: undefined },
+    { plazaName: "Queens Midtown Tunnel", amount: 7.46 },
+  )
+  assert.equal(added.amountDelta, 7.46)
+  const draftWithToll: PlatformIncomeDraft = { ...dispatch, lineItems: added.lineItems, grossAmount: added.grossAmount, netAmount: added.netAmount }
+  const trip = buildTripFromPlatformIncome({ id: "trip-route-toll", entryId: "income-route-toll", amount: 66.46, date: "2026-11-24", draft: draftWithToll, nowIso: "2026-11-24T22:00:00.000Z", fallbackTime: "09:00" })
+  assert.equal(round2(trip.toll), 7.46, "the accepted toll is in the trip's TOLL line")
+  assert.equal(round2(trip.earnings), 59, "the fare stays whole")
+  assert.equal(round2(grossOf(trip)), 66.46, "fare + toll — added, exactly like a printed toll")
+  assert.equal(round2(netOf(trip)), 66.46)
+  // Uber: SÍ a la pregunta → la línea entra pero los totales NO se
+  // mueven (regla 19-oct: su toll vive en su línea, sin duplicar).
+  const uberAdded = applyRouteTollAddition(
+    { platform: "uber", lineItems: [{ id: "fare", label: "Fare", kind: "base_fare", amount: 50 }], grossAmount: 50, netAmount: 50, displayedTotal: 50 },
+    { plazaName: "Queens Midtown Tunnel", amount: 7.46 },
+  )
+  assert.equal(uberAdded.amountDelta, 0)
+  assert.equal(uberAdded.grossAmount, 50)
+  assert.equal(uberAdded.lineItems.some((l) => l.kind === "toll" && l.amount === 7.46), true)
+  const uberTrip = buildTripFromPlatformIncome({ id: "trip-uber-route-toll", entryId: "income-uber-route-toll", amount: 50, date: DAY, draft: { schemaVersion: 1, platform: "uber", platformIdentified: true, documentType: "trip_receipt", date: DAY, lineItems: uberAdded.lineItems, grossAmount: 50, displayedTotal: 50, reconcileBasis: "displayed", uncertainFields: [] }, nowIso: "2026-12-08T22:00:00.000Z", fallbackTime: "09:00" })
+  assert.equal(round2(uberTrip.toll), 7.46, "recorded in the TOLL line")
+  assert.equal(round2(grossOf(uberTrip)), 50, "totals unchanged — no double count")
+})
+
+test("§138 wiring: the review asks the route-toll question only when NO toll is printed — and the descent never waits on the evidence upload", async () => {
+  const fs = await import("node:fs/promises")
+  const scanner = await fs.readFile(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+  assert.ok(scanner.includes("suggestRouteToll(draft.pickup, draft.dropoff, when)"), "the review computes the route-toll suggestion from the scanned route")
+  assert.ok(scanner.includes("printedToll"), "a printed toll suppresses the question — it is already added")
+  assert.ok(scanner.includes("Add the toll?"), "the question is asked in the short review")
+  assert.ok(scanner.includes("applyRouteTollAddition"), "YES adds the toll through the shared arithmetic")
+  const income = await fs.readFile(new URL("../components/copiloto/platform-income.ts", import.meta.url), "utf8")
+  assert.ok(income.includes("lineMoney"), "the descent's money gate reads the line items too — no scan left uncounted")
 })
