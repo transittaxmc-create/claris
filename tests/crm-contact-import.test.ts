@@ -237,11 +237,11 @@ test("plan: ficha completa pero de OTRA lista (o sin lista) → UPDATE solo por 
   const contacts: ExtractedContact[] = [
     { name: "Margaret Sullivan", phone: "516-555-0142", email: "margaret@example.com", company: "", address: "12 Oak St, Massapequa NY", notes: "Prefers mornings" },
   ]
-  const tagged = planContactImport(contacts, CLIENTS, MESSAGES, "Ground Transportation")
+  const tagged = planContactImport(contacts, CLIENTS, MESSAGES, "Other 1")
   assert.equal(tagged[0].action, "update")
   assert.equal(tagged[0].fills.length, 0)
   assert.equal(tagged[0].appliesTag, true)
-  const already = planContactImport(contacts, [{ ...CLIENTS[1], listTag: "Ground Transportation" }], MESSAGES, "Ground Transportation")
+  const already = planContactImport(contacts, [{ ...CLIENTS[1], listTag: "Other 1" }], MESSAGES, "Other 1")
   assert.equal(already[0].action, "skip")
   assert.equal(already[0].reason, "already_complete")
   const untaggedArg = planContactImport(contacts, CLIENTS, MESSAGES)
@@ -283,8 +283,8 @@ test("fuente: la ficha tiene campo ssn EXTRA y la hoja de importación está mon
   assert.ok(route.includes('body.kind === "xlsx"') && route.includes('body.kind === "doc"'))
   const doc = readFileSync(new URL("../lib/crm/contact-doc.ts", import.meta.url), "utf8")
   assert.ok(doc.includes("NEVER extract Social Security"), "el prompt del lector prohíbe el Social expresamente")
-  // Las tres etiquetas EXACTAS del ajuste final (12:51 EST) + la cuarta de §139 (2026-12-09).
-  for (const tag of ["Ground Transportation", "Island City Transportation", "Island City Transit", "Brakha Group Tax Services"]) {
+  // Las etiquetas EXACTAS: ajuste final (12:51 EST), cuarta de §139 y renombres temporales de §140 (2026-12-09).
+  for (const tag of ["Other 1", "Other 2", "Island City Transit", "Brakha Group Tax Services"]) {
     assert.ok(types.includes(`"${tag}"`), `CLIENT_LIST_TAGS lleva «${tag}» tal cual`)
   }
   assert.ok(types.includes('"listTag"'), "listTag es EXTRA de dispositivo como ssn")
