@@ -906,6 +906,15 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                             {tagOrigen}
                           </div>
                         )}
+                        {/* §153: una fila vencida cuenta hoy pero nació otro
+                            día — se dice de qué día viene, para que no
+                            parezca que salió de la nada hoy. Solo display:
+                            fecha que cuenta, monto y saldo no cambian. */}
+                        {line.originalDate && line.originalDate !== line.date && (
+                          <div style={{ fontSize: 9.5, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
+                            From {fmtFecha(line.originalDate)} · still pending
+                          </div>
+                        )}
                         {pb && pbLeft > 0.009 && (
                           <div style={{ fontSize: 9.5, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
                             Original ${money2(Number(pb.amount) || 0)} · Paid ${money2(billPaidTotal(pb))} · Left ${money2(pbLeft)}

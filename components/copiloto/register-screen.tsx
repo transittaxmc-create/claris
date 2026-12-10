@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils"
 import { localDateKey } from "@/lib/dates"
 import { weekStartOf } from "./dinero-forecast"
 import { type Trip, type TollBill, grossOf, netOf, money, tripDateOf } from "./types"
-import { fechasReconciliacionAuto, limpiarCobrosSinViajes, validarCobros, leerLibroMayor, reconciliarCobrosAlLibro } from "./cash-flow-store"
+import { reconciliarCobrosAlLibro } from "./cash-flow-store"
 import { PlatformAvatar, PlatformBadge } from "./platform-avatar"
 import { SelectorLogo } from "./selector-logo"
 import { isVoucherPlatform } from "./platform-meta"
@@ -413,49 +413,25 @@ export function RegisterScreen({
     onCloseDay()
   }
 
-  // Reconciliación automática (restaurada 2026-10-24, pedido de Miguel):
-  // lo que se va ganando en EARNINGS entra solo a MONEY y REEMPLAZA el
-  // ingreso proyectado del día, sin esperar al botón. La función es
-  // idempotente (upsert por id + override de salto al recurrente diario),
-  // así que correrla con cada cambio de viajes solo actualiza los montos.
-  // El botón queda para reenviar un día a mano.
-  // Ampliada 2026-11-15 (regla de Miguel): ya no corre SOLO para hoy —
-  // también refresca cualquier día anterior cuya cuenta por cobrar
-  // todavía esté en MONEY, porque antes de que la semana cierre pueden
-  // cambiar montos de días pasados (un tip, una entrada corregida). Un
-  // día cuyo cobro ya salió de MONEY no revive solo; revive únicamente
-  // si Miguel le da al botón de ese día (fechasReconciliacionAuto).
-  useEffect(() => {
-    const today = localDateKey(new Date())
-    let libro = leerLibroMayor()
-    // Limpia cobros de días sin viajes
-    const limpio = limpiarCobrosSinViajes(trips, libro)
-    if (limpio.length !== libro.length) {
-      try { localStorage.setItem("claris_cash_flow_entries", JSON.stringify(limpio)) } catch {}
-      try { window.dispatchEvent(new Event("claris:finance-synced")) } catch {}
-      libro = limpio
-    }
-    // Valida y loguea warnings
-    const val = validarCobros(trips, libro)
-    if (!val.ok && typeof console !== "undefined") {
-      console.warn("[Cobros]", val.warnings.join(" | "))
-    }
-    for (const fecha of fechasReconciliacionAuto(trips, today, libro)) {
-      reconciliarCobrosAlLibro(trips, fecha)
-    }
-  }, [trips])
-
+  // §153 (orden de Miguel, 2026-12-10): el pase de Earnings a PROYECCIONES (Foto 1, vista 1 dentro de MONEY)
+  // NO es automático. Antes este efecto corría con cada cambio de
+  // viajes y creaba/actualizaba/borraba filas "Receivable · plataforma"
+  // en Proyecciones sin que Miguel apretara nada — filas que él no sabía de
+  // dónde salían. Ahora NADA pasa solo: el único camino es el botón
+  // visible "Update receivables → Projections" de esta pantalla, para el
+  // día seleccionado. Entrar/salir de Earnings o Proyecciones no crea,
+  // modifica ni borra ninguna fila.
   function reconciliarHaciaDinero() {
     // Explícito: limpia las lápidas del día y regenera sus cobros
     // (regla de Miguel, 2026-11-15: si duplica, él lo borra).
     const result = reconciliarCobrosAlLibro(trips, selectedDate, { explicit: true })
     if (result.platforms === 0) {
-      alert(`No net income on ${selectedDate} to send to MONEY.`)
+      alert(`No net income on ${selectedDate} to send to Projections.`)
       return
     }
     const msg =
-      `Sent to MONEY as a projection:\n` +
-      `• ${result.platforms} plataforma(s)\n` +
+      `Sent to Projections:\n` +
+      `• ${result.platforms} platform(s)\n` +
       `• Net total: $${result.totalNet.toLocaleString("en-US", { minimumFractionDigits: 2 })}\n` +
       (result.replacedPlaceholders > 0
         ? `• Replaced ${result.replacedPlaceholders} scheduled projection(s) for the day\n`
@@ -576,6 +552,23 @@ export function RegisterScreen({
         </div>
       </header>
 
+      {/* §153: EL botón del pase a PROYECCIONES, visible en Earnings (antes
+          escondido en el menú ⋯ y el pase corría solo). Aprieta Miguel
+          → se traspasa/actualiza el día seleccionado; sin apretar,
+          nada aparece en Proyecciones. */}
+      <div className="shrink-0 px-4 pt-2.5">
+        <button
+          type="button"
+          onClick={reconciliarHaciaDinero}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-950/40 py-3 text-xs font-bold text-emerald-300"
+        >
+          Update receivables → Projections · {selectedDate}
+        </button>
+        <p className="mt-1 text-center text-[10px] text-neutral-500">
+          Nothing goes to Projections until you tap this button.
+        </p>
+      </div>
+
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {filterChips.map((chip) => (
@@ -671,16 +664,6 @@ export function RegisterScreen({
               <div className="flex justify-center py-1">
                 <BreakButton />
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  reconciliarHaciaDinero()
-                  setShowActions(false)
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-950/40 py-3 text-xs font-bold text-emerald-300"
-              >
-                Update receivables → Money
-              </button>
               <button
                 type="button"
                 onClick={() => {
