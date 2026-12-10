@@ -761,17 +761,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setReservations((prev) => prev.filter((r) => r.id !== id))
   }, [reservations, toast, persistPendingDeletes])
   const removeMessage = useCallback((id: string) => {
-    const existing = messages.find((m) => m.id === id)
-    const sendState = String(existing?.sendState || "").trim().toLowerCase()
-    const messageStatus = String(existing?.status || "").trim().toLowerCase()
-    if (sendState || messageStatus === "approved" || messageStatus === "sent") {
-      toast("Approved or dispatched SMS records cannot be deleted.")
-      return
-    }
+    // §156 (Miguel, 2026-12-10 14:13: «Delete not working»): el
+    // dueño borra el registro que elija — también una prueba
+    // APPROVED que nunca entró al outbox. Nada de «cannot be
+    // deleted». La tumba va SIEMPRE (aunque este aparato no lo
+    // tenga marcado sincronizado): el pull la honra y la nube
+    // borra la fila, así no resucita al sincronizar ni reabrir.
     dirty.current.messages.delete(id)
-    if (synced.current.messages.has(id)) { pendingDeletes.current.messages.add(id); persistPendingDeletes("messages") }
+    pendingDeletes.current.messages.add(id); persistPendingDeletes("messages")
     setMessages((prev) => prev.filter((m) => m.id !== id))
-  }, [messages, toast, persistPendingDeletes])
+  }, [persistPendingDeletes])
 
   const findOrCreateClient = useCallback(
     (name: string, phone: string): Client | null => {

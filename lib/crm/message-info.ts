@@ -43,7 +43,8 @@
  * Todo son funciones puras sobre la forma guardada del mensaje —
  * probadas por scripts/_test-crm-message-info.mjs.
  */
-import { missingReservationFields } from "./draft-reply"
+import { detectDraftIntent, missingReservationFields } from "./draft-reply"
+import { extractBill } from "./bill-detect"
 import { dialablePhone, resolveSendPhone } from "./outbox"
 import { parseMessageForReservation } from "./parse-message"
 
@@ -195,6 +196,39 @@ export function senderFullName(m: InfoMessageLike, clients: InfoClientLike[]): s
   )
 }
 
+
+/** §156 — ¿Es DE VERDAD una solicitud de reserva NUEVA? El banner
+ *  de datos faltantes solo existe para eso. Antes infoBanner
+ *  trataba TODO entrante como reserva nueva incompleta: el bill de
+ *  Verizon, la confirmación de Mr. Shah, el «Okay» del propio
+ *  número de Miguel y la prueba interna pintaban el banner
+ *  amarillo pidiendo datos de reserva (foto 2026-12-10 14:12).
+ *  Nunca es reserva nueva: bill/recordatorio de pago (ruta §141),
+ *  confirmar/cancelar/cambiar/precio/dónde/etc. de un viaje
+ *  existente (la intención de §152), el propio número de Miguel,
+ *  remitente de sistema/código corto, prueba interna, ni un
+ *  mensaje sin NINGUNA señal de pedir viaje («Okay»). Reserva
+ *  nueva exige señal positiva: pedir ride/trip/pickup/reserva o
+ *  traer datos del viaje (dirección, fecha, hora, vuelo). */
+const OWN_NUMBERS = new Set(["9342008109", "9342081400"])
+export function isNewBookingRequest(m: InfoMessageLike): boolean {
+  if ((m.direction || "inbound") === "outbound") return false
+  if (m.reservationId) return false
+  const body = String(m.body || "")
+  const phone = phoneKeyOf(m.fromPhone)
+  if (OWN_NUMBERS.has(phone)) return false
+  // Remitente de sistema / código corto: «15», códigos de 4-6 dígitos.
+  const rawFrom = String(m.fromPhone || m.fromName || "").trim()
+  if (rawFrom && !/[a-z]/i.test(rawFrom) && rawFrom.replace(/\D/g, "").length < 7) return false
+  if (/\b(prueba interna|internal test|test message|mensaje de prueba)\b/i.test(body)) return false
+  if (extractBill(body, { fromName: m.fromName, fromPhone: m.fromPhone }).isBill) return false
+  const parsed = parseMessageForReservation(body)
+  if (detectDraftIntent(body, parsed) !== "booking") return false
+  const asksRide = /\b(ride|trip|pick ?up|drop ?off|airport|flight|car service|book|booking|reserve|reservation|need a car|recogida|viaje|aeropuerto|vuelo|reserva|reservar|necesito un carro|quiero un viaje)\b/i.test(body)
+  const hasTripData = !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate || parsed.pickupTime || parsed.flightNumber || parsed.airport)
+  return asksRide || hasTripData
+}
+
 export type MissingInfoItem = { key: string; label: string }
 
 /**
@@ -243,6 +277,8 @@ export function infoBanner(m: InfoMessageLike, clients: InfoClientLike[]): InfoB
   // send_state lo confirma). Apagado también al IGNORAR
   // ("discarded"): el mensaje sale de la bandeja y no avisa más.
   if (m.status === "sent" || m.status === "discarded" || m.sendState === "sent") return null
+  // §156: solo reserva nueva real incompleta pinta el banner.
+  if (!isNewBookingRequest(m)) return null
   const items = missingInfo(m, clients)
   if (items.length === 0) return null
   return {

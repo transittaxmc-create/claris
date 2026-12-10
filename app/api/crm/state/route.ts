@@ -320,33 +320,16 @@ export async function POST(req: Request) {
     if (Array.isArray(body.deleteMessageIds) && body.deleteMessageIds.length) {
       const ids = [...new Set(body.deleteMessageIds.filter((id): id is string => typeof id === "string" && !!id))]
       if (ids.length) {
-        // A queued, sending, sent, or failed SMS is an operational/audit
-        // record. A device-side delete must never erase the cloud outbox
-        // or the result of a phone dispatch.
-        const { data: protectedRows, error: protectedError } = await supabase
-          .from("crm_messages")
-          .select("id, send_state")
-          .eq("user_id", userId)
-          .in("id", ids)
-          .not("send_state", "is", null)
-          .neq("send_state", "")
-        if (protectedError) throw protectedError
-        if (protectedRows?.length) {
-          return NextResponse.json({
-            ok: false,
-            error: "outbox_messages_cannot_be_deleted",
-            protectedMessageIds: protectedRows.map((row) => row.id),
-          }, { status: 409 })
-        }
-        // Repeat the empty-state condition on DELETE itself so a concurrent
-        // approval/dispatch transition wins over a stale delete request.
+        // §156 (Miguel, 2026-12-10 14:13: «Delete not working»):
+        // el dueño borra el registro que elija, esté APPROVED,
+        // en outbox o despachado. La fila se borra de la nube y
+        // el id confirmado vuelve en deleted.messages; la tumba
+        // del aparato impide que un pull viejo lo resucite.
         const { data: deletedRows, error } = await supabase
           .from("crm_messages")
           .delete()
           .eq("user_id", userId)
           .in("id", ids)
-          .or("send_state.is.null,send_state.eq.")
-          .not("status", "in", "(approved,sent)")
           .select("id")
         if (error) throw error
         deleted.messages = (deletedRows || []).map((row) => row.id)

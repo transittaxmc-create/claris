@@ -28,12 +28,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
+import { billSourceMarker, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
-import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey } from "./helpers"
+import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
-import { emptyMessage, type CRMMessage } from "./types"
+import { emptyBlock, emptyMessage, type CRMMessage } from "./types"
 
 function MessageMediaPreview({ messageId, media }: { messageId: string; media?: Record<string, unknown>[] }) {
   if (!Array.isArray(media) || media.length === 0) return null
@@ -126,6 +127,190 @@ export function pendingByView(ctx: CrmCtx): Record<LaneViewKey, number> {
 export const totalPending = (ctx: CrmCtx): number =>
   Object.values(pendingByView(ctx)).reduce((s, n) => s + n, 0)
 
+/**
+ * §141 — Mensajes a AGENDA, las dos formas (Miguel, 2026-12-09:
+ * «Both»). (1) AUTOMÁTICA: si el mensaje entrante es un bill, se
+ * propone el evento con monto y vencimiento leídos del texto y
+ * Miguel lo confirma con UN toque — nada se crea sin su toque.
+ * (2) MANUAL: botón «Add to calendar» en cada mensaje (SMS y
+ * WhatsApp) que abre la hoja con fecha/monto extraídos y
+ * editables antes de guardar. El evento es un bloque de AGENDA
+ * kind «Bill»; la nota lleva la marca del mensaje de origen, así
+ * el mismo mensaje nunca entra dos veces.
+ */
+const BILL_DISMISSED_KEY = "claris_bill_dismissed_v1"
+function readBillDismissed(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BILL_DISMISSED_KEY) || "[]")
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : []
+  } catch {
+    return []
+  }
+}
+
+export function AddToCalendar({ ctx, m }: { ctx: CrmCtx; m: CRMMessage }) {
+  const [open, setOpen] = useState(false)
+  const [dismissed, setDismissed] = useState(() => readBillDismissed().includes(m.id))
+  const [draft, setDraft] = useState({ title: "", date: "", amount: "", start: "09:00", end: "10:00", note: "" })
+  useEffect(() => {
+    const sync = () => setDismissed(readBillDismissed().includes(m.id))
+    window.addEventListener("claris-bill-dismissed", sync)
+    return () => window.removeEventListener("claris-bill-dismissed", sync)
+  }, [m.id])
+  const bill = useMemo(
+    () => extractBill(m.body || "", { fromName: m.fromName || m.chatName, fromPhone: m.fromPhone }),
+    [m.body, m.fromName, m.chatName, m.fromPhone],
+  )
+  const existing = ctx.blocks.find((b) => String(b.note || "").includes(billSourceMarker(m.id)))
+  const fmtAmt = (v: number) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const fmtDay = (key: string) =>
+    new Date(key + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+
+  function save(d: typeof draft) {
+    if (!d.date) {
+      ctx.toast(tx("Pick a date first."))
+      return
+    }
+    const amt = Number(String(d.amount).replace(/[^0-9.]/g, ""))
+    const head = (d.title.trim() || "Bill") + (Number.isFinite(amt) && amt > 0 ? ` — ${fmtAmt(amt)}` : "")
+    const block = {
+      ...emptyBlock(),
+      date: d.date,
+      start: d.start || "09:00",
+      end: d.end || "10:00",
+      kind: "Bill",
+      note: [head, d.note.trim(), billSourceMarker(m.id)].filter(Boolean).join("\n"),
+    }
+    ctx.saveBlocks([...ctx.blocks, block])
+    setOpen(false)
+    ctx.toast(tx("Added to AGENDA:") + " " + head + " · " + fmtDay(d.date))
+  }
+  const baseDraft = () => ({
+    title: bill.title,
+    date: bill.dueDate || todayKey(),
+    amount: bill.amount !== null ? String(bill.amount) : "",
+    start: "09:00",
+    end: "10:00",
+    note: (m.body || "").slice(0, 300),
+  })
+  const dismiss = () => {
+    try {
+      const next = [...new Set([...readBillDismissed(), m.id])].slice(-200)
+      localStorage.setItem(BILL_DISMISSED_KEY, JSON.stringify(next))
+    } catch {}
+    setDismissed(true)
+    window.dispatchEvent(new Event("claris-bill-dismissed"))
+  }
+
+  if (existing) {
+    return (
+      <div style={{ padding: "0 2px 10px" }}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            ctx.patchUi({ calSel: existing.date, calView: "day", msgSel: null })
+            ctx.goTab("agenda")
+          }}
+        >
+          ✓ {tx("In AGENDA")} · {fmtDay(existing.date)}
+        </button>
+      </div>
+    )
+  }
+
+  const propose = bill.isBill && m.direction !== "outbound" && !dismissed
+  return (
+    <div style={{ padding: "0 2px 10px" }}>
+      {propose && (
+        <div
+          role="note"
+          style={{
+            border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px",
+            marginBottom: 6, background: "var(--surface-2)", fontSize: 13,
+          }}
+        >
+          <b>🧾 {tx("Bill detected")}</b>
+          {bill.amount !== null && <> · {fmtAmt(bill.amount)}</>}
+          {bill.dueDate && <> · {tx("due")} {fmtDay(bill.dueDate)}</>}
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+            <button type="button" className="btn primary" onClick={() => save(baseDraft())}>
+              📅 {tx("Add to calendar")}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setDraft(baseDraft())
+                setOpen(true)
+              }}
+            >
+              {tx("Edit first")}
+            </button>
+            <button type="button" className="btn" onClick={dismiss}>
+              {tx("Not a bill")}
+            </button>
+          </div>
+        </div>
+      )}
+      {!propose && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setDraft(baseDraft())
+            setOpen(true)
+          }}
+        >
+          📅 {tx("Add to calendar")}
+        </button>
+      )}
+      {open && (
+        <div className="sheetwrap">
+          <div className="sheet">
+            <div className="sheet-h">
+              <b>{tx("Add to calendar")}</b>
+              <button type="button" className="x" aria-label={tx("Close")} onClick={() => setOpen(false)}>✕</button>
+            </div>
+            <div className="fld">
+              <label>{tx("Title")}</label>
+              <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+            </div>
+            <div className="grid2">
+              <div className="fld">
+                <label>{tx("Date")}</label>
+                <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+              </div>
+              <div className="fld">
+                <label>{tx("Amount")}</label>
+                <input inputMode="decimal" placeholder="$0.00" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} />
+              </div>
+            </div>
+            <div className="grid2">
+              <div className="fld">
+                <label>{tx("Start")}</label>
+                <input type="time" value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} />
+              </div>
+              <div className="fld">
+                <label>{tx("End")}</label>
+                <input type="time" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} />
+              </div>
+            </div>
+            <div className="fld">
+              <label>{tx("Note")}</label>
+              <textarea rows={3} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+            </div>
+            <div className="sheet-actions">
+              <button type="button" className="btn" onClick={() => setOpen(false)}>{tx("Cancel")}</button>
+              <button type="button" className="btn primary" onClick={() => save(draft)}>{tx("SAVE TO AGENDA")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const view = ctx.ui.laneView
   type ZapDelivery = {
@@ -202,13 +387,22 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       if (pa !== pb) return pa - pb
       return pa === 0 ? (a.createdAt || "").localeCompare(b.createdAt || "") : (b.createdAt || "").localeCompare(a.createdAt || "")
     })
-  const clientName = (m: CRMMessage) =>
-    ctx.clients.find((c) => c.id === m.clientId)?.name ||
-    m.fromName ||
-    // Fallo B: nombre leído del propio texto cuando la fila no lo trae.
-    parseMessageForReservation(m.body || "", new Date()).senderName ||
-    m.chatName ||
-    "—"
+  const clientName = (m: CRMMessage) => {
+    // §156: cliente conocido por TELÉFONO también en la lista (la
+    // foto pintaba «15168526314» en vez del nombre de la ficha).
+    // Un fromName que son solo dígitos es el número, no un nombre.
+    const known = clientForMessage(m, ctx.clients)
+    const named = (v?: string) => (v && /[a-záéíóúñ]/i.test(v) ? v : "")
+    return (
+      known?.name ||
+      named(m.fromName) ||
+      parseMessageForReservation(m.body || "", new Date()).senderName ||
+      named(m.chatName) ||
+      m.fromPhone ||
+      m.fromName ||
+      "—"
+    )
+  }
 
   const laneBtn = (key: LaneViewKey, label: string) => (
     <button key={key} type="button" className={"laneseg" + (view === key ? " on" : "")} onClick={() => setView(key)}>
@@ -288,7 +482,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
               <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
                 <button type="button" className="row msgrow" style={{ flex: 1, minWidth: 0 }} onClick={() => ctx.openMessage(m.id)}>
                   <span className="rt">
-                    <b>{ctx.clients.find((x) => x.id === m.clientId)?.name || m.fromName || m.fromPhone || "—"}</b>
+                    <b>{clientName(m)}</b>
                     <small>{(m.approvedReply || m.body || "").slice(0, 90)}</small>
                     {chip && <small className={chip.cls}>{tx(chip.text)}</small>}
                     {m.sendError && <small className="st-discarded">{m.sendError}</small>}
@@ -353,6 +547,13 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 </span>
               </div>
             )}
+            {m.status === "approved" && !m.sendState && !m.sendError && (
+              <div className="infobanner" role="note">
+                <span className="ib-ic" aria-hidden="true">⚠</span>
+                <span>{tx("Approved, but it never entered the outbox — open it and approve again to queue it, or delete it.")}</span>
+              </div>
+            )}
+            {m.sourceType !== "reservation_scan" && m.direction !== "outbound" && <AddToCalendar ctx={ctx} m={m} />}
             {view === "quar" && m.chatId && (
               <div style={{ display: "flex", gap: 6, padding: "0 2px 10px" }}>
                 <button type="button" className="btn" onClick={() => labelGroup(ctx, m, "taxes")}>
@@ -546,7 +747,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // Fallo B: si el mensaje no trae fromName, el nombre se lee del
   // propio texto ("Hi, this is Laura Bennett") para el encabezado.
   const bodyName = !m.fromName && !client ? parseMessageForReservation(m.body || "", new Date()).senderName : undefined
-  const displayName = client?.name || m.fromName || bodyName || m.chatName || ""
+  const displayName = knownClient?.name || (m.fromName && /[a-záéíóúñ]/i.test(m.fromName) ? m.fromName : "") || bodyName || m.chatName || m.fromPhone || ""
   const chip = deliveryChip(m)
   // P2-16: el hilo une por cliente Y teléfono dentro del mismo carril
   // (antes era O: dos fichas con el mismo número se mezclaban). Una
@@ -823,6 +1024,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </span>
           </div>
         )}
+        {m.direction !== "outbound" && <AddToCalendar ctx={ctx} m={m} />}
         {/* Alarma anti-duplicado (C): esta reservación YA fue creada. */}
         {createdRes && (
           <div className="infobanner" role="note" style={{ margin: "0 0 10px" }}>
