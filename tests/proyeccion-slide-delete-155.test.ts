@@ -171,3 +171,24 @@ test("§155 total semanal intacto: la línea borrada sale de WEEK IN/OUT/NET y e
   assert.match(foto, /WEEKLY TOLLS/)
   assert.match(foto, /buildWeekRecord\(weekStartIso, tollData\.trips/)
 })
+
+test("§155 alcance: borra SOLO la línea de Proyecciones — no el viaje en Earnings ni el Libro", () => {
+  store.clear()
+  // Viaje en Earnings y entrada del Libro viven en sus propias claves:
+  // el slide-delete no las toca (la línea no pasa sola a contabilidad;
+  // al cuadrar la semana se reconcilia y muere como record, o sigue
+  // pendiente — borrarla aquí no borra el viaje ni el Libro).
+  store.set("claris_trips_v1", JSON.stringify([{ id: "trip-uber-1", platform: "Uber", earnings: 660.57 }]))
+  store.set("claris_libro_entries_v1", JSON.stringify([{ id: "libro-1", amount: 660.57 }]))
+  store.set(FINANCE_LEDGER_KEY, JSON.stringify([entry("claris:cobro:2026-12-10:uber", "2026-12-10", 660.57)]))
+  deleteProjectionLine({ entry: { id: "claris:cobro:2026-12-10:uber" }, date: "2026-12-10" })
+  assert.equal(JSON.parse(store.get(FINANCE_LEDGER_KEY)!).length, 0)
+  assert.deepEqual(JSON.parse(store.get("claris_trips_v1")!), [{ id: "trip-uber-1", platform: "Uber", earnings: 660.57 }])
+  assert.deepEqual(JSON.parse(store.get("claris_libro_entries_v1")!), [{ id: "libro-1", amount: 660.57 }])
+  // En código, el borrado solo escribe: libro de Proyecciones,
+  // overrides, estado de sync (tombstone) y lápida del cobro.
+  const src = readFileSync("components/copiloto/proyeccion-delete.ts", "utf8")
+  const writes = [...src.matchAll(/setItem\(([A-Z_]+)/g)].map((m) => m[1]).sort()
+  assert.deepEqual(writes, ["FINANCE_LEDGER_KEY", "FINANCE_SYNC_STATE_KEY", "SCHEDULE_OVERRIDES_KEY"])
+  assert.doesNotMatch(src, /from "\.\/storage"|from "\.\/libro|loadTrips|saveTrips/)
+})
