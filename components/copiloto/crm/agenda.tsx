@@ -14,9 +14,9 @@ import { addDaysKey, fmtPickupTime, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { emptyBlock, type CrmBlock } from "./types"
 
-const BLOCK_KINDS = ["Compañía", "Uber", "Lyft", "Otra plataforma", "Personal", "Fuera de servicio"]
+const BLOCK_KINDS = ["Compañía", "Uber", "Lyft", "Otra plataforma", "Personal", "Bill", "Fuera de servicio"]
 export const kindOf = (b: CrmBlock): string => (b.kind === "nodisp" ? "Fuera de servicio" : b.kind)
-const kindLabel = (k: string) => (k === "nodisp" || k === "Fuera de servicio" ? "⛔ OUT OF SERVICE" : k)
+const kindLabel = (k: string) => (k === "nodisp" || k === "Fuera de servicio" ? "⛔ OUT OF SERVICE" : k === "Bill" ? "🧾 BILL" : k)
 
 function mondayOf(key: string): string {
   const [y, m, d] = key.split("-").map(Number)
@@ -54,7 +54,7 @@ export function AgendaTab({ ctx }: { ctx: CrmCtx }) {
           </span>
           <span className="cal-resmain">
             <b>{kindLabel(kindOf(b))}</b>
-            {b.note ? <small> · {b.note}</small> : null}
+            {b.note ? <small> · {b.note.split("\n")[0]}</small> : null}
           </span>
         </button>
       ))}
@@ -142,7 +142,7 @@ export function AgendaTab({ ctx }: { ctx: CrmCtx }) {
                   {bs.slice(0, 1).map((b) => (
                     <span key={b.id} className={"cal-bar" + (b.kind === "nodisp" ? " nodisp" : "")}>
                       <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {b.kind === "nodisp" ? "⛔" : "▦"} {b.start}
+                        {b.kind === "nodisp" ? "⛔" : b.kind === "Bill" ? "🧾" : "▦"} {b.start}
                       </span>
                     </span>
                   ))}
