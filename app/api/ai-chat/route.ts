@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
-import { buildServiceContext, buildAccessDeclaration } from "@/lib/crm/service-keys"
+import { buildServiceContext } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
@@ -787,16 +787,11 @@ export async function POST(req: Request) {
       // (despliegues, tablas, un archivo del repo); si no, "" y el
       // chat sigue exactamente igual.
       const lastUser = [...messages].reverse().find((m) => m.role !== "assistant")
-      const researchCtx = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
-      // §122: la DECLARACIÓN de acceso va en TODOS los turnos de la
-      // Sala (no solo en research): el agente sabe sus switches y qué
-      // llave falta, y responde su estado real en vez del «no» plano.
-      const accessDecl = scopedThread === true && localOnly !== true && typeof threadId === "string" ? await buildAccessDeclaration(String(provider || ""), threadId) : ""
-      const svcCtx = researchCtx + accessDecl
+      const svcCtx = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
       const workspaceActivity: Array<{ source: string; summary: string }> = []
-      if (researchCtx.includes("GitHub file ")) workspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to this agent's context." })
-      if (researchCtx.includes("Vercel deployments ")) workspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to this agent's context." })
-      if (researchCtx.includes("Supabase tables ")) workspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to this agent's context." })
+      if (svcCtx.includes("GitHub file ")) workspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to this agent's context." })
+      if (svcCtx.includes("Vercel deployments ")) workspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to this agent's context." })
+      if (svcCtx.includes("Supabase tables ")) workspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to this agent's context." })
       // §78: el BRIEF del proyecto va SIEMPRE, del lado del servidor:
       // el agente del panel nace sabiendo qué es Copiloto, el estado
       // verificado y las reglas de Miguel — nunca le pide a Miguel
@@ -1224,10 +1219,6 @@ export async function POST(req: Request) {
       const geminiServiceContext = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string"
         ? await buildServiceContext(String(geminiLastUser?.content || ""), "gemini", threadId)
         : ""
-      // §122: la declaración de acceso también va en TODOS sus turnos.
-      const geminiAccessDecl = scopedThread === true && localOnly !== true && typeof threadId === "string"
-        ? await buildAccessDeclaration("gemini", threadId)
-        : ""
       const geminiMessages = messages.map((m: any) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: String(m.content || "") }],
@@ -1245,7 +1236,7 @@ export async function POST(req: Request) {
           signal: AbortSignal.timeout(25000),
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Your whole context is the pinned standing brief, the rolling summary and the owner's new message in this topic — the full history is kept as the record and is not re-sent. Do not claim access to other memories, accounts, repositories, or tools. Answer directly in the user's language: the answer first, then only the detail needed — no process narration and no per-message coordination report." + (geminiWorkspaceSpecialtyPrompt ? "\n\n" + geminiWorkspaceSpecialtyPrompt : "") + (isCoordinator === true ? " You are the owner-assigned coordinator: answer the owner's message directly like every participant — synthesize the team only when the owner explicitly asks for a synthesis or the closing summary." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext + geminiAccessDecl }],
+              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Your whole context is the pinned standing brief, the rolling summary and the owner's new message in this topic — the full history is kept as the record and is not re-sent. Do not claim access to other memories, accounts, repositories, or tools. Answer directly in the user's language: the answer first, then only the detail needed — no process narration and no per-message coordination report." + (geminiWorkspaceSpecialtyPrompt ? "\n\n" + geminiWorkspaceSpecialtyPrompt : "") + (isCoordinator === true ? " You are the owner-assigned coordinator: answer the owner's message directly like every participant — synthesize the team only when the owner explicitly asks for a synthesis or the closing summary." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext }],
             },
             contents: geminiMessages,
             generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
