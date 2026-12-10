@@ -2,6 +2,7 @@
 // Se detecta por nombre e institución que manda el banco (Plaid), así las
 // cuentas reales (Citibank, Navy Federal, Varo, PayPal…) salen con su marca.
 // Puro: sin React, probado en Node.
+import { T } from "@/lib/theme-tokens"
 
 export interface BankBrand {
   /** Clave interna (citi, chase, …) o "generic". */
@@ -52,7 +53,7 @@ const BRANDS: Record<string, BrandDef> = {
   lyft: { match: /lyft/i, short: "Lyft", logo: "/logos/lyft.svg", c: "#FF00BF", a: "#FF6BDB", fullTile: true },
 }
 
-const GENERIC: Omit<BankBrand, "short"> = { id: "generic", logo: null, c: "#5b8cff", a: "#7c5cff", fullTile: false }
+const GENERIC: Omit<BankBrand, "short"> = { id: "generic", logo: null, c: T.blueSoft, a: "#7c5cff", fullTile: false }
 
 /** Marca de una cuenta a partir de su nombre e institución. */
 export function bankBrandOf(name: string, institution?: string | null): BankBrand {

@@ -428,7 +428,7 @@ export interface FlowGroups {
 const SOURCE_COLORS_BY_NAME: [RegExp, string][] = [
   [/^uber/i, "#34d17b"],
   [/^lyft/i, "#d663c8"],
-  [/island city/i, "#5b8cff"],
+  [/island city/i, T.blueSoft], // §147: token, not a literal — chart series ink
   [/^ssa|social security/i, "#f5b84c"],
   [/aventus/i, "#2dd4bf"],
   [/empower/i, "#a78bfa"],

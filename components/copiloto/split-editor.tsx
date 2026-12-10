@@ -18,7 +18,7 @@ const GREEN = T.pos
 const RED = T.neg
 const BORDER = T.border2
 const FIELD = "var(--s1)"
-const BLUE = T.blueSoft
+const BLUE = T.ink // §147: neutral #F1F5FB — blue is only a second series ink (Claude bloqueante nº4)
 
 type Row = { category: string; amount: string; invoiceNo: string }
 
