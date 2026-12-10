@@ -1,0 +1,84 @@
+/**
+ * §148 — GRANTS POR AGENTE (§122, orden de Miguel 2026-12-10
+ * «Copiloto V7 termina todo pendiente»).
+ *
+ * Lógica pura, sin red ni base de datos, para que las pruebas la
+ * ejerciten con datos de prueba:
+ *  - qué agentes pueden recibir un grant de lectura y de qué
+ *    herramientas (la misma lista de la Sala y de las rutas);
+ *  - si un grant guardado autoriza de verdad a un agente: sin fila
+ *    habilitada para ESE agente y ESA herramienta, no hay acceso —
+ *    el grant de otro agente nunca presta acceso;
+ *  - si un fallo de la base es el check viejo de participantes
+ *    (agent_threads_participants_allowed / agent_tool_permissions_
+ *    agent_id_check, SQLSTATE 23514): eso significa que el SQL
+ *    20261208_agent_threads_allow_all_agents.sql todavía no se
+ *    corrió en el SQL Editor de Miguel, y la pantalla debe decirlo
+ *    con esas palabras, no con un error mudo.
+ */
+
+export const GRANT_AGENTS = new Set([
+  "deepseek", "openai", "anthropic", "gemini", "muse", "xai",
+  "openrouter", "zai", "groq", "cloudflare", "antigravity",
+  "siliconflow", "mistral", "cohere", "pollinations", "scaleway",
+  "alibaba", "requesty", "vercel-gateway", "netmind",
+])
+
+export const GRANT_READ_TOOLS = new Set([
+  "github.read",
+  "vercel.deployments.read",
+  "supabase.schema.read",
+])
+
+export const SALA_SQL_FILE = "20261208_agent_threads_allow_all_agents.sql"
+
+export type GrantRow = {
+  agent_id?: unknown
+  tool_key?: unknown
+  access_level?: unknown
+  enabled?: unknown
+  approval_required?: unknown
+}
+
+/** Un grant autoriza solo si la fila es de ese agente, de esa
+ *  herramienta, está habilitada, es de lectura y no espera otra
+ *  aprobación: el switch de Miguel ES la aprobación. */
+export function grantAllows(rows: GrantRow[], agentId: string, toolKey: string): boolean {
+  return (rows || []).some(
+    (row) =>
+      row &&
+      row.agent_id === agentId &&
+      row.tool_key === toolKey &&
+      row.enabled === true &&
+      row.access_level === "read" &&
+      row.approval_required === false,
+  )
+}
+
+/** Herramientas que ese agente puede usar según los grants guardados. */
+export function allowedToolsFor(rows: GrantRow[], agentId: string): Set<string> {
+  const allowed = new Set<string>()
+  for (const toolKey of GRANT_READ_TOOLS) {
+    if (grantAllows(rows, agentId, toolKey)) allowed.add(toolKey)
+  }
+  return allowed
+}
+
+type DbErrorLike = { code?: unknown; message?: unknown; details?: unknown } | null | undefined
+
+/** El check viejo de la base admite solo los cinco agentes
+ *  originales; cualquier agente nuevo choca con él (23514) hasta
+ *  que Miguel corra el SQL. Ese fallo se nombra, no se esconde. */
+export function isSalaSqlPendingError(error: DbErrorLike): boolean {
+  if (!error || typeof error !== "object") return false
+  const code = typeof error.code === "string" ? error.code : ""
+  const text = [error.message, error.details]
+    .filter((v): v is string => typeof v === "string")
+    .join(" ")
+  if (/agent_threads_participants_allowed|agent_tool_permissions_agent_id_check/.test(text)) return true
+  return code === "23514" && /participant|agent/i.test(text)
+}
+
+export const SALA_SQL_PENDING_MESSAGE =
+  `This agent can't be granted yet: the database still admits only the original five agents. ` +
+  `Run ${SALA_SQL_FILE} in your Supabase SQL Editor first. Nothing was granted.`

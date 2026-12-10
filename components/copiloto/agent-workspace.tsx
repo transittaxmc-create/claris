@@ -1229,7 +1229,15 @@ export function AgentWorkspace() {
         }
         setPermissions(next)
       })
-      .catch(() => { if (alive) setPermissions({}) })
+      .catch((err) => {
+        if (!alive) return
+        setPermissions({})
+        // §148: leer los grants falló — se dice, no se pinta como
+        // si nadie tuviera acceso sin explicación.
+        if (err instanceof Error && err.message === "sala_sql_pending") {
+          setNotice("Read permissions can't load yet: run 20261208_agent_threads_allow_all_agents.sql in your Supabase SQL Editor first.")
+        }
+      })
     return () => { alive = false }
   }, [threadId])
 
@@ -1298,7 +1306,17 @@ export function AgentWorkspace() {
         body: JSON.stringify({ threadId, agentId, toolKey, enabled }),
       })
       const data = await response.json()
-      if (!response.ok || !data.permission) throw new Error(data.error || "permission_save_failed")
+      if (!response.ok || !data.permission) {
+        // §148: si falta el SQL de la Sala, la pantalla lo dice con
+        // el paso exacto — nunca un error mudo ni un switch que
+        // parece prendido sin estar guardado.
+        if (data.error === "sala_sql_pending" && typeof data.message === "string") {
+          setPermissions((current) => ({ ...current, [key]: previous }))
+          setNotice(data.message)
+          return
+        }
+        throw new Error(data.error || "permission_save_failed")
+      }
     } catch {
       setPermissions((current) => ({ ...current, [key]: previous }))
       setNotice("Could not update this agent's read permission. No external access was granted.")

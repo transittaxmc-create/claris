@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { GRANT_AGENTS, GRANT_READ_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError } from "@/lib/crm/agent-grants"
 
 export const runtime = "nodejs"
 
@@ -8,8 +9,21 @@ export const runtime = "nodejs"
 // Sala — cualquier agente de la sala puede recibirlo, no solo los
 // cinco originales. La lista es la misma de participantes de la
 // sala (agent-workspace) y de /api/agent-threads.
-const AGENTS = new Set(["deepseek", "openai", "anthropic", "gemini", "muse", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"])
-const READ_TOOLS = new Set(["github.read", "vercel.deployments.read", "supabase.schema.read"])
+// §148: la lista vive en lib/crm/agent-grants (lógica pura con
+// pruebas); esta ruta solo la aplica.
+const AGENTS = GRANT_AGENTS
+const READ_TOOLS = GRANT_READ_TOOLS
+
+// §148: si la base rechaza al agente nuevo con el check viejo, la
+// respuesta lo nombra — falta el SQL de Miguel — en vez de un 503
+// genérico que la pantalla no puede explicar.
+function sqlPending(error: { code?: string; message?: string; details?: string } | null | undefined) {
+  if (!isSalaSqlPendingError(error)) return null
+  return NextResponse.json(
+    { error: "sala_sql_pending", message: SALA_SQL_PENDING_MESSAGE },
+    { status: 409 },
+  )
+}
 
 async function authClient() {
   const supabase = await crmSupabaseServer()
@@ -36,7 +50,7 @@ export async function GET(req: Request) {
     .eq("thread_id", threadId).eq("user_id", auth.userId)
   if (error) {
     console.error("[agent-tool-permissions] read failed:", error.code || error.message)
-    return NextResponse.json({ error: "permissions_unavailable" }, { status: 503 })
+    return sqlPending(error) || NextResponse.json({ error: "permissions_unavailable" }, { status: 503 })
   }
   return NextResponse.json({ permissions: data || [] })
 }
@@ -69,7 +83,7 @@ export async function POST(req: Request) {
     }).select("id,participant_ids").single()
     if (createError || !created) {
       console.error("[agent-tool-permissions] topic bootstrap failed:", createError?.code || createError?.message)
-      return NextResponse.json({ error: "topic_not_available" }, { status: 503 })
+      return sqlPending(createError) || NextResponse.json({ error: "topic_not_available" }, { status: 503 })
     }
     thread = created
   }
@@ -80,7 +94,7 @@ export async function POST(req: Request) {
       .eq("id", threadId).eq("user_id", auth.userId)
       .select("id,participant_ids").single()
     if (updateThreadError || !updatedThread) {
-      return NextResponse.json({ error: "agent_not_a_thread_participant" }, { status: 403 })
+      return sqlPending(updateThreadError) || NextResponse.json({ error: "agent_not_a_thread_participant" }, { status: 403 })
     }
     thread = updatedThread
   }
@@ -100,7 +114,7 @@ export async function POST(req: Request) {
     .single()
   if (error || !data) {
     console.error("[agent-tool-permissions] write failed:", error?.code || error?.message || "no row returned")
-    return NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
+    return sqlPending(error) || NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
   }
   return NextResponse.json({ permission: data })
 }

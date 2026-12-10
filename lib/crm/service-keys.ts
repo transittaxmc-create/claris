@@ -1,5 +1,6 @@
 import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { allowedToolsFor } from "@/lib/crm/agent-grants"
 
 /**
  * CLAVES DE SERVICIO (manual §77): GitHub, Vercel y Supabase. Miguel
@@ -228,15 +229,16 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
     const { data: ownedThread } = await supabase.from("agent_threads")
       .select("id,participant_ids").eq("id", threadId).eq("user_id", userId).maybeSingle()
     if (!ownedThread || !(ownedThread.participant_ids || []).includes(agentId)) return ""
+    // §148: el grant se aplica por agente con la lógica pura de
+    // agent-grants — sin fila habilitada para ESTE agente y ESA
+    // herramienta no hay contexto de servicio; el grant de otro
+    // agente nunca presta acceso.
     const { data: grants } = await supabase.from("agent_tool_permissions")
-      .select("tool_key")
+      .select("agent_id,tool_key,access_level,enabled,approval_required")
       .eq("thread_id", threadId)
       .eq("user_id", userId)
       .eq("agent_id", agentId)
-      .eq("enabled", true)
-      .eq("access_level", "read")
-      .eq("approval_required", false)
-    const allowed = new Set((grants || []).map((grant: { tool_key: string }) => grant.tool_key))
+    const allowed = allowedToolsFor(grants || [], agentId)
     const text = lastUserText || ""
     const blocks: string[] = []
     if (allowed.has("vercel.deployments.read") && /vercel|despliegue|deployment|producci[oó]n/i.test(text)) {
