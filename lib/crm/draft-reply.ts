@@ -30,6 +30,18 @@
  * el nombre completo de la ficha; el mini-formulario pide el
  * apellido solo cuando el nombre no se conoce completo, y pide
  * confirmar que el teléfono de la ficha sigue siendo el correcto.
+ *
+ * §152 (2026-12-10, orden de Miguel): la sugerencia EVALÚA el
+ * mensaje recibido — ya no es genérica. Antes, una plantilla
+ * enlatada ganaba primero (el «Thanks» del mensaje de Mr. Shah
+ * disparaba «you're welcome» aunque él pedía confirmar su recogida
+ * del viernes 11 a las 10:30) y, si no, todo mensaje se trataba
+ * como reserva nueva y salía el mini-formulario. Ahora la intención
+ * manda: confirmar confirma ESA fecha y hora, cancelar cancela ESE
+ * viaje, cambiar mueve a la hora nueva, precio responde sobre ESE
+ * viaje — con los datos del mensaje y, si existe, de la reserva
+ * enlazada/próxima del cliente. Nada se envía solo: Miguel edita y
+ * aprueba en la misma caja de siempre.
  */
 import { parseMessageForReservation, type ParsedReservation } from "./parse-message"
 
@@ -83,6 +95,62 @@ function fmtDate(iso: string, lang: DraftLang, now: Date): string {
   return date.toLocaleDateString(lang === "es" ? "es-ES" : "en-US", { weekday: "long", month: "long", day: "numeric" })
 }
 
+/** Fecha completa para confirmar/cancelar/cambiar: «tomorrow, Friday,
+ *  December 11» — el cliente pidió confirmar ESE día, no un genérico. */
+function fmtDateFull(iso: string, lang: DraftLang, now: Date): string {
+  if (!iso) return ""
+  const [y, mo, d] = iso.split("-").map((n) => parseInt(n, 10))
+  const date = new Date(y, (mo || 1) - 1, d || 1)
+  const full = date.toLocaleDateString(lang === "es" ? "es-ES" : "en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  })
+  const rel = fmtDate(iso, lang, now)
+  return rel === "today" || rel === "tomorrow" || rel === "hoy" || rel === "mañana"
+    ? `${rel}, ${full}`
+    : full
+}
+
+/** Nombre para saludar: «Mr. Shah» se queda entero; «Laura Bennett» → Laura. */
+function greetingName(fullName: string): string {
+  const name = (fullName || "").trim()
+  if (!name) return ""
+  if (/^(mr|mrs|ms|miss|dr)\.?\s/i.test(name)) return name
+  return name.split(/\s+/)[0] || ""
+}
+
+export type DraftIntent =
+  | "confirm"
+  | "cancel"
+  | "change"
+  | "price"
+  | "where"
+  | "eta"
+  | "client_omw"
+  | "gate"
+  | "thanks"
+  | "booking"
+
+/**
+ * Qué está pidiendo el cliente EN ESTE mensaje. El orden importa:
+ * confirmar/cancelar/cambiar/precio ganan sobre un «thanks» suelto —
+ * «Thanks, please confirm» es una confirmación, no un agradecimiento.
+ */
+export function detectDraftIntent(body: string, parsed?: ParsedReservation): DraftIntent {
+  const t = ` ${(body || "").toLowerCase()} `
+  if (/\b(cancel|cancelar|cancela|no longer need|don'?t need (?:the|a) (?:ride|trip|car)|ya no necesito|no necesito el viaje)\b/.test(t)) return "cancel"
+  if (/\b(change|reschedule|move (?:it|the|my)|instead|new time|can we do|could we do|make it|cambiar|cambia|mover|reprogramar|mejor a las|en vez de)\b/.test(t)) return "change"
+  if (/\b(please confirm|confirm|confirming|confirmation|reminder|are we still|still on|is it confirmed|confirmar|confirme|confirmado|recordatorio|recuerde|sigue en pie)\b/.test(t)) return "confirm"
+  if (parsed?.priceAsked || /\b(how much|price|fare|cost|cu[aá]nto cuesta|cu[aá]nto sale|precio)\b/.test(t)) return "price"
+  if (/\b(where are you|where r u|d[oó]nde est[aá]s|donde estas|your location|ubicaci[oó]n)\b/.test(t)) return "where"
+  if (/\b(how long|how much longer|cu[aá]nto falta|cuanto falta|eta|cu[aá]nto tard)\b/.test(t)) return "eta"
+  if (/\b(on my way|omw|voy para|ya voy|estoy saliendo|leaving now|coming down|bajando)\b/.test(t)) return "client_omw"
+  if (/\b(gate|terminal|puerta|baggage|equipaje)\b/.test(t)) return "gate"
+  if (/\b(thank|thanks|gracias)\b/.test(t) && !/\b(pick ?up|ride|trip|airport|recogida|viaje|aeropuerto)\b/.test(t)) return "thanks"
+  return "booking"
+}
+
 const FIELD_LABEL: Record<DraftLang, Record<MissingField, string>> = {
   en: {
     pickup: "Pickup address:",
@@ -111,6 +179,18 @@ export function buildDraftReply(opts: {
    *  mini-formulario, pide confirmar que el teléfono sigue siendo
    *  el correcto. Sin cliente, el comportamiento es el de siempre. */
   client?: { name?: string; phone?: string } | null
+  /** §152: reserva enlazada o próxima del cliente, si existe — la
+   *  sugerencia confirma/cancela/cambia ESE viaje con su fecha,
+   *  hora y ruta reales. El precio solo se menciona si la reserva
+   *  ya lo trae (fare > 0) y el cliente preguntó por precio. */
+  reservation?: {
+    serviceDate?: string
+    pickupTime?: string
+    pickupAddress?: string
+    dropoffAddress?: string
+    flightNumber?: string
+    fare?: number
+  } | null
 }): string {
   const now = opts.now || new Date()
   const body = opts.body || ""
@@ -124,7 +204,6 @@ export function buildDraftReply(opts: {
   const nameWords = fullName ? fullName.split(/\s+/).filter(Boolean).length : 0
   const nameAsk: "full" | "last" | null = clientName ? null : nameWords === 0 ? "full" : nameWords === 1 ? "last" : null
   const confirmPhone = (opts.client?.phone || "").trim()
-  const first = fullName.split(/\s+/)[0] || ""
   const missing = missingReservationFields(p)
   const when = [p.serviceDate ? fmtDate(p.serviceDate, lang, now) : "", p.pickupTime ? fmtTime(p.pickupTime, lang) : ""]
     .filter(Boolean)
@@ -147,8 +226,170 @@ export function buildDraftReply(opts: {
         : `for ${p.passengers} ${p.passengers === 1 ? "passenger" : "passengers"}`
       : ""
 
+  // §152 — intención primero: la sugerencia responde a ESTE mensaje.
+  // Datos efectivos: lo que el mensaje dice manda; la reserva del
+  // cliente completa lo que el mensaje no repite.
+  const intent = detectDraftIntent(body, p)
+  if (intent !== "booking") {
+    const res = opts.reservation || null
+    const effDate = p.serviceDate || res?.serviceDate || ""
+    const effTime = p.pickupTime || res?.pickupTime || ""
+    const effPickup = p.pickupAddress || res?.pickupAddress || ""
+    const effDropoff = p.dropoffAddress || res?.dropoffAddress || ""
+    const effRoute =
+      effPickup && effDropoff
+        ? lang === "es"
+          ? `de ${effPickup} a ${effDropoff}`
+          : `from ${effPickup} to ${effDropoff}`
+        : effPickup
+          ? lang === "es"
+            ? `en ${effPickup}`
+            : `at ${effPickup}`
+          : ""
+    const whenFull = [
+      effDate ? fmtDateFull(effDate, lang, now) : "",
+      effTime ? fmtTime(effTime, lang) : "",
+    ]
+      .filter(Boolean)
+      .join(lang === "es" ? " a las " : " at ")
+    const greet = greetingName(fullName)
+    const hour = now.getHours()
+    if (lang === "es") {
+      const hello = greet ? `Hola ${greet}, gracias por su mensaje.` : "Hola, gracias por su mensaje."
+      const trip = [whenFull, effRoute].filter(Boolean).join(", ")
+      switch (intent) {
+        case "confirm":
+          return [
+            `${hello} Sí, le confirmo su recogida${trip ? ` ${trip}` : ""}. Ahí estaré.`,
+            "Miguel",
+          ].join("\n")
+        case "cancel":
+          return [
+            `${hello} Entendido, cancelo su recogida${trip ? ` ${trip}` : ""}. Gracias por avisarme.`,
+            "Miguel",
+          ].join("\n")
+        case "change": {
+          const newWhen = [
+            p.serviceDate ? fmtDateFull(p.serviceDate, lang, now) : effDate ? fmtDateFull(effDate, lang, now) : "",
+            p.pickupTime ? fmtTime(p.pickupTime, lang) : "",
+          ]
+            .filter(Boolean)
+            .join(" a las ")
+          return p.pickupTime || p.serviceDate
+            ? [
+                `${hello} Claro, le muevo la recogida para ${newWhen}${effRoute ? `, ${effRoute}` : ""}. Queda confirmado así.`,
+                "Miguel",
+              ].join("\n")
+            : [
+                `${hello} Claro, ¿a qué hora quiere la recogida${whenFull ? ` en vez de ${whenFull}` : ""}? Me dice y lo dejo confirmado.`,
+                "Miguel",
+              ].join("\n")
+        }
+        case "price": {
+          const fare = res?.fare && res.fare > 0 ? res.fare : 0
+          return fare
+            ? [
+                `${hello} El precio de su viaje${trip ? ` ${trip}` : ""} es $${fare.toFixed(2)}.`,
+                "Miguel",
+              ].join("\n")
+            : [
+                `${hello} Le confirmo el precio de su viaje${trip ? ` ${trip}` : ""} enseguida por aquí mismo.`,
+                "Miguel",
+              ].join("\n")
+        }
+        case "where":
+        case "eta":
+          return [
+            `${hello} Ya voy para allá${effTime ? ` para su recogida de las ${fmtTime(effTime, lang)}` : ""}.`,
+            "Miguel",
+          ].join("\n")
+        case "client_omw":
+          return [
+            `${hello} Perfecto, lo espero${effPickup ? ` en ${effPickup}` : " en la recogida"}.`,
+            "Miguel",
+          ].join("\n")
+        case "gate": {
+          const fl = p.flightNumber || res?.flightNumber || ""
+          return [
+            `${hello} Cuando aterrice${fl ? ` su vuelo ${fl}` : ""}, dígame la terminal y la puerta y lo busco ahí.`,
+            "Miguel",
+          ].join("\n")
+        }
+        case "thanks":
+          return [
+            `${greet ? `Con gusto, ${greet}.` : "Con gusto."}${whenFull ? ` Nos vemos ${whenFull}.` : ""}`,
+            "Miguel",
+          ].join("\n")
+      }
+    }
+    const dayPart = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
+    const hello = greet ? `${dayPart}, ${greet}. Thank you for your message.` : `${dayPart}. Thank you for your message.`
+    const trip = [whenFull, effRoute].filter(Boolean).join(", ")
+    switch (intent) {
+      case "confirm":
+        return [
+          `${hello} Yes, I confirm your pickup${trip ? ` ${trip}` : ""}. See you then.`,
+          "Miguel",
+        ].join("\n")
+      case "cancel":
+        return [
+          `${hello} Understood, I will cancel your pickup${trip ? ` ${trip}` : ""}. Thank you for letting me know.`,
+          "Miguel",
+        ].join("\n")
+      case "change": {
+        const newWhen = [
+          p.serviceDate ? fmtDateFull(p.serviceDate, lang, now) : effDate ? fmtDateFull(effDate, lang, now) : "",
+          p.pickupTime ? fmtTime(p.pickupTime, lang) : "",
+        ]
+          .filter(Boolean)
+          .join(" at ")
+        return p.pickupTime || p.serviceDate
+          ? [
+              `${hello} Of course, I'll move your pickup to ${newWhen}${effRoute ? `, ${effRoute}` : ""}. Confirmed.`,
+              "Miguel",
+            ].join("\n")
+          : [
+              `${hello} Of course — what time would you like the pickup${whenFull ? ` instead of ${whenFull}` : ""}? Let me know and I'll confirm it.`,
+              "Miguel",
+            ].join("\n")
+      }
+      case "price": {
+        const fare = res?.fare && res.fare > 0 ? res.fare : 0
+        return fare
+          ? [`${hello} The price for your trip${trip ? ` ${trip}` : ""} is $${fare.toFixed(2)}.`, "Miguel"].join("\n")
+          : [
+              `${hello} I'll confirm the price for your trip${trip ? ` ${trip}` : ""} right away, right here.`,
+              "Miguel",
+            ].join("\n")
+      }
+      case "where":
+      case "eta":
+        return [
+          `${hello} I'm on my way${effTime ? ` for your ${fmtTime(effTime, lang)} pickup` : ""}.`,
+          "Miguel",
+        ].join("\n")
+      case "client_omw":
+        return [
+          `${hello} Perfect, I'll be waiting${effPickup ? ` at ${effPickup}` : " at the pickup"}.`,
+          "Miguel",
+        ].join("\n")
+      case "gate": {
+        const fl = p.flightNumber || res?.flightNumber || ""
+        return [
+          `${hello} When you land${fl ? ` on flight ${fl}` : ""}, tell me the terminal and gate and I'll meet you there.`,
+          "Miguel",
+        ].join("\n")
+      }
+      case "thanks":
+        return [
+          `${greet ? `You're welcome, ${greet}.` : "You're welcome."}${whenFull ? ` See you ${whenFull}.` : ""}`,
+          "Miguel",
+        ].join("\n")
+    }
+  }
+
   if (lang === "es") {
-    const head = first ? `Hola ${first}, gracias por su mensaje.` : "Hola, gracias por su mensaje."
+    const head = greetingName(fullName) ? `Hola ${greetingName(fullName)}, gracias por su mensaje.` : "Hola, gracias por su mensaje."
     if (missing.length === 0) {
       const detail = [when, route, pax].filter(Boolean).join(", ")
       return [
@@ -172,7 +413,7 @@ export function buildDraftReply(opts: {
     ].join("\n")
   }
 
-  const head = first ? `Hi ${first}, thank you for your message.` : "Hello, thank you for your message."
+  const head = greetingName(fullName) ? `Hi ${greetingName(fullName)}, thank you for your message.` : "Hello, thank you for your message."
   if (missing.length === 0) {
     const detail = [when, route, pax].filter(Boolean).join(", ")
     return [
