@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { GRANT_AGENTS, GRANT_READ_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError } from "@/lib/crm/agent-grants"
+import { GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError } from "@/lib/crm/agent-grants"
 
 export const runtime = "nodejs"
 
@@ -13,6 +13,7 @@ export const runtime = "nodejs"
 // pruebas); esta ruta solo la aplica.
 const AGENTS = GRANT_AGENTS
 const READ_TOOLS = GRANT_READ_TOOLS
+const WRITE_TOOLS = GRANT_WRITE_TOOLS
 
 // §148: si la base rechaza al agente nuevo con el check viejo, la
 // respuesta lo nombra — falta el SQL de Miguel — en vez de un 503
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
   const threadId = typeof body.threadId === "string" ? body.threadId : ""
   const agentId = typeof body.agentId === "string" ? body.agentId : ""
   const toolKey = typeof body.toolKey === "string" ? body.toolKey : ""
-  if (!validId(threadId) || !AGENTS.has(agentId) || !READ_TOOLS.has(toolKey) || typeof body.enabled !== "boolean") {
+  if (!validId(threadId) || !AGENTS.has(agentId) || !(READ_TOOLS.has(toolKey) || WRITE_TOOLS.has(toolKey)) || typeof body.enabled !== "boolean") {
     return NextResponse.json({ error: "invalid_read_permission" }, { status: 400 })
   }
 
@@ -104,7 +105,7 @@ export async function POST(req: Request) {
     user_id: auth.userId,
     agent_id: agentId,
     tool_key: toolKey,
-    access_level: "read",
+    access_level: WRITE_TOOLS.has(toolKey) ? "write" : "read",
     enabled: body.enabled,
     // This endpoint is the owner's explicit enable action for a read-only grant.
     approval_required: false,

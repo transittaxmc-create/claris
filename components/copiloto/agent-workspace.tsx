@@ -258,7 +258,7 @@ function renderFormatted(content: string): React.ReactNode {
       const code: string[] = []
       i++
       while (i < lines.length && !lines[i].startsWith("```")) { code.push(lines[i]); i++ }
-      blocks.push(<pre key={"c" + blocks.length} className="overflow-x-auto rounded-lg border border-slate-700 bg-black/50 p-3 font-mono text-[12px] leading-5 text-emerald-100"><code>{code.join("\n")}</code></pre>)
+      blocks.push(<pre key={"c" + blocks.length} className="overflow-x-auto rounded-lg border border-slate-700 bg-black/50 p-3 font-mono text-[13px] leading-6 text-emerald-100"><code>{code.join("\n")}</code></pre>)
       continue
     }
     const heading = line.match(/^(#{1,4})\s+(.*)$/)
@@ -1224,7 +1224,7 @@ export function AgentWorkspace() {
         const next: Record<string, boolean> = {}
         for (const item of items) {
           if (item && typeof item.agent_id === "string" && typeof item.tool_key === "string") {
-            next[`${item.agent_id}:${item.tool_key}`] = item.enabled === true && item.access_level === "read" && item.approval_required === false
+            next[`${item.agent_id}:${item.tool_key}`] = item.enabled === true && (item.access_level === "read" || item.access_level === "write") && item.approval_required === false
           }
         }
         setPermissions(next)
@@ -1260,7 +1260,7 @@ export function AgentWorkspace() {
     const event: ChatMessage = {
       id: crypto.randomUUID(), role: "event", eventStatus: "info", eventSource: "Project access", eventVerified: true,
       content: turningOn
-        ? "Project access ON for 2 hours — agents may consult GitHub, Vercel and Supabase (read-only)."
+        ? "Project access ON — each agent works with its own switch: FULL access edits and uploads code."
         : "Project access OFF — agents no longer consult GitHub, Vercel or Supabase.",
       time: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
     }
@@ -1319,13 +1319,14 @@ export function AgentWorkspace() {
       }
     } catch {
       setPermissions((current) => ({ ...current, [key]: previous }))
-      setNotice("Could not update this agent's read permission. No external access was granted.")
+      setNotice("Could not update this agent's access switch. Nothing was granted.")
     }
   }
 
   const permissionAgents: ProviderId[] = Array.from(new Set<ProviderId>(["openai", ...participants]))
   const permissionTools = [
-    { key: "github.read", label: "GitHub files", configured: services?.github.configured === true },
+    { key: "github.write", label: "FULL access — edit & upload code", configured: services?.github.configured === true },
+    { key: "github.read", label: "Read GitHub files", configured: services?.github.configured === true },
     { key: "vercel.deployments.read", label: "Vercel deployments", configured: services?.vercel.configured === true },
     { key: "supabase.schema.read", label: "Supabase schema", configured: services?.supabase.configured === true },
   ]
@@ -1333,15 +1334,15 @@ export function AgentWorkspace() {
     <div className="space-y-3">
       {permissionAgents.map((agentId) => (
         <div key={agentId} className="rounded-lg border border-slate-800 bg-[#0A2038] p-2">
-          <div className="mb-2 text-[11px] font-semibold text-slate-300">{AGENT_NAMES[agentId]}</div>
+          <div className="mb-2 text-[15px] font-bold" style={{ color: AGENT_COLORS[agentId] }}>{AGENT_NAMES[agentId]}</div>
           {permissionTools.map((tool) => {
             const key = `${agentId}:${tool.key}`
             const enabled = permissions[key] === true
             return (
               <div key={key} className="flex items-center justify-between gap-2 py-1">
-                <span className="text-[10px] text-slate-400">{tool.label}</span>
-                <button type="button" role="switch" aria-checked={enabled} disabled={!tool.configured || sending || participantSaving} onClick={() => void setToolPermission(agentId, tool.key, !enabled)} className={"relative h-5 w-9 rounded-full " + (enabled ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label={`Allow ${AGENT_NAMES[agentId]} to read ${tool.label}`}>
-                  <span className={"absolute top-0.5 h-4 w-4 rounded-full bg-white " + (enabled ? "left-4" : "left-0.5")} />
+                <span className="text-[14px] font-medium text-slate-200">{tool.label}</span>
+                <button type="button" role="switch" aria-checked={enabled} disabled={!tool.configured || sending || participantSaving} onClick={() => void setToolPermission(agentId, tool.key, !enabled)} className={"relative h-8 w-14 shrink-0 rounded-full " + (enabled ? "bg-emerald-500" : "bg-slate-600") + " disabled:opacity-40"} aria-label={`${tool.label} for ${AGENT_NAMES[agentId]}`}>
+                  <span className={"absolute top-1 h-6 w-6 rounded-full bg-white " + (enabled ? "left-7" : "left-1")} />
                 </button>
               </div>
             )
@@ -1392,7 +1393,7 @@ export function AgentWorkspace() {
             return (
               <div key={id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
                 <div className="flex items-center gap-2.5">
-                  <button type="button" onClick={() => { setLiveFocus(id); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + AGENT_NAMES[id]} title="Actividad en vivo de este agente">
+                  <button type="button" onClick={() => { setLiveFocus(id); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + AGENT_NAMES[id]} title="Live activity of this agent">
                     <AgentAvatar id={id} size={30} />
                   </button>
                   <div className="min-w-0 flex-1">
@@ -2167,7 +2168,7 @@ export function AgentWorkspace() {
       setInput("")
       if (command === "/resumen") { await postAutoSummary(); return }
       if (command === "/ideas") { await runIdeas(); return }
-      setNotice("Comandos de la sala: /resumen — el resumen automático con los puntos importantes, al instante · /ideas — propuestas de los agentes sobre el brief.")
+      setNotice("Comandos de la sala: /resumen — el resumen automático con los puntos importantes, al instante · /ideas — agent proposals sobre el brief.")
       return
     }
     setInput("")
@@ -2333,15 +2334,15 @@ export function AgentWorkspace() {
             <p className="text-[11px] leading-5 text-slate-500">Each provider receives this topic&apos;s pinned brief, its rolling summary and your new message — never the full transcript, and never other topics.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access · read-only{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
-            <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only GitHub, Vercel and Supabase lookups for the whole project. Stays on for 2 hours, then turns itself off; every on/off is logged in the thread. Requires the server switch and a grant for each agent.</p>
-            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
+            <p className="mb-2 text-[11px] leading-5 text-slate-500">GitHub, Vercel and Supabase for the whole project. Each agent works only with its own switch ON below: FULL access lets it edit and upload code; the read switches let it look. Requires the server switch in Settings.</p>
+            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable project access"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is enabled." : "Server access is off."} GitHub {services?.github.configured ? "ready" : "not configured"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
             {renderToolPermissions()}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">Read only. No writes, merges, deployments or database changes.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">FULL access = the agent can add, modify, fix and upload code to main; Vercel deploys it. OFF = no access at all.</p>
           </div>
           <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§146): she is the SAME Amani from the main chat. Miguel turns her on with her switch; her turn deposits his message in her Agent Gateway inbox (identity “muse”) and her real answer lands back in this thread with her name and color — no other engine answers in her place, and she needs no provider key.</div>
         </aside>
@@ -2401,9 +2402,9 @@ export function AgentWorkspace() {
               <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access · read-only{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
               <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only lookups. Requires server access and a per-agent read grant.</p>
-              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable project access"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
@@ -2476,7 +2477,7 @@ export function AgentWorkspace() {
           )}
 
           <div className="shrink-0 px-3 pt-2 md:hidden">
-            <button type="button" aria-expanded={panelsOpen} onClick={() => setPanelsOpen((v) => !v)} className="flex w-full items-center justify-between rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200"><span>Brief y progreso del proyecto</span><span className="text-[#F5C518]">{panelsOpen ? "Ocultar" : "Ver"}</span></button>
+            <button type="button" aria-expanded={panelsOpen} onClick={() => setPanelsOpen((v) => !v)} className="flex w-full items-center justify-between rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200"><span>Project brief & progress</span><span className="text-[#F5C518]">{panelsOpen ? "Hide" : "Show"}</span></button>
           </div>
           <div className={"shrink-0 px-3 pt-3 sm:px-6" + (panelsOpen ? "" : " max-md:hidden")}>
             <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
@@ -2499,17 +2500,17 @@ export function AgentWorkspace() {
               <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-[#F5C518]/35 bg-[#F5C518]/[0.06] p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <Pin size={13} className="text-[#F5C518]" />
-                  <span className="text-[10px] font-semibold tracking-[0.16em] text-[#F5C518]">MENSAJES FIJADOS</span>
+                  <span className="text-[10px] font-semibold tracking-[0.16em] text-[#F5C518]">PINNED MESSAGES</span>
                   <span className="text-[10px] text-slate-400">{pinnedMessages.length} fijado{pinnedMessages.length === 1 ? "" : "s"}</span>
                 </div>
                 <div className="space-y-1.5">
                   {pinnedMessages.map((message) => (
                     <div key={message.id} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-2.5 py-2">
-                      <button type="button" onClick={() => scrollToMessage(message.id)} className="min-w-0 flex-1 text-left" aria-label="Ir al mensaje fijado">
+                      <button type="button" onClick={() => scrollToMessage(message.id)} className="min-w-0 flex-1 text-left" aria-label="Go to pinned message">
                         <span className="text-[11px] font-bold" style={{ color: message.role === "user" ? "#F5C518" : AGENT_COLORS[message.agentId || "openai"] }}>{message.role === "user" ? "Miguel" : (message.agentName || AGENT_NAMES[message.agentId || "openai"])}</span>
                         <span className="block truncate text-[11px] text-slate-300">{clipDigest(message.content, 110)}</span>
                       </button>
-                      <button type="button" onClick={() => void togglePin(message.id)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-white/10" aria-label="Desfijar este mensaje">×</button>
+                      <button type="button" onClick={() => void togglePin(message.id)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-white/10" aria-label="Unpin this message">×</button>
                     </div>
                   ))}
                 </div>
@@ -2553,19 +2554,19 @@ export function AgentWorkspace() {
                 {messages.length > 0 && (() => {
                   const last = [...messages].reverse().find((m) => m.role === "assistant")
                   return (
-                    <div className="sticky top-0 z-10 -mx-3 -mt-4 mb-2 flex items-center gap-2 border-b border-white/[0.08] bg-[#0B2440]/95 px-3 py-2 text-[11px] font-semibold text-slate-200 backdrop-blur sm:-mx-6 sm:px-6" role="status" aria-live="polite">
+                    <div className="mx-auto mb-2 flex w-full max-w-[900px] items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0B2440] px-3 py-2 text-[14px] font-semibold text-slate-100" role="status" aria-live="polite">
                       {sending && workingIds.length > 0 ? (
                         <>
                           <span className="flex items-end gap-1" aria-hidden="true"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "150ms" }} /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "300ms" }} /></span>
-                          <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "está respondiendo…" : "están respondiendo…"}</span>
+                          <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "is answering…" : "are answering…"}</span>
                         </>
                       ) : last ? (
-                        <span className="min-w-0 truncate text-slate-300">Última respuesta: <b style={{ color: AGENT_COLORS[last.agentId || "openai"] }}>{last.agentName || AGENT_NAMES[last.agentId || "openai"]}</b> · {last.time}</span>
-                      ) : <span className="text-slate-400">Aún no responde ningún agente</span>}
+                        <span className="min-w-0 truncate text-slate-300">Last answer: <b style={{ color: AGENT_COLORS[last.agentId || "openai"] }}>{last.agentName || AGENT_NAMES[last.agentId || "openai"]}</b> · {last.time}</span>
+                      ) : <span className="text-slate-400">No agent has answered yet</span>}
                     </div>
                   )
                 })()}
-                {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200 max-md:line-clamp-2 max-md:p-2 max-md:text-xs">{notice}</div>}
+                {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-[15px] leading-6 text-amber-100">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
                   <form onSubmit={signInToWorkspace} className="mx-auto w-full max-w-[620px] rounded-2xl border border-emerald-800/70 bg-[#0E2C4E] p-5 shadow-xl sm:p-7">
@@ -2601,37 +2602,37 @@ export function AgentWorkspace() {
                     })}
                   </div>
                 )}
-                <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-4 2xl:max-w-[1680px] lg:grid-cols-2">
+                <div className="mx-auto grid w-full max-w-[900px] grid-cols-1 gap-4">
                 {visibleMessages.map((message) => {
                   if (message.role === "event") return (
-                    <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 lg:col-span-2">
+                    <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3">
                       <div className="mb-1 flex items-center justify-between gap-3">
                         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{message.eventSource || "Workspace activity"}</span>
                         <span className={"text-[10px] font-semibold " + (message.eventStatus === "failed" ? "text-rose-300" : message.eventStatus === "completed" ? "text-emerald-300" : "text-emerald-300")}>{message.eventStatus || "info"}{message.eventVerified ? " · confirmed" : ""}</span>
                       </div>
-                      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-300 sm:text-xs sm:leading-5">{message.content}</p>
+                      <p className="whitespace-pre-wrap break-words text-[16px] leading-7 text-slate-200">{message.content}</p>
                       <div className="mt-1 text-right text-[10px] text-slate-600">{message.time}</div>
                     </div>
                   )
                   const label = message.role === "user" ? "You" : message.agentName || AGENT_NAMES[message.agentId || "openai"]
                   const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
                   return (
-                    <div key={message.id} id={"sala-msg-" + message.id} className={message.role === "user" ? "flex justify-end lg:col-span-2" : "flex items-start gap-2.5"}>
+                    <div key={message.id} id={"sala-msg-" + message.id} className={message.role === "user" ? "flex justify-end" : "flex items-start gap-2.5"}>
                       {message.role === "assistant" && (
-                        <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Actividad en vivo de este agente">
+                        <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Live activity of this agent">
                           <AgentAvatar id={message.agentId || "openai"} size={34} />
                         </button>
                       )}
-                      <div className={"min-w-0 rounded-[20px] px-4 py-3 " + (message.role === "user" ? "max-w-[88%] text-[#0B2A4A] lg:max-w-[60%]" : "max-w-[92%] flex-1 text-slate-100")}
+                      <div className={"min-w-0 rounded-[20px] px-4 py-3 " + (message.role === "user" ? "max-w-[92%] text-[#0B2A4A]" : "max-w-[94%] flex-1 text-slate-50")}
                         style={message.role === "user"
                           ? { background: "linear-gradient(135deg, #FFD84D, #F5C518)" }
                           : { background: "linear-gradient(150deg, " + (agentColor || "#14365E") + "47, " + (agentColor || "#14365E") + "1A)", boxShadow: "inset 0 0 0 1px " + (agentColor || "#14365E") + "40" }}>
                         <div className="mb-1 flex items-baseline justify-between gap-3">
-                          <span className="text-xs font-bold sm:text-[11px]" style={message.role === "user" ? { color: "#0B2A4A" } : { color: agentColor }}>{label}</span>
-                          {(sala.pinned || []).includes(message.id) && <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (message.role === "user" ? "bg-[#0B2A4A] text-[#F5C518]" : "bg-[#F5C518] text-[#0B2A4A]")}>📌 Fijado</span>}
+                          <span className="text-[15px] font-bold" style={message.role === "user" ? { color: "#0B2A4A" } : { color: agentColor }}>{label}</span>
+                          {(sala.pinned || []).includes(message.id) && <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (message.role === "user" ? "bg-[#0B2A4A] text-[#F5C518]" : "bg-[#F5C518] text-[#0B2A4A]")}>📌 Pinned</span>}
                           <span className={"shrink-0 text-[10px] " + (message.role === "user" ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
                         </div>
-                        <div className={"break-words text-[15px] leading-6 sm:text-sm sm:leading-6 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
+                        <div className={"break-words text-[17px] leading-7 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
                         {/* §113: the message toolbar — quick emoji
                             reactions (Parte 2.1), quote (Parte 2.4)
                             and pin (Parte 2.2), on every message of
@@ -2652,13 +2653,13 @@ export function AgentWorkspace() {
                     </div>
                   )
                 })}
-                {sending && <div className="flex items-center gap-2 text-xs text-slate-400 lg:col-span-2"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
+                {sending && <div className="flex items-center gap-2 text-[15px] text-slate-300"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
                 </div>
                 <div ref={bottomRef} aria-hidden="true" className="h-px" />
               </div>
               {!atBottom && messages.length > 0 && (
                 <button type="button" onClick={jumpToLatest} className="fixed bottom-28 right-4 z-30 flex items-center gap-2 rounded-lg bg-[#F5C518] px-3 py-2 text-xs font-bold text-[#0B2A4A] shadow-lg" aria-label="Ir al último mensaje">
-                  ↓ Último{messages.length - seenCount > 0 ? " · " + (messages.length - seenCount) + " nuevo" + (messages.length - seenCount === 1 ? "" : "s") : ""}
+                  ↓ Latest{messages.length - seenCount > 0 ? " · " + (messages.length - seenCount) + " new" : ""}
                 </button>
               )}
 
@@ -2675,7 +2676,7 @@ export function AgentWorkspace() {
                         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "150ms" }} />
                         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "300ms" }} />
                       </span>
-                      <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "está escribiendo…" : "están escribiendo…"}</span>
+                      <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "is writing…" : "are writing…"}</span>
                     </div>
                   )}
                   {/* §113 (Parte 1.3): while Miguel types a slash, the
@@ -2683,9 +2684,9 @@ export function AgentWorkspace() {
                       fills the box; sending runs it. */}
                   {input.trimStart().startsWith("/") && !sending && (
                     <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
-                      <span className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">COMANDOS</span>
-                      <button type="button" onClick={() => setInput("/resumen")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/resumen — resumen automático al instante</button>
-                      <button type="button" onClick={() => setInput("/ideas")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/ideas — propuestas de los agentes</button>
+                      <span className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">COMMANDS</span>
+                      <button type="button" onClick={() => setInput("/resumen")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/resumen — instant summary</button>
+                      <button type="button" onClick={() => setInput("/ideas")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/ideas — agent proposals</button>
                     </div>
                   )}
                   <div className="mb-2 flex flex-wrap items-center gap-2 px-1">

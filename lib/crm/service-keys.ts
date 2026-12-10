@@ -1,6 +1,7 @@
 import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { allowedToolsFor } from "@/lib/crm/agent-grants"
+import { allowedToolsFor, grantAllowsWrite } from "@/lib/crm/agent-grants"
+import { extractAgentActions } from "@/lib/crm/agent-actions"
 
 /**
  * CLAVES DE SERVICIO (manual §77): GitHub, Vercel y Supabase. Miguel
@@ -239,6 +240,7 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
       .eq("user_id", userId)
       .eq("agent_id", agentId)
     const allowed = allowedToolsFor(grants || [], agentId)
+    const canWrite = grantAllowsWrite(grants || [], agentId, "github.write")
     const text = lastUserText || ""
     const blocks: string[] = []
     if (allowed.has("vercel.deployments.read") && /vercel|despliegue|deployment|producci[oó]n/i.test(text)) {
@@ -254,6 +256,17 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
       const r = await consultGithub(cfg.keys, "read_file", pathMatch[1])
       if (r.ok) blocks.push(`GitHub file ${pathMatch[1]} (live read): ${JSON.stringify(r.data)}`)
     }
+    if (canWrite) {
+      blocks.push(
+        "FULL CODE ACCESS IS ON for you (Miguel turned your write switch ON in this room). " +
+        "You CAN add, modify and fix Copiloto code yourself and upload the change: end your reply with one fenced block per file, exactly like this:\n" +
+        "```copiloto-action\n{\"action\":\"github_write_file\",\"path\":\"lib/example.ts\",\"content\":\"<the COMPLETE new file content>\",\"message\":\"short commit message\"}\n```\n" +
+        "Rules: content is the complete file, never a diff or a fragment; one block per file, max 3 files per reply; paths only under app/, components/, lib/, docs/, tests/, public/; " +
+        "read the current file first (name its path in your message and it is attached live when your read switch is on) so you never overwrite blind; " +
+        "the server executes the block, commits to main and Vercel deploys automatically — the result line is appended to your reply, so never claim the upload worked before that line exists. " +
+        "Only change what Miguel asked for in this room. If Miguel did not ask for a code change, do not emit an action block.",
+      )
+    }
     if (!blocks.length) return ""
     return (
       "\n\nLive read-only service context (Miguel turned service-key access ON; " +
@@ -263,4 +276,99 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
   } catch {
     return ""
   }
+}
+
+/** §150: sube UN archivo al repo con la llave de servicio de
+ *  Miguel (Settings §77). Lee el SHA actual y hace PUT a main;
+ *  Vercel despliega solo. Nunca devuelve la llave. */
+export async function writeGithubFile(
+  keys: ServiceKeys,
+  path: string,
+  content: string,
+  message: string,
+): Promise<{ ok: true; commit: string } | { ok: false; error: string }> {
+  if (!keys.githubToken) return { ok: false, error: "GitHub key is not in Settings → SERVICE KEYS" }
+  const headers = {
+    Authorization: `Bearer ${keys.githubToken}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  }
+  try {
+    let sha: string | undefined
+    const current = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${path}?ref=main`, {
+      headers, signal: timeout(10000),
+    })
+    if (current.ok) {
+      const data = (await current.json()) as Record<string, unknown>
+      if (typeof data.sha === "string") sha = data.sha
+    } else if (current.status !== 404) {
+      return { ok: false, error: `GitHub read failed (HTTP ${current.status})` }
+    }
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${path}`, {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message,
+        content: Buffer.from(content, "utf8").toString("base64"),
+        branch: "main",
+        ...(sha ? { sha } : {}),
+      }),
+      signal: timeout(20000),
+    })
+    if (!res.ok) return { ok: false, error: `GitHub upload failed (HTTP ${res.status})` }
+    const data = (await res.json()) as { commit?: { sha?: string } }
+    return { ok: true, commit: String(data.commit?.sha || "").slice(0, 8) }
+  } catch {
+    return { ok: false, error: "GitHub unreachable" }
+  }
+}
+
+/** §150: ejecuta los bloques de acción de la respuesta de UN
+ *  agente, solo si TODO está encendido: switch maestro de
+ *  servicio, el agente es participante del hilo y su grant de
+ *  escritura está habilitado. Devuelve el texto visible (sin
+ *  JSON) con la línea de resultado honesta al final. */
+export async function executeAgentActions(
+  reply: string,
+  agentId: string,
+  threadId: string,
+): Promise<string> {
+  const { text, actions, rejected } = extractAgentActions(reply)
+  if (!actions.length && !rejected) return reply
+  const lines: string[] = []
+  if (actions.length) {
+    let allowed = false
+    let keys: ServiceKeys = {}
+    try {
+      const cfg = await readServiceConfig()
+      keys = cfg.keys
+      const supabase = cfg.accessEnabled ? await crmSupabaseServer() : null
+      if (supabase && /^[0-9a-f-]{36}$/i.test(threadId)) {
+        const { data: authData } = await supabase.auth.getClaims()
+        const userId = (authData?.claims as { sub?: string } | undefined)?.sub
+        if (userId) {
+          const { data: thread } = await supabase.from("agent_threads")
+            .select("id,participant_ids").eq("id", threadId).eq("user_id", userId).maybeSingle()
+          if (thread && (thread.participant_ids || []).includes(agentId)) {
+            const { data: grants } = await supabase.from("agent_tool_permissions")
+              .select("agent_id,tool_key,access_level,enabled,approval_required")
+              .eq("thread_id", threadId).eq("user_id", userId).eq("agent_id", agentId)
+            allowed = grantAllowsWrite(grants || [], agentId, "github.write")
+          }
+        }
+      }
+    } catch { allowed = false }
+    if (!allowed) {
+      lines.push("⚠️ Change NOT uploaded: this agent's full-access switch is OFF in this room (or the master service switch is off). Turn it ON in Access and ask again.")
+    } else {
+      for (const action of actions) {
+        const result = await writeGithubFile(keys, action.path, action.content, action.message)
+        lines.push(result.ok
+          ? `✅ Uploaded: ${action.path} (commit ${result.commit}) — Vercel deploys it automatically.`
+          : `⚠️ NOT uploaded: ${action.path} — ${result.error}.`)
+      }
+    }
+  }
+  if (rejected) lines.push(`⚠️ ${rejected} change block(s) were invalid and were not uploaded.`)
+  return [text, ...lines].filter(Boolean).join("\n\n")
 }

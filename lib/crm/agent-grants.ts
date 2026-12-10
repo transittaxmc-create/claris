@@ -30,6 +30,12 @@ export const GRANT_READ_TOOLS = new Set([
   "supabase.schema.read",
 ])
 
+// §150 (orden de Miguel 2026-12-10 ~08:02 EST): acceso FULL con
+// switch — el agente encendido puede AÑADIR, MODIFICAR y CORREGIR
+// código y subir el cambio. La herramienta de escritura es una
+// sola y separada de las de lectura: su switch es la aprobación.
+export const GRANT_WRITE_TOOLS = new Set(["github.write"])
+
 export const SALA_SQL_FILE = "20261208_agent_threads_allow_all_agents.sql"
 
 export type GrantRow = {
@@ -51,6 +57,20 @@ export function grantAllows(rows: GrantRow[], agentId: string, toolKey: string):
       row.tool_key === toolKey &&
       row.enabled === true &&
       row.access_level === "read" &&
+      row.approval_required === false,
+  )
+}
+
+/** §150: escritura solo con fila habilitada, nivel write, sin
+ *  aprobación pendiente y para ESE agente. */
+export function grantAllowsWrite(rows: GrantRow[], agentId: string, toolKey: string): boolean {
+  return (rows || []).some(
+    (row) =>
+      row &&
+      row.agent_id === agentId &&
+      row.tool_key === toolKey &&
+      row.enabled === true &&
+      row.access_level === "write" &&
       row.approval_required === false,
   )
 }

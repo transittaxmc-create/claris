@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
-import { buildServiceContext } from "@/lib/crm/service-keys"
+import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
@@ -674,7 +674,7 @@ async function answerWithAntigravity(opts: {
   })
 }
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const start = Date.now()
   try {
     const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly, topicMemory } = await req.json()
@@ -787,7 +787,7 @@ export async function POST(req: Request) {
       // (despliegues, tablas, un archivo del repo); si no, "" y el
       // chat sigue exactamente igual.
       const lastUser = [...messages].reverse().find((m) => m.role !== "assistant")
-      const svcCtx = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
+      const svcCtx = scopedThread === true && localOnly !== true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
       const workspaceActivity: Array<{ source: string; summary: string }> = []
       if (svcCtx.includes("GitHub file ")) workspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to this agent's context." })
       if (svcCtx.includes("Vercel deployments ")) workspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to this agent's context." })
@@ -1216,7 +1216,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Gemini is not configured — add the Gemini key in Settings → AGENTS — API KEYS" }, { status: 503 })
       }
       const geminiLastUser = [...messages].reverse().find((m: any) => m.role !== "assistant")
-      const geminiServiceContext = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string"
+      const geminiServiceContext = scopedThread === true && localOnly !== true && typeof threadId === "string"
         ? await buildServiceContext(String(geminiLastUser?.content || ""), "gemini", threadId)
         : ""
       const geminiMessages = messages.map((m: any) => ({
@@ -1687,5 +1687,31 @@ YOUR MISSION:
     const message = err instanceof Error ? err.message : "Error desconocido"
     console.error(`[ai-chat] Error tras ${Date.now() - start}ms:`, message)
     return NextResponse.json({ error: message }, { status: 500 })
+  }
+}
+
+/** §150: envoltorio — toda respuesta de agente en la Sala pasa
+ *  por el ejecutor de acciones: si trae bloques de cambio y el
+ *  switch de escritura de ESE agente está encendido, el cambio se
+ *  sube y la línea de resultado se añade a su mensaje; si no, la
+ *  respuesta dice claro que no se subió. */
+export async function POST(req: Request) {
+  const raw = await req.text()
+  let provider = ""
+  let threadId = ""
+  try {
+    const body = JSON.parse(raw) as Record<string, unknown>
+    provider = typeof body.provider === "string" ? body.provider : ""
+    threadId = typeof body.threadId === "string" ? body.threadId : ""
+  } catch {}
+  const res = await handlePost(new Request(req.url, { method: "POST", headers: req.headers, body: raw }))
+  if (!provider || !threadId || res.status !== 200) return res
+  try {
+    const data = (await res.clone().json()) as Record<string, unknown>
+    if (data.success !== true || typeof data.reply !== "string" || !data.reply.includes("copiloto-action")) return res
+    data.reply = await executeAgentActions(data.reply, provider, threadId)
+    return NextResponse.json(data)
+  } catch {
+    return res
   }
 }
