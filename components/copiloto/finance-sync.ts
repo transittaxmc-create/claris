@@ -47,6 +47,10 @@ export const FORECAST_CHECKED_KEY = "claris_forecast_checked_v1"
 export const RECONCILED_LOG_KEY = "claris_reconciled_log_v1"
 /** Foto de la última sincronización (solo local, nunca viaja). */
 export const FINANCE_SYNC_STATE_KEY = "claris_finance_sync_state_v1"
+/** §142: lápidas + ids conocidos en clave PROPIA, separada de la foto.
+ *  Si la foto se pierde (reset parcial, cuota, corrupción), las lápidas
+ *  sobreviven y el borrado no resucita desde la nube. Solo local. */
+export const FINANCE_TOMBSTONES_KEY = "claris_finance_tombstones_v1"
 /** Evento que avisa a las pantallas de DINERO que relean localStorage. */
 export const FINANCE_SYNCED_EVENT = "claris:finance-synced"
 
@@ -114,10 +118,49 @@ function readList(ls: StorageLike, key: string): Record<string, any>[] {
   }
 }
 
+type TombstoneStore = {
+  deletedLedger: Tombstones
+  deletedSchedules: Tombstones
+  knownLedger: string[]
+  knownSchedules: string[]
+}
+
+function loadTombstoneStore(ls: StorageLike): TombstoneStore {
+  const empty: TombstoneStore = { deletedLedger: {}, deletedSchedules: {}, knownLedger: [], knownSchedules: [] }
+  try {
+    const p = JSON.parse(ls.getItem(FINANCE_TOMBSTONES_KEY) || "null")
+    if (!p || typeof p !== "object") return empty
+    const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Tombstones) : {})
+    const arr = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [])
+    return {
+      deletedLedger: obj(p.deletedLedger),
+      deletedSchedules: obj(p.deletedSchedules),
+      knownLedger: arr(p.knownLedger),
+      knownSchedules: arr(p.knownSchedules),
+    }
+  } catch {
+    return empty
+  }
+}
+
+function saveTombstoneStore(ls: StorageLike, store: TombstoneStore): void {
+  try { ls.setItem(FINANCE_TOMBSTONES_KEY, JSON.stringify(store)) } catch {}
+}
+
+// §142: la lápida más nueva por id manda (nunca una vieja pisa una nueva).
+function unionTombstones(a: Tombstones, b: Tombstones): Tombstones {
+  const out: Tombstones = { ...a }
+  for (const [id, at] of Object.entries(b)) {
+    if (!out[id] || at > out[id]) out[id] = at
+  }
+  return out
+}
+
 function wrapList(
   items: Record<string, any>[],
   stamps: Record<string, Stamp>,
   deleted: Tombstones,
+  knownIds: string[],
   firstTime: boolean,
   now: string,
 ): { list: SyncTrip[]; deleted: Tombstones } {
@@ -135,7 +178,11 @@ function wrapList(
     list.push({ id, savedAt, raw })
   }
   const outDeleted: Tombstones = { ...deleted }
-  for (const id of Object.keys(stamps)) {
+  // §142: TODO borrado deja lápida SIEMPRE. Antes solo nacía si el id estaba
+  // sellado en la foto: borrado antes de sellar o foto perdida = sin lápida =
+  // la nube lo resucitaba. Ahora también cuentan los ids conocidos del
+  // almacén durable, que sobrevive a la pérdida de la foto.
+  for (const id of [...Object.keys(stamps), ...knownIds]) {
     if (!seen.has(id) && !outDeleted[id]) outDeleted[id] = now
   }
   return { list, deleted: outDeleted }
@@ -149,13 +196,16 @@ export function collectLocalFinance(
   const ls = storage(s)
   if (!ls) return undefined
   const { state, firstTime } = loadState(ls)
-  const ledger = wrapList(readList(ls, FINANCE_LEDGER_KEY), state.ledger, state.deletedLedger, firstTime, now)
+  const store = loadTombstoneStore(ls)
+  const ledger = wrapList(
+    readList(ls, FINANCE_LEDGER_KEY), state.ledger,
+    unionTombstones(state.deletedLedger, store.deletedLedger),
+    store.knownLedger, firstTime, now,
+  )
   const schedules = wrapList(
-    readList(ls, FINANCE_SCHEDULES_KEY),
-    state.schedules,
-    state.deletedSchedules,
-    firstTime,
-    now,
+    readList(ls, FINANCE_SCHEDULES_KEY), state.schedules,
+    unionTombstones(state.deletedSchedules, store.deletedSchedules),
+    store.knownSchedules, firstTime, now,
   )
   const blobs: Record<string, SyncBlob> = {}
   for (const key of FINANCE_BLOB_KEYS) {
@@ -236,6 +286,17 @@ export function applyMergedFinance(finance: SyncFinance | undefined, s?: Storage
       deletedSchedules: finance.deletedSchedules || {},
     }
     ls.setItem(FINANCE_SYNC_STATE_KEY, JSON.stringify(state))
+    // §142: almacén durable — lápidas unidas (la más nueva manda) e ids
+    // conocidos que solo crecen. Sobrevive aunque la foto se pierda.
+    const prevStore = loadTombstoneStore(ls)
+    const known = (prev: string[], list: SyncTrip[], del: Tombstones) =>
+      [...new Set([...prev, ...list.map((t) => t.id).filter(Boolean), ...Object.keys(del)])]
+    saveTombstoneStore(ls, {
+      deletedLedger: unionTombstones(prevStore.deletedLedger, state.deletedLedger),
+      deletedSchedules: unionTombstones(prevStore.deletedSchedules, state.deletedSchedules),
+      knownLedger: known(prevStore.knownLedger, ledger, state.deletedLedger),
+      knownSchedules: known(prevStore.knownSchedules, schedules, state.deletedSchedules),
+    })
   } catch {
     // Cuota llena u otro error: se reintenta en el próximo sync.
     return false

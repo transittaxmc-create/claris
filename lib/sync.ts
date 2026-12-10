@@ -67,7 +67,20 @@ export function pruneTombstones(tombstones: Tombstones, reference = nowIso()): T
   const out: Tombstones = {}
   for (const [id, at] of Object.entries(tombstones)) {
     const t = new Date(at).getTime()
-    if (Number.isFinite(t) && t >= limit) out[id] = at
+    // §142: una lápida con fecha ilegible NO se tira — tirarla resucita el
+    // borrado. Se conserva sellada con la referencia (gana el borrado).
+    if (!Number.isFinite(t)) { out[id] = reference; continue }
+    if (t >= limit) out[id] = at
+  }
+  return out
+}
+
+// §142: unión de lápidas quedándose con la MÁS NUEVA por id. Antes el spread
+// dejaba que una lápida vieja local pisara una nueva de la nube.
+export function mergeTombstones(a: Tombstones, b: Tombstones): Tombstones {
+  const out: Tombstones = { ...a }
+  for (const [id, at] of Object.entries(b)) {
+    if (!out[id] || isNewer(at, out[id])) out[id] = at
   }
   return out
 }
@@ -113,11 +126,14 @@ export function mergeTrips<T extends SyncTrip>(
   const deleted = pruneTombstones(tombstones)
   for (const [id, at] of Object.entries(deleted)) {
     const trip = byId.get(id)
-    if (trip && isNewer(at, savedAtOf(trip))) {
-      byId.delete(id)
-    } else if (trip && isNewer(savedAtOf(trip), at)) {
-      // El viaje fue recreado/editado después del borrado: el borrado ya no manda.
+    if (!trip) continue
+    if (isNewer(savedAtOf(trip), at)) {
+      // El viaje fue recreado/editado DESPUÉS del borrado: el borrado ya no manda.
       delete deleted[id]
+    } else {
+      // §142: empate (o lápida más nueva) → GANA EL BORRADO. Antes el empate
+      // dejaba el item vivo y la copia vieja lo resucitaba en cada sync.
+      byId.delete(id)
     }
   }
 
@@ -152,14 +168,10 @@ function asBlobs(v: unknown): Record<string, SyncBlob> {
 export function mergeFinance(local: SyncFinance | null | undefined, remote: SyncFinance | null | undefined): SyncFinance {
   const l = local || {}
   const r = remote || {}
-  const ledger = mergeTrips(asList(l.ledger), asList(r.ledger), {
-    ...asTombstones(r.deletedLedger),
-    ...asTombstones(l.deletedLedger),
-  })
-  const schedules = mergeTrips(asList(l.schedules), asList(r.schedules), {
-    ...asTombstones(r.deletedSchedules),
-    ...asTombstones(l.deletedSchedules),
-  })
+  const ledger = mergeTrips(asList(l.ledger), asList(r.ledger),
+    mergeTombstones(asTombstones(r.deletedLedger), asTombstones(l.deletedLedger)))
+  const schedules = mergeTrips(asList(l.schedules), asList(r.schedules),
+    mergeTombstones(asTombstones(r.deletedSchedules), asTombstones(l.deletedSchedules)))
   const lb = asBlobs(l.blobs)
   const rb = asBlobs(r.blobs)
   const blobs: Record<string, SyncBlob> = {}
