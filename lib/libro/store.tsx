@@ -10,7 +10,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   LedgerState, JournalEntry, InboxItem, PostResult, Unit,
   postEntry, reverseEntry, reverseEntryAmount, reissueEntry, logAudit, buildSimpleEntry,
-  closeDayToReceivables, matchReceivable, postOwnerDraw, closePeriod, reopenPeriod,
+  closeDayToReceivables, matchReceivable, adjustReceivable, postOwnerDraw, closePeriod, reopenPeriod,
   classifyDeposit, postPayablePayment, rejectReconPair, localDateISO, ACC, uid, EntryDraft,
 } from "./ledger"
 import { buildSeed } from "./seed"
@@ -42,7 +42,8 @@ export interface LibroActions {
   resolveDuplicate: (itemId: string, how: "other" | "discard") => void
   log: (action: string, detail: string, kind: "approval" | "posting" | "match" | "close" | "reversal" | "system") => void
   closeDay: (dateISO: string, days: { platform: string; unit: Unit; grossCents: number; feeCents: number; tollsCents: number }[]) => void
-  matchAr: (receivableId: string, depositAccountId: string) => PostResult
+  matchAr: (receivableId: string, depositAccountId: string, depositCents?: number) => PostResult
+  adjustAr: (receivableId: string, patch: { grossCents?: number; feeCents?: number; reason: string }) => PostResult
   addPayablePayment: (payableId: string, amountCents: number, method: string, note: string) => void
   confirmPair: (pairId: string) => void
   rejectPair: (pairId: string) => void
@@ -177,11 +178,21 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
     setState((s) => closeDayToReceivables(s, dateISO, days))
   }, [])
 
-  const matchAr = useCallback((receivableId: string, depositAccountId: string) => {
+  const matchAr = useCallback((receivableId: string, depositAccountId: string, depositCents?: number) => {
     let result: PostResult = { ok: false }
     setState((s) => {
       const today = localDateISO()
-      const r = matchReceivable(s, receivableId, depositAccountId, today)
+      const r = matchReceivable(s, receivableId, depositAccountId, today, depositCents)
+      result = r.result
+      return r.state
+    })
+    return result
+  }, [])
+
+  const adjustAr = useCallback((receivableId: string, patch: { grossCents?: number; feeCents?: number; reason: string }) => {
+    let result: PostResult = { ok: false }
+    setState((s) => {
+      const r = adjustReceivable(s, receivableId, patch)
       result = r.result
       return r.state
     })
@@ -276,9 +287,9 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<LibroActions>(() => ({
     state, postManual, reverse, reversePartial, reissue, approveInbox, discardInbox, resolveDuplicate,
-    log, closeDay, matchAr, addPayablePayment, confirmPair, rejectPair,
+    log, closeDay, matchAr, adjustAr, addPayablePayment, confirmPair, rejectPair,
     documentException, ownerDraw, closeMonth, reopenMonth, explain1099, addInboxItem, resetBook,
-  }), [state, postManual, reverse, reversePartial, reissue, approveInbox, discardInbox, resolveDuplicate, log, closeDay, matchAr, addPayablePayment, confirmPair, rejectPair, documentException, ownerDraw, closeMonth, reopenMonth, explain1099, addInboxItem, resetBook])
+  }), [state, postManual, reverse, reversePartial, reissue, approveInbox, discardInbox, resolveDuplicate, log, closeDay, matchAr, adjustAr, addPayablePayment, confirmPair, rejectPair, documentException, ownerDraw, closeMonth, reopenMonth, explain1099, addInboxItem, resetBook])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

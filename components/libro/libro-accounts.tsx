@@ -1,54 +1,81 @@
 "use client"
 
 /** Libro · Cuentas — Receivables by platform + Payables by obligation.
- *  Day close → receivable → bank deposit matches → COBRADO → Register. */
+ *  §144 real flow: TODAY's real platform trips consolidate into the
+ *  Tray proposal below → Miguel closes the day → Accounts Receivable
+ *  per platform (exact gross/fee/tolls from Earnings) → the Ledger
+ *  only when the bank deposit matches to the cent. No seed/demo
+ *  amounts anywhere on this screen. */
 import React, { useMemo, useState } from "react"
 import { useLibro } from "@/lib/libro/store"
-import { defaultDepositAccountId, type Unit } from "@/lib/libro/ledger"
-import { SEED_TODAY_ISO, SEED_TODAY_DAYS, SEED_IDLE_PLATFORMS, SEED_SCAN_DEMO } from "@/lib/libro/seed"
+import { defaultDepositAccountId, localDateISO, type Unit } from "@/lib/libro/ledger"
+import { consolidateDayTrips, expectedDepositCents } from "@/lib/libro/day-close"
+import { loadTrips } from "@/components/copiloto/storage"
+import { grossOf, tripDateOf } from "@/components/copiloto/types"
 import { T, fmt, FinalButton, SecButton, useToast, dateLabel } from "./libro-ui"
 
-// Dixie fix #9: the demo "today" (its date and platform totals) is SEED
-// data and lives in ONE documented place — lib/libro/seed.ts. At
-// integration, TODAY hands over the real day; this screen just renders it.
-const TODAY_ISO = SEED_TODAY_ISO
-const TODAY_DAYS = SEED_TODAY_DAYS
-const TODAY_TOTAL = TODAY_DAYS.reduce((s, d) => s + d.grossCents, 0)
-const TODAY_LABEL = dateLabel(TODAY_ISO)
-const TODAY_PLATFORMS = TODAY_DAYS.map((d) => d.platform).join(" · ")
-
 export function LibroAccounts() {
-  const { state, closeDay, matchAr } = useLibro()
+  const { state, closeDay, matchAr, adjustAr } = useLibro()
   const toast = useToast()
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [depositText, setDepositText] = useState<Record<string, string>>({})
+  const [adjusting, setAdjusting] = useState<string | null>(null)
+  const [adjGross, setAdjGross] = useState("")
+  const [adjFee, setAdjFee] = useState("")
+  const [adjReason, setAdjReason] = useState("")
+
+  // §144: the Tray proposal is built from Miguel's REAL trips of today
+  // (TODAY/Earnings), read fresh each time this screen opens.
+  const TODAY_ISO = localDateISO()
+  const TODAY_DAYS = useMemo(() => {
+    const trips = loadTrips() ?? []
+    return consolidateDayTrips(
+      trips.map((t) => ({
+        platform: t.platform, dateISO: tripDateOf(t),
+        gross: grossOf(t), fee: t.platformFee, toll: t.toll, outcome: t.outcome,
+      })),
+      TODAY_ISO,
+    )
+  }, [TODAY_ISO])
+  const TODAY_TOTAL = TODAY_DAYS.reduce((sum, d) => sum + d.grossCents, 0)
+  const TODAY_LABEL = dateLabel(TODAY_ISO)
+  const TODAY_PLATFORMS = TODAY_DAYS.map((d) => d.platform).join(" · ")
+
   const closedToday = state.closedDays.includes(TODAY_ISO)
   const todayAr = state.receivables.filter((r) => r.dateISO === TODAY_ISO)
   const olderAr = state.receivables.filter((r) => r.dateISO !== TODAY_ISO)
   const weekTolls = useMemo(
-    () => state.receivables.reduce((s, r) => s + r.tollsCents, 0),
+    () => state.receivables.reduce((sum, r) => sum + r.tollsCents, 0),
     [state.receivables],
   )
 
   const doCloseDay = () => {
+    if (!TODAY_DAYS.length) { toast("No platform trips today yet — nothing to close."); return }
     closeDay(TODAY_ISO, TODAY_DAYS)
     toast(`Day closed: ${fmt(TODAY_TOTAL)} is now in Receivables by platform. The closed day can't be edited — and nothing posts to the Register until the bank pays and it matches.`)
   }
 
-  const doMatch = (id: string, platform: string, unit: Unit) => {
+  const doMatch = (id: string, platform: string, unit: Unit, expectedCents: number) => {
+    const typed = (depositText[id] ?? "").trim()
+    const depositCents = typed ? Math.round(Number(typed.replace(/[^0-9.]/g, "")) * 100) : expectedCents
+    if (!Number.isFinite(depositCents) || depositCents <= 0) { toast("✕ Type the exact deposit amount that landed in the bank."); return }
     if (confirming !== id) { setConfirming(id); return }
-    // Dixie fix #9: the deposit lands in the account for the receivable's
-    // unit (platforms → PayPal · medical companies → Business Checking),
-    // never a single account hardcoded for every match.
-    const r = matchAr(id, defaultDepositAccountId(unit))
-    if (r.ok) toast(`${platform} · ${TODAY_LABEL} is PAID and posted: gross in the Register, fee on its own line — never net.`)
+    const r = matchAr(id, defaultDepositAccountId(unit), depositCents)
+    if (r.ok) toast(`${platform} · deposit matched to the cent — PAID and posted: gross in the Register, fee on its own line, never net.`)
     else toast(`✕ ${r.message}`)
     setConfirming(null)
   }
 
-  // Tolls tracker, computed from the data (used to be typed literals):
-  // today's tolls by platform, and the last E-ZPass expense in the Register.
+  const doAdjust = (id: string) => {
+    const grossCents = adjGross.trim() ? Math.round(Number(adjGross.replace(/[^0-9.]/g, "")) * 100) : undefined
+    const feeCents = adjFee.trim() ? Math.round(Number(adjFee.replace(/[^0-9.]/g, "")) * 100) : undefined
+    const r = adjustAr(id, { grossCents, feeCents, reason: adjReason })
+    if (r.ok) { toast("Receivable adjusted with its reason. Now match the deposit."); setAdjusting(null); setAdjGross(""); setAdjFee(""); setAdjReason("") }
+    else toast(`✕ ${r.message}`)
+  }
+
   const todayTolls = TODAY_DAYS.filter((d) => d.tollsCents > 0)
-  const todayTollsTotal = todayTolls.reduce((s, d) => s + d.tollsCents, 0)
+  const todayTollsTotal = todayTolls.reduce((sum, d) => sum + d.tollsCents, 0)
   const lastEzpass = useMemo(() => {
     const hits = state.entries
       .filter((e) => e.status === "submitted" && e.lines.some((l) => l.category === "Tolls" && l.debit > 0))
@@ -63,63 +90,92 @@ export function LibroAccounts() {
 
       {closedToday && (
         <div className="mb-3 rounded-xl border p-3 text-[14px]" style={{ borderColor: T.green, background: T.s0, color: T.text }}>
-          <b>✓ Day closed.</b> {fmt(TODAY_TOTAL)} moved in by platform — {TODAY_PLATFORMS} each reconcile on their own. The closed day can't be edited, and nothing has posted to the Register: that happens only when the bank pays and it matches.
+          <b>✓ Day closed.</b> {fmt(todayAr.reduce((sum, r) => sum + r.grossCents, 0))} moved in by platform — each reconciles on its own. Nothing has posted to the Register: that happens only when the bank pays and the deposit matches to the cent.
         </div>
       )}
 
-      {!closedToday ? (
+      {!closedToday && (
         <div className="rounded-2xl border p-4" style={{ background: T.s1, borderColor: T.border }}>
-          <p className="text-[16px] font-semibold" style={{ color: T.text }}>Today · {TODAY_LABEL} — {TODAY_PLATFORMS} · + {SEED_IDLE_PLATFORMS.length} more platforms</p>
-          <p className="text-[13px]" style={{ color: T.sub }}>Still in Today · not closed yet</p>
-          <FinalButton className="mt-3" onClick={doCloseDay}>Close day · move {fmt(TODAY_TOTAL)} to Receivables</FinalButton>
-        </div>
-      ) : (
-        <div className="rounded-2xl border px-4 py-1.5" style={{ background: T.s1, borderColor: T.border }}>
-          {todayAr.map((r) => (
-            <div key={r.id} className="border-b py-3 last:border-0" style={{ borderColor: T.border }}>
-              <div className="flex items-start gap-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[16px] font-semibold" style={{ color: T.text }}>{r.platform} · Today · {TODAY_LABEL}</span>
-                  <span className="block text-[13px]" style={{ color: T.sub }}>
-                    Gross {fmt(r.grossCents)} · Fee −{fmt(r.feeCents)}{r.tollsCents > 0 ? <> · <span style={{ color: T.amber }}>Tolls in trips {fmt(r.tollsCents)}</span></> : ""}
-                    {TODAY_DAYS.find((d) => d.platform === r.platform)?.detail ? ` · ${TODAY_DAYS.find((d) => d.platform === r.platform)?.detail}` : ""}
-                  </span>
-                </span>
-                {r.status === "posted"
-                  ? <span className="text-[13px] font-semibold" style={{ color: T.green }}>💵 Paid · posted to Register</span>
-                  : <span className="text-[13px] font-semibold" style={{ color: T.amber }}>⏳ Pending · waiting for bank deposit</span>}
+          <p className="text-[16px] font-semibold" style={{ color: T.text }}>Tray proposal · Today · {TODAY_LABEL}</p>
+          {TODAY_DAYS.length ? (
+            <>
+              <div className="mt-2 space-y-1.5 text-[15px]">
+                {TODAY_DAYS.map((d) => (
+                  <p key={d.platform} className="flex justify-between gap-2">
+                    <span style={{ color: T.sub }}>{d.platform} · {d.trips} trip{d.trips === 1 ? "" : "s"}</span>
+                    <span style={{ color: T.text }}>Gross <b>{fmt(d.grossCents)}</b> · Fee −{fmt(d.feeCents)}{d.tollsCents > 0 ? <> · <span style={{ color: T.amber }}>Tolls {fmt(d.tollsCents)}</span></> : ""} · Net <b>{fmt(expectedDepositCents(d))}</b></span>
+                  </p>
+                ))}
               </div>
-              {r.status === "pending" && (
-                <SecButton className="mt-2 w-full" onClick={() => doMatch(r.id, r.platform, r.unit)}>
-                  {confirming === r.id
-                    ? `Confirm match · posts gross ${fmt(r.grossCents)} + fee −${fmt(r.feeCents)} (its own line) to the Register`
-                    : `💵 Bank deposit arrived · net ${fmt(r.grossCents - r.feeCents)} — review match`}
-                </SecButton>
-              )}
-            </div>
-          ))}
-          <div className="py-3">
-            <p className="text-[16px] font-semibold" style={{ color: T.text }}>{SEED_IDLE_PLATFORMS.join(" · ")} · Today · {TODAY_LABEL}</p>
-            <p className="text-[13px]" style={{ color: T.sub }}>No work today · $0.00 each · nothing to reconcile</p>
-          </div>
+              <p className="mt-2 text-[13px]" style={{ color: T.sub }}>From your real TODAY/Earnings trips, exact to the cent. Cash trips never become a receivable — that money is already in your hand.</p>
+              <FinalButton className="mt-3" onClick={doCloseDay}>Close day · move {fmt(TODAY_TOTAL)} to Receivables</FinalButton>
+            </>
+          ) : (
+            <p className="mt-1 text-[14px]" style={{ color: T.sub }}>No platform trips recorded today yet. Work in TODAY/Earnings first — the day closes from those real trips, never from example numbers.</p>
+          )}
         </div>
       )}
 
       <div className="mt-3 rounded-2xl border px-4 py-1.5" style={{ background: T.s1, borderColor: T.border }}>
-        {olderAr.map((r) => (
-          <div key={r.id} className="flex items-start gap-2 border-b py-3 last:border-0" style={{ borderColor: T.border }}>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[16px] font-semibold" style={{ color: T.text }}>{r.platform} · {dateLabel(r.dateISO)}</span>
-              <span className="block text-[13px]" style={{ color: T.sub }}>
-                Gross {fmt(r.grossCents)} · Fee −{fmt(r.feeCents)}{r.tollsCents > 0 ? <> · <span style={{ color: T.amber }}>Tolls in trips {fmt(r.tollsCents)}</span></> : ""}{r.note ? ` · ${r.note}` : ""}
+        {[...todayAr, ...olderAr].map((r) => (
+          <div key={r.id} className="border-b py-3 last:border-0" style={{ borderColor: T.border }}>
+            <div className="flex items-start gap-2">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-semibold" style={{ color: T.text }}>{r.platform} · {r.dateISO === TODAY_ISO ? `Today · ${TODAY_LABEL}` : dateLabel(r.dateISO)}</span>
+                <span className="block text-[13px]" style={{ color: T.sub }}>
+                  Gross {fmt(r.grossCents)} · Fee −{fmt(r.feeCents)} · Net {fmt(expectedDepositCents(r))}{r.tollsCents > 0 ? <> · <span style={{ color: T.amber }}>Tolls in trips {fmt(r.tollsCents)}</span></> : ""}{r.note ? ` · ${r.note}` : ""}
+                </span>
               </span>
-            </span>
-            {r.status === "posted"
-              ? <span className="text-[13px] font-semibold" style={{ color: T.green }}>💵 Paid · posted to Register</span>
-              : <span className="text-[13px] font-semibold" style={{ color: T.amber }}>⚠ Not reconciled · {r.note ?? "review"}</span>}
+              {r.status === "posted"
+                ? <span className="text-[13px] font-semibold" style={{ color: T.green }}>💵 Paid · posted to Register</span>
+                : <span className="text-[13px] font-semibold" style={{ color: T.amber }}>⏳ Pending · waiting for bank deposit</span>}
+            </div>
+            {r.status === "pending" && (
+              <>
+                <label className="mt-2 block text-[13px] font-semibold" style={{ color: T.sub }}>
+                  Exact deposit that landed in the bank ($)
+                  <input
+                    inputMode="decimal" placeholder={(expectedDepositCents(r) / 100).toFixed(2)}
+                    value={depositText[r.id] ?? ""}
+                    onChange={(e) => { setDepositText((m) => ({ ...m, [r.id]: e.target.value })); setConfirming(null) }}
+                    className="mt-1 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]"
+                    style={{ borderColor: T.border, color: T.text }}
+                  />
+                </label>
+                <SecButton className="mt-2 w-full" onClick={() => doMatch(r.id, r.platform, r.unit, expectedDepositCents(r))}>
+                  {confirming === r.id
+                    ? `Confirm match · posts gross ${fmt(r.grossCents)} + fee −${fmt(r.feeCents)} (its own line) to the Register`
+                    : `💵 Bank deposit arrived · expected net ${fmt(expectedDepositCents(r))} — review match`}
+                </SecButton>
+                {adjusting === r.id ? (
+                  <div className="mt-2 rounded-xl border p-3" style={{ borderColor: T.amber }}>
+                    <p className="text-[14px] font-bold" style={{ color: T.text }}>Adjust this receivable (before the Book, editable — with the reason)</p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <label className="text-[13px] font-semibold" style={{ color: T.sub }}>New gross ($)
+                        <input inputMode="decimal" placeholder={(r.grossCents / 100).toFixed(2)} value={adjGross} onChange={(e) => setAdjGross(e.target.value)} className="mt-1 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+                      </label>
+                      <label className="text-[13px] font-semibold" style={{ color: T.sub }}>New fee ($)
+                        <input inputMode="decimal" placeholder={(r.feeCents / 100).toFixed(2)} value={adjFee} onChange={(e) => setAdjFee(e.target.value)} className="mt-1 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+                      </label>
+                    </div>
+                    <label className="mt-2 block text-[13px] font-semibold" style={{ color: T.sub }}>Why (required)
+                      <input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="e.g. Uber withheld $4.20 chargeback, settlement 12-09" className="mt-1 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+                    </label>
+                    <SecButton className="mt-2 w-full" onClick={() => doAdjust(r.id)}>Save adjustment in the receivable</SecButton>
+                  </div>
+                ) : (
+                  <button type="button" className="mt-2 min-h-[44px] text-[14px] font-semibold underline" style={{ color: T.sub }} onClick={() => setAdjusting(r.id)}>
+                    Deposit doesn't march? Adjust the receivable with the reason
+                  </button>
+                )}
+              </>
+            )}
           </div>
         ))}
-        <p className="py-2 text-[13px]" style={{ color: T.sub }}>Each platform reconciles <b>on its own</b>: Uber can be fully square while Lyft still waits. A day that doesn't reconcile stays here — it never slips into the Book half-checked.</p>
+        {!todayAr.length && !olderAr.length && (
+          <p className="py-3 text-[14px]" style={{ color: T.sub }}>No receivables yet. Close a day above and each platform waits here for its bank deposit.</p>
+        )}
+        <p className="py-2 text-[13px]" style={{ color: T.sub }}>Each platform reconciles <b>on its own</b>: Uber can be fully square while Lyft still waits. A deposit that doesn't march posts nothing — adjust the receivable with the reason, then match. A day that doesn't reconcile stays here — it never slips into the Book half-checked.</p>
       </div>
 
       <div className="mt-3 rounded-2xl border p-4" style={{ background: T.s1, borderColor: T.border }}>
@@ -171,47 +227,14 @@ export function LibroAccounts() {
   )
 }
 
-/* ---------------- Scanner sheet (second door; the main one lives in Today) ----------------
- * Dixie fix #9: every value this sheet "reads" comes from SEED_SCAN_DEMO
- * (lib/libro/seed.ts — the ONE documented place for simulated scanner
- * reads). The real scanner replaces that object at integration. */
+/* ---------------- Scanner sheet ----------------
+ * §144: the simulated scanner reads (SEED_SCAN_DEMO) are GONE from
+ * this sheet — a demo amount must never post to Miguel's real Book.
+ * The real scanner lives in TODAY/Earnings (it reads the voucher,
+ * fills the trip, and the day close above carries it into the
+ * Libro); receipts are recorded as payable payments / manual
+ * entries with the amount Miguel types. */
 export function ScanSheet({ onClose }: { onClose: () => void }) {
-  const { state, addPayablePayment, log } = useLibro()
-  const toast = useToast()
-  const [kind, setKind] = useState<"receipt" | "trip" | "incplat" | "incmed" | null>(null)
-  const [openAccount, setOpenAccount] = useState(true)
-  const demo = SEED_SCAN_DEMO
-  const cb = state.payables.find((p) => p.id === demo.receipt.payableId)
-  const cbPaid = cb ? cb.payments.reduce((s, x) => s + x.amountCents, 0) : 0
-  const alreadyScanned = cb ? cb.payments.some((x) => x.note.includes("just scanned")) : false
-
-  const save = () => {
-    if (!kind) { toast("Pick Receipt, Trip or Income first."); return }
-    if (kind === "receipt") {
-      if (openAccount && cb && !alreadyScanned) {
-        // Dixie fix #1: the payment posts its journal entry through
-        // Accounts Payable (recognition + payment) the moment it is
-        // recorded — so this receipt does NOT also go to the Inbox as an
-        // expense proposal: approving that would post the same money a
-        // second time. The payment, its entry and the audit are the record.
-        addPayablePayment(demo.receipt.payableId, demo.receipt.amountCents, demo.receipt.method, demo.receipt.note)
-        toast(`Payment posted to the Book — the Car lease payable now shows ${fmt(cbPaid + demo.receipt.amountCents)} paid of ${fmt(cb.totalCents)}, with its entry in the Register.`)
-      } else if (openAccount) {
-        toast("The car account already has this scanned payment — payments just add to it, nothing duplicates.")
-      } else {
-        toast("Not recorded — you left the payable account closed. Nothing was posted.")
-      }
-    } else {
-      log("Day total read", kind === "incmed" ? "Classic Ryde — trip invoice read (data kept, screenshot discarded)" : "Scan added to today (data kept, screenshot discarded)", "system")
-      toast("Added to today. The data is kept; the screenshot is not.")
-    }
-    onClose()
-  }
-
-  const opt = (active: boolean) => active
-    ? { background: T.s2, borderColor: T.cobalt, color: T.text }
-    : { background: "transparent", borderColor: T.border, color: T.sub }
-
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70" onClick={onClose}>
       <div className="max-h-[88vh] overflow-y-auto rounded-t-3xl border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" style={{ background: T.s1, borderColor: T.border }} onClick={(e) => e.stopPropagation()}>
@@ -219,64 +242,9 @@ export function ScanSheet({ onClose }: { onClose: () => void }) {
           <h3 className="text-[19px] font-extrabold" style={{ color: T.text }}>📷 Scan</h3>
           <button type="button" onClick={onClose} aria-label="Close" className="flex size-11 items-center justify-center rounded-full border" style={{ borderColor: T.border, color: T.text }}>✕</button>
         </div>
-        <p className="text-[14px]" style={{ color: T.sub }}>One scanner, right where you work. What is it?</p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <button type="button" onClick={() => setKind("receipt")} className="min-h-[56px] rounded-xl border text-[15px] font-bold" style={opt(kind === "receipt")}>🧾<br />Receipt</button>
-          <button type="button" onClick={() => setKind("trip")} className="min-h-[56px] rounded-xl border text-[15px] font-bold" style={opt(kind === "trip")}>🚗<br />Trip</button>
-          <button type="button" onClick={() => setKind(kind === "incplat" || kind === "incmed" ? kind : "incplat")} className="min-h-[56px] rounded-xl border text-[15px] font-bold" style={opt(kind === "incplat" || kind === "incmed")}>💰<br />Income</button>
-        </div>
-        {(kind === "incplat" || kind === "incmed") && (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setKind("incplat")} className="min-h-[44px] rounded-xl border text-[14px] font-semibold" style={opt(kind === "incplat")}>Platform · Uber, Lyft…</button>
-            <button type="button" onClick={() => setKind("incmed")} className="min-h-[44px] rounded-xl border text-[14px] font-semibold" style={opt(kind === "incmed")}>Medical · NEMT</button>
-          </div>
-        )}
-
-        {kind === "receipt" && (
-          <div className="mt-3 rounded-2xl border p-4" style={{ background: T.s0, borderColor: T.border }}>
-            <p className="text-[16px] font-semibold" style={{ color: T.text }}>🧾 CB Livery — car lease payment</p>
-            <p className="text-[13px]" style={{ color: T.sub }}>{demo.receipt.readLabel} · {TODAY_LABEL} · <b style={{ color: T.text }}>{fmt(demo.receipt.amountCents)}</b></p>
-            <p className="mt-2 text-[13px] font-semibold" style={{ color: T.sub }}>Category · you set it, or confirm the suggestion</p>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {["Vehicle ✓ suggested", "Fuel", "Tolls", "Personal", "Other"].map((c, i) => (
-                <span key={c} className="rounded-full border px-3 py-2 text-[13px] font-semibold" style={i === 0 ? { borderColor: T.cobalt, color: T.text, background: T.s2 } : { borderColor: T.border, color: T.sub }}>{c}</span>
-              ))}
-            </div>
-            <p className="mt-2 text-[13px]" style={{ color: T.sub }}>Suggested from the learned rule: <b>CB Livery → Vehicle · Transport</b>. If nothing is sure, it stays <b>PENDING</b> — nothing enters the book uncategorized.</p>
-            <div className="mt-3 rounded-xl border p-3" style={{ borderColor: T.amber }}>
-              <p className="text-[14px] font-bold" style={{ color: T.text }}>This pays toward the car lease ({fmt(cb?.totalCents ?? 0)}). Open a payable account for it?</p>
-              <label className="mt-2 flex min-h-[44px] items-center gap-2 text-[15px]" style={{ color: T.text }}>
-                <input type="checkbox" checked={openAccount} onChange={(e) => setOpenAccount(e.target.checked)} className="size-5" />
-                Open account: Car lease — CB Livery
-              </label>
-              <p className="text-[13px]" style={{ color: T.sub }}>You mark it — accounts never open on their own. If the account already exists, payments just add to it and you're not asked again.</p>
-            </div>
-            <FinalButton className="mt-3" onClick={save}>Record payment · post to the Book</FinalButton>
-          </div>
-        )}
-        {kind === "trip" && (
-          <div className="mt-3 rounded-2xl border p-4" style={{ background: T.s0, borderColor: T.border }}>
-            <p className="text-[16px] font-semibold" style={{ color: T.text }}>🚗 {demo.trip.label} · <b>{fmt(demo.trip.amountCents)}</b></p>
-            <p className="text-[13px]" style={{ color: T.sub }}>Read from the screenshot · <span style={{ color: T.amber }}>Toll {fmt(demo.trip.tollCents)}</span> · Category: Income · Transport · Platform (automatic). Uber already has its receivable account — trips add to today's total.</p>
-            <p className="mt-2 text-[13px]" style={{ color: T.sub }}>The trip's data is kept (pickup, dropoff, toll) — the screenshot itself is not. The day posts <b>once</b>, as a total: gross on one line, the fee on its own line, never net.</p>
-            <FinalButton className="mt-3" onClick={save}>Add to today</FinalButton>
-          </div>
-        )}
-        {kind === "incplat" && (
-          <div className="mt-3 rounded-2xl border p-4" style={{ background: T.s0, borderColor: T.border }}>
-            <p className="text-[16px] font-semibold" style={{ color: T.text }}>💰 {demo.platformDay.platform} — day total · <b>{fmt(demo.platformDay.grossCents)}</b></p>
-            <p className="text-[14px]" style={{ color: T.text }}>Gross {fmt(demo.platformDay.grossCents)} · Platform fee · its own line −{fmt(demo.platformDay.feeCents)}</p>
-            <p className="text-[13px]" style={{ color: T.sub }}>Goes to: Today's total → day close → Uber receivable</p>
-            <FinalButton className="mt-3" onClick={save}>Add to today</FinalButton>
-          </div>
-        )}
-        {kind === "incmed" && (
-          <div className="mt-3 rounded-2xl border p-4" style={{ background: T.s0, borderColor: T.border }}>
-            <p className="text-[16px] font-semibold" style={{ color: T.text }}>✚ {demo.medicalInvoice.label} · <b>{fmt(demo.medicalInvoice.amountCents)}</b></p>
-            <p className="text-[13px]" style={{ color: T.sub }}>Kept: Invoice # · GPS pickup &amp; dropoff · full trip data. Not kept: the screenshot image — only the data. With this data, a dispute letter can be built if the company pays less than the trip was worth.</p>
-            <FinalButton className="mt-3" onClick={save}>Add to today</FinalButton>
-          </div>
-        )}
+        <p className="mt-2 text-[15px]" style={{ color: T.text }}>The real scanner is in <b>TODAY / Earnings</b> — the small scanner icon. It reads the voucher, fills the trip with its platform, gross, fee and tolls, and saves it there.</p>
+        <p className="mt-2 text-[14px]" style={{ color: T.sub }}>Then this screen closes the day from those real trips into Receivables by platform, and the Book posts only when the bank deposit matches. A receipt you paid is recorded in Payables / Entry with the exact amount you type — nothing here invents an amount.</p>
+        <FinalButton className="mt-3" onClick={onClose}>Got it</FinalButton>
       </div>
     </div>
   )

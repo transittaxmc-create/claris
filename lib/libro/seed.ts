@@ -8,9 +8,8 @@
  * — they are structure, not data. No entries, no inbox, no balances.
  * The real book starts from Miguel's own first entries.
  */
-import {
-  ACC, LedgerState, Account, Party, Unit,
-} from "./ledger"
+import { ACC } from "./ledger"
+import type { LedgerState, Account, Party } from "./ledger"
 
 export const CHART: Account[] = [
   { id: ACC.cash, code: "1100", name: "Cash", rootType: "asset", accountType: "cash", unit: "transport", isGroup: false },
@@ -83,54 +82,9 @@ export function buildSeed(): LedgerState {
   return emptyState()
 }
 
-/* ================================================================== */
-/* SEED-ONLY demo data (Dixie fix #9)                                  */
-/*                                                                     */
-/* The Accounts screen's demo "today" and the ScanSheet's simulated    */
-/* scanner reads used to be hardcoded INSIDE the components, mixed     */
-/* with real logic. They live HERE — one single, documented place —    */
-/* because in this local build the Libro's "today" is the seed day     */
-/* (Nov 29) and the scanner is simulated. At integration, TODAY's      */
-/* real day totals and the real scanner replace these constants; no    */
-/* component may grow its own copy.                                    */
-/* ================================================================== */
-
-/** The seed "today": the day after the seed's closed day (2026-11-28). */
-export const SEED_TODAY_ISO = "2026-11-29"
-
-export interface SeedDayTotal {
-  platform: string
-  unit: Unit
-  grossCents: number
-  feeCents: number
-  tollsCents: number
-  /** Optional per-platform detail line shown on the Accounts screen. */
-  detail?: string
-}
-
-/** Platform totals of the seed "today", as TODAY would hand them over. */
-export const SEED_TODAY_DAYS: SeedDayTotal[] = [
-  { platform: "Uber", unit: "transport", grossCents: 14260, feeCents: 1120, tollsCents: 1130 },
-  { platform: "Lyft", unit: "transport", grossCents: 8625, feeCents: 690, tollsCents: 615 },
-  { platform: "Empower", unit: "transport", grossCents: 4780, feeCents: 240, tollsCents: 0 },
-  { platform: "Gallant", unit: "transport", grossCents: 3645, feeCents: 185, tollsCents: 0 },
-  { platform: "AKI Mobility", unit: "transport", grossCents: 2460, feeCents: 120, tollsCents: 0 },
-  { platform: "Medical", unit: "medical", grossCents: 21000, feeCents: 0, tollsCents: 0, detail: "Classic Ryde $128.00 · EcoRide $82.00 · companies pay weekly" },
-]
-
-/** Platforms with no work on the seed "today" ($0.00 each). */
-export const SEED_IDLE_PLATFORMS = ["Throo", "Jurny", "Curb", "CO-OP Drive", "Dasher", "Spark Driver"]
-
-/** Simulated scanner reads for the ScanSheet demo (second door). */
-export const SEED_SCAN_DEMO = {
-  receipt: {
-    payableId: "ap-cb",
-    amountCents: 30000,
-    method: "card",
-    note: "just scanned ✓ · account opened with your OK",
-    readLabel: "Read from the receipt · Card",
-  },
-  trip: { label: "Uber trip · JFK T4 → Massapequa", amountCents: 3850, tollCents: 615 },
-  platformDay: { platform: "Uber", grossCents: 14260, feeCents: 1120 },
-  medicalInvoice: { label: "Classic Ryde — trip invoice #CR-2214", amountCents: 5200 },
-}
+/* §144 (2026-12-10): the SEED-ONLY demo day (SEED_TODAY_DAYS), idle
+ * platform list and simulated scanner reads that used to live here
+ * are REMOVED. The day close now consolidates Miguel's real
+ * TODAY/Earnings trips (lib/libro/day-close.ts) and the scanner is
+ * the real one in TODAY. No component may reintroduce demo amounts
+ * into the Book. */

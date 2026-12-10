@@ -891,15 +891,55 @@ export function closeDayToReceivables(
   return next
 }
 
-/** Bank deposit matches a receivable → COBRADO → ONE gross entry in the Register. */
+/**
+ * §144 — Adjust a PENDING receivable before it reaches the Book
+ * (Miguel's rule: before the Libro everything is editable; inside
+ * the Libro, correction is by counter-entry). When the bank deposit
+ * does not march with the receivable, the adjustment is made HERE,
+ * in the receivable itself, specifying why — never by forcing the
+ * match and never by touching a posted entry.
+ */
+export function adjustReceivable(
+  state: LedgerState,
+  receivableId: string,
+  patch: { grossCents?: number; feeCents?: number; reason: string },
+): { state: LedgerState; result: PostResult } {
+  const r = state.receivables.find((x) => x.id === receivableId)
+  if (!r || r.status !== "pending") return { state, result: { ok: false, error: "bad_line", message: "Only a pending receivable can be adjusted — once posted, the Book corrects by counter-entry." } }
+  const reason = String(patch.reason || "").trim()
+  if (!reason) return { state, result: { ok: false, error: "bad_line", message: "Write why the receivable is being adjusted." } }
+  const grossCents = patch.grossCents ?? r.grossCents
+  const feeCents = patch.feeCents ?? r.feeCents
+  if (!Number.isInteger(grossCents) || grossCents <= 0 || !Number.isInteger(feeCents) || feeCents < 0 || feeCents >= grossCents) {
+    return { state, result: { ok: false, error: "bad_line", message: "Gross must be positive and the fee smaller than the gross." } }
+  }
+  const note = `Adjusted: gross $${(r.grossCents / 100).toFixed(2)} → $${(grossCents / 100).toFixed(2)}, fee $${(r.feeCents / 100).toFixed(2)} → $${(feeCents / 100).toFixed(2)} — ${reason}`
+  const receivables = state.receivables.map((x) => (x.id === r.id ? { ...x, grossCents, feeCents, note } : x))
+  const next = { ...state, receivables }
+  audit(next, "Miguel", "Receivable adjusted", `${r.platform} · ${r.dateISO} · ${note}`, "match")
+  return { state: next, result: { ok: true } }
+}
+
+/** Bank deposit matches a receivable → COBRADO → ONE gross entry in the Register.
+ *  §144: when the deposit amount is given it MUST equal gross − fee to
+ *  the cent; if it does not march, nothing posts and the difference is
+ *  named — the fix is adjustReceivable with its reason, then match. */
 export function matchReceivable(
   state: LedgerState,
   receivableId: string,
   depositAccountId: string,
   depositDateISO: string,
+  depositCents?: number,
 ): { state: LedgerState; result: PostResult } {
   const r = state.receivables.find((x) => x.id === receivableId)
   if (!r || r.status !== "pending") return { state, result: { ok: false, error: "bad_line", message: "Receivable not pending." } }
+  if (depositCents != null) {
+    const expected = r.grossCents - r.feeCents
+    if (!Number.isInteger(depositCents) || depositCents !== expected) {
+      const diff = (depositCents - expected) / 100
+      return { state, result: { ok: false, error: "bad_line", message: `Deposit $${(depositCents / 100).toFixed(2)} does not march with ${r.platform} ${r.dateISO}: expected net $${(expected / 100).toFixed(2)} (gross $${(r.grossCents / 100).toFixed(2)} − fee $${(r.feeCents / 100).toFixed(2)}), difference ${diff >= 0 ? "+" : "−"}$${Math.abs(diff).toFixed(2)}. Nothing posted — adjust the receivable with the reason, then match.` } }
+    }
+  }
   const posted = postEntry(state, {
     voucherType: "platform_day",
     postingDate: depositDateISO,
