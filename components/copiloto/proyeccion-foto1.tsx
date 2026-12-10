@@ -4,12 +4,13 @@ import { T } from "@/lib/theme-tokens"
 // FOTO 1 — REGISTRO & PRONÓSTICO DE FLUJO DE CAJA (clonada idéntica).
 // Va en la pestaña Proyecciones. Datos reales del forecast de 30 días.
 
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react"
 import { ProyeccionForm, ProyeccionEdit } from "./proyeccion-form"
 import {
   Gauge,
   fmtDiaMes,
   fmtFecha,
+  fmtFechaL,
   fmtWeekday,
   healthOf,
   lineCategory,
@@ -28,6 +29,7 @@ import { useForecastInputs } from "./dinero-proyeccion"
 import { FINANCE_LEDGER_KEY, FINANCE_SCHEDULES_KEY, FINANCE_SYNCED_EVENT, RECONCILED_LOG_KEY } from "./finance-sync"
 import type { CashFlowEntry, CashFlowOrigin } from "./types"
 import { ETIQUETA_ORIGEN, origenDe } from "./cash-flow-store"
+import { deleteProjectionLine } from "./proyeccion-delete"
 import { loadTrips } from "./storage"
 import { loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
 import { loadOpenBills, saveOpenBills, applyPayment } from "./open-bills-store"
@@ -246,6 +248,56 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
     else next[line.key] = today
     setCheckedRows(next)
     notifySync()
+  }
+  // ——— Deslizar para borrar UNA línea (§155, Miguel 2026-12-10) ———
+  // Slide a la izquierda sobre la fila revela Delete; tocar Delete
+  // borra SOLO esa línea: de la pantalla, del teléfono y (por el sync
+  // con tombstone §142) del documento finance en Supabase, sin que
+  // resucite. El gesto es horizontal (touchAction pan-y deja el
+  // scroll vertical intacto) y un tap normal sigue abriendo Edit /
+  // el check circle como siempre.
+  const [swipeOpenKey, setSwipeOpenKey] = useState<string | null>(null)
+  const [swipeDrag, setSwipeDrag] = useState<{ key: string; dx: number } | null>(null)
+  const dragRef = useRef<{ key: string; x: number; y: number; dx: number; moved: boolean } | null>(null)
+  const suppressClickRef = useRef(false)
+  const SWIPE_OPEN = -84
+  const borrarLinea = (line: ForecastLine) => {
+    const done = deleteProjectionLine(line)
+    setSwipeOpenKey(null)
+    setSwipeDrag(null)
+    if (done) notifySync()
+  }
+  const swipeHandlers = (line: ForecastLine) => {
+    if (!line.entry && !line.scheduleId) return {}
+    const key = line.key
+    return {
+      onPointerDown: (e: ReactPointerEvent) => {
+        dragRef.current = { key, x: e.clientX, y: e.clientY, dx: swipeOpenKey === key ? SWIPE_OPEN : 0, moved: false }
+        if (swipeOpenKey && swipeOpenKey !== key) setSwipeOpenKey(null)
+      },
+      onPointerMove: (e: ReactPointerEvent) => {
+        const d = dragRef.current
+        if (!d || d.key !== key) return
+        const dx = e.clientX - d.x + (swipeOpenKey === key ? SWIPE_OPEN : 0)
+        const dy = e.clientY - d.y
+        if (!d.moved && (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy))) return
+        d.moved = true
+        d.dx = Math.max(SWIPE_OPEN - 24, Math.min(0, dx))
+        setSwipeDrag({ key, dx: d.dx })
+      },
+      onPointerUp: () => {
+        const d = dragRef.current
+        dragRef.current = null
+        setSwipeDrag(null)
+        if (!d || d.key !== key || !d.moved) return
+        suppressClickRef.current = true
+        setSwipeOpenKey(d.dx <= -42 ? key : null)
+      },
+      onPointerCancel: () => {
+        dragRef.current = null
+        setSwipeDrag(null)
+      },
+    }
   }
   const [recTick, setRecTick] = useState(0)
   const recLog = useMemo(() => {
@@ -741,6 +793,7 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
         </table>
         <div style={{ background: BAND, padding: "8px 14px", fontSize: TYPE.body, fontWeight: 800, letterSpacing: 1, color: SUB }}>
           FUTURE TRANSACTIONS / FORECAST
+          <span style={{ float: "right", fontSize: 9.5, fontWeight: 600, letterSpacing: 0, textTransform: "none" }}>Slide a line left to delete it</span>
         </div>
         <div style={{ maxHeight: "72vh", overflowY: "auto", overflowX: "hidden", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", touchAction: "pan-y" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
@@ -843,6 +896,22 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
               const pb = partialNoteFor(line)
               const pbLeft = pb ? billRemaining(pb) : 0
               const tagOrigen = marcaOrigen(line, schedules, billDeLinea(line))
+              // §154 (Miguel, 2026-12-10): la fecha de origen va DEBAJO
+              // DEL NOMBRE, en letra pequeña — que se vea, pero no tan
+              // grande; SOLO la fecha va pequeña, lo demás queda del
+              // tamaño que está. Y que NO deforme la fila: ocupa el
+              // sitio de la línea pequeña que ya existía (en un cobro,
+              // la plataforma repetida, que ya va en el nombre), sin
+              // añadir una línea nueva ni crecer el alto de la fila.
+              const origenPendiente =
+                line.originalDate && line.originalDate !== line.date
+                  ? `from ${fmtFechaL(line.originalDate)} · pending`
+                  : null
+              const esCobro = /^Receivable\b/i.test(line.label)
+              // Nombre largo (Classic Ryde, Aventus Ride): se ajusta
+              // solo lo necesario para verse COMPLETO, sin cortarse
+              // con puntos ni deformar la fila.
+              const labelFs = esCobro && line.label.length > 22 ? 11 : TYPE.body
               // R22 (2026-11-15): la banda se renderiza tras la ÚLTIMA
               // línea de CADA semana (lunes–domingo), tenga o no línea en
               // domingo. Antes solo existía si la semana tenía línea en
@@ -869,19 +938,29 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                 : null
               const weekTolls = weekRecord ? weekRecord.total : 0
               const weekNet = weekIncome - weekExpenses
+              const swipeDx = swipeDrag?.key === line.key ? swipeDrag.dx : swipeOpenKey === line.key ? SWIPE_OPEN : 0
+              const swipeTd: CSSProperties = swipeDx
+                ? { transform: `translateX(${swipeDx}px)`, transition: swipeDrag?.key === line.key ? "none" : "transform .18s ease", background: "var(--s0)", position: "relative", zIndex: 1 }
+                : { transition: "transform .18s ease" }
               return (
                 <Fragment key={line.id + i}>
                 <tr
-                  onClick={() => (line.entry || line.scheduleId) && setEditing(line)}
+                  {...swipeHandlers(line)}
+                  onClick={() => {
+                    if (suppressClickRef.current) { suppressClickRef.current = false; return }
+                    if (swipeOpenKey === line.key) { setSwipeOpenKey(null); return }
+                    if (line.entry || line.scheduleId) setEditing(line)
+                  }}
                   style={{
+                    touchAction: "pan-y",
                     ...((line.entry || line.scheduleId) ? { cursor: "pointer" } : undefined),
                   }}
                 >
-                  <td style={{ ...td, whiteSpace: "nowrap", fontWeight: 600, paddingLeft: 12 }}>
+                  <td style={{ ...td, ...swipeTd, whiteSpace: "nowrap", fontWeight: 600, paddingLeft: 12 }}>
                     {fmtFecha(line.date)}
                     <div style={{ fontSize: 8, color: SUB, fontWeight: 500, marginTop: 1 }}>{fmtWeekday(line.date)}</div>
                   </td>
-                  <td style={{ ...td, overflow: "hidden" }}>
+                  <td style={{ ...td, ...swipeTd, overflow: "hidden" }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: 5 }}>
                       {(line.entry || line.scheduleId) && (
                         <button
@@ -897,22 +976,23 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                         </button>
                       )}
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <span style={{ fontWeight: 600, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", ...(line.checked ? { color: SUB } : undefined) }}>{line.label}</span>
+                        <span style={{ fontWeight: 600, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontSize: labelFs, ...(line.checked ? { color: SUB } : undefined) }}>{line.label}</span>
+                        {/* §153/§154: una fila vencida cuenta hoy pero nació
+                            otro día — debajo del nombre, en pequeño, se
+                            dice de qué día viene, para que no parezca que
+                            salió de la nada hoy. Solo display: fecha que
+                            cuenta, monto y saldo no cambian. */}
+                        {origenPendiente && (
+                          <div style={{ fontSize: 9.5, color: SUB, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {origenPendiente}
+                          </div>
+                        )}
                         <div style={{ fontSize: 11, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
                           {cat} · Bank ${money2(bankFor(line.date))}
                         </div>
-                        {tagOrigen && (
+                        {tagOrigen && !(esCobro && origenPendiente) && (
                           <div style={{ fontSize: 9.5, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
                             {tagOrigen}
-                          </div>
-                        )}
-                        {/* §153: una fila vencida cuenta hoy pero nació otro
-                            día — se dice de qué día viene, para que no
-                            parezca que salió de la nada hoy. Solo display:
-                            fecha que cuenta, monto y saldo no cambian. */}
-                        {line.originalDate && line.originalDate !== line.date && (
-                          <div style={{ fontSize: 9.5, color: SUB, marginTop: 1, whiteSpace: "normal" }}>
-                            From {fmtFecha(line.originalDate)} · still pending
                           </div>
                         )}
                         {pb && pbLeft > 0.009 && (
@@ -928,13 +1008,24 @@ export function ProyeccionFoto1(props: ProyProps & { onScan?: () => void; realBa
                       </div>
                     </div>
                   </td>
-                  <td style={{ ...td, textAlign: "right", fontWeight: 600, color: line.checked ? SUB : line.amount >= 0 ? GREEN : RED, whiteSpace: "nowrap", fontSize: amtFs(signed(line.amount)), fontVariantNumeric: "tabular-nums", paddingLeft: 2 }}>
+                  <td style={{ ...td, ...swipeTd, textAlign: "right", fontWeight: 600, color: line.checked ? SUB : line.amount >= 0 ? GREEN : RED, whiteSpace: "nowrap", fontSize: amtFs(signed(line.amount)), fontVariantNumeric: "tabular-nums", paddingLeft: 2 }}>
                     {signed(line.amount)}
                   </td>
-                  <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
+                  <td style={{ ...td, ...swipeTd, textAlign: "right", whiteSpace: "nowrap" }}>
                     <span style={{ color: SUB, fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>{fmtBal(before)}</span>
                     <br />
                     <span style={{ color: saldoColor(after), fontSize: amtFs(fmtBal(after)), fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>→ {fmtBal(after)}</span>
+                    {swipeDx < 0 && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${line.label}`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => { e.stopPropagation(); borrarLinea(line) }}
+                        style={{ position: "absolute", top: 0, bottom: 0, right: -84, width: 84, background: T.vB91c1c, color: "#fff", border: "none", fontSize: 13, fontWeight: 800, cursor: "pointer", padding: 0 }}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </td>
                 </tr>
                 {isLastLineOfWeek && (

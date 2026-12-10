@@ -117,7 +117,7 @@ test("§153 fila vencida de otro día conserva su fecha de origen (From Dec 8)",
   assert.equal(line.date, "2026-12-10") // sigue contando hoy
   assert.equal(line.originalDate, "2026-12-08") // y dice de dónde viene
   const foto = readFileSync("components/copiloto/proyeccion-foto1.tsx", "utf8")
-  assert.match(foto, /From \{fmtFecha\(line\.originalDate\)\} · still pending/)
+  assert.match(foto, /from \$\{fmtFechaL\(line\.originalDate\)\} · pending/)
 })
 
 test("§153 la página de la foto ES Proyecciones (Foto 1, vista 1 en MONEY)", () => {
@@ -131,4 +131,30 @@ test("§153 la página de la foto ES Proyecciones (Foto 1, vista 1 en MONEY)", (
   // del libro (status projected) vía buildForecast: mismo alimentador que
   // apaga el botón §153, no hay otro pase Earnings→Proyecciones.
   assert.match(foto, /claris:cobro:/)
+})
+
+test("§154 fecha de origen pequeña debajo del nombre, sin deformar la fila", () => {
+  const foto = readFileSync("components/copiloto/proyeccion-foto1.tsx", "utf8")
+  // La fecha va DEBAJO del nombre (label) y ANTES de la línea meta,
+  // en letra pequeña (9.5, menor que el nombre y que los montos).
+  const iLabel = foto.indexOf("{line.label}</span>")
+  const iOrigen = foto.indexOf("{origenPendiente && (")
+  const iMeta = foto.indexOf("{cat} · Bank $")
+  assert.ok(iLabel > -1 && iOrigen > iLabel && iMeta > iOrigen, "fecha debajo del nombre")
+  assert.match(foto, /\{origenPendiente && \(\s*<div style=\{\{ fontSize: 9\.5/)
+  // No añade línea: en un cobro pendiente ocupa el sitio de la
+  // plataforma repetida (ya va en el nombre) — mismo alto de fila.
+  assert.match(foto, /tagOrigen && !\(esCobro && origenPendiente\)/)
+  // Nombre largo completo: Classic Ryde / Aventus Ride se ajustan
+  // solo lo necesario (11px) en vez de cortarse con puntos.
+  assert.match(foto, /const labelFs = esCobro && line\.label\.length > 22 \? 11 : TYPE\.body/)
+  assert.ok("Receivable · Classic Ryde".length > 22)
+  assert.ok("Receivable · Aventus Ride".length > 22)
+  assert.ok("Receivable · Uber".length <= 22)
+  // Datos de la foto intactos: Classic Ryde +$81.90, Aventus +$167.92,
+  // total $932.93 (probado arriba con el botón).
+  const classic = tripsFoto.find((t: any) => t.platform === "Classic Ryde")
+  const aventus = tripsFoto.find((t: any) => t.platform === "Aventus Ride")
+  assert.equal(classic.earnings, 81.9)
+  assert.equal(aventus.earnings, 167.92)
 })
