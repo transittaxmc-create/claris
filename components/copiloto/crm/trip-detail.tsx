@@ -105,6 +105,7 @@ import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
 import { TripMapBlock } from "./trip-map"
 import { waitStartedAt } from "@/lib/crm/trip-timing"
 import { payLabel, type CRMReservation } from "./types"
+import { StatusSwitchRow, useStatusSwitch } from "./status-switch-ui"
 
 type FlightData = {
   ok?: boolean
@@ -327,6 +328,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r?.id, r?.stage, r?.status])
   const trackRef = useRef<() => void>(() => {})
+  /* §143 — switch de mensajes automáticos de estatus (Miguel 2026-11-29). */
+  const statusSwitch = useStatusSwitch(ctx)
   /* El vuelo se actualiza SOLO: al abrir el detalle y cada 5 min
      mientras el viaje siga en curso; el botón Check Flight lo
      refresca al momento (decisión de Miguel, 2026-12-01). */
@@ -532,6 +535,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const patch: Partial<CRMReservation> = { ...press.patch }
     if (press.patch.stage === "arrived") patch.arrivedAt = nowIso
     ctx.updateReservation(r!.id, patch)
+    /* §143: con el switch ON, el botón de estatus le manda al cliente
+       su mensaje (ON THE WAY respeta la puerta de los 30 minutos);
+       con OFF no sale nada. */
+    statusSwitch.sendStatus(r!, press.patch.stage === "arrived" ? "arrived" : "onmyway")
     if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
@@ -1049,6 +1056,25 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <span className="t2" style={{ display: "block" }}>{tx("Print / Share")}</span>
             </span>
           </button>
+        </div>
+        {/* §143 — switch de estatus + WAITING / I'M OUTSIDE: con el
+            switch ON estos botones le mandan al cliente su mensaje
+            automáticamente; con OFF no envían nada. */}
+        <div className="tdcard">
+          <StatusSwitchRow
+            on={statusSwitch.isOn(r.id)}
+            dayOn={statusSwitch.dayOn}
+            onToggleTrip={(on) => statusSwitch.toggleTrip(r.id, on)}
+            onToggleDay={(on) => statusSwitch.toggleDay(on)}
+          />
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <button type="button" className="td-act" style={{ flex: 1 }} onClick={() => statusSwitch.isOn(r.id) ? statusSwitch.sendStatus(r, "waiting") : ctx.toast(tx("Automatic status messages are OFF — turn the switch ON to text the client."))}>
+              <span><span className="t1">{tx("WAITING")}</span></span>
+            </button>
+            <button type="button" className="td-act" style={{ flex: 1 }} onClick={() => statusSwitch.isOn(r.id) ? statusSwitch.sendStatus(r, "outside") : ctx.toast(tx("Automatic status messages are OFF — turn the switch ON to text the client."))}>
+              <span><span className="t1">{tx("I'M OUTSIDE")}</span></span>
+            </button>
+          </div>
         </div>
         {photosOpen && (
           <div className="tdcard">
