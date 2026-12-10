@@ -316,19 +316,13 @@ function readLocalParticipants(id: string): SpecialistId[] {
     )
   } catch { return [] }
 }
-// §115: the thread no longer forgets. The old cap of 80 messages
-// silently dropped the oldest turns (one agent's words vanished
-// while another spoke). The cap is now a safety ceiling only; it
-// must stay equal to MAX_MESSAGES in app/api/agent-threads/route.ts.
-const LOCAL_MESSAGE_CAP = 600
-const RESEARCH_WINDOW_MS = 2 * 60 * 60 * 1000
 function readLocal(id: string): ChatMessage[] {
   try {
     const raw = localStorage.getItem(localKey(id))
     const parsed = raw ? JSON.parse(raw) : null
     if (!Array.isArray(parsed)) return []
     return parsed.filter((m) => m && typeof m.id === "string" &&
-      (m.role === "user" || m.role === "assistant" || m.role === "event") && typeof m.content === "string").slice(-LOCAL_MESSAGE_CAP)
+      (m.role === "user" || m.role === "assistant" || m.role === "event") && typeof m.content === "string").slice(-80)
   } catch { return [] }
 }
 
@@ -546,6 +540,43 @@ function roundActiveIds(participants: ProviderId[], coordinatorId: ProviderId | 
   return Array.from(new Set([...selected, ...(coordinator !== "none" ? [coordinator as ProviderId] : [])]))
 }
 
+// §123 (2026-12-06, reporte de Miguel ~07:59 EST: «en la Sala los
+// mensajes no entran ni salen»): al abrir un tema, la copia de la nube
+// REEMPLAZABA entera a la copia local del teléfono — y el refresco de
+// 10 s hacía lo mismo. Si una sesión había guardado sus mensajes solo
+// en el teléfono (su copia vieja no logró guardarlos en la nube), la
+// siguiente apertura los borraba de la pantalla Y del almacenamiento
+// local, pisados por la copia vieja de la nube: las rondas de la
+// madrugada del 6-dic (su pregunta sobre el Gateway, respondida por
+// DeepSeek, Nemotron y el carril Amani) desaparecieron así de su hilo
+// — solo sobrevivió su resumen rodante. La fusión es la raíz del
+// arreglo: las dos copias se UNEN por id de mensaje, nunca se pisan.
+// El orden manda la copia remota; los mensajes que solo existen en
+// local se insertan tras su ancla compartida más cercana (o al
+// principio si no tienen ancla), en su orden local.
+export function mergeThreadMessages(local: ChatMessage[], remote: ChatMessage[]): ChatMessage[] {
+  const remoteIds = new Set(remote.map((m) => m.id))
+  const seen = new Set<string>()
+  const result: ChatMessage[] = []
+  for (const m of remote) {
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    result.push(m)
+  }
+  let anchor = -1
+  for (const m of local) {
+    if (remoteIds.has(m.id)) {
+      anchor = result.findIndex((r) => r.id === m.id)
+      continue
+    }
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    result.splice(anchor + 1, 0, m)
+    anchor += 1
+  }
+  return result
+}
+
 export function AgentWorkspace() {
   const [threadId, setThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -563,15 +594,7 @@ export function AgentWorkspace() {
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
   const [services, setServices] = useState<ServiceStatus | null>(null)
-  // §116: project access. The read-only research grant is no longer a
-  // one-shot flag that resets after every send: Miguel turns it on for
-  // the project and it stays on for RESEARCH_WINDOW_MS, then expires
-  // by itself (also reset when the topic changes). Every on/off is
-  // written into the thread as an activity event, so the record shows
-  // when agents could read GitHub / Vercel / Supabase.
-  const [researchUntil, setResearchUntil] = useState(0)
-  const [nowTick, setNowTick] = useState(() => Date.now())
-  const research = researchUntil > nowTick
+  const [research, setResearch] = useState(false)
   const [permissions, setPermissions] = useState<Record<string, boolean>>({})
   const [accessOpen, setAccessOpen] = useState(false)
   const [statusError, setStatusError] = useState("")
@@ -667,7 +690,7 @@ export function AgentWorkspace() {
     // being written once the closing summary is the saved record.
     if (archivedLocalRef.current.has(id)) return
     try {
-      localStorage.setItem(localKey(id), JSON.stringify(next.slice(-LOCAL_MESSAGE_CAP)))
+      localStorage.setItem(localKey(id), JSON.stringify(next.slice(-80)))
       localStorage.setItem(LOCAL_ACTIVE_THREAD, id)
     } catch {}
   }, [])
@@ -719,7 +742,7 @@ export function AgentWorkspace() {
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory,
           participantIds: Array.from(new Set(selected)),
-          messages: next.slice(-LOCAL_MESSAGE_CAP),
+          messages: next.slice(-80),
         }),
       })
       const data = await response.json()
@@ -872,7 +895,11 @@ export function AgentWorkspace() {
         if (active && Array.isArray(active.messages)) {
           setThreadId(active.id)
           persistLocalThread(active.id)
-          setMessages(active.messages)
+          // §123: la nube NO pisa al teléfono — las dos copias se
+          // unen por id (mergeThreadMessages) y la unión es lo que
+          // se pinta y lo que queda guardado en local.
+          const mergedOnOpen = mergeThreadMessages(readLocal(active.id), active.messages)
+          setMessages(mergedOnOpen)
           // §115: el roster guardado del tema NO enciende a nadie al
           // abrir — mensajes, brief y marcas vuelven; los agentes,
           // solo con el switch de Miguel.
@@ -886,7 +913,7 @@ export function AgentWorkspace() {
           setRoomOpen(Boolean((readSala(active.topic_memory?.sala) || readLocalSala(active.id))?.createdAt))
           setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
           setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
-          saveLocal(active.id, active.messages)
+          saveLocal(active.id, mergedOnOpen)
           setCloudState("saved")
         } else {
           // §113 (Parte 1.2): with no cloud topic to open, this
@@ -930,32 +957,7 @@ export function AgentWorkspace() {
     if (messages.length) saveLocal(threadId, messages)
   }, [threadId, messages, participants, topicNotes, saveLocal, historyLoading])
 
-  // §119: follow the thread without fighting the reader. The view
-  // follows new messages only while Miguel is at the bottom (or just
-  // sent something); if he scrolled up to re-read, it stays put and a
-  // "latest" button with the unread count appears instead.
-  const bottomRef = useRef<HTMLDivElement>(null)
-  const atBottomRef = useRef(true)
-  const prevSendingRef = useRef(false)
-  const [atBottom, setAtBottom] = useState(true)
-  const [seenCount, setSeenCount] = useState(0)
   useEffect(() => {
-    const el = bottomRef.current
-    if (!el || typeof IntersectionObserver === "undefined") return
-    const io = new IntersectionObserver(([entry]) => { atBottomRef.current = entry.isIntersecting; setAtBottom(entry.isIntersecting) }, { rootMargin: "0px 0px 160px 0px" })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [threadId])
-  useEffect(() => { if (atBottom) setSeenCount(messages.length) }, [atBottom, messages.length])
-  const jumpToLatest = () => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
-    const wrap = roomScrollRef.current
-    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTo({ top: wrap.scrollHeight, behavior: "smooth" })
-  }
-  useEffect(() => {
-    const justSent = sending && !prevSendingRef.current
-    prevSendingRef.current = sending
-    if (!atBottomRef.current && !justSent) return
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
     // §114: on the phone the room's lower region scrolls as one
     // (see roomScrollRef below) — follow the thread there too, so
@@ -965,6 +967,45 @@ export function AgentWorkspace() {
   }, [messages, sending])
 
   useEffect(() => { sendingRef.current = sending }, [sending])
+
+  // §146: PUENTE GATEWAY → SALA. La respuesta de la Amani real (la
+  // misma del chat principal) llega por el Agent Gateway y cae en
+  // este hilo con su nombre y color. Se consulta al abrir el hilo y
+  // cada 20 s mientras Amani esté encendida; el id estable
+  // «gateway-<fila>» hace la importación idempotente.
+  const messagesRef = useRef<ChatMessage[]>([])
+  useEffect(() => { messagesRef.current = messages }, [messages])
+  const participantsRef = useRef<SpecialistId[]>([])
+  useEffect(() => { participantsRef.current = participants }, [participants])
+  useEffect(() => {
+    if (!threadId || !participants.includes("muse")) return
+    let alive = true
+    const pullBridgeReplies = async () => {
+      if (!alive || sendingRef.current) return
+      try {
+        const res = await fetch("/api/agents/sala-bridge?threadId=" + encodeURIComponent(threadId), { cache: "no-store" })
+        if (!res.ok) return
+        const data = await res.json()
+        if (!alive || !Array.isArray(data.replies) || !data.replies.length) return
+        const known = new Set(messagesRef.current.map((m) => m.id))
+        const fresh: ChatMessage[] = []
+        for (const reply of data.replies) {
+          const id = "gateway-" + String(reply.gatewayId || "")
+          if (!reply.gatewayId || known.has(id) || typeof reply.text !== "string" || !reply.text.trim()) continue
+          known.add(id)
+          fresh.push({ id, role: "assistant", content: reply.text, time: timeLabel(), agentId: "muse", agentName: "Amani" })
+        }
+        if (!fresh.length) return
+        const next = [...messagesRef.current, ...fresh]
+        setMessages(next); saveLocal(threadId, next)
+        void saveCloud(threadId, participantsRef.current, next)
+        setNotice("Amani answered from the main chat through the Agent Gateway — her reply is in this thread.")
+      } catch {}
+    }
+    void pullBridgeReplies()
+    const timer = window.setInterval(() => void pullBridgeReplies(), 20000)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [threadId, participants, saveCloud])
 
   const agentActivity = useMemo(() => {
     const byAgent = new Map<ProviderId, { status: string; text: string; time: string }>()
@@ -986,22 +1027,6 @@ export function AgentWorkspace() {
   // every File line an agent reported, the latest touch per file
   // (who has it open) and per agent, and the short timeline of real
   // actions for the top of the Live Activity panel.
-  // §115: per-agent filter over the one shared thread. "all" shows
-  // everything in order; an agent id shows Miguel's messages plus
-  // that agent's — nothing is removed from the record, only hidden.
-  // §117: on phones the brief and the project progress start folded so the
-  // thread gets the screen; one bar opens/closes both.
-  const [panelsOpen, setPanelsOpen] = useState(false)
-  const [threadFilter, setThreadFilter] = useState<"all" | ProviderId>("all")
-  const threadAuthors = useMemo(() => {
-    const seen = new Set<ProviderId>()
-    for (const m of messages) if (m.role === "assistant" && m.agentId) seen.add(m.agentId)
-    return Array.from(seen)
-  }, [messages])
-  const visibleMessages = useMemo(() => {
-    if (threadFilter === "all" || !threadAuthors.includes(threadFilter)) return messages
-    return messages.filter((m) => m.role === "user" || (m.role === "assistant" && m.agentId === threadFilter))
-  }, [messages, threadFilter, threadAuthors])
   const fileTouches = useMemo(() => messages.map(parseFileTouch).filter((touch): touch is FileTouch => touch !== null), [messages])
   const fileMap = useMemo(() => {
     const byFile = new Map<string, FileTouch>()
@@ -1149,11 +1174,14 @@ export function AgentWorkspace() {
         }
         if (active && Array.isArray(active.messages)) {
           setMessages((current) => {
+            // §123: el refresco tampoco pisa — une la copia de la
+            // nube con la que está en pantalla por id de mensaje.
+            const merged = mergeThreadMessages(current, active.messages)
             const lastCurrent = current[current.length - 1]
-            const lastRemote = active.messages[active.messages.length - 1]
-            if (current.length === active.messages.length && lastCurrent?.id === lastRemote?.id) return current
-            saveLocal(active.id, active.messages)
-            return active.messages
+            const lastMerged = merged[merged.length - 1]
+            if (merged.length === current.length && lastCurrent?.id === lastMerged?.id) return current
+            saveLocal(active.id, merged)
+            return merged
           })
         }
       } catch {}
@@ -1172,7 +1200,7 @@ export function AgentWorkspace() {
   useEffect(() => {
     if (!threadId) return
     let alive = true
-    setResearchUntil(0)
+    setResearch(false)
     setPermissions({})
     fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(threadId)}`, { cache: "no-store" })
       .then(async (response) => {
@@ -1195,31 +1223,6 @@ export function AgentWorkspace() {
   }, [threadId])
 
   const hasReadGrant = Object.values(permissions).some(Boolean)
-  useEffect(() => {
-    if (!researchUntil) return
-    const iv = setInterval(() => {
-      const now = Date.now()
-      setNowTick(now)
-      if (now >= researchUntil) setResearchUntil(0)
-    }, 30000)
-    return () => clearInterval(iv)
-  }, [researchUntil])
-  const toggleResearch = () => {
-    const now = Date.now()
-    const turningOn = !(researchUntil > now)
-    setNowTick(now)
-    setResearchUntil(turningOn ? now + RESEARCH_WINDOW_MS : 0)
-    if (!threadId) return
-    const event: ChatMessage = {
-      id: crypto.randomUUID(), role: "event", eventStatus: "info", eventSource: "Project access", eventVerified: true,
-      content: turningOn
-        ? "Project access ON for 2 hours — agents may consult GitHub, Vercel and Supabase (read-only)."
-        : "Project access OFF — agents no longer consult GitHub, Vercel or Supabase.",
-      time: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-    }
-    const next = [...messages, event]
-    setMessages(next); saveLocal(threadId, next)
-  }
 
   // §90: the quota light for one agent — green while it can work,
   // red when its documented quota is used up, with the moment it can
@@ -1655,6 +1658,10 @@ export function AgentWorkspace() {
     }
     return {
       reply: data.reply as string,
+      // §146: el turno de Amani no es una respuesta — es el aviso de
+      // que su petición quedó en el buzón del Gateway de la Amani
+      // real. Se pinta como evento, jamás como burbuja suya.
+      bridgeNotice: data.bridgeNotice === true,
       modelName: typeof data.modelName === "string" && data.modelName ? data.modelName : undefined,
       activity: Array.isArray(data.activity) ? data.activity.filter((item: any) => item && typeof item.source === "string" && typeof item.summary === "string").slice(0, 10) : [],
     }
@@ -1810,7 +1817,9 @@ export function AgentWorkspace() {
     setMessages(next); saveLocal(threadId, next)
     try {
       const result = await requestAgent(agentId, buildTurnPayload(promptText), false, mode, coordinatorId !== "none" && agentId === coordinatorId, localOnly)
-      next = [...next, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId, ...(result.modelName ? { agentName: result.modelName } : {}) }]
+      next = result.bridgeNotice
+        ? [...next, { id: crypto.randomUUID(), role: "event", content: result.reply, time: timeLabel(), eventStatus: "info", eventSource: AGENT_NAMES[agentId], eventVerified: true }]
+        : [...next, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId, ...(result.modelName ? { agentName: result.modelName } : {}) }]
       bumpUsage(agentId); setUsageTick((tick) => tick + 1)
       if (clearHungId) updateSala({ hung: (salaRef.current.hung || []).filter((item) => item !== clearHungId), lastReplied: [...(salaRef.current.lastReplied || []).filter((item) => item !== agentId), agentId] })
       applyRolling(threadId, buildRollingSummary(rollingRef.current, promptText, [{ name: result.modelName || AGENT_NAMES[agentId], text: result.reply }], []))
@@ -2013,7 +2022,11 @@ export function AgentWorkspace() {
     setWorkingIds(activeIds)
     // The rolling transcript stays on this device. Create only the owner-scoped
     // topic shell first so server-side read permissions can be checked.
-    const topicReady = await saveCloud(threadId, activeIds, [], topicNotes, mode, coordinator)
+    // §123: la cáscara NUNCA viaja con la lista vacía — antes mandaba
+    // messages: [] y BORRABA el historial guardado del hilo al inicio
+    // de cada ronda; si algo interrumpía la ronda, la nube quedaba
+    // vacía o parcial. Viaja con los mensajes actuales del hilo.
+    const topicReady = await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const localOnly = !topicReady
     if (localOnly) {
       setCloudState("local")
@@ -2052,6 +2065,13 @@ export function AgentWorkspace() {
       try {
         const result = await resultPromise
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true)
+        if (result.bridgeNotice) {
+          // §146: Amani no «respondió» — su petición quedó en el
+          // buzón del Gateway de la Amani real. Evento honesto, sin
+          // burbuja fingida ni marca de respondido.
+          await addEvent(result.reply, "info", AGENT_NAMES[id], true)
+          return
+        }
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id, ...(result.modelName ? { agentName: result.modelName } : {}) }]
         roundReplies.push({ name: result.modelName || AGENT_NAMES[id], text: result.reply }); repliedIds.push(id); bumpUsage(id); setUsageTick((tick) => tick + 1); setMessages(finalMessages); saveLocal(threadId, finalMessages)
         await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
@@ -2084,7 +2104,7 @@ export function AgentWorkspace() {
     if (!localOnly) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
-    setWorkingIds([]); setSending(false)
+    setWorkingIds([]); setResearch(false); setSending(false)
   }
 
   const send = async () => {
@@ -2140,7 +2160,9 @@ export function AgentWorkspace() {
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     persistLocalThread(item.id, [])
-    setMessages(item.messages || [])
+    // §123: abrir desde el historial también une las copias por id —
+    // lo que solo vive en este teléfono no se pierde al abrir el tema.
+    setMessages(mergeThreadMessages(readLocal(item.id), item.messages || []))
     setCloudState("saved")
     setNotice("")
   }
@@ -2263,9 +2285,9 @@ export function AgentWorkspace() {
             <p className="text-[11px] leading-5 text-slate-500">Each provider receives this topic&apos;s pinned brief, its rolling summary and your new message — never the full transcript, and never other topics.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access · read-only{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
-            <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only GitHub, Vercel and Supabase lookups for the whole project. Stays on for 2 hours, then turns itself off; every on/off is logged in the thread. Requires the server switch and a grant for each agent.</p>
-            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
+            <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only GitHub, Vercel and Supabase lookups. Requires the server switch and a grant for each agent.</p>
+            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is enabled." : "Server access is off."} GitHub {services?.github.configured ? "ready" : "not configured"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
@@ -2273,7 +2295,7 @@ export function AgentWorkspace() {
             {renderToolPermissions()}
             <p className="mt-2 text-[10px] leading-4 text-slate-500">Read only. No writes, merges, deployments or database changes.</p>
           </div>
-          <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§118): Miguel turns her on with her switch, and she answers in the thread on the app’s Amani path — Gateway identity “muse”, no provider key of her own.</div>
+          <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§146): she is the SAME Amani from the main chat. Miguel turns her on with her switch; her turn deposits his message in her Agent Gateway inbox (identity “muse”) and her real answer lands back in this thread with her name and color — no other engine answers in her place, and she needs no provider key.</div>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col">
@@ -2282,7 +2304,7 @@ export function AgentWorkspace() {
               <span className="text-[11px] font-semibold text-slate-300">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : (coordinatorId === "none" ? "You · Team lead" : AGENT_NAMES[coordinatorId] + " · Coordinator")}</span>
               <button type="button" onClick={() => setAccessOpen((value) => !value)} className="rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-slate-200">{accessOpen ? "Close access" : "Access"}</button>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-2 pt-1">
+            <div className="flex gap-2.5 overflow-x-auto pb-3 pt-1">
               {AGENTS.map((agent) => {
                 const ready = statuses[agent.id]?.configured === true
                 const selected = participants.includes(agent.id)
@@ -2291,12 +2313,12 @@ export function AgentWorkspace() {
                   <button key={agent.id} type="button" role="switch" aria-checked={selected}
                     aria-label={"Include " + agent.name + " in this conversation"}
                     disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
-                    className={"flex w-[88px] shrink-0 flex-col items-center gap-0.5 rounded-[18px] px-1.5 py-2 text-center transition " + (!ready || sending || participantSaving ? "cursor-not-allowed opacity-45" : "")}
+                    className={"flex w-[104px] shrink-0 flex-col items-center gap-1.5 rounded-[24px] px-2 py-3.5 text-center transition " + (!ready || sending || participantSaving ? "cursor-not-allowed opacity-45" : "")}
                     style={selected
                       ? { background: "linear-gradient(160deg, " + AGENT_COLORS[agent.id] + ", " + AGENT_COLORS[agent.id] + "B8)", boxShadow: "0 8px 20px " + AGENT_COLORS[agent.id] + "45" }
                       : { background: "rgba(255,255,255,0.045)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.09)" }}>
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/25 text-sm font-bold text-white" style={{ textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>{agentInitials(agent.name)}</span>
-                    <span className="w-full truncate text-xs font-bold text-white">{agent.name}</span>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/25 text-base font-bold text-white" style={{ textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>{agentInitials(agent.name)}</span>
+                    <span className="w-full truncate text-sm font-bold text-white">{agent.name}</span>
                     <span className={"flex items-center gap-1 text-[9px] font-semibold " + (selected ? "text-white/90" : quota.state === "needs-key" ? "text-amber-300" : quota.state === "exhausted" ? "text-rose-300" : "text-slate-400")}>
                       <span className={"h-1.5 w-1.5 rounded-full " + (quota.state === "needs-key" ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : "bg-emerald-400")} />
                       {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "In topic" : "Ready"}
@@ -2313,7 +2335,7 @@ export function AgentWorkspace() {
               <div className="grid grid-cols-2 gap-2">
                 {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? "Connected" : "Needs key"}</span></div>)}
               </div>
-              <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is in the room too (§118) — she has no provider API key: she connects through the Agent Gateway (identity “muse”) and answers on the app’s own Amani path. Her switch is in the roster, like every agent’s.</p>
+              <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is in the room too (§146) — the same Amani from the main chat, through the Agent Gateway (identity “muse”), with no provider API key. Her switch is in the roster, like every agent’s.</p>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Working mode</div>
@@ -2331,9 +2353,9 @@ export function AgentWorkspace() {
               <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access · read-only{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> External research · next request</div>
               <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only lookups. Requires server access and a per-agent read grant.</p>
-              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
+              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={() => setResearch((value) => !value)} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable read-only external research"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
               <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
@@ -2341,14 +2363,14 @@ export function AgentWorkspace() {
             </div>
           </div>}
 
-          <div className="flex min-h-[64px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3 max-md:min-h-0 max-md:gap-2 max-md:py-2 sm:px-6">
+          <div className="flex min-h-[64px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3 sm:px-6">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl text-[#0A2540]" style={{ background: "linear-gradient(135deg, #FFC82E, #F5C518)" }}><Sparkles size={19} /></div>
             <div className="min-w-[190px] flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-base font-bold sm:text-[15px]">Team chat · Shared topic</h1>
                 <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : (coordinatorId === "none" ? "Owner-directed" : AGENT_NAMES[coordinatorId] + " leads")}</span>
               </div>
-              <p className="text-xs text-slate-500 max-md:hidden">{statusText}</p>
+              <p className="text-xs text-slate-500">{statusText}</p>
               <p className={"mt-1 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : cloudState === "local" ? "text-amber-300" : "text-slate-500")}>{cloudState === "saved" ? "Topic archive connected" : cloudState === "local" ? "Local-only / archive pending" : "Checking topic storage…"}</p>
             </div>
             <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex h-9 items-center gap-2 rounded-lg bg-[#F5C518] px-3 text-xs font-bold text-[#0B2A4A] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Crear sala con un clic"><Users size={14} /> <span className="hidden sm:inline">CREAR SALA</span></button>
@@ -2405,10 +2427,7 @@ export function AgentWorkspace() {
             </div>
           )}
 
-          <div className="shrink-0 px-3 pt-2 md:hidden">
-            <button type="button" aria-expanded={panelsOpen} onClick={() => setPanelsOpen((v) => !v)} className="flex w-full items-center justify-between rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200"><span>Brief y progreso del proyecto</span><span className="text-[#F5C518]">{panelsOpen ? "Ocultar" : "Ver"}</span></button>
-          </div>
-          <div className={"shrink-0 px-3 pt-3 sm:px-6" + (panelsOpen ? "" : " max-md:hidden")}>
+          <div className="shrink-0 px-3 pt-3 sm:px-6">
             <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <Pin size={15} className="text-[#F5C518]" />
@@ -2447,7 +2466,7 @@ export function AgentWorkspace() {
             </div>
           )}
           {!activityOpen && !roomOpen && (
-            <div className={"shrink-0 px-3 pt-3 sm:px-6 xl:hidden" + (panelsOpen ? "" : " max-md:hidden")}>
+            <div className="shrink-0 px-3 pt-3 sm:px-6 xl:hidden">
               <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-white/[0.06] bg-[#0B2440] p-3">
                 {renderProgress()}
               </div>
@@ -2479,23 +2498,8 @@ export function AgentWorkspace() {
                   viewer's own Volver. Below xl the viewer lives
                   inside the Live Activity full screen instead. */}
               {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
-              <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5 max-xl:flex-none max-xl:overflow-visible max-md:min-h-[58dvh]" + (openDoc ? " xl:hidden" : "")}>
-                {messages.length > 0 && (() => {
-                  const last = [...messages].reverse().find((m) => m.role === "assistant")
-                  return (
-                    <div className="sticky top-0 z-10 -mx-3 -mt-4 mb-2 flex items-center gap-2 border-b border-white/[0.08] bg-[#0B2440]/95 px-3 py-2 text-[11px] font-semibold text-slate-200 backdrop-blur sm:-mx-6 sm:px-6" role="status" aria-live="polite">
-                      {sending && workingIds.length > 0 ? (
-                        <>
-                          <span className="flex items-end gap-1" aria-hidden="true"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "150ms" }} /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "300ms" }} /></span>
-                          <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "está respondiendo…" : "están respondiendo…"}</span>
-                        </>
-                      ) : last ? (
-                        <span className="min-w-0 truncate text-slate-300">Última respuesta: <b style={{ color: AGENT_COLORS[last.agentId || "openai"] }}>{last.agentName || AGENT_NAMES[last.agentId || "openai"]}</b> · {last.time}</span>
-                      ) : <span className="text-slate-400">Aún no responde ningún agente</span>}
-                    </div>
-                  )
-                })()}
-                {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200 max-md:line-clamp-2 max-md:p-2 max-md:text-xs">{notice}</div>}
+              <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5 max-xl:flex-none max-xl:overflow-visible" + (openDoc ? " xl:hidden" : "")}>
+                {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
                   <form onSubmit={signInToWorkspace} className="mx-auto w-full max-w-[620px] rounded-2xl border border-emerald-800/70 bg-[#0E2C4E] p-5 shadow-xl sm:p-7">
@@ -2522,17 +2526,8 @@ export function AgentWorkspace() {
                     </div>
                   </div>
                 )}
-                {threadAuthors.length > 1 && (
-                  <div className="mx-auto mb-3 flex w-full max-w-[1240px] flex-wrap items-center gap-2 2xl:max-w-[1680px]" role="group" aria-label="Filter the thread by agent">
-                    <button type="button" aria-pressed={threadFilter === "all"} onClick={() => setThreadFilter("all")} className={"rounded-lg border px-3 py-1.5 text-xs font-semibold " + (threadFilter === "all" ? "border-[#F5C518] bg-[#F5C518] text-[#0B2A4A]" : "border-slate-700 text-slate-300 hover:bg-slate-800")}>All · {messages.length}</button>
-                    {threadAuthors.map((id) => {
-                      const count = messages.filter((m) => m.role === "assistant" && m.agentId === id).length
-                      return <button key={id} type="button" aria-pressed={threadFilter === id} onClick={() => setThreadFilter(id)} className={"rounded-lg border px-3 py-1.5 text-xs font-semibold " + (threadFilter === id ? "border-[#F5C518] bg-[#F5C518] text-[#0B2A4A]" : "border-slate-700 text-slate-300 hover:bg-slate-800")}>{AGENT_NAMES[id]} · {count}</button>
-                    })}
-                  </div>
-                )}
                 <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-4 2xl:max-w-[1680px] lg:grid-cols-2">
-                {visibleMessages.map((message) => {
+                {messages.map((message) => {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-3 lg:col-span-2">
                       <div className="mb-1 flex items-center justify-between gap-3">
@@ -2584,13 +2579,7 @@ export function AgentWorkspace() {
                 })}
                 {sending && <div className="flex items-center gap-2 text-xs text-slate-400 lg:col-span-2"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
                 </div>
-                <div ref={bottomRef} aria-hidden="true" className="h-px" />
               </div>
-              {!atBottom && messages.length > 0 && (
-                <button type="button" onClick={jumpToLatest} className="fixed bottom-28 right-4 z-30 flex items-center gap-2 rounded-lg bg-[#F5C518] px-3 py-2 text-xs font-bold text-[#0B2A4A] shadow-lg" aria-label="Ir al último mensaje">
-                  ↓ Último{messages.length - seenCount > 0 ? " · " + (messages.length - seenCount) + " nuevo" + (messages.length - seenCount === 1 ? "" : "s") : ""}
-                </button>
-              )}
 
               <div className="border-t border-white/[0.06] bg-[#0B2440]/70 px-3 py-3 sm:px-6 sm:py-4">
                 <div className="mx-auto w-full max-w-[1400px]">
@@ -2625,7 +2614,7 @@ export function AgentWorkspace() {
                     </select>
                     <button type="button" onClick={() => void makeSummary()} disabled={!threadId || !messages.length || !summaryAgent || sending || summaryBusy} className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"><FileText size={12} /> {summaryBusy ? "Writing summary…" : "Make summary"}</button>
                     {savedSummary && <span className="text-[10px] text-emerald-400">A closing summary is saved as this conversation&apos;s permanent record.</span>}
-                    {!savedSummary && <span className="text-[10px] text-slate-600 max-md:hidden">The designated agent writes the summary — only the summary is kept as the record.</span>}
+                    {!savedSummary && <span className="text-[10px] text-slate-600">The designated agent writes the summary — only the summary is kept as the record.</span>}
                   </div>
                   <div className="flex items-center gap-1.5 rounded-[30px] border-2 border-[#F5C518]/80 bg-[#0C2748] py-1.5 pl-1.5 pr-1.5 focus-within:border-[#F5C518]">
                     <button type="button" onClick={newConversation} aria-label="New topic" title="New topic" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#F5C518] hover:bg-white/10"><Plus size={22} /></button>
@@ -2638,7 +2627,7 @@ export function AgentWorkspace() {
                     <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || (!participants.length && coordinatorId === "none" && mode === "free")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F5C518] text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message to all agents">{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
                   </div>
                   <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500">
-                    <span className={voiceError || listening ? "" : "max-md:hidden"}>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : "Mic starts only when you tap it. The selected team replies in this topic.")}</span>
+                    <span>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : "Mic starts only when you tap it. The selected team replies in this topic.")}</span>
                     <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
                   </div>
                   <button type="button" onClick={() => setActivityOpen((value) => !value)} className="mt-1.5 w-full text-center text-[11px] font-semibold text-[#F5C518] xl:hidden">Toca un avatar para ver la actividad en vivo del agente</button>

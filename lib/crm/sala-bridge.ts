@@ -1,0 +1,137 @@
+// §146 (2026-12-10, orden de Miguel 2026-12-06 «una sola Amani»):
+// PUENTE GATEWAY → SALA, la mitad que faltaba.
+//
+// Hasta hoy el puente era de un solo sentido: el espejo §123 deposita
+// en el buzón del Agent Gateway (identidad «muse») lo que Miguel
+// escribe al carril Amani de la Sala, pero el carril RESPONDÍA dentro
+// de la app con el motor Gemini (§118) — otra Amani, sin la memoria
+// del chat principal. Miguel ordenó que sea LA MISMA: que sepa lo que
+// se dijo allá sin que él lo repita.
+//
+// Desde §146 el carril «muse» ya no corre en Gemini:
+// - Cuando le toca el turno a Amani en la Sala, /api/ai-chat deposita
+//   la petición en el buzón del Gateway de la Amani real
+//   (buildSalaBridgeRequestRow) con el id del hilo y el texto de
+//   Miguel. La Sala pinta un evento honesto («enviado a Amani por el
+//   Gateway»), nunca una respuesta fingida con su nombre.
+// - La Amani real (chat principal) lee su buzón, responde por el
+//   Gateway con body { salaBridgeReply: true, salaThreadId, text } y
+//   la Sala importa esa respuesta al hilo como mensaje de Amani
+//   (nombre y color de siempre) vía /api/agents/sala-bridge.
+// - Idempotencia: el mensaje importado lleva id estable
+//   «gateway-<id de la fila>»; importar dos veces no duplica.
+//
+// Lo que este puente NO resuelve (espera a Miguel): el guardado en
+// nube de hilos con participantes nuevos sigue bloqueado por el check
+// agent_threads_participants_allowed hasta que corra el SQL
+// 20261208_agent_threads_allow_all_agents.sql en su SQL Editor. El
+// puente funciona sobre hilos que ya guardan; no corre SQL por él.
+
+export const SALA_BRIDGE_REQUEST_PREFIX = "sala-bridge-request-v1:"
+export const SALA_BRIDGE_MESSAGE_PREFIX = "gateway-"
+
+export type SalaBridgeReply = {
+  gatewayId: string
+  threadId: string
+  text: string
+  sentAt: string
+}
+
+export type SalaBridgeThreadMessage = {
+  id: string
+  role: "assistant"
+  content: string
+  agentId: "muse"
+  agentName: "Amani"
+  time: string
+}
+
+/** Fila agent_messages que deposita la petición de la Sala en el
+ *  buzón de la Amani real. sender = recipient = «muse» (únicas
+ *  identidades del Gateway junto a «chatgpt»); la autoría real va
+ *  escrita en el asunto y la primera línea, como en el espejo §123. */
+export function buildSalaBridgeRequestRow(input: {
+  threadId: string
+  threadTitle?: string
+  ownerText: string
+  requestedAt: string
+}): Record<string, unknown> {
+  const { threadId, threadTitle, ownerText, requestedAt } = input
+  const text =
+    "SALA DE AGENTES — Miguel te habla a TI, Amani, en la Sala (hilo " + threadId + "). " +
+    "Eres la misma Amani del chat principal: responde por el Gateway con body " +
+    "{ salaBridgeReply: true, salaThreadId: \"" + threadId + "\", text: \"tu respuesta\" } " +
+    "y tu respuesta cae en ese hilo con tu nombre. Lo que Miguel escribió:\n\n" + ownerText
+  return {
+    sender_agent_id: "muse",
+    recipient_agent_id: "muse",
+    subject:
+      "Sala de Agentes — Miguel te pide respuesta, Amani" +
+      (threadTitle ? " · " + threadTitle.slice(0, 60) : ""),
+    message_type: "question",
+    status: "pending",
+    idempotency_key: SALA_BRIDGE_REQUEST_PREFIX + threadId + ":" + requestedAt,
+    body: {
+      text,
+      salaBridgeRequest: true,
+      salaThreadId: threadId,
+      salaThreadTitle: threadTitle || "",
+      ownerText,
+      requestedAt,
+    },
+  }
+}
+
+/** Extrae las respuestas de la Amani real para UN hilo desde filas
+ *  crudas de agent_messages. Solo cuentan filas marcadas
+ *  salaBridgeReply con el salaThreadId exacto y texto no vacío; el
+ *  espejo §123 y las peticiones del puente nunca se importan como
+ *  respuesta (eso sería la Sala hablándose a sí misma). */
+export function extractSalaBridgeReplies(rows: unknown, threadId: string): SalaBridgeReply[] {
+  if (!Array.isArray(rows) || !threadId) return []
+  const replies: SalaBridgeReply[] = []
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue
+    const r = row as Record<string, unknown>
+    const body = r.body && typeof r.body === "object" ? (r.body as Record<string, unknown>) : null
+    if (!body || body.salaBridgeReply !== true) continue
+    if (body.salaThreadId !== threadId) continue
+    const text = typeof body.text === "string" ? body.text.trim() : ""
+    if (!text) continue
+    const gatewayId = typeof r.id === "string" && r.id ? r.id : ""
+    if (!gatewayId) continue
+    replies.push({
+      gatewayId,
+      threadId,
+      text,
+      sentAt: typeof r.sent_at === "string" ? r.sent_at : "",
+    })
+  }
+  return replies.sort((a, b) => a.sentAt.localeCompare(b.sentAt))
+}
+
+/** Convierte respuestas del puente en mensajes del hilo, saltando las
+ *  que ya están (id estable «gateway-<fila>»): importar en cada
+ *  apertura/poll nunca duplica la respuesta de Amani. */
+export function planSalaBridgeImport(
+  existingMessageIds: string[],
+  replies: SalaBridgeReply[],
+  timeLabel: (sentAt: string) => string,
+): SalaBridgeThreadMessage[] {
+  const existing = new Set(existingMessageIds)
+  const planned: SalaBridgeThreadMessage[] = []
+  for (const reply of replies) {
+    const id = SALA_BRIDGE_MESSAGE_PREFIX + reply.gatewayId
+    if (existing.has(id)) continue
+    existing.add(id)
+    planned.push({
+      id,
+      role: "assistant",
+      content: reply.text,
+      agentId: "muse",
+      agentName: "Amani",
+      time: timeLabel(reply.sentAt),
+    })
+  }
+  return planned
+}

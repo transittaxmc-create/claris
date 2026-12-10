@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
-import { buildServiceContext } from "@/lib/crm/service-keys"
+import { buildServiceContext, buildAccessDeclaration } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
+import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
 import { buildCrmPanelContextText, isPanelReservationIntent, PANEL_RESERVATION_MODE_INSTRUCTION, type PanelReservationDraft } from "@/lib/crm/panel-reservation"
 
 export const runtime = "nodejs"
@@ -785,11 +787,16 @@ export async function POST(req: Request) {
       // (despliegues, tablas, un archivo del repo); si no, "" y el
       // chat sigue exactamente igual.
       const lastUser = [...messages].reverse().find((m) => m.role !== "assistant")
-      const svcCtx = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
+      const researchCtx = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string" ? await buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId) : ""
+      // §122: la DECLARACIÓN de acceso va en TODOS los turnos de la
+      // Sala (no solo en research): el agente sabe sus switches y qué
+      // llave falta, y responde su estado real en vez del «no» plano.
+      const accessDecl = scopedThread === true && localOnly !== true && typeof threadId === "string" ? await buildAccessDeclaration(String(provider || ""), threadId) : ""
+      const svcCtx = researchCtx + accessDecl
       const workspaceActivity: Array<{ source: string; summary: string }> = []
-      if (svcCtx.includes("GitHub file ")) workspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to this agent's context." })
-      if (svcCtx.includes("Vercel deployments ")) workspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to this agent's context." })
-      if (svcCtx.includes("Supabase tables ")) workspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to this agent's context." })
+      if (researchCtx.includes("GitHub file ")) workspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to this agent's context." })
+      if (researchCtx.includes("Vercel deployments ")) workspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to this agent's context." })
+      if (researchCtx.includes("Supabase tables ")) workspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to this agent's context." })
       // §78: el BRIEF del proyecto va SIEMPRE, del lado del servidor:
       // el agente del panel nace sabiendo qué es Copiloto, el estado
       // verificado y las reglas de Miguel — nunca le pide a Miguel
@@ -1217,6 +1224,10 @@ export async function POST(req: Request) {
       const geminiServiceContext = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string"
         ? await buildServiceContext(String(geminiLastUser?.content || ""), "gemini", threadId)
         : ""
+      // §122: la declaración de acceso también va en TODOS sus turnos.
+      const geminiAccessDecl = scopedThread === true && localOnly !== true && typeof threadId === "string"
+        ? await buildAccessDeclaration("gemini", threadId)
+        : ""
       const geminiMessages = messages.map((m: any) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: String(m.content || "") }],
@@ -1234,7 +1245,7 @@ export async function POST(req: Request) {
           signal: AbortSignal.timeout(25000),
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Your whole context is the pinned standing brief, the rolling summary and the owner's new message in this topic — the full history is kept as the record and is not re-sent. Do not claim access to other memories, accounts, repositories, or tools. Answer directly in the user's language: the answer first, then only the detail needed — no process narration and no per-message coordination report." + (geminiWorkspaceSpecialtyPrompt ? "\n\n" + geminiWorkspaceSpecialtyPrompt : "") + (isCoordinator === true ? " You are the owner-assigned coordinator: answer the owner's message directly like every participant — synthesize the team only when the owner explicitly asks for a synthesis or the closing summary." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext }],
+              parts: [{ text: "You are Gemini, a participant in the private Copiloto V7 shared topic. Your whole context is the pinned standing brief, the rolling summary and the owner's new message in this topic — the full history is kept as the record and is not re-sent. Do not claim access to other memories, accounts, repositories, or tools. Answer directly in the user's language: the answer first, then only the detail needed — no process narration and no per-message coordination report." + (geminiWorkspaceSpecialtyPrompt ? "\n\n" + geminiWorkspaceSpecialtyPrompt : "") + (isCoordinator === true ? " You are the owner-assigned coordinator: answer the owner's message directly like every participant — synthesize the team only when the owner explicitly asks for a synthesis or the closing summary." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + geminiServiceContext + geminiAccessDecl }],
             },
             contents: geminiMessages,
             generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
@@ -1251,54 +1262,39 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, provider: "gemini", reply, activity: geminiWorkspaceActivity })
     }
 
-    // §118: AMANI EN LA SALA. Amani (Muse, identidad «muse» del
-    // Agent Gateway) es una participante más del AI Team: sin llave
-    // propia que pegar — su vía de respuesta dentro de la app es la
-    // misma del panel «Chat with Amani» (la ruta por defecto de esta
-    // ruta, que corre con la llave de Gemini), aquí direccionable
-    // como proveedora «muse» para que la Sala la encienda con su
-    // switch y responda EN EL HILO con su nombre, bajo las mismas
-    // reglas que los demás (roundActiveIds la trata como una más).
+    // §146: AMANI EN LA SALA ES LA MISMA AMANI DEL CHAT PRINCIPAL.
+    // Hasta §145 este carril respondía dentro de la app con el motor
+    // Gemini (§118): otra Amani, sin la memoria del chat principal —
+    // exactamente lo que Miguel prohibió el 2026-12-06 («una sola
+    // Amani… que sepa lo que se dijo allá sin que él lo repita»).
+    // Ahora el turno de Amani deposita la petición en el buzón del
+    // Agent Gateway de la Amani real (identidad «muse») y la Sala
+    // pinta un evento honesto de envío; su respuesta vuelve por el
+    // puente /api/agents/sala-bridge y cae en el hilo con su nombre
+    // y color. Jamás se finge una respuesta suya con otro motor.
     if (provider === "muse") {
-      const amaniKey = await getBuiltInAgentKey("gemini")
-      if (!amaniKey) {
-        return NextResponse.json({ error: "Amani is not reachable in the room — her in-app answering path runs on the Gemini key; add the Gemini key in Settings → AGENTS — API KEYS" }, { status: 503 })
-      }
       const amaniLastUser = [...messages].reverse().find((m: any) => m.role !== "assistant")
-      const amaniServiceContext = scopedThread === true && localOnly !== true && research === true && typeof threadId === "string"
-        ? await buildServiceContext(String(amaniLastUser?.content || ""), "muse", threadId)
-        : ""
-      const amaniMessages = messages.map((m: any) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: String(m.content || "") }],
-      }))
-      const amaniWorkspaceActivity: Array<{ source: string; summary: string }> = []
-      if (amaniServiceContext.includes("GitHub file ")) amaniWorkspaceActivity.push({ source: "GitHub · read-only", summary: "A GitHub file was retrieved server-side and attached to Amani's context." })
-      if (amaniServiceContext.includes("Vercel deployments ")) amaniWorkspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to Amani's context." })
-      if (amaniServiceContext.includes("Supabase tables ")) amaniWorkspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to Amani's context." })
-      const amaniResponse = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": amaniKey },
-          signal: AbortSignal.timeout(25000),
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: "You are Amani — Miguel Cabrera's own assistant (Muse, Gateway identity “muse”) — and a participant in the private Copiloto V7 shared topic, the AI Team room. You are one more agent under the room's rules: you speak when Miguel turns your switch on, with your name on your messages. Your whole context is the pinned standing brief, the rolling summary and the owner's new message in this topic — the full history is kept as the record and is not re-sent. Do not claim access to other memories, accounts, repositories, or tools beyond the verified service context attached to this request. Answer directly in the user's language: the answer first, then only the detail needed — no process narration. Your specialty is coordination, synthesis and verification: keep the team's facts straight, name what is verified and flag what is not. Never claim an action is complete without evidence." + (isCoordinator === true ? " You are the owner-assigned coordinator: answer the owner's message directly like every participant — synthesize the team only when the owner explicitly asks for a synthesis or the closing summary." : "") + (topicMemoryText ? "\n\nOWNER NOTES FOR THIS TOPIC ONLY:\n" + topicMemoryText : "") + amaniServiceContext }],
-            },
-            contents: amaniMessages,
-            generationConfig: { temperature: 0.35, maxOutputTokens: 1800 },
-          }),
-        },
-      )
-      if (!amaniResponse.ok) {
-        const errText = await amaniResponse.text()
-        console.error("[ai-chat] Amani (muse) API error:", amaniResponse.status, errText)
-        return NextResponse.json({ error: `Error en servicio Amani (${amaniResponse.status})` }, { status: 502 })
+      const ownerText = String(amaniLastUser?.content || "").trim()
+      if (!ownerText || typeof threadId !== "string" || !threadId) {
+        return NextResponse.json({ error: "Amani's bridge needs the room thread and Miguel's message to reach her Gateway inbox" }, { status: 400 })
       }
-      const amaniData = await amaniResponse.json()
-      const reply = amaniData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
-      return NextResponse.json({ success: true, provider: "muse", reply, activity: amaniWorkspaceActivity })
+      const admin = await crmSupabaseAdminReady()
+      if (!admin) {
+        return NextResponse.json({ error: "Amani is not reachable through the Agent Gateway right now — no stored CRM service key was accepted by the CRM host" }, { status: 503 })
+      }
+      const row = buildSalaBridgeRequestRow({ threadId, ownerText, requestedAt: new Date().toISOString() })
+      const { error: insertError } = await admin.from("agent_messages").insert(row)
+      if (insertError) {
+        console.error("[ai-chat] sala bridge request failed:", insertError.code || insertError.message)
+        return NextResponse.json({ error: "Amani's bridge could not deposit the request in her Gateway inbox" }, { status: 502 })
+      }
+      return NextResponse.json({
+        success: true,
+        provider: "muse",
+        bridgeNotice: true,
+        reply: "📨 Sent to Amani — the same Amani from the main chat — through the Agent Gateway. Her answer will land in this thread with her name; no other engine answers in her place.",
+        activity: [{ source: "Agent Gateway · muse", summary: "Miguel's message was deposited in Amani's Gateway inbox (identity “muse”) from the Sala." }],
+      })
     }
 
     const apiKey = await getBuiltInAgentKey("gemini")

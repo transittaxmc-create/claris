@@ -1,0 +1,74 @@
+/**
+ * §146 — PUENTE GATEWAY → SALA: una sola Amani.
+ * Ejecutar: npx tsx --test tests/sala-bridge.test.ts
+ */
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { readFileSync } from "node:fs"
+import {
+  buildSalaBridgeRequestRow,
+  extractSalaBridgeReplies,
+  planSalaBridgeImport,
+} from "../lib/crm/sala-bridge"
+
+const THREAD = "11111111-2222-4333-8444-555555555555"
+
+test("request row deposits in the real Amani's Gateway inbox, authorship explicit", () => {
+  const row = buildSalaBridgeRequestRow({
+    threadId: THREAD,
+    threadTitle: "Debate",
+    ownerText: "Amani, ¿cómo va Copiloto?",
+    requestedAt: "2026-12-10T12:00:00.000Z",
+  })
+  assert.equal(row.sender_agent_id, "muse")
+  assert.equal(row.recipient_agent_id, "muse")
+  assert.match(String(row.subject), /Miguel te pide respuesta, Amani/)
+  const body = row.body as Record<string, unknown>
+  assert.equal(body.salaBridgeRequest, true)
+  assert.equal(body.salaThreadId, THREAD)
+  assert.match(String(body.text), /salaBridgeReply/)
+  assert.match(String(body.text), /¿cómo va Copiloto\?/)
+  assert.match(String(row.idempotency_key), /^sala-bridge-request-v1:/)
+})
+
+test("only marked replies for the exact thread extract; mirror/request rows never import", () => {
+  const rows = [
+    { id: "r1", sent_at: "2026-12-10T12:05:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Aquí estoy, Miguel." } },
+    { id: "r2", sent_at: "2026-12-10T12:06:00Z", body: { salaBridgeReply: true, salaThreadId: "other-thread", text: "No es de este hilo" } },
+    { id: "r3", sent_at: "2026-12-10T12:07:00Z", body: { salaMirror: true, salaThreadId: THREAD, text: "espejo §123" } },
+    { id: "r4", sent_at: "2026-12-10T12:08:00Z", body: { salaBridgeRequest: true, salaThreadId: THREAD, text: "petición" } },
+    { id: "r5", sent_at: "2026-12-10T12:09:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "   " } },
+    { id: "r0", sent_at: "2026-12-10T12:01:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Primera respuesta" } },
+  ]
+  const replies = extractSalaBridgeReplies(rows, THREAD)
+  assert.deepEqual(replies.map((r) => r.gatewayId), ["r0", "r1"])
+  assert.equal(extractSalaBridgeReplies(null, THREAD).length, 0)
+  assert.equal(extractSalaBridgeReplies(rows, "").length, 0)
+})
+
+test("import is idempotent by stable gateway id and paints Amani with her name", () => {
+  const replies = extractSalaBridgeReplies(
+    [{ id: "r1", sent_at: "2026-12-10T12:05:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Aquí estoy." } }],
+    THREAD,
+  )
+  const first = planSalaBridgeImport(["u1"], replies, () => "7:05 AM")
+  assert.equal(first.length, 1)
+  assert.equal(first[0].id, "gateway-r1")
+  assert.equal(first[0].agentId, "muse")
+  assert.equal(first[0].agentName, "Amani")
+  const second = planSalaBridgeImport(["u1", "gateway-r1"], replies, () => "7:05 AM")
+  assert.equal(second.length, 0)
+})
+
+test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports replies", () => {
+  const aiChat = readFileSync(new URL("../app/api/ai-chat/route.ts", import.meta.url), "utf8")
+  const museBlock = aiChat.slice(aiChat.indexOf('if (provider === "muse")'), aiChat.indexOf('const apiKey = await getBuiltInAgentKey("gemini")'))
+  assert.match(museBlock, /buildSalaBridgeRequestRow/)
+  assert.match(museBlock, /bridgeNotice: true/)
+  assert.doesNotMatch(museBlock, /generativelanguage/)
+  const workspace = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
+  assert.match(workspace, /\/api\/agents\/sala-bridge\?threadId=/)
+  assert.match(workspace, /bridgeNotice/)
+  const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
+  assert.doesNotMatch(keys, /muse: geminiStatus/)
+})

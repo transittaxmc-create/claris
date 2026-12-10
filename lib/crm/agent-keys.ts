@@ -608,13 +608,12 @@ export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
 }
 
 export type AgentsStatus = {
-  /** §118: Amani (Muse, identidad «muse» del Gateway) es una
-   *  participante más de la Sala. No tiene llave propia que pegar:
-   *  su vía de respuesta dentro de la app es la del panel «Chat with
-   *  Amani» (la ruta por defecto de /api/ai-chat), que corre con la
-   *  llave de Gemini — su disponibilidad ES la de ese motor, y se
-   *  reporta espejada de Gemini como la de Antigravity, sin fingir
-   *  una llave que no existe. */
+  /** §146: Amani (Muse, identidad «muse» del Gateway) es una
+   *  participante más de la Sala y ES la misma Amani del chat
+   *  principal: su turno deposita la petición en su buzón del Agent
+   *  Gateway y su respuesta vuelve por el puente sala-bridge. No
+   *  tiene llave que pegar ni corre en el motor de otro agente; su
+   *  disponibilidad es la del puente del servidor. */
   muse: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   gemini: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   /** §84: Antigravity no tiene llave propia — su estado ES el de
@@ -673,9 +672,10 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
   // es exactamente el de Gemini (misma fuente, mismo configurado).
   const geminiStatus = st("gemini")
   return {
-    // §118: Amani responde en la app por la vía del panel, que corre
-    // con la llave de Gemini — su disponibilidad es la de Gemini.
-    muse: geminiStatus,
+    // §146: Amani es la misma del chat principal vía Agent Gateway
+    // (identidad «muse»): configurada siempre del lado del servidor,
+    // sin llave que pegar y sin espejar el estado de Gemini.
+    muse: { configured: true, source: "env" as const },
     gemini: geminiStatus,
     antigravity: geminiStatus,
     deepseek: st("deepseek"),
