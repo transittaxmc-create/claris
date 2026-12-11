@@ -29,6 +29,7 @@ import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from 
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { whatsappThreadUrl } from "@/lib/crm/client-match"
 import { saveToLocalVault } from "@/lib/crm/local-vault"
+import { RequestDocsButton } from "./request-docs"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { agendaBlockForBill, billSourceMarker, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
@@ -1095,6 +1096,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone) && (
             <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone)} target="_blank" rel="noreferrer">💬 {tx("Open in WhatsApp")}</a>
           )}
+          <RequestDocsButton clientId={knownClient?.id} clientName={displayName} phone={m.direction === "outbound" ? (m.toPhone || "") : (m.fromPhone || "")} />
         </div>
         </div>
         <div className="msgsheet-scroll" ref={scrollRef}>

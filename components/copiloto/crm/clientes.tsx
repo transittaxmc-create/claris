@@ -14,6 +14,7 @@ import { useMemo, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, fmtPickupTime, frequentPlaces, initials, money, normalizeAccount, phoneKey } from "./helpers"
 import { tx } from "./i18n"
+import { RequestDocsButton } from "./request-docs"
 import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
 import { CLIENT_LIST_TAGS, CLIENT_SOURCES, CLIENT_STATUSES, emptyClient, type Client, type ClientStatus } from "./types"
@@ -187,6 +188,10 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
         {c.email && <div className="kv"><span>{tx("Email")}</span><b>{c.email}</b></div>}
+        <div style={{ marginTop: 10 }}>
+          <RequestDocsButton clientId={c.id} clientName={c.name} phone={c.phone} email={c.email}
+            onRecord={(note) => ctx.saveClient({ ...c, notes: [c.notes, note].filter(Boolean).join("\n") })} />
+        </div>
         {/* §125: el campo Social EXISTE en la ficha (orden de
             Miguel, 2026-12-08) y queda vacío — el dato no se pone
             por ahora y la importación nunca lo trae. */}
