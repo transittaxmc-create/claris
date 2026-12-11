@@ -39,6 +39,10 @@ export type Client = {
   accountNumber: string
   photos: CrmPhoto[]
   createdAt: string
+  /** §157: hora de la última edición de la ficha; viaja a la nube
+   *  (updated_at) y la guarda anti-pisada la compara. Opcional por
+   *  las copias viejas que aún no lo traen. */
+  updatedAt?: string
   // EXTRA (prototipo, solo dispositivo)
   address: string
   specialFare: string
@@ -63,16 +67,10 @@ export type Client = {
 
 export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy", "ssn", "listTag"] as const
 
-/** Los indicadores del escáner, con las etiquetas exactas de
+/** Los TRES indicadores del escáner, con las etiquetas exactas de
  *  Miguel (2026-12-08 12:51 EST) — reemplazan el juego anterior
- *  (…/Transportación/Island City). No renombrar ni fusionar.
- *  §139 (2026-12-09): se añade la CUARTA, la otra compañía de
- *  Miguel — «Brakha Group Tax Services», sus impuestos — con el
- *  mismo comportamiento que las tres de transporte.
- *  §140 (2026-12-09): por orden de Miguel, las dos primeras pasan a
- *  nombres temporales «Other 1» y «Other 2» hasta que él les ponga
- *  nombre definitivo; las otras dos quedan igual. */
-export const CLIENT_LIST_TAGS = ["Other 1", "Other 2", "Island City Transit", "Brakha Group Tax Services"] as const
+ *  (…/Transportación/Island City). No renombrar ni fusionar. */
+export const CLIENT_LIST_TAGS = ["Ground Transportation", "Island City Transportation", "Island City Transit"] as const
 
 export type ReservationStatus = "Requested" | "Confirmed" | "Completed" | "Cancelled"
 export type PickupKind = "standard" | "airport"
@@ -413,6 +411,7 @@ export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
     ...emptyClient(),
     ...raw,
     accountNumber: typeof raw.accountNumber === "string" ? raw.accountNumber : "",
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
     photos: Array.isArray(raw.photos) ? raw.photos : [],
     address: typeof raw.address === "string" ? raw.address : "",
     specialFare: typeof raw.specialFare === "string" ? raw.specialFare : "",

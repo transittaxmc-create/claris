@@ -52,6 +52,7 @@ export function DataScreen({
   info,
   saveError,
   syncCode,
+  dataSyncNote,
   syncMessage,
   syncTone,
   syncing,
@@ -71,6 +72,8 @@ export function DataScreen({
   info: StorageInfo | null
   saveError: string | null
   syncCode: string | null
+  /** §157: último ciclo del sync automático entre teléfonos, en claro. */
+  dataSyncNote?: string | null
   syncMessage: string | null
   syncTone: "ok" | "error" | "info"
   syncing: boolean
@@ -675,6 +678,11 @@ export function DataScreen({
             Enter the same private code on both phones. Trips are encrypted here before leaving and nobody else
             (not even the server) can read them. Without the code there is no sync.
           </p>
+          {dataSyncNote && (
+            <p className="mb-2 rounded-xl border border-[var(--n1-border)] bg-[var(--bg-app)] p-2.5 text-[11px] font-semibold leading-tight text-[var(--ink)]">
+              {dataSyncNote}
+            </p>
+          )}
 
           {syncCode ? (
             <div className="space-y-2">

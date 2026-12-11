@@ -193,14 +193,6 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
           {loading ? "LOADING…" : "VIEW PAYMENT HISTORY"}
         </button>
       </div>
-      {reservation.paid && reservation.payRef && (["Square", "Efectivo"].includes(reservation.paymentMethod) || (reservation.paymentMethod === "Cash App" && reservation.payVia === "Square Cash App Pay") || (["Zelle", "Venmo", "Bank Transfer", "Cash App"].includes(reservation.paymentMethod) && reservation.payVia === "Square External")) && (
-        <div style={{ marginTop: 8 }}>
-          <button type="button" className="btn" style={{ width: "100%", minHeight: 42 }} disabled={receiptBusy} onClick={() => void reprintSquareTerminalReceipt()}>
-            {receiptBusy ? "REQUESTING TERMINAL PRINT…" : "REPRINT SQUARE RECEIPT ON CAR TERMINAL"}
-          </button>
-          {receiptMessage && <p role="status" style={{ fontSize: 12, color: "var(--muted)" }}>{receiptMessage}</p>}
-        </div>
-      )}
       {expanded && (
         <div style={{ marginTop: 10, padding: 10, border: "1px solid var(--line)", borderRadius: 10 }}>
           <div className="notebox">
@@ -250,11 +242,6 @@ export function PaymentAuditPanel({ ctx, reservation }: { ctx: CrmCtx; reservati
               {typeof event.amount_cents === "number" && <div>Amount: {event.currency || "USD"} {(event.amount_cents / 100).toFixed(2)}</div>}
               {event.provider_reference && <div>Reference: {event.provider_reference}</div>}
               {event.reason && <div style={{ color: "var(--muted)" }}>{event.reason}</div>}
-              {event.new_snapshot?.crm_invoice_record_id && ["square_cash_app_pay", "square_invoice_card"].includes(String(event.provider || "")) && (
-                <button type="button" className="btn" style={{ minHeight: 34, marginTop: 6 }} disabled={refreshingEventId === event.id} onClick={() => void refreshSquareInvoice(event)}>
-                  {refreshingEventId === event.id ? "CHECKING SQUARE…" : "CHECK SQUARE PAYMENT / REFUND STATUS"}
-                </button>
-              )}
             </div>
           ))}
         </div>

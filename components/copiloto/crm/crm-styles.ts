@@ -416,4 +416,7 @@ export const CRM_CSS = `
 .crmx .pay2-r-stripe img{height:24px;width:auto;display:block}
 .crmx .pay2-r-secure{margin:8px 0 0;color:#1E9E57;font-weight:700;font-size:13.5px}
 .crmx .pay2-r-thanks{margin:12px 0 0;text-align:center;color:#5A6B84;font-size:13px;font-weight:600}
+/* §158: en pantallas bajas (Samsung en Chrome ~412x780) las hojas
+   usan el alto completo; en el iPhone (956px) no se activa. */
+@media (max-height:850px) and (max-width:480px){.crmx .sheet{max-height:100dvh;border-radius:0}}
 `

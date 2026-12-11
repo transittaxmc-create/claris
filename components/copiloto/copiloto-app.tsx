@@ -82,6 +82,7 @@ import {
   type Tombstones,
 } from "@/lib/sync"
 import { DATA_SYNC_KEY_STORAGE, resolveDataSyncKey, syncDataWithServer } from "@/lib/data-sync"
+import { dataSyncNoteText } from "@/lib/crm/sync-state"
 import { localDateKey } from "@/lib/dates"
 import { compareVersion } from "@/lib/version-check"
 import { getAppLang, setAppLang, txApp, txAppText, L, LANG_EVENT, type AppLang } from "@/lib/app-lang"
@@ -408,6 +409,9 @@ export function CopilotoApp() {
   // Sync automático entre teléfonos (/api/data/*, sin código): activo
   // solo si hay llave guardada en este teléfono. Silencioso siempre.
   const [dataSyncKey, setDataSyncKey] = useState<string | null>(null)
+  // §157: el último ciclo del sync automático, VISIBLE en DATA. Antes
+  // todo fallo se tragaba y el teléfono sin sesión parecía "al día".
+  const [dataSyncNote, setDataSyncNote] = useState<string | null>(null)
   const dataSyncInFlight = useRef(false)
   const dataAutoSynced = useRef(false)
   const dataDebounce = useRef<number | null>(null)
@@ -1064,6 +1068,9 @@ export function CopilotoApp() {
           expenseTombstonesRef.current,
           collectLocalFinance(),
         )
+        setDataSyncNote(
+          dataSyncNoteText({ ok: result.ok, status: result.status, reason: result.reason, at: new Date().toISOString() }),
+        )
         if (result.ok && Array.isArray(result.trips)) {
           applyMergedFinance(result.finance)
           const next = result.trips as Trip[]
@@ -1416,6 +1423,7 @@ export function CopilotoApp() {
               info={info}
               saveError={saveError}
               syncCode={syncCode}
+              dataSyncNote={dataSyncNote}
               syncMessage={syncMessage}
               syncTone={syncTone}
               syncing={syncing}

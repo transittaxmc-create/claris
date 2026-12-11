@@ -26,6 +26,12 @@ export function CrmCloudPanel({ ctx }: { ctx: CrmCtx }) {
           </div>
           <div className="notebox" style={{ margin: "4px 0 0" }}>
             {tx("Your clients, reservations and messages are in your CRM cloud.")}
+            {ctx.userEmail && (
+              <div style={{ marginTop: 4 }}>
+                {tx("Signed in on this phone as")} <b>{ctx.userEmail}</b>
+                <div>{tx("Both phones must show the SAME account here, or each one keeps its own copy.")}</div>
+              </div>
+            )}
           </div>
           {ctx.messagesPending && (
             <div className="err" style={{ marginTop: 4 }}>

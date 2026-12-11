@@ -12,13 +12,14 @@ import { addDaysKey, money, todayKey } from "./helpers"
 import { tx } from "./i18n"
 import { chargeTotal } from "./sheets"
 import { payLabel } from "./types"
-import { SquareInvoicesPanel } from "./square-invoices"
-import { SquareReceiptButton } from "./square-receipt"
 
 export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
   const today = todayKey()
   const days = Array.from({ length: 7 }, (_, i) => addDaysKey(today, i - 6))
-  const paid = ctx.reservations.filter((r) => r.paid)
+  // §160: una referencia SQ-SIM es una simulación vieja, nunca un
+  // pago real: no suma en cobros ni se pinta como PAID.
+  const isSimulated = (r: (typeof ctx.reservations)[number]) => (r.payRef || "").startsWith("SQ-SIM")
+  const paid = ctx.reservations.filter((r) => r.paid && !isSimulated(r))
   const sumOn = (key: string) => paid.filter((r) => r.paidAt === key).reduce((s, r) => s + chargeTotal(r), 0)
   const weekTotal = days.reduce((s, k) => s + sumOn(k), 0)
   // Escala FIJA de las barras (Grok, 2026-11-29): $600 cobrados en un día =
@@ -35,12 +36,11 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
     if (!byClient.has(k)) byClient.set(k, [])
     byClient.get(k)!.push(r)
   }
-  const history = [...paid].sort((a, b) => (b.paidAt || "").localeCompare(a.paidAt || "")).slice(0, 15)
+  const history = ctx.reservations.filter((r) => r.paid).sort((a, b) => (b.paidAt || "").localeCompare(a.paidAt || "")).slice(0, 15)
   const clientName = (id: string) => ctx.clients.find((c) => c.id === id)?.name || "—"
 
   return (
     <>
-      <SquareInvoicesPanel signedIn={ctx.signedIn} reservations={ctx.reservations} clients={ctx.clients} />
       <p className="lab" style={{ margin: "2px 0 6px", fontSize: 13 }}>{tx("LAST 7 DAYS — COLLECTED")}</p>
       <div className="card">
         <div className="bars">
@@ -97,14 +97,13 @@ export function CobrosTab({ ctx }: { ctx: CrmCtx }) {
                 {r.passengerName || clientName(r.clientId)} — {money(chargeTotal(r))}
               </span>
               <span className="row-s">
-                {tx("Paid")} {r.paidAt || "—"} · {payLabel(r.paymentMethod)}
-                {r.payRef ? ` · ${r.payRef}` : ""}
-                {r.receiptChoice ? ` · ${tx("Receipt:")} ${tx(r.receiptChoice)}` : ""}
+                {isSimulated(r)
+                  ? tx("Simulated test — not a real payment. Open it and Delete it.")
+                  : `${tx("Paid")} ${r.paidAt || "—"} · ${payLabel(r.paymentMethod)}${r.payRef ? ` · ${r.payRef}` : ""}${r.receiptChoice ? ` · ${tx("Receipt:")} ${tx(r.receiptChoice)}` : ""}`}
               </span>
             </span>
-            <span className="stchip st-sent">{tx("PAID")}</span>
+            <span className={isSimulated(r) ? "stchip st-discarded" : "stchip st-sent"}>{isSimulated(r) ? tx("SIMULATED") : tx("PAID")}</span>
           </button>
-          {r.paymentMethod === "Square" && r.payRef && <SquareReceiptButton paymentId={r.payRef} />}
         </div>
       ))}
     </>

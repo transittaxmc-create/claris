@@ -1,1 +1,18 @@
-import{NextResponse}from"next/server";import{decryptSquareToken,getCrmMfaSession,getSquareConnection,squareBaseUrl}from"@/lib/crm/square";export const runtime="nodejs",dynamic="force-dynamic";export async function POST(){const auth=await getCrmMfaSession();if(!auth.session)return NextResponse.json({error:auth.error},{status:auth.error==="mfa_required"?403:401});const s=auth.session;try{const c=await getSquareConnection(s.supabase,s.userId);if(!c)return NextResponse.json({ok:true,status:"not_connected"});const id=process.env.SQUARE_APPLICATION_ID||"",secret=process.env.SQUARE_APPLICATION_SECRET||"";if(!id||!secret)return NextResponse.json({error:"square_application_credentials_not_configured",message:"Provider revocation credentials are missing; the connection was not changed."},{status:503});const response=await fetch(squareBaseUrl(c.environment)+"/oauth2/revoke",{method:"POST",headers:{"Content-Type":"application/json","Square-Version":process.env.SQUARE_API_VERSION||"2026-11-18",Authorization:"Client "+secret},body:JSON.stringify({client_id:id,access_token:decryptSquareToken(c.access_token_ciphertext),revoke_only_access_token:false}),cache:"no-store",signal:AbortSignal.timeout(15_000)});const revokeResult=await response.json().catch(()=>({success:false}));if(!response.ok||revokeResult.success!==true)return NextResponse.json({error:"square_provider_revoke_failed",message:"Square did not confirm revocation; the saved connection was left unchanged."},{status:502});const{error}=await s.supabase.from("crm_square_connections").update({status:"revoked",access_token_ciphertext:"",refresh_token_ciphertext:"",refresh_token_expires_at:null,refresh_lock_id:null,refresh_lock_until:null,device_id:null,device_code_id:null,device_code_expires_at:null,updated_at:new Date().toISOString()}).eq("user_id",s.userId);if(error)throw error;return NextResponse.json({ok:true,status:"revoked",providerRevoked:true})}catch{return NextResponse.json({error:"square_disconnect_failed"},{status:502})}}
+import { NextResponse } from "next/server"
+
+/**
+ * §160 (Miguel, 2026-12-11 06:10 EST): Square está DESCONECTADO
+ * completamente de Copiloto. Esta ruta ya no llama a Square ni a
+ * ningún servicio: responde 410 siempre. El merchant de tarjeta es
+ * Stripe (activación pendiente de su cuenta, fuera de la app).
+ */
+const gone = () =>
+  NextResponse.json(
+    { error: "square_disconnected", message: "Square is disconnected from Copiloto." },
+    { status: 410 },
+  )
+export const GET = gone
+export const POST = gone
+export const PUT = gone
+export const PATCH = gone
+export const DELETE = gone

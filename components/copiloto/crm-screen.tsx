@@ -43,6 +43,7 @@ import { L as appL } from "@/lib/app-lang"
 import type { Session } from "@supabase/supabase-js"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
+import { crmSyncBanner } from "@/lib/crm/sync-state"
 import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval } from "@/lib/crm/outbox"
@@ -139,6 +140,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const [ignoredMsgIds, setIgnoredMsgIds] = useState<Set<string>>(new Set())
   const [lang, setLangState] = useState<CrmLang>(() => getLang())
   const [session, setSession] = useState<Session | null>(null)
+  // §157: hasta que getSession responde no se sabe si este teléfono
+  // tiene sesión; el aviso de "no actualiza" espera a saberlo.
+  const [sessionResolved, setSessionResolved] = useState(false)
   const [cloudBusy, setCloudBusy] = useState(false)
   const [cloudError, setCloudError] = useState("")
   const [messagesPendingFlag, setMessagesPendingFlag] = useState(false)
@@ -246,9 +250,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   useEffect(() => {
     const sb = crmSupabaseBrowser()
     if (!sb) return
-    sb.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => {})
+    sb.auth.getSession()
+      .then(({ data }) => { setSession(data.session); setSessionResolved(true) })
+      .catch(() => setSessionResolved(true))
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => {
       setSession(s)
+      setSessionResolved(true)
       if (!s) {
         // OJO (de producción): los conjuntos sincronizados persistidos
         // NO se limpian al cerrar sesión — son memoria del dispositivo.
@@ -667,8 +674,12 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
 
   /* ── Mutaciones ──────────────────────────────────────────────── */
   const saveClient = useCallback((c: Client) => {
-    dirty.current.clients.add(c.id)
-    setClients((prev) => (prev.some((x) => x.id === c.id) ? prev.map((x) => (x.id === c.id ? c : x)) : [...prev, c]))
+    // §157: la ficha lleva su hora de edición como reservas y
+    // mensajes — la guarda del servidor la usa para que una copia
+    // vieja de otro teléfono no pise esta edición.
+    const stamped = { ...c, updatedAt: new Date().toISOString() }
+    dirty.current.clients.add(stamped.id)
+    setClients((prev) => (prev.some((x) => x.id === stamped.id) ? prev.map((x) => (x.id === stamped.id ? stamped : x)) : [...prev, stamped]))
   }, [])
   const saveReservation = useCallback((r: CRMReservation) => {
     dirty.current.reservations.add(r.id)
@@ -744,22 +755,18 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     setMessages((prev) => prev.map((m) => (m.clientId === id ? { ...m, clientId: "" } : m)))
   }, [])
   const removeReservation = useCallback((id: string) => {
-    // REGLA DEL LIBRO (Miguel, 2026-12-08): una reserva ya asentada
-    // (paid) NO se borra directo — el original queda intacto y la
-    // corrección va por contra-asiento. Mismo patrón que la guarda
-    // de mensajes aprobados/despachados de removeMessage. Todo lo
-    // demás (no cobrado aún, cerrado o no, con ficha o huérfano) se
-    // borra: el id queda en borrados pendientes hasta que la nube
-    // confirma, para que el pull no lo resucite.
-    const existing = reservations.find((r) => r.id === id)
-    if (existing && !canEditOrDeleteReservation(existing)) {
-      toast(tx("Already in the books — a paid trip can't be deleted. Corrections are made with a compensating entry."))
-      return
-    }
+    // §159 (Miguel, 2026-12-11 06:05 EST, foto BOOKINGS): tres
+    // trabajos Completed de prueba que no podía borrar. El dueño
+    // borra el booking que elija — también Completed y marcado
+    // paid (misma disciplina que §156 en mensajes). EDITAR una
+    // reserva paid sigue cerrado por el candado financiero; borrar
+    // es su decisión, con confirmación que avisa si está en el
+    // Libro. La tumba va SIEMPRE: el pull la honra y la nube borra
+    // la fila, así no resucita al reabrir ni al sincronizar.
     dirty.current.reservations.delete(id)
-    if (synced.current.reservations.has(id)) { pendingDeletes.current.reservations.add(id); persistPendingDeletes("reservations") }
+    pendingDeletes.current.reservations.add(id); persistPendingDeletes("reservations")
     setReservations((prev) => prev.filter((r) => r.id !== id))
-  }, [reservations, toast, persistPendingDeletes])
+  }, [persistPendingDeletes])
   const removeMessage = useCallback((id: string) => {
     // §156 (Miguel, 2026-12-10 14:13: «Delete not working»): el
     // dueño borra el registro que elija — también una prueba
@@ -1167,6 +1174,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     lang, setLang,
     signedIn: !!session,
     ownerId,
+    userEmail: session?.user?.email || "",
     cloudBusy, cloudError, messagesPending: messagesPendingFlag,
     signIn, signOut,
     refreshCloud: () => { lastPullAt.current = 0; void pullFromCloud() },
@@ -1353,6 +1361,37 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
               </button>
             </div>
             <main>
+              {/* §157 (Miguel, 2026-12-11: «en el Samsung no se
+                  actualiza… mismo link»): si ESTE teléfono no está
+                  trayendo la nube — sin sesión en este almacén, error
+                  de lectura, o mensajes pendientes — se dice ARRIBA,
+                  en todas las pestañas, con el botón que lo arregla.
+                  Antes la copia local vieja se enseñaba en silencio y
+                  el único aviso vivía escondido en Settings. */}
+              {(() => {
+                const banner = crmSyncBanner({
+                  sessionResolved,
+                  signedIn: !!session,
+                  cloudError,
+                  messagesPending: messagesPendingFlag,
+                })
+                if (!banner) return null
+                return (
+                  <div className="notebox" role="alert" style={{ margin: "0 0 10px", border: "1.5px solid var(--due)" }}>
+                    <b>{tx("This phone is not updating from the cloud.")}</b>
+                    <div style={{ marginTop: 4 }}>{tx(banner.text)}</div>
+                    {banner.kind === "signed-out" ? (
+                      <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={() => patchUi({ settings: true })}>
+                        {tx("Sign in on this phone")}
+                      </button>
+                    ) : (
+                      <button type="button" className="btn" style={{ marginTop: 8 }} disabled={cloudBusy} onClick={() => ctx.refreshCloud()}>
+                        {cloudBusy ? tx("Refreshing…") : tx("Refresh from cloud")}
+                      </button>
+                    )}
+                  </div>
+                )
+              })()}
               {tab === "today" && <HoyTab ctx={ctx} />}
               {tab === "clients" && <ClientesTab ctx={ctx} />}
               {tab === "reservations" && <ReservasTab ctx={ctx} />}

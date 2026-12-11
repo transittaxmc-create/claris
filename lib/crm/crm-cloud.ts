@@ -112,6 +112,8 @@ export type CrmClientLike = {
   accountNumber: string
   photos: CrmPhoto[]
   createdAt: string
+  /** §157: hora de edición de la ficha (updated_at en la nube). */
+  updatedAt?: string
   // EXTRA transportados desde el lote P1 (antes solo dispositivo)
   address?: string
   specialFare?: string
@@ -258,6 +260,7 @@ export function rowToClient(r: CrmClientRow): CrmClientLike {
     laneLabel: r.lane_label || "transport",
     referredBy: r.referred_by || "",
     createdAt: r.created_at || new Date().toISOString(),
+    updatedAt: r.updated_at || undefined,
   }
 }
 

@@ -11,9 +11,7 @@
 import { useEffect, useRef, useState } from "react"
 import { fileToDownscaledDataUrl } from "@/lib/crm/crm-photos"
 import { CRMNotifications } from "../crm-notifications"
-import { SquareTerminalSettings } from "./square-terminal-settings"
 import { CrmCloudPanel } from "./cloud-panel"
-import { SquareConnectionPanel } from "./square-panel"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
 import { AUTO_REPLY_DEFAULTS, AUTO_REPLY_KEYS, AUTO_REPLY_LABELS } from "@/lib/crm/auto-replies"
@@ -1270,7 +1268,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
 
         <div className="setsec">{tx("PAYMENT INFO")}</div>
         <div className="notebox">{tx("What you save here is what the payment popups show and send. Nothing is preloaded — enter your own payment details and tap SAVE.")}</div>
-        <div className="notebox">{tx("Zelle, Venmo, Cash App and PayPal are set here once. After that, Charge uses them. They are transfer instructions, not automatic bank confirmation. Cash is confirmed by you. On account stays unpaid. Square is connected once in the block below.")}</div>
+        <div className="notebox">{tx("Zelle, Venmo, Cash App and PayPal are set here once. After that, Charge uses them. They are transfer instructions, not automatic bank confirmation. Cash is confirmed by you. On account stays unpaid. Card charging is Stripe.")}</div>
         <div className="notebox">
           {(["Zelle", "Venmo", "Cash App", "PayPal"] as const).map((m) => (
             <div key={m}>{m}: {paymentConfigured(draft, m) ? tx("Ready") : tx("Not set — add yours before charging")}</div>
@@ -1319,7 +1317,6 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
         <QrUpload label="Cash App" value={draft.cashappQr || ""} onChange={(v) => set({ cashappQr: v })} toast={ctx.toast} />
         <QrUpload label="PayPal" value={draft.paypalQr || ""} onChange={(v) => set({ paypalQr: v })} toast={ctx.toast} />
 
-        <SquareTerminalSettings />
 
         <TomTomKeySection ctx={ctx} />
 
@@ -1375,7 +1372,6 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           <CrmCloudPanel ctx={ctx} />
         </div>
         <div style={{ marginTop: 12 }}>
-          <SquareConnectionPanel signedIn={ctx.signedIn} />
         </div>
         <div style={{ marginTop: 12 }}>
           <CRMNotifications />

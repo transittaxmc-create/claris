@@ -1,13 +1,18 @@
-import{NextResponse}from"next/server"
-import{verifySquareWebhookSignature}from"@/lib/crm/square"
-export const runtime="nodejs",dynamic="force-dynamic"
-export async function POST(req:Request){
- const raw=await req.text(),signature=req.headers.get("x-square-hmacsha256-signature")||"",notificationUrl=process.env.SQUARE_WEBHOOK_NOTIFICATION_URL||""
- if(!verifySquareWebhookSignature(raw,signature,notificationUrl))return NextResponse.json({error:"invalid_signature"},{status:401})
- let event:Record<string,any>;try{event=JSON.parse(raw)}catch{return NextResponse.json({error:"invalid_json"},{status:400})}
- if(!event.event_id||!event.type||!event.merchant_id)return NextResponse.json({error:"invalid_event"},{status:400})
- // Deliberately stateless: webhook deliveries have no side effects and duplicates
- // are harmless. Authenticated owner-session polling remains the payment source
- // of truth. No Supabase service-role key or RLS bypass is used.
- return NextResponse.json({ok:true,accepted:true,stateless:true})
-}
+import { NextResponse } from "next/server"
+
+/**
+ * §160 (Miguel, 2026-12-11 06:10 EST): Square está DESCONECTADO
+ * completamente de Copiloto. Esta ruta ya no llama a Square ni a
+ * ningún servicio: responde 410 siempre. El merchant de tarjeta es
+ * Stripe (activación pendiente de su cuenta, fuera de la app).
+ */
+const gone = () =>
+  NextResponse.json(
+    { error: "square_disconnected", message: "Square is disconnected from Copiloto." },
+    { status: 410 },
+  )
+export const GET = gone
+export const POST = gone
+export const PUT = gone
+export const PATCH = gone
+export const DELETE = gone

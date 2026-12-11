@@ -88,6 +88,11 @@ export interface CrmCtx {
   /* nube / sesión */
   signedIn: boolean
   ownerId: string
+  /** §157: cuenta con sesión EN ESTE teléfono. Si los dos teléfonos
+   *  entran con cuentas distintas, cada uno ve SU copia y parecen
+   *  independientes con el mismo link — el email se enseña en el
+   *  panel de nube para poder compararlos. */
+  userEmail: string
   cloudBusy: boolean
   cloudError: string
   messagesPending: boolean

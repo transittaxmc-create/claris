@@ -777,7 +777,7 @@ export function EntryScreen({
   const goal = shift.hourlyGoal || 30
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="today-fit flex h-full min-h-0 flex-col overflow-hidden">
       {/* Header FIJO (shrink-0, nunca scrollea): modelo del clon V8
           (integrado 2026-10-31) — marca + pastilla GPS, saludo, tagline,
           localización con la fecha corta a la derecha. Los controles del

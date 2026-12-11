@@ -1,1 +1,18 @@
-import{NextResponse}from"next/server";import{getCrmMfaSession,reconcileSquareReceiptAction}from"@/lib/crm/square";export const runtime="nodejs",dynamic="force-dynamic";export async function GET(_req:Request,ctx:{params:Promise<{id:string}>}){const auth=await getCrmMfaSession();if(!auth.session)return NextResponse.json({error:auth.error},{status:auth.error==="mfa_required"?403:401});const s=auth.session;const{id}=await ctx.params,{data,error}=await s.supabase.from("crm_square_receipt_actions").select("*").eq("id",id).eq("user_id",s.userId).maybeSingle();if(error||!data)return NextResponse.json({error:"square_receipt_action_not_found"},{status:404});try{const c=await reconcileSquareReceiptAction(s.supabase,data);return NextResponse.json({ok:true,id:c.id,status:c.status,is_duplicate:c.is_duplicate})}catch{return NextResponse.json({error:"square_receipt_verification_failed"},{status:502})}}
+import { NextResponse } from "next/server"
+
+/**
+ * §160 (Miguel, 2026-12-11 06:10 EST): Square está DESCONECTADO
+ * completamente de Copiloto. Esta ruta ya no llama a Square ni a
+ * ningún servicio: responde 410 siempre. El merchant de tarjeta es
+ * Stripe (activación pendiente de su cuenta, fuera de la app).
+ */
+const gone = () =>
+  NextResponse.json(
+    { error: "square_disconnected", message: "Square is disconnected from Copiloto." },
+    { status: 410 },
+  )
+export const GET = gone
+export const POST = gone
+export const PUT = gone
+export const PATCH = gone
+export const DELETE = gone

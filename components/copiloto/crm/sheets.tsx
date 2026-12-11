@@ -683,16 +683,12 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       return
     }
     if (method === "Square") {
-      if (group) {
-        ctx.toast(tx("Square group payments are not enabled yet. Charge each reservation separately."))
-        return
-      }
-      setSquarePaymentRef("")
-      setSquareReservationUpdated(null)
-      if (!squareAttempt || squareAttempt.reservationId !== r!.id) {
-        setSquareAttempt({ reservationId: r!.id, key: crypto.randomUUID(), uncertain: false })
-      }
-      setPopup("square")
+      // §160 (Miguel, 2026-12-11): Square desconectado por completo.
+      // La baldosa de tarjeta es Stripe; el cobro con tarjeta se
+      // activa cuando su cuenta Stripe esté lista. Nada llama a
+      // Square desde aquí.
+      ctx.toast(tx("Stripe is the card merchant. Card charging activates when your Stripe account is ready. Square is disconnected."))
+      return
     }
     else if (method === "Efectivo") setPopup("cash")
     else if (method === "Cuenta") {

@@ -390,7 +390,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <div style={{ marginTop: 6, fontSize: 13, color: "var(--muted)" }}>
               {canEditOrDeleteReservation(r)
                 ? tx("This trip hasn't reached the books yet — you can edit or delete it below.")
-                : tx("Already in the books — the original entry stays. Corrections are made with a compensating entry.")}
+                : tx("Marked paid / in the books — editing stays locked, but you can still delete this record below.")}
             </div>
             {!!r.clientId && (
               <button
@@ -413,12 +413,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               sin etapas, sin mensajes: solo corregir o borrar. Si ya
               está en el Libro (paid), este bloque no se pinta: el
               original queda intacto. */}
-          {canEditOrDeleteReservation(r) && (
+          {(
             <>
               <div className="td-edrow">
+                {canEditOrDeleteReservation(r) && (
                 <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
                   {I.pencil} {tx("Edit")}
                 </button>
+                )}
                 <button type="button" className="td-del" onClick={() => setConfirmDelete(true)}>
                   {I.trash} {tx("Delete")}
                 </button>
@@ -429,6 +431,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                     <div className="td-confirm-title">{tx("Delete this reservation?")}</div>
                     <div className="td-confirm-sub">
                       {resTitle(ctx, r)} · {r.serviceDate} · {r.pickupTime}
+                      {!canEditOrDeleteReservation(r) && (<div>{tx("This trip is marked paid / in the books. Deleting removes the record from this phone and the cloud.")}</div>)}
                     </div>
                     <div className="td-confirm-row">
                       <button type="button" className="td-confirm-cancel" onClick={() => setConfirmDelete(false)}>
@@ -1095,12 +1098,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             si la reserva ya llegó al Libro (paid), el original no se
             edita ni se borra desde aquí: en vez de la fila va la
             nota de contra-asiento. */}
-        {canEditOrDeleteReservation(r) ? (
+        {(
         <>
         <div className="td-edrow">
+          {canEditOrDeleteReservation(r) && (
           <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
             {I.pencil} {tx("Edit")}
           </button>
+          )}
           <button type="button" className="td-del" onClick={() => setConfirmDelete(true)}>
             {I.trash} {tx("Delete")}
           </button>
@@ -1111,6 +1116,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <div className="td-confirm-title">{tx("Delete this reservation?")}</div>
               <div className="td-confirm-sub">
                 {resTitle(ctx, r)} · {r.serviceDate} · {r.pickupTime}
+                      {!canEditOrDeleteReservation(r) && (<div>{tx("This trip is marked paid / in the books. Deleting removes the record from this phone and the cloud.")}</div>)}
               </div>
               <div className="td-confirm-row">
                 <button type="button" className="td-confirm-cancel" onClick={() => setConfirmDelete(false)}>
@@ -1131,12 +1137,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
         </>
-        ) : (
-          <div className="tdcard" style={{ textAlign: "center", padding: 14 }}>
-            <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>
-              {tx("Already in the books — the original entry stays. Corrections are made with a compensating entry.")}
-            </div>
-          </div>
         )}
         {msgOpen && (
           <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Message to")}>

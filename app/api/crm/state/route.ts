@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { partitionUpserts } from "@/lib/crm/sync-state"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import {
   clientToRow,
@@ -161,8 +162,21 @@ export async function POST(req: Request) {
   let tipPendingReservationIds: string[] = []
   try {
     if (Array.isArray(body.upsertClients) && body.upsertClients.length) {
-      const rows = body.upsertClients.map((c) => ({ ...clientToRow(c), user_id: userId, updated_at: now }))
-      const { error } = await supabase.from("crm_clients").upsert(rows, { onConflict: "id" })
+      // §157 guarda anti-pisada: el push sube la colección completa;
+      // si la nube ya tiene una ficha MÁS NUEVA (editada en el otro
+      // teléfono) que la que trae este push, esa fila no se escribe.
+      // El id se confirma igual: la nube ya tiene algo mejor y el
+      // próximo pull sana la copia local de este teléfono.
+      const clientIds = body.upsertClients.map((c) => c.id)
+      const { data: existingClients, error: existingClientsError } = await supabase
+        .from("crm_clients").select("id,updated_at").eq("user_id", userId).in("id", clientIds)
+      if (existingClientsError) throw existingClientsError
+      const existingClientAt = new Map((existingClients || []).map((row) => [row.id, row.updated_at]))
+      const { write: clientsToWrite } = partitionUpserts(body.upsertClients, existingClientAt)
+      const rows = clientsToWrite.map((c) => ({ ...clientToRow(c), user_id: userId, updated_at: now }))
+      const { error } = rows.length
+        ? await supabase.from("crm_clients").upsert(rows, { onConflict: "id" })
+        : { error: null }
       if (error) {
         // Degradación pre-migración: sin las columnas nuevas y reintento.
         const legacyRows = rows.map(({ account_number: _a, photos: _p, ...rest }) => rest)
@@ -185,10 +199,14 @@ export async function POST(req: Request) {
       // only the audited correction/settlement paths may change them.
       const reservationIds = body.upsertReservations.map((r) => r.id)
       const { data: existingReservations, error: existingReservationsError } = await supabase
-        .from("crm_reservations").select("id,paid,status").eq("user_id", userId).in("id", reservationIds)
+        .from("crm_reservations").select("id,paid,status,updated_at").eq("user_id", userId).in("id", reservationIds)
       if (existingReservationsError) throw existingReservationsError
       const existingById = new Map((existingReservations || []).map((row) => [row.id, row]))
-      const rows = body.upsertReservations.map((r) => {
+      // §157: misma guarda — una reserva más nueva en la nube (otro
+      // teléfono) no la revierte el push completo de una copia vieja.
+      const existingReservationAt = new Map((existingReservations || []).map((row) => [row.id, row.updated_at]))
+      const { write: reservationsToWrite } = partitionUpserts(body.upsertReservations, existingReservationAt)
+      const rows = reservationsToWrite.map((r) => {
         const row: Record<string, unknown> = { ...reservationToRow(r), user_id: userId }
         const prev = existingById.get(r.id)
         if (prev?.paid === true) {
@@ -205,7 +223,9 @@ export async function POST(req: Request) {
         }
         return row
       })
-      const { error } = await supabase.from("crm_reservations").upsert(rows, { onConflict: "id" })
+      const { error } = rows.length
+        ? await supabase.from("crm_reservations").upsert(rows, { onConflict: "id" })
+        : { error: null }
       if (error) throw error
       written.reservations = body.upsertReservations.map((r) => r.id)
     }
@@ -228,7 +248,20 @@ export async function POST(req: Request) {
   let messagesPending = false
   try {
     if (Array.isArray(body.upsertMessages) && body.upsertMessages.length) {
-      const rows = body.upsertMessages.map((m) => ({ ...messageToRow(m), user_id: userId, updated_at: now }))
+      // §157: misma guarda en mensajes. La nube estampa updated_at al
+      // escribir; un push viejo trae el updatedAt de su copia, más
+      // viejo que el sello de la edición del otro teléfono, y no pisa.
+      const messageIds = body.upsertMessages.map((m) => m.id)
+      const { data: existingMessages, error: existingMessagesError } = await supabase
+        .from("crm_messages").select("id,updated_at").eq("user_id", userId).in("id", messageIds)
+      if (existingMessagesError) throw existingMessagesError
+      const existingMessageAt = new Map((existingMessages || []).map((row) => [row.id, row.updated_at]))
+      const { write: messagesToWrite, skippedStale: staleMessages } = partitionUpserts(body.upsertMessages, existingMessageAt)
+      const rows = messagesToWrite.map((m) => ({ ...messageToRow(m), user_id: userId, updated_at: now }))
+      // Los saltados por viejos se confirman igual (la nube ya tiene
+      // la versión buena); si TODOS eran viejos, regularRows va vacío
+      // y sin esto el teléfono creería que su push no se confirmó.
+      written.messages = staleMessages.map((m) => m.id)
       const scannerRows = rows.filter((row) => row.source_type === "reservation_scan" || row.source_type === "job_offer")
       const regularRows = rows.filter((row) => row.source_type !== "reservation_scan" && row.source_type !== "job_offer")
 
@@ -271,7 +304,7 @@ export async function POST(req: Request) {
             if (retry2.error) throw retry2.error
           }
         }
-        written.messages = regularRows.map((row) => row.id)
+        written.messages.push(...regularRows.map((row) => row.id))
       }
 
       // Scanner provenance is preserved, but dispatch lifecycle fields remain

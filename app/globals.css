@@ -482,6 +482,7 @@
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 }
 
@@ -554,4 +555,17 @@ html, body {
 /* Evita el "pull to refresh" accidental que mueve toda la página. */
 body {
   overscroll-behavior-y: none;
+}
+
+/* §158 (Miguel, 2026-12-11 05:58 EST): en el Samsung (Chrome, barras
+   del navegador visibles, ~412x780 CSS) las páginas no se veían
+   enteras como en el iPhone 16 Pro Max (440x956): TODAY obligaba
+   scroll en la columna de plataformas (medido: 423px visibles vs
+   455px de contenido) y la hoja de Settings enseñaba 630px vs
+   792px. MISMO diseño, mismos elementos y orden: en pantallas
+   bajas TODAY se escala un pelo para caber entero sin scroll y
+   las hojas usan el alto completo. En el iPhone (956px) esta
+   regla no se activa: se ve exactamente como antes. */
+@media (max-height: 850px) and (max-width: 480px) {
+  .today-fit { zoom: 0.92; }
 }
