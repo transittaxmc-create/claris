@@ -78,6 +78,38 @@ function ScanGuide({ onCapture }: { onCapture: (f: File) => void }) {
   )
 }
 
+
+/** Une las páginas foto en un solo PDF ordenado (JPEG embebido). */
+async function joinPagesPdf(pages: Page[]): Promise<{ size: number; name: string }> {
+  const imgs = pages.filter((p) => p.url)
+  if (!imgs.length) return { size: pages.reduce((a, p) => a + p.size, 0), name: pages[0]?.name || "document.pdf" }
+  const parts: Uint8Array[] = []; const offsets: number[] = []; let len = 0
+  const push = (u: Uint8Array) => { parts.push(u); len += u.length }
+  const enc = new TextEncoder()
+  push(enc.encode("%PDF-1.4\n"))
+  const objects: Uint8Array[] = []
+  const pageIds: number[] = []
+  let nextId = 3
+  for (const img of imgs) {
+    const bytes = new Uint8Array(await (await fetch(img.url)).arrayBuffer())
+    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }))
+    const imgId = nextId++, pageId = nextId++
+    pageIds.push(pageId)
+    objects[imgId] = (() => { const h = enc.encode(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${bmp.width} /Height ${bmp.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`); const t = enc.encode("\nendstream\nendobj\n"); const o = new Uint8Array(h.length + bytes.length + t.length); o.set(h); o.set(bytes, h.length); o.set(t, h.length + bytes.length); return o })()
+    objects[pageId] = enc.encode(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im${imgId} ${imgId} 0 R >> >> /Contents ${nextId} 0 R >>\nendobj\n`)
+    const content = `q 612 0 0 792 0 0 cm /Im${imgId} Do Q`
+    objects[nextId++] = enc.encode(`${nextId - 1} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`)
+  }
+  objects[1] = enc.encode("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+  objects[2] = enc.encode(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((i) => i + " 0 R").join(" ")}] /Count ${pageIds.length} >>\nendobj\n`)
+  for (let i = 1; i < nextId; i++) { offsets[i] = len; push(objects[i]) }
+  const xrefAt = len
+  let xref = `xref\n0 ${nextId}\n0000000000 65535 f \n`
+  for (let i = 1; i < nextId; i++) xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n"
+  push(enc.encode(xref + `trailer\n<< /Size ${nextId} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`))
+  return { size: len, name: "document-" + imgs.length + "-pages.pdf" }
+}
+
 export default function PortalPage() {
   const { token } = useParams<{ token: string }>()
   const [pages, setPages] = useState<Page[]>([])
@@ -94,9 +126,10 @@ export default function PortalPage() {
   const send = async () => {
     if (!pages.length) { setMsg("Add at least one page or PDF."); return }
     setMsg("Sending securely…")
-    for (const p of pages) {
+    const joined = await joinPagesPdf(pages)
+    for (const p of [{ name: joined.name, mime: "application/pdf", size: joined.size, url: "" }]) {
       const r = await fetch("/api/crm/portal", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, filename: p.name, mime: p.mime, size: p.size, ...form }) })
+        body: JSON.stringify({ token, filename: p.name, mime: p.mime, size: p.size, pages: pages.length, ...form }) })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) { setMsg(d.error === "link_expired" ? "This link has expired (24 hours). Please contact Miguel for a new link." : "That file type/size cannot be received."); return }
     }
@@ -130,13 +163,21 @@ export default function PortalPage() {
         <div key={i} style={{ display: "flex", gap: 12, alignItems: "center", background: "#fff", borderRadius: 12, padding: 10, marginBottom: 8 }}>
           {p.url ? <img src={p.url} alt={p.name} style={{ width: 64, height: 80, objectFit: "cover", borderRadius: 8 }} /> : <span style={{ fontSize: 32 }}>📄</span>}
           <div style={{ flex: 1, minWidth: 0 }}><b>Page {i + 1}</b><div style={{ color: "#475569", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div></div>
-          <button type="button" onClick={() => setPages(pages.filter((_, j) => j !== i))} style={{ padding: "10px 14px", borderRadius: 10 }}>Retake</button>
+          <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => { const n = [...pages]; [n[i-1], n[i]] = [n[i], n[i-1]]; setPages(n) }} style={{ padding: "10px 12px", borderRadius: 10 }}>↑</button>
+          <button type="button" aria-label="Move down" disabled={i === pages.length - 1} onClick={() => { const n = [...pages]; [n[i+1], n[i]] = [n[i], n[i+1]]; setPages(n) }} style={{ padding: "10px 12px", borderRadius: 10 }}>↓</button>
+          <button type="button" onClick={() => setPages(pages.filter((_, j) => j !== i))} style={{ padding: "10px 14px", borderRadius: 10 }}>Retake/Delete</button>
         </div>
       ))}
       {!!pages.length && (
+        <div style={{ textAlign: "center", fontWeight: 800, margin: "10px 0" }}>
+          {pages.length} page{pages.length > 1 ? "s" : ""} — ¿Otra página? Add another page or send.
+          <div><button type="button" onClick={() => fileRef.current?.click()} style={{ marginTop: 8, padding: "12px 18px", borderRadius: 12, fontWeight: 800 }}>➕ Otra página / Another page</button></div>
+        </div>
+      )}
+      {!!pages.length && (
         <button type="button" onClick={() => void send()}
           style={{ width: "100%", padding: 16, fontSize: 18, fontWeight: 800, borderRadius: 14, border: 0, background: "#15803d", color: "#fff" }}>
-          Send {pages.length} page{pages.length > 1 ? "s" : ""} securely
+          Send as one PDF ({pages.length} page{pages.length > 1 ? "s" : ""}) securely
         </button>
       )}
       {msg && <p role="status" style={{ textAlign: "center", fontWeight: 600 }}>{msg}</p>}
