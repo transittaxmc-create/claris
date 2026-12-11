@@ -51,7 +51,7 @@ function MessageMediaPreview({ messageId, media }: { messageId: string; media?: 
             {stored && mime.startsWith("video/") && <video controls preload="metadata" src={url} style={{ display: "block", width: "100%", maxHeight: 240 }} />}
             {stored && mime.startsWith("audio/") && <audio controls preload="metadata" src={url} style={{ width: "100%" }} />}
             {stored && !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && <a href={url} target="_blank" rel="noreferrer">{filename}</a>}
-            {!stored && <span style={{ color: "var(--muted)", fontSize: 12 }}>{filename} · Attachment not available in private storage yet.</span>}
+            {!stored && <span style={{ color: "var(--muted)", fontSize: 14.5 }}>{filename} · Attachment not available in private storage yet.</span>}
           </div>
         )
       })}
@@ -488,7 +488,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       </div>
       {outbox.length > 0 && (
         <section style={{ margin: "12px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
+          <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
           {view === "sms" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS is sent by the paired Samsung/Muse phone. SENT confirms the phone accepted the send operation, not carrier delivery.")}</div>}
           {view === "wab" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("WhatsApp Business sends through ZapClaw. Delivery and read states appear only after provider callbacks.")}</div>}
           {outbox.map((m) => {
@@ -1064,14 +1064,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {thread.map((x) => (
             <div key={x.id} className={"am-msg" + (x.direction === "outbound" ? " me" : " am")}>
               <div className="am-bub">{x.body}<MessageMediaPreview messageId={x.id} media={x.media} /></div>
-              <div style={{ alignSelf: x.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
+              <div style={{ alignSelf: x.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 12.5, color: "var(--muted)", marginTop: 4, padding: "0 4px" }}>
                 {fmtClock(x.createdAt)}
               </div>
             </div>
           ))}
           <div className={"am-msg" + (m.direction === "outbound" ? " me" : " am")}>
             <div className="am-bub">{m.body}<MessageMediaPreview messageId={m.id} media={m.media} /></div>
-            <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 11, color: "var(--muted)", marginTop: 3, padding: "0 4px" }}>
+            <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 12.5, color: "var(--muted)", marginTop: 4, padding: "0 4px" }}>
               {fmtClock(m.createdAt)}
             </div>
           </div>

@@ -1377,7 +1377,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
                 })
                 if (!banner) return null
                 return (
-                  <div className="notebox" role="alert" style={{ margin: "0 0 10px", border: "1.5px solid var(--due)" }}>
+                  <div className="notebox syncbanner" role="alert" style={{ margin: "0 0 10px", border: "1.5px solid var(--due)" }}>
                     <b>{tx("This phone is not updating from the cloud.")}</b>
                     <div style={{ marginTop: 4 }}>{tx(banner.text)}</div>
                     {banner.kind === "signed-out" ? (

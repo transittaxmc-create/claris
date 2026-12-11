@@ -419,4 +419,38 @@ export const CRM_CSS = `
 /* §158: en pantallas bajas (Samsung en Chrome ~412x780) las hojas
    usan el alto completo; en el iPhone (956px) no se activa. */
 @media (max-height:850px) and (max-width:480px){.crmx .sheet{max-height:100dvh;border-radius:0}}
+/* §165 (Miguel, 2026-12-11: «que se puedan ver clara, que no sean
+   cuadritos chiquitos»): la BANDEJA (MESSAGES, todos los carriles)
+   en filas grandes y claras. Medido antes a 440 y 412px: nombre
+   15px, texto 12px en UNA línea truncada, estado 11px, banner
+   13px, burbuja 15px — y el texto quedaba en una columna estrecha
+   porque hora y estado le comían el ancho en la misma línea.
+   Ahora: mismos elementos y mismo orden, rejilla de dos columnas
+   (nombre+texto anchos a la izquierda; hora y estado apilados a
+   la derecha), nombre completo sin puntos suspensivos, texto
+   16px en dos líneas. Solo tamaños y acomodo de la bandeja: el
+   diseño, TODAY y las reglas de envío no cambian. */
+.crmx .row.msgrow{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:8px;align-items:start;padding:14px}
+.crmx .msgrow .rt{grid-row:1/span 2;min-width:0}
+.crmx .msgrow .rt b{font-size:17.5px;line-height:1.2;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.crmx .msgrow .rt small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;color:var(--ink);opacity:.85;font-size:16px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+.crmx .msgrow .time{grid-column:2;font-size:15px;min-width:0;text-align:right;white-space:nowrap}
+.crmx .msgrow .time small{font-size:12px;margin-top:2px}
+.crmx .msgrow .msgst{grid-column:2;margin-left:0;text-align:right}
+.crmx .msgrow .flagrow,.crmx .msgrow .dlvrow{grid-column:1/-1;margin-top:0}
+.crmx .msgrow .stchip{padding:5px 12px;font-size:13px;line-height:1.3}
+.crmx .msgrow .dlvchip{font-size:13.5px;text-align:left}
+.crmx .msgrow .flagchip{padding:5px 12px;font-size:13px}
+.crmx .lanepills{gap:8px}
+.crmx .laneseg{padding:12px 6px;font-size:15.5px;line-height:1.2}
+.crmx .lanecount{min-width:24px;height:24px;font-size:13px;padding:0 7px}
+.crmx .lanemore{font-size:22px;padding:12px 6px}
+.crmx .infobanner{gap:9px;padding:11px 12px;font-size:14.5px;line-height:1.45}
+.crmx .notebox.syncbanner{padding:14px;font-size:15.5px;line-height:1.45}
+.crmx .notebox.syncbanner b{font-size:17px}
+.crmx .notebox.syncbanner .btn{padding:14px;font-size:16px}
+.crmx .empty{padding:18px 14px;font-size:15.5px;line-height:1.45}
+.crmx .am-bub{max-width:88%;padding:12px 14px;font-size:16.5px;line-height:1.45}
+.crmx .msgsheet .sheet-h b{font-size:20px}
+.crmx .msgsheet .chip{padding:5px 12px;font-size:13.5px}
 `
