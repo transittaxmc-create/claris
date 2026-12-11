@@ -1,5 +1,5 @@
 "use client"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
 
 /** §180 portal cliente (Miguel 2026-12-11): pantalla bonita de
@@ -20,6 +20,62 @@ async function enhance(file: File): Promise<Page> {
   ctx.drawImage(bmp, 0, 0)
   const blob = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), "image/jpeg", 0.9))
   return { name: file.name.replace(/\.\w+$/, "") + "-scan.jpg", url: URL.createObjectURL(blob), size: blob.size, mime: "image/jpeg" }
+}
+
+
+/** Guía de distancia en vivo: analiza luz/contraste/estabilidad del
+ *  frame. Verde SOLO con página clara, contrastada y estable. */
+function ScanGuide({ onCapture }: { onCapture: (f: File) => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [hint, setHint] = useState("Tap Start camera")
+  const [ready, setReady] = useState(false)
+  const stable = useRef(0); const last = useRef(0)
+  useEffect(() => () => { (videoRef.current?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop()) }, [])
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+      if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play() }
+      const canvas = document.createElement("canvas"); canvas.width = 64; canvas.height = 64
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!
+      const tick = () => {
+        const v = videoRef.current; if (!v || !v.videoWidth) return
+        ctx.drawImage(v, 0, 0, 64, 64)
+        const d = ctx.getImageData(0, 0, 64, 64).data
+        let sum = 0, bright = 0
+        for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i+1] + d[i+2]) / 3; sum += l; if (l > 190) bright++ }
+        const mean = sum / (d.length / 4), brightPct = bright / (d.length / 4)
+        const moved = Math.abs(mean - last.current) > 6; last.current = mean
+        stable.current = moved ? 0 : stable.current + 1
+        if (mean < 70) { setHint("💡 Más luz — move to better light"); setReady(false) }
+        else if (brightPct < 0.25) { setHint("🔍 Acércate — move closer, fill the frame"); setReady(false) }
+        else if (brightPct > 0.92) { setHint("↩️ Aléjate — move back, show all 4 corners"); setReady(false) }
+        else if (stable.current < 8) { setHint("🎯 Centra la página y aguanta firme…"); setReady(false) }
+        else { setHint("✅ Página completa y enfocada — listo"); setReady(true) }
+        setTimeout(tick, 180)
+      }; tick()
+    } catch { setHint("Camera not allowed — use Upload PDF below") }
+  }
+  const capture = () => {
+    const v = videoRef.current; if (!v) return
+    const canvas = document.createElement("canvas"); canvas.width = v.videoWidth; canvas.height = v.videoHeight
+    const ctx = canvas.getContext("2d")!; ctx.filter = "contrast(1.25) brightness(1.05)"; ctx.drawImage(v, 0, 0)
+    canvas.toBlob((b) => b && onCapture(new File([b], "scan-" + Date.now() + ".jpg", { type: "image/jpeg" })), "image/jpeg", 0.92)
+  }
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ position: "relative", border: `4px solid ${ready ? "#22c55e" : "#f59e0b"}`, borderRadius: 16, overflow: "hidden", background: "#111", minHeight: 220 }}>
+        <video ref={videoRef} playsInline muted style={{ width: "100%", display: "block" }} />
+        <div style={{ position: "absolute", left: 10, right: 10, bottom: 10, background: "rgba(0,0,0,.72)", color: "#fff", borderRadius: 10, padding: "10px 12px", fontWeight: 700, textAlign: "center" }}>{hint}</div>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <button type="button" onClick={() => void start()} style={{ flex: 1, padding: 14, borderRadius: 12, fontWeight: 800 }}>📷 Start camera</button>
+        <button type="button" disabled={!ready} onClick={capture}
+          style={{ flex: 1, padding: 14, borderRadius: 12, fontWeight: 800, border: 0, background: ready ? "#15803d" : "#94a3b8", color: "#fff" }}>
+          {ready ? "✅ Capture page" : "Capture (wait for green)"}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export default function PortalPage() {
@@ -59,6 +115,7 @@ export default function PortalPage() {
       <input style={input} placeholder="Address" autoComplete="street-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
       <input style={input} placeholder="Phone" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
 
+      <ScanGuide onCapture={(f) => void add([f] as unknown as FileList)} />
       <div style={{ border: "3px solid #22c55e", borderRadius: 16, padding: 18, textAlign: "center", background: "#fff", margin: "8px 0" }}>
         <div style={{ fontWeight: 700 }}>📄 Put the document inside the green frame</div>
         <div style={{ color: "#475569", fontSize: 14, marginBottom: 12 }}>Flat, good light, all four corners visible. We straighten and improve contrast for you.</div>
