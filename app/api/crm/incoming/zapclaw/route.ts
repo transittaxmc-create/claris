@@ -10,6 +10,7 @@ import {
   zapclawChatIdentity,
 } from "@/lib/crm/zapclaw-accounts"
 import { classifyInbound, type CrmGroupLike } from "@/lib/crm/classify-inbound"
+import { contactRealName, planClientFile } from "@/lib/crm/client-match"
 import { crmPushIsConfigured, sendCrmPushToUser } from "@/lib/crm-push"
 
 export const runtime = "nodejs"
@@ -283,7 +284,7 @@ export async function POST(req: Request) {
       }
     }
     const { data: clientRows, error: contactError } = contactPhone
-      ? await admin.from("crm_clients").select("id,phone").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
+      ? await admin.from("crm_clients").select("id,phone,name,lane_label").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
       : { data: [], error: null }
     if (contactError) throw new Error("zapclaw_contact_lookup_failed")
     const matchedClientId = uniqueClientIdForPhone(clientRows || [], contactPhone)
@@ -320,7 +321,7 @@ export async function POST(req: Request) {
       fn: "transport",
       status: inbound ? "pending" : "sent",
       needsFollowUp: inbound && (waHelp || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)),
-      draftReply: inbound && waHelp ? "Thanks for reaching out. What can we help you with?" : "",
+      draftReply: "", // §175: nada genérico guardado; la sugerencia se compone del contenido real al abrir (suggest route / draft-reply)
       clientId: matchedClientId,
       outboundName: "Island City Transit",
     }
@@ -366,6 +367,29 @@ export async function POST(req: Request) {
           outboundName: String(event.account?.display_name || "").slice(0, 120) || "Miguel Cabrera",
         }
       }
+    }
+    // §176: match general por número — si es de sus contactos la
+    // ficha se actualiza y el nombre sale en bandeja; si no existe,
+    // el archivo del cliente se crea solo (taxes/transporte según
+    // línea). Grupos y junk nunca crean ficha. Sin inventar.
+    if (!chat.isGroup && contactPhone && filing.status !== "discarded") {
+      const realName = contactRealName(data.contact_saved_name, data.contact_name, chat.chatName, parsed.senderName)
+      const plan = planClientFile({ clients: clientRows || [], phone: contactPhone, realName, lane: filing.fn === "taxes" ? "taxes" : "transport" })
+      try {
+        if (plan.action === "create") {
+          const { data: created } = await admin.from("crm_clients").insert({
+            user_id: ownerId, name: plan.name, phone: plan.phone, status: "Lead",
+            source: "WhatsApp", lane_label: plan.laneLabel,
+          }).select("id").single()
+          if (created?.id) filing.clientId = created.id
+        } else if (plan.action === "link") {
+          filing.clientId = plan.clientId
+          const upd: Record<string, string> = {}
+          if (plan.updateName) upd.name = plan.updateName
+          if (plan.updateLane) upd.lane_label = plan.updateLane
+          if (Object.keys(upd).length) await admin.from("crm_clients").update(upd).eq("id", plan.clientId).eq("user_id", ownerId)
+        }
+      } catch { /* la ficha nunca tumba el record del mensaje */ }
     }
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,

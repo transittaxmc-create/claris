@@ -183,6 +183,12 @@ export function buildDraftReply(opts: {
    *  sugerencia confirma/cancela/cambia ESE viaje con su fecha,
    *  hora y ruta reales. El precio solo se menciona si la reserva
    *  ya lo trae (fare > 0) y el cliente preguntó por precio. */
+  /** §175: carril/función y tipos de adjunto — un audio/documento o
+   *  una conversación de Taxes NO es una reserva nueva: la sugerencia
+   *  responde a ESE contenido, nunca el mini-formulario genérico. */
+  lane?: string
+  fn?: string
+  mediaTypes?: string[]
   reservation?: {
     serviceDate?: string
     pickupTime?: string
@@ -225,6 +231,29 @@ export function buildDraftReply(opts: {
         ? `para ${p.passengers} ${p.passengers === 1 ? "pasajero" : "pasajeros"}`
         : `for ${p.passengers} ${p.passengers === 1 ? "passenger" : "passengers"}`
       : ""
+
+  // §175 (Miguel 12:06–12:07 EST): «un genérico que hay. Eso no lo
+  // quiero. Yo quiero que salga un mensaje propio al mensaje que hay
+  // que retornar.» Audio/documento sin texto y conversación Taxes
+  // sin señales de reserva: respuesta propia a ese contenido.
+  const mediaTypes = opts.mediaTypes || []
+  const isPlaceholder = /^\[(audio|image|video|document|sticker|revoke)\]$/i.test(body.trim()) || /^\[WhatsApp \w+ message\]$/i.test(body.trim())
+  const greet175 = greetingName(fullName)
+  if (isPlaceholder || mediaTypes.length > 0) {
+    const kind = mediaTypes[0] || (body.match(/\[(\w+)\]/)?.[1] || "message").toLowerCase()
+    if (lang === "es" || opts.fn === "taxes") {
+      const what = kind === "audio" ? "su audio" : kind === "image" ? "su foto" : kind === "document" ? "su documento" : "su mensaje"
+      return [`${greet175 ? `Hola ${greet175}, ` : "Hola, "}recibí ${what}. Lo reviso ahora y le respondo por aquí mismo.`, "Miguel"].join("\n")
+    }
+    const what = kind === "audio" ? "your audio message" : kind === "image" ? "your photo" : kind === "document" ? "your document" : "your message"
+    return [`${greet175 ? `Hi ${greet175}, ` : "Hello, "}I received ${what}. I'll review it now and reply right here.`, "Miguel"].join("\n")
+  }
+  const bookingSignals = !!(p.pickupAddress || p.dropoffAddress || p.serviceDate || p.pickupTime || p.flightNumber)
+  if ((opts.fn === "taxes" || opts.lane === "wa_personal") && !bookingSignals && detectDraftIntent(body, p) === "booking") {
+    const quote = body.trim().replace(/\s+/g, " ").slice(0, 90)
+    if (lang === "es") return [`${greet175 ? `Hola ${greet175}, ` : "Hola, "}sobre lo que me escribió («${quote}»): lo reviso y le confirmo por aquí mismo.`, "Miguel"].join("\n")
+    return [`${greet175 ? `Hi ${greet175}, ` : "Hello, "}about what you wrote ("${quote}"): I'll check it and confirm right here.`, "Miguel"].join("\n")
+  }
 
   // §152 — intención primero: la sugerencia responde a ESTE mensaje.
   // Datos efectivos: lo que el mensaje dice manda; la reserva del

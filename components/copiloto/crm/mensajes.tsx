@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { whatsappThreadUrl } from "@/lib/crm/client-match"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { agendaBlockForBill, billSourceMarker, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
@@ -51,7 +52,7 @@ function MessageMediaPreview({ messageId, media }: { messageId: string; media?: 
             {stored && mime.startsWith("video/") && <video controls preload="metadata" src={url} style={{ display: "block", width: "100%", maxHeight: 240 }} />}
             {stored && mime.startsWith("audio/") && <audio controls preload="metadata" src={url} style={{ width: "100%" }} />}
             {stored && !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && <a href={url} target="_blank" rel="noreferrer">{filename}</a>}
-            {!stored && <span style={{ color: "var(--muted)", fontSize: 14.5 }}>{filename} · Attachment not available in private storage yet.</span>}
+            {!stored && <span style={{ color: "var(--muted)", fontSize: 14.5 }}>{mime.startsWith("audio/") ? "🎧 Audio message — the audio file did not arrive in Copiloto storage, so it cannot be played or transcribed here yet. It stays in the WhatsApp thread on your phone." : filename + " · Attachment not available in private storage yet."}</span>}
           </div>
         )
       })}
@@ -428,7 +429,11 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       const pa = (a.sourceType === "reservation_scan" ? a.sourceReviewState === "pending" || a.sourceReviewState === "needs_review" : a.status === "pending" && !messageAttended(ctx, a)) ? 0 : 1
       const pb = (b.sourceType === "reservation_scan" ? b.sourceReviewState === "pending" || b.sourceReviewState === "needs_review" : b.status === "pending" && !messageAttended(ctx, b)) ? 0 : 1
       if (pa !== pb) return pa - pb
-      return pa === 0 ? (a.createdAt || "").localeCompare(b.createdAt || "") : (b.createdAt || "").localeCompare(a.createdAt || "")
+      // §175 (Miguel 12:06 EST «hay veintiséis mensajes yo no los veo»):
+      // pendientes del MÁS NUEVO al más viejo — antes el más viejo
+      // primero enterraba lo de hoy (24 pendientes Taxes desde el
+      // 8-dic) al fondo y el badge no casaba con lo visible arriba.
+      return (b.createdAt || "").localeCompare(a.createdAt || "")
     })
   const clientName = (m: CRMMessage) => {
     // §156: cliente conocido por TELÉFONO también en la lista (la
@@ -572,6 +577,13 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
               </div>
             )}
             {m.sourceType !== "reservation_scan" && m.direction !== "outbound" && <AddToCalendar ctx={ctx} m={m} />}
+            {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone) && (
+              <div style={{ padding: "0 2px 10px" }}>
+                {/* §176: tap lleva al hilo de ese cliente en WhatsApp
+                    (WhatsApp no permite abrir un mensaje exacto). */}
+                <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone)} target="_blank" rel="noreferrer">💬 {tx("Open in WhatsApp")}</a>
+              </div>
+            )}
             {m.status === "pending" && (
               <div style={{ padding: "0 2px 10px" }}>
                 <button type="button" className="btn" onClick={() => { ctx.saveMessage({ ...m, status: "discarded", updatedAt: new Date().toISOString() }); ctx.toast(tx("Archived. It stays in the client record.")) }}>
@@ -667,6 +679,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // de la mano de Miguel. editedRef manda: si él ya tocó el texto,
   // ningún borrador que llegue después lo pisa.
   const [localDraft, setLocalDraft] = useState(false)
+  const [transcript, setTranscript] = useState<string | null>(null)
+  const [audioNote, setAudioNote] = useState("")
   // Alarma anti-duplicado (C): id de la reservación que YA existe
   // para este mensaje — la hoja pinta "Reservation was created" y
   // el botón lleva a verla en vez de abrir el formulario.
@@ -718,6 +732,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       buildDraftReply({
         body: m.body || "",
         fromName: m.fromName || "",
+        lane: m.lane,
+        fn: m.fn,
+        mediaTypes: Array.isArray(m.media) ? m.media.map((x: any) => String(x?.type || x?.mime_type || "")) : [],
         client: known ? { name: known.name, phone: known.phone } : null,
         reservation: resCtx
           ? {
@@ -732,6 +749,16 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       }),
     )
     setLocalDraft(true)
+    // §175: sugerencia PROPIA a este mensaje (IA con hilo/cliente/
+    // reserva; audio transcrito si hay bytes). Si llega y Miguel no
+    // ha editado, reemplaza el borrador local. Nada se envía solo.
+    setTranscript(null); setAudioNote("")
+    void fetch("/api/crm/messages/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId: m.id }) })
+      .then((r) => r.json()).then((d) => {
+        if (d?.transcript) setTranscript(String(d.transcript))
+        if (d?.audioNote) setAudioNote(String(d.audioNote))
+        if (d?.draft && !editedRef.current) { setDraft(String(d.draft)); setLocalDraft(true) }
+      }).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ui.msgSel])
   // Si el draft_reply REAL llega de la nube con la hoja abierta, el
@@ -1052,6 +1079,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {m.refCode && <span className="chip">{m.refCode}</span>}
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
           <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
+          {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone) && (
+            <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone)} target="_blank" rel="noreferrer">💬 {tx("Open in WhatsApp")}</a>
+          )}
         </div>
         </div>
         <div className="msgsheet-scroll" ref={scrollRef}>
@@ -1093,7 +1123,10 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
           ))}
           <div className={"am-msg" + (m.direction === "outbound" ? " me" : " am")}>
-            <div className="am-bub">{m.body}<MessageMediaPreview messageId={m.id} media={m.media} /></div>
+            <div className="am-bub">{m.body}<MessageMediaPreview messageId={m.id} media={m.media} />
+                {transcript && <div style={{ marginTop: 8, fontSize: 14.5 }}>🎧 <b>{tx("Audio transcript:")}</b> {transcript}</div>}
+                {audioNote && !transcript && <div style={{ marginTop: 8, fontSize: 14.5, color: "var(--muted)" }}>🎧 {tx("This audio could not be transcribed here — the audio file did not arrive in Copiloto storage. Listen to it in the WhatsApp thread on your phone.")}</div>}
+              </div>
             <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 12.5, color: "var(--muted)", marginTop: 4, padding: "0 4px" }}>
               {fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}
             </div>

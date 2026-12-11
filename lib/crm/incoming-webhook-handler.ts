@@ -1,5 +1,6 @@
 import { parseMessageForReservation } from "./parse-message.ts"
 import { uniqueClientIdForPhone } from "./message-providers.ts"
+import { contactRealName, planClientFile } from "./client-match.ts"
 import {
   normalizeCrmIncomingChannel,
   resolveCrmWebhookAccount,
@@ -134,13 +135,39 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   // one client — the same rule the ZapClaw route applies. A lookup failure
   // never blocks the message itself.
   let clientId: string | null = null
+  const parsed = parseMessageForReservation(messageText)
   try {
     const clients = await supabase.from("crm_clients")
-      .select("id,phone").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
-    if (!clients.error) clientId = uniqueClientIdForPhone(clients.data || [], contactPhone)
-  } catch { clientId = null }
+      .select("id,phone,name,lane_label").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
+    if (!clients.error) {
+      clientId = uniqueClientIdForPhone(clients.data || [], contactPhone)
+      // §176 función general: match por número, ficha se actualiza
+      // con datos reales o se crea sola en Copiloto (carril de la
+      // línea). Un cliente por número, sin inventar. Llamadas no
+      // crean ficha; un fallo aquí nunca tumba el mensaje.
+      if (!isCall && contactPhone) {
+        const plan = planClientFile({
+          clients: clients.data || [], phone: contactPhone,
+          realName: contactRealName(direction === "inbound" ? fromName : "", parsed.senderName),
+          lane: account.fn === "taxes" ? "taxes" : "transport",
+        })
+        if (plan.action === "create") {
+          const created = await supabase.from("crm_clients").insert({
+            user_id: account.userId, name: plan.name, phone: plan.phone, status: "Lead",
+            source: channel, lane_label: plan.laneLabel,
+          }).select("id").single()
+          if (created.data?.id) clientId = created.data.id
+        } else if (plan.action === "link") {
+          clientId = plan.clientId
+          const upd: Record<string, string> = {}
+          if (plan.updateName) upd.name = plan.updateName
+          if (plan.updateLane) upd.lane_label = plan.updateLane
+          if (Object.keys(upd).length) await supabase.from("crm_clients").update(upd).eq("id", plan.clientId).eq("user_id", account.userId)
+        }
+      }
+    }
+  } catch { /* el mensaje manda */ }
 
-  const parsed = parseMessageForReservation(messageText)
   const isOrder = direction === "inbound" && !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
   const nowIso = new Date(deps.nowMs ?? Date.now()).toISOString()
   // §161 dedupe contra el outbox: si este saliente es el mismo que ya
