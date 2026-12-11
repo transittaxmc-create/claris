@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
+import { organizePages } from "@/lib/crm/scan-organize"
 
 /** §180 portal cliente (Miguel 2026-12-11): pantalla bonita de
  *  teléfono, logo Brakha Services cuando Miguel lo dé (no
@@ -121,7 +122,7 @@ export default function PortalPage() {
     if (!files) return
     const next: Page[] = []
     for (const f of Array.from(files)) next.push(await enhance(f))
-    setPages((p) => [...p, ...next]); setMsg("")
+    setPages((p) => { const r = organizePages([...p, ...next]); if (r.warnings.length) setMsg("⚠ " + r.warnings.join(" ")); return r.ordered })
   }
   const send = async () => {
     if (!pages.length) { setMsg("Add at least one page or PDF."); return }
