@@ -19,6 +19,11 @@ import { NavLogos } from "./logos"
 import { CrmPhotosBlock } from "./photos-block"
 import { CLIENT_LIST_TAGS, CLIENT_SOURCES, CLIENT_STATUSES, emptyClient, type Client, type ClientStatus } from "./types"
 import { ContactImportSheet } from "./contact-import"
+import {
+  PERSON_CATEGORIES, PERSON_CATEGORY_FILTER_LABEL, categoryCounts, effectiveCategory,
+  notesWithoutCategory, peopleInCategory, withCategory, type PersonCategory,
+} from "@/lib/crm/person-category"
+import { CategoryChip, CategorySelector } from "./person-category-ui"
 
 export function clientValue(ctx: CrmCtx, clientId: string): { trips: number; value: number } {
   const rs = ctx.reservations.filter((r) => r.clientId === clientId && r.status === "Completed")
@@ -29,9 +34,20 @@ const LANE_LABEL: Record<string, string> = { transport: "Transport", taxes: "Tax
 
 export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
   const [importOpen, setImportOpen] = useState(false)
+  // §191: la lista abre en CLIENTS — familia/amigos/hermanos/
+  // business/por clasificar viven en su filtro, no entre clientes.
+  const [cat, setCat] = useState<PersonCategory>("client")
+  // §191 refinamiento (13:06): CLIENTES y CONTACTOS son listados
+  // SEPARADOS. Nadie es cliente por estar en la libreta ni por
+  // escribir: Miguel elige desde el mensaje.
+  const mode: "clients" | "contacts" = cat === "client" ? "clients" : "contacts"
+  const contactCats = PERSON_CATEGORIES.filter((c) => c !== "client")
+  const contactsTotal = contactCats.reduce((n, c) => n + categoryCounts(ctx.clients)[c], 0)
   const q = ctx.ui.clientQuery.trim().toLowerCase()
   const f = ctx.ui.clientFilter
-  const list = ctx.clients
+  const inCat = peopleInCategory(ctx.clients, cat)
+  const catCounts = categoryCounts(ctx.clients)
+  const list = inCat
     .filter((c) => f === "All" || c.status === f)
     .filter(
       (c) =>
@@ -43,7 +59,7 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
         (c.listTag || "").toLowerCase().includes(q),
     )
     .sort((a, b) => a.name.localeCompare(b.name))
-  const counts = (s: string) => (s === "All" ? ctx.clients.length : ctx.clients.filter((c) => c.status === s).length)
+  const counts = (s: string) => (s === "All" ? inCat.length : inCat.filter((c) => c.status === s).length)
   const gps = ctx.gps.lat != null && ctx.gps.lng != null ? { lat: ctx.gps.lat, lng: ctx.gps.lng } : null
   void gps
   return (
@@ -65,13 +81,30 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
       </div>
       {importOpen && <ContactImportSheet ctx={ctx} onClose={() => setImportOpen(false)} />}
       <div className="fchips">
+        <button type="button" className={mode === "clients" ? "on" : ""} onClick={() => setCat("client")}>
+          {tx("CLIENTS")} · {catCounts.client}
+        </button>
+        <button type="button" className={mode === "contacts" ? "on" : ""} onClick={() => setCat("unclassified")}>
+          {tx("CONTACTS")} · {contactsTotal}
+        </button>
+      </div>
+      {mode === "contacts" && (
+        <div className="fchips">
+          {contactCats.map((c) => (
+            <button key={c} type="button" className={cat === c ? "on" : ""} onClick={() => setCat(c)}>
+              {tx(PERSON_CATEGORY_FILTER_LABEL[c])} · {catCounts[c]}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="fchips">
         {["All", ...CLIENT_STATUSES].map((s) => (
           <button key={s} type="button" className={f === s ? "on" : ""} onClick={() => ctx.patchUi({ clientFilter: s })}>
             {tx(s)} · {counts(s)}
           </button>
         ))}
       </div>
-      {list.length === 0 && <div className="empty">{tx("No clients match.")}</div>}
+      {list.length === 0 && <div className="empty">{cat === "client" ? tx("No clients match.") : tx("Nobody in this group yet. Classify people from their file or from a message.")}</div>}
       {list.map((c) => {
         const v = clientValue(ctx, c.id)
         return (
@@ -85,11 +118,16 @@ export function ClientesTab({ ctx }: { ctx: CrmCtx }) {
               <span className="row-s">
                 {c.accountNumber || tx("No account number")} · {c.phone || "—"}
               </span>
-              <span className="row-s">
-                {tx("Client value")} {money(v.value)} · {v.trips} {tx("trips")}
-              </span>
+              {effectiveCategory(c) === "client" ? (
+                <span className="row-s">
+                  {tx("Client value")} {money(v.value)} · {v.trips} {tx("trips")}
+                </span>
+              ) : (
+                <span className="row-s">{tx("Not a client — record saved in Copiloto")}</span>
+              )}
             </span>
             <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
+              <CategoryChip category={effectiveCategory(c)} />
               <span className={"stchip st-" + c.status}>{tx(c.status)}</span>
               <span className="chip">{tx(LANE_LABEL[c.laneLabel] || "Transport")}</span>
               {c.listTag && <span className="chip">{c.listTag}</span>}
@@ -114,6 +152,8 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
     )
   }
   const v = clientValue(ctx, c.id)
+  const category = effectiveCategory(c)
+  const isClient = category === "client"
   const places = frequentPlaces(ctx.reservations, c.id)
   const res = ctx.reservations
     .filter((r) => r.clientId === c.id)
@@ -145,12 +185,12 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {c.vip ? " ⭐" : ""}
             </div>
             <div style={{ color: "var(--muted)", fontSize: 13, fontWeight: 600 }}>
-              {tx("Client value")} <b>{money(v.value)}</b> · {v.trips} {tx("trips")}
+              {isClient ? <>{tx("Client value")} <b>{money(v.value)}</b> · {v.trips} {tx("trips")}</> : tx("Not a client — record saved in Copiloto")}
             </div>
           </div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-          {c.accountNumber ? (
+          {!isClient ? <CategoryChip category={category} /> : c.accountNumber ? (
             <span className="chip">{c.accountNumber}</span>
           ) : (
             <>
@@ -166,6 +206,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           {c.listTag && <span className="chip">{c.listTag}</span>}
           {c.vip && <span className="chip">⭐ VIP</span>}
         </div>
+        <CategorySelector value={category} onPick={(cat) => { ctx.saveClient(withCategory(c, cat)); ctx.toast(tx("Saved in Copiloto.")) }} />
         <div className="fld">
           <label>{tx("Status")}</label>
           <select
@@ -188,6 +229,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
         {c.email && <div className="kv"><span>{tx("Email")}</span><b>{c.email}</b></div>}
+        {isClient && (
         <div style={{ marginTop: 10 }}>
           <button type="button" className="btn" onClick={() => {
             // §186 paquete cliente para el programa de taxes que
@@ -203,6 +245,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <RequestDocsButton clientId={c.id} clientName={c.name} phone={c.phone} email={c.email}
             onRecord={(note) => ctx.saveClient({ ...c, notes: [c.notes, note].filter(Boolean).join("\n") })} />
         </div>
+        )}
         {/* §125: el campo Social EXISTE en la ficha (orden de
             Miguel, 2026-12-08) y queda vacío — el dato no se pone
             por ahora y la importación nunca lo trae. */}
@@ -218,9 +261,10 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div className="kv"><span>{tx("Referred by")}</span><b>{(c as Client & { referredBy?: string }).referredBy}</b></div>
         )}
         {c.nextContact && <div className="kv"><span>{tx("Next contact")}</span><b>{c.nextContact}</b></div>}
-        {c.notes && <div className="notebox" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{c.notes}</div>}
+        {notesWithoutCategory(c.notes) && <div className="notebox" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{notesWithoutCategory(c.notes)}</div>}
       </div>
 
+      {isClient && (
       <div className="card">
         <div className="lab" style={{ marginTop: 0 }}>🎖️ {tx("PREFERENTIAL RATE")}</div>
         {c.specialFare ? (
@@ -235,6 +279,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div style={{ color: "var(--muted)", fontSize: 13 }}>{tx("No preferential rate — quotes use the standard formula + market.")}</div>
         )}
       </div>
+      )}
 
       {places.length > 0 && (
         <div className="card">
@@ -255,9 +300,11 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button type="button" className="btn primary" onClick={() => ctx.openReservationForm({ clientId: c.id })}>
-          + {tx("NEW RESERVATION")}
-        </button>
+        {isClient && (
+          <button type="button" className="btn primary" onClick={() => ctx.openReservationForm({ clientId: c.id })}>
+            + {tx("NEW RESERVATION")}
+          </button>
+        )}
         <button type="button" className="btn" onClick={() => ctx.patchUi({ clientForm: c.id })}>
           {tx("Edit")}
         </button>
@@ -265,7 +312,7 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
           type="button"
           className="btn danger"
           onClick={() => {
-            if (window.confirm(tx("Delete this client file? Their reservations and messages stay, unlinked."))) {
+            if (window.confirm(tx("Delete this file? Their reservations and messages stay, unlinked."))) {
               ctx.removeClient(c.id)
               ctx.patchUi({ clientSel: null })
             }
@@ -340,23 +387,27 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
       }
     }
     setDupId("")
-    const saved = { ...draft, name: draft.name.trim(), accountNumber: acct, referredBy: referredBy.trim() } as Client
+    const saved = withCategory(
+      { ...draft, name: draft.name.trim(), accountNumber: acct, referredBy: referredBy.trim() } as Client,
+      effectiveCategory(draft),
+    )
     ctx.saveClient(saved)
     // Cuenta nueva creada a mano: su historial anterior (viajes y
     // mensajes sin dueño de esta persona) entra a su récord en el
     // mismo acto (decisión de Miguel, 2026-12-01 ~20:28 EST).
     if (!editing) ctx.mergeClientHistory(saved)
     close()
-    ctx.toast(tx("Client saved."))
+    ctx.toast(tx("Saved in Copiloto."))
   }
 
   return (
     <div className="sheetwrap">
       <div className="sheet">
         <div className="sheet-h">
-          <b>{editing ? tx("Edit client") : tx("New client")}</b>
+          <b>{editing ? (effectiveCategory(draft) === "client" ? tx("Edit client") : tx("Edit person")) : tx("New client")}</b>
           <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
         </div>
+        <CategorySelector value={effectiveCategory(draft)} onPick={(cat) => setDraft((d) => withCategory(d, cat))} />
         <div className="fld">
           <label>{tx("Name")} *</label>
           <input value={draft.name} onChange={(e) => set({ name: e.target.value })} />
@@ -453,7 +504,7 @@ export function ClientFormSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         <div className="fld">
           <label>{tx("Notes")}</label>
-          <textarea rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
+          <textarea rows={3} value={notesWithoutCategory(draft.notes)} onChange={(e) => set({ notes: e.target.value })} />
         </div>
         {error && <div className="err">{error}</div>}
         {dupId && (

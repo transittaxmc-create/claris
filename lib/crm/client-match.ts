@@ -90,13 +90,23 @@ export function whatsappAppLabel(lane: WhatsAppLane): string {
   if (lane === "wa_business_transport") return "Open in WhatsApp Business (1400)"
   return "Open in WhatsApp"
 }
-export function whatsappThreadUrl(phone: unknown, lane?: WhatsAppLane, userAgent?: string, text?: string): string {
+export type WhatsAppApp = "normal" | "business"
+/** App que la línea sugiere — SOLO sugerencia (§191): Miguel tocó
+ *  «Open in WhatsApp (8109)», abrió WhatsApp normal y el chat salió
+ *  EMPTY aunque tenía chat anterior con esa persona: en su
+ *  teléfono el hilo de esa línea vive en la OTRA app. La web no
+ *  puede saber qué app guarda el hilo, así que la pantalla ofrece
+ *  LAS DOS con nombre claro y recuerda la que Miguel elige. */
+export function whatsappSuggestedApp(lane: WhatsAppLane): WhatsAppApp {
+  return lane === "wa_business_transport" ? "business" : "normal"
+}
+export function whatsappThreadUrl(phone: unknown, lane?: WhatsAppLane, userAgent?: string, text?: string, app?: WhatsAppApp): string {
   const d = digitsOf(phone)
   if (d.length < 10) return ""
   const num = d.length === 10 ? "1" + d : d
   const waMe = "https://wa.me/" + num + (text ? "?text=" + encodeURIComponent(text) : "")
-  const business = lane === "wa_business_transport"
-  const personal = lane === "wa_personal"
+  const business = app ? app === "business" : lane === "wa_business_transport"
+  const personal = app ? app === "normal" : lane === "wa_personal"
   if (!business && !personal) return waMe
   const ua = userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "")
   if (/android/i.test(ua)) {

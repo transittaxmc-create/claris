@@ -15,6 +15,7 @@ import { DOC_EXTRACT_PROMPT, parseDocClientFields } from "@/lib/crm/document-cli
 import { getBuiltInAgentKey } from "@/lib/crm/agent-keys"
 import { CRM_MESSAGE_MEDIA_BUCKET } from "@/lib/crm/message-media"
 import { crmPushIsConfigured, sendCrmPushToUser } from "@/lib/crm-push"
+import { isTombstoned, tombstonesFromVehicle } from "@/lib/crm/message-tombstones"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -128,7 +129,7 @@ async function ensureClientFile(admin: NonNullable<ReturnType<typeof crmSupabase
   let clientId: string | null = null
   if (plan.action === "create") {
     const { data: created } = await admin.from("crm_clients").insert({
-      user_id: ownerId, name: plan.name, phone: plan.phone, status: "Lead", source: "WhatsApp", lane_label: plan.laneLabel,
+      user_id: ownerId, name: plan.name, phone: plan.phone, status: "Lead", source: "WhatsApp", lane_label: plan.laneLabel, notes: "[Copiloto category: unclassified]",
     }).select("id").single()
     clientId = created?.id || null
   } else if (plan.action === "link") {
@@ -224,6 +225,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, duplicate: true, event: eventType })
     }
 
+    // §191: lo que Miguel borró no resucita por replay del poller.
+    try {
+      const tombRes = await admin.from("crm_settings").select("vehicle").eq("user_id", ownerId).maybeSingle()
+      const tombstones = tombstonesFromVehicle((tombRes.data as { vehicle?: unknown } | null)?.vehicle)
+      if (isTombstoned(tombstones, { extId: messageId })) {
+        await finishEvent(admin, ownerId, saved.id)
+        return NextResponse.json({ ok: true, duplicate: true, deleted: true, event: eventType })
+      }
+    } catch {}
     if (eventType === "message.status") {
       if (!["sent", "delivered", "read", "played", "failed"].includes(providerStatus)) {
         await finishEvent(admin, ownerId, saved.id)
@@ -422,7 +432,7 @@ export async function POST(req: Request) {
         if (plan.action === "create") {
           const { data: created } = await admin.from("crm_clients").insert({
             user_id: ownerId, name: plan.name, phone: plan.phone, status: "Lead",
-            source: "WhatsApp", lane_label: plan.laneLabel,
+            source: "WhatsApp", lane_label: plan.laneLabel, notes: "[Copiloto category: unclassified]",
           }).select("id").single()
           if (created?.id) filing.clientId = created.id
         } else if (plan.action === "link") {
@@ -454,10 +464,22 @@ export async function POST(req: Request) {
           if (res.ok) {
             const data = await res.json()
             const fields = parseDocClientFields(data?.candidates?.[0]?.content?.parts?.map((x: { text?: string }) => x.text || "").join("") || "")
-            const { data: cur } = await admin.from("crm_clients").select("name,address,phone").eq("id", filing.clientId).eq("user_id", ownerId).maybeSingle()
+            const { data: cur } = await admin.from("crm_clients").select("name,address,phone,notes").eq("id", filing.clientId).eq("user_id", ownerId).maybeSingle()
             const upd: Record<string, string> = {}
             if (fields.name && !/[a-záéíóúñ]/i.test(String(cur?.name || ""))) upd.name = fields.name
             if (fields.address && !String(cur?.address || "").trim()) upd.address = fields.address
+            if (fields.phone && !String(cur?.phone || "").trim()) upd.phone = fields.phone
+            // §191 caso Sandra: documento identificado (nombre +
+            // dirección/teléfono del PDF, hilo ya casado por número)
+            // = cuenta de CLIENTE creada/completada con el documento
+            // enlazado a su ficha. Solo sube de TO CLASSIFY; una
+            // clasificación que Miguel ya puso no se pisa. Sin datos
+            // legibles no se inventa nada.
+            const identified = !!fields.name && !!(fields.address || fields.phone)
+            const curNotes = String(cur?.notes || "")
+            if (identified && /\[Copiloto category: unclassified\]\s*$/.test(curNotes)) {
+              upd.notes = curNotes.replace(/\[Copiloto category: unclassified\]\s*$/, "[Copiloto category: client]")
+            }
             if (Object.keys(upd).length) await admin.from("crm_clients").update(upd).eq("id", filing.clientId).eq("user_id", ownerId)
           }
         }

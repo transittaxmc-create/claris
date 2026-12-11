@@ -12,6 +12,9 @@ import {
   type CrmReservationLike,
   type CrmMessageLike,
 } from "@/lib/crm/crm-cloud"
+import {
+  isTombstoned, mergeTombstones, tombstonesFromVehicle, type MessageTombstone,
+} from "@/lib/crm/message-tombstones"
 
 export const dynamic = "force-dynamic"
 
@@ -68,6 +71,7 @@ export async function GET() {
   let groups: unknown[] | null = null
   let blocks: unknown[] | null = null
   let vehicle: Record<string, unknown> | null = null
+  let messageTombstones: MessageTombstone[] = []
   const groupsRes = await supabase.from("crm_groups").select("*").eq("user_id", userId)
   if (!groupsRes.error) {
     groups = (groupsRes.data || []).map((g) => ({
@@ -98,9 +102,11 @@ export async function GET() {
     // mismo aplica a agentConfig (Settings → AGENTS — API KEYS, §75)
     // y a serviceKeys / serviceAccess (Settings → SERVICE KEYS,
     // §77): ninguna clave baja jamás al navegador.
+    messageTombstones = tombstonesFromVehicle(vehicle)
     if (
       vehicle &&
-      ("tomtomApiKey" in vehicle ||
+      ("deletedMessages" in vehicle ||
+        "tomtomApiKey" in vehicle ||
         "agentConfig" in vehicle ||
         "serviceKeys" in vehicle ||
         "serviceAccess" in vehicle ||
@@ -109,6 +115,7 @@ export async function GET() {
         "liveTracking" in vehicle)
     ) {
       vehicle = { ...vehicle }
+      delete vehicle.deletedMessages
       delete vehicle.tomtomApiKey
       delete vehicle.agentConfig
       delete vehicle.serviceKeys
@@ -127,6 +134,9 @@ export async function GET() {
     groups,
     blocks,
     vehicle,
+    // §191: tumbas de mensajes borrados — ambos teléfonos limpian
+    // su copia local y jamás resucitan lo que Miguel borró.
+    messageTombstones,
   })
 }
 
@@ -181,7 +191,7 @@ export async function POST(req: Request) {
         : { error: null }
       if (error) {
         // Degradación pre-migración: sin las columnas nuevas y reintento.
-        const legacyRows = rows.map(({ account_number: _a, photos: _p, ...rest }) => rest)
+        const legacyRows = rows.map(({ account_number: _a, photos: _p, person_category: _pc, ...rest }) => rest)
         const retry = await supabase.from("crm_clients").upsert(legacyRows, { onConflict: "id" })
         if (retry.error) {
           // Sin las columnas del lote P1-02 (address/special_fare/…):
@@ -250,6 +260,18 @@ export async function POST(req: Request) {
   let messagesPending = false
   try {
     if (Array.isArray(body.upsertMessages) && body.upsertMessages.length) {
+      // §191: una tumba manda — copia vieja del otro teléfono o
+      // reimportación NO resucita un mensaje borrado. Se confirma
+      // como escrito para que el teléfono deje de reintentarlo.
+      const tombRes = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+      const tombstones = tombstonesFromVehicle((tombRes.data as { vehicle?: unknown } | null)?.vehicle)
+      if (tombstones.length) {
+        const alive = body.upsertMessages.filter((m) => !isTombstoned(tombstones, m as never))
+        written.messages.push(...body.upsertMessages.filter((m) => isTombstoned(tombstones, m as never)).map((m) => m.id))
+        body.upsertMessages = alive
+      }
+    }
+    if (Array.isArray(body.upsertMessages) && body.upsertMessages.length) {
       // §157: misma guarda en mensajes. La nube estampa updated_at al
       // escribir; un push viejo trae el updatedAt de su copia, más
       // viejo que el sello de la edición del otro teléfono, y no pisa.
@@ -263,7 +285,7 @@ export async function POST(req: Request) {
       // Los saltados por viejos se confirman igual (la nube ya tiene
       // la versión buena); si TODOS eran viejos, regularRows va vacío
       // y sin esto el teléfono creería que su push no se confirmó.
-      written.messages = staleMessages.map((m) => m.id)
+      written.messages.push(...staleMessages.map((m) => m.id))
       const scannerRows = rows.filter((row) => row.source_type === "reservation_scan" || row.source_type === "job_offer")
       const regularRows = rows.filter((row) => row.source_type !== "reservation_scan" && row.source_type !== "job_offer")
 
@@ -273,6 +295,11 @@ export async function POST(req: Request) {
       // columns from every ordinary state-sync upsert. The dedicated
       // /api/crm/send approval endpoint is the only client-facing queue writer.
       const withoutDispatchState = (row: Record<string, unknown>) => {
+        // §191: ARCHIVAR (status="discarded") SÍ viaja a la nube —
+        // quitarlo era el origen de «borro y vuelve»: el pull traía
+        // el pending viejo. El resto del ciclo de despacho sigue
+        // siendo del servidor y jamás retrocede por un snapshot.
+        const keepDiscarded = row.status === "discarded"
         const {
           status: _status,
           approved_at: _approvedAt,
@@ -290,7 +317,7 @@ export async function POST(req: Request) {
           provider_message_id: _providerMessageId,
           ...clientFields
         } = row
-        return clientFields
+        return keepDiscarded ? { ...clientFields, status: "discarded" } : clientFields
       }
 
       // Legacy conversation rows keep their pre-migration fallback behavior.
@@ -360,14 +387,35 @@ export async function POST(req: Request) {
         // en outbox o despachado. La fila se borra de la nube y
         // el id confirmado vuelve en deleted.messages; la tumba
         // del aparato impide que un pull viejo lo resucite.
-        const { data: deletedRows, error } = await supabase
+        // §191: tumba durable ANTES de borrar — id + ext_id quedan
+        // en la nube; ni el otro teléfono ni el importador de
+        // historial pueden resucitarlo. Se confirma el borrado
+        // aunque la fila ya no exista (la tumba es la prueba).
+        const { data: doomed } = await supabase
+          .from("crm_messages").select("id,ext_id,provider_message_id")
+          .eq("user_id", userId).in("id", ids)
+        const curSettings = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+        const curVehicle = ((curSettings.data as { vehicle?: Record<string, unknown> } | null)?.vehicle || {}) as Record<string, unknown>
+        const merged = mergeTombstones(tombstonesFromVehicle(curVehicle), [
+          ...ids.map((id) => ({ id, extId: "", at: now })),
+          ...(doomed || []).map((r) => ({
+            id: String((r as { id: string }).id),
+            extId: String((r as { ext_id?: string }).ext_id || (r as { provider_message_id?: string }).provider_message_id || ""),
+            at: now,
+          })),
+        ])
+        const { error: tombError } = await supabase.from("crm_settings").upsert(
+          { user_id: userId, vehicle: { ...curVehicle, deletedMessages: merged }, updated_at: now },
+          { onConflict: "user_id" },
+        )
+        if (tombError) throw tombError
+        const { error } = await supabase
           .from("crm_messages")
           .delete()
           .eq("user_id", userId)
           .in("id", ids)
-          .select("id")
         if (error) throw error
-        deleted.messages = (deletedRows || []).map((row) => row.id)
+        deleted.messages = ids
       }
     }
   } catch {
@@ -419,7 +467,8 @@ export async function POST(req: Request) {
         !("serviceAccess" in vehicleToSave) ||
         !("agentBrief" in vehicleToSave) ||
         !("agentActivity" in vehicleToSave) ||
-        !("liveTracking" in vehicleToSave)
+        !("liveTracking" in vehicleToSave) ||
+        !("deletedMessages" in vehicleToSave)
       ) {
         const cur = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
         const curVehicle = (cur.data as { vehicle?: Record<string, unknown> } | null)?.vehicle
@@ -444,6 +493,9 @@ export async function POST(req: Request) {
           }
           if (!("liveTracking" in vehicleToSave) && curVehicle.liveTracking && typeof curVehicle.liveTracking === "object") {
             vehicleToSave = { ...vehicleToSave, liveTracking: curVehicle.liveTracking }
+          }
+          if (!("deletedMessages" in vehicleToSave) && Array.isArray(curVehicle.deletedMessages)) {
+            vehicleToSave = { ...vehicleToSave, deletedMessages: curVehicle.deletedMessages }
           }
         }
       }

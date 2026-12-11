@@ -13,6 +13,8 @@
  * (path = "<user_id>/<clients|reservations>/<record_id>/<id>.jpg") y en la
  * caché local del dispositivo. path = "" → la foto aún solo existe local.
  */
+import { effectiveCategory, notesWithCategory, type PersonCategory } from "./person-category.ts"
+export type { PersonCategory }
 export const hasTripReceipt = (choice?: string): boolean => !!choice && choice !== "none"
 
 export type CrmPhoto = {
@@ -42,6 +44,10 @@ export type CrmClientRow = {
   vip?: boolean
   lane_label?: string
   referred_by?: string
+  // §191 (migración 20261211140000): clasificación de la persona.
+  // Sin la columna, la ruta degrada y la categoría viaja igual en
+  // el marcador de notes (columna de nube de siempre).
+  person_category?: string
   created_at: string
   updated_at?: string
 }
@@ -121,6 +127,7 @@ export type CrmClientLike = {
   vip?: boolean
   laneLabel?: string
   referredBy?: string
+  personCategory?: PersonCategory
 }
 
 export type CrmReservationLike = {
@@ -225,7 +232,10 @@ export function clientToRow(c: CrmClientLike): CrmClientRow {
     email: c.email || "",
     status: c.status,
     source: c.source || "Referral",
-    notes: c.notes || "",
+    // §191: marcador de categoría SIEMPRE en notes (sincroniza hoy,
+    // sin esperar migración) + columna cuando exista.
+    notes: notesWithCategory(c.notes || "", effectiveCategory(c)),
+    person_category: effectiveCategory(c),
     next_contact: c.nextContact ? c.nextContact : null,
     account_number: c.accountNumber || "",
     photos: cleanPhotos(c.photos),
@@ -259,6 +269,7 @@ export function rowToClient(r: CrmClientRow): CrmClientLike {
     vip: !!r.vip,
     laneLabel: r.lane_label || "transport",
     referredBy: r.referred_by || "",
+    personCategory: effectiveCategory(r),
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || undefined,
   }

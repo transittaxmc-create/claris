@@ -129,6 +129,7 @@ type CloudStateResponse = {
   reservations?: CRMReservation[]
   messages?: CRMMessage[]
   messagesPending?: boolean
+  messageTombstones?: { id: string; extId: string; at: string }[]
   error?: string
 }
 
@@ -198,6 +199,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   }, [persistDirty])
   // P1-04: claves de grupos/bloques tal como la nube los conoce.
   const cloudGroupKeys = useRef<Set<string> | null>(null)
+  // §191: tumbas de la nube (mensajes borrados por Miguel en
+  // cualquier teléfono): esta copia local jamás los resucita.
+  const cloudTombstones = useRef<{ ids: Set<string>; extIds: Set<string> }>({ ids: new Set(), extIds: new Set() })
   const cloudBlockKeys = useRef<Set<string> | null>(null)
   const extrasHydrated = useRef(false)
   const pullInFlight = useRef(false)
@@ -339,6 +343,25 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       applyCollection("reservations", data.reservations, true, (r) => normalizeReservation(r), setReservations, RESERVATION_EXTRA_FIELDS)
       const msgOk = !data.messagesPending
       setMessagesPendingFlag(!msgOk)
+      // §191: tumbas primero — fuera de la nube que entra y fuera
+      // de la copia local vieja de este teléfono.
+      const tombs = Array.isArray(data.messageTombstones) ? data.messageTombstones : []
+      if (tombs.length) {
+        cloudTombstones.current = {
+          ids: new Set(tombs.map((t) => t.id).filter(Boolean)),
+          extIds: new Set(tombs.map((t) => t.extId).filter(Boolean)),
+        }
+        const dead = (m: CRMMessage) =>
+          cloudTombstones.current.ids.has(m.id) ||
+          (!!m.extId && cloudTombstones.current.extIds.has(m.extId)) ||
+          (!!m.providerMessageId && cloudTombstones.current.extIds.has(m.providerMessageId))
+        if (msgOk && Array.isArray(data.messages)) data.messages = data.messages.filter((m) => !dead(m))
+        setMessages((prev) => prev.filter((m) => !dead(m)))
+        for (const id of cloudTombstones.current.ids) {
+          dirty.current.messages.delete(id)
+          synced.current.messages.delete(id)
+        }
+      }
       if (msgOk) applyCollection("messages", data.messages, true, (m) => normalizeMessage(m), setMessages, MESSAGE_EXTRA_FIELDS)
       // P1-04: grupos/bloques/settings bajan con la forma de la app;
       // null = la nube aún no tiene las tablas (siguen locales).
@@ -410,6 +433,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       // §168: solo lo editado aquí (dirty) o nunca sincronizado sube.
       // Una copia local vieja sin editar jamás pisa la nube.
       const snapshot = all.filter((x) => dirty.current[kind].has(x.id) || !synced.current[kind].has(x.id))
+        // §191: una tumba de la nube jamás se vuelve a subir.
+        .filter((x) => kind !== "messages" || !cloudTombstones.current.ids.has(x.id))
       if (!snapshot.length && !deletes.length) return
       const snapshotJson = new Map(snapshot.map((x) => [x.id, JSON.stringify(x)]))
       const body: Record<string, unknown> = {}
@@ -879,7 +904,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       // primera reserva del cliente (reservas.tsx -> save() llama
       // assignAccountNumber si la ficha aún no tiene número). El
       // botón de la ficha sigue existiendo como vía manual.
-      const c = normalizeClient({ ...emptyClient(), name: name.trim() || phone.trim(), phone: phone.trim(), status: "Lead" })
+      const c = normalizeClient({ ...emptyClient(), name: name.trim() || phone.trim(), phone: phone.trim(), status: "Lead", personCategory: "unclassified", notes: "[Copiloto category: unclassified]" })
       saveClient(c)
       // La cuenta nace: su historial anterior (viajes y mensajes
       // sin dueño de esta misma persona) entra a su récord ahora

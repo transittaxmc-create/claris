@@ -18,6 +18,8 @@
 import type { AutoReplies } from "@/lib/crm/auto-replies"
 import type { CrmPhoto } from "@/lib/crm/crm-cloud"
 import { deriveLane } from "@/lib/crm/classify-inbound"
+import { effectiveCategory, type PersonCategory } from "@/lib/crm/person-category"
+export type { PersonCategory }
 import type { StageProof } from "@/lib/crm/stage-proof"
 
 export type { StageProof }
@@ -63,9 +65,14 @@ export type Client = {
    *  carril (laneLabel Transporte/Impuestos): esto dice de qué
    *  lista es el cliente, no qué servicio usa. */
   listTag: string
+  /** §191 (Miguel 2026-12-11): clasificación editable de la persona
+   *  — client/family/friends/siblings/business/unclassified.
+   *  Viaja a la nube (columna person_category + marcador en notes);
+   *  quien no es client no sale en CLIENTS ni cuenta como cliente. */
+  personCategory: PersonCategory
 }
 
-export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy", "ssn", "listTag"] as const
+export const CLIENT_EXTRA_FIELDS = ["address", "specialFare", "fareReason", "vip", "laneLabel", "referredBy", "ssn", "listTag", "personCategory"] as const
 
 /** Los TRES indicadores del escáner, con las etiquetas exactas de
  *  Miguel (2026-12-08 12:51 EST) — reemplazan el juego anterior
@@ -410,7 +417,7 @@ export const uid = (): string =>
 export const emptyClient = (): Client => ({
   id: uid(), name: "", company: "", phone: "", email: "", status: "Lead", source: "Referral",
   notes: "", nextContact: "", accountNumber: "", photos: [], createdAt: new Date().toISOString(),
-  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport", referredBy: "", ssn: "", listTag: "",
+  address: "", specialFare: "", fareReason: "", vip: false, laneLabel: "transport", referredBy: "", ssn: "", listTag: "", personCategory: "client",
 })
 
 export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
@@ -428,6 +435,7 @@ export function normalizeClient(raw: Partial<Client> & { id: string }): Client {
     referredBy: typeof raw.referredBy === "string" ? raw.referredBy : "",
     ssn: typeof raw.ssn === "string" ? raw.ssn : "",
     listTag: typeof raw.listTag === "string" ? raw.listTag : "",
+    personCategory: effectiveCategory(raw),
   }
 }
 

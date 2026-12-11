@@ -167,8 +167,11 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
           email: item.contact.email,
           company: item.contact.company,
           address: item.contact.address,
-          notes: item.contact.notes,
           source: "Other",
+          // §191: gente de la libreta no es cliente hasta que
+          // Miguel la clasifique.
+          personCategory: "unclassified" as const,
+          notes: item.contact.notes ? item.contact.notes + "\n[Copiloto category: unclassified]" : "[Copiloto category: unclassified]",
           laneLabel: item.laneHint,
           listTag: item.listTag,
         }
@@ -253,12 +256,12 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
           <>
             <div className="notebox" style={{ marginTop: 4 }}>
               {fromPhone
-                ? <>{tx("Phone contacts")} · {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}. {tx("Checked contacts are SAVED in Copiloto and stay even if you change phones.")}</>
+                ? <>{tx("Phone contacts")} · {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}. {tx("Only the contacts YOU check are saved, as CONTACTS to classify — nobody becomes a client from your phone book. Checked contacts stay saved in Copiloto even if you change phones.")}</>
                 : <>{tx("List")}: <b>{listTag}</b> · {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}</>}
               {fromPhone && counts.news > 0 && (
                 <div style={{ marginTop: 6 }}>
                   <button type="button" className="btn" onClick={() => setChecked(new Set(items.map((it, i) => (it.action === "skip" ? -1 : i)).filter((i) => i >= 0)))}>
-                    {tx("Save ALL my phone contacts in Copiloto")}
+                    {tx("Select all (only if you want everyone)")}
                   </button>
                 </div>
               )}

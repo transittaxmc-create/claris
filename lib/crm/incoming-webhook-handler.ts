@@ -1,6 +1,7 @@
 import { parseMessageForReservation } from "./parse-message.ts"
 import { uniqueClientIdForPhone } from "./message-providers.ts"
 import { contactRealName, planClientFile } from "./client-match.ts"
+import { isTombstoned, tombstonesFromVehicle } from "./message-tombstones.ts"
 import {
   normalizeCrmIncomingChannel,
   resolveCrmWebhookAccount,
@@ -130,6 +131,13 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     .maybeSingle()
   if (existing.error) return { status: 502, body: { error: "webhook_idempotency_check_failed" } }
   if (existing.data) return { status: 200, body: { ok: true, duplicate: true } }
+  // §191: lo borrado por Miguel no resucita por replay del poller.
+  try {
+    const tombRes = await supabase.from("crm_settings").select("vehicle").eq("user_id", account.userId).maybeSingle()
+    if (isTombstoned(tombstonesFromVehicle((tombRes.data as { vehicle?: unknown } | null)?.vehicle), { extId: externalMessageId })) {
+      return { status: 200, body: { ok: true, duplicate: true, deleted: true } }
+    }
+  } catch {}
 
   // Link the message to the client's file when the phone matches exactly
   // one client — the same rule the ZapClaw route applies. A lookup failure
@@ -154,7 +162,9 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
         if (plan.action === "create") {
           const created = await supabase.from("crm_clients").insert({
             user_id: account.userId, name: plan.name, phone: plan.phone, status: "Lead",
-            source: channel, lane_label: plan.laneLabel,
+            // §191: remitente nuevo = persona por clasificar, no
+            // cliente forzado. El marcador viaja en notes (nube).
+            source: channel, lane_label: plan.laneLabel, notes: "[Copiloto category: unclassified]",
           }).select("id").single()
           if (created.data?.id) clientId = created.data.id
         } else if (plan.action === "link") {

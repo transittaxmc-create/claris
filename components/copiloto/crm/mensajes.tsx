@@ -27,7 +27,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
-import { whatsappAppLabel, whatsappThreadUrl } from "@/lib/crm/client-match"
+import { whatsappSuggestedApp, whatsappThreadUrl, type WhatsAppApp } from "@/lib/crm/client-match"
+import { effectiveCategory, withCategory } from "@/lib/crm/person-category"
+import { CategoryChip, CategorySelector } from "./person-category-ui"
 import { REPLY_FROM_OPTIONS, defaultReplyFrom, replyFromOption, type ReplyFromId } from "@/lib/crm/reply-from"
 import { saveToLocalVault } from "@/lib/crm/local-vault"
 import { RequestDocsButton } from "./request-docs"
@@ -39,6 +41,44 @@ import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey, todayKey } fr
 import { tx } from "./i18n"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { emptyBlock, emptyMessage, type CRMMessage } from "./types"
+
+/** §191: abrir el hilo en la app CORRECTA. La web no puede saber
+ *  qué app guarda la conversación (Miguel abrió la sugerida y el
+ *  chat salió vacío): se ofrecen las dos con nombre claro, la
+ *  primera es la última que Miguel usó en esta línea (o la
+ *  sugerida), y su elección se recuerda en este teléfono. */
+const WA_APP_KEY = "claris_wa_app_by_lane_v1"
+function rememberedWaApp(lane: string): WhatsAppApp | "" {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WA_APP_KEY) || "{}") as Record<string, string>
+    return raw[lane] === "business" || raw[lane] === "normal" ? (raw[lane] as WhatsAppApp) : ""
+  } catch { return "" }
+}
+export function WhatsAppOpenButtons({ phone, lane }: { phone: string; lane?: string }) {
+  const [picked, setPicked] = useState<WhatsAppApp | "">("")
+  const primary: WhatsAppApp = picked || rememberedWaApp(lane || "") || whatsappSuggestedApp(lane)
+  const other: WhatsAppApp = primary === "business" ? "normal" : "business"
+  const label = (a: WhatsAppApp) => (a === "business" ? tx("Open in WhatsApp Business") : tx("Open in WhatsApp"))
+  const remember = (a: WhatsAppApp) => {
+    setPicked(a)
+    try {
+      const raw = JSON.parse(localStorage.getItem(WA_APP_KEY) || "{}") as Record<string, string>
+      raw[lane || ""] = a
+      localStorage.setItem(WA_APP_KEY, JSON.stringify(raw))
+    } catch {}
+  }
+  if (!whatsappThreadUrl(phone, lane, undefined, undefined, primary)) return null
+  return (
+    <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+      <a className="btn" href={whatsappThreadUrl(phone, lane, undefined, undefined, primary)} rel="noreferrer" onClick={() => remember(primary)}>
+        💬 {label(primary)}
+      </a>
+      <a className="btn" href={whatsappThreadUrl(phone, lane, undefined, undefined, other)} rel="noreferrer" onClick={() => remember(other)}>
+        {tx("Chat empty? Open in")} {other === "business" ? "WhatsApp Business" : "WhatsApp"}
+      </a>
+    </span>
+  )
+}
 
 function MessageMediaPreview({ messageId, media }: { messageId: string; media?: Record<string, unknown>[] }) {
   if (!Array.isArray(media) || media.length === 0) return null
@@ -237,8 +277,16 @@ export function AddToCalendar({ ctx, m }: { ctx: CrmCtx; m: CRMMessage }) {
       note: [head, d.note.trim(), billSourceMarker(m.id)].filter(Boolean).join("\n"),
     }
     ctx.saveBlocks([...ctx.blocks, block])
+    // §191 (Miguel 13:03–13:05): bill guardado en calendario SALE
+    // de la bandeja en el mismo acto y no vuelve como nuevo. El
+    // seguimiento vive en AGENDA/cuentas por pagar (el bloque con
+    // su marca); el mensaje queda archivado como record, sin
+    // enlazar a historia de cliente.
+    if (bill.isBill) {
+      ctx.saveMessage({ ...m, status: "discarded", clientId: "", updatedAt: new Date().toISOString() })
+    }
     setOpen(false)
-    ctx.toast(tx("Added to AGENDA:") + " " + head + " · " + fmtDay(d.date))
+    ctx.toast(tx("Added to AGENDA:") + " " + head + " · " + fmtDay(d.date) + (bill.isBill ? " · " + tx("Out of your inbox — follow-up stays in AGENDA.") : ""))
   }
   const baseDraft = () => ({
     // §161: seguimiento en AGENDA desde el record, datos del
@@ -573,6 +621,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 {m.refCode ? <small>{m.refCode}</small> : null}
               </span>
               <span className="chipsrow">
+                <CategoryChip category={effectiveCategory(clientForMessage(m, ctx.clients))} />
                 <span className={"stchip st-" + statusClass}>{tx(statusLabel.toUpperCase())}</span>
                 {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
                 {chip && <span className={"stchip " + chip.cls + " dlvchip"}>{tx(chip.text)}</span>}
@@ -602,7 +651,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                     (8109 WhatsApp normal / 1400 Business), no la
                     que el teléfono elija. Hilo, no mensaje exacto:
                     WhatsApp no permite más desde fuera. */}
-                <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane)} rel="noreferrer">💬 {tx(whatsappAppLabel(m.lane))}</a>
+                <WhatsAppOpenButtons phone={m.direction === "outbound" ? m.toPhone : m.fromPhone} lane={m.lane} />
               </div>
             )}
             {m.status === "pending" && (
@@ -1100,16 +1149,29 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
           <span className="chip">{tx(laneShortLabel(m))}</span>
+          <CategoryChip category={effectiveCategory(knownClient)} />
           {m.refCode && <span className="chip">{m.refCode}</span>}
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
           <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
           {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane) && (
-            <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane)} rel="noreferrer">💬 {tx(whatsappAppLabel(m.lane))}</a>
+            <WhatsAppOpenButtons phone={m.direction === "outbound" ? m.toPhone : m.fromPhone} lane={m.lane} />
           )}
-          <RequestDocsButton clientId={knownClient?.id} clientName={displayName} phone={m.direction === "outbound" ? (m.toPhone || "") : (m.fromPhone || "")} />
+          {effectiveCategory(knownClient) === "client" && (
+            <RequestDocsButton clientId={knownClient?.id} clientName={displayName} phone={m.direction === "outbound" ? (m.toPhone || "") : (m.fromPhone || "")} />
+          )}
         </div>
         </div>
         <div className="msgsheet-scroll" ref={scrollRef}>
+        <CategorySelector
+          value={effectiveCategory(knownClient)}
+          onPick={(cat) => {
+            const base = knownClient || ctx.findOrCreateClient(displayName, m.direction === "outbound" ? m.toPhone : m.fromPhone)
+            if (!base) { ctx.toast(tx("No phone on this message to file the person.")); return }
+            ctx.saveClient(withCategory(base, cat))
+            if (!m.clientId) ctx.saveMessage({ ...m, clientId: base.id, updatedAt: new Date().toISOString() })
+            ctx.toast(tx("Saved in Copiloto."))
+          }}
+        />
         {/* Banner persistente (A), junto a la marca de Follow: dice
             exactamente qué falta y no se apaga cerrando la hoja. */}
         {banner && (
