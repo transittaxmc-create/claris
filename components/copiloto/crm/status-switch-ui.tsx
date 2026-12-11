@@ -83,7 +83,13 @@ export function useStatusSwitch(ctx: CrmCtx) {
     }) => {
       const c = ctxRef.current
       const body = p.body
-      c.queueOutgoing({
+      /* §172 (Miguel 10:21 EST: ARRIVED / I'M OUTSIDE «no lo pude
+         enviar»): antes se marcaba «enviado» al confirmar, sin prueba
+         del outbox — si la cola fallaba, quedaba bloqueado sin
+         reintento y el chip mentía. Ahora se espera la confirmación
+         del servidor: queued = en outbox (chip honesto, no repetible);
+         failed = NO se marca y Miguel puede reintentar. */
+      const partial = {
         clientId: p.clientId,
         reservationId: p.tripId,
         channel: "SMS",
@@ -93,8 +99,16 @@ export function useStatusSwitch(ctx: CrmCtx) {
         fromPhone: p.phone,
         body,
         draftReply: "",
-      })
-      commit(markSent(stateRef.current, p.tripId, p.kind))
+      }
+      const msg = c.queueOutgoingConfirmed
+        ? await c.queueOutgoingConfirmed(partial)
+        : c.queueOutgoing(partial)
+      if (msg.sendState === "failed") {
+        c.toast(tx("The message did not enter the outbox — nothing was sent. Tap again to retry."))
+        return false
+      }
+      commit(markSent(stateRef.current, p.tripId, p.kind, new Date(), msg.id))
+      return true
     },
     [commit, fetchEtaMinutes],
   )
@@ -108,8 +122,15 @@ export function useStatusSwitch(ctx: CrmCtx) {
     async (r: CRMReservation, kind: StatusKind): Promise<{ kind: StatusKind; body: string; phone: string } | null> => {
       const c = ctxRef.current
       if (alreadySent(stateRef.current, r.id, kind)) {
-        c.toast(tx("That status message was already sent for this reservation — use RESET to send it again."))
-        return null
+        const prevId = stateRef.current.msgIds?.[`${r.id}:${kind}`]
+        const prev = prevId ? c.messages.find((m) => m.id === prevId) : undefined
+        if (!prev || prev.sendState !== "failed") {
+          c.toast(tx("That status message was already sent for this reservation — use RESET to send it again."))
+          return null
+        }
+        /* §172: el intento anterior falló en el outbox — reintento
+           permitido, nada salió al cliente. */
+        commit({ ...stateRef.current, sent: stateRef.current.sent.filter((k) => k !== `${r.id}:${kind}`) })
       }
       const client = c.clients.find((x) => x.id === r.clientId)
       const phone = (client?.phone || r.passengerPhone || "").trim()
@@ -123,13 +144,36 @@ export function useStatusSwitch(ctx: CrmCtx) {
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
       const lang = detectMessageLanguage(latestInbound?.body || "")
       const etaMinutes = kind === "onmyway" ? await fetchEtaMinutes(r.pickupAddress || "") : null
+      /* §172 tracking tipo Uber: el ON MY WAY lleva el link del
+         mapita en vivo (posición de Miguel + minutos). Se crea al
+         preparar el popup para que Miguel vea el link exacto antes
+         de confirmar; si no se puede crear, cae al link de Google.
+         Nada se manda sin su confirmación. */
+      let trackLink = trackDriverLink(c.gps, r.pickupAddress || "")
+      if (kind === "onmyway") {
+        try {
+          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null
+          const killer = ctrl ? window.setTimeout(() => ctrl.abort(), 3500) : 0
+          const res = await fetch("/api/crm/tracking", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            signal: ctrl?.signal,
+            body: JSON.stringify({ action: "start", reservationId: r.id, pickupAddress: r.pickupAddress || "", pickupTime: r.pickupTime || "", driverName: "Miguel", lat: c.gps.lat, lng: c.gps.lng, pickupLat: r.pickupLatitude ?? null, pickupLng: r.pickupLongitude ?? null }),
+          })
+          if (killer) window.clearTimeout(killer)
+          const data = (await res.json().catch(() => null)) as { url?: string; token?: string } | null
+          if (res.ok && data?.url && data?.token) {
+            trackLink = data.url
+            try { localStorage.setItem(`claris_track_${r.id}`, data.token) } catch {}
+          }
+        } catch {}
+      }
       const body = statusMessageText({
         kind,
         lang,
         name,
         etaMinutes,
         pickupTime: r.pickupTime || "",
-        trackLink: trackDriverLink(c.gps, r.pickupAddress || ""),
+        trackLink: kind === "onmyway" ? trackLink : "",
       })
       return { kind, body, phone }
     },
@@ -138,10 +182,10 @@ export function useStatusSwitch(ctx: CrmCtx) {
 
   /** Miguel confirmó viendo el texto exacto: recién ahí se encola. */
   const confirmStatus = useCallback(
-    (r: CRMReservation, prepared: { kind: StatusKind; body: string; phone: string }) => {
+    async (r: CRMReservation, prepared: { kind: StatusKind; body: string; phone: string }) => {
       if (alreadySent(stateRef.current, r.id, prepared.kind)) return
-      void queueStatus({ tripId: r.id, kind: prepared.kind, clientId: r.clientId, phone: prepared.phone, body: prepared.body })
-      ctxRef.current.toast(tx("Status message queued for the client — see it in Messages."))
+      const ok = await queueStatus({ tripId: r.id, kind: prepared.kind, clientId: r.clientId, phone: prepared.phone, body: prepared.body })
+      if (ok) ctxRef.current.toast(tx("In the outbox — not sent yet. Messages shows SENT with the time when it leaves your phone."))
     },
     [queueStatus],
   )
@@ -156,7 +200,12 @@ export function useStatusSwitch(ctx: CrmCtx) {
   )
   /** RESET de Miguel: la reserva vuelve a como si no hubiera empezado. */
   const resetTrip = useCallback(
-    (tripId: string) => commit(resetTripStatus(stateRef.current, tripId)),
+    (tripId: string) => {
+      commit(resetTripStatus(stateRef.current, tripId))
+      /* §172: RESET apaga el link de tracking de ese viaje. */
+      try { localStorage.removeItem(`claris_track_${tripId}`) } catch {}
+      void fetch("/api/crm/tracking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop", reservationId: tripId }) }).catch(() => {})
+    },
     [commit],
   )
 
@@ -223,22 +272,31 @@ export function StatusMessagePanel({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
         {STATUS_BUTTONS.map(({ kind, label }) => {
           const sent = status.wasSent(reservation.id, kind)
-          const at = status.sentAtFor(reservation.id, kind)
+          const msgId = status.state.msgIds?.[`${reservation.id}:${kind}`]
+          const msg = msgId ? ctx.messages.find((m) => m.id === msgId) : undefined
+          const failed = msg?.sendState === "failed"
+          const dispatched = !!msg && (msg.status === "sent" || !!msg.sentAt)
+          const at = dispatched ? msg!.sentAt : status.sentAtFor(reservation.id, kind)
           const time = at ? new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""
+          const chip = failed
+            ? tx("Failed — tap to retry")
+            : dispatched
+              ? `✓ ${tx("Sent from your phone")}${time ? " " + time : ""}`
+              : sent
+                ? `✓ ${tx("In outbox — not sent yet")}${time ? " " + time : ""}`
+                : busy === kind ? tx("Preparing…") : tx("Tap to preview")
           return (
             <button
               key={kind}
               type="button"
               className="td-act"
-              disabled={sent || busy !== null}
-              style={{ opacity: sent ? 0.55 : 1, minHeight: 52 }}
+              disabled={(sent && !failed) || busy !== null}
+              style={{ opacity: sent && !failed ? 0.55 : 1, minHeight: 52 }}
               onClick={() => void tap(kind)}
             >
               <span>
                 <span className="t1">{tx(label)}</span>
-                <span className="t2" style={{ display: "block" }}>
-                  {sent ? `✓ ${tx("Sent")}${time ? " " + time : ""}` : busy === kind ? tx("Preparing…") : tx("Tap to preview")}
-                </span>
+                <span className="t2" style={{ display: "block" }}>{chip}</span>
               </span>
             </button>
           )
@@ -271,7 +329,7 @@ export function StatusMessagePanel({
                 type="button"
                 className="td-msg-send"
                 onClick={() => {
-                  status.confirmStatus(reservation, prepared)
+                  void status.confirmStatus(reservation, prepared)
                   setPrepared(null)
                 }}
               >

@@ -70,3 +70,53 @@ ok(td.includes("ctx.refreshCloud()"), "Trip Detail trae la nube al abrir")
 ok(td.includes("Sign in with the same account as your other phone"), "aviso de sesión dentro del viaje")
 
 console.log(`trip-detail-171: ${n}/${n}`)
+
+// §172 — etiquetas visibles, status honesto, actualización visible
+const logos = read("components/copiloto/crm/logos.tsx")
+ok(logos.includes("<span>Google Maps</span>") && logos.includes("<span>Waze</span>"), "botones con nombre visible, sin iconos solos")
+ok(logos.includes("hideGoogle"), "sin duplicado Google cuando el principal ya es Google")
+ok(td.includes('navApp === "tomtom" ? "TomTom GO" : "Google Maps"'), "Navigate dice qué app abre")
+const screen2 = read("components/copiloto/crm-screen.tsx")
+ok(screen2.includes("queueOutgoingConfirmed"), "outbox confirmado antes de marcar")
+ok(panel.includes("queueOutgoingConfirmed"), "status espera confirmación del outbox")
+ok(panel.includes("In outbox — not sent yet"), "chip honesto: en outbox no es enviado")
+ok(panel.includes("Failed — tap to retry"), "fallo del outbox se puede reintentar")
+ok(panel.includes("Sent from your phone"), "SENT solo cuando el despacho confirma")
+const app2 = read("components/copiloto/copiloto-app.tsx")
+ok(app2.includes("Tap to update"), "actualización visible con botón, no silencio")
+ok(app2.includes('searchParams.set("v"'), "recarga con cache-bust")
+console.log(`trip-detail-172: ${n}/${n}`)
+
+// §172 E2E controlado (sin enviar a nadie): texto exacto + una vez + reintento tras fallo
+import { statusMessageText, markSent, alreadySent, emptyStatusSwitch, resetTripStatus } from "../lib/crm/status-switch.ts"
+let st = emptyStatusSwitch()
+const txtArrived = statusMessageText({ kind: "arrived", lang: "en", name: "Mr. Shah" })
+ok(txtArrived === "Hi Shah, I've arrived at the pickup.\n— Miguel", "texto exacto ARRIVED")
+const txtOutside = statusMessageText({ kind: "outside", lang: "en", name: "Shah" })
+ok(txtOutside === "Hi Shah, I'm outside.\n— Miguel", "texto exacto I'M OUTSIDE")
+st = markSent(st, "trip1", "arrived", new Date("2026-12-11T15:23:00Z"), "msg-1")
+ok(alreadySent(st, "trip1", "arrived") && st.msgIds?.["trip1:arrived"] === "msg-1", "marcado solo con msgId del outbox")
+st = markSent(st, "trip1", "arrived", new Date(), "msg-2")
+ok(st.sent.filter((k) => k === "trip1:arrived").length === 1, "no se repite")
+st = resetTripStatus(st, "trip1")
+ok(!alreadySent(st, "trip1", "arrived") && !st.msgIds?.["trip1:arrived"], "reset limpia para mandar deliberadamente")
+console.log(`status-e2e-controlado: ${n}/${n}`)
+
+// §172 tracking + cámara
+import { etaMinutes, trackActive } from "../lib/crm/live-tracking.ts"
+{
+  const t = { token: "abc", reservationId: "r1", pickupAddress: "62 Riviera Drive South", pickupTime: "10:30 AM", driverName: "Miguel", lat: 40.66, lng: -73.45, pickupLat: 40.67, pickupLng: -73.46, updatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600e3).toISOString(), active: true }
+  assert(trackActive(t), "§172 tracking activo dentro de ventana")
+  assert(!trackActive({ ...t, active: false }), "§172 tracking apagado al completar")
+  assert(!trackActive({ ...t, expiresAt: new Date(Date.now() - 1000).toISOString() }), "§172 tracking expirado se apaga")
+  const eta = etaMinutes(t); assert(eta != null && eta >= 1 && eta <= 15, "§172 ETA minutos calculado")
+  const app = read("components/copiloto/copiloto-app.tsx")
+  assert(app.includes('claris_dispatch_fab_on_v2") === "1"'), "§172 camarita apagada por defecto, solo botón")
+  const sw = read("components/copiloto/crm/status-switch-ui.tsx")
+  assert(sw.includes("/api/crm/tracking") && sw.includes("claris_track_"), "§172 ON MY WAY crea link tracking")
+  const page = read("app/track/[token]/page.tsx")
+  assert(page.includes("is on the way") && page.includes("turns off when the trip ends"), "§172 cliente ve mapita y aviso de apagado")
+  const rec = read("components/copiloto/crm/trip-receipt.tsx")
+  assert(rec.includes("Island City Transit") && rec.includes("Miguel Cabrera"), "§172 recibo seteado Island City + Miguel")
+}
+console.log("§172 tracking/cámara/recibo: OK")

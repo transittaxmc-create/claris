@@ -92,15 +92,16 @@ export function NavLogos({ address, gps }: { address: string; gps: LatLng | null
   const linkStyle = { display: "inline-flex", alignItems: "center", background: "none", border: "none", padding: 2, lineHeight: 0 } as const
   return (
     <span className="navrow" role="group" aria-label={`${lbl} ${a}`} style={{ display: "inline-flex", gap: 10, margin: 0, verticalAlign: "middle" }}>
-      <a href={navGoogleLink(a, gps)} target="_blank" rel="noreferrer" title="Google Maps" aria-label={`Google Maps: ${a}`} style={linkStyle}>
+      <a href={navGoogleLink(a, gps)} target="_blank" rel="noreferrer" title="Google Maps" aria-label={`Google Maps: ${a}`} style={{ ...linkStyle, gap: 4, fontSize: 11, fontWeight: 700, color: "inherit", textDecoration: "none" }}>
         {/* Marca real de Google Maps: pin multicolor con centro azul. */}
         <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 18, width: "auto", display: "block" }}>
           <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.4 7.5 12.5 7.5 12.5s7.5-7.1 7.5-12.5A7.5 7.5 0 0 0 12 2z" fill="#EA4335" />
           <circle cx="12" cy="9.5" r="3.1" fill="#fff" />
           <circle cx="12" cy="9.5" r="2" fill="#4285F4" />
         </svg>
+        <span>Google Maps</span>
       </a>
-      <a href={navWazeLink(a, gps)} target="_blank" rel="noreferrer" title="Waze" aria-label={`Waze: ${a}`} style={linkStyle}>
+      <a href={navWazeLink(a, gps)} target="_blank" rel="noreferrer" title="Waze" aria-label={`Waze: ${a}`} style={{ ...linkStyle, gap: 4, fontSize: 11, fontWeight: 700, color: "inherit", textDecoration: "none" }}>
         {/* Marca real de Waze: burbuja azul con la cara sonriente y ruedas. */}
         <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 18, width: "auto", display: "block" }}>
           <path d="M12.6 2.5c4.9 0 8.9 3.6 8.9 8 0 4.4-4 8-8.9 8-1 0-2-.1-2.9-.4L5.4 20c-.3.2-.7 0-.7-.3l.4-3.2C3.9 14.9 3.2 12.8 3.2 10.5c0-4.4 4-8 8.9-8h.5z" fill="#33CCFF" />
@@ -110,6 +111,7 @@ export function NavLogos({ address, gps }: { address: string; gps: LatLng | null
           <circle cx="8.6" cy="20.2" r="1.9" fill="#33CCFF" />
           <circle cx="16.6" cy="20.2" r="1.9" fill="#33CCFF" />
         </svg>
+        <span>Waze</span>
       </a>
     </span>
   )
@@ -119,19 +121,25 @@ export function NavLogos({ address, gps }: { address: string; gps: LatLng | null
  *  2026-12-01): junto al botón "Navigate to …" van las dos marcas en
  *  baldosa — Google Maps (pin real sobre blanco) y Waze (cara blanca
  *  sobre su azul) — un toque abre esa app hacia la dirección. */
-export function NavTiles({ address, gps }: { address: string; gps: LatLng | null }) {
+export function NavTiles({ address, gps, hideGoogle }: { address: string; gps: LatLng | null; hideGoogle?: boolean }) {
   const a = (address || "").trim()
   if (!a) return null
+  /* §171 (Miguel 10:19–10:20 EST): nada de iconos solos sin nombre —
+     cada botón dice visible qué app abre. Si el botón principal ya
+     es Google Maps, la baldosa Google es duplicado y no se pinta. */
   return (
     <>
-      <a className="td-navtile" style={{ background: "#fff" }} href={navGoogleLink(a, gps)} target="_blank" rel="noreferrer" title="Google Maps" aria-label={`Google Maps: ${a}`}>
+      {!hideGoogle && (
+      <a className="td-navtile td-navtile-lab" style={{ background: "#fff", color: "#123" }} href={navGoogleLink(a, gps)} target="_blank" rel="noreferrer" title="Google Maps" aria-label={`Google Maps: ${a}`}>
         <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 27, width: "auto", display: "block" }}>
           <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.4 7.5 12.5 7.5 12.5s7.5-7.1 7.5-12.5A7.5 7.5 0 0 0 12 2z" fill="#EA4335" />
           <circle cx="12" cy="9.5" r="3.1" fill="#fff" />
           <circle cx="12" cy="9.5" r="2" fill="#4285F4" />
         </svg>
+        <span>Google Maps</span>
       </a>
-      <a className="td-navtile" style={{ background: "#33CCFF" }} href={navWazeLink(a, gps)} target="_blank" rel="noreferrer" title="Waze" aria-label={`Waze: ${a}`}>
+      )}
+      <a className="td-navtile td-navtile-lab" style={{ background: "#33CCFF", color: "#06304a" }} href={navWazeLink(a, gps)} target="_blank" rel="noreferrer" title="Waze" aria-label={`Waze: ${a}`}>
         <svg viewBox="0 0 24 24" aria-hidden="true" style={{ height: 27, width: "auto", display: "block" }}>
           <circle cx="9.2" cy="9.6" r="1.5" fill="#fff" />
           <circle cx="15.8" cy="9.6" r="1.5" fill="#fff" />
@@ -139,6 +147,7 @@ export function NavTiles({ address, gps }: { address: string; gps: LatLng | null
           <circle cx="8.4" cy="19.6" r="2" fill="#fff" />
           <circle cx="16.8" cy="19.6" r="2" fill="#fff" />
         </svg>
+        <span>Waze</span>
       </a>
     </>
   )

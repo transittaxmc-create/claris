@@ -44,6 +44,9 @@ export interface StatusSwitchState {
   sent: string[]
   /** §168: hora ISO de cada envío confirmado (viaje:estatus → ISO). */
   sentAt?: Record<string, string>
+  /** §171: id del mensaje del outbox por viaje:estatus — el chip
+   *  honesto (IN OUTBOX / SENT con hora) se lee de ESE mensaje. */
+  msgIds?: Record<string, string>
 }
 
 export interface HeldStatusMessage {
@@ -63,7 +66,7 @@ export interface HeldStatusMessage {
 export const STATUS_SWITCH_KEY = "claris_status_switch_v1"
 export const STATUS_EARLY_LIMIT_MIN = 30
 
-export const emptyStatusSwitch = (): StatusSwitchState => ({ day: "", trips: {}, held: [], sent: [], sentAt: {} })
+export const emptyStatusSwitch = (): StatusSwitchState => ({ day: "", trips: {}, held: [], sent: [], sentAt: {}, msgIds: {} })
 
 export function parseStatusSwitch(raw: string | null | undefined): StatusSwitchState {
   try {
@@ -75,6 +78,7 @@ export function parseStatusSwitch(raw: string | null | undefined): StatusSwitchS
       held: Array.isArray(p.held) ? (p.held as HeldStatusMessage[]) : [],
       sent: Array.isArray(p.sent) ? (p.sent as string[]) : [],
       sentAt: p.sentAt && typeof p.sentAt === "object" ? (p.sentAt as Record<string, string>) : {},
+      msgIds: p.msgIds && typeof p.msgIds === "object" ? (p.msgIds as Record<string, string>) : {},
     }
   } catch {
     return emptyStatusSwitch()
@@ -122,10 +126,11 @@ export function alreadySent(state: StatusSwitchState, tripId: string, kind: Stat
   return state.sent.includes(statusSentKey(tripId, kind))
 }
 
-export function markSent(state: StatusSwitchState, tripId: string, kind: StatusKind, at = new Date()): StatusSwitchState {
+export function markSent(state: StatusSwitchState, tripId: string, kind: StatusKind, at = new Date(), msgId = ""): StatusSwitchState {
   const key = statusSentKey(tripId, kind)
-  if (state.sent.includes(key)) return state
-  return { ...state, sent: [...state.sent, key].slice(-200), sentAt: { ...(state.sentAt || {}), [key]: at.toISOString() } }
+  const msgIds = msgId ? { ...(state.msgIds || {}), [key]: msgId } : state.msgIds
+  if (state.sent.includes(key)) return msgId && state.msgIds?.[key] !== msgId ? { ...state, msgIds } : state
+  return { ...state, sent: [...state.sent, key].slice(-200), sentAt: { ...(state.sentAt || {}), [key]: at.toISOString() }, msgIds }
 }
 
 /** §168 (Miguel 2026-12-11: «nada automático. A ningún cliente.»):
@@ -136,10 +141,13 @@ export function resetTripStatus(state: StatusSwitchState, tripId: string): Statu
   const prefix = `${tripId}:`
   const sentAt: Record<string, string> = {}
   for (const [k, v] of Object.entries(state.sentAt || {})) if (!k.startsWith(prefix)) sentAt[k] = v
+  const msgIds: Record<string, string> = {}
+  for (const [k, v] of Object.entries(state.msgIds || {})) if (!k.startsWith(prefix)) msgIds[k] = v
   return {
     ...state,
     sent: state.sent.filter((k) => !k.startsWith(prefix)),
     sentAt,
+    msgIds,
     held: state.held.filter((h) => h.tripId !== tripId),
   }
 }
@@ -233,7 +241,9 @@ export function statusMessageText(p: {
   pickupTime?: string
   trackLink?: string
 }): string {
-  const first = String(p.name || "").trim().split(/\s+/)[0] || (p.lang === "es" ? "buenas" : "there")
+  /* §172: «Mr. Shah» no es «Hi Mr.,» — se salta el título. */
+  const parts = String(p.name || "").trim().split(/\s+/).filter(Boolean)
+  const first = (parts.find((w) => !/^(mr|mrs|ms|miss|dr)\.?$/i.test(w)) || parts[0] || (p.lang === "es" ? "buenas" : "there"))
   const lines: string[] = [STATUS_TEXT[p.kind][p.lang].replace("{name}", first)]
   if (p.kind === "onmyway") {
     if (p.etaMinutes != null && Number.isFinite(p.etaMinutes) && p.etaMinutes > 0) {

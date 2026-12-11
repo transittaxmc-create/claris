@@ -213,19 +213,20 @@ export function CopilotoApp() {
   const [inboxFile, setInboxFile] = useState<File | null>(null)
   const [inboxDismissed, setInboxDismissed] = useState(false)
 
-  // Botón flotante de cámara (foto → TODAY, Miguel 2026-11-24): encendido
-  // manual desde la hoja "Más", se cierra desde el propio botón y el
-  // estado (encendido/apagado) se recuerda. NO se ata al turno.
+  // §172 (Miguel 2026-12-11 10:25): la camarita NO sale sola. Igual
+  // que la otra cámara: apagada sin popup; solo aparece cuando él la
+  // activa con el botón en "Más". Clave v2: los teléfonos que la
+  // tenían encendida por defecto dejan de verla al actualizar.
   const [fabOn, setFabOn] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("claris_dispatch_fab_on") !== "0"
+      return localStorage.getItem("claris_dispatch_fab_on_v2") === "1"
     } catch {
-      return true
+      return false
     }
   })
   useEffect(() => {
     try {
-      localStorage.setItem("claris_dispatch_fab_on", fabOn ? "1" : "0")
+      localStorage.setItem("claris_dispatch_fab_on_v2", fabOn ? "1" : "0")
     } catch {}
   }, [fabOn])
   // Lectura de una foto de despacho lista para llenar TODAY.
@@ -395,6 +396,7 @@ export function CopilotoApp() {
   const [mas, setMas] = useState(false)
   const [cajonOpen, setCajonOpen] = useState(false)
   const [copiaVieja, setCopiaVieja] = useState<string | null>(null)
+  const [updateSha, setUpdateSha] = useState<string | null>(null)
   // Sha de producción cuando ESTA copia es una versión de prueba más nueva.
   const [versionPrueba, setVersionPrueba] = useState<string | null>(null)
   const [avisoCerrado, setAvisoCerrado] = useState(false)
@@ -469,10 +471,21 @@ export function CopilotoApp() {
           const key = "claris_app_reloaded_for_" + data.sha
           let already = false
           try { already = sessionStorage.getItem(key) === "1" } catch {}
+          setUpdateSha(data.sha)
           if (!already) {
-            if (Date.now() - ultimoToque < 20000) return // §169: no recargar encima de su toque; el chequeo de 60 s reintenta
+            if (Date.now() - ultimoToque < 20000) {
+              /* §172 (Miguel 10:19 EST: «no se está actualizando»):
+                 posponer en silencio dejaba el iPhone en la versión
+                 vieja mientras él probaba. Ahora se AVISA con botón
+                 visible «tap to update»; la recarga automática sigue
+                 esperando 20 s sin tocar. */
+              setCopiaVieja(data.short ?? data.sha.slice(0, 7))
+              return
+            }
             try { sessionStorage.setItem(key, "1") } catch {}
-            window.location.reload()
+            const u = new URL(window.location.href)
+            u.searchParams.set("v", data.sha.slice(0, 7))
+            window.location.replace(u.toString())
           } else {
             setCopiaVieja(data.short ?? data.sha.slice(0, 7))
           }
@@ -1363,11 +1376,19 @@ export function CopilotoApp() {
         <div className="flex items-center gap-2 border-b border-[var(--n1-border)] bg-[var(--s1)] px-3 py-2 text-[11px] text-[var(--ink)]">
           <AlertTriangle className="size-3.5 shrink-0 text-[var(--yellow)]" />
           <span className="flex-1">
-            {L("Old copy detected. Open", "Copia vieja detectada. Abre")}{" "}
-            <a href={PRODUCCION_URL} className="font-bold underline">
-              claris-lime.vercel.app
-            </a>{" "}
-            (prod {copiaVieja}).
+            {L("Update available", "Actualización disponible")} (prod {copiaVieja}).{" "}
+            <button
+              type="button"
+              className="font-bold underline"
+              onClick={() => {
+                try { if (updateSha) sessionStorage.setItem("claris_app_reloaded_for_" + updateSha, "1") } catch {}
+                const u = new URL(window.location.href)
+                u.searchParams.set("v", (updateSha || copiaVieja || "").slice(0, 7))
+                window.location.replace(u.toString())
+              }}
+            >
+              {L("Tap to update", "Toca para actualizar")}
+            </button>
           </span>
           <button type="button" onClick={() => setAvisoCerrado(true)} className="text-[var(--ink)]/60">
             ✕

@@ -1043,8 +1043,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     [saveMessage, toast, clients],
   )
 
-  const queueOutgoing = useCallback(
-    (partial: Partial<CRMMessage>): CRMMessage => {
+  const queueOutgoingConfirmed = useCallback(
+    async (partial: Partial<CRMMessage>, onCreated?: (m: CRMMessage) => void): Promise<CRMMessage> => {
       const nowIso = new Date().toISOString()
       const m = normalizeMessage({
         ...emptyMessage(),
@@ -1060,6 +1060,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
         updatedAt: nowIso,
       })
       saveMessage(m)
+      onCreated?.(m)
       if (!["sms_transport", "wa_business_transport"].includes(m.lane)) {
         const draftOnly = {
           ...m,
@@ -1072,7 +1073,6 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const text = (partial.approvedReply || partial.draftReply || partial.body || "").trim()
       const to = partial.fromPhone || ""
       if (to && text) {
-        void (async () => {
           try {
             // Persist this exact new row first. The state endpoint ignores
             // client-supplied dispatch fields; /api/crm/send then records
@@ -1091,22 +1091,35 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             })
             const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
             if (!res.ok || !data.ok) throw new Error("queue failed")
-            saveMessage({ ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() })
+            const queued = { ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() }
+            saveMessage(queued)
+            return queued
           } catch {
-            saveMessage({ ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() })
+            const failed = { ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() }
+            saveMessage(failed)
+            return failed
           }
-        })()
-      } else {
-        saveMessage({
-          ...m,
-          sendState: "failed",
-          sendError: tx(!to ? "No valid recipient phone number." : "Message text is empty."),
-          updatedAt: new Date().toISOString(),
-        })
       }
-      return m
+      const failed = {
+        ...m,
+        sendState: "failed",
+        sendError: tx(!to ? "No valid recipient phone number." : "Message text is empty."),
+        updatedAt: new Date().toISOString(),
+      }
+      saveMessage(failed)
+      return failed
     },
     [saveMessage],
+  )
+  const queueOutgoing = useCallback(
+    (partial: Partial<CRMMessage>): CRMMessage => {
+      /* Disparo sin esperar (comportamiento de siempre); quien necesite
+         la confirmación del outbox usa queueOutgoingConfirmed. */
+      let created: CRMMessage | null = null
+      void queueOutgoingConfirmed(partial, (m) => { created = m })
+      return created as unknown as CRMMessage
+    },
+    [queueOutgoingConfirmed],
   )
 
   /* ── Enlace automático al cliente conocido (D) ──────────────────
@@ -1236,7 +1249,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     findClient: (id) => clients.find((c) => c.id === id),
     findOrCreateClient,
     saveReservation, removeReservation, updateReservation,
-    saveMessage, removeMessage, approveMessage, queueOutgoing,
+    saveMessage, removeMessage, approveMessage, queueOutgoing, queueOutgoingConfirmed,
     ignoredMsgIds,
     setMsgIgnored: (id, ignored) =>
       setIgnoredMsgIds((prev) => {

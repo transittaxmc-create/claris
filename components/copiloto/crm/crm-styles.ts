@@ -166,10 +166,10 @@ export const CRM_CSS = `
 .crmx .td-mapoff .sub{margin-top:4px;font-size:13px;font-weight:600;color:var(--td-mut)}
 .crmx .td-toprow{display:flex;align-items:center;gap:12px}
 .crmx .td-avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(180deg,var(--td-avatar-0),var(--td-avatar-1));display:grid;place-items:center;flex:none;overflow:hidden}
-.crmx .td-name{font:700 19px var(--body);color:var(--td-ink);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crmx .td-name{font:700 19px var(--body);color:var(--td-ink);line-height:1.15;white-space:normal;overflow-wrap:anywhere}
 .crmx .td-pill{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--td-ok-fill);color:var(--td-ok-text);background:var(--td-ok-wash);border-radius:8px;padding:6px 12px;font:700 13.5px var(--body);flex:none}
 .crmx .td-pill.grey{border-color:var(--td-step-idle);color:var(--td-mut-2);background:rgba(58,74,99,.25)}
-.crmx .td-clientaddr{display:flex;align-items:center;gap:5px;margin-top:3px;color:var(--td-mut);font:600 13.5px var(--body);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crmx .td-clientaddr{display:flex;align-items:flex-start;gap:5px;margin-top:3px;color:var(--td-mut);font:600 13.5px var(--body);line-height:1.3;white-space:normal;overflow-wrap:anywhere}
 .crmx .td-meta{display:flex;align-items:center;gap:14px;margin-top:8px;color:var(--td-mut);font:600 14.5px var(--body);flex-wrap:wrap}
 .crmx .td-meta span{display:inline-flex;align-items:center;gap:6px}
 .crmx .td-hr{height:1px;background:var(--td-line);margin:14px 0}
@@ -225,6 +225,7 @@ export const CRM_CSS = `
 .crmx .td-nav:focus-visible,.crmx .td-stagebtn:focus-visible,.crmx .td-act:focus-visible,.crmx .td-call:focus-visible,.crmx .td-routebar:focus-visible,.crmx .td-edit:focus-visible,.crmx .td-del:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
 .crmx .td-eta b,.crmx .td-fcol b,.crmx .td-proof .who b,.crmx .td-mapeta span{font-variant-numeric:tabular-nums}
 .crmx .td-navtile{width:47px;height:47px;border-radius:8px;display:grid;place-items:center;flex:none;border:1px solid var(--td-line-3);text-decoration:none}
+.crmx .td-navtile-lab{width:auto;min-width:64px;padding:4px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:700 10.5px var(--body);line-height:1.1}
 .crmx .td-frow{display:flex;justify-content:space-between;align-items:center;padding:6.5px 0;font-size:15.5px}
 .crmx .td-proof{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--td-line)}
 .crmx .td-proof:first-of-type{border-top:none;padding-top:2px}

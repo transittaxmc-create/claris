@@ -131,6 +131,9 @@ export interface CrmCtx {
   removeMessage: (id: string) => void
   approveMessage: (m: CRMMessage, reply: string) => Promise<boolean>
   queueOutgoing: (partial: Partial<CRMMessage>) => CRMMessage
+  /** §171: igual, pero espera la confirmación del outbox del servidor
+   *  (sendState queued/failed) — para no marcar «enviado» sin prueba. */
+  queueOutgoingConfirmed?: (partial: Partial<CRMMessage>, onCreated?: (m: CRMMessage) => void) => Promise<CRMMessage>
   ignoredMsgIds: Set<string>
   setMsgIgnored: (id: string, ignored: boolean) => void
   /* grupos / bloques / vehículo */

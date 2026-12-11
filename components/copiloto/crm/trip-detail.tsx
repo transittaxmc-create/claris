@@ -340,6 +340,26 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r?.id, r?.stage, r?.status])
   const trackRef = useRef<() => void>(() => {})
+  /* §172 tracking en vivo: mientras el viaje está activo y Miguel ya
+     envió el ON MY WAY con link, su posición se publica cada 15 s.
+     Al completar/cancelar, el link se apaga. */
+  const gpsRef172 = useRef(ctx.gps); gpsRef172.current = ctx.gps
+  useEffect(() => {
+    if (!r || r.status === "Completed" || r.status === "Cancelled") return
+    if (!(r.stage === "enroute" || r.stage === "arrived" || r.stage === "onboard")) return
+    let token = ""
+    try { token = localStorage.getItem(`claris_track_${r.id}`) || "" } catch {}
+    if (!token) return
+    const push = () => {
+      const g = gpsRef172.current
+      if (g.lat == null || g.lng == null) return
+      void fetch("/api/crm/tracking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update", token, lat: g.lat, lng: g.lng }) }).catch(() => {})
+    }
+    push()
+    const id = setInterval(push, 15000)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r?.id, r?.stage, r?.status])
   /* §168 — mensajes de status solo con confirmación (nada automático). */
   const statusSwitch = useStatusSwitch(ctx)
   // §168: abrir la reserva trae el estado de la nube (un reset hecho
@@ -606,6 +626,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const press = stageButtonPress(st, nowIso)
     if (!press.completes) return
     ctx.updateReservation(r!.id, press.patch)
+    /* §172: viaje completado = link de tracking apagado. */
+    try { localStorage.removeItem(`claris_track_${r!.id}`) } catch {}
+    void fetch("/api/crm/tracking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop", reservationId: r!.id }) }).catch(() => {})
     ctx.toast(tx("Marked Completed"))
     if (!r!.paid) ctx.patchUi({ paySel: r!.id })
   }
@@ -657,9 +680,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     setMsgText("")
   }
   function openArrivedMessage() {
-    setAutoMsgId("")
-    setMsgText(presetTexts.arrived)
-    setMsgOpen(true)
+    /* §172: UNA sola ruta ARRIVED — la baldosa abre el mismo popup
+       de status (mensaje exacto → confirmar → outbox una vez), no
+       una segunda hoja manual que duplicaba y confundía. */
+    setStatusRequest({ kind: "arrived", nonce: Date.now() })
   }
   function openMessage() {
     setAutoMsgId("")
@@ -826,10 +850,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               (TripMapBlock) y manda sobre este botón igual que antes. */}
           <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
             <button type="button" className="td-nav" onClick={() => openDirections(addr || "")}>
-              {I.nav} {tx(navLabel)}
+              {I.nav} {tx(navLabel)} · {navApp === "tomtom" ? "TomTom GO" : "Google Maps"}
             </button>
           </span>
-          {stageBtn ?? <NavTiles address={addr || ""} gps={gps} />}
+          {stageBtn ?? <NavTiles address={addr || ""} gps={gps} hideGoogle={navApp === "google"} />}
         </div>
       </div>
     </div>
@@ -890,7 +914,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
           <div className="td-title">{tx("Trip Detail")}</div>
           <button type="button" className="td-routebar" onClick={openFullRoute}>
-            {tx("FULL ROUTE")} {I.pin}
+            {tx("FULL ROUTE")} · {navApp === "tomtom" ? "TomTom GO" : "Google Maps"} {I.pin}
           </button>
         </div>
 
@@ -1037,6 +1061,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </div>
         )}
 
+        {/* §168+§172 — panel de status ARRIBA, junto a la ruta:
+            ON THE WAY / ARRIVED / WAITING / I'M OUTSIDE → mensaje
+            exacto → Miguel confirma → outbox una vez. Nada automático. */}
+        <StatusMessagePanel ctx={ctx} reservation={r} status={statusSwitch} request={statusRequest} onRequestHandled={() => setStatusRequest(null)} />
+
         {/* FARE — fila de 4 columnas como en la foto de Miguel
             (Fare / método / Tolls / Tip, con su icono y color) */}
         <div className="tdcard">
@@ -1141,9 +1170,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </span>
           </button>
         </div>
-        {/* §168 — panel de status: botón → mensaje exacto → Miguel
-            confirma → se va. Nada automático a ningún cliente. */}
-        <StatusMessagePanel ctx={ctx} reservation={r} status={statusSwitch} request={statusRequest} onRequestHandled={() => setStatusRequest(null)} />
         {photosOpen && (
           <div className="tdcard">
             <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />
