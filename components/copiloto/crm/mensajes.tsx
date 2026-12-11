@@ -112,12 +112,24 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
   return null
 }
 
+/**
+ * §168 (Miguel 2026-12-11): mensaje ya atendido NO sigue PENDING.
+ * Atendido = ya está en AGENDA (bloque con su marca) o ya tiene su
+ * reservación enlazada. La marca viaja en la nube (bloques/reserva),
+ * así que ambos teléfonos pintan lo mismo sin resucitar.
+ */
+export function messageAttended(ctx: CrmCtx, m: CRMMessage): "agenda" | "reservation" | null {
+  if (m.reservationId) return "reservation"
+  if (ctx.blocks.some((b) => String(b.note || "").includes(billSourceMarker(m.id)))) return "agenda"
+  return null
+}
+
 export function pendingByView(ctx: CrmCtx): Record<LaneViewKey, number> {
   const out: Record<LaneViewKey, number> = { sms: 0, wab: 0, taxes: 0, work: 0, quar: 0, scanner: 0 }
   for (const m of ctx.messages) {
     const isPending = m.sourceType === "reservation_scan"
       ? m.sourceReviewState === "pending" || m.sourceReviewState === "needs_review"
-      : m.status === "pending"
+      : m.status === "pending" && !messageAttended(ctx, m)
     if (!isPending || !isConversationMsg(m)) continue
     const k = msgViewKey(m)
     if (k) out[k]++
@@ -487,8 +499,9 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
       {list.map((m) => {
         const chip = m.sourceType === "reservation_scan" ? null : deliveryChip(m)
-        const statusLabel = m.sourceType === "reservation_scan" ? (m.sourceReviewState || "pending") : m.status
-        const statusClass = m.sourceType === "reservation_scan" ? (m.sourceReviewState === "linked" ? "sent" : m.sourceReviewState === "dismissed" ? "discarded" : "pending") : m.status
+        const attended = m.status === "pending" ? messageAttended(ctx, m) : null
+        const statusLabel = m.sourceType === "reservation_scan" ? (m.sourceReviewState || "pending") : attended === "agenda" ? "✓ in agenda" : attended === "reservation" ? "✓ reservation" : m.status
+        const statusClass = m.sourceType === "reservation_scan" ? (m.sourceReviewState === "linked" ? "sent" : m.sourceReviewState === "dismissed" ? "discarded" : "pending") : attended ? "sent" : m.status
         // Banner persistente de información faltante (A): derivado
         // del estado guardado — se ve SIN abrir el mensaje y
         // sobrevive a cerrar la hoja; solo se apaga al completar la
@@ -942,7 +955,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // formulario al guardar). NINGUNO se duplica como texto en las
     // notas: la nota es solo para comentarios libres y para el
     // registro GPS de peajes que la app añade durante el viaje.
-    const parsed = parseMessageForReservation(m!.body || "", new Date())
+    const parsed = parseMessageForReservation(m!.body || "", m!.createdAt ? new Date(m!.createdAt) : new Date())
     // Fallo B (2026-11-28): el formulario se trae TODA la información
     // del texto — la extracción compartida también lee el nombre y el
     // teléfono DENTRO del cuerpo (los mensajes de la nube llegan con

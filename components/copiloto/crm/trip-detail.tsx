@@ -105,7 +105,7 @@ import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
 import { TripMapBlock } from "./trip-map"
 import { waitStartedAt } from "@/lib/crm/trip-timing"
 import { payLabel, type CRMReservation } from "./types"
-import { StatusSwitchRow, useStatusSwitch } from "./status-switch-ui"
+import { StatusMessagePanel, useStatusSwitch } from "./status-switch-ui"
 
 type FlightData = {
   ok?: boolean
@@ -248,6 +248,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      hoja PROPIA con el estilo de la pantalla, no el window.confirm
      nativo del navegador. */
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [notesDraft, setNotesDraft] = useState<string | null>(null)
   /* Popup de mensaje MANUAL desde el viaje (decisión de Miguel,
      2026-12-01 ~20:26 EST): el texto nace de un preseteado por etapa
      o de la sugerencia de respuesta, él lo edita y SOLO al tocar
@@ -328,8 +330,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r?.id, r?.stage, r?.status])
   const trackRef = useRef<() => void>(() => {})
-  /* §143 — switch de mensajes automáticos de estatus (Miguel 2026-11-29). */
+  /* §168 — mensajes de status solo con confirmación (nada automático). */
   const statusSwitch = useStatusSwitch(ctx)
+  // §168: abrir la reserva trae el estado de la nube (un reset hecho
+  // fuera no queda tapado por la copia local vieja).
+  const refreshCloud = ctx.refreshCloud
+  useEffect(() => { refreshCloud() }, [refreshCloud])
   /* El vuelo se actualiza SOLO: al abrir el detalle y cada 5 min
      mientras el viaje siga en curso; el botón Check Flight lo
      refresca al momento (decisión de Miguel, 2026-12-01). */
@@ -538,10 +544,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const patch: Partial<CRMReservation> = { ...press.patch }
     if (press.patch.stage === "arrived") patch.arrivedAt = nowIso
     ctx.updateReservation(r!.id, patch)
-    /* §143: con el switch ON, el botón de estatus le manda al cliente
-       su mensaje (ON THE WAY respeta la puerta de los 30 minutos);
-       con OFF no sale nada. */
-    statusSwitch.sendStatus(r!, press.patch.stage === "arrived" ? "arrived" : "onmyway")
+    /* §168: nada automático — para textear al cliente está el panel
+       SEND STATUS MESSAGE con confirmación de Miguel. */
     if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
@@ -1060,25 +1064,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </span>
           </button>
         </div>
-        {/* §143 — switch de estatus + WAITING / I'M OUTSIDE: con el
-            switch ON estos botones le mandan al cliente su mensaje
-            automáticamente; con OFF no envían nada. */}
-        <div className="tdcard">
-          <StatusSwitchRow
-            on={statusSwitch.isOn(r.id)}
-            dayOn={statusSwitch.dayOn}
-            onToggleTrip={(on) => statusSwitch.toggleTrip(r.id, on)}
-            onToggleDay={(on) => statusSwitch.toggleDay(on)}
-          />
-          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button type="button" className="td-act" style={{ flex: 1 }} onClick={() => statusSwitch.isOn(r.id) ? statusSwitch.sendStatus(r, "waiting") : ctx.toast(tx("Automatic status messages are OFF — turn the switch ON to text the client."))}>
-              <span><span className="t1">{tx("WAITING")}</span></span>
-            </button>
-            <button type="button" className="td-act" style={{ flex: 1 }} onClick={() => statusSwitch.isOn(r.id) ? statusSwitch.sendStatus(r, "outside") : ctx.toast(tx("Automatic status messages are OFF — turn the switch ON to text the client."))}>
-              <span><span className="t1">{tx("I'M OUTSIDE")}</span></span>
-            </button>
-          </div>
-        </div>
+        {/* §168 — panel de status: botón → mensaje exacto → Miguel
+            confirma → se va. Nada automático a ningún cliente. */}
+        <StatusMessagePanel ctx={ctx} reservation={r} status={statusSwitch} />
         {photosOpen && (
           <div className="tdcard">
             <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />
@@ -1086,11 +1074,28 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
         {notesOpen && (
           <div className="tdcard">
-            {r.notes ? (
-              <div style={{ fontSize: 14, whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{r.notes}</div>
-            ) : (
-              <div style={{ fontSize: 13.5, color: "var(--muted)" }}>{tx("No notes yet — add them from Edit.")}</div>
-            )}
+            {/* §168: Notes funciona aquí mismo — escribir y guardar,
+                sin dar la vuelta por Edit. */}
+            <textarea
+              className="td-msg-ta"
+              value={notesDraft ?? r.notes ?? ""}
+              onChange={(e) => setNotesDraft(e.target.value)}
+              placeholder={tx("Write a note for this trip…")}
+              aria-label={tx("Notes")}
+              style={{ minHeight: 90 }}
+            />
+            <button
+              type="button"
+              className="btn primary"
+              style={{ marginTop: 8, width: "100%", padding: 12 }}
+              onClick={() => {
+                ctx.updateReservation(r.id, { notes: notesDraft ?? r.notes ?? "" })
+                setNotesDraft(null)
+                ctx.toast(tx("Note saved."))
+              }}
+            >
+              {tx("Save note")}
+            </button>
           </div>
         )}
 
@@ -1106,10 +1111,48 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             {I.pencil} {tx("Edit")}
           </button>
           )}
+          {/* §168 (diseño de Miguel): DELETE se divide en dos botones
+              uno al lado del otro — DELETE y RESET. RESET devuelve la
+              reserva a como si no hubiera empezado. */}
           <button type="button" className="td-del" onClick={() => setConfirmDelete(true)}>
-            {I.trash} {tx("Delete")}
+            {I.trash} {tx("DELETE")}
+          </button>
+          <button type="button" className="td-edit" onClick={() => setConfirmReset(true)}>
+            ↺ {tx("RESET")}
           </button>
         </div>
+        {confirmReset && (
+          <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Reset this reservation?")}>
+            <div className="td-confirm-card">
+              <div className="td-confirm-title">{tx("Reset this reservation?")}</div>
+              <div className="td-confirm-sub">
+                {tx("It goes back to not started: trip stage cleared and status messages can be sent again. The reservation itself is not deleted.")}
+              </div>
+              <div className="td-confirm-row">
+                <button type="button" className="td-confirm-cancel" onClick={() => setConfirmReset(false)}>
+                  {tx("Cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="td-msg-send"
+                  onClick={() => {
+                    statusSwitch.resetTrip(r.id)
+                    ctx.updateReservation(r.id, {
+                      stage: "",
+                      arrivedAt: "",
+                      stageProofs: [],
+                      ...(r.status === "Completed" ? { status: "Confirmed" as const } : {}),
+                    })
+                    setConfirmReset(false)
+                    ctx.toast(tx("Reservation reset — not started."))
+                  }}
+                >
+                  ↺ {tx("RESET")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {confirmDelete && (
           <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Delete this reservation?")}>
             <div className="td-confirm-card">

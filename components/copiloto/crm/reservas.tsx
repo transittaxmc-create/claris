@@ -38,6 +38,12 @@ import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
 
 export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
+  // §168 (Miguel 2026-12-11: abre BOOKINGS y «no hay nada» con la
+  // reserva en la nube): entrar a BOOKINGS trae la nube de verdad,
+  // sin esperar el ciclo. Sin sesión, el banner §157 arriba lo dice
+  // claro con el botón de entrar — nunca «no hay nada» en silencio.
+  const refreshCloud = ctx.refreshCloud
+  useEffect(() => { refreshCloud() }, [refreshCloud])
   const q = ctx.ui.resQuery.trim().toLowerCase()
   const today = todayKey()
   const [todayCompletedOpen, setTodayCompletedOpen] = useState(false)
@@ -677,13 +683,27 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
         <div className="grid3">
           <div className="fld">
             <label>{tx("Price ($)")}</label>
-            <MoneyField
-              value={Number(draft.fare) || 0}
-              onChange={(n) => {
-                fareTouched.current = true
-                set({ fare: n })
-              }}
-            />
+            <div style={{ display: "flex", gap: 6 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <MoneyField
+                  value={Number(draft.fare) || 0}
+                  onChange={(n) => {
+                    fareTouched.current = true
+                    set({ fare: n })
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn"
+                aria-label={tx("Calculator")}
+                title={tx("Calculator")}
+                style={{ minWidth: 52, fontSize: 20 }}
+                onClick={() => setPriceEdit(true)}
+              >
+                🧮
+              </button>
+            </div>
           </div>
           <div className="fld">
             <label>{tx("Wait (min)")}</label>

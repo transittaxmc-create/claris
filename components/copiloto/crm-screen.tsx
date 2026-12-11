@@ -97,6 +97,9 @@ const SYNCED_MESSAGES_KEY = "claris_crm_synced_messages_v1"
 const PENDING_DELETES_CLIENTS_KEY = "claris_crm_pending_deletes_clients_v1"
 const PENDING_DELETES_RESERVATIONS_KEY = "claris_crm_pending_deletes_reservations_v1"
 const PENDING_DELETES_MESSAGES_KEY = "claris_crm_pending_deletes_messages_v1"
+const DIRTY_CLIENTS_KEY = "claris_crm_dirty_clients_v1"
+const DIRTY_RESERVATIONS_KEY = "claris_crm_dirty_reservations_v1"
+const DIRTY_MESSAGES_KEY = "claris_crm_dirty_messages_v1"
 const GROUPS_KEY = "claris_crm_groups_v1"
 const BLOCKS_KEY = "claris_crm_blocks_v1"
 const VEHICLE_KEY = "claris_crm_vehicle_v1"
@@ -177,7 +180,21 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const pulledOk = useRef({ clients: false, reservations: false, messages: false })
   const emptyStreak = useRef({ clients: 0, reservations: 0, messages: 0 })
   // P0-04: ids con edición local aún no confirmada por la nube.
+  // §168: persistidos (cerrar la app no pierde la edición pendiente)
+  // y el push sube SOLO esos ids + los nunca sincronizados. Antes
+  // subía la colección COMPLETA tras cada pull: la copia local de
+  // Shah (stage=arrived) re-subió encima del reset de la nube
+  // (stage=null) porque preserveExtras la había rellenado y el
+  // updatedAt fusionado igualaba al de la nube — el reset resucitó
+  // como arrived dos veces el 2026-12-11.
   const dirty = useRef({ clients: new Set<string>(), reservations: new Set<string>(), messages: new Set<string>() })
+  const persistDirty = useCallback((kind: "clients" | "reservations" | "messages") => {
+    writeJSON(kind === "clients" ? DIRTY_CLIENTS_KEY : kind === "reservations" ? DIRTY_RESERVATIONS_KEY : DIRTY_MESSAGES_KEY, [...dirty.current[kind]])
+  }, [])
+  const markDirty = useCallback((kind: "clients" | "reservations" | "messages", id: string) => {
+    dirty.current[kind].add(id)
+    persistDirty(kind)
+  }, [persistDirty])
   // P1-04: claves de grupos/bloques tal como la nube los conoce.
   const cloudGroupKeys = useRef<Set<string> | null>(null)
   const cloudBlockKeys = useRef<Set<string> | null>(null)
@@ -230,6 +247,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     pendingDeletes.current.clients = readSynced(PENDING_DELETES_CLIENTS_KEY)
     pendingDeletes.current.reservations = readSynced(PENDING_DELETES_RESERVATIONS_KEY)
     pendingDeletes.current.messages = readSynced(PENDING_DELETES_MESSAGES_KEY)
+    dirty.current.clients = readSynced(DIRTY_CLIENTS_KEY)
+    dirty.current.reservations = readSynced(DIRTY_RESERVATIONS_KEY)
+    dirty.current.messages = readSynced(DIRTY_MESSAGES_KEY)
     setGroups(readJSON<CrmGroup[]>(GROUPS_KEY, []))
     setBlocks(readJSON<CrmBlock[]>(BLOCKS_KEY, []))
     setVehicle(sanitizeVehiclePayments(vehicleWithDefaults(readJSON<Partial<Vehicle>>(VEHICLE_KEY, {}))))
@@ -385,17 +405,21 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     async (kind: "clients" | "reservations" | "messages") => {
       if (!ownerId || !pulledOk.current[kind]) return
       const deletes = [...pendingDeletes.current[kind]]
-      const snapshot = kind === "clients" ? clients : kind === "reservations" ? reservations : messages
+      const all = kind === "clients" ? clients : kind === "reservations" ? reservations : messages
+      // §168: solo lo editado aquí (dirty) o nunca sincronizado sube.
+      // Una copia local vieja sin editar jamás pisa la nube.
+      const snapshot = all.filter((x) => dirty.current[kind].has(x.id) || !synced.current[kind].has(x.id))
+      if (!snapshot.length && !deletes.length) return
       const snapshotJson = new Map(snapshot.map((x) => [x.id, JSON.stringify(x)]))
       const body: Record<string, unknown> = {}
       if (kind === "clients") {
-        body.upsertClients = clients
+        body.upsertClients = snapshot
         if (deletes.length) body.deleteClientIds = deletes
       } else if (kind === "reservations") {
-        body.upsertReservations = reservations
+        body.upsertReservations = snapshot
         if (deletes.length) body.deleteReservationIds = deletes
       } else {
-        body.upsertMessages = messages
+        body.upsertMessages = snapshot
         if (deletes.length) body.deleteMessageIds = deletes
       }
       try {
@@ -433,7 +457,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             // P0-04: el id deja de estar sucio solo si el récord no
             // cambió desde la foto que se subió.
             const current = (kind === "clients" ? clients : kind === "reservations" ? reservations : messages).find((x) => x.id === id)
-            if (current && JSON.stringify(current) === snapshotJson.get(id)) dirty.current[kind].delete(id)
+            if (current && JSON.stringify(current) === snapshotJson.get(id)) { dirty.current[kind].delete(id); persistDirty(kind) }
           }
           writeJSON(kind === "clients" ? SYNCED_CLIENTS_KEY : kind === "reservations" ? SYNCED_RESERVATIONS_KEY : SYNCED_MESSAGES_KEY, [...synced.current[kind]])
         }
@@ -678,19 +702,22 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     // mensajes — la guarda del servidor la usa para que una copia
     // vieja de otro teléfono no pise esta edición.
     const stamped = { ...c, updatedAt: new Date().toISOString() }
-    dirty.current.clients.add(stamped.id)
+    markDirty("clients", stamped.id)
     setClients((prev) => (prev.some((x) => x.id === stamped.id) ? prev.map((x) => (x.id === stamped.id ? stamped : x)) : [...prev, stamped]))
-  }, [])
+  }, [markDirty])
   const saveReservation = useCallback((r: CRMReservation) => {
-    dirty.current.reservations.add(r.id)
+    markDirty("reservations", r.id)
     setReservations((prev) => (prev.some((x) => x.id === r.id) ? prev.map((x) => (x.id === r.id ? r : x)) : [...prev, r]))
-  }, [])
+  }, [markDirty])
   const saveMessage = useCallback((m: CRMMessage) => {
-    dirty.current.messages.add(m.id)
+    markDirty("messages", m.id)
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? m : x)) : [...prev, m]))
-  }, [])
+  }, [markDirty])
   const updateReservation = useCallback((id: string, patch: Partial<CRMReservation>) => {
-    dirty.current.reservations.add(id)
+    markDirty("reservations", id)
+    // §168: toda edición lleva su hora — sin sello, una copia vieja
+    // igualaba el updated_at de la nube y la pisaba.
+    if (!patch.updatedAt) patch = { ...patch, updatedAt: new Date().toISOString() }
     setReservations((prev) =>
       prev.map((r) => {
         if (r.id !== id) return r
@@ -737,8 +764,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       const nowIso = new Date().toISOString()
       const resSet = new Set(plan.reservationIds)
       const msgSet = new Set(plan.messageIds)
-      for (const rid of plan.reservationIds) dirty.current.reservations.add(rid)
-      for (const mid of plan.messageIds) dirty.current.messages.add(mid)
+      for (const rid of plan.reservationIds) markDirty("reservations", rid)
+      for (const mid of plan.messageIds) markDirty("messages", mid)
       setReservations((prev) => prev.map((r) => (resSet.has(r.id) ? { ...r, clientId: client.id, updatedAt: nowIso } : r)))
       setMessages((prev) => prev.map((m) => (msgSet.has(m.id) ? { ...m, clientId: client.id, updatedAt: nowIso } : m)))
       toast(`${tx("History linked to this account:")} ${plan.reservationIds.length} ${tx("trips")} · ${plan.messageIds.length} ${tx("messages")}`)

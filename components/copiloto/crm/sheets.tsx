@@ -23,6 +23,7 @@
  */
 import { useMemo, useRef, useState } from "react"
 import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
+import { evalCalc } from "@/lib/crm/calculator"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
 import { PaymentAuditPanel } from "./payment-audit-panel"
@@ -60,7 +61,18 @@ export function PriceEditPopup({
   onClose: () => void
 }) {
   const [text, setText] = useState(value ? value.toFixed(2) : "")
-  const cur = parseFloat(text) || 0
+  const [expr, setExpr] = useState("")
+  const calcResult = expr ? evalCalc(expr) : null
+  const cur = calcResult !== null ? calcResult : parseFloat(text) || 0
+  const key = (k: string) => {
+    if (k === "C") { setExpr(""); return }
+    if (k === "=") {
+      const r = evalCalc(expr)
+      if (r !== null) { setText(r.toFixed(2)); setExpr("") }
+      return
+    }
+    setExpr((e) => (e + k).slice(0, 40))
+  }
   return (
     <div className="sheetwrap" style={{ zIndex: 90 }}>
       <div className="sheet">
@@ -71,6 +83,35 @@ export function PriceEditPopup({
         <div className="fld">
           <label>{tx("Price ($)")}</label>
           <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder="0.00" />
+        </div>
+        {/* §168 calculadora (diseño de Miguel): 90+90, igual, y el
+            resultado pasa solo al precio. Escribir directo sigue igual. */}
+        <div style={{ marginTop: 10 }}>
+          <div aria-live="polite" style={{ minHeight: 44, fontSize: 26, fontWeight: 800, textAlign: "right", padding: "6px 10px", border: "1.5px solid var(--border, #2a3a52)", borderRadius: 10 }}>
+            {expr || "0"}{calcResult !== null && expr ? <span style={{ opacity: 0.65 }}> = {calcResult.toFixed(2)}</span> : null}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginTop: 8 }}>
+            {["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−", "C", "0", ".", "+", "="].map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => key(k)}
+                style={{
+                  gridColumn: k === "=" ? "span 4" : undefined,
+                  minHeight: 54,
+                  fontSize: 22,
+                  fontWeight: 800,
+                  borderRadius: 10,
+                  border: "1.5px solid var(--border, #2a3a52)",
+                  background: k === "=" ? "#F5C518" : "transparent",
+                  color: k === "=" ? "#0B1A30" : "inherit",
+                  cursor: "pointer",
+                }}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="fchips">
           {[-10, -15, -20].map((p) => (

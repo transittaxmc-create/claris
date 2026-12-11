@@ -1,29 +1,24 @@
 "use client"
 
 /**
- * §143 — Switch de mensajes automáticos de estatus (orden de Miguel
- * 2026-11-29): la pieza de pantalla compartida por Trip Detail, el
- * hero de TODAY y CAR MODE. La lógica pura vive en
- * lib/crm/status-switch.ts; aquí solo se conecta con el CRM real:
- * el envío sale por queueOutgoing (la ruta real del outbox aprobado,
- * con su estado honesto en Mensajes — nunca marcado enviado sin
- * prueba) y queda guardado en el hilo del cliente.
- *
- * Con el switch OFF, sendStatus no hace nada: los botones de estatus
- * siguen avanzando la etapa y ningún mensaje sale.
+ * §168 — Mensajes de status SOLO con confirmación de Miguel
+ * (2026-12-11: «nada automático. A ningún cliente.»). Esto REEMPLAZA
+ * el switch automático §143: ningún texto de status sale solo,
+ * nunca. El botón en la reservación enseña el mensaje exacto,
+ * Miguel confirma en ese momento y recién ahí se encola por
+ * queueOutgoing (outbox real, estado honesto en Mensajes).
+ * Ningún status se repite en la misma reserva sin RESET de Miguel.
+ * Los retenidos viejos del §143 se descartan sin enviar.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
-  holdMessage,
+  alreadySent,
   loadStatusSwitch,
   markSent,
-  releaseHeld,
+  resetTripStatus,
   saveStatusSwitch,
-  setDaySwitch,
-  setTripSwitch,
-  statusGate,
   statusMessageText,
-  statusSwitchOn,
+  statusSentKey,
   trackDriverLink,
   type HeldStatusMessage,
   type StatusKind,
@@ -37,7 +32,11 @@ import { tx } from "./i18n"
 import type { CRMReservation } from "./types"
 
 export function useStatusSwitch(ctx: CrmCtx) {
-  const [state, setState] = useState<StatusSwitchState>(() => loadStatusSwitch())
+  const [state, setState] = useState<StatusSwitchState>(() => {
+    const loaded = loadStatusSwitch()
+    // §168: retenidos del switch automático §143 nunca salen.
+    return loaded.held.length ? { ...loaded, held: [], day: "", trips: {} } : loaded
+  })
   const stateRef = useRef(state)
   const ctxRef = useRef(ctx)
   ctxRef.current = ctx
@@ -47,36 +46,6 @@ export function useStatusSwitch(ctx: CrmCtx) {
     setState(next)
     saveStatusSwitch(next)
   }, [])
-
-  const isOn = useCallback(
-    (tripId: string) => statusSwitchOn(stateRef.current, tripId, todayKey()),
-    [],
-  )
-  const dayOn = state.day === todayKey()
-
-  const toggleTrip = useCallback(
-    (tripId: string, on: boolean) => {
-      commit(setTripSwitch(stateRef.current, tripId, on))
-      ctxRef.current.toast(
-        on
-          ? tx("Automatic status messages ON for this trip — status buttons will text the client.")
-          : tx("Automatic status messages OFF for this trip — nothing will be sent."),
-      )
-    },
-    [commit],
-  )
-
-  const toggleDay = useCallback(
-    (on: boolean) => {
-      commit(setDaySwitch(stateRef.current, todayKey(), on))
-      ctxRef.current.toast(
-        on
-          ? tx("Automatic status messages ON for all of today.")
-          : tx("Automatic status messages OFF for today."),
-      )
-    },
-    [commit],
-  )
 
   /** ETA en minutos por la ruta TomTom existente; null si no se puede (sin llave/red/GPS). */
   const fetchEtaMinutes = useCallback(async (pickupAddress: string): Promise<number | null> => {
@@ -104,21 +73,10 @@ export function useStatusSwitch(ctx: CrmCtx) {
       kind: StatusKind
       clientId: string
       phone: string
-      name: string
-      lang: StatusLang
-      pickupAddress: string
-      pickupTime: string
+      body: string
     }) => {
       const c = ctxRef.current
-      const etaMinutes = p.kind === "onmyway" ? await fetchEtaMinutes(p.pickupAddress) : null
-      const body = statusMessageText({
-        kind: p.kind,
-        lang: p.lang,
-        name: p.name,
-        etaMinutes,
-        pickupTime: p.pickupTime,
-        trackLink: trackDriverLink(c.gps, p.pickupAddress),
-      })
+      const body = p.body
       c.queueOutgoing({
         clientId: p.clientId,
         reservationId: p.tripId,
@@ -136,130 +94,162 @@ export function useStatusSwitch(ctx: CrmCtx) {
   )
 
   /**
-   * Un botón de estatus presionado. Solo actúa con el switch ON para
-   * ese viaje (o el día). ON THE WAY respeta la puerta de los 30
-   * minutos: retenido hasta recogida − 30, y si Miguel apaga el
-   * switch antes, nunca sale.
+   * §168: prepara el mensaje exacto para que Miguel lo VEA. No envía
+   * nada. Devuelve null (con aviso) si ya se envió ese status en esta
+   * reserva o si no hay teléfono.
    */
-  const sendStatus = useCallback(
-    (r: CRMReservation, kind: StatusKind) => {
+  const prepareStatus = useCallback(
+    async (r: CRMReservation, kind: StatusKind): Promise<{ kind: StatusKind; body: string; phone: string } | null> => {
       const c = ctxRef.current
-      if (!statusSwitchOn(stateRef.current, r.id, todayKey())) return
+      if (alreadySent(stateRef.current, r.id, kind)) {
+        c.toast(tx("That status message was already sent for this reservation — use RESET to send it again."))
+        return null
+      }
       const client = c.clients.find((x) => x.id === r.clientId)
       const phone = (client?.phone || r.passengerPhone || "").trim()
       if (!phone) {
-        c.toast(tx("No phone number for this client — the status message was not sent."))
-        return
+        c.toast(tx("No phone number for this client — add it to the client file first."))
+        return null
       }
       const name = r.passengerName || client?.name || ""
       const latestInbound = c.messages
         .filter((m) => m.direction === "inbound" && (m.reservationId === r.id || (!!r.clientId && m.clientId === r.clientId)))
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
       const lang = detectMessageLanguage(latestInbound?.body || "")
-      const gate = statusGate(stateRef.current, r.id, kind, r.serviceDate, r.pickupTime, new Date())
-      if (gate.action === "duplicate") return
-      if (gate.action === "hold") {
-        const held: HeldStatusMessage = {
-          tripId: r.id,
-          kind,
-          releaseAt: gate.releaseAt,
-          clientId: r.clientId,
-          phone,
-          name,
-          lang,
-          pickupAddress: r.pickupAddress || "",
-          pickupTime: r.pickupTime || "",
-          serviceDate: r.serviceDate || "",
-        }
-        commit(holdMessage(stateRef.current, held))
-        const at = new Date(gate.releaseAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-        c.toast(tx("Status message held — it will go out at") + " " + at + " " + tx("(30 minutes before pickup)."))
-        return
-      }
-      void queueStatus({
-        tripId: r.id,
+      const etaMinutes = kind === "onmyway" ? await fetchEtaMinutes(r.pickupAddress || "") : null
+      const body = statusMessageText({
         kind,
-        clientId: r.clientId,
-        phone,
-        name,
         lang,
-        pickupAddress: r.pickupAddress || "",
+        name,
+        etaMinutes,
         pickupTime: r.pickupTime || "",
+        trackLink: trackDriverLink(c.gps, r.pickupAddress || ""),
       })
-      c.toast(tx("Status message queued for the client — see it in Messages."))
+      return { kind, body, phone }
     },
-    [commit, queueStatus],
+    [fetchEtaMinutes],
   )
 
-  /* La cola retenida se revisa cada 30 s mientras esta pantalla vive:
-     al llegar recogida − 30 el mensaje sale solo (si el switch sigue
-     ON); si Miguel lo apagó, se descarta y nunca sale. */
-  useEffect(() => {
-    const tick = () => {
-      if (!stateRef.current.held.length) return
-      const { state: next, due } = releaseHeld(stateRef.current, todayKey(), new Date())
-      if (next.held.length !== stateRef.current.held.length) commit(next)
-      for (const h of due) {
-        void queueStatus({
-          tripId: h.tripId,
-          kind: h.kind,
-          clientId: h.clientId,
-          phone: h.phone,
-          name: h.name,
-          lang: h.lang,
-          pickupAddress: h.pickupAddress,
-          pickupTime: h.pickupTime,
-        })
-      }
-    }
-    tick()
-    const id = window.setInterval(tick, 30_000)
-    return () => window.clearInterval(id)
-  }, [commit, queueStatus])
+  /** Miguel confirmó viendo el texto exacto: recién ahí se encola. */
+  const confirmStatus = useCallback(
+    (r: CRMReservation, prepared: { kind: StatusKind; body: string; phone: string }) => {
+      if (alreadySent(stateRef.current, r.id, prepared.kind)) return
+      void queueStatus({ tripId: r.id, kind: prepared.kind, clientId: r.clientId, phone: prepared.phone, body: prepared.body })
+      ctxRef.current.toast(tx("Status message queued for the client — see it in Messages."))
+    },
+    [queueStatus],
+  )
 
-  return { state, isOn, dayOn, toggleTrip, toggleDay, sendStatus }
+  const sentAtFor = useCallback(
+    (tripId: string, kind: StatusKind): string => stateRef.current.sentAt?.[statusSentKey(tripId, kind)] || "",
+    [],
+  )
+  const wasSent = useCallback(
+    (tripId: string, kind: StatusKind): boolean => alreadySent(stateRef.current, tripId, kind),
+    [],
+  )
+  /** RESET de Miguel: la reserva vuelve a como si no hubiera empezado. */
+  const resetTrip = useCallback(
+    (tripId: string) => commit(resetTripStatus(stateRef.current, tripId)),
+    [commit],
+  )
+
+  return { state, prepareStatus, confirmStatus, sentAtFor, wasSent, resetTrip }
 }
 
-/** Fila del switch: para este viaje y para todo el día. */
-export function StatusSwitchRow({
-  on,
-  dayOn,
-  onToggleTrip,
-  onToggleDay,
+const STATUS_BUTTONS: Array<{ kind: StatusKind; label: string }> = [
+  { kind: "onmyway", label: "ON THE WAY" },
+  { kind: "arrived", label: "ARRIVED" },
+  { kind: "waiting", label: "WAITING" },
+  { kind: "outside", label: "I'M OUTSIDE" },
+]
+
+/**
+ * §168 — Panel de mensaje de status en la reservación (diseño de
+ * Miguel): botón claro por status; al tocarlo la app enseña el
+ * mensaje exacto; Miguel confirma y se va. Sin confirmación no sale
+ * nada. El status ya enviado muestra su hora y no se repite.
+ */
+export function StatusMessagePanel({
+  ctx,
+  reservation,
+  status,
 }: {
-  on: boolean
-  dayOn: boolean
-  onToggleTrip: (on: boolean) => void
-  onToggleDay: (on: boolean) => void
+  ctx: CrmCtx
+  reservation: CRMReservation
+  status: ReturnType<typeof useStatusSwitch>
 }) {
-  const pill = (active: boolean): React.CSSProperties => ({
-    flex: 1,
-    padding: "10px 8px",
-    borderRadius: 10,
-    border: "1px solid var(--border, #2a3a52)",
-    background: active ? "#F5C518" : "transparent",
-    color: active ? "#0B1A30" : "inherit",
-    fontWeight: 800,
-    fontSize: 12,
-    letterSpacing: ".04em",
-    cursor: "pointer",
-  })
+  const [prepared, setPrepared] = useState<{ kind: StatusKind; body: string; phone: string } | null>(null)
+  const [busy, setBusy] = useState<StatusKind | null>(null)
+  // re-render cuando cambia el estado de enviados
+  void status.state
+  const tap = async (kind: StatusKind) => {
+    if (status.wasSent(reservation.id, kind) || busy) return
+    setBusy(kind)
+    try {
+      const p = await status.prepareStatus(reservation, kind)
+      if (p) setPrepared(p)
+    } finally {
+      setBusy(null)
+    }
+  }
   return (
-    <div style={{ marginTop: 10 }}>
+    <div className="tdcard">
       <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", opacity: 0.75, marginBottom: 6 }}>
-        {tx("AUTOMATIC STATUS MESSAGES")}
+        {tx("SEND STATUS MESSAGE TO CLIENT")}
       </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" style={pill(on)} onClick={() => onToggleTrip(!on)} aria-pressed={on}>
-          {tx("THIS TRIP")} · {on ? "ON" : "OFF"}
-        </button>
-        <button type="button" style={pill(dayOn)} onClick={() => onToggleDay(!dayOn)} aria-pressed={dayOn}>
-          {tx("ALL DAY")} · {dayOn ? "ON" : "OFF"}
-        </button>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        {STATUS_BUTTONS.map(({ kind, label }) => {
+          const sent = status.wasSent(reservation.id, kind)
+          const at = status.sentAtFor(reservation.id, kind)
+          const time = at ? new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""
+          return (
+            <button
+              key={kind}
+              type="button"
+              className="td-act"
+              disabled={sent || busy !== null}
+              style={{ opacity: sent ? 0.55 : 1, minHeight: 52 }}
+              onClick={() => void tap(kind)}
+            >
+              <span>
+                <span className="t1">{tx(label)}</span>
+                <span className="t2" style={{ display: "block" }}>
+                  {sent ? `✓ ${tx("Sent")}${time ? " " + time : ""}` : busy === kind ? tx("Preparing…") : tx("Tap to preview")}
+                </span>
+              </span>
+            </button>
+          )
+        })}
       </div>
-      <div style={{ fontSize: 11, opacity: 0.7, marginTop: 6 }}>
-        {tx("ON: ON THE WAY / ARRIVED / WAITING / I'M OUTSIDE text the client automatically (no price, signed Miguel). ON THE WAY never goes out earlier than 30 minutes before pickup.")}
+      <div style={{ fontSize: 11.5, opacity: 0.7, marginTop: 8 }}>
+        {tx("Nothing is sent automatically. You see the exact message first and confirm it.")}
       </div>
+      {prepared && (
+        <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Send this message?")}>
+          <div className="td-confirm-card msg">
+            <div className="td-confirm-title">{tx("Send this message?")}</div>
+            <div className="td-msg-in" style={{ whiteSpace: "pre-wrap" }}>{prepared.body}</div>
+            <div className="td-msg-note">{tx("To")}: {prepared.phone}</div>
+            <div className="td-confirm-row">
+              <button type="button" className="td-confirm-cancel" onClick={() => setPrepared(null)}>
+                {tx("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="td-msg-send"
+                onClick={() => {
+                  status.confirmStatus(reservation, prepared)
+                  setPrepared(null)
+                }}
+              >
+                {tx("Confirm & send")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <span hidden>{ctx.lang}</span>
     </div>
   )
 }

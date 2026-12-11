@@ -42,6 +42,8 @@ export interface StatusSwitchState {
   held: HeldStatusMessage[]
   /** Claves ya enviadas/encoladas (viaje:estatus) — nunca dos veces. */
   sent: string[]
+  /** §168: hora ISO de cada envío confirmado (viaje:estatus → ISO). */
+  sentAt?: Record<string, string>
 }
 
 export interface HeldStatusMessage {
@@ -61,7 +63,7 @@ export interface HeldStatusMessage {
 export const STATUS_SWITCH_KEY = "claris_status_switch_v1"
 export const STATUS_EARLY_LIMIT_MIN = 30
 
-export const emptyStatusSwitch = (): StatusSwitchState => ({ day: "", trips: {}, held: [], sent: [] })
+export const emptyStatusSwitch = (): StatusSwitchState => ({ day: "", trips: {}, held: [], sent: [], sentAt: {} })
 
 export function parseStatusSwitch(raw: string | null | undefined): StatusSwitchState {
   try {
@@ -72,6 +74,7 @@ export function parseStatusSwitch(raw: string | null | undefined): StatusSwitchS
       trips: p.trips && typeof p.trips === "object" ? (p.trips as Record<string, boolean>) : {},
       held: Array.isArray(p.held) ? (p.held as HeldStatusMessage[]) : [],
       sent: Array.isArray(p.sent) ? (p.sent as string[]) : [],
+      sentAt: p.sentAt && typeof p.sentAt === "object" ? (p.sentAt as Record<string, string>) : {},
     }
   } catch {
     return emptyStatusSwitch()
@@ -119,10 +122,26 @@ export function alreadySent(state: StatusSwitchState, tripId: string, kind: Stat
   return state.sent.includes(statusSentKey(tripId, kind))
 }
 
-export function markSent(state: StatusSwitchState, tripId: string, kind: StatusKind): StatusSwitchState {
+export function markSent(state: StatusSwitchState, tripId: string, kind: StatusKind, at = new Date()): StatusSwitchState {
   const key = statusSentKey(tripId, kind)
   if (state.sent.includes(key)) return state
-  return { ...state, sent: [...state.sent, key].slice(-200) }
+  return { ...state, sent: [...state.sent, key].slice(-200), sentAt: { ...(state.sentAt || {}), [key]: at.toISOString() } }
+}
+
+/** §168 (Miguel 2026-12-11: «nada automático. A ningún cliente.»):
+ *  RESET de una reserva — limpia los mensajes de status ya enviados
+ *  y cualquier retenido de ESE viaje, para poder mandar de nuevo
+ *  deliberadamente. Sin reset, ningún status se repite. */
+export function resetTripStatus(state: StatusSwitchState, tripId: string): StatusSwitchState {
+  const prefix = `${tripId}:`
+  const sentAt: Record<string, string> = {}
+  for (const [k, v] of Object.entries(state.sentAt || {})) if (!k.startsWith(prefix)) sentAt[k] = v
+  return {
+    ...state,
+    sent: state.sent.filter((k) => !k.startsWith(prefix)),
+    sentAt,
+    held: state.held.filter((h) => h.tripId !== tripId),
+  }
 }
 
 /** Instante de recogida (local) desde serviceDate + pickupTime; null si no se puede leer. */

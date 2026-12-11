@@ -22,7 +22,6 @@ import { chargeTotal } from "./sheets"
 import { vehiclePhotoSrc, type CRMReservation } from "./types"
 import { STAGE_FLOW, STAGE_NAMES, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
 import { T } from "@/lib/theme-tokens"
-import { StatusSwitchRow, useStatusSwitch } from "./status-switch-ui"
 
 // El flujo de etapas vive en lib/crm/stage.ts (lógica pura, UNA
 // sola para el hero, CAR MODE y el detalle); aquí se re-exporta
@@ -102,7 +101,6 @@ export function locLineText(ctx: CrmCtx): string {
 }
 
 export function HoyTab({ ctx }: { ctx: CrmCtx }) {
-  const statusSwitch = useStatusSwitch(ctx) // §143
   const { reservations, clients } = ctx
   // Reporte Meta #1: viaje de Upcoming desplegado, confirmación en
   // línea de Canceled y la barra de Undo real de 4 s (ver markPast).
@@ -300,8 +298,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
               // "still open".
               const press = stageButtonPress(current.stage, new Date().toISOString())
               ctx.updateReservation(current.id, press.patch)
-              /* §143: switch ON → el botón de estatus textea al cliente. */
-              if (!press.completes) statusSwitch.sendStatus(current, press.patch.stage === "arrived" ? "arrived" : "onmyway")
+              /* §168: nada automático — el botón de etapa NO textea a nadie. */
               if (press.completes) {
                 ctx.patchUi({ paySel: current.id })
                 return
@@ -332,12 +329,6 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
               {tx("Call")}
             </a>
           </div>
-          <StatusSwitchRow
-            on={statusSwitch.isOn(current.id)}
-            dayOn={statusSwitch.dayOn}
-            onToggleTrip={(on) => statusSwitch.toggleTrip(current.id, on)}
-            onToggleDay={(on) => statusSwitch.toggleDay(on)}
-          />
           <button type="button" className="sec" style={{ width: "100%", marginTop: 8, whiteSpace: "nowrap" }} onClick={() => ctx.patchUi({ car: true, carTripId: current.id })}>
             🚗 {tx("CURRENT TRIP")}
           </button>
@@ -518,7 +509,6 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
 /** Pantalla CURRENT TRIP: una sola pierna visible, botón de etapa
  *  grande (.cgo), logos de navegación (.navrow) y la ruta completa. */
 export function CarView({ ctx }: { ctx: CrmCtx }) {
-  const statusSwitch = useStatusSwitch(ctx) // §143
   const trip =
     ctx.reservations.find((r) => r.id === ctx.ui.carTripId && r.status !== "Completed" && r.status !== "Cancelled") ||
     ctx.reservations.find((r) => (r.stage === "enroute" || r.stage === "arrived" || r.stage === "onboard") && r.status !== "Completed" && r.status !== "Cancelled") ||
@@ -556,7 +546,7 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
     // hoja de cobro registra el pago como hecho aparte.
     const press = stageButtonPress(stage, new Date().toISOString())
     ctx.updateReservation(trip!.id, press.patch)
-    if (!press.completes) statusSwitch.sendStatus(trip!, press.patch.stage === "arrived" ? "arrived" : "onmyway")
+    /* §168: nada automático al cliente. */
     if (press.completes) {
       ctx.patchUi({ paySel: trip!.id })
       return

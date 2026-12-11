@@ -168,10 +168,12 @@ export function preserveExtras<T extends { id: string }>(
       // mapeados; pisarlos con la copia local anterior en cada pull
       // revertía en pantalla lo ya hecho (un viaje completado o
       // pagado reaparecía como activo o como "OWES"). Si la nube trae
-      // el campo — aunque sea false, 0 o "" — manda la nube; el extra
+      // el campo — aunque sea false, 0, "" o null — manda la nube
+      // (§168: stage=null en la nube es el RESET de Miguel; rellenarlo
+      // con el arrived local lo resucitaba en cada pull); el extra
       // local solo cubre los campos que la nube no transporta
       // (stageProofs, mercado…), como siempre.
-      if (src[f] !== undefined && (out[f] === undefined || out[f] === null || out[f] === "")) out[f] = src[f]
+      if (src[f] !== undefined && out[f] === undefined) out[f] = src[f]
     }
     return out as T
   })

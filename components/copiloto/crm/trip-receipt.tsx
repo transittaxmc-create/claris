@@ -102,8 +102,17 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      el snapshot le añade su sufijo de versión (-V#) al guardarse. */
   const tripCode = "TR-" + (r.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase()
 
+  const fareLines: Array<[string, number]> = [
+    [tx("Fare"), Number(r.fare) || 0],
+    [tx("Tip"), tip],
+    [tx("Tolls"), Number(r.tolls) || 0],
+    ...(waitFeeOf(r) > 0 ? [[tx("Waiting"), waitFeeOf(r)] as [string, number]] : []),
+  ]
+
   const shareText = [
-    `${tx("Trip Receipt")} — Island City Transit`,
+    `Island City Transit`,
+    `Miguel Cabrera`,
+    `${tx("Trip Receipt")}`,
     `${name} · ${dateLine}`,
     `${tx("Pickup")}: ${r.pickupAddress || "—"}`,
     `${tx("Destination")}: ${r.dropoffAddress || "—"}`,
@@ -115,6 +124,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     try {
       if (typeof navigator !== "undefined" && "share" in navigator) {
         await (navigator as Navigator & { share: (d: { title?: string; text?: string }) => Promise<void> }).share({ title: "Island City Transit — Receipt", text: shareText })
+        ctx.toast(tx("Receipt shared."))
         return
       }
       throw new Error("no-share")
@@ -128,6 +138,59 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
   }
 
+  /* §168: PRINT funciona también en la app instalada (window.print
+     sobre la pantalla embebida no hacía nada en el teléfono): abre
+     el recibo solo, bonito, en ventana propia y manda a imprimir. */
+  function doPrint() {
+    const res = r!
+    const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    const lines = [
+      `<div class="brand">Island City Transit</div>`,
+      `<div class="driver">Miguel Cabrera</div>`,
+      `<div class="sub">Private Transportation</div>`,
+      `<div class="rtitle">TRIP RECEIPT</div>`,
+      tripCode.length > 3 ? `<div class="code">${esc(tripCode)}</div>` : "",
+      `<hr>`,
+      `<div class="row"><span>Passenger</span><b>${esc(name)}</b></div>`,
+      `<div class="row"><span>Date</span><b>${esc(dateLine)}</b></div>`,
+      `<div class="row"><span>Pickup</span><b>${esc(res.pickupAddress || "—")}</b></div>`,
+      res.stopAddress ? `<div class="row"><span>Stop</span><b>${esc(res.stopAddress)}</b></div>` : "",
+      `<div class="row"><span>Destination</span><b>${esc(res.dropoffAddress || "—")}</b></div>`,
+      hasFlight ? `<div class="row"><span>Flight</span><b>${esc(flightLabel || res.airport || "")}</b></div>` : "",
+      `<hr>`,
+      ...fareLines.map(([label, amount]) => `<div class="row"><span>${esc(label)}</span><b>${esc(money(amount))}</b></div>`),
+      `<div class="row total"><span>Total</span><b>${esc(money(total))}</b></div>`,
+      res.paid ? `<div class="paid">PAID · ${esc(payLabel(res.paymentMethod))}</div>` : `<div class="paid">NOT PAID</div>`,
+      `<hr>`,
+      `<div class="thanks">Thank you for riding with us</div>`,
+      `<div class="driver">Miguel Cabrera · Island City Transit</div>`,
+    ].join("")
+    const popup = window.open("", "_blank")
+    if (!popup) {
+      window.print()
+      return
+    }
+    popup.document.open()
+    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Island City Transit — Trip Receipt</title><style>
+      @page{size:80mm;margin:0}*{box-sizing:border-box}
+      body{width:80mm;margin:0 auto;padding:5mm 4mm;background:#fff;color:#000;font:13px/1.5 Arial,sans-serif}
+      .brand{font-size:19px;font-weight:800;text-align:center}
+      .driver{text-align:center;font-weight:700}
+      .sub{text-align:center;color:#444}
+      .rtitle{text-align:center;font-weight:800;letter-spacing:.12em;margin-top:6px}
+      .code{text-align:center;color:#444}
+      hr{border:none;border-top:1px dashed #888;margin:8px 0}
+      .row{display:flex;justify-content:space-between;gap:10px;margin:3px 0}
+      .row b{text-align:right;overflow-wrap:anywhere}
+      .total{font-size:17px;font-weight:800}
+      .paid{text-align:center;font-weight:800;margin-top:6px}
+      .thanks{text-align:center;margin-top:4px}
+    </style></head><body>${lines}</body></html>`)
+    popup.document.close()
+    popup.focus()
+    window.setTimeout(() => { try { popup.focus(); popup.print() } catch { /* queda abierto para imprimir a mano */ } }, 300)
+  }
+
   function doEmail() {
     const email = (client?.email || "").trim()
     if (!email) {
@@ -139,12 +202,6 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     window.location.href = `mailto:${email}?subject=${subject}&body=${body}`
   }
 
-  const fareLines: Array<[string, number]> = [
-    [tx("Fare"), Number(r.fare) || 0],
-    [tx("Tip"), tip],
-    [tx("Tolls"), Number(r.tolls) || 0],
-    ...(waitFeeOf(r) > 0 ? [[tx("Waiting"), waitFeeOf(r)] as [string, number]] : []),
-  ]
 
   return (
     <div className="rcscreen">
@@ -157,6 +214,10 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         </div>
 
         <div className="tdcard" style={{ padding: "18px 16px" }}>
+          <div style={{ textAlign: "center", marginBottom: 12 }}>
+            <div style={{ fontSize: 21, fontWeight: 900 }}>Island City Transit</div>
+            <div style={{ fontSize: 14.5, fontWeight: 700, opacity: 0.85 }}>Miguel Cabrera</div>
+          </div>
           <div className="rc-row">
             <span className="rc-check">{I.checkBig}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -231,7 +292,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         </div>
 
         <div className="rc-btnrow">
-          <button type="button" className="rc-btn" onClick={() => window.print()}>
+          <button type="button" className="rc-btn" onClick={doPrint}>
             {I.printer} {tx("Print Receipt")}
           </button>
           <button type="button" className="rc-btn" onClick={doEmail}>
@@ -246,6 +307,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       {/* Hoja térmica 80 mm — SOLO impresión (veredicto de Gemini) */}
       <div className="rc-print" aria-hidden="true">
         <div style={{ textAlign: "center", fontWeight: 700, fontSize: 15 }}>Island City Transit</div>
+        <div style={{ textAlign: "center", fontWeight: 700 }}>Miguel Cabrera</div>
         <div style={{ textAlign: "center" }}>Private Transportation</div>
         <div style={{ textAlign: "center", fontWeight: 700, marginTop: 4 }}>TRIP RECEIPT</div>
         {tripCode.length > 3 && <div style={{ textAlign: "center" }}>{tripCode}</div>}

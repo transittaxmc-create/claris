@@ -184,7 +184,7 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   }
 
   // ---- Hora ----
-  const ampm = /\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\b/i.exec(text)
+  const ampm = /\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?\s*([ap])\.?m\.?\b/i.exec(text)
   if (ampm) {
     let h = parseInt(ampm[1], 10) % 12
     if (ampm[3].toLowerCase() === "p") h += 12
@@ -282,6 +282,13 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
     const at = /\bpick me up\s+(?:at|from)\s+(.+?)(?=(?:\s+and\s+take)|[.,;!\n]|$)/i.exec(text)
     if (at) out.pickupAddress = cleanPlace(at[1]) || undefined
   }
+  if (!out.pickupAddress) {
+    // §168 (texto real de Shah): "At 62 Riviera Drive South
+    // Massapequa,NY Going to 1283 York Avenue" — recogida tras "at"
+    // con número de calle, cortada en el "going to".
+    const atAddr = /\bat\s+(\d{1,6}\s+[A-Za-z][^.;!]+?)(?=\s+(?:going to|headed to|to)\s+\d|[.;!]|$)/i.exec(text)
+    if (atAddr) out.pickupAddress = cleanPlace(atAddr[1]) || undefined
+  }
   if (!out.dropoffAddress) {
     const labeled = /(?:drop-?off|destination|destino)\s*[:\-]\s*(.+?)(?=[.;!\n]|$)/i.exec(text)
     if (labeled) out.dropoffAddress = cleanPlace(labeled[1]) || undefined
@@ -300,10 +307,10 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
     // to Newark Airport, Terminal C" — sin "from": el destino va tras
     // el verbo del viaje. Solo se acepta si lo capturado NO empieza
     // por una hora (eso sería la hora, no un lugar).
-    const rideTo = /\b(?:ride|car|trip|drive|go|going|head|heading|travel)\b[^.;!\n]{0,60}?\bto\s+(.+?)(?=(?:\s+at\s+\d)|[.,;!\n]|$)/i.exec(text)
+    const rideTo = /\b(?:ride|car|trip|drive|go|going|head|heading|travel)\b[^.;!\n]{0,60}?\bto\s+(.+?)(?=(?:\s+at\s+\d)|[.;!\n]|$)/i.exec(text)
     if (rideTo) {
       const place = cleanPlace(rideTo[1])
-      if (place && !/^\d/.test(place) && !/^(?:at|on)\b/i.test(place)) out.dropoffAddress = place
+      if (place && (!/^\d/.test(place) || /^\d{1,6}\s+[A-Za-z]/.test(place)) && !/^(?:at|on)\b/i.test(place)) out.dropoffAddress = place
     }
   }
   if (!out.dropoffAddress) {
