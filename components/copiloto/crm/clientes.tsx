@@ -189,6 +189,17 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         )}
         {c.email && <div className="kv"><span>{tx("Email")}</span><b>{c.email}</b></div>}
         <div style={{ marginTop: 10 }}>
+          <button type="button" className="btn" onClick={() => {
+            // §186 paquete cliente para el programa de taxes que
+            // Miguel nombre: datos de ficha + lista de documentos.
+            const pkg = { client: { name: c.name, phone: c.phone, email: c.email, address: c.address, accountNumber: c.accountNumber, lane: c.laneLabel },
+              messages: msgs.map((m) => ({ at: m.createdAt, direction: m.direction, body: m.body, media: (m.media || []).map((x: any) => x.filename || x.type) })),
+              exportedAt: new Date().toISOString() }
+            const a = document.createElement("a")
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(pkg, null, 2)], { type: "application/json" }))
+            a.download = "client-package-" + (c.accountNumber || c.phone || c.id) + ".json"; a.click()
+            ctx.saveClient({ ...c, notes: [c.notes, "Client package downloaded " + new Date().toISOString()].filter(Boolean).join("\n") })
+          }}>⬇ {tx("Download client package")}</button>
           <RequestDocsButton clientId={c.id} clientName={c.name} phone={c.phone} email={c.email}
             onRecord={(note) => ctx.saveClient({ ...c, notes: [c.notes, note].filter(Boolean).join("\n") })} />
         </div>
