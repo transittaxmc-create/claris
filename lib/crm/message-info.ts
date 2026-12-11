@@ -169,8 +169,15 @@ export function clientForMessage(
     if (byId) return byId
   }
   const parsed = parseMessageForReservation(m.body || "")
-  const senderName = (m.fromName || "").trim() || parsed.senderName || ""
-  const keys = [phoneKeyOf(m.fromPhone), phoneKeyOf(parsed.senderPhone)]
+  // §161: en un saliente el cliente es el destinatario (toPhone /
+  // chatName); fromPhone/fromName son Miguel y nunca resuelven ficha.
+  const outbound = (m as { direction?: string }).direction === "outbound"
+  const senderName = outbound
+    ? String((m as { chatName?: string }).chatName || "").trim()
+    : (m.fromName || "").trim() || parsed.senderName || ""
+  const keys = outbound
+    ? [phoneKeyOf((m as { toPhone?: string }).toPhone), ""]
+    : [phoneKeyOf(m.fromPhone), phoneKeyOf(parsed.senderPhone)]
   for (const k of keys) {
     if (!k) continue
     const hit = clients.find((c) => phoneKeyOf(c.phone) === k && !namesClearlyDifferent(senderName, c.name))

@@ -60,6 +60,7 @@ export type LaneMessageLike = {
   channel?: string
   direction?: string
   sourceType?: string
+  campaignRef?: string
 }
 
 /** Carril derivado para filas que aún no traen lane (histórico anterior
@@ -73,10 +74,16 @@ export function deriveLane(m: LaneMessageLike): { lane: CrmLane; fn: CrmFn } {
   return { lane, fn: "transport" }
 }
 
-/** ¿Es un mensaje de conversación? Las filas salientes de campaña
- *  (broadcasts) no viven en las bandejas de conversación. */
+/** ¿Es un mensaje de conversación? §161: el saliente de una
+ *  conversación (lo que Miguel envió a un cliente, p. ej. por el
+ *  WhatsApp 8109 con una carta/PDF) ES parte del hilo y se ve en su
+ *  carril; solo las filas salientes de campaña (broadcasts, con
+ *  campaignRef) no viven en las bandejas de conversación. Antes TODO
+ *  saliente quedaba fuera de la lista y del hilo: el record existía
+ *  en la nube y Miguel no lo veía en Copiloto. */
 export function isConversationMsg(m: LaneMessageLike): boolean {
-  return (m.direction || "inbound") !== "outbound"
+  if ((m.direction || "inbound") !== "outbound") return true
+  return !(m.campaignRef || "").trim()
 }
 
 /** La vista (pestaña de carril) a la que pertenece un mensaje. */

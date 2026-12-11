@@ -1,4 +1,4 @@
-const SW_VERSION = "copiloto-pwa-v2"
+const SW_VERSION = "copiloto-pwa-v3"
 
 self.addEventListener("install", (event) => {
   self.skipWaiting()
@@ -21,7 +21,13 @@ self.addEventListener("push", (event) => {
     icon: payload.icon || "/icon.svg",
     badge: payload.badge || "/icon.svg",
     tag: payload.tag || undefined,
-    renotify: false,
+    // §161: cada mensaje de cliente avisa EN EL MOMENTO, con
+    // Copiloto cerrado: renotify para que suene aunque el tag se
+    // repita, vibración corta. El sonido particular lo pone el
+    // teléfono por app/sitio (web push no puede fijar un sonido).
+    renotify: true,
+    silent: false,
+    vibrate: [120, 60, 120],
     requireInteraction: true,
     data: { url: payload.url || "/", ...(payload.data || {}) }
   }

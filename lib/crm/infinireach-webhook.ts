@@ -81,6 +81,7 @@ export type InfiniReachTranslation =
         from: string
         fromName?: string
         to?: string
+        direction: "inbound" | "outbound"
       }
     }
   | { kind: "ignored"; event: string }
@@ -100,31 +101,44 @@ function firstString(...values: unknown[]): string | undefined {
 /**
  * Translate a parsed InfiniReach payload into the §96 contract. Accepts the
  * documented envelope (fields under `data`) and the documented flat shape
- * (fields at the top level). Only inbound-message events are translated;
- * any other event is reported as ignored so the route can ack it without
- * filing anything.
+ * (fields at the top level). Inbound events (message.inbound /
+ * message.received) and the sent event (message.sent, §161 — Miguel
+ * envió desde su teléfono) are translated; any other event is reported
+ * as ignored so the route can ack it without filing anything. A
+ * message.sent payload without the message text (the shape in
+ * InfiniReach's older docs) is unrecognized: captured to the log and
+ * acked, never filed as an empty record.
  */
 export function translateInfiniReachPayload(parsed: Record<string, unknown>): InfiniReachTranslation {
   const event = typeof parsed.event === "string" ? parsed.event : ""
-  if (event && event !== "message.inbound" && event !== "message.received") {
+  const sentEvent = event === "message.sent" || event === "message.outbound"
+  if (event && !sentEvent && event !== "message.inbound" && event !== "message.received") {
     return { kind: "ignored", event }
   }
   const src = isPlainObject(parsed.data) ? parsed.data : parsed
+  const dirRaw = String(src.direction || "").toLowerCase()
+  const direction: "inbound" | "outbound" =
+    sentEvent || dirRaw === "out" || dirRaw === "outbound" ? "outbound" : "inbound"
   const body = firstString(src.body, src.message)
-  const from = firstString(src.from)
-  const externalMessageId = firstString(src.messageId, src.message_id, src.externalMessageId)
-  if (!body || !from || !externalMessageId) return { kind: "unrecognized" }
-  const to = firstString(src.to)
-  const toDigits = to ? to.replace(/\D/g, "") : ""
+  const from = firstString(src.from, src.e164From) || (direction === "outbound" ? "+" + INFINIREACH_ACCOUNT_ID : undefined)
+  const externalMessageId = firstString(src.messageId, src.message_id, src.externalMessageId, src._id)
+  const to = firstString(src.to, src.e164To)
+  if (!body || !from || !externalMessageId || (direction === "outbound" && !to)) {
+    return { kind: "unrecognized" }
+  }
+  const accountDigits = direction === "outbound"
+    ? from.replace(/\D/g, "")
+    : (to ? to.replace(/\D/g, "") : "")
   return {
     kind: "message",
     message: {
-      providerAccountId: toDigits || INFINIREACH_ACCOUNT_ID,
+      providerAccountId: accountDigits || INFINIREACH_ACCOUNT_ID,
       externalMessageId,
       body,
       from,
       fromName: firstString(src.fromName),
       to,
+      direction,
     },
   }
 }
@@ -174,6 +188,7 @@ export async function handleInfiniReachWebhook(request: Request, deps: InfiniRea
     from: m.from,
     ...(m.fromName ? { fromName: m.fromName } : {}),
     ...(m.to ? { to: m.to } : {}),
+    direction: m.direction,
     channel: "SMS",
   })
   const crmSignature = "sha256=" + createHmac("sha256", deps.secret as string).update(timestamp + ".").update(crmRaw).digest("hex")

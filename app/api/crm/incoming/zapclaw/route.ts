@@ -10,6 +10,7 @@ import {
   zapclawChatIdentity,
 } from "@/lib/crm/zapclaw-accounts"
 import { classifyInbound, type CrmGroupLike } from "@/lib/crm/classify-inbound"
+import { crmPushIsConfigured, sendCrmPushToUser } from "@/lib/crm-push"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -223,7 +224,7 @@ export async function POST(req: Request) {
     const chatId = chat.chatId
     if (!inbound && eventType === "message.echo") {
       const { data: existingOutbound, error: existingOutboundError } = await admin.from("crm_messages")
-        .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
+        .select("id").eq("user_id", ownerId).in("channel", ["WhatsApp", "WHATSAPP"]).eq("direction", "outbound")
         .or("ext_id.eq." + messageId + ",provider_message_id.eq." + messageId + ",provider_reference_id.eq." + messageId)
         .limit(1).maybeSingle()
       if (existingOutboundError) throw new Error("zapclaw_echo_match_failed")
@@ -234,7 +235,7 @@ export async function POST(req: Request) {
       if (toPhone && messageText) {
         const cutoff = new Date(Date.now() - 2 * 60 * 1000).toISOString()
         const { data: pendingOutbound, error: pendingError } = await admin.from("crm_messages")
-          .select("id").eq("user_id", ownerId).eq("channel", "WHATSAPP").eq("direction", "outbound")
+          .select("id").eq("user_id", ownerId).in("channel", ["WhatsApp", "WHATSAPP"]).eq("direction", "outbound")
           .eq("to_phone", toPhone).eq("approved_reply", messageText).eq("send_via", "zapclaw_whatsapp")
           .in("send_state", ["sending", "indeterminate", "sent"]).is("provider_message_id", null)
           .gte("created_at", cutoff).limit(2)
@@ -288,9 +289,23 @@ export async function POST(req: Request) {
     // Provider media URLs are temporary. Download, hash-check and save the
     // bytes to the owner's private CRM bucket before acknowledging the event.
     // §124: media is fetched with the API key of the account it arrived on.
-    const storedMedia = await Promise.all(media.map((item) =>
-      downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item, account.apiKey || undefined)
-    ))
+    // §161: si la descarga del adjunto falla (carta/PDF), el RECORD
+    // no se pierde: se guarda el mensaje con el adjunto marcado
+    // storage_status "failed" y su nombre, visible en el hilo. Antes
+    // el throw tumbaba el insert entero y el saliente desaparecía.
+    const storedMedia = await Promise.all(media.map(async (item) => {
+      try {
+        return await downloadZapClawMediaToPrivateStorage(admin, ownerId, key, item, account.apiKey || undefined)
+      } catch {
+        return {
+          type: String(item.type || "document"),
+          id: String(item.id || ""),
+          filename: String(item.filename || "Attachment"),
+          mime_type: String(item.mime_type || ""),
+          storage_status: "failed",
+        }
+      }
+    }))
     const parsed = parseMessageForReservation(body)
     // §124 filing: the transport account files exactly as it always has.
     // The personal account (8109) files in its own lane — group chats by
@@ -377,13 +392,35 @@ export async function POST(req: Request) {
       provider_status_at: eventTimestamp,
       media: storedMedia,
       chat_id: chatId,
-      chat_name: chat.chatName,
+      // §161: nombre guardado del contacto (address_book) cuando
+      // ZapClaw lo manda; en el saliente nombra al cliente receptor.
+      chat_name: String(data.contact_saved_name || "").slice(0, 160) || chat.chatName,
       created_at: eventTimestamp,
       updated_at: new Date().toISOString(),
     })
     if (insertError && insertError.code !== "23505") throw new Error("zapclaw_message_persist_failed")
     await finishEvent(admin, ownerId, saved.id)
-    return NextResponse.json({ ok: true, duplicate: insertError?.code === "23505", direction: inbound ? "inbound" : "outbound", account: account.id, lane: filing.lane, fn: filing.fn })
+    // §161: aviso al momento cuando entra un WhatsApp de cliente —
+    // el servidor empuja solo, sin depender de Amani. El saliente
+    // propio y el junk descartado no avisan; un fallo de push nunca
+    // tumba el record ya guardado.
+    let alert: "sent" | "failed" | "not_configured" | "none" = "none"
+    if (inbound && !insertError && filing.status === "pending") {
+      if (!crmPushIsConfigured()) alert = "not_configured"
+      else {
+        try {
+          const who = String(data.contact_saved_name || data.contact_name || fromPhone || "WhatsApp")
+          const push = await sendCrmPushToUser(ownerId, {
+            title: filing.fn === "taxes" ? "New WhatsApp message · Taxes" : "New WhatsApp message",
+            body: (who + ": " + body).slice(0, 240),
+            url: "/",
+            tag: "crm-zapclaw-" + messageId,
+          })
+          alert = push.sent > 0 ? "sent" : "failed"
+        } catch { alert = "failed" }
+      }
+    }
+    return NextResponse.json({ ok: true, duplicate: insertError?.code === "23505", direction: inbound ? "inbound" : "outbound", account: account.id, lane: filing.lane, fn: filing.fn, alert })
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "zapclaw_webhook_processing_failed" }, { status: 503 })
   }

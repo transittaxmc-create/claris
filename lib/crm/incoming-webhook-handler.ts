@@ -77,11 +77,29 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   if (typeof externalMessageId !== "string" || !externalMessageId.trim() || externalMessageId.length > 240) {
     return { status: 400, body: { error: "missing_provider_message_id" } }
   }
-  const messageText = typeof body.body === "string" ? body.body.trim().slice(0, 10000) : ""
+  // §161 llamadas: record sin contenido — quién, cuándo, contestada
+  // o perdida, duración. La puerta queda lista para el registro de
+  // llamadas del teléfono en cuanto Miguel autorice ese permiso.
+  const isCall = body.kind === "call"
+  const callOutcome = body.callOutcome === "missed" ? "missed" : "answered"
+  const callSecs = Number.isFinite(Number(body.durationSeconds)) ? Math.max(0, Math.floor(Number(body.durationSeconds))) : 0
+  const messageText = typeof body.body === "string" && body.body.trim()
+    ? body.body.trim().slice(0, 10000)
+    : isCall
+      ? "📞 Call · " + (callOutcome === "missed" ? "missed" : "answered") +
+        (callSecs ? " · " + Math.floor(callSecs / 60) + "m " + String(callSecs % 60).padStart(2, "0") + "s" : "")
+      : ""
   const from = typeof body.from === "string" ? body.from.replace(/\D/g, "").slice(0, 20) : ""
   const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : ""
   const to = typeof body.to === "string" ? body.to.replace(/\D/g, "").slice(0, 20) : ""
-  if (!messageText || !from) return { status: 400, body: { error: "missing_fields" } }
+  // §161: el saliente manual (Miguel envió desde su teléfono) también
+  // se registra. direction solo puede ser inbound|outbound; cualquier
+  // otro valor se trata como inbound, como siempre.
+  const direction = body.direction === "outbound" ? "outbound" : "inbound"
+  const contactPhone = direction === "outbound" ? to : from
+  if (!messageText || !from || (direction === "outbound" && !to)) {
+    return { status: 400, body: { error: "missing_fields" } }
+  }
 
   const channel = normalizeCrmIncomingChannel(body.channel ?? "WhatsApp")
   if (!channel) return { status: 400, body: { error: "unsupported_channel" } }
@@ -119,19 +137,38 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   try {
     const clients = await supabase.from("crm_clients")
       .select("id,phone").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
-    if (!clients.error) clientId = uniqueClientIdForPhone(clients.data || [], from)
+    if (!clients.error) clientId = uniqueClientIdForPhone(clients.data || [], contactPhone)
   } catch { clientId = null }
 
   const parsed = parseMessageForReservation(messageText)
-  const isOrder = !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
+  const isOrder = direction === "inbound" && !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
   const nowIso = new Date(deps.nowMs ?? Date.now()).toISOString()
+  // §161 dedupe contra el outbox: si este saliente es el mismo que ya
+  // salió aprobado desde la app (mismo cliente, mismo texto, ventana
+  // corta), se enlaza ese record en vez de crear un duplicado.
+  if (direction === "outbound") {
+    const cutoff = new Date((deps.nowMs ?? Date.now()) - 10 * 60 * 1000).toISOString()
+    const pending = await supabase.from("crm_messages").select("id")
+      .eq("user_id", account.userId).eq("direction", "outbound")
+      .eq("to_phone", to).eq("approved_reply", messageText)
+      .in("send_state", ["sending", "queued", "sent", "indeterminate"])
+      .gte("created_at", cutoff).limit(2)
+    if (!pending.error && pending.data?.length === 1) {
+      await supabase.from("crm_messages").update({
+        ext_source: CRM_WEBHOOK_EXT_SOURCE, ext_id: externalMessageId,
+        send_state: "sent", provider_status: "sent", provider_status_at: nowIso,
+        updated_at: nowIso,
+      }).eq("id", pending.data[0].id).eq("user_id", account.userId)
+      return { status: 200, body: { ok: true, duplicate: true, linkedExisting: true, direction } }
+    }
+  }
   const inserted = await supabase.from("crm_messages").insert({
     user_id: account.userId,
     client_id: clientId,
     reservation_id: null,
     lane: laneFor(account.fn, channel),
     fn: account.fn,
-    direction: "inbound",
+    direction,
     channel,
     ext_source: CRM_WEBHOOK_EXT_SOURCE,
     ext_id: externalMessageId,
@@ -140,13 +177,14 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     to_phone: to,
     body: messageText,
     draft_reply: "",
-    approved_reply: "",
-    status: "pending",
-    send_state: "",
+    approved_reply: direction === "outbound" ? messageText : "",
+    status: isCall ? (callOutcome === "missed" ? "pending" : "sent") : direction === "outbound" ? "sent" : "pending",
+    send_state: direction === "outbound" ? "sent" : "",
     send_error: "",
-    send_via: "",
-    needs_follow_up: isOrder,
-    provider_status: "received",
+    send_via: isCall ? "call_log" : direction === "outbound" ? "phone_manual" : "",
+    sent_at: direction === "outbound" ? nowIso : null,
+    needs_follow_up: isOrder || (isCall && callOutcome === "missed"),
+    provider_status: direction === "outbound" ? "sent" : "received",
     provider_status_at: nowIso,
     media: [],
     created_at: nowIso,
@@ -158,6 +196,10 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     return { status: 502, body: { error: "webhook_message_write_failed" } }
   }
 
+  // §161: un saliente propio no alerta a Miguel de su propio envío.
+  if (direction === "outbound") {
+    return { status: 200, body: { ok: true, duplicate: false, direction, alert: "not_configured" } }
+  }
   // The row is filed. Fire the instant alert from the server — no agent
   // pass, no phone bridge. A failed alert is reported, never hidden, and
   // never unmakes the filed message.

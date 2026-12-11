@@ -186,12 +186,22 @@ export function AddToCalendar({ ctx, m }: { ctx: CrmCtx; m: CRMMessage }) {
     ctx.toast(tx("Added to AGENDA:") + " " + head + " · " + fmtDay(d.date))
   }
   const baseDraft = () => ({
-    title: bill.title,
+    // §161: seguimiento en AGENDA desde el record, datos del
+    // cliente ya cargados (nombre, teléfono, documento si lo hay).
+    title: bill.isBill && bill.title
+      ? bill.title
+      : "Follow up: " + (m.direction === "outbound"
+          ? (m.chatName || m.toPhone || "client")
+          : (m.fromName || m.chatName || m.fromPhone || "client")),
     date: bill.dueDate || todayKey(),
     amount: bill.amount !== null ? String(bill.amount) : "",
     start: "09:00",
     end: "10:00",
-    note: (m.body || "").slice(0, 300),
+    note: [
+      m.direction === "outbound" ? "Sent to " + (m.toPhone || "") : "From " + (m.fromPhone || ""),
+      ...(Array.isArray(m.media) ? m.media.map((x: any) => "Document: " + String(x?.filename || "attachment")) : []),
+      (m.body || "").slice(0, 300),
+    ].filter(Boolean).join("\n"),
   })
   const dismiss = () => {
     try {
@@ -373,7 +383,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
   const counts = useMemo(() => pendingByView(ctx), [ctx])
   const hiddenPending = counts.taxes + counts.work + counts.quar > 0
   const outbox = ctx.messages
-    .filter((m) => m.direction === "outbound" && ((view === "sms" && m.lane === "sms_transport") || (view === "wab" && m.lane === "wa_business_transport")) && ["approved", "sent"].includes(m.status))
+    .filter((m) => m.direction === "outbound" && ((view === "sms" && m.lane === "sms_transport") || (view === "wab" && m.lane === "wa_business_transport") || (view === "taxes" && m.lane === "wa_personal" && m.fn === "taxes")) && ["approved", "sent"].includes(m.status))
     .sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""))
     .slice(0, 30)
   const list = ctx.messages
@@ -393,6 +403,11 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
     // Un fromName que son solo dígitos es el número, no un nombre.
     const known = clientForMessage(m, ctx.clients)
     const named = (v?: string) => (v && /[a-záéíóúñ]/i.test(v) ? v : "")
+    if (m.direction === "outbound") {
+      // §161: el saliente se nombra por el CLIENTE que lo recibió,
+      // nunca por Miguel (fromName del echo es su propio nombre).
+      return known?.name || named(m.chatName) || m.toPhone || "—"
+    }
     return (
       known?.name ||
       named(m.fromName) ||
@@ -753,13 +768,17 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // (antes era O: dos fichas con el mismo número se mezclaban). Una
   // clave presente en ambos lados debe coincidir; si el mensaje aún
   // no tiene ficha, solo agrupa con otros sin ficha del mismo número.
+  // §161: el hilo une entrantes Y salientes por el teléfono del
+  // CLIENTE (en el saliente es toPhone, no fromPhone — ese es Miguel).
+  const contactPhoneOf = (x: CRMMessage) => x.direction === "outbound" ? x.toPhone : x.fromPhone
   const threadAll = ctx.messages
     .filter((x) => {
       if (x.id === m.id || !isConversationMsg(x) || x.lane !== m.lane) return false
-      const samePhone = !!m.fromPhone && !!x.fromPhone && phoneKey(x.fromPhone) === phoneKey(m.fromPhone)
+      const mp = contactPhoneOf(m), xp = contactPhoneOf(x)
+      const samePhone = !!mp && !!xp && phoneKey(xp) === phoneKey(mp)
       if (!m.clientId) return !x.clientId && samePhone
       if (x.clientId !== m.clientId) return false
-      return samePhone || !m.fromPhone || !x.fromPhone
+      return samePhone || !mp || !xp
     })
     .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""))
   const thread = threadAll.slice(-8)
@@ -781,7 +800,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // con la ficha ya creada, y solo un segundo toque a Create la
   // "encontraba". Con ficha existente: "Client file on record" y
   // "Open client" DESDE EL INICIO, sin tocar nada.
-  const sheetCase = m.reservationId ? "Reservation linked" : knownClient ? "Client file on record" : m.direction !== "outbound" ? "No client file yet" : ""
+  const sheetCase = m.reservationId ? "Reservation linked" : knownClient ? "Client file on record" : "No client file yet"
   // Ítem 3 (2026-11-30): los botones de la fila se REPARTEN el ancho
   // (flex 1 1 0, min-width 0) y su texto puede partirse en dos
   // líneas dentro del botón — antes eran flex 0 0 auto con nowrap
@@ -1154,7 +1173,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 {tx("CHECK DELIVERY")}
               </button>
             )}
-          {!client && m.direction !== "outbound" && (
+          {!client && (
             <button
               type="button"
               className="btn" style={actionBtnStyle}
@@ -1164,8 +1183,21 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 // teléfono leídos del cuerpo. El teléfono del cuerpo
                 // queda ESTAMPADO en la fila como su teléfono (D).
                 const parsed = parseMessageForReservation(m.body || "", new Date())
-                const c = ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
+                // §161: desde un saliente (carta/PDF enviado por el
+                // 8109) la ficha nace con el teléfono del cliente
+                // que lo recibió y su nombre guardado si viene; la
+                // dirección se completa de lo que diga el documento,
+                // en la ficha, con la aprobación de Miguel.
+                const c = m.direction === "outbound"
+                  ? ctx.findOrCreateClient(m.chatName || "", m.toPhone || "")
+                  : ctx.findOrCreateClient(m.fromName || parsed.senderName || "", m.fromPhone || parsed.senderPhone || "")
                 if (c) {
+                  // §161: cuenta de cliente de TAXES (Impuestos/
+                  // Brakha) cuando nace de ese carril; el número de
+                  // cuenta se asigna en la ficha como toda cuenta.
+                  if (m.fn === "taxes" && c.laneLabel === "transport") {
+                    ctx.saveClient({ ...c, laneLabel: "taxes" })
+                  }
                   ctx.saveMessage({
                     ...m,
                     clientId: c.id,

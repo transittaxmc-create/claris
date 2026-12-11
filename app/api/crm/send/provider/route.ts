@@ -23,6 +23,7 @@ type OutboxMessage = {
   provider_message_id: string | null
   provider_reference_id: string | null
   provider_idempotency_key: string | null
+  media: unknown
 }
 
 function jsonError(error: string, status: number, extra: Record<string, unknown> = {}) {
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
   }
 
   const { data: message, error: readError } = await auth.session.supabase.from("crm_messages")
-    .select("id,user_id,client_id,channel,lane,direction,status,send_state,approved_reply,body,to_phone,from_phone,provider_message_id,provider_reference_id,provider_idempotency_key")
+    .select("id,user_id,client_id,channel,lane,direction,status,send_state,approved_reply,body,to_phone,from_phone,provider_message_id,provider_reference_id,provider_idempotency_key,media")
     .eq("id", messageId).eq("user_id", auth.session.userId).maybeSingle()
   if (readError) return jsonError("message_read_failed", 502)
   if (!message) return jsonError("message_not_found", 404)
@@ -74,14 +75,21 @@ export async function POST(req: Request) {
 
   const channel = row.channel === "SMS" ? "sms" : row.channel === "WhatsApp" ? "whatsapp" : ""
   if (!channel) return jsonError("unsupported_message_channel", 400)
+  // §161: el carril taxes (8109) también envía desde Copiloto, con
+  // su propia cuenta ZapClaw; el record con el adjunto queda en el
+  // hilo para seguimiento. Mismas puertas: aprobación, consentimiento.
   if ((channel === "sms" && row.lane !== "sms_transport") ||
-      (channel === "whatsapp" && row.lane !== "wa_business_transport")) {
+      (channel === "whatsapp" && row.lane !== "wa_business_transport" && row.lane !== "wa_personal")) {
     return jsonError("message_lane_not_authorized_for_provider", 403)
   }
   const toDigits = normalizeProviderPhone(row.to_phone || row.from_phone)
   if (!toDigits) return jsonError("invalid_message_recipient", 400)
   const text = String(row.approved_reply || row.body || "").trim()
-  if (!text || text.length > 4096) return jsonError("message_text_invalid", 400)
+  const mediaItem = Array.isArray(row.media) && row.media[0] && typeof row.media[0] === "object"
+    ? row.media[0] as Record<string, unknown> : null
+  const hasStoredMedia = !!mediaItem && mediaItem.storage_status === "stored" &&
+    typeof mediaItem.storage_path === "string" && mediaItem.storage_path.startsWith(auth.session.userId + "/messages/")
+  if ((!text && !hasStoredMedia) || text.length > 4096) return jsonError("message_text_invalid", 400)
   if (!isMessageSendEnabled()) return jsonError("live_message_send_disabled", 503)
   if (!isMessageRecipientAllowedInMode(toDigits)) return jsonError("test_recipient_not_allowlisted", 403)
   let protectedRecipient = false
@@ -109,10 +117,13 @@ export async function POST(req: Request) {
   if (channel === "sms") return jsonError("sms_phone_dispatch_required", 409)
   const provider = "zapclaw_whatsapp"
   if (process.env.CRM_PROVIDER_SEND_ENABLED !== "true") return jsonError("provider_sending_disabled", 503)
+  const personal = row.lane === "wa_personal"
+  const zapApiKey = personal ? (process.env.ZAPCLAW_8109_API_KEY || "") : (process.env.ZAPCLAW_API_KEY || "")
+  const zapFrom = personal ? "19342008109" : (process.env.ZAPCLAW_FROM_PHONE || "")
+  const zapSecret = personal ? process.env.ZAPCLAW_8109_WEBHOOK_SIGNING_SECRET : process.env.ZAPCLAW_WEBHOOK_SIGNING_SECRET
   if (channel === "whatsapp" && (
       process.env.CRM_WHATSAPP_PROVIDER_SEND_ENABLED !== "true" ||
-      !process.env.ZAPCLAW_API_KEY || !process.env.ZAPCLAW_FROM_PHONE ||
-      !process.env.ZAPCLAW_WEBHOOK_SIGNING_SECRET
+      !zapApiKey || !zapFrom || !zapSecret
     )) return jsonError("zapclaw_whatsapp_sending_not_approved_or_configured", 503)
 
   const now = new Date().toISOString()
@@ -132,20 +143,50 @@ export async function POST(req: Request) {
   if (!claimed) return jsonError("message_send_already_claimed", 409)
 
   const base = (process.env.ZAPCLAW_API_BASE_URL || "https://api.zapclaw.app").replace(/\/$/, "")
-  const fromDigits = normalizeProviderPhone(process.env.ZAPCLAW_FROM_PHONE)
+  const fromDigits = normalizeProviderPhone(zapFrom)
   if (!fromDigits) {
     await saveState(admin, auth.session.userId, messageId, { send_state: "failed", provider_status: "failed", send_error: "ZapClaw sender number is invalid." })
     return jsonError("zapclaw_sender_number_invalid", 503)
   }
   try {
-    const response = await fetch(base + "/api/v1/send/text", {
+    // §161: con adjunto guardado (carta/PDF en el bucket privado de
+    // Copiloto) el envío es documento por ZapClaw: subir bytes →
+    // mediaId → send/media. Sin adjunto, texto como siempre.
+    let sendPath = "/api/v1/send/text"
+    let sendBody: Record<string, unknown> = { from: "+" + fromDigits, to: "+" + toDigits, text }
+    if (hasStoredMedia && mediaItem) {
+      const { data: file, error: dlError } = await admin.storage
+        .from("crm-client-photos").download(String(mediaItem.storage_path))
+      if (dlError || !file) throw new Error("stored_media_unavailable")
+      const form = new FormData()
+      form.append("file", file, String(mediaItem.filename || "document.pdf"))
+      form.append("from", "+" + fromDigits)
+      const upload = await fetch(base + "/api/v1/media", {
+        method: "POST",
+        headers: { "X-API-Key": zapApiKey },
+        body: form, cache: "no-store", signal: AbortSignal.timeout(30_000),
+      })
+      const up = await upload.json().catch(() => ({})) as { media_id?: string; mediaId?: string }
+      const mediaId = up.media_id || up.mediaId || ""
+      if (!upload.ok || !mediaId) throw new Error("zapclaw_media_upload_failed")
+      const mime = String(mediaItem.mime_type || "")
+      const type = mime.startsWith("image/") ? "image" : mime.startsWith("video/") ? "video"
+        : mime.startsWith("audio/") ? "audio" : "document"
+      sendPath = "/api/v1/send/media"
+      sendBody = {
+        from: "+" + fromDigits, to: "+" + toDigits, type, mediaId,
+        ...(text ? { caption: text } : {}),
+        ...(type === "document" ? { filename: String(mediaItem.filename || "document.pdf") } : {}),
+      }
+    }
+    const response = await fetch(base + sendPath, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-API-Key": process.env.ZAPCLAW_API_KEY || "",
+        "X-API-Key": zapApiKey,
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify({ from: "+" + fromDigits, to: "+" + toDigits, text }),
+      body: JSON.stringify(sendBody),
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     })
