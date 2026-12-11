@@ -118,6 +118,33 @@ async function finishEvent(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin
   if (error) throw new Error("provider_event_ack_failed")
 }
 
+
+/** §176/§177 general: match por número -> ficha actualizada o
+ *  creada sola; enlaza mensajes existentes de ese número sin dueño. */
+async function ensureClientFile(admin: NonNullable<ReturnType<typeof crmSupabaseAdmin>>, ownerId: string, phone: string, realName: string, lane: "taxes" | "transport"): Promise<string | null> {
+  if (!phone) return null
+  const { data: rows } = await admin.from("crm_clients").select("id,phone,name,lane_label").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
+  const plan = planClientFile({ clients: rows || [], phone, realName, lane })
+  let clientId: string | null = null
+  if (plan.action === "create") {
+    const { data: created } = await admin.from("crm_clients").insert({
+      user_id: ownerId, name: plan.name, phone: plan.phone, status: "Lead", source: "WhatsApp", lane_label: plan.laneLabel,
+    }).select("id").single()
+    clientId = created?.id || null
+  } else if (plan.action === "link") {
+    clientId = plan.clientId
+    const upd: Record<string, string> = {}
+    if (plan.updateName) upd.name = plan.updateName
+    if (plan.updateLane) upd.lane_label = plan.updateLane
+    if (Object.keys(upd).length) await admin.from("crm_clients").update(upd).eq("id", plan.clientId).eq("user_id", ownerId)
+  }
+  if (clientId) {
+    await admin.from("crm_messages").update({ client_id: clientId }).eq("user_id", ownerId).is("client_id", null)
+      .or(`from_phone.eq.${phone},to_phone.eq.${phone}`)
+  }
+  return clientId
+}
+
 export async function POST(req: Request) {
   const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || process.env.CRM_OWNER_USER_ID || ""
   // §124: two ZapClaw accounts share this one URL — the business account
@@ -182,7 +209,20 @@ export async function POST(req: Request) {
 
   try {
     const saved = await persistEvent(admin, ownerId, "zapclaw", key, eventType, messageId, safePayload)
-    if (saved.duplicate) return NextResponse.json({ ok: true, duplicate: true, event: eventType })
+    if (saved.duplicate) {
+      // §177 backfill: mensaje viejo sin ficha (PDF de hoy) igual
+      // crea/enlaza su archivo de cliente al replays del poll.
+      try {
+        const chat0 = zapclawChatIdentity(data)
+        const phone0 = normalizeProviderPhone(eventType === "message.received" ? data.from : data.to)
+        if (!chat0.isGroup && phone0 && eventType !== "message.status") {
+          await ensureClientFile(admin, ownerId, phone0,
+            contactRealName(data.contact_saved_name, data.contact_name, chat0.chatName),
+            account.kind === "personal" ? "taxes" : "transport")
+        }
+      } catch {}
+      return NextResponse.json({ ok: true, duplicate: true, event: eventType })
+    }
 
     if (eventType === "message.status") {
       if (!["sent", "delivered", "read", "played", "failed"].includes(providerStatus)) {

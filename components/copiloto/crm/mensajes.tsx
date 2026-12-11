@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { whatsappThreadUrl } from "@/lib/crm/client-match"
+import { saveToLocalVault } from "@/lib/crm/local-vault"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { agendaBlockForBill, billSourceMarker, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
@@ -52,6 +53,18 @@ function MessageMediaPreview({ messageId, media }: { messageId: string; media?: 
             {stored && mime.startsWith("video/") && <video controls preload="metadata" src={url} style={{ display: "block", width: "100%", maxHeight: 240 }} />}
             {stored && mime.startsWith("audio/") && <audio controls preload="metadata" src={url} style={{ width: "100%" }} />}
             {stored && !mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && <a href={url} target="_blank" rel="noreferrer">{filename}</a>}
+            {stored && (
+              <div style={{ marginTop: 6 }}>
+                <button type="button" className="btn" onClick={async (e) => {
+                  const btn = e.currentTarget; btn.disabled = true
+                  try {
+                    const r = await fetch(url); if (!r.ok) throw new Error("fetch")
+                    await saveToLocalVault(await r.blob(), filename, "")
+                    btn.textContent = "🔐 Saved secure on this phone"
+                  } catch { btn.textContent = "Could not save — try again"; btn.disabled = false }
+                }}>🔐 {tx("Save secure on this phone")}</button>
+              </div>
+            )}
             {!stored && <span style={{ color: "var(--muted)", fontSize: 14.5 }}>{mime.startsWith("audio/") ? "🎧 Audio message — the audio file did not arrive in Copiloto storage, so it cannot be played or transcribed here yet. It stays in the WhatsApp thread on your phone." : filename + " · Attachment not available in private storage yet."}</span>}
           </div>
         )
