@@ -11,6 +11,9 @@ import {
 } from "@/lib/crm/zapclaw-accounts"
 import { classifyInbound, type CrmGroupLike } from "@/lib/crm/classify-inbound"
 import { contactRealName, planClientFile } from "@/lib/crm/client-match"
+import { DOC_EXTRACT_PROMPT, parseDocClientFields } from "@/lib/crm/document-client"
+import { getBuiltInAgentKey } from "@/lib/crm/agent-keys"
+import { CRM_MESSAGE_MEDIA_BUCKET } from "@/lib/crm/message-media"
 import { crmPushIsConfigured, sendCrmPushToUser } from "@/lib/crm-push"
 
 export const runtime = "nodejs"
@@ -390,6 +393,35 @@ export async function POST(req: Request) {
           if (Object.keys(upd).length) await admin.from("crm_clients").update(upd).eq("id", plan.clientId).eq("user_id", ownerId)
         }
       } catch { /* la ficha nunca tumba el record del mensaje */ }
+    }
+    // §177: documento de cliente en bóveda privada -> nombre/
+    // dirección/teléfono del documento completan la ficha (solo
+    // campos vacíos; social jamás). Best-effort, sin logs de contenido.
+    if (filing.clientId && storedMedia.some((x) => x.storage_status === "stored" && /pdf|image\//.test(String(x.mime_type || "")))) {
+      try {
+        const doc = storedMedia.find((x) => x.storage_status === "stored" && /pdf|image\//.test(String(x.mime_type || "")))!
+        const geminiKey = await getBuiltInAgentKey("gemini").catch(() => "")
+        const { data: file } = await admin.storage.from(CRM_MESSAGE_MEDIA_BUCKET).download(String(doc.storage_path))
+        if (geminiKey && file && file.size > 0 && file.size < 15_000_000) {
+          const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
+            method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+            signal: AbortSignal.timeout(25000),
+            body: JSON.stringify({ contents: [{ role: "user", parts: [
+              { text: DOC_EXTRACT_PROMPT },
+              { inlineData: { mimeType: String(doc.mime_type), data: Buffer.from(await file.arrayBuffer()).toString("base64") } },
+            ] }], generationConfig: { temperature: 0 } }),
+          })
+          if (res.ok) {
+            const data = await res.json()
+            const fields = parseDocClientFields(data?.candidates?.[0]?.content?.parts?.map((x: { text?: string }) => x.text || "").join("") || "")
+            const { data: cur } = await admin.from("crm_clients").select("name,address,phone").eq("id", filing.clientId).eq("user_id", ownerId).maybeSingle()
+            const upd: Record<string, string> = {}
+            if (fields.name && !/[a-záéíóúñ]/i.test(String(cur?.name || ""))) upd.name = fields.name
+            if (fields.address && !String(cur?.address || "").trim()) upd.address = fields.address
+            if (Object.keys(upd).length) await admin.from("crm_clients").update(upd).eq("id", filing.clientId).eq("user_id", ownerId)
+          }
+        }
+      } catch { /* la ficha nunca tumba el record */ }
     }
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,

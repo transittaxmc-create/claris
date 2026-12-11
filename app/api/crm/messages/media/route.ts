@@ -50,6 +50,8 @@ export async function GET(req: Request) {
   const { data: file, error: downloadError } = await admin.storage.from(CRM_MESSAGE_MEDIA_BUCKET).download(path)
   if (downloadError || !file) return NextResponse.json({ ok: false, error: "crm_message_media_download_failed" }, { status: 404 })
 
+  // §177 auditoría bóveda: metadatos solamente, nunca contenido.
+  try { await admin.from("crm_vault_audit").insert({ user_id: session.userId, message_id: messageId, storage_path: path, action: "download" }) } catch {}
   const mime = String(item.mime_type || "application/octet-stream")
   if (!ALLOWED_MIME.has(mime)) return NextResponse.json({ ok: false, error: "crm_message_media_type_not_allowed" }, { status: 404 })
   const filename = safeFilename(item.filename)
