@@ -444,6 +444,14 @@ export function CopilotoApp() {
     if (!propio) return
     let vivo = true
     let desajustes = 0
+    // §169 (Miguel en vivo 2026-12-11: «está pegado»): la recarga de
+    // actualización NO cae encima de un toque suyo — si tocó/tecleó
+    // hace menos de 20 s, se espera al siguiente chequeo (60 s). Una
+    // recarga a mitad de uso se siente como pantalla congelada.
+    let ultimoToque = 0
+    const marcarToque = () => { ultimoToque = Date.now() }
+    window.addEventListener("pointerdown", marcarToque, { passive: true })
+    window.addEventListener("keydown", marcarToque)
     async function revisar() {
       try {
         const res = await fetch(`${PRODUCCION_URL}/api/version`, { cache: "no-store" })
@@ -462,6 +470,7 @@ export function CopilotoApp() {
           let already = false
           try { already = sessionStorage.getItem(key) === "1" } catch {}
           if (!already) {
+            if (Date.now() - ultimoToque < 20000) return // §169: no recargar encima de su toque; el chequeo de 60 s reintenta
             try { sessionStorage.setItem(key, "1") } catch {}
             window.location.reload()
           } else {
@@ -492,6 +501,8 @@ export function CopilotoApp() {
       window.clearInterval(cadaMinuto)
       window.removeEventListener("pageshow", onShow)
       document.removeEventListener("visibilitychange", onVis)
+      window.removeEventListener("pointerdown", marcarToque)
+      window.removeEventListener("keydown", marcarToque)
     }
   }, [])
 

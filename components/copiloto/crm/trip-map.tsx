@@ -230,7 +230,7 @@ export function TripMapBlock({
           en vez de encimarse sobre el texto del ETA, y se cierra
           con Escape o tocando el disparador otra vez. */}
       {onNavAppChange && (
-        <div style={{ padding: "0 14px 12px" }}>
+        <div style={{ padding: "0 14px 8px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>{tx("Navigation app")}</span>
             <NavAppSegment value={navApp ?? "google"} onChange={onNavAppChange} variant="solo" />
