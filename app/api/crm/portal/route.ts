@@ -10,7 +10,7 @@ const hash = (t: string) => createHash("sha256").update(t).digest("hex")
 
 /** §179: Miguel crea link único por cliente (24h exactas). */
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { clientId?: string; token?: string; filename?: string; mime?: string; size?: number }
+  const body = (await req.json().catch(() => ({}))) as { clientId?: string; token?: string; filename?: string; mime?: string; size?: number; name?: string; address?: string; phone?: string; pages?: number }
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 })
 
@@ -18,6 +18,34 @@ export async function POST(req: Request) {
   if (body.token) {
     const { data: link } = await admin.from("crm_portal_links").select("*").eq("token_hash", hash(body.token)).maybeSingle()
     if (!link || !portalLinkLive(link.expires_at)) return NextResponse.json({ ok: false, error: "link_expired" }, { status: 410 })
+    // §185: portal completa la cuenta — match por teléfono, sin
+    // duplicar; nombre/dirección del formulario llenan campos vacíos.
+    try {
+      const formPhone = String(body.phone || "").replace(/[^\d+]/g, "")
+      let clientId = link.client_id as string | null
+      if (!clientId && formPhone) {
+        const { data: rows } = await admin.from("crm_clients").select("id,phone").eq("user_id", link.user_id).limit(5000)
+        const key = formPhone.replace(/\D/g, "").slice(-10)
+        const hit = (rows || []).filter((r: any) => String(r.phone || "").replace(/\D/g, "").slice(-10) === key)
+        if (hit.length === 1) clientId = hit[0].id
+        else if (!hit.length) {
+          const { data: created } = await admin.from("crm_clients").insert({
+            user_id: link.user_id, name: String(body.name || formPhone).slice(0, 120), phone: formPhone,
+            address: String(body.address || "").slice(0, 240), status: "Lead", source: "Portal", lane_label: "taxes",
+          }).select("id").single()
+          clientId = created?.id || null
+        }
+        if (clientId) await admin.from("crm_portal_links").update({ client_id: clientId }).eq("id", link.id)
+      }
+      if (clientId && (body.name || body.address)) {
+        const { data: cur } = await admin.from("crm_clients").select("name,address").eq("id", clientId).maybeSingle()
+        const upd: Record<string, string> = {}
+        if (body.name && !/[a-záéíóúñ]/i.test(String(cur?.name || ""))) upd.name = String(body.name).slice(0, 120)
+        if (body.address && !String(cur?.address || "").trim()) upd.address = String(body.address).slice(0, 240)
+        if (Object.keys(upd).length) await admin.from("crm_clients").update(upd).eq("id", clientId)
+      }
+      link.client_id = clientId
+    } catch {}
     const v = portalFileVerdict(String(body.mime || ""), Number(body.size || 0))
     await admin.from("crm_portal_uploads").insert({
       user_id: link.user_id, client_id: link.client_id, link_id: link.id,
