@@ -119,13 +119,29 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
  * así que ambos teléfonos pintan lo mismo sin resucitar.
  */
 export function messageAttended(ctx: CrmCtx, m: CRMMessage): "agenda" | "reservation" | null {
-  if (m.reservationId) return "reservation"
-  // §173 (Miguel 11:55–11:56 EST): viaje ya recogido/hecho = mensaje
-  // archivado fuera de pendientes; record queda en hilo/ficha.
   const known = clientForMessage(m, ctx.clients)
   const clientIds = new Set([m.clientId, known?.id].filter(Boolean))
   const today = new Date().toLocaleDateString("en-CA")
-  if (ctx.reservations.some((r) => clientIds.has(r.clientId) && r.serviceDate && r.serviceDate <= today && (r.status === "Completed" || r.stage === "arrived" || r.stage === "onboard"))) return "reservation"
+  // §174 round trip (Miguel 11:59 EST): al llegar a pagos/terminar la
+  // IDA, lo de esa mañana se archiva (sale de bandeja, queda en la
+  // historia del cliente) y el REGRESO sigue vivo. Un mensaje nuevo
+  // del regreso (creado después de outboundDoneAt) NO se archiva.
+  const msgAt = m.createdAt || ""
+  const archivedByTrip = (r: (typeof ctx.reservations)[number]) => {
+    if (r.status === "Completed" || r.stage === "arrived" || r.stage === "onboard") return true
+    if (r.leg === "return" && r.outboundDoneAt) return !!msgAt && msgAt <= r.outboundDoneAt
+    return false
+  }
+  if (m.reservationId) {
+    const linked = ctx.reservations.find((r) => r.id === m.reservationId)
+    if (!linked) return "reservation"
+    if (archivedByTrip(linked)) return "reservation"
+    if (linked.leg === "return") return null
+    return "reservation"
+  }
+  // §173 (Miguel 11:55–11:56 EST): viaje ya recogido/hecho = mensaje
+  // archivado fuera de pendientes; record queda en hilo/ficha.
+  if (ctx.reservations.some((r) => clientIds.has(r.clientId) && r.serviceDate && r.serviceDate <= today && archivedByTrip(r))) return "reservation"
   const bill = extractBill(m.body || "", { fromName: m.fromName || m.chatName, fromPhone: m.fromPhone })
   if (agendaBlockForBill(ctx.blocks, m.id, bill, [m.fromName || "", m.chatName || "", m.fromPhone || ""])) return "agenda"
   return null

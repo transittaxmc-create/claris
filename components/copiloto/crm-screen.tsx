@@ -49,6 +49,7 @@ import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval } from "@/lib/crm/outbox"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import { canEditOrDeleteReservation, isPostedReservation } from "@/lib/crm/stage"
+import { dueTripReminders, reminderTitle } from "@/lib/crm/trip-reminders"
 import { planHistoryMerge } from "@/lib/crm/account-merge"
 import { appendStageProofs, patchReopensTrip, proofStagesForPatch, removeStageProof } from "@/lib/crm/stage-proof"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -674,45 +675,58 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       .catch(() => {})
   }, [clients, ready])
 
-  const dueReminders = useMemo(() => {
-    const out: { reservation: CRMReservation; kind: "day-before" | "two-hours" }[] = []
-    const now = new Date()
-    const today = todayKey(now)
-    const tomorrow = todayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))
-    for (const r of reservations) {
-      if (r.status !== "Requested" && r.status !== "Confirmed") continue
-      if (r.serviceDate === tomorrow) out.push({ reservation: r, kind: "day-before" })
-      if (r.serviceDate === today && r.pickupTime) {
-        const t = parseTimeParts(r.pickupTime)
-        if (t) {
-          const pickup = new Date(now.getFullYear(), now.getMonth(), now.getDate(), t.h, t.m)
-          const diff = pickup.getTime() - now.getTime()
-          if (diff > 0 && diff <= 2 * 3600e3) out.push({ reservation: r, kind: "two-hours" })
-        }
-      }
-    }
-    return out
-  }, [reservations])
+  // §174 recordatorios a Miguel (12:01 EST, corregido): SOLO 1 día
+  // antes, 2 horas antes y 30 minutos antes — viaje y retorno round
+  // trip por separado. Nada continuo. Revisión cada minuto con la
+  // app abierta; push con app cerrada usa la suscripción existente
+  // (permiso de notificaciones del teléfono, Settings → Notifications).
+  const [reminderTick, setReminderTick] = useState(0)
+  useEffect(() => {
+    const id = window.setInterval(() => setReminderTick((t) => t + 1), 60000)
+    return () => window.clearInterval(id)
+  }, [])
+  const dueReminders = useMemo(
+    () => dueTripReminders(reservations, new Date()).map((d) => ({ ...d, reservation: reservations.find((r) => r.id === d.id)! })).filter((d) => d.reservation),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reservations, reminderTick],
+  )
 
   useEffect(() => {
     if (!ready || !dueReminders.length || !("Notification" in window) || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return
-    const KEY = "claris_crm_reminder_notices_v1"
+    const KEY = "claris_crm_reminder_notices_v2"
     let seen: string[] = []
     try { seen = JSON.parse(localStorage.getItem(KEY) || "[]") } catch {}
-    const fresh = dueReminders.filter((d) => !seen.includes(`${d.reservation.id}|${d.kind}|${d.reservation.serviceDate}`))
+    const fresh = dueReminders.filter((d) => !seen.includes(d.key))
     if (!fresh.length) return
     navigator.serviceWorker.ready
       .then(async (registration) => {
         for (const d of fresh.slice(0, 3)) {
-          await registration.showNotification(d.kind === "day-before" ? appL("CRM reminder — pickup tomorrow", "Recordatorio CRM — recogida mañana") : appL("CRM reminder — pickup in under 2 hours", "Recordatorio CRM — recogida en menos de 2 horas"), {
-            body: `${d.reservation.passengerName} · ${d.reservation.serviceDate}${d.reservation.pickupTime ? " " + d.reservation.pickupTime : ""} · ${d.reservation.pickupAddress} → ${d.reservation.dropoffAddress}`,
+          const r = d.reservation
+          const time = d.leg === "return" ? r.returnTime || r.pickupTime : r.pickupTime
+          await registration.showNotification("📌 " + reminderTitle(d.kind, d.leg), {
+            body: `${r.passengerName} · ${r.serviceDate}${time ? " " + time : ""} · ${r.pickupAddress} → ${r.dropoffAddress}`,
             icon: "/icon.svg",
             badge: "/icon.svg",
-            tag: `crm-reminder-${d.reservation.id}-${d.kind}`,
+            tag: `crm-reminder-${d.key}`,
+            renotify: true,
+            vibrate: [120, 60, 120],
             data: { url: "/" },
-          })
+          } as NotificationOptions)
         }
-        try { localStorage.setItem(KEY, JSON.stringify([...seen, ...fresh.map((d) => `${d.reservation.id}|${d.kind}|${d.reservation.serviceDate}`)])) } catch {}
+        // Tono doble de viaje con la app abierta.
+        try {
+          const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+          if (AC) {
+            const ac = new AC(); void ac.resume()
+            ;[0, 0.35].forEach((off) => {
+              const o = ac.createOscillator(); const g = ac.createGain()
+              o.frequency.value = 880; g.gain.value = 0.08
+              o.connect(g); g.connect(ac.destination)
+              o.start(ac.currentTime + off); o.stop(ac.currentTime + off + 0.22)
+            })
+          }
+        } catch {}
+        try { localStorage.setItem(KEY, JSON.stringify([...seen, ...fresh.map((d) => d.key)].slice(-200))) } catch {}
       })
       .catch(() => {})
   }, [dueReminders, ready])

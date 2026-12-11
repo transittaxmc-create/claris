@@ -277,11 +277,11 @@ export function ClientDetail({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <button key={m.id} type="button" className="row" onClick={() => ctx.openMessage(m.id)}>
           <span className="row-main">
             <span className="row-t">{m.direction === "outbound" ? "→ " : ""}{(m.body || "").slice(0, 70) || "—"}</span>
-            <span className="row-s">{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")} · {tx(m.status === "discarded" ? "Ignored" : m.status)}</span>
+            <span className="row-s">{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")} · {tx(m.status === "discarded" ? "Archived" : m.status)}</span>
           </span>
           {/* Ignorado (B): salió de la bandeja, pero su registro
               queda AQUÍ, en el historial del cliente, etiquetado. */}
-          {m.status === "discarded" && <span className="stchip st-discarded">{tx("IGNORED")}</span>}
+          {m.status === "discarded" && <span className="stchip st-discarded">{tx("ARCHIVED")}</span>}
           {m.needsFollowUp && <span className="flagchip">📌</span>}
         </button>
       ))}

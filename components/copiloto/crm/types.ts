@@ -147,6 +147,12 @@ export type CRMReservation = {
   marketEmpower?: number
   marketThroo?: number
   marketCheckedAt?: string
+  // §174 round trip: una reserva, dos tramos. leg "return" = ida
+  // terminada/pagada, regreso vivo sin hora fija (returnTime "").
+  roundTrip?: boolean
+  returnTime?: string
+  leg?: string
+  outboundDoneAt?: string
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
@@ -155,6 +161,7 @@ export const RESERVATION_EXTRA_FIELDS = [
   "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
   "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt", "stageProofs",
   "marketUber", "marketLyft", "marketEmpower", "marketThroo", "marketCheckedAt",
+  "roundTrip", "returnTime", "leg", "outboundDoneAt",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"

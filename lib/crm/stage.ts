@@ -94,12 +94,70 @@ export type StagePatch = {
   stage?: string
   tollHits?: string[]
   updatedAt: string
+  // §174 round trip: tramo de regreso vivo tras terminar/pagar la ida.
+  leg?: string
+  outboundDoneAt?: string
+  pickupAddress?: string
+  dropoffAddress?: string
+  roundTrip?: boolean
+  pickupTime?: string
+}
+
+export type RoundTripLike = {
+  roundTrip?: boolean | null
+  leg?: string | null
+  notes?: string | null
+  pickupAddress?: string | null
+  dropoffAddress?: string | null
+  returnTime?: string | null
+}
+
+/** §174 (Miguel 2026-12-11 11:59 EST «El viaje de Mister Chat es
+ *  round trip»): round trip = UNA reserva, dos tramos. Se reconoce
+ *  por la marca roundTrip o por la nota («round trip» / «ida y
+ *  vuelta» / «regreso»), porque las reservas viejas lo guardaban
+ *  solo en notas. */
+export function isRoundTripReservation(r: RoundTripLike | null | undefined): boolean {
+  if (!r) return false
+  if (r.roundTrip) return true
+  return /round\s*trip|ida y vuelta|wait\s*&\s*return|\bregreso\b/i.test(r.notes || "")
+}
+
+export const isReturnLeg = (r: RoundTripLike | null | undefined): boolean =>
+  !!r && isRoundTripReservation(r) && r.leg === "return"
+
+/** Parche al terminar/pagar el tramo de IDA de un round trip: la
+ *  reserva NO se completa ni se cierra; queda Confirmed, etapa en
+ *  cero, tramo = regreso, direcciones invertidas (recogida donde
+ *  se dejó al cliente). Los mensajes de la mañana se archivan por
+ *  outboundDoneAt; la historia queda en la ficha. */
+export function returnLegPatch(r: RoundTripLike, nowIso: string): StagePatch {
+  return {
+    status: "Confirmed",
+    stage: "",
+    leg: "return",
+    roundTrip: true,
+    outboundDoneAt: nowIso,
+    pickupAddress: r.dropoffAddress || "",
+    dropoffAddress: r.pickupAddress || "",
+    ...(r.returnTime ? { pickupTime: r.returnTime } : {}),
+    updatedAt: nowIso,
+  }
+}
+
+/** Estado tras cobrar: Completed, salvo ida de round trip, que
+ *  pasa al tramo de regreso viva. */
+export function paymentCompletionPatch(r: RoundTripLike, nowIso: string): StagePatch {
+  if (isRoundTripReservation(r) && r.leg !== "return") return returnLegPatch(r, nowIso)
+  return { status: "Completed", updatedAt: nowIso }
 }
 
 export type StagePress = {
   patch: StagePatch
   /** true → esta pulsación TERMINA el viaje (escribe Completed). */
   completes: boolean
+  /** true → terminó la IDA de un round trip; el regreso queda vivo. */
+  returnLeg?: boolean
   /** true → la pulsación entra a "enroute": armar detección de peajes. */
   armsTolls: boolean
 }
@@ -115,13 +173,19 @@ export function finishTripPatch(nowIso: string): StagePatch {
  * Pura y total: cualquier valor de etapa produce una acción válida
  * y ninguna pulsación deja la reserva sin poder cerrarse.
  */
-export function stageButtonPress(stage: string | undefined, nowIso: string): StagePress {
+export function stageButtonPress(stage: string | undefined, nowIso: string, trip?: RoundTripLike): StagePress {
   const s = stage || ""
   if (s === "") {
     return { patch: { stage: "enroute", tollHits: [], updatedAt: nowIso }, completes: false, armsTolls: true }
   }
   if (s === "enroute") {
     return { patch: { stage: "arrived", updatedAt: nowIso }, completes: false, armsTolls: false }
+  }
+  // §174: ida de round trip terminada ≠ reserva completada. El
+  // regreso queda vivo (Confirmed, tramo return); solo el regreso
+  // terminado completa la reserva.
+  if (trip && isRoundTripReservation(trip) && trip.leg !== "return") {
+    return { patch: returnLegPatch(trip, nowIso), completes: false, returnLeg: true, armsTolls: false }
   }
   if (s === "arrived") {
     // El pasajero ya está con Miguel: terminar sella "onboard" y

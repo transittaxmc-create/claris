@@ -26,6 +26,7 @@ import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/l
 import { evalCalc } from "@/lib/crm/calculator"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
+import { paymentCompletionPatch } from "@/lib/crm/stage"
 import { PaymentAuditPanel } from "./payment-audit-panel"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
@@ -581,7 +582,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         ...p,
         paid: true,
         paidAt: typeof p.paidAt === "string" && p.paidAt ? p.paidAt : todayKey(),
-        status: "Completed",
+        ...paymentCompletionPatch(t, new Date().toISOString()),
         updatedAt: new Date().toISOString(),
       })
     })
@@ -641,7 +642,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
           paidAt,
           cashTendered: 0,
           cashChange: 0,
-          status: "Completed",
+          ...paymentCompletionPatch(r, paidAt),
           updatedAt: paidAt,
         })
         setPopup(null)
@@ -662,7 +663,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         paidAt,
         cashTendered: 0,
         cashChange: 0,
-        status: "Completed",
+        ...paymentCompletionPatch(r, paidAt),
         updatedAt: paidAt,
       })
       setPopup(null)
@@ -698,7 +699,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       if (!response.ok && ["square_not_connected", "square_application_credentials_not_configured", "live_payments_disabled"].includes(result.error)) {
         const paidAt = new Date().toISOString()
         const change = Math.max(0, Math.round((cashTendered - total) * 100) / 100)
-        ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Cash (manual confirmation)", payRef: "", cashTendered, cashChange: change, paid: true, paidAt, status: "Completed", updatedAt: paidAt })
+        ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Cash (manual confirmation)", payRef: "", cashTendered, cashChange: change, paid: true, paidAt, ...paymentCompletionPatch(r!, paidAt), updatedAt: paidAt })
         setPopup(null); setDone(true)
         ctx.toast(tx("Cash is recorded and the receipt is ready. Square is not connected, so this payment was not sent to Square."))
         return
@@ -706,7 +707,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       if (!response.ok) throw new Error(result.error || "square_cash_payment_failed")
       if (!result.paymentId || result.sourceType !== "CASH" || !result.eventId) throw new Error("square_cash_provider_and_audit_confirmation_missing")
       const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
-      ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Square Cash", payRef: result.paymentId, cashTendered: cashTenderedCents / 100, cashChange: Number(result.cashChangeCents || 0) / 100, paid: true, paidAt, status: "Completed", updatedAt: paidAt })
+      ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Square Cash", payRef: result.paymentId, cashTendered: cashTenderedCents / 100, cashChange: Number(result.cashChangeCents || 0) / 100, paid: true, paidAt, ...paymentCompletionPatch(r!, paidAt), updatedAt: paidAt })
       setPopup(null); setDone(true); ctx.toast(tx("Cash recorded in Square as CASH and verified in the payment audit."))
       void requestSquareTerminalReceipt(r!.id)
     } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square cash payment could not be recorded.")) }
@@ -734,7 +735,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     else if (method === "Efectivo") setPopup("cash")
     else if (method === "Cuenta") {
       for (const t of targets) {
-        ctx.updateReservation(t.id, { paymentMethod: "Cuenta", status: "Completed", updatedAt: new Date().toISOString() })
+        ctx.updateReservation(t.id, { paymentMethod: "Cuenta", ...paymentCompletionPatch(t, new Date().toISOString()), updatedAt: new Date().toISOString() })
       }
       ctx.toast(tx("Left on account — it stays in CHARGES as owed."))
       close()

@@ -296,10 +296,10 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
               // hecho APARTE (la marca paid de la hoja de pago):
               // Completed sin pagar va a CHARGES como deuda, no a
               // "still open".
-              const press = stageButtonPress(current.stage, new Date().toISOString())
+              const press = stageButtonPress(current.stage, new Date().toISOString(), current)
               ctx.updateReservation(current.id, press.patch)
               /* §168: nada automático — el botón de etapa NO textea a nadie. */
-              if (press.completes) {
+              if (press.completes || press.returnLeg) {
                 ctx.patchUi({ paySel: current.id })
                 return
               }
@@ -544,10 +544,10 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
     // lib/crm/stage.ts: igual que en el hero — FINISH TRIP completa
     // la reserva en el mismo acto, desde "arrived" o "onboard"; la
     // hoja de cobro registra el pago como hecho aparte.
-    const press = stageButtonPress(stage, new Date().toISOString())
+    const press = stageButtonPress(stage, new Date().toISOString(), trip)
     ctx.updateReservation(trip!.id, press.patch)
     /* §168: nada automático al cliente. */
-    if (press.completes) {
+    if (press.completes || press.returnLeg) {
       ctx.patchUi({ paySel: trip!.id })
       return
     }

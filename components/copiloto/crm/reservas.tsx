@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, routeEst, specialFareMatch, specialFareProp, streetFare, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
-import { stageButtonPress } from "@/lib/crm/stage"
+import { isReturnLeg, isRoundTripReservation } from "@/lib/crm/stage"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, fmtPickupTime, googleRouteLink, money, todayKey, navGoogleLink, navWazeLink } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
@@ -75,7 +75,8 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
         </span>
       </span>
       <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
-        <span className="chip">{tx(r.status)}</span>
+        <span className="chip">{tx(isReturnLeg(r) ? "RETURN TRIP OPEN" : isRoundTripReservation(r) && r.status !== "Completed" ? "ROUND TRIP" : r.status)}</span>
+        {isReturnLeg(r) && !r.returnTime && <span className="flagchip">📌 {tx("RETURN TIME TO CHECK")}</span>}
         {r.status === "Completed" && !r.paid && <span className="stchip st-discarded">{tx("OWES")} {money(chargeTotal(r))}</span>}
         {(Number(r.fare) || 0) > 0 && <span className="row-s">{money(Number(r.fare) || 0)}</span>}
       </span>
@@ -749,6 +750,19 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             </select>
           </div>
         </div>
+        <div className="fld">
+          <label>{tx("Round trip")}</label>
+          <select value={draft.roundTrip ? "1" : "0"} onChange={(e) => set({ roundTrip: e.target.value === "1" })}>
+            <option value="0">{tx("No — one way")}</option>
+            <option value="1">{tx("Yes — return stays open after outbound")}</option>
+          </select>
+        </div>
+        {draft.roundTrip && (
+          <div className="fld">
+            <label>{tx("Return time (leave empty if not fixed)")}</label>
+            <input type="time" value={draft.returnTime || ""} onChange={(e) => set({ returnTime: e.target.value })} />
+          </div>
+        )}
         <div className="fld">
           <label>{tx("Notes")}</label>
           <textarea rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />

@@ -88,7 +88,7 @@
  * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { canEditOrDeleteReservation, stageButtonPress } from "@/lib/crm/stage"
+import { canEditOrDeleteReservation, isReturnLeg, stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
 import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
@@ -601,6 +601,27 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   trackRef.current = () => { void trackFlight() }
 
+  /* §174: pin con tono — doble sonido de viaje, una vez por sesión,
+     si el retorno sigue pendiente sin hora por chequear. */
+  useEffect(() => {
+    if (!r || !isReturnLeg(r) || r.returnTime) return
+    const key = `claris_return_tone_${r.id}`
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1") } catch {}
+    try {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!AC) return
+      const ac = new AC()
+      void ac.resume()
+      ;[0, 0.35].forEach((off) => {
+        const o = ac.createOscillator(); const g = ac.createGain()
+        o.frequency.value = 880; g.gain.value = 0.08
+        o.connect(g); g.connect(ac.destination)
+        o.start(ac.currentTime + off); o.stop(ac.currentTime + off + 0.22)
+      })
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r?.id, r?.leg, r?.returnTime])
+
   /* Botones de etapa POR TARJETA, como en la foto de Miguel, y
      cambian de estado al presionarlos (decisión 2026-12-01). */
   function pressPickup() {
@@ -623,13 +644,13 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const st = r!.stage || ""
     if (st === "" || st === "enroute") return
     const nowIso = new Date().toISOString()
-    const press = stageButtonPress(st, nowIso)
-    if (!press.completes) return
+    const press = stageButtonPress(st, nowIso, r!)
+    if (!press.completes && !press.returnLeg) return
     ctx.updateReservation(r!.id, press.patch)
     /* §172: viaje completado = link de tracking apagado. */
     try { localStorage.removeItem(`claris_track_${r!.id}`) } catch {}
     void fetch("/api/crm/tracking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop", reservationId: r!.id }) }).catch(() => {})
-    ctx.toast(tx("Marked Completed"))
+    ctx.toast(tx(press.returnLeg ? "Outbound done — return trip stays open" : "Marked Completed"))
     if (!r!.paid) ctx.patchUi({ paySel: r!.id })
   }
 
@@ -918,6 +939,24 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </button>
         </div>
 
+        {/* §174 round trip (Miguel 11:59–12:00 EST): misma reserva,
+            volteada. El retorno sale pick up/drop off al revés,
+            pendiente en UPCOMING, hora editable aquí mismo, y pin
+            + tono avisan que hay una pendiente por chequear. */}
+        {isReturnLeg(r) && (
+          <div className="notebox" role="alert" style={{ margin: "0 0 8px", border: "1.5px solid var(--due)" }}>
+            <b>📌 {tx("RETURN TRIP — same reservation, reversed")}</b>
+            <div style={{ marginTop: 4 }}>{tx("Pickup")}: {r.pickupAddress || "—"} → {tx("Drop-off")}: {r.dropoffAddress || "—"}</div>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+              <span>{r.returnTime ? tx("Return time") : tx("Return time to check — enter it when they tell you")}</span>
+              <input
+                type="time"
+                value={r.returnTime || ""}
+                onChange={(e) => ctx.updateReservation(r.id, { returnTime: e.target.value, ...(e.target.value ? { pickupTime: e.target.value } : {}), updatedAt: new Date().toISOString() })}
+              />
+            </label>
+          </div>
+        )}
         {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
         <div className="tdcard">
           <div className="td-toprow">
