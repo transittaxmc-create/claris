@@ -241,6 +241,14 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
       .eq("agent_id", agentId)
     const allowed = allowedToolsFor(grants || [], agentId)
     const canWrite = grantAllowsWrite(grants || [], agentId, "github.write")
+    // §162: el switch FULL es acceso completo — quien puede
+    // modificar tambien puede leer (GitHub/Vercel/Supabase), para
+    // que nunca escriba a ciegas. Apagado sigue siendo nada.
+    if (canWrite) {
+      allowed.add("github.read")
+      allowed.add("vercel.deployments.read")
+      allowed.add("supabase.schema.read")
+    }
     const text = lastUserText || ""
     const blocks: string[] = []
     if (allowed.has("vercel.deployments.read") && /vercel|despliegue|deployment|producci[oó]n/i.test(text)) {

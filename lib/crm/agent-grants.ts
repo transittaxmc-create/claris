@@ -36,6 +36,26 @@ export const GRANT_READ_TOOLS = new Set([
 // sola y separada de las de lectura: su switch es la aprobación.
 export const GRANT_WRITE_TOOLS = new Set(["github.write"])
 
+// §162 (orden de Miguel 2026-12-11 ~08:07 EST): UN switch por
+// agente, acceso COMPLETO — entrar y modificar Copiloto. El switch
+// FULL enciende/apaga las cuatro herramientas a la vez (escribir
+// código + leer GitHub/Vercel/Supabase); apagado = nada, ni leer
+// ni modificar ni subir. Los secretos nunca llegan al agente: las
+// llaves viven solo en el servidor.
+export const FULL_ACCESS_TOOLS = [
+  "github.write",
+  "github.read",
+  "vercel.deployments.read",
+  "supabase.schema.read",
+] as const
+
+/** El switch FULL de un agente está encendido solo si las cuatro
+ *  herramientas están habilitadas para ESE agente. */
+export function fullAccessOn(rows: GrantRow[], agentId: string): boolean {
+  return grantAllowsWrite(rows, agentId, "github.write") &&
+    [...GRANT_READ_TOOLS].every((tool) => grantAllows(rows, agentId, tool))
+}
+
 export const SALA_SQL_FILE = "20261208_agent_threads_allow_all_agents.sql"
 
 export type GrantRow = {

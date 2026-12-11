@@ -9,7 +9,7 @@ test("§151 WhatsApp bubbles: Miguel right, agents left, time inside", () => {
   assert.match(ui, /max-w-\[86%\] rounded-2xl rounded-tr-md/)
   assert.match(ui, /max-w-\[86%\] rounded-2xl rounded-tl-md/)
   assert.match(ui, /max-w-\[760px\] grid-cols-1 gap-2\.5/)
-  assert.match(ui, /text-\[17px\] leading-7/)
+  assert.match(ui, /text-\[19px\] leading-8/)
   assert.doesNotMatch(ui, /max-w-\[94%\] flex-1/)
 })
 
@@ -36,6 +36,6 @@ test("§151 short and precise, outside the app welcome — brief and server", ()
 })
 
 test("§151 §150 intact: FULL access switch and executor", () => {
-  assert.match(ui, /FULL access — edit & upload code/)
+  assert.match(ui, /FULL access — one switch per agent/)
   assert.match(route, /executeAgentActions\(data\.reply, provider, threadId\)/)
 })

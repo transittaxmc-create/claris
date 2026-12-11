@@ -1043,7 +1043,7 @@ function ServiceKeysSection({ ctx }: { ctx: CrmCtx }) {
   return (
     <>
       <div className="setsec">{tx("SERVICE KEYS — GITHUB · VERCEL · SUPABASE")}</div>
-      <div className="notebox">{tx("These keys live only on the server, like the TomTom and agent keys — never shown again. They power READ-ONLY consults for the chat agents (repo files, Vercel deployments, Supabase state), and only while the Service-key access switch in the chat panel is ON. Nothing can commit or deploy from the chat.")}</div>
+      <div className="notebox">{tx("These keys live only on the server, like the TomTom and agent keys — never shown again, never given to any agent. With the Service-key access switch ON and an agent's FULL access switch ON in the Sala, that agent can enter and modify Copiloto: read GitHub, Vercel and Supabase, edit code and upload it (the server commits; Vercel deploys). Either switch OFF = that agent cannot modify or upload anything.")}</div>
       {secretField("githubToken", "GitHub token", status ? status.github.configured : loadFailed ? "failed" : null, "GitHub token active.", "No GitHub token yet.")}
       {secretField("vercelToken", "Vercel token", status ? status.vercel.configured : loadFailed ? "failed" : null, "Vercel token active.", "No Vercel token yet.")}
       <div className="notebox">

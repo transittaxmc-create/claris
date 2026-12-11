@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError } from "@/lib/crm/agent-grants"
+import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError } from "@/lib/crm/agent-grants"
 
 export const runtime = "nodejs"
 
@@ -66,7 +66,10 @@ export async function POST(req: Request) {
   const threadId = typeof body.threadId === "string" ? body.threadId : ""
   const agentId = typeof body.agentId === "string" ? body.agentId : ""
   const toolKey = typeof body.toolKey === "string" ? body.toolKey : ""
-  if (!validId(threadId) || !AGENTS.has(agentId) || !(READ_TOOLS.has(toolKey) || WRITE_TOOLS.has(toolKey)) || typeof body.enabled !== "boolean") {
+  // §162: "full.access" es el UNICO switch de la Sala — enciende o
+  // apaga las cuatro herramientas de ese agente en una sola accion.
+  const toolKeys = toolKey === "full.access" ? [...FULL_ACCESS_TOOLS] : [toolKey]
+  if (!validId(threadId) || !AGENTS.has(agentId) || !toolKeys.every((k) => READ_TOOLS.has(k) || WRITE_TOOLS.has(k)) || typeof body.enabled !== "boolean") {
     return NextResponse.json({ error: "invalid_read_permission" }, { status: 400 })
   }
 
@@ -100,22 +103,23 @@ export async function POST(req: Request) {
     thread = updatedThread
   }
 
-  const { data, error } = await auth.supabase.from("agent_tool_permissions").upsert({
-    thread_id: threadId,
-    user_id: auth.userId,
-    agent_id: agentId,
-    tool_key: toolKey,
-    access_level: WRITE_TOOLS.has(toolKey) ? "write" : "read",
-    enabled: body.enabled,
-    // This endpoint is the owner's explicit enable action for a read-only grant.
-    approval_required: false,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "thread_id,agent_id,tool_key" })
-    .select("agent_id,tool_key,access_level,enabled,approval_required")
-    .single()
-  if (error || !data) {
+  const { data, error } = await auth.supabase.from("agent_tool_permissions").upsert(
+    toolKeys.map((key) => ({
+      thread_id: threadId,
+      user_id: auth.userId,
+      agent_id: agentId,
+      tool_key: key,
+      access_level: WRITE_TOOLS.has(key) ? "write" : "read",
+      enabled: body.enabled,
+      // This endpoint is the owner's explicit switch action.
+      approval_required: false,
+      updated_at: new Date().toISOString(),
+    })),
+    { onConflict: "thread_id,agent_id,tool_key" },
+  ).select("agent_id,tool_key,access_level,enabled,approval_required")
+  if (error || !data || data.length !== toolKeys.length) {
     console.error("[agent-tool-permissions] write failed:", error?.code || error?.message || "no row returned")
     return sqlPending(error) || NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
   }
-  return NextResponse.json({ permission: data })
+  return NextResponse.json({ permission: data[0], permissions: data })
 }

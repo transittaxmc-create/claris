@@ -258,7 +258,7 @@ function renderFormatted(content: string): React.ReactNode {
       const code: string[] = []
       i++
       while (i < lines.length && !lines[i].startsWith("```")) { code.push(lines[i]); i++ }
-      blocks.push(<pre key={"c" + blocks.length} className="overflow-x-auto rounded-lg border border-slate-700 bg-black/50 p-3 font-mono text-[13px] leading-6 text-emerald-100"><code>{code.join("\n")}</code></pre>)
+      blocks.push(<pre key={"c" + blocks.length} className="overflow-x-auto rounded-lg border border-slate-700 bg-black/50 p-3 font-mono text-[15px] leading-7 text-emerald-100"><code>{code.join("\n")}</code></pre>)
       continue
     }
     const heading = line.match(/^(#{1,4})\s+(.*)$/)
@@ -951,20 +951,20 @@ export function AgentWorkspace() {
   }, [threadId])
   useEffect(() => { if (atBottom) setSeenCount(messages.length) }, [atBottom, messages.length])
   const jumpToLatest = () => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "auto" })
     const wrap = roomScrollRef.current
-    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTo({ top: wrap.scrollHeight, behavior: "smooth" })
+    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTo({ top: wrap.scrollHeight, behavior: "auto" })
   }
   useEffect(() => {
     const justSent = sending && !prevSendingRef.current
     prevSendingRef.current = sending
     if (!atBottomRef.current && !justSent) return
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "auto" })
     // §114: on the phone the room's lower region scrolls as one
     // (see roomScrollRef below) — follow the thread there too, so
     // entering a room lands on its latest message and its box.
     const wrap = roomScrollRef.current
-    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTo({ top: wrap.scrollHeight, behavior: "smooth" })
+    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTo({ top: wrap.scrollHeight, behavior: "auto" })
   }, [messages, sending])
 
   useEffect(() => { sendingRef.current = sending }, [sending])
@@ -1297,61 +1297,65 @@ export function AgentWorkspace() {
     )
   }
 
-  const setToolPermission = async (agentId: ProviderId, toolKey: string, enabled: boolean) => {
+  // §162 (orden de Miguel 2026-12-11): UN switch por agente y
+  // TODOS los agentes lo tienen — FULL access: entrar y modificar
+  // Copiloto completamente. Encendido enciende las cuatro
+  // herramientas a la vez; apagado, nada. Sin switches sueltos.
+  const FULL_TOOLS = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
+  const setFullAccess = async (agentId: ProviderId, enabled: boolean) => {
     if (!threadId || sending || participantSaving) return
-    const key = `${agentId}:${toolKey}`
-    const previous = permissions[key] === true
-    setPermissions((current) => ({ ...current, [key]: enabled }))
+    const previous = Object.fromEntries(FULL_TOOLS.map((k) => [k, permissions[`${agentId}:${k}`] === true]))
+    setPermissions((current) => {
+      const next = { ...current }
+      for (const k of FULL_TOOLS) next[`${agentId}:${k}`] = enabled
+      return next
+    })
     try {
       const response = await fetch("/api/agent-tool-permissions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ threadId, agentId, toolKey, enabled }),
+        body: JSON.stringify({ threadId, agentId, toolKey: "full.access", enabled }),
       })
       const data = await response.json()
       if (!response.ok || !data.permission) {
         // §148: si falta el SQL de la Sala, la pantalla lo dice con
-        // el paso exacto — nunca un error mudo ni un switch que
-        // parece prendido sin estar guardado.
-        if (data.error === "sala_sql_pending" && typeof data.message === "string") {
-          setPermissions((current) => ({ ...current, [key]: previous }))
-          setNotice(data.message)
-          return
-        }
-        throw new Error(data.error || "permission_save_failed")
+        // el paso exacto — nunca un switch que parece prendido sin
+        // estar guardado.
+        setPermissions((current) => {
+          const next = { ...current }
+          for (const k of FULL_TOOLS) next[`${agentId}:${k}`] = previous[k]
+          return next
+        })
+        setNotice(data.error === "sala_sql_pending" && typeof data.message === "string"
+          ? data.message
+          : "Could not update this agent's FULL access switch. Nothing was granted.")
       }
     } catch {
-      setPermissions((current) => ({ ...current, [key]: previous }))
-      setNotice("Could not update this agent's access switch. Nothing was granted.")
+      setPermissions((current) => {
+        const next = { ...current }
+        for (const k of FULL_TOOLS) next[`${agentId}:${k}`] = previous[k]
+        return next
+      })
+      setNotice("Could not update this agent's FULL access switch. Nothing was granted.")
     }
   }
 
-  const permissionAgents: ProviderId[] = Array.from(new Set<ProviderId>(["openai", ...participants]))
-  const permissionTools = [
-    { key: "github.write", label: "FULL access — edit & upload code", configured: services?.github.configured === true },
-    { key: "github.read", label: "Read GitHub files", configured: services?.github.configured === true },
-    { key: "vercel.deployments.read", label: "Vercel deployments", configured: services?.vercel.configured === true },
-    { key: "supabase.schema.read", label: "Supabase schema", configured: services?.supabase.configured === true },
-  ]
   const renderToolPermissions = () => (
-    <div className="space-y-3">
-      {permissionAgents.map((agentId) => (
-        <div key={agentId} className="rounded-lg border border-slate-800 bg-[#0A2038] p-2">
-          <div className="mb-2 text-[15px] font-bold" style={{ color: AGENT_COLORS[agentId] }}>{AGENT_NAMES[agentId]}</div>
-          {permissionTools.map((tool) => {
-            const key = `${agentId}:${tool.key}`
-            const enabled = permissions[key] === true
-            return (
-              <div key={key} className="flex items-center justify-between gap-2 py-1">
-                <span className="text-[14px] font-medium text-slate-200">{tool.label}</span>
-                <button type="button" role="switch" aria-checked={enabled} disabled={!tool.configured || sending || participantSaving} onClick={() => void setToolPermission(agentId, tool.key, !enabled)} className={"relative h-8 w-14 shrink-0 rounded-full " + (enabled ? "bg-emerald-500" : "bg-slate-600") + " disabled:opacity-40"} aria-label={`${tool.label} for ${AGENT_NAMES[agentId]}`}>
-                  <span className={"absolute top-1 h-6 w-6 rounded-full bg-white " + (enabled ? "left-7" : "left-1")} />
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      ))}
+    <div className="space-y-2">
+      {PROVIDER_IDS.map((agentId) => {
+        const enabled = FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
+        return (
+          <div key={agentId} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#0A2038] px-3 py-2.5">
+            <div className="min-w-0">
+              <div className="text-[17px] font-bold leading-6" style={{ color: AGENT_COLORS[agentId] }}>{AGENT_NAMES[agentId]}</div>
+              <div className="text-[13px] leading-5 text-slate-400">{enabled ? "FULL access ON — can enter & modify Copiloto" : "FULL access OFF — cannot modify anything"}</div>
+            </div>
+            <button type="button" role="switch" aria-checked={enabled} disabled={sending || participantSaving} onClick={() => void setFullAccess(agentId, !enabled)} className={"relative h-9 w-16 shrink-0 rounded-full " + (enabled ? "bg-emerald-500" : "bg-slate-600") + " disabled:opacity-40"} aria-label={`FULL access for ${AGENT_NAMES[agentId]}`}>
+              <span className={"absolute top-1 h-7 w-7 rounded-full bg-white " + (enabled ? "left-8" : "left-1")} />
+            </button>
+          </div>
+        )
+      })}
     </div>
   )
 
@@ -1985,7 +1989,7 @@ export function AgentWorkspace() {
 
   const scrollToMessage = (messageId: string) => {
     if (typeof document === "undefined") return
-    document.getElementById("sala-msg-" + messageId)?.scrollIntoView({ behavior: "smooth", block: "center" })
+    document.getElementById("sala-msg-" + messageId)?.scrollIntoView({ behavior: "auto", block: "center" })
   }
 
   // §113 (Parte 1.3): /resumen — the automatic summary on demand:
@@ -2337,15 +2341,14 @@ export function AgentWorkspace() {
             <p className="text-[11px] leading-5 text-slate-500">Each provider receives this topic&apos;s pinned brief, its rolling summary and your new message — never the full transcript, and never other topics.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
-            <p className="mb-2 text-[11px] leading-5 text-slate-500">GitHub, Vercel and Supabase for the whole project. Each agent works only with its own switch ON below: FULL access lets it edit and upload code; the read switches let it look. Requires the server switch in Settings.</p>
-            <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable project access"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is enabled." : "Server access is off."} GitHub {services?.github.configured ? "ready" : "not configured"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Server access</div>
+            <p className="mb-2 text-[11px] leading-5 text-slate-500">One switch per agent below. ON = that agent can enter and modify Copiloto completely (read GitHub, Vercel and Supabase, edit and upload code). OFF = it cannot modify or upload anything.</p>
+                        <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is ON." : "Server access is OFF — turn on \u201cService-key access\u201d in the Chat with Amani panel, or no switch can upload."} GitHub key {services?.github.configured ? "ready" : "MISSING — paste it in Settings \u2192 SERVICE KEYS"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-            <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
+            <div className="mb-2 text-[15px] font-bold text-slate-100">FULL access — one switch per agent</div>
             {renderToolPermissions()}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">FULL access = the agent can add, modify, fix and upload code to main; Vercel deploys it. OFF = no access at all.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">The change uploads to main and Vercel deploys it; the agent\u2019s message shows the \u201cUploaded\u201d line. Keys never reach the agent — they stay on the server.</p>
           </div>
           <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§146): she is the SAME Amani from the main chat. Miguel turns her on with her switch; her turn deposits his message in her Agent Gateway inbox (identity “muse”) and her real answer lands back in this thread with her name and color — no other engine answers in her place, and she needs no provider key.</div>
         </aside>
@@ -2405,12 +2408,11 @@ export function AgentWorkspace() {
               <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mt-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic settings</button>
             </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Project access{research ? " · " + Math.max(1, Math.ceil((researchUntil - nowTick) / 60000)) + " min left" : ""}</div>
-              <p className="mb-2 text-[11px] leading-5 text-slate-500">Read-only lookups. Requires server access and a per-agent read grant.</p>
-              <button type="button" role="switch" aria-checked={research} disabled={sending || !services?.accessEnabled || !(services?.github.configured || services?.vercel.configured || services?.supabase.configured) || !hasReadGrant} onClick={toggleResearch} className={"relative h-6 w-11 rounded-full " + (research ? "bg-emerald-700" : "bg-slate-700") + " disabled:opacity-40"} aria-label="Enable project access"><span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (research ? "left-6" : "left-1")} /></button>
-            </div>
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Server access</div>
+              <p className="mb-2 text-[11px] leading-5 text-slate-500">One switch per agent: ON = full access to enter and modify Copiloto. OFF = nothing.</p>
+                          </div>
             <div className="rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
-              <div className="mb-2 text-xs font-semibold text-slate-300">Per-agent read permissions</div>
+              <div className="mb-2 text-[15px] font-bold text-slate-100">FULL access — one switch per agent</div>
               {renderToolPermissions()}
             </div>
           </div>}
@@ -2586,7 +2588,7 @@ export function AgentWorkspace() {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="flex justify-center px-6">
                       <div className="max-w-[92%] rounded-lg bg-[#0B2440] px-3 py-1.5 text-center shadow-sm ring-1 ring-white/[0.06]">
-                        <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-slate-300">{message.content} <span className="text-[11px] text-slate-500">{message.time}</span></p>
+                        <p className="whitespace-pre-wrap break-words text-[15px] leading-6 text-slate-200">{message.content} <span className="text-[13px] text-slate-400">{message.time}</span></p>
                       </div>
                     </div>
                   )
@@ -2605,11 +2607,11 @@ export function AgentWorkspace() {
                           : { background: "#16324F", boxShadow: "inset 3px 0 0 " + (agentColor || "#14365E") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
                         {message.role === "assistant" && (
                           <div className="mb-0.5 flex items-baseline gap-2">
-                            <span className="text-[13px] font-bold" style={{ color: agentColor }}>{label}</span>
+                            <span className="text-[15px] font-bold" style={{ color: agentColor }}>{label}</span>
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[9px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
-                        <div className={"break-words text-[17px] leading-7 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
+                        <div className={"break-words text-[19px] leading-8 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
                         {/* §151: quiet WhatsApp foot — copy the answer to
                             use it, pin it, and the time. No toolbar. */}
                         <div className="mt-1 flex items-center justify-end gap-1">
@@ -2622,7 +2624,7 @@ export function AgentWorkspace() {
                     </div>
                   )
                 })}
-                {sending && <div className="flex items-center gap-2 text-[15px] text-slate-300"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
+                {sending && <div className="flex items-center gap-2 text-[17px] text-slate-200"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
                 </div>
                 <div ref={bottomRef} aria-hidden="true" className="h-px" />
               </div>
@@ -2639,7 +2641,7 @@ export function AgentWorkspace() {
                       right now, with its dots, so the conversation
                       reads alive instead of silent. */}
                   {sending && workingIds.length > 0 && (
-                    <div className="mb-2 flex items-center gap-2 px-1 text-[11px] font-semibold text-slate-200" role="status" aria-live="polite">
+                    <div className="mb-2 flex items-center gap-2 px-1 text-[15px] font-semibold text-slate-100" role="status" aria-live="polite">
                       <span className="flex items-end gap-1" aria-hidden="true">
                         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "0ms" }} />
                         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "150ms" }} />
