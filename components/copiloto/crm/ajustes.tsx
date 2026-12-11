@@ -1094,7 +1094,7 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
   const [modelOther, setModelOther] = useState("")
   const fileRef = useRef<HTMLInputElement | null>(null)
   const set = (p: Partial<Vehicle>) => setDraft((d) => ({ ...d, ...p }))
-  const close = () => ctx.patchUi({ settings: false })
+  const close = () => ctx.patchUi({ settings: false, settingsCloud: false })
   const models = draft.make ? VEHICLE_MODELS[draft.make] || ["Other"] : []
   const photoSrc = vehiclePhotoSrc(draft)
   const photoLabel = draft.photo
@@ -1129,6 +1129,11 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           </div>
         </div>
         <div className="setsheet-scroll">
+        {ctx.ui.settingsCloud && (
+          <div style={{ marginBottom: 16 }}>
+            <CrmCloudPanel ctx={ctx} />
+          </div>
+        )}
 
         <div className="setsec" style={{ marginTop: 0 }}>{tx("VEHICLE & DRIVER")}</div>
         <div className="fld">
@@ -1368,9 +1373,11 @@ export function SettingsSheet({ ctx }: { ctx: CrmCtx }) {
           <button type="button" className="btn primary" onClick={save}>{tx("SAVE")}</button>
         </div>
 
-        <div style={{ marginTop: 16 }}>
-          <CrmCloudPanel ctx={ctx} />
-        </div>
+        {!ctx.ui.settingsCloud && (
+          <div style={{ marginTop: 16 }}>
+            <CrmCloudPanel ctx={ctx} />
+          </div>
+        )}
         <div style={{ marginTop: 12 }}>
         </div>
         <div style={{ marginTop: 12 }}>

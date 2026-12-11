@@ -488,23 +488,34 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       </div>
       {outbox.length > 0 && (
         <section style={{ margin: "12px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
-          <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
-          {view === "sms" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS is sent by the paired Samsung/Muse phone. SENT confirms the phone accepted the send operation, not carrier delivery.")}</div>}
-          {view === "wab" && <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tx("WhatsApp Business sends through ZapClaw. Delivery and read states appear only after provider callbacks.")}</div>}
+          <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
+          {view === "sms" && <div style={{ fontSize: 13.5, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS is sent by the paired Samsung/Muse phone. SENT confirms the phone accepted the send operation, not carrier delivery.")}</div>}
+          {view === "wab" && <div style={{ fontSize: 13.5, color: "var(--muted)", marginBottom: 8 }}>{tx("WhatsApp Business sends through ZapClaw. Delivery and read states appear only after provider callbacks.")}</div>}
           {outbox.map((m) => {
             const chip = deliveryChip(m)
             return (
-              <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                <button type="button" className="row msgrow" style={{ flex: 1, minWidth: 0 }} onClick={() => ctx.openMessage(m.id)}>
+              <div key={m.id} className="outrow">
+                <button type="button" className="row msgrow" onClick={() => ctx.openMessage(m.id)}>
                   <span className="rt">
-                    <b>{clientName(m)}</b>
-                    <small>{(m.approvedReply || m.body || "").slice(0, 90)}</small>
-                    {chip && <small className={chip.cls}>{tx(chip.text)}</small>}
-                    {m.sendError && <small className="st-discarded">{m.sendError}</small>}
+                    <b>→ {clientName(m)}</b>
+                    <small>{(m.approvedReply || m.body || "").slice(0, 90) || "—"}</small>
                   </span>
                   <span className="time">{fmtClock(m.createdAt)}</span>
+                  <span className="msgst">
+                    <span className={"stchip st-" + m.status}>{tx(m.status.toUpperCase())}</span>
+                  </span>
+                  {chip && (
+                    <span className="dlvrow">
+                      <span className={"stchip " + chip.cls + " dlvchip"}>{tx(chip.text)}</span>
+                    </span>
+                  )}
+                  {m.sendError && (
+                    <span className="dlvrow">
+                      <span className="stchip st-discarded dlvchip">{m.sendError}</span>
+                    </span>
+                  )}
                 </button>
-                <button type="button" className="btn" style={{ flex: "0 0 auto" }} onClick={() => ctx.openMessage(m.id)}>{tx("OPEN")}</button>
+                <button type="button" className="btn openbtn" onClick={() => ctx.openMessage(m.id)}>{tx("OPEN")}</button>
               </div>
             )
           })}

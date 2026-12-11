@@ -1381,7 +1381,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
                     <b>{tx("This phone is not updating from the cloud.")}</b>
                     <div style={{ marginTop: 4 }}>{tx(banner.text)}</div>
                     {banner.kind === "signed-out" ? (
-                      <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={() => patchUi({ settings: true })}>
+                      <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={() => patchUi({ settings: true, settingsCloud: true })}>
                         {tx("Sign in on this phone")}
                       </button>
                     ) : (

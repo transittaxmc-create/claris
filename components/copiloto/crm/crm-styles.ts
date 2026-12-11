@@ -432,8 +432,8 @@ export const CRM_CSS = `
    diseño, TODAY y las reglas de envío no cambian. */
 .crmx .row.msgrow{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:8px;align-items:start;padding:14px}
 .crmx .msgrow .rt{grid-row:1/span 2;min-width:0}
-.crmx .msgrow .rt b{font-size:17.5px;line-height:1.2;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
-.crmx .msgrow .rt small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;color:var(--ink);opacity:.85;font-size:16px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+.crmx .msgrow .rt b{font-size:17.5px;line-height:1.2;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
+.crmx .msgrow .rt small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;color:var(--ink);opacity:.85;font-size:16px;line-height:1.45;white-space:normal;overflow-wrap:break-word}
 .crmx .msgrow .time{grid-column:2;font-size:15px;min-width:0;text-align:right;white-space:nowrap}
 .crmx .msgrow .time small{font-size:12px;margin-top:2px}
 .crmx .msgrow .msgst{grid-column:2;margin-left:0;text-align:right}
@@ -441,6 +441,14 @@ export const CRM_CSS = `
 .crmx .msgrow .stchip{padding:5px 12px;font-size:13px;line-height:1.3}
 .crmx .msgrow .dlvchip{font-size:13.5px;text-align:left}
 .crmx .msgrow .flagchip{padding:5px 12px;font-size:13px}
+/* §167 (Miguel, 2026-12-11, foto Samsung): la fila SALIENTE se
+   colapsó — el botón OPEN heredaba width:100% de .btn y dejaba la
+   fila en una columna de un dígito (número vertical). Patrón
+   WhatsApp/Messages: nombre/número horizontal, texto 2 líneas,
+   hora+estado a la derecha, OPEN de ancho propio. */
+.crmx .outrow{display:flex;gap:8px;align-items:stretch;padding:8px 0;border-top:1px solid var(--line)}
+.crmx .outrow .row.msgrow{flex:1 1 auto;min-width:0;width:auto}
+.crmx .outrow .openbtn{flex:0 0 auto;width:auto;align-self:center;padding:14px 16px;font-size:15px}
 .crmx .lanepills{gap:8px}
 .crmx .laneseg{padding:12px 6px;font-size:15.5px;line-height:1.2}
 .crmx .lanecount{min-width:24px;height:24px;font-size:13px;padding:0 7px}

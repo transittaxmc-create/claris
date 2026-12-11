@@ -44,6 +44,7 @@ export interface UiState {
   blockForm: boolean
   blockEditId: string | null
   settings: boolean
+  settingsCloud: boolean // §167: abrir Settings directo en el panel CRM CLOUD (sign-in)
   retTab: CrmTab
 }
 
@@ -72,6 +73,7 @@ export const initialUi = (): UiState => ({
   blockForm: false,
   blockEditId: null,
   settings: false,
+  settingsCloud: false,
   retTab: "today",
 })
 
