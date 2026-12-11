@@ -178,6 +178,14 @@ export type CrmReservationLike = {
   flightStatus?: string
   flightLandedAt?: string
   arrivedAt?: string
+  // §192 round trip: viaja en marcador de notes (sin migración),
+  // igual que la categoría de persona §191. Antes leg/returnTime
+  // vivían SOLO en el teléfono: la ida se cerró y el regreso no
+  // existía en la nube ni en el otro teléfono (Shah 2026-12-11).
+  roundTrip?: boolean
+  returnTime?: string
+  leg?: string
+  outboundDoneAt?: string
 }
 
 /**
@@ -275,6 +283,23 @@ export function rowToClient(r: CrmClientRow): CrmClientLike {
   }
 }
 
+
+const RT_MARKER = /\s*\[Copiloto roundtrip:([^\]]*)\]/g
+export function notesWithRoundTrip(r: { notes?: string; roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string }): string {
+  const base = String(r.notes || "").replace(RT_MARKER, "").trim()
+  if (!r.roundTrip && !r.leg && !r.returnTime) return base
+  const parts = [`leg=${r.leg || "outbound"}`]
+  if (r.returnTime) parts.push(`returnTime=${r.returnTime}`)
+  if (r.outboundDoneAt) parts.push(`outboundDoneAt=${r.outboundDoneAt}`)
+  return (base ? base + " " : "") + `[Copiloto roundtrip: ${parts.join(" ")}]`
+}
+export function roundTripFromNotes(notes?: string | null): { roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string } {
+  const m = /\[Copiloto roundtrip:([^\]]*)\]/.exec(String(notes || ""))
+  if (!m) return {}
+  const get = (k: string) => new RegExp(k + "=([^\\s\\]]+)").exec(m[1])?.[1] || ""
+  return { roundTrip: true, leg: get("leg") || "outbound", returnTime: get("returnTime"), outboundDoneAt: get("outboundDoneAt") }
+}
+
 export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
   return {
     id: r.id,
@@ -299,7 +324,7 @@ export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
     scheduled_arrival: r.scheduledArrival || "",
     terminal: r.terminal || "",
     gate: r.gate || "",
-    notes: r.notes || "",
+    notes: notesWithRoundTrip(r),
     photos: cleanPhotos(r.photos),
     fare: typeof r.fare === "number" ? r.fare : null,
     fare_all_in: !!r.fareAllIn,
@@ -379,6 +404,7 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     flightStatus: r.flight_status || "",
     flightLandedAt: r.flight_landed_at || "",
     arrivedAt: r.arrived_at || "",
+    ...roundTripFromNotes(r.notes),
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }

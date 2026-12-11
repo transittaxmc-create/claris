@@ -66,7 +66,7 @@ import { CRM_CSS } from "./crm/crm-styles"
 import { commitActFloor, digitsOf, nextActNumber, normalizeAccount, parseTimeParts, phoneKey, sanitizeVehiclePayments, todayKey } from "./crm/helpers"
 import { HoyTab, CarView, locLineText } from "./crm/hoy"
 import { getLang, setLang as setLangStore, tx, type CrmLang } from "./crm/i18n"
-import { BroadcastSheet, IntakeSheet, LaneSheet, MessageDetailSheet, MensajesTab, totalPending } from "./crm/mensajes"
+import { BroadcastSheet, IntakeSheet, LaneSheet, MessageDetailSheet, MensajesTab, PickupPop, totalPending } from "./crm/mensajes"
 import { ReservationDetail, ReservationFormSheet, ReservasTab } from "./crm/reservas"
 import { TripReceiptScreen } from "./crm/trip-receipt"
 import { PaySheet } from "./crm/sheets"
@@ -1538,6 +1538,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       )}
       {ui.receiptSel && <TripReceiptScreen ctx={ctx} id={ui.receiptSel} />}
       {ui.msgSel && <MessageDetailSheet ctx={ctx} />}
+      <PickupPop ctx={ctx} />
       {ui.laneSheet && <LaneSheet ctx={ctx} go={(v) => { patchUi({ laneView: v }); goTab("messages") }} />}
       {ui.intake && <IntakeSheet ctx={ctx} />}
       {ui.broadcast && <BroadcastSheet ctx={ctx} />}

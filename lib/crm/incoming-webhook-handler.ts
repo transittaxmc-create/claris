@@ -1,4 +1,5 @@
 import { parseMessageForReservation } from "./parse-message.ts"
+import { isPickupAlert } from "./pickup-alert.ts"
 import { uniqueClientIdForPhone } from "./message-providers.ts"
 import { contactRealName, planClientFile } from "./client-match.ts"
 import { isTombstoned, tombstonesFromVehicle } from "./message-tombstones.ts"
@@ -178,7 +179,9 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     }
   } catch { /* el mensaje manda */ }
 
-  const isOrder = direction === "inbound" && !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
+  // §192: recogida/reservación/cambio de hora POP aunque no traiga
+  // dirección ni fecha (Mrs. Shah «pick us up by 2.15 pm»).
+  const isOrder = direction === "inbound" && (isPickupAlert({ body: messageText, lane: laneFor(account.fn, channel), fn: account.fn, direction }) || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate))
   const nowIso = new Date(deps.nowMs ?? Date.now()).toISOString()
   // §161 dedupe contra el outbox: si este saliente es el mismo que ya
   // salió aprobado desde la app (mismo cliente, mismo texto, ventana

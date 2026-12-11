@@ -10,6 +10,7 @@ import {
   zapclawChatIdentity,
 } from "@/lib/crm/zapclaw-accounts"
 import { classifyInbound, type CrmGroupLike } from "@/lib/crm/classify-inbound"
+import { isPickupAlert } from "@/lib/crm/pickup-alert"
 import { contactRealName, planClientFile } from "@/lib/crm/client-match"
 import { DOC_EXTRACT_PROMPT, parseDocClientFields } from "@/lib/crm/document-client"
 import { getBuiltInAgentKey } from "@/lib/crm/agent-keys"
@@ -532,7 +533,7 @@ export async function POST(req: Request) {
         try {
           const who = String(data.contact_saved_name || data.contact_name || fromPhone || "WhatsApp")
           const push = await sendCrmPushToUser(ownerId, {
-            title: filing.fn === "taxes" ? "New WhatsApp message · Taxes" : "New WhatsApp message",
+            title: isPickupAlert({ body, lane: filing.lane, fn: filing.fn, direction: "inbound" }) ? "🚨 PICKUP — open Copiloto now" : filing.fn === "taxes" ? "New WhatsApp message · Taxes" : "New WhatsApp message",
             body: (who + ": " + body).slice(0, 240),
             url: "/",
             tag: "crm-zapclaw-" + messageId,

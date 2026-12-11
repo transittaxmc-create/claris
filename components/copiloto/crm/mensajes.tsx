@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { isPickupAlert } from "@/lib/crm/pickup-alert"
 import { whatsappSuggestedApp, whatsappThreadUrl, type WhatsAppApp } from "@/lib/crm/client-match"
 import { effectiveCategory, withCategory } from "@/lib/crm/person-category"
 import { CategoryChip, CategorySelector } from "./person-category-ui"
@@ -740,6 +741,70 @@ export function LaneSheet({ ctx, go }: { ctx: CrmCtx; go: (v: LaneViewKey) => vo
   )
 }
 
+
+/** §192 (Miguel 2026-12-11 14:00 EST): POP grande en pantalla SOLO
+ *  para reservación/recogida/cambio de hora — lo que puede esperar
+ *  no pop. Sonido particular (triple tono) + vibración; al tocar
+ *  abre directo ese mensaje con sugerencia + responder. Con la app
+ *  cerrada manda el web push del servidor (mismo clasificador);
+ *  el sonido particular con app cerrada lo pone el teléfono por
+ *  sitio/app — la web no puede fijar un sonido propio. */
+const POP_SEEN_KEY = "claris_pickup_pop_seen_v1"
+export function PickupPop({ ctx }: { ctx: CrmCtx }) {
+  const [popId, setPopId] = useState("")
+  const seenRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    try { seenRef.current = new Set(JSON.parse(localStorage.getItem(POP_SEEN_KEY) || "[]")) } catch { seenRef.current = new Set() }
+  }, [])
+  const candidate = ctx.messages
+    .filter((x) => x.direction !== "outbound" && x.status === "pending" && isConversationMsg(x) &&
+      isPickupAlert({ body: x.body, lane: x.lane, fn: x.fn, direction: x.direction }) &&
+      Date.now() - new Date(x.createdAt || 0).getTime() < 2 * 60 * 60 * 1000 &&
+      !seenRef.current.has(x.id) && ctx.ui.msgSel !== x.id)
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))[0]
+  useEffect(() => {
+    if (!candidate || popId === candidate.id) return
+    setPopId(candidate.id)
+    try { navigator.vibrate?.([200, 80, 200, 80, 200]) } catch { /* sin vibración */ }
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext
+      if (AC) {
+        const ac = new AC()
+        ;[0, 0.35, 0.7].forEach((t) => {
+          const o = ac.createOscillator(); const g = ac.createGain()
+          o.frequency.value = 880; o.connect(g); g.connect(ac.destination)
+          g.gain.setValueAtTime(0.25, ac.currentTime + t)
+          g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.3)
+          o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.32)
+        })
+      }
+    } catch { /* el pop visual manda */ }
+  }, [candidate?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!candidate || popId !== candidate.id) return null
+  const markSeen = () => {
+    seenRef.current.add(candidate.id)
+    try { localStorage.setItem(POP_SEEN_KEY, JSON.stringify([...seenRef.current].slice(-100))) } catch { /* ok */ }
+    setPopId("")
+  }
+  return (
+    <div role="alertdialog" aria-label={tx("Pickup message")} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(120,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
+      <div style={{ background: "var(--surface, #fff)", color: "var(--text, #111)", borderRadius: 18, padding: 22, maxWidth: 460, width: "100%", boxShadow: "0 18px 60px rgba(0,0,0,.45)", border: "3px solid #d92d20" }}>
+        <div style={{ fontSize: 26, fontWeight: 900, color: "#d92d20" }}>🚨 {tx("PICKUP MESSAGE")}</div>
+        <div style={{ fontSize: 19, fontWeight: 700, marginTop: 8 }}>{candidate.fromName || candidate.chatName || candidate.fromPhone}</div>
+        <div style={{ fontSize: 18, marginTop: 6, lineHeight: 1.35 }}>{candidate.body}</div>
+        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 6 }}>{fmtDateTime(candidate.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</div>
+        <button type="button" className="btn primary" style={{ width: "100%", fontSize: 19, padding: "14px 10px", marginTop: 16 }}
+          onClick={() => { markSeen(); ctx.openMessage(candidate.id) }}>
+          {tx("OPEN — reply now")}
+        </button>
+        <button type="button" className="btn" style={{ width: "100%", fontSize: 16, padding: "10px", marginTop: 8 }} onClick={markSeen}>
+          {tx("Seen — close")}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /** Detalle de mensaje (hoja fija con acciones pegajosas). */
 export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const m = ctx.messages.find((x) => x.id === ctx.ui.msgSel)
@@ -765,12 +830,29 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const editedRef = useRef(false)
   useEffect(() => {
     editedRef.current = false
-    if (!m || m.direction === "outbound" || m.sourceType === "reservation_scan") {
+    if (!m || m.sourceType === "reservation_scan") {
       setDraft(m?.draftReply || "")
       setLocalDraft(false)
       return
     }
-    if ((m.draftReply || "").trim()) {
+    // §192 (Miguel 2026-12-11 13:58 EST, en vivo con Mrs. Shah):
+    // «no está dando el suggestion en la bandeja para uno responder»
+    // y tampoco había campo/botón de respuesta. Causa: él ya había
+    // respondido a mano, el último mensaje del hilo era SALIENTE y
+    // la hoja escondía sugerencia + compositor + botón para todo
+    // saliente. Función general: abrir CUALQUIER mensaje de la
+    // conversación (entrante o saliente, cliente/contacto/número
+    // nuevo, taxes o transporte) trae sugerencia tailored al
+    // último ENTRANTE del hilo, campo editable, REPLY FROM en la
+    // línea de origen y envío solo con su confirmación.
+    const phoneOf = (x: CRMMessage) => x.direction === "outbound" ? x.toPhone : x.fromPhone
+    const lastInbound = m.direction !== "outbound" ? m : ctx.messages
+      .filter((x) => x.direction !== "outbound" && x.lane === m.lane && isConversationMsg(x) &&
+        ((m.clientId && x.clientId === m.clientId) || (!!phoneOf(m) && !!phoneOf(x) && phoneKey(phoneOf(x)!) === phoneKey(phoneOf(m)!))))
+      .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""))
+      .slice(-1)[0]
+    const base = lastInbound || m
+    if (m.direction !== "outbound" && (m.draftReply || "").trim()) {
       setDraft(m.draftReply)
       setLocalDraft(false)
       return
@@ -781,7 +863,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // Cliente conocido (D): si el número de origen coincide con una
     // ficha, el borrador nace con su nombre completo y pide
     // confirmar el teléfono de la ficha.
-    const known = clientForMessage(m, ctx.clients)
+    const known = clientForMessage(base, ctx.clients)
     // §152: la sugerencia EVALÚA este mensaje (confirmar/cancelar/
     // cambiar/precio/…) con sus datos y los de la reserva enlazada
     // o próxima del cliente. Antes una plantilla enlatada ganaba
@@ -789,7 +871,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     // recogida disparaba un «you're welcome» genérico.
     const todayKey = new Date().toLocaleDateString("en-CA")
     const resCtx =
-      (m.reservationId ? ctx.reservations.find((r) => r.id === m.reservationId) : undefined) ||
+      (base.reservationId ? ctx.reservations.find((r) => r.id === base.reservationId) : undefined) ||
       (known
         ? ctx.reservations
             .filter(
@@ -802,12 +884,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             .sort((a, b) => `${a.serviceDate} ${a.pickupTime}`.localeCompare(`${b.serviceDate} ${b.pickupTime}`))[0]
         : undefined)
     setDraft(
-      buildDraftReply({
-        body: m.body || "",
-        fromName: m.fromName || "",
-        lane: m.lane,
-        fn: m.fn,
-        mediaTypes: Array.isArray(m.media) ? m.media.map((x: any) => String(x?.type || x?.mime_type || "")) : [],
+      base.direction === "outbound"
+        ? (known?.name ? `Hi ${known.name}, following up on my last message. Please let me know if you need anything else. — Miguel` : "Hi, following up on my last message. Please let me know if you need anything else. — Miguel")
+        : buildDraftReply({
+        body: base.body || "",
+        fromName: base.fromName || "",
+        lane: base.lane,
+        fn: base.fn,
+        mediaTypes: Array.isArray(base.media) ? base.media.map((x: any) => String(x?.type || x?.mime_type || "")) : [],
         client: known ? { name: known.name, phone: known.phone } : null,
         reservation: resCtx
           ? {
@@ -819,14 +903,14 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               fare: resCtx.fare,
             }
           : null,
-      }),
+        }),
     )
     setLocalDraft(true)
     // §175: sugerencia PROPIA a este mensaje (IA con hilo/cliente/
     // reserva; audio transcrito si hay bytes). Si llega y Miguel no
     // ha editado, reemplaza el borrador local. Nada se envía solo.
     setTranscript(null); setAudioNote("")
-    void fetch("/api/crm/messages/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId: m.id }) })
+    if (base.direction !== "outbound") void fetch("/api/crm/messages/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId: base.id }) })
       .then((r) => r.json()).then((d) => {
         if (d?.transcript) setTranscript(String(d.transcript))
         if (d?.audioNote) setAudioNote(String(d.audioNote))
@@ -836,7 +920,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }, [ctx.ui.msgSel])
   // Si el draft_reply REAL llega de la nube con la hoja abierta, el
   // textarea se re-sincroniza — SOLO si Miguel no ha editado el texto.
-  const cloudDraft = m?.draftReply || ""
+  const cloudDraft = m && m.direction !== "outbound" ? m.draftReply || "" : ""
   useEffect(() => {
     if (!cloudDraft.trim() || editedRef.current) return
     setDraft((d) => (d === cloudDraft ? d : cloudDraft))
@@ -847,11 +931,15 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // abrir queda anclada al final — la última línea del último mensaje
   // 100% visible sobre la barra de acciones fija.
   const scrollRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
     const raf = requestAnimationFrame(() => {
-      el.scrollTop = el.scrollHeight
+      // §192: al abrir, la sugerencia + campo de respuesta quedan
+      // A LA VISTA (antes quedaban enterrados bajo hilo/acciones).
+      if (composerRef.current) composerRef.current.scrollIntoView({ block: "center" })
+      else el.scrollTop = el.scrollHeight
     })
     return () => cancelAnimationFrame(raf)
   }, [ctx.ui.msgSel])
@@ -1231,9 +1319,37 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           </div>
         )}
 
-        {m.direction !== "outbound" && (
+        {(() => {
+          // §192: si el mensaje fija hora de recogida y hay una
+          // reserva round-trip de hoy con regreso abierto que casa
+          // (cliente o apellido en el texto), un toque de Miguel
+          // pone esa hora como regreso y enlaza el mensaje. Nada
+          // automático, fare no se toca.
+          const srcBody = m.direction !== "outbound" ? m.body : (threadAll.filter((x) => x.direction !== "outbound").slice(-1)[0]?.body || "")
+          const parsedT = parseMessageForReservation(srcBody || "", new Date()).pickupTime
+          if (!parsedT) return null
+          const today = new Date().toLocaleDateString("en-CA")
+          const surname = (srcBody.match(/\b(?:mr|mrs|ms)\.?\s+([A-Za-z]+)/i)?.[1] || "").toLowerCase()
+          const res = ctx.reservations.find((r: any) => r.roundTrip && r.leg === "return" && r.serviceDate === today && r.returnTime !== parsedT &&
+            ((m.clientId && r.clientId === m.clientId) || (surname && String(r.passengerName || "").toLowerCase().includes(surname))))
+          if (!res) return null
+          return (
+            <div className="infobanner" role="note" style={{ margin: "0 0 10px" }}>
+              <span>🕑 {tx("Return pickup time in this message:")} <b>{fmtPickupTime(parsedT)}</b></span>
+              <button type="button" className="btn primary" style={{ marginLeft: 8 }}
+                onClick={() => {
+                  ctx.saveReservation({ ...res, returnTime: parsedT, updatedAt: new Date().toISOString() } as any)
+                  if (m.reservationId !== res.id) ctx.saveMessage({ ...m, reservationId: res.id, updatedAt: new Date().toISOString() })
+                  ctx.toast(tx("Return pickup set on the reservation."))
+                }}>
+                {tx("SET RETURN")} {fmtPickupTime(parsedT)}
+              </button>
+            </div>
+          )
+        })()}
+        {(
           <>
-            <div className="fld">
+            <div className="fld" ref={composerRef}>
             <label>{tx("SUGGESTED REPLY — edit it right on the text")}</label>
             {draftMissing && (
               <div
@@ -1466,9 +1582,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         </div>
         <div className="msgbar">
-          {m.direction !== "outbound" && (
+          {(
             <div className="msgbar-main">
-              {(m.status === "approved" && !draftDirty) || m.status === "sent" ? (
+              {m.direction !== "outbound" && ((m.status === "approved" && !draftDirty) || m.status === "sent") ? (
               <button
                 type="button"
                 className="btn"
@@ -1499,16 +1615,20 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 onClick={() => {
                   const opt = replyFromOption(replyFrom)
                   const text = draft.trim()
-                  if (opt.lane === m.lane) {
+                  if (m.direction !== "outbound" && opt.lane === m.lane) {
                     // Misma línea de origen: flujo de siempre.
                     void ctx.approveMessage(m, text)
                     return
                   }
+                  // §192: desde un saliente (o desde otra línea) la
+                  // respuesta nace como saliente NUEVO en la línea
+                  // elegida; la fila abierta no se re-aprueba ni se
+                  // corrompe. Solo sale con este toque de Miguel.
                   // §189: Miguel eligió OTRA línea. La respuesta nace
                   // como saliente en ESA línea (record honesto) y el
                   // entrante queda aprobado con la marca de desde
                   // dónde salió. Nada se manda sin este toque suyo.
-                  const recipient = m.fromPhone || knownClient?.phone || ""
+                  const recipient = (m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone || ""
                   ctx.queueOutgoing({
                     clientId: m.clientId || knownClient?.id || "",
                     channel: opt.channel,
@@ -1521,7 +1641,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                     draftReply: text,
                     approvedReply: text,
                   })
-                  ctx.saveMessage({
+                  if (m.direction !== "outbound") ctx.saveMessage({
                     ...m, status: "approved", approvedReply: text, draftReply: text,
                     approvedAt: new Date().toISOString(), sendVia: "reply_from:" + opt.id,
                     sendError: "", updatedAt: new Date().toISOString(),
