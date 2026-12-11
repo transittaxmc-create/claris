@@ -36,6 +36,7 @@ export interface UiState {
   msgSel: string | null
   laneView: "sms" | "wab" | "taxes" | "work" | "quar" | "scanner"
   laneSheet: boolean
+  zapCheck: boolean // §168: panel técnico ZapClaw solo desde ⋯
   intake: boolean
   broadcast: boolean
   paySel: string | null // id de la reserva en cobro
@@ -65,6 +66,7 @@ export const initialUi = (): UiState => ({
   msgSel: null,
   laneView: "sms",
   laneSheet: false,
+  zapCheck: false,
   intake: false,
   broadcast: false,
   paySel: null,

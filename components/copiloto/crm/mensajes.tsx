@@ -357,8 +357,10 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
     }
   }, [])
   useEffect(() => {
-    if (view === "wab") void refreshZapDeliveries()
-  }, [view, refreshZapDeliveries])
+    // §168: el panel técnico de ZapClaw ya no se mete encima de los
+    // mensajes; solo se abre desde ⋯ → WhatsApp delivery check.
+    if (view === "wab" && ctx.ui.zapCheck) void refreshZapDeliveries()
+  }, [view, ctx.ui.zapCheck, refreshZapDeliveries])
   async function redeliverZapDelivery(deliveryId: string) {
     setZapRedeliveringId(deliveryId)
     try {
@@ -379,13 +381,9 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       setZapRedeliveringId("")
     }
   }
-  const setView = (v: LaneViewKey) => ctx.patchUi({ laneView: v })
+  const setView = (v: LaneViewKey) => ctx.patchUi({ laneView: v, zapCheck: false })
   const counts = useMemo(() => pendingByView(ctx), [ctx])
-  const hiddenPending = counts.taxes + counts.work + counts.quar > 0
-  const outbox = ctx.messages
-    .filter((m) => m.direction === "outbound" && ((view === "sms" && m.lane === "sms_transport") || (view === "wab" && m.lane === "wa_business_transport") || (view === "taxes" && m.lane === "wa_personal" && m.fn === "taxes")) && ["approved", "sent"].includes(m.status))
-    .sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""))
-    .slice(0, 30)
+  const hiddenPending = counts.scanner + counts.work + counts.quar > 0
   const list = ctx.messages
     // Ignorar (diseño de Miguel, 2026-11-28 ~20:13 EST): el mensaje
     // ignorado SALE de la bandeja principal — vive en el historial
@@ -428,15 +426,28 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
 
   return (
     <>
+      {/* §168 (Miguel aprobó el previo, 2026-12-11 «Sígalo así»):
+          arriba SOLO SMS · WhatsApp · Taxes · ⋯, grandes, una fila.
+          AI Scanner, panel técnico, LOG MESSAGE, BROADCAST y la
+          etiqueta decorativa salieron de arriba; lo que funciona
+          vive en ⋯ con nombre claro, sin duplicación. */}
       <div className="lanepills">
-        {laneBtn("scanner", "AI Scanner")}
         {laneBtn("sms", "SMS")}
-        {laneBtn("wab", "WhatsApp Business")}
-        <button type="button" className="lanemore" onClick={() => ctx.patchUi({ laneSheet: true })} aria-label={tx("More lanes")}>
+        {laneBtn("wab", "WhatsApp")}
+        {laneBtn("taxes", "Taxes")}
+        <button type="button" className={"lanemore" + (["scanner", "work", "quar"].includes(view) ? " on" : "")} onClick={() => ctx.patchUi({ laneSheet: true })} aria-label={tx("More")}>
           ⋯{hiddenPending && <span className="lanedot" />}
         </button>
       </div>
-      {view === "wab" && (
+      <div className="lanelabel">
+        {view === "sms" ? "TEXT MESSAGES · TRANSPORT (1400)"
+          : view === "wab" ? "WHATSAPP · TRANSPORT (1400)"
+          : view === "taxes" ? "WHATSAPP · TAXES (8109)"
+          : view === "scanner" ? "SCANNED RESERVATIONS"
+          : view === "work" ? "WORK GROUPS"
+          : "UNLABELED GROUPS"}
+      </div>
+      {view === "wab" && ctx.ui.zapCheck && (
         <section style={{ margin: "10px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
             <b style={{ fontSize: 11, letterSpacing: ".06em" }}>ZAPCLAW INBOUND WEBHOOK DELIVERY AUDIT</b>
@@ -473,54 +484,6 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
           ))}
         </section>
       )}
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        <button type="button" className="btn" onClick={() => ctx.patchUi({ intake: true })}>
-          + {tx("LOG MESSAGE")}
-        </button>
-        {view === "taxes" && (
-          <button type="button" className="btn" onClick={() => ctx.patchUi({ broadcast: true })}>
-            📣 {tx("BROADCAST")}
-          </button>
-        )}
-        <span className="chip" style={{ alignSelf: "center" }}>
-          {tx(laneShortLabel({ sourceType: view === "scanner" ? "reservation_scan" : undefined, lane: view === "sms" ? "sms_transport" : view === "wab" ? "wa_business_transport" : "wa_personal", fn: view === "taxes" ? "taxes" : view === "work" ? "work_groups" : view === "quar" ? "" : "transport" }))}
-        </span>
-      </div>
-      {outbox.length > 0 && (
-        <section style={{ margin: "12px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-2)" }}>
-          <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: ".08em", marginBottom: 8 }}>{tx("OUTGOING MESSAGES")} · {outbox.length}</div>
-          {view === "sms" && <div style={{ fontSize: 13.5, color: "var(--muted)", marginBottom: 8 }}>{tx("SMS is sent by the paired Samsung/Muse phone. SENT confirms the phone accepted the send operation, not carrier delivery.")}</div>}
-          {view === "wab" && <div style={{ fontSize: 13.5, color: "var(--muted)", marginBottom: 8 }}>{tx("WhatsApp Business sends through ZapClaw. Delivery and read states appear only after provider callbacks.")}</div>}
-          {outbox.map((m) => {
-            const chip = deliveryChip(m)
-            return (
-              <div key={m.id} className="outrow">
-                <button type="button" className="row msgrow" onClick={() => ctx.openMessage(m.id)}>
-                  <span className="rt">
-                    <b>→ {clientName(m)}</b>
-                    <small>{(m.approvedReply || m.body || "").slice(0, 90) || "—"}</small>
-                  </span>
-                  <span className="time">{fmtClock(m.createdAt)}</span>
-                  <span className="msgst">
-                    <span className={"stchip st-" + m.status}>{tx(m.status.toUpperCase())}</span>
-                  </span>
-                  {chip && (
-                    <span className="dlvrow">
-                      <span className={"stchip " + chip.cls + " dlvchip"}>{tx(chip.text)}</span>
-                    </span>
-                  )}
-                  {m.sendError && (
-                    <span className="dlvrow">
-                      <span className="stchip st-discarded dlvchip">{m.sendError}</span>
-                    </span>
-                  )}
-                </button>
-                <button type="button" className="btn openbtn" onClick={() => ctx.openMessage(m.id)}>{tx("OPEN")}</button>
-              </div>
-            )
-          })}
-        </section>
-      )}
       {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
       {list.map((m) => {
         const chip = m.sourceType === "reservation_scan" ? null : deliveryChip(m)
@@ -538,31 +501,24 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 <b>
                   {m.direction === "outbound" ? "→ " : ""}
                   {clientName(m)}
+                  {(() => { const ph = m.direction === "outbound" ? m.toPhone : m.fromPhone; return ph && ph !== clientName(m) ? " · " + ph : "" })()}
                 </b>
-                <small>{(m.body || "").slice(0, 90) || "—"}</small>
+                {/* §168: mensaje COMPLETO en la tarjeta, sin corte de
+                    90 caracteres ni clamp — largo se lee entero sin
+                    parar el carro ni mover el teléfono. */}
+                <small className="msgbody">{m.body || m.approvedReply || "—"}</small>
               </span>
               <span className="time">
                 {fmtClock(m.createdAt)}
                 {m.refCode ? <small>{m.refCode}</small> : null}
               </span>
-              <span className="msgst">
+              <span className="chipsrow">
                 <span className={"stchip st-" + statusClass}>{tx(statusLabel.toUpperCase())}</span>
+                {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
+                {chip && <span className={"stchip " + chip.cls + " dlvchip"}>{tx(chip.text)}</span>}
+                {m.sendError && <span className="stchip st-discarded dlvchip">{m.sendError}</span>}
+                <span className="tapopen">{tx("Tap to open")} ›</span>
               </span>
-              {m.needsFollowUp && (
-                <span className="flagrow">
-                  <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>
-                </span>
-              )}
-              {chip && (
-                <span className="dlvrow">
-                  <span className={"stchip " + chip.cls + " dlvchip"}>{tx(chip.text)}</span>
-                </span>
-              )}
-              {m.sendError && (
-                <span className="dlvrow">
-                  <span className="stchip st-discarded dlvchip">{m.sendError}</span>
-                </span>
-              )}
             </button>
             {banner && (
               <div className="infobanner" role="note">
@@ -612,7 +568,9 @@ function labelGroup(ctx: CrmCtx, m: CRMMessage, fn: "taxes" | "work_groups") {
   ctx.toast(tx("Group labeled. From now on it lands in its lane on its own."))
 }
 
-/** Hoja ⋯: los carriles que no caben en la barra. */
+/** Hoja ⋯ «More» (§168, previo aprobado por Miguel): todo lo que
+ *  salió de arriba y tiene función real, con nombre claro y para
+ *  qué sirve. Taxes ya no vive aquí (subió arriba); nada duplicado. */
 export function LaneSheet({ ctx, go }: { ctx: CrmCtx; go: (v: LaneViewKey) => void }) {
   const counts = pendingByView(ctx)
   const item = (key: LaneViewKey, label: string, desc: string) => (
@@ -621,7 +579,7 @@ export function LaneSheet({ ctx, go }: { ctx: CrmCtx; go: (v: LaneViewKey) => vo
       className="row"
       onClick={() => {
         go(key)
-        ctx.patchUi({ laneSheet: false })
+        ctx.patchUi({ laneSheet: false, zapCheck: false })
       }}
     >
       <span className="row-main">
@@ -631,16 +589,27 @@ export function LaneSheet({ ctx, go }: { ctx: CrmCtx; go: (v: LaneViewKey) => vo
       {counts[key] > 0 && <span className="lanecount new">{counts[key]}</span>}
     </button>
   )
+  const action = (label: string, desc: string, run: () => void) => (
+    <button type="button" className="row" onClick={run}>
+      <span className="row-main">
+        <span className="row-t">{label}</span>
+        <span className="row-s">{desc}</span>
+      </span>
+    </button>
+  )
   return (
     <div className="sheetwrap">
-      <div className="sheet">
+      <div className="sheet moresheet">
         <div className="sheet-h">
-          <b>{tx("More lanes")}</b>
+          <b>{tx("More")}</b>
           <button type="button" className="x" aria-label={tx("Close")} onClick={() => ctx.patchUi({ laneSheet: false })}>✕</button>
         </div>
-        {item("taxes", "💰 " + tx("Taxes"), tx("Tax clients from the second WhatsApp — never mixed with transport."))}
-        {item("work", "👥 " + tx("Work groups"), tx("Job-offer groups, labeled by you."))}
-        {item("quar", "❔ " + tx("Quarantine"), tx("Unknown groups — label each one once and it files itself from then on."))}
+        {item("scanner", "📷 " + tx("Scanned reservations"), tx("Bookings read from screenshots (AI Scanner)"))}
+        {item("work", "👥 " + tx("Work groups"), tx("WhatsApp job-offer groups"))}
+        {item("quar", "❔ " + tx("Unlabeled groups"), tx("Groups not sorted yet — label each once"))}
+        {action("✍️ " + tx("Log a message by hand"), tx("Write in a call or message yourself"), () => ctx.patchUi({ laneSheet: false, intake: true }))}
+        {action("📣 " + tx("Message all tax clients"), tx("One message, queued for your approval"), () => ctx.patchUi({ laneSheet: false, broadcast: true }))}
+        {action("🔧 " + tx("WhatsApp delivery check"), tx("Technical check — only if messages stop"), () => { go("wab"); ctx.patchUi({ laneSheet: false, zapCheck: true }) })}
       </div>
     </div>
   )

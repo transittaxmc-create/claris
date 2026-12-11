@@ -461,4 +461,21 @@ export const CRM_CSS = `
 .crmx .am-bub{max-width:88%;padding:12px 14px;font-size:16.5px;line-height:1.45}
 .crmx .msgsheet .sheet-h b{font-size:20px}
 .crmx .msgsheet .chip{padding:5px 12px;font-size:13.5px}
+/* §168 (Miguel aprobó el previo 2026-12-11 «Sígalo así»): MESSAGES
+   limpio y ancho. Arriba solo SMS · WhatsApp · Taxes · ⋯ grandes en
+   una fila; tarjeta a todo ancho, sin caja dentro de caja, sin OPEN
+   duplicado, mensaje COMPLETO legible (sin clamp), chips abajo y
+   «Tap to open» a la derecha. Mismos colores/diseño base. */
+.crmx .lanepills{flex-wrap:nowrap;gap:6px;margin-bottom:0}
+.crmx .laneseg{flex:1 1 0;padding:15px 4px;font-size:17px;font-weight:800;border-radius:12px;white-space:nowrap}
+.crmx .lanemore{flex:0 0 56px;padding:15px 4px;font-size:22px;border-radius:12px}
+.crmx .lanelabel{font-size:14px;color:var(--muted);font-weight:700;letter-spacing:.06em;margin:14px 6px 8px}
+.crmx .row.msgrow{width:100%;padding:15px 16px;margin-bottom:10px;border-radius:16px}
+.crmx .msgrow .rt b{font-size:19px;overflow-wrap:anywhere}
+.crmx .msgrow .rt small.msgbody{display:block;-webkit-line-clamp:unset;overflow:visible;margin-top:7px;font-size:17.5px;line-height:1.5;overflow-wrap:break-word;white-space:pre-wrap}
+.crmx .msgrow .chipsrow{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:3px}
+.crmx .msgrow .tapopen{margin-left:auto;color:var(--muted);font-size:14.5px;font-weight:700;white-space:nowrap}
+.crmx .moresheet .row{margin-bottom:9px;padding:14px 15px;border-radius:14px}
+.crmx .moresheet .row-t{font-size:17.5px;white-space:normal}
+.crmx .moresheet .row-s{font-size:14.5px;white-space:normal;line-height:1.35;margin-top:2px}
 `

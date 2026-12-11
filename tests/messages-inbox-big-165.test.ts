@@ -20,8 +20,8 @@ ok(css.includes(".crmx .msgrow .msgst{grid-column:2"), "estado bajo la hora")
 // Nombre grande y COMPLETO (sin puntos suspensivos).
 ok(/\.msgrow \.rt b\{font-size:17\.5px[^}]*white-space:normal/.test(css), "nombre 17.5px completo")
 
-// Texto del mensaje 16px en dos líneas, ya no 12px en una.
-ok(/\.msgrow \.rt small\{[^}]*-webkit-line-clamp:2[^}]*font-size:16px/.test(css), "texto 16px dos líneas")
+// §168 supersede: mensaje COMPLETO 17.5px sin clamp (ya no 2 líneas).
+ok(/\.msgbody\{[^}]*-webkit-line-clamp:unset[^}]*font-size:17\.5px/.test(css), "texto completo 17.5px §168")
 
 // Hora y estado legibles manejando.
 ok(css.includes(".crmx .msgrow .time{grid-column:2;font-size:15px"), "hora 15px")
@@ -30,7 +30,7 @@ ok(css.includes(".crmx .msgrow .dlvchip{font-size:13.5px"), "chip de entrega 13.
 ok(css.includes(".crmx .msgrow .flagchip{padding:5px 12px;font-size:13px"), "follow-up 13px")
 
 // Carriles (SMS / WhatsApp Business / Impuestos en ⋯) grandes.
-ok(css.includes(".crmx .laneseg{padding:12px 6px;font-size:15.5px"), "carriles 15.5px")
+ok(css.includes(".crmx .laneseg{flex:1 1 0;padding:15px 4px;font-size:17px"), "carriles 17px §168")
 ok(css.includes(".crmx .lanecount{min-width:24px;height:24px;font-size:13px"), "contador 13px")
 
 // Banner de información y banner de sesión §157 legibles.
