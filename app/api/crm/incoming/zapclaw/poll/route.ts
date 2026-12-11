@@ -29,6 +29,7 @@ type HistoryMessage = {
   id?: string
   direction?: string
   to?: string
+  contactUserId?: string | null
   type?: string
   content?: string | null
   wamid?: string | null
@@ -41,7 +42,13 @@ const MEDIA_TYPES = new Set(["image", "video", "audio", "document", "sticker"])
 
 export function historyToEvent(msg: HistoryMessage, phoneNumberId: string, displayNumber: string) {
   const inbound = msg.direction === "inbound"
-  const messageId = String(msg.wamid || msg.id || "")
+  // §166: history returns the wamid with base64 padding ("=" at the
+  // end); the webhook validates message_id without it and answered
+  // 400 invalid_zapclaw_event to all 49 replays of the 8109 account
+  // (measured 2026-12-11; the Dec 8 history importer already stripped
+  // it). Stripping the padding keeps the same identifier in the
+  // canonical form the webhook and its dedupe keys use.
+  const messageId = String(msg.wamid || msg.id || "").replace(/=+$/, "")
   const type = String(msg.type || "text").toLowerCase()
   const content = typeof msg.content === "string" ? msg.content : ""
   const timestamp = msg.sentAt || msg.createdAt || new Date().toISOString()
@@ -52,10 +59,13 @@ export function historyToEvent(msg: HistoryMessage, phoneNumberId: string, displ
   }
   if (inbound) data.from = String(msg.to || "")
   else data.to = String(msg.to || "")
+  if (msg.contactUserId) data.user_id = String(msg.contactUserId)
   if (MEDIA_TYPES.has(type)) {
     data[type] = { caption: content }
   } else {
-    data.text = { body: content }
+    // A record never dies for empty content (unknown types included):
+    // it files with a placeholder instead of erroring every poll.
+    data.text = { body: content || "[WhatsApp " + type + " message]" }
   }
   return {
     event: inbound ? "message.received" : "message.echo",
@@ -83,9 +93,10 @@ export async function POST(req: Request) {
   const since = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString()
   const displayByKind: Record<string, string> = { transport: "19342081400", personal: "19342008109" }
 
-  const results: Record<string, { seen: number; imported: number; duplicates: number; errors: number; error?: string }> = {}
+  const results: Record<string, { seen: number; imported: number; duplicates: number; errors: number; errorReasons?: Record<string, number>; error?: string }> = {}
   for (const account of accounts) {
-    const tally = { seen: 0, imported: 0, duplicates: 0, errors: 0 }
+    const tally: { seen: number; imported: number; duplicates: number; errors: number; errorReasons: Record<string, number> } =
+      { seen: 0, imported: 0, duplicates: 0, errors: 0, errorReasons: {} }
     results[account.id] = tally
     try {
       let cursor: string | null = null
@@ -116,10 +127,16 @@ export async function POST(req: Request) {
             body,
             cache: "no-store",
           })
-          const answer = (await replay.json().catch(() => ({}))) as { ok?: boolean; duplicate?: boolean }
+          const answer = (await replay.json().catch(() => ({}))) as { ok?: boolean; duplicate?: boolean; error?: string }
           if (replay.ok && answer.ok && answer.duplicate) tally.duplicates++
           else if (replay.ok && answer.ok) tally.imported++
-          else tally.errors++
+          else {
+            tally.errors++
+            // §166: name the failure (status + error code only, never
+            // message content) so a silent 49/49 cannot hide again.
+            const reason = replay.status + ":" + String(answer.error || "replay_failed")
+            tally.errorReasons[reason] = (tally.errorReasons[reason] || 0) + 1
+          }
         }
         cursor = payload.nextCursor || null
         if (!cursor || !messages.length) break

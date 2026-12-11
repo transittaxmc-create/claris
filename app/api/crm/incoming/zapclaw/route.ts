@@ -147,7 +147,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, ignored: true, event: eventType })
   }
   const data = event.data
-  const messageId = String(data?.message_id || "")
+  // §166: canonical wamid — ZapClaw history (and any padded live
+  // event) carries base64 "=" padding that EXTERNAL_ID rejects;
+  // stripping it keeps one identifier for dedupe everywhere.
+  const messageId = String(data?.message_id || "").replace(/=+$/, "")
   if (!data || !EXTERNAL_ID.test(messageId)) {
     return NextResponse.json({ ok: false, error: "invalid_zapclaw_event" }, { status: 400 })
   }

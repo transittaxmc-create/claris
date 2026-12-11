@@ -23,3 +23,15 @@ test("§163 lee historial de ambas cuentas y replays por el webhook firmado", ()
 test("§163 no inventa enviados: salientes fallidos/pendientes se saltan", () => {
   assert.match(route, /"failed", "indeterminate", "pending", "queued"/)
 })
+
+test("§166 el wamid con padding base64 se canoniza, no muere en 400", () => {
+  assert.match(route, /replace\(\/=\+\$\/, ""\)/)
+  const webhook = readFileSync(new URL("../app/api/crm/incoming/zapclaw/route.ts", import.meta.url), "utf8")
+  assert.match(webhook, /message_id \|\| ""\)\.replace\(\/=\+\$\/, ""\)/)
+})
+
+test("§166 el poll nombra el motivo de error y nunca pierde el record vacío", () => {
+  assert.match(route, /errorReasons/)
+  assert.match(route, /\[WhatsApp " \+ type \+ " message\]/)
+  assert.match(route, /contactUserId/)
+})
