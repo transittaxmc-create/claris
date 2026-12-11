@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { whatsappAppLabel, whatsappThreadUrl } from "@/lib/crm/client-match"
+import { REPLY_FROM_OPTIONS, defaultReplyFrom, replyFromOption, type ReplyFromId } from "@/lib/crm/reply-from"
 import { saveToLocalVault } from "@/lib/crm/local-vault"
 import { RequestDocsButton } from "./request-docs"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
@@ -117,6 +118,10 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
     return { text: "SENT FROM YOUR PHONE" + at(m.sentAt) + " — DELIVERY NOT CONFIRMED", cls: "st-sent" }
   }
   if (m.status === "approved") {
+    if (String(m.sendVia || "").startsWith("reply_from:")) {
+      const opt = replyFromOption(String(m.sendVia).slice("reply_from:".length) as ReplyFromId)
+      return { text: "REPLY QUEUED FROM " + opt.label.toUpperCase() + " " + opt.number, cls: "st-approved" }
+    }
     if (m.sendState === "sending") {
       if (m.sendVia === "zapclaw_whatsapp") return { text: "SENDING VIA WHATSAPP…", cls: "st-approved" }
       return { text: "SENDING FROM YOUR PHONE…", cls: "st-approved" }
@@ -702,6 +707,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // el botón lleva a verla en vez de abrir el formulario.
   const [dupResId, setDupResId] = useState("")
   const [consentOpen, setConsentOpen] = useState(false)
+  // §189: responder desde — origen preseleccionado, Miguel decide.
+  const [replyFrom, setReplyFrom] = useState<ReplyFromId>("wa_business_transport")
+  useEffect(() => { if (m) setReplyFrom(defaultReplyFrom(m.lane)) }, [m?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [consentEvidence, setConsentEvidence] = useState("")
   const [consentBusy, setConsentBusy] = useState(false)
   const [consentStatus, setConsentStatus] = useState({ sms: "unknown", whatsapp: "unknown" })
@@ -1191,6 +1199,30 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               placeholder={tx("Write the reply…")}
             />
             </div>
+            <div className="fld">
+              <label>{tx("REPLY FROM — check the number before sending")}</label>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {REPLY_FROM_OPTIONS.map((opt) => {
+                  const isOrigin = opt.lane === m.lane
+                  const disabled = opt.mode === "not-connected"
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={disabled}
+                      className={replyFrom === opt.id ? "btn primary" : "btn"}
+                      style={{ textAlign: "left", opacity: disabled ? 0.55 : 1 }}
+                      onClick={() => setReplyFrom(opt.id)}
+                    >
+                      {replyFrom === opt.id ? "● " : "○ "}{tx(opt.label)}{opt.number ? " " + opt.number : ""}
+                      {isOrigin ? " — " + tx("same number that received it") : ""}
+                      {disabled ? " — " + tx("not connected yet") : ""}
+                      <span style={{ display: "block", fontSize: 12, fontWeight: 400 }}>{tx(opt.note)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
             {m.status === "approved" && draftDirty && (
               <div className="notebox">
                 {tx("You edited the approved text: approving again queues the NEW text.")}
@@ -1403,10 +1435,45 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 className="btn primary"
                 disabled={!draft.trim()}
                 onClick={() => {
-                  void ctx.approveMessage(m, draft.trim())
+                  const opt = replyFromOption(replyFrom)
+                  const text = draft.trim()
+                  if (opt.lane === m.lane) {
+                    // Misma línea de origen: flujo de siempre.
+                    void ctx.approveMessage(m, text)
+                    return
+                  }
+                  // §189: Miguel eligió OTRA línea. La respuesta nace
+                  // como saliente en ESA línea (record honesto) y el
+                  // entrante queda aprobado con la marca de desde
+                  // dónde salió. Nada se manda sin este toque suyo.
+                  const recipient = m.fromPhone || knownClient?.phone || ""
+                  ctx.queueOutgoing({
+                    clientId: m.clientId || knownClient?.id || "",
+                    channel: opt.channel,
+                    lane: opt.lane,
+                    fn: opt.fn,
+                    fromName: "Miguel Cabrera",
+                    fromPhone: recipient,
+                    toPhone: recipient,
+                    body: text,
+                    draftReply: text,
+                    approvedReply: text,
+                  })
+                  ctx.saveMessage({
+                    ...m, status: "approved", approvedReply: text, draftReply: text,
+                    approvedAt: new Date().toISOString(), sendVia: "reply_from:" + opt.id,
+                    sendError: "", updatedAt: new Date().toISOString(),
+                  })
+                  if (opt.mode === "manual-whatsapp") {
+                    const url = whatsappThreadUrl(recipient, opt.lane, undefined, text)
+                    if (url) window.open(url, "_self")
+                    ctx.toast(tx("Draft saved. Your WhatsApp (8109) opens with the text ready — tap send there."))
+                  } else {
+                    ctx.toast(tx("Reply queued from") + " " + opt.label + " " + opt.number + ".")
+                  }
                 }}
               >
-                {tx("APPROVE & QUEUE")}
+                {tx("APPROVE & QUEUE")} — {tx(replyFromOption(replyFrom).label)} {replyFromOption(replyFrom).number}
               </button>
             )}
             </div>

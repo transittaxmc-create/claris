@@ -67,3 +67,26 @@ test("§188 selector Samsung: contactos elegidos → limpios y sin duplicar por 
   assert.equal(contacts.length, 2)
   assert.equal(contacts[0].name, "Mr. Shah")
 })
+
+import { REPLY_FROM_OPTIONS, defaultReplyFrom, replyFromOption } from "../lib/crm/reply-from.ts"
+
+test("§189 responder desde: origen preseleccionado por línea", () => {
+  assert.equal(defaultReplyFrom("wa_personal"), "wa_personal")
+  assert.equal(defaultReplyFrom("wa_business_transport"), "wa_business_transport")
+  assert.equal(defaultReplyFrom("sms_transport"), "sms_transport")
+  assert.equal(replyFromOption("wa_personal").number, "(934) 200-8109")
+  assert.equal(replyFromOption("wa_business_transport").number, "(934) 208-1400")
+})
+
+test("§189 número de Google: opción honesta, no conectado, nunca defecto", () => {
+  const g = REPLY_FROM_OPTIONS.find((o) => o.id === "google_voice")
+  assert.equal(g?.mode, "not-connected")
+  assert.notEqual(defaultReplyFrom("google_voice"), "google_voice")
+})
+
+test("§189 WhatsApp 8109 con texto listo para que Miguel toque enviar", () => {
+  assert.equal(
+    whatsappThreadUrl("5168526314", "wa_personal", IPHONE, "Hola, gracias"),
+    "whatsapp://send?phone=15168526314&text=Hola%2C%20gracias",
+  )
+})

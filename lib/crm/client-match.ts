@@ -90,22 +90,22 @@ export function whatsappAppLabel(lane: WhatsAppLane): string {
   if (lane === "wa_business_transport") return "Open in WhatsApp Business (1400)"
   return "Open in WhatsApp"
 }
-export function whatsappThreadUrl(phone: unknown, lane?: WhatsAppLane, userAgent?: string): string {
+export function whatsappThreadUrl(phone: unknown, lane?: WhatsAppLane, userAgent?: string, text?: string): string {
   const d = digitsOf(phone)
   if (d.length < 10) return ""
   const num = d.length === 10 ? "1" + d : d
-  const waMe = "https://wa.me/" + num
+  const waMe = "https://wa.me/" + num + (text ? "?text=" + encodeURIComponent(text) : "")
   const business = lane === "wa_business_transport"
   const personal = lane === "wa_personal"
   if (!business && !personal) return waMe
   const ua = userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "")
   if (/android/i.test(ua)) {
     const pkg = business ? "com.whatsapp.w4b" : "com.whatsapp"
-    return "intent://send?phone=" + num + "#Intent;scheme=whatsapp;package=" + pkg +
+    return "intent://send?phone=" + num + (text ? "&text=" + encodeURIComponent(text) : "") + "#Intent;scheme=whatsapp;package=" + pkg +
       ";S.browser_fallback_url=" + encodeURIComponent(waMe) + ";end"
   }
   if (/iphone|ipad|ipod/i.test(ua)) {
-    return (business ? "whatsapp-business" : "whatsapp") + "://send?phone=" + num
+    return (business ? "whatsapp-business" : "whatsapp") + "://send?phone=" + num + (text ? "&text=" + encodeURIComponent(text) : "")
   }
   return waMe
 }
