@@ -12,10 +12,17 @@
 //  - wa_business_transport (934) 208-1400 WhatsApp Business:
 //    encola y envía por el proveedor, con record.
 //  - sms_transport (934) 208-1400 SMS: encola al Samsung.
-//  - google_voice: tercer número de Google de Miguel. NO
-//    conectado: Google Voice personal no ofrece API oficial y
-//    automatizarlo viola sus términos. Se muestra honesto como
-//    no conectado hasta que exista conexión real probada.
+//  - google_voice: tercer número de Google de Miguel, para
+//    llamar a ciertos clientes de transporte. DECISIÓN suya
+//    2026-12-11 12:54 EST: «déjalo ahí» — NO se porta fuera de
+//    Google Voice, no proponerlo de nuevo. Google Voice
+//    personal no ofrece API oficial y automatizarlo viola sus
+//    términos; la ruta elegida es reenvío de textos a su Gmail
+//    transittax.mc@gmail.com (cuenta de ese número, dato suyo
+//    12:56 EST) y Copiloto lee ese correo y guarda en la nube.
+//    Hasta que el reenvío esté encendido y probado con un
+//    mensaje de prueba aprobado por Miguel, se muestra honesto
+//    como no conectado. El número en sí aún no lo ha dictado.
 
 export type ReplyFromId = "wa_personal" | "wa_business_transport" | "sms_transport" | "google_voice"
 
@@ -49,7 +56,7 @@ export const REPLY_FROM_OPTIONS: ReplyFromOption[] = [
   {
     id: "google_voice", label: "Google number", number: "",
     channel: "SMS", lane: "google_voice", fn: "transport", mode: "not-connected",
-    note: "Not connected yet. Google Voice has no official connection for apps — see the report for the real routes.",
+    note: "Not connected yet. It stays in Google Voice: turn on Forward messages to email (transittax.mc@gmail.com) in Google Voice settings and Copiloto will read them there.",
   },
 ]
 
