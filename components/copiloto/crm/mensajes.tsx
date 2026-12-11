@@ -893,6 +893,21 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             )
             .sort((a, b) => `${a.serviceDate} ${a.pickupTime}`.localeCompare(`${b.serviceDate} ${b.pickupTime}`))[0]
         : undefined)
+    // §193: sin cuerpo (no llegó / placeholder sin media) NO se
+    // inventa una sugerencia genérica: la hoja lo dice honesto en
+    // el bloque del mensaje original y Miguel escribe o abre
+    // WhatsApp para leerlo. Con media (audio/foto/doc) sí hay
+    // respuesta propia a ese contenido (§175).
+    const baseBody = (base.body || "").trim()
+    const baseMedia = Array.isArray(base.media) ? base.media : []
+    const bodyMissing = base.direction !== "outbound" && !baseMedia.length &&
+      (!baseBody || /^\[(audio|image|video|document|sticker|revoke)\]$/i.test(baseBody) || /^\[WhatsApp \w+ message\]$/i.test(baseBody))
+    if (bodyMissing) {
+      setDraft("")
+      setLocalDraft(false)
+      setTranscript(null); setAudioNote("")
+      return
+    }
     setDraft(
       base.direction === "outbound"
         ? (known?.name ? `Hi ${known.name}, following up on my last message. Please let me know if you need anything else. — Miguel` : "Hi, following up on my last message. Please let me know if you need anything else. — Miguel")
@@ -942,14 +957,18 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // 100% visible sobre la barra de acciones fija.
   const scrollRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLDivElement>(null)
+  const originalRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
     const raf = requestAnimationFrame(() => {
-      // §192: al abrir, la sugerencia + campo de respuesta quedan
-      // A LA VISTA (antes quedaban enterrados bajo hilo/acciones).
-      if (composerRef.current) composerRef.current.scrollIntoView({ block: "center" })
-      else el.scrollTop = el.scrollHeight
+      // §193 (Miguel 2026-12-11 16:46 EST, foto IR): al abrir, lo
+      // PRIMERO a la vista es el mensaje ORIGINAL completo. Antes
+      // §192 anclaba el scroll en el compositor (block:"center") y
+      // el mensaje del cliente quedaba fuera de pantalla: Miguel
+      // veía la sugerencia sin ver lo que le escribieron.
+      el.scrollTop = 0
+      if (originalRef.current) originalRef.current.scrollIntoView({ block: "start" })
     })
     return () => cancelAnimationFrame(raf)
   }, [ctx.ui.msgSel])
@@ -1241,7 +1260,16 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             <span className="avatar" style={{ width: 38, height: 38, fontSize: 14 }} aria-hidden="true">
               {initials(displayName || "?")}
             </span>
-            <b>{displayName || tx("Message")}</b>
+            <span style={{ minWidth: 0 }}>
+              <b style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName || tx("Message")}</b>
+              {/* §193: el número SIEMPRE visible — «IR» solo no
+                  identifica a nadie (foto Miguel 2026-12-11). */}
+              {(m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone ? (
+                <span style={{ display: "block", fontSize: 13, color: "var(--muted)", fontWeight: 600 }}>
+                  {(m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone}
+                </span>
+              ) : null}
+            </span>
           </span>
           <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
         </div>
@@ -1251,6 +1279,30 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {m.refCode && <span className="chip">{m.refCode}</span>}
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
           <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
+        </div>
+        </div>
+        <div className="msgsheet-scroll" ref={scrollRef}>
+        {/* §193: el mensaje ORIGINAL completo, primero y siempre
+            visible al abrir — nombre/número, carril, fecha/hora y
+            cuerpo entero. Sin cuerpo: aviso honesto, nada escondido. */}
+        <div ref={originalRef} style={{ background: "var(--surface-2)", border: "1px solid var(--line)", borderRadius: 14, padding: "12px 14px", marginBottom: 10 }}>
+          <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 800, letterSpacing: ".4px", marginBottom: 6 }}>
+            {tx(m.direction === "outbound" ? "YOUR MESSAGE" : "THEIR MESSAGE")} · {displayName || tx("Message")}
+            {((m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone) ? " · " + ((m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone) : ""}
+            {" · "}{tx(laneShortLabel(m))} · {fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}
+          </div>
+          {(m.body || "").trim() && !/^\[(audio|image|video|document|sticker|revoke)\]$/i.test((m.body || "").trim()) && !/^\[WhatsApp \w+ message\]$/i.test((m.body || "").trim()) ? (
+            <div style={{ fontSize: 17, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.body}</div>
+          ) : (
+            <div style={{ fontSize: 15.5, lineHeight: 1.45, fontWeight: 700 }}>
+              {tx("The message body did not arrive in Copiloto — open it in WhatsApp to read it. No reply is suggested until the message can be read.")}
+            </div>
+          )}
+          <MessageMediaPreview messageId={m.id} media={m.media} />
+          {transcript && <div style={{ marginTop: 8, fontSize: 14.5 }}>🎧 <b>{tx("Audio transcript:")}</b> {transcript}</div>}
+          {audioNote && !transcript && <div style={{ marginTop: 8, fontSize: 14.5, color: "var(--muted)" }}>🎧 {tx("This audio could not be transcribed here — the audio file did not arrive in Copiloto storage. Listen to it in the WhatsApp thread on your phone.")}</div>}
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
           {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane) && (
             <WhatsAppOpenButtons phone={m.direction === "outbound" ? m.toPhone : m.fromPhone} lane={m.lane} />
           )}
@@ -1258,8 +1310,6 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             <RequestDocsButton clientId={knownClient?.id} clientName={displayName} phone={m.direction === "outbound" ? (m.toPhone || "") : (m.fromPhone || "")} />
           )}
         </div>
-        </div>
-        <div className="msgsheet-scroll" ref={scrollRef}>
         <CategorySelector
           value={effectiveCategory(knownClient)}
           onPick={(cat) => {
@@ -1307,15 +1357,6 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               </div>
             </div>
           ))}
-          <div className={"am-msg" + (m.direction === "outbound" ? " me" : " am")}>
-            <div className="am-bub">{m.body}<MessageMediaPreview messageId={m.id} media={m.media} />
-                {transcript && <div style={{ marginTop: 8, fontSize: 14.5 }}>🎧 <b>{tx("Audio transcript:")}</b> {transcript}</div>}
-                {audioNote && !transcript && <div style={{ marginTop: 8, fontSize: 14.5, color: "var(--muted)" }}>🎧 {tx("This audio could not be transcribed here — the audio file did not arrive in Copiloto storage. Listen to it in the WhatsApp thread on your phone.")}</div>}
-              </div>
-            <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 12.5, color: "var(--muted)", marginTop: 4, padding: "0 4px" }}>
-              {fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}
-            </div>
-          </div>
         </div>
         {sheetCase && (
           <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 700, letterSpacing: ".4px", marginBottom: 6 }}>

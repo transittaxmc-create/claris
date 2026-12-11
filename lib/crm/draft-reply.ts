@@ -242,6 +242,11 @@ export function buildDraftReply(opts: {
   // sin señales de reserva: respuesta propia a ese contenido.
   const mediaTypes = opts.mediaTypes || []
   const isPlaceholder = /^\[(audio|image|video|document|sticker|revoke)\]$/i.test(body.trim()) || /^\[WhatsApp \w+ message\]$/i.test(body.trim())
+  // §193 (Miguel 2026-12-11 16:46 EST): cuerpo vacío sin media = el
+  // mensaje no llegó; NO se inventa sugerencia genérica (antes el
+  // carril taxes citaba «» vacío). "" = la hoja avisa honesto.
+  if (!body.trim() && mediaTypes.length === 0) return ""
+  if (isPlaceholder && mediaTypes.length === 0) return ""
   const greet175 = greetingName(fullName)
   if (isPlaceholder || mediaTypes.length > 0) {
     const kind = mediaTypes[0] || (body.match(/\[(\w+)\]/)?.[1] || "message").toLowerCase()

@@ -86,7 +86,12 @@ export async function POST(req: Request) {
 
   const content = transcript || m.body || ""
   const isPlaceholder = /^\[(audio|image|video|document|sticker|revoke)\]$/i.test(String(content).trim())
-  if (!geminiKey || isPlaceholder) {
+    || /^\[WhatsApp \w+ message\]$/i.test(String(content).trim())
+  // §193 (Miguel 2026-12-11 16:46 EST): sin cuerpo no hay sugerencia
+  // inventada — antes un body vacío llegaba al prompt como
+  // «Their message: » y la IA podía componer una respuesta genérica
+  // a un mensaje que nadie leyó. Sin contenido: draft null honesto.
+  if (!geminiKey || isPlaceholder || !String(content).trim()) {
     return NextResponse.json({ ok: true, draft: null, transcript, audioNote, reason: !geminiKey ? "no_ai_key" : "no_content" })
   }
 
