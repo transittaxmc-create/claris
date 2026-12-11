@@ -221,7 +221,21 @@ export async function POST(req: Request) {
       const rows = reservationsToWrite.map((r) => {
         const row: Record<string, unknown> = { ...reservationToRow(r), user_id: userId }
         const prev = existingById.get(r.id)
-        if (prev?.paid === true) {
+        // Dixie §192 guarda servidor: Completed + roundTrip +
+        // leg≠return NUNCA cierra la reserva: pasa a tramo de
+        // regreso vivo (invertida, sin pagar), aunque el teléfono
+        // que escribió sea una versión vieja.
+        const rtNotes = String(row.notes || "")
+        const isRT = /round\s*trip|ida y vuelta|\bregreso\b/i.test(rtNotes)
+        const legNow = /leg=([a-z]+)/.exec(rtNotes)?.[1] || (r as any).leg || ""
+        if (row.status === "Completed" && isRT && legNow !== "return") {
+          const pu = row.pickup_address; row.pickup_address = row.dropoff_address; row.dropoff_address = pu
+          row.status = "Confirmed"; row.stage = ""; row.paid = false; row.paid_at = null
+          if ((r as any).returnTime) row.pickup_time = (r as any).returnTime
+          row.notes = rtNotes.replace(/\[Copiloto roundtrip:[^\]]*\]/, "").trim() + " [Copiloto roundtrip: leg=return" + ((r as any).returnTime ? ` returnTime=${(r as any).returnTime}` : "") + "]"
+          ;(row as any).__returnLegGuard = true
+        }
+        if (prev?.paid === true && !(row as any).__returnLegGuard) {
           for (const field of [
             "paid", "paid_at", "payment_method", "pay_via", "pay_ref",
             "cash_tendered", "cash_change", "fare", "fare_all_in", "tolls",
@@ -233,6 +247,7 @@ export async function POST(req: Request) {
         if (prev && (prev.status === "Completed" || prev.status === "Cancelled") && row.status !== "Completed" && row.status !== "Cancelled") {
           delete row.status
         }
+        delete (row as any).__returnLegGuard
         return row
       })
       const { error } = rows.length

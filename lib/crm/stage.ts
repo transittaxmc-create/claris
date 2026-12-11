@@ -101,6 +101,8 @@ export type StagePatch = {
   dropoffAddress?: string
   roundTrip?: boolean
   pickupTime?: string
+  paid?: boolean
+  paidAt?: string
 }
 
 export type RoundTripLike = {
@@ -135,6 +137,9 @@ export function returnLegPatch(r: RoundTripLike, nowIso: string): StagePatch {
   return {
     status: "Confirmed",
     stage: "",
+    // Dixie §192: el regreso NO nace pagado; pago por tramo.
+    paid: false,
+    paidAt: "",
     leg: "return",
     roundTrip: true,
     outboundDoneAt: nowIso,

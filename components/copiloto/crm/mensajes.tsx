@@ -752,25 +752,27 @@ export function LaneSheet({ ctx, go }: { ctx: CrmCtx; go: (v: LaneViewKey) => vo
 const POP_SEEN_KEY = "claris_pickup_pop_seen_v1"
 export function PickupPop({ ctx }: { ctx: CrmCtx }) {
   const [popId, setPopId] = useState("")
-  const seenRef = useRef<Set<string>>(new Set())
-  useEffect(() => {
+  const [seenTick, setSeenTick] = useState(0)
+  const seenRef = useRef<Set<string> | null>(null)
+  if (seenRef.current === null) {
+    // Dixie §192: seen se carga ANTES del primer render (no en
+    // efecto) para no re-pop mensajes viejos ya vistos.
     try { seenRef.current = new Set(JSON.parse(localStorage.getItem(POP_SEEN_KEY) || "[]")) } catch { seenRef.current = new Set() }
-  }, [])
-  const candidate = ctx.messages
+  }
+  const queue = ctx.messages
     .filter((x) => x.direction !== "outbound" && x.status === "pending" && isConversationMsg(x) &&
       isPickupAlert({ body: x.body, lane: x.lane, fn: x.fn, direction: x.direction }) &&
       Date.now() - new Date(x.createdAt || 0).getTime() < 2 * 60 * 60 * 1000 &&
-      !seenRef.current.has(x.id) && ctx.ui.msgSel !== x.id)
-    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))[0]
-  useEffect(() => {
-    if (!candidate || popId === candidate.id) return
-    setPopId(candidate.id)
-    try { navigator.vibrate?.([200, 80, 200, 80, 200]) } catch { /* sin vibración */ }
+      !seenRef.current!.has(x.id) && ctx.ui.msgSel !== x.id)
+    .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""))
+  const candidate = queue[0]
+  const beep = () => {
+    try { navigator.vibrate?.([200, 80, 200]) } catch { /* ok */ }
     try {
       const AC = window.AudioContext || (window as any).webkitAudioContext
       if (AC) {
         const ac = new AC()
-        ;[0, 0.35, 0.7].forEach((t) => {
+        ;[0, 0.35].forEach((t) => {
           const o = ac.createOscillator(); const g = ac.createGain()
           o.frequency.value = 880; o.connect(g); g.connect(ac.destination)
           g.gain.setValueAtTime(0.25, ac.currentTime + t)
@@ -778,27 +780,35 @@ export function PickupPop({ ctx }: { ctx: CrmCtx }) {
           o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.32)
         })
       }
-    } catch { /* el pop visual manda */ }
-  }, [candidate?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    } catch { /* sin gesto el navegador puede callar: el pop visual manda, nunca se cierra solo */ }
+  }
+  useEffect(() => {
+    if (!candidate) return
+    setPopId(candidate.id); beep()
+    const again = setTimeout(beep, 60000) // repite una vez a los 60s si no toca
+    return () => clearTimeout(again)
+  }, [candidate?.id, seenTick]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!candidate || popId !== candidate.id) return null
   const markSeen = () => {
-    seenRef.current.add(candidate.id)
-    try { localStorage.setItem(POP_SEEN_KEY, JSON.stringify([...seenRef.current].slice(-100))) } catch { /* ok */ }
-    setPopId("")
+    seenRef.current!.add(candidate.id)
+    try { localStorage.setItem(POP_SEEN_KEY, JSON.stringify([...seenRef.current!].slice(-100))) } catch { /* ok */ }
+    setPopId(""); setSeenTick((t) => t + 1)
   }
+  const parsedT = parseMessageForReservation(candidate.body || "", new Date()).pickupTime
   return (
-    <div role="alertdialog" aria-label={tx("Pickup message")} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(120,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
-      <div style={{ background: "var(--surface, #fff)", color: "var(--text, #111)", borderRadius: 18, padding: 22, maxWidth: 460, width: "100%", boxShadow: "0 18px 60px rgba(0,0,0,.45)", border: "3px solid #d92d20" }}>
-        <div style={{ fontSize: 26, fontWeight: 900, color: "#d92d20" }}>🚨 {tx("PICKUP MESSAGE")}</div>
-        <div style={{ fontSize: 19, fontWeight: 700, marginTop: 8 }}>{candidate.fromName || candidate.chatName || candidate.fromPhone}</div>
-        <div style={{ fontSize: 18, marginTop: 6, lineHeight: 1.35 }}>{candidate.body}</div>
-        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 6 }}>{fmtDateTime(candidate.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</div>
-        <button type="button" className="btn primary" style={{ width: "100%", fontSize: 19, padding: "14px 10px", marginTop: 16 }}
+    <div role="alertdialog" aria-label={tx("Pickup message")} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
+      <div style={{ background: "var(--surface, #fff)", color: "var(--text, #111)", borderRadius: 18, padding: 20, width: "92%", maxWidth: 480, boxShadow: "0 18px 60px rgba(0,0,0,.5)", border: "4px solid #f97316" }}>
+        <div style={{ fontSize: 24, fontWeight: 900 }}>🚕 {tx("PICKUP")}{queue.length > 1 ? ` · +${queue.length - 1} more pickup` : ""}</div>
+        {parsedT && <div style={{ fontSize: 44, fontWeight: 900, lineHeight: 1.05, marginTop: 6 }}>{fmtPickupTime(parsedT)}</div>}
+        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>{candidate.fromName || candidate.chatName || candidate.fromPhone}</div>
+        <div style={{ fontSize: 18, marginTop: 6, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{candidate.body}</div>
+        <div style={{ fontSize: 16, color: "var(--muted)", marginTop: 6 }}>{fmtDateTime(candidate.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</div>
+        <button type="button" style={{ width: "100%", height: 64, fontSize: 20, fontWeight: 800, marginTop: 16, borderRadius: 14, border: "none", background: "#16a34a", color: "#fff" }}
           onClick={() => { markSeen(); ctx.openMessage(candidate.id) }}>
-          {tx("OPEN — reply now")}
+          {tx("OPEN & REPLY")}
         </button>
-        <button type="button" className="btn" style={{ width: "100%", fontSize: 16, padding: "10px", marginTop: 8 }} onClick={markSeen}>
-          {tx("Seen — close")}
+        <button type="button" style={{ width: "100%", height: 48, fontSize: 17, marginTop: 8, borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface-2, #eee)", color: "var(--text, #111)" }} onClick={markSeen}>
+          {tx("LATER")} ●
         </button>
       </div>
     </div>
@@ -1615,6 +1625,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 onClick={() => {
                   const opt = replyFromOption(replyFrom)
                   const text = draft.trim()
+                  // Diseño §192: confirmación con texto exacto y
+                  // número exacto antes de enviar. Nada de un toque.
+                  if (!window.confirm(tx("Send this exact message?") + "\n\n" + text + "\n\n" + tx("From:") + " " + opt.label + " " + opt.number)) return
                   if (m.direction !== "outbound" && opt.lane === m.lane) {
                     // Misma línea de origen: flujo de siempre.
                     void ctx.approveMessage(m, text)

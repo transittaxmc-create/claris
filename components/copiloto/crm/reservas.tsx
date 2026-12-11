@@ -59,7 +59,9 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
     .sort((a, b) => ((b.paidAt || b.serviceDate) + b.pickupTime).localeCompare((a.paidAt || a.serviceDate) + a.pickupTime))
   const todayCompletedIds = new Set(todayCompleted.map((r) => r.id))
   const upcoming = ctx.reservations
-    .filter((r) => r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today && match(r))
+    // Dixie §192: Completed hoy con regreso abierto NO se esconde:
+    // se pinta en UPCOMING como RETURN TRIP OPEN.
+    .filter((r) => ((r.status !== "Completed" && r.status !== "Cancelled") || isReturnLeg(r) || (r.status === "Completed" && isRoundTripReservation(r) && (r.serviceDate || "") === today)) && (r.serviceDate || "") >= today && match(r))
     .sort((a, b) => (a.serviceDate + a.pickupTime).localeCompare(b.serviceDate + b.pickupTime))
   const past = ctx.reservations
     .filter((r) => !todayCompletedIds.has(r.id) && !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))

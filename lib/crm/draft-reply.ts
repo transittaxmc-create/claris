@@ -43,7 +43,7 @@
  * enlazada/próxima del cliente. Nada se envía solo: Miguel edita y
  * aprueba en la misma caja de siempre.
  */
-import { parseMessageForReservation, type ParsedReservation } from "./parse-message"
+import { parseMessageForReservation, type ParsedReservation } from "./parse-message.ts"
 
 export type DraftLang = "en" | "es"
 
@@ -131,6 +131,7 @@ export type DraftIntent =
   | "gate"
   | "thanks"
   | "booking"
+  | "pickup_time_change"
 
 /**
  * Qué está pidiendo el cliente EN ESTE mensaje. El orden importa:
@@ -147,6 +148,9 @@ export function detectDraftIntent(body: string, parsed?: ParsedReservation): Dra
   if (/\b(how long|how much longer|cu[aá]nto falta|cuanto falta|eta|cu[aá]nto tard)\b/.test(t)) return "eta"
   if (/\b(on my way|omw|voy para|ya voy|estoy saliendo|leaving now|coming down|bajando)\b/.test(t)) return "client_omw"
   if (/\b(gate|terminal|puerta|baggage|equipaje)\b/.test(t)) return "gate"
+  // Dixie §192: «pick us up by 2.15 pm» es cambio de hora de
+  // recogida, no reserva nueva: la sugerencia confirma ESA hora.
+  if ((parsed?.pickupTime || parseMessageForReservation(body).pickupTime) && /\b(pick\s?up|pick\s+(me|us|him|her|them)\s+up|recogida|rec[oó]geme|recoger)\b/.test(t)) return "pickup_time_change"
   if (/\b(thank|thanks|gracias)\b/.test(t) && !/\b(pick ?up|ride|trip|airport|recogida|viaje|aeropuerto)\b/.test(t)) return "thanks"
   return "booking"
 }
@@ -297,6 +301,11 @@ export function buildDraftReply(opts: {
             `${hello} Entendido, cancelo su recogida${trip ? ` ${trip}` : ""}. Gracias por avisarme.`,
             "Miguel",
           ].join("\n")
+        case "pickup_time_change":
+          return [
+            `${hello} Perfecto, le recojo hoy a las ${p.pickupTime ? fmtTime(p.pickupTime, lang) : ""}${effPickup ? ` en ${effPickup}` : ""}. Ahí estaré.`,
+            "Miguel",
+          ].join("\n")
         case "change": {
           const newWhen = [
             p.serviceDate ? fmtDateFull(p.serviceDate, lang, now) : effDate ? fmtDateFull(effDate, lang, now) : "",
@@ -363,6 +372,11 @@ export function buildDraftReply(opts: {
       case "cancel":
         return [
           `${hello} Understood, I will cancel your pickup${trip ? ` ${trip}` : ""}. Thank you for letting me know.`,
+          "Miguel",
+        ].join("\n")
+      case "pickup_time_change":
+        return [
+          `${hello} Perfect, I will pick you up today at ${p.pickupTime ? fmtTime(p.pickupTime, lang) : ""}${effPickup ? ` at ${effPickup}` : ""}. See you then.`,
           "Miguel",
         ].join("\n")
       case "change": {

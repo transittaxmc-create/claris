@@ -1,6 +1,7 @@
 import "server-only"
 import { createClient } from "@supabase/supabase-js"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { isPickupAlert } from "@/lib/crm/pickup-alert"
 import type { IncomingSmsPayload } from "@/lib/crm/incoming-validation"
 
 const CRM_PROJECT_ORIGIN = "https://mimgwleghecseoymgdug.supabase.co"
@@ -32,7 +33,7 @@ export async function insertIncomingSms(payload: IncomingSmsPayload): Promise<bo
   })
 
   const parsed = parseMessageForReservation(payload.body)
-  const isOrder = Boolean(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
+  const isOrder = isPickupAlert({ body: payload.body, lane: "sms_transport", direction: "inbound" }) || Boolean(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate)
   const { error } = await supabase.from("crm_messages").insert({
     channel: "SMS",
     from_phone: payload.from,

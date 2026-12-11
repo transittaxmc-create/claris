@@ -287,6 +287,9 @@ export function rowToClient(r: CrmClientRow): CrmClientLike {
 const RT_MARKER = /\s*\[Copiloto roundtrip:([^\]]*)\]/g
 export function notesWithRoundTrip(r: { notes?: string; roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string }): string {
   const base = String(r.notes || "").replace(RT_MARKER, "").trim()
+  // Dixie §192: versión vieja que edita notes sin campos roundtrip
+  // NO borra el marcador: se preserva tal cual.
+  if (r.roundTrip === undefined && r.leg === undefined && r.returnTime === undefined) return String(r.notes || "")
   if (!r.roundTrip && !r.leg && !r.returnTime) return base
   const parts = [`leg=${r.leg || "outbound"}`]
   if (r.returnTime) parts.push(`returnTime=${r.returnTime}`)
