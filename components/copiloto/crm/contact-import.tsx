@@ -24,6 +24,8 @@ import { tx } from "./i18n"
 import { CLIENT_LIST_TAGS, emptyClient, type Client } from "./types"
 import {
   parseContactsCsv,
+  parseVCardContacts,
+  pickerContactsToExtracted,
   planContactImport,
   type ExtractedContact,
   type ImportPlanItem,
@@ -56,6 +58,11 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
   const [items, setItems] = useState<ImportPlanItem[]>([])
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [applied, setApplied] = useState("")
+  // §188: sincronizar la libreta DEL TELÉFONO y GUARDARLA en
+  // Copiloto (nube): si Miguel cambia de teléfono, sigue ahí.
+  const [fromPhone, setFromPhone] = useState(false)
+  const pickerAvailable = typeof navigator !== "undefined" &&
+    "contacts" in navigator && typeof (navigator as { contacts?: { select?: unknown } }).contacts?.select === "function"
 
   const counts = useMemo(() => ({
     read: items.length,
@@ -66,6 +73,9 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
 
   async function extract(file: File): Promise<ExtractedContact[]> {
     const name = file.name.toLowerCase()
+    if (name.endsWith(".vcf") || file.type === "text/vcard" || file.type === "text/x-vcard") {
+      return parseVCardContacts(await file.text())
+    }
     if (name.endsWith(".csv") || file.type === "text/csv" || file.type === "text/plain") {
       return parseContactsCsv(await file.text())
     }
@@ -86,6 +96,7 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
     setError("")
     setFileName(file.name)
     setPhase("reading")
+    const isVcf = file.name.toLowerCase().endsWith(".vcf")
     try {
       const contacts = await extract(file)
       if (!contacts.length) {
@@ -93,13 +104,44 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
         setPhase("pick")
         return
       }
-      const plan = planContactImport(contacts, ctx.clients, ctx.messages, listTag)
-      setItems(plan)
-      setChecked(new Set(plan.map((it, i) => (it.action === "skip" ? -1 : i)).filter((i) => i >= 0)))
+      showPlan(contacts, isVcf)
       setPhase("preview")
     } catch {
       setError(tx("The document could not be read. Check the file and your connection, then try again."))
       setPhase("pick")
+    }
+  }
+
+  // Vista previa común. Contactos del teléfono: marcados de
+  // entrada los que completan una ficha o tienen mensajes
+  // esperando (esos nombres salen en la bandeja); el resto de la
+  // libreta se guarda también si Miguel toca «Save ALL».
+  function showPlan(contacts: ExtractedContact[], phoneSync: boolean) {
+    const plan = planContactImport(contacts, ctx.clients, ctx.messages, phoneSync ? "" : listTag)
+    setFromPhone(phoneSync)
+    setItems(plan)
+    setChecked(new Set(plan.map((it, i) =>
+      it.action === "skip" || (phoneSync && it.action === "create-new") ? -1 : i,
+    ).filter((i) => i >= 0)))
+  }
+
+  async function syncFromPhone() {
+    setError("")
+    try {
+      const nav = navigator as unknown as {
+        contacts: { select: (props: string[], opts: { multiple: boolean }) => Promise<{ name?: string[]; tel?: string[]; email?: string[] }[]> }
+      }
+      const picked = await nav.contacts.select(["name", "tel", "email"], { multiple: true })
+      const contacts = pickerContactsToExtracted(picked)
+      if (!contacts.length) {
+        setError(tx("No contacts were chosen. Tap Sync phone contacts and choose your people."))
+        return
+      }
+      setFileName(tx("Phone contacts"))
+      showPlan(contacts, true)
+      setPhase("preview")
+    } catch {
+      setError(tx("The phone contacts could not be read. Allow access when the phone asks, then try again."))
     }
   }
 
@@ -135,7 +177,7 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
         created++
       }
     })
-    setApplied(`${updated} ${tx("files completed")} · ${created} ${tx("new files created")}`)
+    setApplied(`${updated} ${tx("files completed")} · ${created} ${tx("new files created")} — ${tx("saved in Copiloto. They stay even if you change phones, and both phones show the same.")}`)
     setPhase("done")
     ctx.toast(tx("Contact import applied."))
   }
@@ -153,6 +195,29 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
 
         {phase === "pick" && (
           <>
+            <div className="notebox" style={{ marginTop: 4 }}>
+              <b>{tx("Sync my phone contacts")}</b>
+              <div style={{ fontSize: 12.5, marginTop: 4 }}>
+                {tx("Your people's names are matched by phone number and SAVED in Copiloto — they stay even if you change phones, and your iPhone and Samsung show the same. Nothing is sent to anyone.")}
+              </div>
+              {pickerAvailable ? (
+                <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={() => void syncFromPhone()}>
+                  📇 {tx("Sync phone contacts")}
+                </button>
+              ) : (
+                <div style={{ fontSize: 12.5, marginTop: 6 }}>
+                  {tx("On this iPhone: open Contacts, tap Lists, press and hold a list, Export, then choose that .vcf file below. On your Samsung, this same screen opens your contacts with one tap.")}
+                </div>
+              )}
+              <div className="fld" style={{ marginTop: 8 }}>
+                <label>{tx("Phone contacts file (.vcf)")}</label>
+                <input
+                  type="file"
+                  accept=".vcf,text/vcard,text/x-vcard"
+                  onChange={(e) => { void onFile(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = "" }}
+                />
+              </div>
+            </div>
             <div className="fld">
               <label>{tx("This list belongs to")}</label>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -187,7 +252,16 @@ export function ContactImportSheet({ ctx, onClose }: { ctx: CrmCtx; onClose: () 
         {phase === "preview" && (
           <>
             <div className="notebox" style={{ marginTop: 4 }}>
-              {tx("List")}: <b>{listTag}</b> · {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}
+              {fromPhone
+                ? <>{tx("Phone contacts")} · {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}. {tx("Checked contacts are SAVED in Copiloto and stay even if you change phones.")}</>
+                : <>{tx("List")}: <b>{listTag}</b> · {counts.read} {tx("contacts read")} · {counts.updates} {tx("complete an existing file")} · {counts.news} {tx("new files proposed")} · {counts.skips} {tx("skipped")}</>}
+              {fromPhone && counts.news > 0 && (
+                <div style={{ marginTop: 6 }}>
+                  <button type="button" className="btn" onClick={() => setChecked(new Set(items.map((it, i) => (it.action === "skip" ? -1 : i)).filter((i) => i >= 0)))}>
+                    {tx("Save ALL my phone contacts in Copiloto")}
+                  </button>
+                </div>
+              )}
             </div>
             {items.map((item, i) => (
               <div key={i} style={{ borderTop: "1px solid var(--line)", padding: "8px 0" }}>

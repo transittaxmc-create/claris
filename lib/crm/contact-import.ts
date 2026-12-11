@@ -330,3 +330,81 @@ export function planContactImport(
     return { contact, phoneKey: key, action: "create-new" as const, reason: "" as const, clientId: "", clientName: "", fills: fillsForNew(contact), messageCount: 0, laneHint, listTag, appliesTag: !!listTag }
   })
 }
+
+/* ---------- §188: sincronizar contactos DEL TELÉFONO ----------
+ * Miguel 2026-12-11 12:48–12:49 EST: «No está sincronizando
+ * todavía con la gente que tengo en el teléfono» y «tiene que
+ * guardarse… si cambio de teléfono… esa información tiene que
+ * quedarse en Copiloto». Origen probado: Copiloto solo conocía
+ * fichas ya creadas y el nombre que trajera ZapClaw; la libreta
+ * del teléfono nunca entraba. Vías reales de una web/PWA:
+ *  - Samsung/Android Chrome: Contact Picker del sistema
+ *    (navigator.contacts) — un toque, Miguel elige, permiso suyo.
+ *  - iPhone/Safari: NO existe API web de contactos; la vía real
+ *    es el archivo .vcf que iPhone exporta de Contactos.
+ * En ambos casos los contactos cruzan por número contra las
+ * fichas (planContactImport) y al aplicar se GUARDAN en la nube
+ * de Copiloto (crm_clients, sesión de Miguel): quedan aunque
+ * cambie de teléfono y se ven igual en iPhone y Samsung. Una
+ * copia local vieja no los pisa: cada ficha lleva updatedAt y
+ * el servidor rechaza escrituras más viejas (§157). */
+
+const vcardUnescape = (v: string): string =>
+  v.replace(/\\n/gi, " ").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim()
+
+/** Lee un .vcf (una o muchas tarjetas, formato iPhone/Android):
+ *  FN (o N), TEL, EMAIL, ORG, ADR. Todo pasa por la limpieza de
+ *  la casa (sin Social, nunca). Un contacto con varios teléfonos
+ *  genera una entrada por teléfono; el cruce por número y la
+ *  deduplicación hacen el resto. */
+export function parseVCardContacts(text: string): ExtractedContact[] {
+  const unfolded = String(text ?? "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "")
+  const cards = unfolded.split(/BEGIN:VCARD/i).slice(1)
+  const out: ExtractedContact[] = []
+  for (const card of cards) {
+    let name = ""
+    let email = ""
+    let company = ""
+    let address = ""
+    const phones: string[] = []
+    for (const rawLine of card.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      const colon = line.indexOf(":")
+      if (colon < 0) continue
+      const key = line.slice(0, colon).split(";")[0].toUpperCase().replace(/^ITEM\d+\./, "")
+      const value = vcardUnescape(line.slice(colon + 1))
+      if (!value) continue
+      if (key === "FN" && !name) name = value
+      else if (key === "N" && !name) {
+        const parts = value.split(";").map((x) => x.trim()).filter(Boolean)
+        name = [parts[1], parts[0]].filter(Boolean).join(" ") || parts.join(" ")
+      } else if (key === "TEL") phones.push(value)
+      else if (key === "EMAIL" && !email) email = value
+      else if (key === "ORG" && !company) company = value.split(";")[0].trim()
+      else if (key === "ADR" && !address) address = value.split(";").map((x) => x.trim()).filter(Boolean).join(", ")
+    }
+    for (const phone of phones.length ? phones : [""]) {
+      const c = cleanExtractedContact({ name, phone, email, company, address })
+      if (c) out.push(c)
+    }
+  }
+  return dedupeExtracted(out)
+}
+
+/** Contactos del selector del teléfono (Android Contact Picker:
+ *  {name:[], tel:[], email:[]}) → contactos limpios de la casa. */
+export function pickerContactsToExtracted(
+  picked: { name?: string[]; tel?: string[]; email?: string[] }[],
+): ExtractedContact[] {
+  const out: ExtractedContact[] = []
+  for (const p of picked || []) {
+    const name = (p.name || []).find((n) => String(n).trim()) || ""
+    const email = (p.email || []).find((e) => String(e).trim()) || ""
+    const tels = (p.tel || []).filter((t) => String(t).trim())
+    for (const phone of tels.length ? tels : [""]) {
+      const c = cleanExtractedContact({ name, phone, email })
+      if (c) out.push(c)
+    }
+  }
+  return dedupeExtracted(out)
+}

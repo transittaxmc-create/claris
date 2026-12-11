@@ -69,10 +69,43 @@ export function planClientFile(args: {
   return plan
 }
 
-/** Deep link al hilo de WhatsApp del cliente. WhatsApp no permite
- *  abrir un mensaje exacto desde fuera: abre la conversación. */
-export function whatsappThreadUrl(phone: unknown): string {
+/** §188 (Miguel 2026-12-11 12:48 EST): «Open in WhatsApp lo que
+ *  abre es el WhatsApp de business. Pero tiene que abrir el
+ *  WhatsApp de donde está el mensaje. Acuérdate que son dos
+ *  WhatsApp diferentes.» Origen probado: el enlace era wa.me
+ *  GENÉRICO, y con las dos apps instaladas el teléfono elige la
+ *  que quiere (en su iPhone, Business). Arreglo en origen: la
+ *  ruta se construye POR LÍNEA del mensaje —
+ *   - wa_personal (8109, taxes/personal) → app WhatsApp normal
+ *   - wa_business_transport (1400) → app WhatsApp Business
+ *  iOS: scheme propio de cada app (whatsapp:// vs
+ *  whatsapp-business://). Android: intent con package exacto
+ *  (com.whatsapp vs com.whatsapp.w4b) y fallback wa.me.
+ *  Sin línea conocida o en computadora: wa.me (selector del
+ *  sistema). WhatsApp no permite abrir un mensaje exacto desde
+ *  fuera: abre el hilo de ese cliente en la app correcta. */
+export type WhatsAppLane = "wa_personal" | "wa_business_transport" | string | null | undefined
+export function whatsappAppLabel(lane: WhatsAppLane): string {
+  if (lane === "wa_personal") return "Open in WhatsApp (8109)"
+  if (lane === "wa_business_transport") return "Open in WhatsApp Business (1400)"
+  return "Open in WhatsApp"
+}
+export function whatsappThreadUrl(phone: unknown, lane?: WhatsAppLane, userAgent?: string): string {
   const d = digitsOf(phone)
   if (d.length < 10) return ""
-  return "https://wa.me/" + (d.length === 10 ? "1" + d : d)
+  const num = d.length === 10 ? "1" + d : d
+  const waMe = "https://wa.me/" + num
+  const business = lane === "wa_business_transport"
+  const personal = lane === "wa_personal"
+  if (!business && !personal) return waMe
+  const ua = userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "")
+  if (/android/i.test(ua)) {
+    const pkg = business ? "com.whatsapp.w4b" : "com.whatsapp"
+    return "intent://send?phone=" + num + "#Intent;scheme=whatsapp;package=" + pkg +
+      ";S.browser_fallback_url=" + encodeURIComponent(waMe) + ";end"
+  }
+  if (/iphone|ipad|ipod/i.test(ua)) {
+    return (business ? "whatsapp-business" : "whatsapp") + "://send?phone=" + num
+  }
+  return waMe
 }

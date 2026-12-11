@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
-import { whatsappThreadUrl } from "@/lib/crm/client-match"
+import { whatsappAppLabel, whatsappThreadUrl } from "@/lib/crm/client-match"
 import { saveToLocalVault } from "@/lib/crm/local-vault"
 import { RequestDocsButton } from "./request-docs"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
@@ -458,10 +458,10 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
     if (m.direction === "outbound") {
       // §161: el saliente se nombra por el CLIENTE que lo recibió,
       // nunca por Miguel (fromName del echo es su propio nombre).
-      return known?.name || named(m.chatName) || m.toPhone || "—"
+      return named(known?.name) || named(m.chatName) || m.toPhone || "—"
     }
     return (
-      known?.name ||
+      named(known?.name) ||
       named(m.fromName) ||
       parseMessageForReservation(m.body || "", new Date()).senderName ||
       named(m.chatName) ||
@@ -591,11 +591,13 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
               </div>
             )}
             {m.sourceType !== "reservation_scan" && m.direction !== "outbound" && <AddToCalendar ctx={ctx} m={m} />}
-            {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone) && (
+            {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane) && (
               <div style={{ padding: "0 2px 10px" }}>
-                {/* §176: tap lleva al hilo de ese cliente en WhatsApp
-                    (WhatsApp no permite abrir un mensaje exacto). */}
-                <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone)} target="_blank" rel="noreferrer">💬 {tx("Open in WhatsApp")}</a>
+                {/* §188: abre la app de LA LÍNEA de este mensaje
+                    (8109 WhatsApp normal / 1400 Business), no la
+                    que el teléfono elija. Hilo, no mensaje exacto:
+                    WhatsApp no permite más desde fuera. */}
+                <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane)} rel="noreferrer">💬 {tx(whatsappAppLabel(m.lane))}</a>
               </div>
             )}
             {m.status === "pending" && (
@@ -826,7 +828,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // Fallo B: si el mensaje no trae fromName, el nombre se lee del
   // propio texto ("Hi, this is Laura Bennett") para el encabezado.
   const bodyName = !m.fromName && !client ? parseMessageForReservation(m.body || "", new Date()).senderName : undefined
-  const displayName = knownClient?.name || (m.fromName && /[a-záéíóúñ]/i.test(m.fromName) ? m.fromName : "") || bodyName || m.chatName || m.fromPhone || ""
+  const displayName = (knownClient?.name && /[a-záéíóúñ]/i.test(knownClient.name) ? knownClient.name : "") || (m.fromName && /[a-záéíóúñ]/i.test(m.fromName) ? m.fromName : "") || bodyName || m.chatName || m.fromPhone || ""
   const chip = deliveryChip(m)
   // P2-16: el hilo une por cliente Y teléfono dentro del mismo carril
   // (antes era O: dos fichas con el mismo número se mezclaban). Una
@@ -1093,8 +1095,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {m.refCode && <span className="chip">{m.refCode}</span>}
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
           <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
-          {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone) && (
-            <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone)} target="_blank" rel="noreferrer">💬 {tx("Open in WhatsApp")}</a>
+          {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane) && (
+            <a className="btn" href={whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane)} rel="noreferrer">💬 {tx(whatsappAppLabel(m.lane))}</a>
           )}
           <RequestDocsButton clientId={knownClient?.id} clientName={displayName} phone={m.direction === "outbound" ? (m.toPhone || "") : (m.fromPhone || "")} />
         </div>
