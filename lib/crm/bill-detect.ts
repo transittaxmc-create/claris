@@ -185,3 +185,31 @@ export function blockAlreadyFromMessage(
   const marker = billSourceMarker(messageId)
   return blocks.some((b) => String(b.note || "").includes(marker))
 }
+
+/**
+ * §173 (Miguel 2026-12-11): el reminder de Verizon $38.03 volvió a
+ * salir pendiente aunque ya estaba en AGENDA. Causa: la marca de
+ * atendido solo casaba por id exacto del mensaje; un reminder nuevo
+ * del mismo bill (otro id) no casaba. Ahora casa también por la
+ * huella del bill: mismo monto en la nota del bloque Y (misma fecha
+ * de vencimiento del bloque O remitente nombrado en la nota).
+ */
+export function agendaBlockForBill<T extends { note?: string; date?: string }>(
+  blocks: readonly T[],
+  messageId: string,
+  bill: BillExtraction,
+  senderTokens: readonly string[] = [],
+): T | undefined {
+  const byMarker = blocks.find((b) => String(b.note || "").includes(billSourceMarker(messageId)))
+  if (byMarker) return byMarker
+  if (!bill.isBill || bill.amount === null) return undefined
+  const amt = "$" + bill.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const tokens = senderTokens.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 3)
+  return blocks.find((b) => {
+    const note = String(b.note || "")
+    if (!note.includes(amt)) return false
+    if (bill.dueDate && b.date === bill.dueDate) return true
+    const low = note.toLowerCase()
+    return tokens.some((t) => low.includes(t))
+  })
+}

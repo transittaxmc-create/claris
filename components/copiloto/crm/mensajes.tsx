@@ -28,7 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
-import { billSourceMarker, extractBill } from "@/lib/crm/bill-detect"
+import { agendaBlockForBill, billSourceMarker, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey, todayKey } from "./helpers"
@@ -120,7 +120,14 @@ export function deliveryChip(m: CRMMessage): { text: string; cls: string } | nul
  */
 export function messageAttended(ctx: CrmCtx, m: CRMMessage): "agenda" | "reservation" | null {
   if (m.reservationId) return "reservation"
-  if (ctx.blocks.some((b) => String(b.note || "").includes(billSourceMarker(m.id)))) return "agenda"
+  // §173 (Miguel 11:55–11:56 EST): viaje ya recogido/hecho = mensaje
+  // archivado fuera de pendientes; record queda en hilo/ficha.
+  const known = clientForMessage(m, ctx.clients)
+  const clientIds = new Set([m.clientId, known?.id].filter(Boolean))
+  const today = new Date().toLocaleDateString("en-CA")
+  if (ctx.reservations.some((r) => clientIds.has(r.clientId) && r.serviceDate && r.serviceDate <= today && (r.status === "Completed" || r.stage === "arrived" || r.stage === "onboard"))) return "reservation"
+  const bill = extractBill(m.body || "", { fromName: m.fromName || m.chatName, fromPhone: m.fromPhone })
+  if (agendaBlockForBill(ctx.blocks, m.id, bill, [m.fromName || "", m.chatName || "", m.fromPhone || ""])) return "agenda"
   return null
 }
 
@@ -173,7 +180,7 @@ export function AddToCalendar({ ctx, m }: { ctx: CrmCtx; m: CRMMessage }) {
     () => extractBill(m.body || "", { fromName: m.fromName || m.chatName, fromPhone: m.fromPhone }),
     [m.body, m.fromName, m.chatName, m.fromPhone],
   )
-  const existing = ctx.blocks.find((b) => String(b.note || "").includes(billSourceMarker(m.id)))
+  const existing = agendaBlockForBill(ctx.blocks, m.id, bill, [m.fromName || "", m.chatName || "", m.fromPhone || ""])
   const fmtAmt = (v: number) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const fmtDay = (key: string) =>
     new Date(key + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
@@ -400,10 +407,10 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
     // Ignorar (diseño de Miguel, 2026-11-28 ~20:13 EST): el mensaje
     // ignorado SALE de la bandeja principal — vive en el historial
     // de su cliente con la etiqueta IGNORED. No es un borrado.
-    .filter((m) => isConversationMsg(m) && m.status !== "discarded" && msgViewKey(m) === view)
+    .filter((m) => isConversationMsg(m) && m.status !== "discarded" && !(m.status === "pending" && messageAttended(ctx, m)) && msgViewKey(m) === view)
     .sort((a, b) => {
-      const pa = (a.sourceType === "reservation_scan" ? a.sourceReviewState === "pending" || a.sourceReviewState === "needs_review" : a.status === "pending") ? 0 : 1
-      const pb = (b.sourceType === "reservation_scan" ? b.sourceReviewState === "pending" || b.sourceReviewState === "needs_review" : b.status === "pending") ? 0 : 1
+      const pa = (a.sourceType === "reservation_scan" ? a.sourceReviewState === "pending" || a.sourceReviewState === "needs_review" : a.status === "pending" && !messageAttended(ctx, a)) ? 0 : 1
+      const pb = (b.sourceType === "reservation_scan" ? b.sourceReviewState === "pending" || b.sourceReviewState === "needs_review" : b.status === "pending" && !messageAttended(ctx, b)) ? 0 : 1
       if (pa !== pb) return pa - pb
       return pa === 0 ? (a.createdAt || "").localeCompare(b.createdAt || "") : (b.createdAt || "").localeCompare(a.createdAt || "")
     })
@@ -496,7 +503,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
           ))}
         </section>
       )}
-      {list.length === 0 && <div className="empty">{tx("No messages in this lane.")}</div>}
+      {list.length === 0 && <div className="empty">{view === "wab" ? tx("No WhatsApp messages on the transport line (1400) yet. When a client writes there, it will appear here on its own.") : view === "taxes" ? tx("No WhatsApp messages on the taxes line (8109) yet.") : tx("No messages in this lane.")}</div>}
       {list.map((m) => {
         const chip = m.sourceType === "reservation_scan" ? null : deliveryChip(m)
         const attended = m.status === "pending" ? messageAttended(ctx, m) : null
@@ -522,7 +529,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 <small className="msgbody">{m.body || m.approvedReply || "—"}</small>
               </span>
               <span className="time">
-                {fmtClock(m.createdAt)}
+                {fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}
                 {m.refCode ? <small>{m.refCode}</small> : null}
               </span>
               <span className="chipsrow">
@@ -549,6 +556,13 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
               </div>
             )}
             {m.sourceType !== "reservation_scan" && m.direction !== "outbound" && <AddToCalendar ctx={ctx} m={m} />}
+            {m.status === "pending" && (
+              <div style={{ padding: "0 2px 10px" }}>
+                <button type="button" className="btn" onClick={() => { ctx.saveMessage({ ...m, status: "discarded", updatedAt: new Date().toISOString() }); ctx.toast(tx("Archived. It stays in the client record.")) }}>
+                  🗄 {tx("Archive")}
+                </button>
+              </div>
+            )}
             {view === "quar" && m.chatId && (
               <div style={{ display: "flex", gap: 6, padding: "0 2px 10px" }}>
                 <button type="button" className="btn" onClick={() => labelGroup(ctx, m, "taxes")}>
@@ -1065,7 +1079,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           <div className={"am-msg" + (m.direction === "outbound" ? " me" : " am")}>
             <div className="am-bub">{m.body}<MessageMediaPreview messageId={m.id} media={m.media} /></div>
             <div style={{ alignSelf: m.direction === "outbound" ? "flex-end" : "flex-start", fontSize: 12.5, color: "var(--muted)", marginTop: 4, padding: "0 4px" }}>
-              {fmtClock(m.createdAt)}
+              {fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}
             </div>
           </div>
         </div>

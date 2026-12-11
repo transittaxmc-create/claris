@@ -3,7 +3,7 @@
  * detección automática de bills + extracción para el botón manual.
  */
 import assert from "node:assert/strict"
-import { extractBill, extractAmount, extractDueDate, blockAlreadyFromMessage } from "../lib/crm/bill-detect.ts"
+import { extractBill, extractAmount, extractDueDate, blockAlreadyFromMessage, agendaBlockForBill } from "../lib/crm/bill-detect.ts"
 
 const now = new Date(2026, 11, 10, 12, 0, 0) // 10-dic-2026 local
 let n = 0
@@ -54,5 +54,12 @@ eq([r.isBill, r.amount, r.dueDate, r.title], [false, 300, "2026-12-15", "Bill �
 eq(blockAlreadyFromMessage([{ note: "Bill — T-Mobile — $115.43\nSource message: abc-1" }], "abc-1"), true, "ya en agenda")
 eq(blockAlreadyFromMessage([{ note: "otra cosa" }], "abc-1"), false, "no está")
 eq(blockAlreadyFromMessage([], ""), false, "sin id")
+
+// §173: reminder nuevo (otro id) del mismo bill ya en AGENDA casa por huella.
+const vzBlocks = [{ date: "2026-12-11", note: "Bill — Verizon — $38.03\nSource message: vz-original" }]
+const vzReminder = extractBill("Verizon reminder: your bill of $38.03 is due today, December 11, 2026.", { fromName: "Verizon", now: new Date(2026, 11, 11, 11, 53) })
+eq(agendaBlockForBill(vzBlocks, "vz-reminder-nuevo", vzReminder, ["Verizon"])?.date, "2026-12-11", "reminder Verizon casa por monto+fecha")
+eq(agendaBlockForBill(vzBlocks, "otro", extractBill("Verizon bill $99.00 due December 20, 2026", { fromName: "Verizon", now }), ["Verizon"]), undefined, "otro monto no casa")
+eq(agendaBlockForBill([{ date: "2026-12-11", note: "Bill — T-Mobile — $38.03" }], "x", vzReminder, ["Verizon"])?.date, "2026-12-11", "monto+fecha casa aunque nombre difiera")
 
 console.log(`bill-detect: ${n}/${n}`)

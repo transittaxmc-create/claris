@@ -93,10 +93,10 @@ export async function POST(req: Request) {
   const since = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString()
   const displayByKind: Record<string, string> = { transport: "19342081400", personal: "19342008109" }
 
-  const results: Record<string, { seen: number; imported: number; duplicates: number; errors: number; errorReasons?: Record<string, number>; error?: string }> = {}
+  const results: Record<string, { seen: number; imported: number; duplicates: number; errors: number; errorReasons?: Record<string, number>; error?: string; latestAt?: string | null; latestInboundAt?: string | null; latestOutboundAt?: string | null }> = {}
   for (const account of accounts) {
-    const tally: { seen: number; imported: number; duplicates: number; errors: number; errorReasons: Record<string, number> } =
-      { seen: 0, imported: 0, duplicates: 0, errors: 0, errorReasons: {} }
+    const tally: { seen: number; imported: number; duplicates: number; errors: number; errorReasons: Record<string, number>; latestAt: string | null; latestInboundAt: string | null; latestOutboundAt: string | null } =
+      { seen: 0, imported: 0, duplicates: 0, errors: 0, errorReasons: {}, latestAt: null, latestInboundAt: null, latestOutboundAt: null }
     results[account.id] = tally
     try {
       let cursor: string | null = null
@@ -118,6 +118,10 @@ export async function POST(req: Request) {
           if (msg.direction === "outbound" && ["failed", "indeterminate", "pending", "queued"].includes(String(msg.status || ""))) continue
           if (!msg.wamid && !msg.id) continue
           tally.seen++
+          const msgAt = msg.sentAt || msg.createdAt || null
+          if (msgAt && (!tally.latestAt || msgAt > tally.latestAt)) tally.latestAt = msgAt
+          if (msgAt && msg.direction === "inbound" && (!tally.latestInboundAt || msgAt > tally.latestInboundAt)) tally.latestInboundAt = msgAt
+          if (msgAt && msg.direction !== "inbound" && (!tally.latestOutboundAt || msgAt > tally.latestOutboundAt)) tally.latestOutboundAt = msgAt
           const event = historyToEvent(msg, account.phoneNumberId, displayByKind[account.kind] || "")
           const body = JSON.stringify(event)
           const sig = "sha256=" + createHmac("sha256", account.secret).update(body, "utf8").digest("hex")
