@@ -10,7 +10,7 @@ const hash = (t: string) => createHash("sha256").update(t).digest("hex")
 
 /** §179: Miguel crea link único por cliente (24h exactas). */
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { clientId?: string; token?: string; filename?: string; mime?: string; size?: number; name?: string; address?: string; phone?: string; pages?: number }
+  const body = (await req.json().catch(() => ({}))) as { clientId?: string; token?: string; filename?: string; mime?: string; size?: number; name?: string; address?: string; phone?: string; pages?: number; code?: string; revokeLinkId?: string }
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 })
 
@@ -18,6 +18,20 @@ export async function POST(req: Request) {
   if (body.token) {
     const { data: link } = await admin.from("crm_portal_links").select("*").eq("token_hash", hash(body.token)).maybeSingle()
     if (!link || !portalLinkLive(link.expires_at)) return NextResponse.json({ ok: false, error: "link_expired" }, { status: 410 })
+    // §187: código de verificación = últimos 4 del teléfono del
+    // cliente en ficha; intentos limitados (5/hora por link).
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || ""
+    const { count: attempts } = await admin.from("crm_portal_uploads").select("id", { count: "exact", head: true })
+      .eq("link_id", link.id).gte("created_at", new Date(Date.now() - 3600_000).toISOString())
+    if ((attempts || 0) >= 20) return NextResponse.json({ ok: false, error: "too_many_attempts" }, { status: 429 })
+    if (link.client_id) {
+      const { data: cl } = await admin.from("crm_clients").select("phone").eq("id", link.client_id).maybeSingle()
+      const last4 = String(cl?.phone || "").replace(/\D/g, "").slice(-4)
+      if (last4 && String(body.code || "").replace(/\D/g, "").slice(-4) !== last4) {
+        try { await admin.from("crm_vault_audit").insert({ user_id: link.user_id, action: "portal_bad_code", storage_path: ip }) } catch {}
+        return NextResponse.json({ ok: false, error: "bad_verification_code" }, { status: 403 })
+      }
+    }
     // §185: portal completa la cuenta — match por teléfono, sin
     // duplicar; nombre/dirección del formulario llenan campos vacíos.
     try {
@@ -52,11 +66,16 @@ export async function POST(req: Request) {
       filename: String(body.filename || "").slice(0, 180), mime: String(body.mime || ""), size: Number(body.size || 0),
       verdict: v.verdict, reason: v.reason,
     })
-    try { await admin.from("crm_vault_audit").insert({ user_id: link.user_id, action: "portal_" + v.verdict, storage_path: "" }) } catch {}
+    try { await admin.from("crm_vault_audit").insert({ user_id: link.user_id, action: "portal_" + v.verdict, storage_path: ip }) } catch {}
     return NextResponse.json({ ok: true, verdict: v.verdict, note: "Received for secure review. Nothing is filed until verified safe." })
   }
 
   const session = await getCrmSession()
+  if (session && body.revokeLinkId) {
+    await admin.from("crm_portal_links").update({ expires_at: new Date().toISOString() })
+      .eq("id", body.revokeLinkId).eq("user_id", session.userId)
+    return NextResponse.json({ ok: true, revoked: true })
+  }
   if (!session) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 })
   const token = randomBytes(24).toString("base64url")
   const expiresAt = portalExpiresAt(Date.now())

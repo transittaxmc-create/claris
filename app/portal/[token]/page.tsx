@@ -115,7 +115,7 @@ export default function PortalPage() {
   const { token } = useParams<{ token: string }>()
   const [pages, setPages] = useState<Page[]>([])
   const [msg, setMsg] = useState("")
-  const [form, setForm] = useState({ name: "", address: "", phone: "" })
+  const [form, setForm] = useState({ name: "", address: "", phone: "", code: "" })
   const fileRef = useRef<HTMLInputElement>(null)
 
   const add = async (files: FileList | null) => {
@@ -147,6 +147,7 @@ export default function PortalPage() {
       </div>
       <input style={input} placeholder="Full name" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
       <input style={input} placeholder="Address" autoComplete="street-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+      <input style={input} placeholder="Verification code (last 4 of your phone)" inputMode="numeric" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
       <input style={input} placeholder="Phone" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
 
       <ScanGuide onCapture={(f) => void add([f] as unknown as FileList)} />
