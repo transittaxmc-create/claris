@@ -27,6 +27,7 @@ import { evalCalc } from "@/lib/crm/calculator"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
 import { paymentCompletionPatch } from "@/lib/crm/stage"
+import { cashClose } from "@/lib/crm/cash-payment"
 import { PaymentAuditPanel } from "./payment-audit-panel"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
@@ -314,45 +315,7 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
   })
   const print = async (source: HTMLElement | null) => {
     if (!source) { ctx.toast(tx("Receipt view is not ready. Reopen Trip Detail and try again.")); return }
-    const usesSquareTerminal = reservation.paid && reservation.paymentMethod === "Square" && Boolean(reservation.payRef)
-    // window.open must run directly inside the tap handler, before any await,
-    // otherwise Safari/iOS may block the local-print fallback on auth failure.
-    const reservedPrintWindow = usesSquareTerminal ? window.open("", "_blank") : undefined
-    if (usesSquareTerminal) {
-      try {
-        const started = await fetch("/api/crm/square/receipt", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: reservation.id, duplicate: reservation.receiptChoice === "print" || reservation.receiptChoice === "reprint" }) })
-        const created = await started.json()
-        if (!started.ok) {
-          // Printing the receipt already displayed in Trip Detail is a local
-          // browser action. It must remain available even when the optional
-          // Square Terminal session/MFA is unavailable. Terminal printing
-          // itself stays protected by the authenticated server endpoint.
-          if ([401, 403].includes(started.status) || created.error === "unauthorized" || created.error === "mfa_required") {
-            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")), reservedPrintWindow)
-            if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
-            return
-          }
-          throw new Error(created.message || created.error || "square_receipt_request_failed")
-        }
-        if (!created.receiptActionId) throw new Error("Square did not return a receipt action ID.")
-        for (let i = 0; i < 60; i++) {
-          await new Promise((resolve) => setTimeout(resolve, 2000))
-          const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { credentials: "same-origin", cache: "no-store" })
-          const state = await check.json()
-          if (check.status === 401 || check.status === 403 || state.error === "unauthorized" || state.error === "mfa_required") {
-            const opened = openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")), reservedPrintWindow)
-            if (opened) ctx.toast(tx("Opened the Trip Detail receipt for local printing. Square Terminal printing requires an authenticated, verified session."))
-            return
-          }
-          if (!check.ok) throw new Error(state.message || state.error || "Square receipt status could not be checked.")
-          if (state.status === "COMPLETED") { reservedPrintWindow?.close(); ctx.updateReservation(reservation.id, { receiptChoice: created.duplicate ? "reprint" : "print", updatedAt: new Date().toISOString() }); ctx.toast(tx("Square Terminal receipt printed.")); return }
-          if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square Terminal could not complete the receipt.")
-        }
-        reservedPrintWindow?.close()
-        ctx.toast(tx("Square Terminal receipt is still pending. Check the terminal before retrying."))
-      } catch (error) { reservedPrintWindow?.close(); ctx.toast(error instanceof Error ? error.message : tx("Square Terminal receipt failed.")) }
-      return
-    }
+    // §194/§160: imprimir es local siempre; nada llama a Square.
     openTripReceiptPrint(source, () => ctx.toast(tx("Printing was blocked. Open this page in Safari and try Print again.")))
   }
   const prepare = (channel: "whatsapp" | "sms" | "email") => {
@@ -502,15 +465,13 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [squareAttempt, setSquareAttempt] = useState<{ reservationId: string; key: string; uncertain: boolean } | null>(null)
   const [priceEdit, setPriceEdit] = useState(false)
   const [tenderedN, setTenderedN] = useState(0)
-  const [cashPaymentBusy, setCashPaymentBusy] = useState(false)
-  const [cashPaymentKey, setCashPaymentKey] = useState<{ reservationId: string; key: string } | null>(null)
   const [textPreview, setTextPreview] = useState("")
   const [squareBusy, setSquareBusy] = useState(false)
   const [squareCheckoutId, setSquareCheckoutId] = useState<string | null>(null)
   const [squareMessage, setSquareMessage] = useState("")
   const [externalReceivedN, setExternalReceivedN] = useState(0)
   const [manualPaymentBusy, setManualPaymentBusy] = useState(false)
-  const [squareCashBusy, setSquareCashBusy] = useState(false)
+  const [cashTotalN, setCashTotalN] = useState(0)
   const [cashAppInvoiceBusy, setCashAppInvoiceBusy] = useState(false)
   const [cashAppInvoiceId, setCashAppInvoiceId] = useState<string | null>(null)
   const [cashAppInvoiceUrl, setCashAppInvoiceUrl] = useState("")
@@ -587,7 +548,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       })
     })
     setPopup(null)
-    setDone(true)
+    ctx.patchUi({ paySel: null, receiptSel: targets[0].id })
     const payVia = String(patch.payVia || "")
     if (["Square Terminal", "Square Invoice Card", "Square Cash App Pay"].includes(payVia) && typeof patch.payRef === "string" && patch.payRef) {
       void requestSquareTerminalReceipt(targets[0].id)
@@ -646,7 +607,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
           updatedAt: paidAt,
         })
         setPopup(null)
-        setDone(true)
+        ctx.patchUi({ paySel: null, receiptSel: r.id })
         ctx.toast(tx("Payment recorded and the receipt is ready. Square is not connected, so this transfer was not sent to Square. Confirm the funds in your own account."))
         return
       }
@@ -677,41 +638,37 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
     }
   }
 
-  async function recordSquareCashPayment() {
-    if (group || targets.length !== 1) { ctx.toast(tx("Record cash one trip at a time so Square and the trip receipt reconcile exactly.")); return }
-    const cashTendered = tenderedN
-    if (!Number.isFinite(cashTendered) || cashTendered <= 0) {
-      ctx.toast(tx("Enter the exact cash amount received before confirming payment."))
-      return
-    }
-    const cashTenderedCents = Math.round(cashTendered * 100)
-    if (!Number.isSafeInteger(cashTenderedCents) || cashTenderedCents <= 0) {
-      ctx.toast(tx("Enter a valid cash amount in dollars and cents."))
-      return
-    }
-    setSquareCashBusy(true)
-    try {
-      const synced = await fetch("/api/crm/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upsertReservations: targets }) })
-      const syncData = await synced.json().catch(() => ({})) as { ok?: boolean; written?: { reservations?: string[] } }
-      if (!synced.ok || !syncData.ok || !targets.every(t => syncData.written?.reservations?.includes(t.id))) throw new Error(tx("Trip and tip details could not be saved. The Square cash record was not created."))
-      const response = await fetch("/api/crm/square/cash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: r!.id, cashTenderedCents }) })
-      const result = await response.json()
-      if (!response.ok && ["square_not_connected", "square_application_credentials_not_configured", "live_payments_disabled"].includes(result.error)) {
-        const paidAt = new Date().toISOString()
-        const change = Math.max(0, Math.round((cashTendered - total) * 100) / 100)
-        ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Cash (manual confirmation)", payRef: "", cashTendered, cashChange: change, paid: true, paidAt, ...paymentCompletionPatch(r!, paidAt), updatedAt: paidAt })
-        setPopup(null); setDone(true)
-        ctx.toast(tx("Cash is recorded and the receipt is ready. Square is not connected, so this payment was not sent to Square."))
-        return
-      }
-      if (!response.ok) throw new Error(result.error || "square_cash_payment_failed")
-      if (!result.paymentId || result.sourceType !== "CASH" || !result.eventId) throw new Error("square_cash_provider_and_audit_confirmation_missing")
-      const paidAt = typeof result.paidAt === "string" ? result.paidAt : new Date().toISOString()
-      ctx.updateReservation(r!.id, { paymentMethod: "Efectivo", payVia: "Square Cash", payRef: result.paymentId, cashTendered: cashTenderedCents / 100, cashChange: Number(result.cashChangeCents || 0) / 100, paid: true, paidAt, ...paymentCompletionPatch(r!, paidAt), updatedAt: paidAt })
-      setPopup(null); setDone(true); ctx.toast(tx("Cash recorded in Square as CASH and verified in the payment audit."))
-      void requestSquareTerminalReceipt(r!.id)
-    } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square cash payment could not be recorded.")) }
-    finally { setSquareCashBusy(false) }
+  /** §194 (Miguel, 2026-12-11, foto en vivo): CONFIRM CASH registra
+   *  el pago EN COPILOTO como PAID · Cash. Antes llamaba a
+   *  la ruta cash de Square, que desde §160 responde 410
+   *  square_disconnected, y ese error salía como toast sin cerrar el
+   *  viaje. Cash nunca va a Square. Si el total del viaje está en
+   *  $0, el total que Miguel puso en esta pantalla queda como fare
+   *  del viaje: nunca PAID $0.00. */
+  function recordCash() {
+    const closeCash = cashClose(total, cashTotalN, tenderedN)
+    if (closeCash.needsTotal) { ctx.toast(tx("Enter the trip total first.")); return }
+    if (tenderedN <= 0) { ctx.toast(tx("Enter the exact cash amount received before confirming payment.")); return }
+    if (closeCash.missing > 0) { ctx.toast(tx("The cash received is less than the trip total.")); return }
+    if (group && total <= 0) { ctx.toast(tx("Set the fare on each trip first, then record the cash.")); return }
+    const paidAt = new Date().toISOString()
+    targets.forEach((t, i) => {
+      ctx.updateReservation(t.id, {
+        ...(total <= 0 && i === 0 ? { fare: closeCash.effectiveTotal } : {}),
+        paymentMethod: "Efectivo",
+        payVia: "Cash",
+        payRef: "",
+        cashTendered: i === 0 ? tenderedN : 0,
+        cashChange: i === 0 ? closeCash.change : 0,
+        paid: true,
+        paidAt,
+        ...paymentCompletionPatch(t, paidAt),
+        updatedAt: paidAt,
+      })
+    })
+    setPopup(null)
+    ctx.toast(tx("PAID · Cash recorded in Copiloto."))
+    ctx.patchUi({ paySel: null, receiptSel: r!.id })
   }
 
   function charge() {
@@ -975,22 +932,6 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
 
   async function receipt(choice: string) {
     if (choice === "email" && !client?.email) { ctx.toast(tx("This client has no email on file — the receipt was not sent and the choice was not saved. Add the email in the client file first.")); return }
-    if (choice === "print" && r && (r.paymentMethod === "Square" || method === "Square") && r.payRef) {
-      try {
-        const started = await fetch("/api/crm/square/receipt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reservationId: r.id, duplicate: false }) })
-        const created = await started.json()
-        if (!started.ok) throw new Error(created.error || "square_receipt_request_failed")
-        for (let i = 0; i < 60; i++) {
-          await new Promise((resolve) => setTimeout(resolve, 2000))
-          const check = await fetch("/api/crm/square/receipt/" + encodeURIComponent(created.receiptActionId), { cache: "no-store" })
-          const state = await check.json()
-          if (state.status === "COMPLETED") { for (const t of targets) ctx.updateReservation(t.id, { receiptChoice: "print" }); ctx.toast(tx("Square Terminal receipt printed.")); return }
-          if (["FAILED", "CANCELED", "CANCELLED"].includes(state.status)) throw new Error("Square Terminal could not complete the receipt.")
-        }
-        ctx.toast(tx("Square Terminal receipt is still pending. Check the terminal before retrying."))
-      } catch (error) { ctx.toast(error instanceof Error ? error.message : tx("Square Terminal receipt failed.")) }
-      return
-    }
     const cashTendered = r!.paymentMethod === "Efectivo" ? Number(r!.cashTendered) : 0
     if (r!.paymentMethod === "Efectivo" && (!Number.isFinite(cashTendered) || cashTendered <= 0)) {
       ctx.toast(tx("Cash amount is missing. Correct the payment record before issuing this receipt."))
@@ -1049,61 +990,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const appId = payIdOf(ctx.vehicle, method)
   const appPhone = payPhoneOf(ctx.vehicle, method)
   const cashT = tenderedN
-  const cashChange = roundMoney(cashT - total)
-
-  async function recordCashInSquare() {
-    if (!ctx.signedIn || group) {
-      ctx.toast(tx("Square Sandbox cash recording requires a signed-in CRM session and one reservation."))
-      return
-    }
-    const key = cashPaymentKey?.reservationId === r!.id ? cashPaymentKey.key : crypto.randomUUID()
-    setCashPaymentKey({ reservationId: r!.id, key })
-    setCashPaymentBusy(true)
-    try {
-      const response = await fetch("/api/square/payments/cash", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clientId: r!.clientId || null,
-          reservationId: r!.id,
-          amountMinor: Math.round(total * 100),
-          cashTenderedMinor: Math.round((cashT || total) * 100),
-          idempotencyKey: key,
-        }),
-      })
-      const result = await response.json().catch(() => ({})) as {
-        ok?: boolean
-        error?: string
-        squarePaymentId?: string
-        status?: string
-        changeMinor?: number
-        duplicate?: boolean
-        reservationUpdated?: boolean | null
-      }
-      if (response.ok && result.ok && result.status === "completed" && result.squarePaymentId) {
-        setSquarePaymentRef(result.squarePaymentId)
-        setSquareReservationUpdated(result.reservationUpdated ?? null)
-        setCashPaymentKey(null)
-        ctx.refreshCloud()
-        setPopup(null)
-        setDone(true)
-        ctx.toast(tx("Cash payment recorded in Square Sandbox."))
-      } else if (response.status === 202 || result.error === "provider_unknown" || result.status === "approved" || result.status === "pending" || result.status === "unknown") {
-        ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
-      } else if (result.error === "not_connected") {
-        ctx.toast(tx("Connect Square Sandbox in Settings before recording this payment."))
-      } else if (result.error === "idempotency_conflict" || result.error === "duplicate_in_progress") {
-        ctx.toast(tx("This payment is already being processed. Refresh its status before trying again."))
-      } else {
-        if (result.error === "square_payment_failed") setCashPaymentKey({ reservationId: r!.id, key: crypto.randomUUID() })
-        ctx.toast(tx("Square Sandbox cash payment failed. The reservation was not marked paid."))
-      }
-    } catch {
-      ctx.toast(tx("Square payment status is uncertain. Retry this same action; do not start another payment."))
-    } finally {
-      setCashPaymentBusy(false)
-    }
-  }
+  const cashState = cashClose(total, cashTotalN, tenderedN)
+  const cashChange = cashState.change
 
   return (
     <div className="sheetwrap paywrap">
@@ -1229,10 +1117,14 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               ))}
             </div>
             <button type="button" className="pay2-charge" onClick={charge}>
-              ✓ {tx("CHARGE")} {money(total)}
+              {method === "Efectivo"
+                ? "✓ " + tx("RECORD CASH") + (total > 0 ? " — " + money(total) : "")
+                : method === "Square"
+                  ? "✓ " + tx("CHARGE CARD") + " — " + money(total)
+                  : "✓ " + tx("RECORD") + " " + payLabel(method).toUpperCase() + " — " + money(total)}
             </button>
             <button type="button" className="pay2-later" onClick={close}>
-              {tx("CHARGE LATER")}
+              {method === "Efectivo" ? tx("PAY LATER") : tx("CHARGE LATER")}
             </button>
           </>
         ) : (
@@ -1243,7 +1135,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               {group ? `${targets.length} ${tx("trips")} · ${client?.name || ""}` : `${r!.pickupAddress || ""} → ${r!.dropoffAddress || ""}`}
             </p>
             <p className="digits" style={{ marginTop: 12 }}>
-              {tx("PAID")} {money(total)}
+              {tx("PAID")} · {payLabel(r!.paymentMethod || method)} {money(total)}
             </p>
             <p className="kv" style={{ justifyContent: "center", gap: 8 }}>
               <span>{payLabel(r!.paymentMethod || method)}</span>
@@ -1252,7 +1144,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
             {/* Recibo blanco (spec 2026-12-05, punto 7): exactamente la
                 misma información que la imagen PNG que se comparte. */}
             <div className="pay2-receipt">
-              <p className="pay2-r-title">RECIBO</p>
+              <p className="pay2-r-title">Island City Transit</p>
+              <p style={{ textAlign: "center", fontWeight: 700, margin: "2px 0 8px" }}>Miguel Cabrera · RECIBO</p>
               <div className="pay2-r-meta">
                 <span>Cliente</span>
                 <b>{r!.passengerName || client?.name || "—"}</b>
@@ -1279,6 +1172,12 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 <span>Pago</span>
                 <b>{payLabel(r!.paymentMethod || method)}</b>
               </div>
+              {(r!.paymentMethod || method) === "Efectivo" && Number(r!.cashTendered) > 0 && (
+                <>
+                  <div className="pay2-r-meta"><span>CASH PAID</span><b>{money(Number(r!.cashTendered))}</b></div>
+                  <div className="pay2-r-meta"><span>Change</span><b>{money(Number(r!.cashChange) || 0)}</b></div>
+                </>
+              )}
               {(r!.paymentMethod || method) === "Square" && (
                 <>
                   <div className="pay2-r-stripe"><img src="/pay/stripe.svg" alt="Stripe" /></div>
@@ -1287,36 +1186,21 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               )}
               <p className="pay2-r-thanks">Gracias por viajar</p>
             </div>
-            <button type="button" className="btn" style={{ marginTop: 10, width: "100%", minHeight: 48 }} disabled={receiptPngBusy} onClick={() => void shareReceiptPng()}>
-              {receiptPngBusy ? tx("PLEASE WAIT…") : tx("Receipt image (PNG)")}
+            {/* §194: terminar y salir siempre — PRINT / SHARE / DONE.
+                Nada se envía solo: imprimir o compartir solo si
+                Miguel toca el botón. */}
+            <button type="button" className="btn primary" style={{ marginTop: 12, width: "100%", minHeight: 52, fontWeight: 800 }} onClick={() => void receipt("print")}>
+              {tx("PRINT RECEIPT")}
             </button>
-            {squareReservationUpdated === false && (
-              <div className="notebox">{tx("Square completed the payment, but Claris could not update the reservation. Refresh the CRM before attempting another charge.")}</div>
-            )}
-            {!receiptChoice ? (
-              <>
-                <p className="lab" style={{ marginTop: 14 }}>{tx("RECEIPT?")}</p>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => void receipt("print")}>
-                  {tx("Print receipt")}
-                </button>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => void receipt("text")}>
-                  {tx("Send receipt by text")}
-                </button>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => void receipt("email")}>
-                  {tx("Send receipt by email")}
-                </button>
-                <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => void receipt("none")}>
-                  {tx("No receipt")}
-                </button>
-              </>
-            ) : (
-              <>
-                <p style={{ marginTop: 10, color: "var(--muted)" }}>{tx(RECEIPT_LABEL[receiptChoice] || "")}</p>
-                <button type="button" className="btn primary" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={close}>
-                  {tx("CLOSE")}
-                </button>
-              </>
-            )}
+            <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 52, fontWeight: 800 }} disabled={receiptPngBusy} onClick={() => void shareReceiptPng()}>
+              {receiptPngBusy ? tx("PLEASE WAIT…") : tx("SHARE RECEIPT")}
+            </button>
+            <button type="button" className="btn" style={{ marginTop: 8, width: "100%", minHeight: 48 }} onClick={() => void receipt("text")}>
+              {tx("Send receipt by text")}
+            </button>
+            <button type="button" className="btn primary" style={{ padding: 18, fontSize: 17, marginTop: 14, width: "100%" }} onClick={close}>
+              {tx("DONE")}
+            </button>
           </div>
         )}
       </div>
@@ -1388,37 +1272,43 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               <b>{tx("Cash")}</b>
               <button type="button" className="x" aria-label={tx("Close")} onClick={() => setPopup(null)}>✕</button>
             </div>
-            <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
+            {total > 0 ? (
+              <>
+                <p className="lab" style={{ textAlign: "center" }}>{tx("TRIP TOTAL")}</p>
+                <p className="digits" style={{ textAlign: "center" }}>{money(total)}</p>
+              </>
+            ) : (
+              <div className="fld">
+                <label>{tx("Trip total ($) — the trip is at $0.00, put the total here")}</label>
+                <MoneyField value={cashTotalN} onChange={setCashTotalN} placeholder="0.00" />
+              </div>
+            )}
             <div className="fld">
               <label>{tx("Exact cash amount received ($)")}</label>
               <MoneyField value={tenderedN} onChange={setTenderedN} placeholder="0.00" />
             </div>
-            <p style={{ color: "var(--muted)", fontWeight: 600 }}>
-              {cashT > 0
-                ? cashChange >= 0
-                  ? tx("Change:") + " " + money(cashChange)
-                  : tx("Still missing:") + " " + money(-cashChange)
-                : tx("Enter the amount actually received. The receipt will show this exact CASH amount.")}
-            </p>
-            {!group && ctx.signedIn && (
-              <button
-                type="button"
-                className="btn green"
-                style={{ height: 48, borderRadius: 8, width: "100%" }}
-                disabled={cashPaymentBusy || total <= 0 || (cashT > 0 && cashChange < 0)}
-                onClick={() => void recordCashInSquare()}
-              >
-                {cashPaymentBusy ? tx("Recording in Square…") : tx("RECORD CASH IN SQUARE SANDBOX")}
+            {total <= 0 && tenderedN > 0 && cashTotalN <= 0 && (
+              <button type="button" className="btn" style={{ width: "100%", minHeight: 48, marginBottom: 8 }} onClick={() => setCashTotalN(tenderedN)}>
+                {tx("USE")} {money(tenderedN)} {tx("AS THE TRIP TOTAL")}
               </button>
             )}
+            <p style={{ color: "var(--muted)", fontWeight: 600 }}>
+              {cashState.needsTotal
+                ? tx("Enter the trip total first.")
+                : cashT > 0
+                  ? cashState.missing > 0
+                    ? tx("Still missing:") + " " + money(cashState.missing)
+                    : tx("Change:") + " " + money(cashState.change)
+                  : tx("Enter the amount actually received. The receipt will show this exact CASH amount.")}
+            </p>
             <button
               type="button"
               className="btn primary"
-              style={{ height: 48, borderRadius: 8, width: "100%" }}
-              disabled={squareCashBusy || tenderedN <= 0 || cashChange < 0}
-              onClick={() => void recordSquareCashPayment()}
+              style={{ height: 52, borderRadius: 8, width: "100%", fontWeight: 800 }}
+              disabled={!cashState.canConfirm}
+              onClick={recordCash}
             >
-              {squareCashBusy ? tx("RECORDING CASH IN SQUARE…") : tx("CONFIRM CASH")}
+              {tx("CONFIRM CASH")}{cashState.effectiveTotal > 0 ? " · " + money(cashState.effectiveTotal) : ""}
             </button>
             <button type="button" className="btn" style={{ marginTop: 8, width: "100%" }} onClick={() => setPopup(null)}>
               {tx("Cancel")}

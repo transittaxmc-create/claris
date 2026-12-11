@@ -23,7 +23,9 @@
  * lib/crm/barcode). El documento del recibo guardado
  * (trip-receipt-print) lleva el mismo barcode con su receiptId.
  */
+import { useState } from "react"
 import type { CrmCtx } from "./ctx"
+import { buildDarkReceiptPng, shareOrDownloadReceiptPng } from "./receipt-png"
 import { money, parseTimeParts } from "./helpers"
 import { tx } from "./i18n"
 import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
@@ -101,12 +103,17 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      caracteres, mayúsculas) — dato real de ESTA reserva, estable;
      el snapshot le añade su sufijo de versión (-V#) al guardarse. */
   const tripCode = "TR-" + (r.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase()
+  const [textPreview, setTextPreview] = useState(false)
+  const [shareBusy, setShareBusy] = useState(false)
+  const isCash = r.paymentMethod === "Efectivo" && r.paid && Number(r.cashTendered) > 0
+  const paidMethodLabel = /stripe/i.test(r.payVia || "") ? "Stripe" : payLabel(r.paymentMethod)
 
   const fareLines: Array<[string, number]> = [
     [tx("Fare"), Number(r.fare) || 0],
     [tx("Tip"), tip],
     [tx("Tolls"), Number(r.tolls) || 0],
     ...(waitFeeOf(r) > 0 ? [[tx("Waiting"), waitFeeOf(r)] as [string, number]] : []),
+    ...(isCash ? [[tx("CASH PAID"), Number(r.cashTendered)] as [string, number], [tx("Change"), Number(r.cashChange) || 0] as [string, number]] : []),
   ]
 
   const shareText = [
@@ -117,25 +124,46 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     `${tx("Pickup")}: ${r.pickupAddress || "—"}`,
     `${tx("Destination")}: ${r.dropoffAddress || "—"}`,
     `${tx("Fare")} ${money(Number(r.fare) || 0)} · ${tx("Tolls")} ${money(Number(r.tolls) || 0)} · ${tx("Tip")} ${money(tip)}`,
-    `${tx("Total")} ${money(total)}${r.paid ? ` · ${tx("PAID")} · ${payLabel(r.paymentMethod)}` : ""}`,
+    `${tx("Total")} ${money(total)}${r.paid ? ` · ${tx("PAID")} · ${paidMethodLabel}` : ""}`,
   ].join("\n")
 
+  /** §194: SHARE manda la IMAGEN del recibo oscuro de la foto de
+   *  Miguel (WhatsApp/texto/email desde la hoja del sistema): el
+   *  cliente lo ve como un recibo en su pantalla. Solo si Miguel
+   *  toca Share; nada automático. */
   async function doShare() {
+    setShareBusy(true)
     try {
-      if (typeof navigator !== "undefined" && "share" in navigator) {
-        await (navigator as Navigator & { share: (d: { title?: string; text?: string }) => Promise<void> }).share({ title: "Island City Transit — Receipt", text: shareText })
-        ctx.toast(tx("Receipt shared."))
-        return
-      }
-      throw new Error("no-share")
-    } catch {
-      try {
-        await navigator.clipboard.writeText(shareText)
-        ctx.toast(tx("Receipt copied — paste it wherever you want to send it."))
-      } catch {
-        ctx.toast(tx("Sharing is not available on this device."))
-      }
+      const blob = await buildDarkReceiptPng({
+        code: tripCode, clientName: name, dateLine,
+        pickup: r!.pickupAddress || "—", destination: r!.dropoffAddress || "—",
+        lines: fareLines.map(([l, a]) => [l, money(a)] as [string, string]),
+        total: money(total),
+        paidLabel: r!.paid ? `${tx("PAID")} ${payLabel(r!.paymentMethod)}` : tx("NOT PAID"),
+      })
+      const how = await shareOrDownloadReceiptPng(blob, "receipt-" + tripCode + ".png")
+      ctx.toast(tx(how === "shared" ? "Receipt image shared." : "Receipt image downloaded."))
+    } catch { ctx.toast(tx("The receipt image could not be created.")) }
+    finally { setShareBusy(false) }
+  }
+
+  /** §194 TEXT RECEIPT: Miguel ve el texto exacto y confirma; recién
+   *  ahí se encola (record en el hilo/ficha). El SMS de Copiloto no
+   *  adjunta imagen hoy: la imagen del recibo viaja por SHARE. */
+  function doText() {
+    const recipient = (client?.phone || r!.passengerPhone || "").trim()
+    const digits = recipient.replace(/\D/g, "")
+    if (digits.length < 10 || digits.length > 15) {
+      ctx.toast(tx("This client has no valid phone number on file — the receipt was not queued."))
+      return
     }
+    if (!textPreview) { setTextPreview(true); return }
+    ctx.queueOutgoing({
+      clientId: r!.clientId, reservationId: r!.id, channel: "SMS", lane: "sms_transport", fn: "transport",
+      fromName: "Island City Transit", fromPhone: recipient, body: shareText, draftReply: "",
+    })
+    setTextPreview(false)
+    ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
   }
 
   /* §168: PRINT funciona también en la app instalada (window.print
@@ -160,7 +188,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       `<hr>`,
       ...fareLines.map(([label, amount]) => `<div class="row"><span>${esc(label)}</span><b>${esc(money(amount))}</b></div>`),
       `<div class="row total"><span>Total</span><b>${esc(money(total))}</b></div>`,
-      res.paid ? `<div class="paid">PAID · ${esc(payLabel(res.paymentMethod))}</div>` : `<div class="paid">NOT PAID</div>`,
+      res.paid ? `<div class="paid">PAID · ${esc(paidMethodLabel)}</div>` : `<div class="paid">NOT PAID</div>`,
       `<hr>`,
       `<div class="thanks">Thank you for riding with us</div>`,
       `<div class="driver">Miguel Cabrera · Island City Transit</div>`,
@@ -217,6 +245,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div style={{ textAlign: "center", marginBottom: 12 }}>
             <div style={{ fontSize: 21, fontWeight: 900 }}>Island City Transit</div>
             <div style={{ fontSize: 14.5, fontWeight: 700, opacity: 0.85 }}>Miguel Cabrera</div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, opacity: 0.65, marginTop: 2 }}>TRIP RECEIPT · {tripCode}</div>
           </div>
           <div className="rc-row">
             <span className="rc-check">{I.checkBig}</span>
@@ -225,7 +254,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <div className="rc-sub">{dateLine}</div>
             </div>
             {r.paid ? (
-              <span className="rc-paid">{tx("PAID")} {payLabel(r.paymentMethod)}</span>
+              <span className="rc-paid">{tx("PAID")} {paidMethodLabel}</span>
             ) : (
               <span className="rc-paid owes">{tx("NOT PAID")}</span>
             )}
@@ -299,6 +328,21 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             {I.mail} {tx("Email Receipt")}
           </button>
         </div>
+        <div className="rc-btnrow">
+          <button type="button" className="rc-btn" onClick={doText}>
+            {tx("Text Receipt")}
+          </button>
+          <button type="button" className="rc-btn" disabled={shareBusy} onClick={() => void doShare()}>
+            {I.share} {shareBusy ? tx("PLEASE WAIT…") : tx("Share Receipt")}
+          </button>
+        </div>
+        {textPreview && (
+          <div className="notebox" style={{ marginBottom: 10, whiteSpace: "pre-wrap" }}>
+            <b>{tx("This exact text will be queued:")}</b>{"\n"}{shareText}
+            <button type="button" className="btn primary" style={{ width: "100%", minHeight: 48, marginTop: 10 }} onClick={doText}>{tx("QUEUE THIS TEXT")}</button>
+            <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => setTextPreview(false)}>{tx("Cancel")}</button>
+          </div>
+        )}
         <button type="button" className="rc-done" onClick={() => ctx.patchUi({ receiptSel: null, resSel: null })}>
           {tx("Done")}
         </button>
@@ -330,7 +374,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <span>TOTAL</span>
           <span>{money(total)}</span>
         </div>
-        <div>Payment: {r.paid ? `PAID · ${payLabel(r.paymentMethod)}` : "NOT PAID"}</div>
+        <div>Payment: {r.paid ? `PAID · ${paidMethodLabel}` : "NOT PAID"}</div>
         <div>Driver: {vehicle.driver || "Miguel"}</div>
         {!!vehicleName && <div>Vehicle: {vehicleName} · Plate {vehicle.plate || "—"}</div>}
         <div>--------------------------------</div>
