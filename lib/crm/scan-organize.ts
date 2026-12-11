@@ -4,7 +4,7 @@
 // no se inventa (queda como Miguel/cliente lo dejó).
 export type ScanPage = { name: string; size: number; mime: string; pageNo?: number | null }
 export function detectPageNo(name: string): number | null {
-  const m = /(?:page|pagina|página|p\.?|sheet)[ _-]?(\d{1,3})\b/i.exec(name) || /[_-](\d{1,3})\.(?:jpe?g|png|pdf)$/i.exec(name)
+  const m = /(?:page|pagina|página|p\.?|sheet)[ _-]?(\d{1,3})/i.exec(name) || /[_-](\d{1,3})\.(?:jpe?g|png|pdf)$/i.exec(name)
   return m ? Number(m[1]) : null
 }
 export function organizePages<T extends ScanPage>(pages: T[]): { ordered: T[]; warnings: string[] } {
