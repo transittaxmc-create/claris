@@ -430,6 +430,16 @@ export function CopilotoApp() {
   }, [])
 
   useEffect(() => {
+    // §168 (Miguel, 2026-12-11: «cada vez tengo que ser yo quien diga
+    // que no sincroniza»): la raíz solo chequeaba al abrir y pintaba
+    // un banner chiquito — una app dejada abierta en un teléfono
+    // corría la versión vieja para siempre y cada teléfono pintaba
+    // distinto. Ahora, misma disciplina que la Sala (§119): chequeo
+    // al abrir, a los 8s, cada 60s, al restaurar (pageshow) y al
+    // volver al frente; dos veredictos «older» seguidos → recarga
+    // automática UNA vez por sha de producción (marca sessionStorage,
+    // sin bucle); si tras recargar sigue vieja, banner claro. Así
+    // iPhone y Samsung convergen solos a la misma versión.
     const propio = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
     if (!propio) return
     let vivo = true
@@ -446,8 +456,17 @@ export function CopilotoApp() {
         )
         if (estado === "older") {
           desajustes += 1
-          if (desajustes >= 2) setCopiaVieja(data.short ?? data.sha.slice(0, 7))
           setVersionPrueba(null)
+          if (desajustes < 2) return
+          const key = "claris_app_reloaded_for_" + data.sha
+          let already = false
+          try { already = sessionStorage.getItem(key) === "1" } catch {}
+          if (!already) {
+            try { sessionStorage.setItem(key, "1") } catch {}
+            window.location.reload()
+          } else {
+            setCopiaVieja(data.short ?? data.sha.slice(0, 7))
+          }
         } else if (estado === "newer") {
           // Preview más nueva que producción: aviso informativo, no "copia vieja".
           desajustes = 0
@@ -460,11 +479,19 @@ export function CopilotoApp() {
         }
       } catch {}
     }
-    revisar()
-    const id = window.setTimeout(revisar, 8000)
+    void revisar()
+    const id = window.setTimeout(() => void revisar(), 8000)
+    const cadaMinuto = window.setInterval(() => void revisar(), 60000)
+    const onShow = () => { void revisar() }
+    const onVis = () => { if (document.visibilityState === "visible") void revisar() }
+    window.addEventListener("pageshow", onShow)
+    document.addEventListener("visibilitychange", onVis)
     return () => {
       vivo = false
       window.clearTimeout(id)
+      window.clearInterval(cadaMinuto)
+      window.removeEventListener("pageshow", onShow)
+      document.removeEventListener("visibilitychange", onVis)
     }
   }, [])
 

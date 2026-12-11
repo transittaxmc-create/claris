@@ -11,6 +11,7 @@ const ok = (cond: boolean, label: string) => { assert.ok(cond, label); n++ }
 const css = readFileSync(new URL("../components/copiloto/crm/crm-styles.ts", import.meta.url), "utf8")
 const msg = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
 const ctx = readFileSync(new URL("../components/copiloto/crm/ctx.ts", import.meta.url), "utf8")
+const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
 const manual = readFileSync(new URL("../components/copiloto/how-it-works-screen.tsx", import.meta.url), "utf8")
 
 // Arriba SOLO esas 4 cosas, en ese orden, una fila.
@@ -66,5 +67,12 @@ ok(msg.includes("infoBanner(m, ctx.clients)"), "§156 banner sigue")
 ok(msg.includes("<AddToCalendar ctx={ctx} m={m} />"), "§141 Add to calendar sigue")
 ok(manual.includes("§168 MESSAGES CLEAN AND WIDE"), "manual §168 en el mismo commit")
 ok(manual.indexOf("§168") < manual.indexOf("§167 OUTGOING"), "§168 antes que §167 en el índice")
+
+// Ampliación: los dos teléfonos convergen solos a la misma versión.
+ok(app.includes("claris_app_reloaded_for_"), "auto-recarga una vez por sha")
+ok(app.includes("window.setInterval(() => void revisar(), 60000)"), "rechequeo cada 60s")
+ok(app.includes('window.addEventListener("pageshow", onShow)'), "rechequeo al restaurar")
+ok(app.includes('document.addEventListener("visibilitychange", onVis)'), "rechequeo al volver al frente")
+ok(app.includes("window.location.reload()"), "recarga automática, no banner eterno")
 
 console.log(`messages-clean-168: ${n}/${n} OK`)
