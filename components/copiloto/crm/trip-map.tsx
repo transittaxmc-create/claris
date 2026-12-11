@@ -81,19 +81,26 @@ export function TripMapBlock({
 
   // ¿Hay llave de TomTom en el servidor? (sonda sin coste de ruta)
   useEffect(() => {
+    /* §171: un fallo de red de la sonda NO es «falta la llave» —
+       a las 09:57 el mapa pintaba y a las 10:11 decía key missing.
+       Se reintenta una vez; si sigue fallando queda desconocido
+       (null) y el bloque se compacta sin acusar la llave. */
     let alive = true
-    fetch("/api/crm/tomtom/route", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ probe: true }),
-    })
-      .then((res) => res.json())
-      .then((data: { configured?: boolean }) => {
-        if (alive) setConfigured(!!data.configured)
+    const probe = (retry: boolean) => {
+      fetch("/api/crm/tomtom/route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ probe: true }),
       })
-      .catch(() => {
-        if (alive) setConfigured(false)
-      })
+        .then((res) => res.json())
+        .then((data: { configured?: boolean }) => {
+          if (alive) setConfigured(!!data.configured)
+        })
+        .catch(() => {
+          if (alive && retry) window.setTimeout(() => { if (alive) probe(false) }, 3000)
+        })
+    }
+    probe(true)
     return () => {
       alive = false
     }
@@ -215,33 +222,28 @@ export function TripMapBlock({
 
   return (
     <section className="tdcard td-mapcard" data-map-ready={configured === true && view ? "1" : "0"}>
+      {/* §171: UNA sola fila arriba del mapa — Live map + GPS +
+          selector de navegación. Antes el selector vivía en su
+          propia fila y dejaba un bloque de espacio vacío encima
+          del mapa (Miguel en vivo: «todavía hay mucho espacio»). */}
       <div className="td-maphead">
         <strong>{tx("Live map")}</strong>
         <span className={gpsReady ? "td-mapshare on" : "td-mapshare"}>
           <i />
           {tx(gpsReady ? "GPS on" : "Waiting for GPS")}
         </span>
-      </div>
-      {/* EL SITIO PROPIO DEL SELECTOR (orden de Miguel, 2026-12-03
-          ~15:11 EST, manual §68): la elección de app de navegación
-          vive AQUÍ, en su fila rotulada dentro de la tarjeta del
-          mapa — ya no pegada al botón Navigate. Su menú abre EN
-          FLUJO bajo la fila (§103, 2026-12-05): empuja el contenido
-          en vez de encimarse sobre el texto del ETA, y se cierra
-          con Escape o tocando el disparador otra vez. */}
-      {onNavAppChange && (
-        <div style={{ padding: "0 14px 8px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--muted)" }}>{tx("Navigation app")}</span>
+        {onNavAppChange && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", whiteSpace: "nowrap" }}>{tx("Navigation app")}</span>
             <NavAppSegment value={navApp ?? "google"} onChange={onNavAppChange} variant="solo" />
-          </div>
-        </div>
-      )}
+          </span>
+        )}
+      </div>
       {configured === false ? (
-        <div className="td-mapoff">
-          <p>{tx("TomTom map is off. The key is missing.")}</p>
-          <p className="sub">{tx("Navigate still opens Google Maps.")}</p>
-        </div>
+        /* §171: una línea pequeña, jamás un bloque gigante. */
+        <p className="td-mapmsg" style={{ padding: "0 12px 8px" }}>
+          {tx("Live map off — TomTom key missing in Settings. Navigate opens your chosen GPS.")}
+        </p>
       ) : !view ? (
         <p className="td-mapmsg">{tx("Map unavailable — the map needs GPS or the trip addresses")}</p>
       ) : (

@@ -125,9 +125,16 @@ export function mergeCloudList<T extends { id: string }>(input: MergeInput<T>): 
   const cloudPart = cloud.map((x) => {
     const localCopy = localById.get(x.id)
     if (!localCopy) return x
-    if (dirty && dirty.has(x.id)) return localCopy
     const lt = Date.parse((localCopy as { updatedAt?: string }).updatedAt || "")
     const ct = Date.parse((x as { updatedAt?: string }).updatedAt || "")
+    /* §171 (Miguel 2026-12-11 10:13 EST: puso On My Way en el
+       Samsung y el iPhone «como si no hubiese empezado»): un id
+       dirty local ganaba SIEMPRE, aunque la nube trajera la edición
+       MÁS NUEVA del otro teléfono — la etapa quedaba bloqueada en
+       ese teléfono para siempre. Dirty solo protege la edición
+       local si es la más nueva; si la nube es estrictamente más
+       nueva, manda la nube (la edición del otro teléfono). */
+    if (dirty && dirty.has(x.id) && !(ct > lt)) return localCopy
     if (!Number.isNaN(lt) && !Number.isNaN(ct) && lt > ct) return localCopy
     return x
   })

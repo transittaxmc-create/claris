@@ -95,7 +95,7 @@ import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
-import { digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, parseTimeParts, todayKey } from "./helpers"
+import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, parseTimeParts, todayKey, tomtomGoMissing, type LatLng } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
@@ -106,6 +106,7 @@ import { TripMapBlock } from "./trip-map"
 import { waitStartedAt } from "@/lib/crm/trip-timing"
 import { payLabel, type CRMReservation } from "./types"
 import { StatusMessagePanel, useStatusSwitch } from "./status-switch-ui"
+import type { StatusKind } from "@/lib/crm/status-switch"
 
 type FlightData = {
   ok?: boolean
@@ -249,6 +250,15 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      nativo del navegador. */
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  /* §171: petición de popup de status desde el botón de etapa. */
+  const [statusRequest, setStatusRequest] = useState<{ kind: StatusKind; nonce: number } | null>(null)
+  /* §171: coordenadas de las paradas pre-geocodificadas al abrir,
+     para que Navigate lance TomTom SÍNCRONO en el toque. */
+  const navPointsRef = useRef<Record<string, LatLng>>({})
+  /* §171: al abrir el viaje, traer la nube ya — la etapa que puso
+     en el otro teléfono se ve igual aquí, sin esperar el pull de
+     15 s ni avisar a nadie. */
+  useEffect(() => { ctx.refreshCloud() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [notesDraft, setNotesDraft] = useState<string | null>(null)
   /* Popup de mensaje MANUAL desde el viaje (decisión de Miguel,
      2026-12-01 ~20:26 EST): el texto nace de un preseteado por etapa
@@ -336,6 +346,43 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   // fuera no queda tapado por la copia local vieja).
   const refreshCloud = ctx.refreshCloud
   useEffect(() => { refreshCloud() }, [refreshCloud])
+  /* §171 — PRE-GEOCODIFICACIÓN: al abrir el Trip Detail se resuelven
+     las coordenadas de Pickup/Stop/Destination con el endpoint del
+     mapa. Así el toque en Navigate lanza TomTom GO SÍNCRONO, dentro
+     del gesto: Safari ya no pierde el gesto tras un await, no pide
+     permiso para abrir el GPS y no cae en «address invalid». */
+  const navAddrKey = [r?.pickupAddress || "", r?.stopAddress || "", r?.dropoffAddress || ""].join("|")
+  useEffect(() => {
+    if (!r) return
+    const seed = (addr: string, lat?: number, lng?: number) => {
+      if (addr && typeof lat === "number" && typeof lng === "number") navPointsRef.current[addr.trim()] = { lat, lng }
+    }
+    seed(r.pickupAddress || "", r.pickupLatitude, r.pickupLongitude)
+    seed(r.dropoffAddress || "", r.dropoffLatitude, r.dropoffLongitude)
+    const wanted = [r.pickupAddress, r.stopAddress, r.dropoffAddress]
+      .map((a) => String(a || "").trim())
+      .filter((a) => a && !navPointsRef.current[a])
+    if (!wanted.length) return
+    let alive = true
+    ;(async () => {
+      for (const addr of wanted) {
+        try {
+          const res = await fetch("/api/crm/tomtom/route", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ geocodeOnly: true, address: addr }),
+          })
+          const data = (await res.json().catch(() => null)) as { point?: { lat: number; lng: number } } | null
+          if (alive && data?.point) navPointsRef.current[addr] = data.point
+        } catch { /* sin red: el toque cae al respaldo */ }
+        /* Respeto al límite de Nominatim si fue el respaldo. */
+        await new Promise((res) => setTimeout(res, 1100))
+      }
+    })()
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navAddrKey])
+
   /* El vuelo se actualiza SOLO: al abrir el detalle y cada 5 min
      mientras el viaje siga en curso; el botón Check Flight lo
      refresca al momento (decisión de Miguel, 2026-12-01). */
@@ -544,8 +591,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const patch: Partial<CRMReservation> = { ...press.patch }
     if (press.patch.stage === "arrived") patch.arrivedAt = nowIso
     ctx.updateReservation(r!.id, patch)
-    /* §168: nada automático — para textear al cliente está el panel
-       SEND STATUS MESSAGE con confirmación de Miguel. */
+    /* §168+§171: nada automático. El botón de etapa abre el popup
+       con el mensaje exacto; solo si Miguel confirma se envía, y
+       si lo cierra no se va. Antes (§168) el botón solo avanzaba
+       la etapa y el popup nunca salía — defecto en vivo 10:04. */
+    setStatusRequest({ kind: st === "" ? "onmyway" : "arrived", nonce: Date.now() })
     if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
 
@@ -675,38 +725,50 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
    * TomTom GO con ese destino (launchTomTomGo en helpers). Si la
    * app no responde en ~2 s, abre Google Maps y lo dice; si la
    * dirección no se pudo geocodificar, muestra el mapa en vivo. */
-  async function openTomTomDirections(addr: string) {
+  function openTomTomDirections(addr: string) {
     const target = String(addr || "").trim()
     if (!target) { ctx.toast(tx("This stop has no address.")); return }
-    let point: { lat: number; lng: number } | null = null
-    try {
-      const origin = gps ? { lat: gps.lat, lng: gps.lng } : { address: r?.pickupAddress || target }
-      const res = await fetch("/api/crm/tomtom/route", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ waypoints: [origin, { address: target }] }),
-      })
-      const data = (await res.json().catch(() => null)) as { points?: Array<{ lat: number; lng: number }> } | null
-      const pts = data?.points
-      if (Array.isArray(pts) && pts.length >= 2) point = pts[pts.length - 1]
-    } catch { /* sin red o sin llave: cae al respaldo de abajo */ }
-    if (!point) {
-      if (mapReady()) {
+    const google = navGoogleLink(target, gps)
+    const fallback = () => {
+      ctx.toast(tx("TomTom GO app not detected — opening Google Maps."))
+      window.location.href = google
+    }
+    /* Ya se comprobó que TomTom GO no responde en este teléfono:
+       directo a Google, jamás otra vez la página inválida. */
+    if (tomtomGoMissing()) { fallback(); return }
+    const point = navPointsRef.current[target]
+    if (point) {
+      /* SÍNCRONO en el toque: un toque = abre el GPS elegido. */
+      launchTomTomGo(point, fallback, google)
+      return
+    }
+    /* Aún sin coordenadas (prefetch en curso o sin llave): se
+       geocodifica y se lanza; si no se puede, Google directo. */
+    void (async () => {
+      let pt: LatLng | null = null
+      try {
+        const res = await fetch("/api/crm/tomtom/route", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ geocodeOnly: true, address: target }),
+        })
+        const data = (await res.json().catch(() => null)) as { point?: { lat: number; lng: number } } | null
+        if (data?.point) pt = data.point
+      } catch { /* respaldo abajo */ }
+      if (pt) {
+        navPointsRef.current[target] = pt
+        launchTomTomGo(pt, fallback, google)
+      } else if (mapReady()) {
         scrollToLiveMap()
         ctx.toast(tx("TomTom couldn't resolve that address — showing the live map."))
       } else {
-        window.open(navGoogleLink(target, gps), "_blank", "noopener,noreferrer")
+        window.location.href = google
       }
-      return
-    }
-    launchTomTomGo(point, () => {
-      ctx.toast(tx("TomTom GO app not detected — opening Google Maps."))
-      window.open(navGoogleLink(target, gps), "_blank", "noopener,noreferrer")
-    })
+    })()
   }
   function openDirections(addr: string) {
     if (!String(addr || "").trim()) { ctx.toast(tx("This stop has no address.")); return }
-    if (navApp === "tomtom") { void openTomTomDirections(addr); return }
+    if (navApp === "tomtom") { openTomTomDirections(addr); return }
     window.open(navGoogleLink(addr, gps), "_blank", "noopener,noreferrer")
   }
   function openFullRoute() {
@@ -720,7 +782,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
        * con todas las piernas queda en el mapa en vivo (§66) y, en
        * modo Google, en el enlace de ruta completa de siempre. */
       const next = r.stage === "onboard" ? (r.stopAddress || r.dropoffAddress || "") : (r.pickupAddress || "")
-      void openTomTomDirections(next)
+      openTomTomDirections(next)
       return
     }
     window.open(googleRouteLink(r, gps), "_blank", "noopener,noreferrer")
@@ -810,6 +872,18 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     <div className="tdscreen">
       <div className="tdwrap">
         <RecordingIndicator />
+        {/* §171: si ESTE teléfono no tiene sesión, la etapa que
+            toque aquí NO llega al otro — se dice aquí mismo, donde
+            trabaja, no escondido detrás de la hoja. */}
+        {!ctx.signedIn ? (
+          <div className="notebox syncbanner" role="alert" style={{ margin: "0 0 8px", border: "1.5px solid var(--due)" }}>
+            <b>{tx("This phone is not updating from the cloud.")}</b>
+            <div style={{ marginTop: 4 }}>{tx("Sign in with the same account as your other phone so the trip stage matches on both.")}</div>
+            <button type="button" className="btn primary" style={{ marginTop: 8 }} onClick={() => ctx.patchUi({ settings: true, settingsCloud: true })}>
+              {tx("Sign in on this phone")}
+            </button>
+          </div>
+        ) : null}
         {/* Header — FULL ROUTE arriba a la derecha, EN la fila del
             header como en el diseño original de ChatGPT */}
         <div className="td-head">
@@ -895,7 +969,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
         {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
             entre la tarjeta principal y las tarjetas de direcciones */}
-        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={setNavApp} />
+        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={(app) => { if (app === "tomtom") clearTomtomGoMissing(); setNavApp(app) }} />
 
         {/* TARJETA ÚNICA DE RUTA (§103, 2026-12-05): etapas +
             Pickup/Stop/Destination en UNA tarjeta con la línea de
@@ -1069,7 +1143,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         </div>
         {/* §168 — panel de status: botón → mensaje exacto → Miguel
             confirma → se va. Nada automático a ningún cliente. */}
-        <StatusMessagePanel ctx={ctx} reservation={r} status={statusSwitch} />
+        <StatusMessagePanel ctx={ctx} reservation={r} status={statusSwitch} request={statusRequest} onRequestHandled={() => setStatusRequest(null)} />
         {photosOpen && (
           <div className="tdcard">
             <CrmPhotosBlock photos={r.photos} kind="reservations" recordId={r.id} userId={ctx.ownerId} onChange={(photos) => ctx.updateReservation(r.id, { photos })} />

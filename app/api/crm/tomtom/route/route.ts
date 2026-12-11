@@ -57,6 +57,37 @@ export async function POST(request: Request) {
   if (body.probe === true) {
     return NextResponse.json({ configured: !!key })
   }
+  /* §171 — GEOCODIFICAR SOLO, para el botón Navigate: abrir TomTom
+     GO exige coordenadas, y eso NO puede depender de la llave del
+     mapa en vivo (Miguel: «TomTom map is off» y Navigate caía en
+     Safari inválido). Con llave se geocodifica con TomTom; sin
+     llave, con OpenStreetMap Nominatim (server-side, una dirección
+     por llamada). Devuelve solo el punto; ninguna llave sale. */
+  if ((body as { geocodeOnly?: unknown }).geocodeOnly === true) {
+    const address = typeof (body as { address?: unknown }).address === "string"
+      ? String((body as { address?: unknown }).address).trim().slice(0, 300)
+      : ""
+    if (address.length < 3) return NextResponse.json({ error: "address_required" }, { status: 400 })
+    try {
+      let point = key ? await geocode(key, address) : null
+      if (!point) {
+        const res = await fetch(
+          "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=" + encodeURIComponent(address),
+          { headers: { "User-Agent": "CopilotoV7/1.0 (Island City Transit)" }, signal: AbortSignal.timeout(8000) },
+        )
+        if (res.ok) {
+          const rows = (await res.json()) as Array<{ lat?: string; lon?: string }>
+          const lat = Number(rows?.[0]?.lat)
+          const lng = Number(rows?.[0]?.lon)
+          if (Number.isFinite(lat) && Number.isFinite(lng)) point = { lat, lng }
+        }
+      }
+      if (!point) return NextResponse.json({ error: "waypoint_unresolved" }, { status: 422 })
+      return NextResponse.json({ configured: !!key, point })
+    } catch {
+      return NextResponse.json({ error: "geocode_unavailable" }, { status: 502 })
+    }
+  }
   if (!key) {
     return NextResponse.json({ configured: false })
   }

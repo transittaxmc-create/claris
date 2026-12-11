@@ -52,13 +52,19 @@ export function useStatusSwitch(ctx: CrmCtx) {
     const c = ctxRef.current
     if (c.gps.lat == null || c.gps.lng == null || !pickupAddress.trim()) return null
     try {
+      /* §171: el popup de confirmación no puede quedarse esperando
+         la red — si el ETA tarda >3.5 s, el mensaje sale con la hora
+         de recogida y el popup aparece igual. */
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null
+      const killer = ctrl ? window.setTimeout(() => ctrl.abort(), 3500) : 0
       const res = await fetch("/api/crm/tomtom/route", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           waypoints: [{ lat: c.gps.lat, lng: c.gps.lng }, { address: pickupAddress }],
         }),
-      })
+        signal: ctrl?.signal,
+      }).finally(() => { if (killer) window.clearTimeout(killer) })
       const data = (await res.json().catch(() => null)) as { durationTrafficS?: number } | null
       const secs = Number(data?.durationTrafficS) || 0
       return secs > 0 ? Math.max(1, Math.round(secs / 60)) : null
@@ -174,10 +180,18 @@ export function StatusMessagePanel({
   ctx,
   reservation,
   status,
+  request,
+  onRequestHandled,
 }: {
   ctx: CrmCtx
   reservation: CRMReservation
   status: ReturnType<typeof useStatusSwitch>
+  /* §171: el botón de etapa del Trip Detail (I'm On My Way /
+     Arrived at Pickup) pide abrir ESTE popup con el mensaje exacto.
+     Antes solo avanzaba la etapa y el popup nunca salía — el
+     defecto que Miguel reportó en vivo. Cerrar/Cancelar no envía. */
+  request?: { kind: StatusKind; nonce: number } | null
+  onRequestHandled?: () => void
 }) {
   const [prepared, setPrepared] = useState<{ kind: StatusKind; body: string; phone: string } | null>(null)
   const [busy, setBusy] = useState<StatusKind | null>(null)
@@ -193,6 +207,14 @@ export function StatusMessagePanel({
       setBusy(null)
     }
   }
+  const handledNonce = useRef(0)
+  useEffect(() => {
+    if (!request || request.nonce === handledNonce.current) return
+    handledNonce.current = request.nonce
+    onRequestHandled?.()
+    void tap(request.kind)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request])
   return (
     <div className="tdcard">
       <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", opacity: 0.75, marginBottom: 6 }}>
@@ -228,7 +250,17 @@ export function StatusMessagePanel({
       {prepared && (
         <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Send this message?")}>
           <div className="td-confirm-card msg">
-            <div className="td-confirm-title">{tx("Send this message?")}</div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <div className="td-confirm-title">{tx("Send this message?")}</div>
+              <button
+                type="button"
+                aria-label={tx("Close — do not send")}
+                onClick={() => setPrepared(null)}
+                style={{ background: "none", border: "none", color: "inherit", fontSize: 20, lineHeight: 1, cursor: "pointer", padding: 6 }}
+              >
+                ✕
+              </button>
+            </div>
             <div className="td-msg-in" style={{ whiteSpace: "pre-wrap" }}>{prepared.body}</div>
             <div className="td-msg-note">{tx("To")}: {prepared.phone}</div>
             <div className="td-confirm-row">

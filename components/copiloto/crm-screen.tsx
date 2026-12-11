@@ -427,6 +427,9 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
+          /* §171: si Miguel cambia de teléfono/app justo tras tocar
+             la etapa, la subida sobrevive al cierre. */
+          keepalive: true,
         })
         const data = (await res.json().catch(() => ({}))) as {
           ok?: boolean
@@ -533,6 +536,24 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     }, 800)
     return () => clearTimeout(t)
   }, [messages, reservations, clients, ownerId, pushCollection, cloudError])
+
+  /* §171 — LA ETAPA SUBE YA: tocar On My Way/Arrived/etc. no espera
+     el debounce de 800 ms ni a que la app siga abierta; y al ocultar
+     o cerrar la app se vacía lo dirty. Así el otro teléfono lo ve
+     igual al abrir (pull al foco/15 s), sin que Miguel avise. */
+  useEffect(() => {
+    if (!ownerId) return
+    const flush = () => { void pushCollection("reservations") }
+    const onHide = () => { if (document.visibilityState === "hidden") flush() }
+    window.addEventListener("copiloto:flush-reservations", flush)
+    window.addEventListener("pagehide", flush)
+    document.addEventListener("visibilitychange", onHide)
+    return () => {
+      window.removeEventListener("copiloto:flush-reservations", flush)
+      window.removeEventListener("pagehide", flush)
+      document.removeEventListener("visibilitychange", onHide)
+    }
+  }, [ownerId, pushCollection])
 
   /* ── Push de extras (P1-04): grupos, bloques y settings ─────── */
   const pushExtras = useCallback(async () => {
@@ -715,6 +736,10 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   }, [markDirty])
   const updateReservation = useCallback((id: string, patch: Partial<CRMReservation>) => {
     markDirty("reservations", id)
+    /* §171: etapa/status suben de inmediato a la nube. */
+    if (patch.stage !== undefined || patch.status !== undefined) {
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent("copiloto:flush-reservations")), 400)
+    }
     // §168: toda edición lleva su hora — sin sello, una copia vieja
     // igualaba el updated_at de la nube y la pisaba.
     if (!patch.updatedAt) patch = { ...patch, updatedAt: new Date().toISOString() }

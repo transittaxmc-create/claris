@@ -195,28 +195,64 @@ export function saveNavApp(app: NavApp) {
 export const tomtomGoLink = (p: LatLng): string =>
   "tomtomgo://x-callback-url/navigate?destination=" + p.lat + "," + p.lng
 
-/** Abre TomTom GO con el destino (§103). Si la app no toma el
- *  control en ~2 s (la página no se oculta: app no instalada), corre
- *  onFallback UNA vez — el llamador abre Google Maps y lo avisa, para
- *  que el chofer nunca se quede sin navegación. Si la app abre, la
- *  página se oculta y el respaldo se cancela solo. */
-export function launchTomTomGo(p: LatLng, onFallback: () => void): void {
-  let settled = false
-  const onVis = () => {
-    if (document.hidden) {
-      settled = true
-      cleanup()
-    }
+/** §171 — TomTom GO no respondió en este teléfono (app no instalada):
+ *  se recuerda para no volver a disparar el esquema y caer en el
+ *  «Safari cannot open the page because the address invalid» que
+ *  Miguel vio el 2026-12-11. Volver a escoger TomTom en el selector
+ *  limpia la marca (pudo instalarla entre tanto). */
+export const TOMTOM_GO_MISSING_KEY = "claris_crm_tomtom_go_missing_v1"
+export function tomtomGoMissing(): boolean {
+  try { return localStorage.getItem(TOMTOM_GO_MISSING_KEY) === "1" } catch { return false }
+}
+export function clearTomtomGoMissing() {
+  try { localStorage.removeItem(TOMTOM_GO_MISSING_KEY) } catch {}
+}
+
+/** Abre TomTom GO con el destino (§103; §171 lanzamiento directo).
+ *  DEBE llamarse SÍNCRONO dentro del toque: si antes hay un await
+ *  (la geocodificación), Safari pierde el gesto del usuario, pide
+ *  permiso para abrir el GPS y puede caer en «address invalid» —
+ *  el defecto que Miguel reportó en vivo. Por eso el Trip Detail
+ *  pre-geocodifica las paradas al abrir y el toque lanza directo:
+ *  un toque = abre navegación, sin prompt repetido.
+ *  Android (Samsung): intent:// con paquete y fallback web propio
+ *  de Chrome — si la app no está, Chrome abre el fallback sin
+ *  página de error. iOS: esquema tomtomgo:// directo; si la app no
+ *  toma el control en ~1.8 s (la página no se oculta), se marca
+ *  ausente y corre onFallback UNA vez (Google Maps con aviso). */
+export function launchTomTomGo(p: LatLng, onFallback: () => void, fallbackUrl?: string): void {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : ""
+  if (/Android/i.test(ua)) {
+    const fb = fallbackUrl ? ";S.browser_fallback_url=" + encodeURIComponent(fallbackUrl) : ""
+    window.location.href =
+      "intent://x-callback-url/navigate?destination=" + p.lat + "," + p.lng +
+      "#Intent;scheme=tomtomgo;package=com.tomtom.gplay.navapp" + fb + ";end"
+    return
   }
+  let settled = false
   const cleanup = () => {
     window.clearTimeout(timer)
     document.removeEventListener("visibilitychange", onVis)
+    window.removeEventListener("pagehide", onVis)
+    window.removeEventListener("blur", onVis)
+  }
+  const onVis = () => {
+    if (document.hidden) {
+      settled = true
+      clearTomtomGoMissing()
+      cleanup()
+    }
   }
   const timer = window.setTimeout(() => {
     cleanup()
-    if (!settled && !document.hidden) onFallback()
-  }, 2000)
+    if (!settled && !document.hidden) {
+      try { localStorage.setItem(TOMTOM_GO_MISSING_KEY, "1") } catch {}
+      onFallback()
+    }
+  }, 1800)
   document.addEventListener("visibilitychange", onVis)
+  window.addEventListener("pagehide", onVis)
+  window.addEventListener("blur", onVis)
   window.location.href = tomtomGoLink(p)
 }
 /** Ruta completa recogida → parada (si hay) → destino en UNA visita. */

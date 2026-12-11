@@ -479,4 +479,19 @@ export const CRM_CSS = `
 .crmx .moresheet .row{margin-bottom:9px;padding:14px 15px;border-radius:14px}
 .crmx .moresheet .row-t{font-size:17.5px;white-space:normal}
 .crmx .moresheet .row-s{font-size:14.5px;white-space:normal;line-height:1.35;margin-top:2px}
+
+/* §171 — bloque superior compacto (Miguel en vivo: «el primer bloque
+   encima del mapa no quedó arreglado, todavía hay mucho espacio»):
+   franja del cliente pegada y organizada, sin hueco vacío; el mapa
+   a la mitad y el Trip Detail completo manda en pantalla. */
+.crmx .tdwrap{padding-top:calc(env(safe-area-inset-top,0px) + 6px)}
+.crmx .td-head{padding:0 0 8px}
+.crmx .tdscreen .tdcard{padding:10px 14px;margin-bottom:8px}
+.crmx .tdscreen .td-avatar{width:46px;height:46px}
+.crmx .tdscreen .td-meta{margin-top:5px}
+.crmx .tdscreen .td-hr{margin:8px 0}
+.crmx .tdscreen .td-mapcard{padding:0}
+.crmx .td-maphead{padding:6px 12px;gap:8px;flex-wrap:wrap}
+.crmx .td-mapview{height:clamp(88px,24vw,104px)}
+.crmx .td-mapeta{padding:6px 12px 8px}
 `
