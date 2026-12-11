@@ -776,7 +776,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const stageNow = r.stage || ""
   /* Teléfono del cliente para el botón Call (factor de la foto
      oscura de ChatGPT; la clase .td-call ya existía sin uso). */
-  const clientPhone = ctx.clients.find((c) => c.id === r.clientId)?.phone || ""
+  const bannerClient = ctx.clients.find((c) => c.id === r.clientId)
+  const clientPhone = bannerClient?.phone || r.passengerPhone || ""
+  const clientAddress = (bannerClient?.address || "").trim() || r.pickupAddress || ""
   /* Tiempo de espera corriendo (HH:MM:SS) desde el ancla
      persistida: flightLandedAt si el vuelo ya aterrizó, si no
      arrivedAt; sin ancla, los minutos de espera registrados. */
@@ -824,6 +826,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <ClientAvatar ctx={ctx} clientId={r.clientId} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="td-name">{resTitle(ctx, r)}</div>
+              {!!clientAddress && <div className="td-clientaddr">{I.pin} {clientAddress}</div>}
             </div>
             {r.status === "Completed" ? (
               <span className="td-pill">{I.check} {tx("Completed")}</span>
@@ -837,7 +840,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <span>{I.people} {r.passengers}</span>
             {(Number(r.luggage) || 0) > 0 && <span>{I.suitcase} {r.luggage}</span>}
             {digitsOf(clientPhone).length >= 7 && (
-              <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`}>{I.phone} {tx("Call")}</a>
+              <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`}>{I.phone} {clientPhone}</a>
             )}
           </div>
           <div className="td-hr" />
