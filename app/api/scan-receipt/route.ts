@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { getBuiltInAgentKey } from "@/lib/crm/agent-keys"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
 import { completeIncomeTotals, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
@@ -97,6 +98,17 @@ interface AnalysisResult {
 export async function POST(req: Request) {
   const start = Date.now()
   try {
+    // The scanner is a private CRM operation. Do not spend a provider API
+    // key or process uploaded documents for anonymous callers.
+    const supabase = await crmSupabaseServer()
+    if (!supabase) {
+      return NextResponse.json({ error: "crm_auth_not_configured" }, { status: 503 })
+    }
+    const { data: authData, error: authError } = await supabase.auth.getClaims()
+    const userId = (authData?.claims as { sub?: string } | undefined)?.sub
+    if (authError || !userId) {
+      return NextResponse.json({ error: "authentication_required" }, { status: 401 })
+    }
     const body = await req.json() as Record<string, unknown>
     const image = typeof body.image === "string" ? body.image : ""
     const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg"
