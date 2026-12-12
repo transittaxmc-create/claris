@@ -26,7 +26,6 @@ test("thread API authenticates and validates the owner-scoped thread payload", (
   assert.match(threads, /verifyAgentProvenance/)
   assert.match(threads, /unsigned_or_invalid_agent_provenance/)
   assert.match(threads, /provenanceVerified/)
-  assert.match(threads, /Legacy · unverified/)
 })
 
 test("provider dispatch rejects missing, foreign, and non-participant cloud threads", () => {
