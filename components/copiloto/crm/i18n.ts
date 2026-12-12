@@ -436,6 +436,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['SEMANA','WEEK'],
 ['DÍA','DAY'],
 ['HOY','TODAY'],
+['VIAJES','TRIPS'],
 ['GUARDAR','SAVE'],
 ['🖨 IMPRIMIR','🖨 PRINT'],
 ['💬 TEXTO','💬 TEXT'],

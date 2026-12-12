@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { timingSafeEqual } from "node:crypto"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { evaluateJobPost } from "@/lib/crm/whatsapp-jobs"
+import { isTombstoned, tombstonesFromVehicle } from "@/lib/crm/message-tombstones"
 
 /**
  * §145 — WhatsApp job-group receiving door (Miguel, 2026-12-09/10).
@@ -88,6 +89,11 @@ export async function POST(req: Request) {
       })
     }
 
+    // §221: trabajo borrado por Miguel no resucita si el grupo lo repite.
+    const tombRes = await admin.from("crm_settings").select("vehicle").eq("user_id", ownerId).maybeSingle()
+    if (isTombstoned(tombstonesFromVehicle((tombRes.data as { vehicle?: unknown } | null)?.vehicle), { extId: verdict.fingerprint })) {
+      return NextResponse.json({ ok: true, duplicate: true, deleted: true, qualifies: false, summary: "Deleted by owner — not re-imported." })
+    }
     const body = `${verdict.summary}\n\n${text}`
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,

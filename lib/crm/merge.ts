@@ -134,6 +134,13 @@ export function mergeCloudList<T extends { id: string }>(input: MergeInput<T>): 
        ese teléfono para siempre. Dirty solo protege la edición
        local si es la más nueva; si la nube es estrictamente más
        nueva, manda la nube (la edición del otro teléfono). */
+    /* §221 (Miguel 2026-12-12: «borro y vuelven a aparecer»): un
+       mensaje ARCHIVADO/BORRADO de la bandeja (status discarded) en
+       este teléfono gana SIEMPRE contra una copia pending de la nube,
+       aunque la nube traiga sello más nuevo (otro push selló la fila
+       después del toque de archivar). Archivar es decisión del dueño;
+       ningún sello la revierte. */
+    if ((localCopy as { status?: string }).status === "discarded" && (x as { status?: string }).status !== "discarded") return localCopy
     if (dirty && dirty.has(x.id) && !(ct > lt)) return localCopy
     if (!Number.isNaN(lt) && !Number.isNaN(ct) && lt > ct) return localCopy
     return x

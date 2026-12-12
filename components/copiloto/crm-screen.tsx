@@ -1510,7 +1510,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
               <p className="foot">{locLineText(ctx)}</p>
             </main>
             <nav className="bottom" aria-label={tx("Sections")}>
-              {navBtn("today", tx("TODAY"))}
+              {navBtn("today", tx("TRIPS"))} /* §221: TODAY verdadero es el de finanzas junto a EARNINGS; esta pestaña CRM (viaje actual/próximos) se llama TRIPS — dos TODAY confundían a Miguel */
               {navBtn("clients", tx("CLIENTS"))}
               {navBtn("reservations", tx("BOOKINGS"))}
               {navBtn("agenda", tx("AGENDA"))}
