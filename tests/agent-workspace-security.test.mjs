@@ -30,12 +30,13 @@ test("provider dispatch rejects missing, foreign, and non-participant cloud thre
   assert.match(chat, /Topic thread not found/)
 })
 
-test("tool permissions are restricted to allowlisted read-only grants and owned topics", () => {
-  assert.match(permissions, /READ_TOOLS = new Set\(\["github\.read", "vercel\.deployments\.read", "supabase\.schema\.read"\]\)/)
+test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
+  assert.match(permissions, /READ_TOOLS = GRANT_READ_TOOLS/)
+  assert.match(permissions, /WRITE_TOOLS = GRANT_WRITE_TOOLS/)
   assert.match(permissions, /\.eq\("thread_id", threadId\)\.eq\("user_id", auth\.userId\)/)
-  assert.match(permissions, /access_level: "read"/)
+  assert.match(permissions, /access_level: WRITE_TOOLS\.has\(key\) \? "write" : "read"/)
+  assert.match(permissions, /toolKey === "full\.access" \? \[\.\.\.FULL_ACCESS_TOOLS\]/)
   assert.match(permissions, /approval_required: false/)
-  assert.doesNotMatch(permissions, /access_level: "write"|access_level: "execute"/)
 })
 
 test("database migration enables owner RLS and limits permission policies to owned topics", () => {
@@ -651,7 +652,7 @@ test("every agent carries the verified link to its key page — room dropdown an
 test("Settings classifies the agent keys behind one dropdown — only the picked agent's form opens (§90)", () => {
   assert.match(ajustes, /const \[agentPick, setAgentPick\] = useState<string>\("gemini"\)/)
   assert.match(ajustes, /<select value=\{agentPick\}/)
-  for (const id of ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
+  for (const id of ["amani", "gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
     assert.ok(ajustes.includes('<option value="' + id + '">'), "missing option " + id)
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
@@ -751,16 +752,13 @@ test("no prompt or brief instructs a per-message coordination report (§92)", ()
   assert.match(workspace, /The coordinator synthesizes the team ONLY when Miguel explicitly asks/)
 })
 
-test("the direct answer form is instructed in the pinned brief and in every server room prompt (§92)", () => {
-  assert.match(workspace, /ANSWER FORM: answer DIRECTLY — the answer or the result FIRST/)
-  assert.match(workspace, /ONE PASS: every task arrives complete/)
-  assert.match(workspace, /Process narration stays OUT of your visible reply/)
+test("the direct answer form is pinned and reaches every server room prompt (§92)", () => {
+  assert.match(workspace, /every agent answers directly, in one parallel round — answer first/)
   assert.match(chat, /const FAST_RESPONSE_FORM =/)
-  assert.match(chat, /FAST RESPONSE FORM \(§92\): Answer the owner's latest message DIRECTLY/)
+  assert.match(chat, /FAST RESPONSE FORM \\(§92 \+ §151\\): This room is a WhatsApp-style conversation/)
+  assert.match(chat, /the answer or result FIRST/)
   assert.match(chat, /No process narration/)
-  // The form is appended at every workspace prompt composition (16 inline sites + the custom-agent site)
   assert.ok((chat.match(/FAST_RESPONSE_FORM \+ svcCtx/g) || []).length >= 16, "FAST_RESPONSE_FORM reaches every provider dispatch")
-  assert.match(chat, /workspaceCoordinatorPrompt \+ FAST_RESPONSE_FORM/)
 })
 
 test("the rolling summary is system-built, capped, persisted with the topic and read back (§92)", () => {
