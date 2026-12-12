@@ -2,6 +2,7 @@ import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { allowedToolsFor, grantAllowsWrite } from "@/lib/crm/agent-grants"
 import { extractAgentActions } from "@/lib/crm/agent-actions"
+import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 
 /**
  * CLAVES DE SERVICIO (manual §77): GitHub, Vercel y Supabase. Miguel
@@ -373,44 +374,56 @@ export async function writeGithubFile(
  *  servicio, el agente es participante del hilo y su grant de
  *  escritura está habilitado. Las ediciones van a rama + PR, nunca
  *  a main; devuelve el resultado verificable sin JSON. */
+export type AgentActionApprovalContext = {
+  userId: string
+  turnNonce: string
+  targets: string[]
+}
+
+/** Execute only when an owner-authored command from this exact chat turn
+ *  authorized this exact path. The SQL RPC atomically consumes the grant
+ *  and rechecks owner, thread, participant, individual switch and master
+ *  service switch immediately before the GitHub write. */
 export async function executeAgentActions(
   reply: string,
   agentId: string,
   threadId: string,
+  approval: AgentActionApprovalContext | null,
 ): Promise<string> {
   const { text, actions, rejected } = extractAgentActions(reply)
   if (!actions.length && !rejected) return reply
   const lines: string[] = []
   if (actions.length) {
-    let allowed = false
-    let keys: ServiceKeys = {}
-    try {
-      const cfg = await readServiceConfig()
-      keys = cfg.keys
-      const supabase = cfg.accessEnabled ? await crmSupabaseServer() : null
-      if (supabase && /^[0-9a-f-]{36}$/i.test(threadId)) {
-        const { data: authData } = await supabase.auth.getClaims()
-        const userId = (authData?.claims as { sub?: string } | undefined)?.sub
-        if (userId) {
-          const { data: thread } = await supabase.from("agent_threads")
-            .select("id,participant_ids").eq("id", threadId).eq("user_id", userId).maybeSingle()
-          if (thread && (thread.participant_ids || []).includes(agentId)) {
-            const { data: grants } = await supabase.from("agent_tool_permissions")
-              .select("agent_id,tool_key,access_level,enabled,approval_required")
-              .eq("thread_id", threadId).eq("user_id", userId).eq("agent_id", agentId)
-            allowed = grantAllowsWrite(grants || [], agentId, "github.write")
-          }
-        }
-      }
-    } catch { allowed = false }
-    if (!allowed) {
-      lines.push("⚠️ Change NOT uploaded: this agent's full-access switch is OFF in this room (or the master service switch is off). Turn it ON in Access and ask again.")
+    const cfg = await readServiceConfig()
+    if (!approval || !cfg.accessEnabled) {
+      lines.push("⚠️ Change NOT uploaded: explicit owner authorization for this exact agent and file is required, and both access switches must be ON.")
     } else {
-      for (const action of actions) {
-        const result = await writeGithubFile(keys, action.path, action.content, action.message)
-        lines.push(result.ok
-          ? `✅ Review PR #${result.pullRequestNumber} opened for ${action.path} (commit ${result.commit}): ${result.pullRequestUrl}. Not merged; not deployed.`
-          : `⚠️ NOT submitted: ${action.path} — ${result.error}.`)
+      const admin = await crmSupabaseAdminReady()
+      if (!admin) {
+        lines.push("⚠️ Change NOT uploaded: server authorization service is unavailable; the action was denied.")
+      } else {
+        for (const action of actions) {
+          if (!approval.targets.includes(action.path)) {
+            lines.push(`⚠️ NOT submitted: ${action.path} — no matching owner authorization for this exact file in this chat turn.`)
+            continue
+          }
+          const { data: consumed, error } = await admin.rpc("consume_agent_action_authorization", {
+            p_user_id: approval.userId,
+            p_thread_id: threadId,
+            p_agent_id: agentId,
+            p_action_key: "github.write_file",
+            p_target: action.path,
+            p_turn_nonce: approval.turnNonce,
+          })
+          if (error || consumed !== true) {
+            lines.push(`⚠️ NOT submitted: ${action.path} — authorization expired, was already used/revoked, or an access switch/grant is OFF.`)
+            continue
+          }
+          const result = await writeGithubFile(cfg.keys, action.path, action.content, action.message)
+          lines.push(result.ok
+            ? `✅ Review PR #${result.pullRequestNumber} opened for ${action.path} (commit ${result.commit}): ${result.pullRequestUrl}. Not merged; not deployed.`
+            : `⚠️ NOT submitted: ${action.path} — ${result.error}.`)
+        }
       }
     }
   }
