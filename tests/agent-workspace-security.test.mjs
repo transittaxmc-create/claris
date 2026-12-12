@@ -6,6 +6,8 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 const threads = read("app/api/agent-threads/route.ts")
 const permissions = read("app/api/agent-tool-permissions/route.ts")
 const chat = read("app/api/ai-chat/route.ts")
+const salaBridge = read("app/api/agents/sala-bridge/route.ts")
+const provenance = read("lib/crm/agent-provenance.ts")
 const status = read("app/api/agents/status/route.ts")
 const agentKeys = read("lib/crm/agent-keys.ts")
 const settingsAgents = read("app/api/crm/settings/agents/route.ts")
@@ -21,6 +23,9 @@ test("thread API authenticates and validates the owner-scoped thread payload", (
   assert.match(threads, /MAX_MESSAGES = 600/)
   assert.match(threads, /MAX_CHARS = 400000/)
   assert.match(threads, /message_agent_not_in_thread/)
+  assert.match(threads, /verifyAgentProvenance/)
+  assert.match(threads, /unsigned_or_invalid_agent_provenance/)
+  assert.match(threads, /provenanceVerified/)
 })
 
 test("provider dispatch rejects missing, foreign, and non-participant cloud threads", () => {
@@ -28,6 +33,9 @@ test("provider dispatch rejects missing, foreign, and non-participant cloud thre
   assert.match(chat, /\.eq\("id", threadId\)\s*\.eq\("user_id", userId\)/)
   assert.match(chat, /thread\.participant_ids\.includes\(provider\)/)
   assert.match(chat, /Topic thread not found/)
+  assert.match(chat, /signAgentProvenance/)
+  assert.match(salaBridge, /signAgentProvenance/)
+  assert.match(provenance, /timingSafeEqual/)
 })
 
 test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
@@ -582,6 +590,8 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /function renderFormatted\(content: string\)/)
   assert.match(workspace, /line\.startsWith\("```"\)/)
   assert.match(workspace, /renderInline/)
+  assert.match(workspace, /text-\[20px\] leading-8/)
+  assert.match(workspace, /max-w-\[94%\] rounded-2xl/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
 })
 
@@ -620,7 +630,7 @@ test("every agent carries the verified link to its key page — room dropdown an
     anthropic: "https://console.anthropic.com/settings/keys",
     gemini: "https://aistudio.google.com/apikey",
     xai: "https://console.x.ai",
-    openrouter: "https://openrouter.ai/keys",
+    openrouter: "https://openrouter.ai/settings/keys",
     zai: "https://z.ai/manage-apikey/apikey-list",
     groq: "https://console.groq.com/keys",
     cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
