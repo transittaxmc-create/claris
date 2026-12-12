@@ -22,7 +22,7 @@
  * recibo por texto crean mensajes en la cola aprobada (outbox).
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
+import { calcPrice, competitiveFare, marketAppLinks, specialFareMatch, type FareForm } from "@/lib/crm/fare"
 import { evalCalc } from "@/lib/crm/calculator"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
@@ -224,6 +224,64 @@ export function MoneyField({
       }}
       onBlur={() => setText(null)}
     />
+  )
+}
+
+/** §210 (Miguel 2026-12-11 22:00 EST): la calculadora §208 solo vivía
+ *  en el formulario de reserva; en Charge de una reserva EXISTENTE
+ *  (Shah return open) no salía suggested price. Este panel es el
+ *  mismo cálculo, montado en Charge (PaySheet) y en Trip Detail:
+ *  general competitivo para cualquier gente + especial del cliente
+ *  aparte + desglose + botones de apps. Solo Miguel, nunca cliente.
+ *  No escribe fare ni registra pago: referencia para cobrar. */
+export function SuggestedPricePanel({ ctx, reservation: r }: { ctx: CrmCtx; reservation: CRMReservation }) {
+  const client = ctx.clients.find((c) => c.id === r.clientId)
+  const [realRoute, setRealRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
+  useEffect(() => {
+    const a = (r.pickupAddress || "").trim(), b = (r.dropoffAddress || "").trim()
+    if (a.length < 6 || b.length < 6) return
+    const key = a + ">" + b
+    if (realRoute?.key === key) return
+    const t = setTimeout(() => {
+      fetch("/api/crm/tomtom/route", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ waypoints: [{ address: a }, { address: b }] }) })
+        .then((x) => x.json()).then((d) => { if (d && d.configured && d.distanceM > 0) setRealRoute({ mi: d.distanceM / 1609.344, mins: Math.max(1, Math.round((d.durationTrafficS || d.durationNoTrafficS) / 60)), key }) }).catch(() => {})
+    }, 600)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.pickupAddress, r.dropoffAddress])
+  if (!(r.pickupAddress || "").trim() || !(r.dropoffAddress || "").trim()) return null
+  const key = r.pickupAddress + ">" + r.dropoffAddress
+  const form: FareForm = { pickupKind: r.pickupKind, airport: r.airport, pickupAddress: r.pickupAddress, dropoffAddress: r.dropoffAddress, stopAddress: r.stopAddress, serviceDate: r.serviceDate, pickupTime: r.pickupTime, waitMinutes: r.waitMinutes, routeMi: realRoute?.key === key ? realRoute.mi : undefined, routeMins: realRoute?.key === key ? realRoute.mins : undefined }
+  const calc = calcPrice(form)
+  const special = specialFareMatch(client, calc.za, calc.zb)
+  const competitive = competitiveFare([r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo])
+  const general = competitive ? competitive.suggested : calc.total
+  return (
+    <div className="pricepanel" style={{ marginTop: 10 }}>
+      <div className="pp-head">{tx("SUGGESTED PRICE")} · {tx(calc.band.name)}</div>
+      <div className="pp-price">{money(general)}</div>
+      <div className="pp-note">{tx("General suggested for anybody:")} {money(general)}{competitive ? " · " + tx("average of checked apps") + " " + money(competitive.avg) : " · " + tx("formula estimate, no live app price checked")}.</div>
+      {special && <div className="pp-note">🎖️ {tx("Special rate charges.")} {money(special.price)} · {special.seg}</div>}
+      <div className="pp-row"><span>{tx("Base (with band)")} ×{calc.band.mult}</span><b>{money(calc.adj)}</b></div>
+      <div className="pp-row"><span>{tx("Tolls (E-ZPass)")}</span><b>{money(calc.tolls)}</b></div>
+      {(calc.airportFee > 0 || calc.congestion > 0 || calc.stopFee > 0 || calc.waitFee > 0) && (
+        <div className="pp-row"><span>{calc.airportFee > 0 ? tx("Airport fee") + " " + money(calc.airportFee) : ""}{calc.congestion > 0 ? " · " + tx("Congestion") + " " + money(calc.congestion) : ""}{calc.stopFee > 0 ? " · " + tx("Stop") + " " + money(calc.stopFee) : ""}{calc.waitFee > 0 ? " · " + tx("Waiting") + " " + money(calc.waitFee) : ""}</span><b>{money(calc.airportFee + calc.congestion + calc.stopFee + calc.waitFee)}</b></div>
+      )}
+      <div className="pp-note">{tx("Zones:")} {calc.za} → {calc.zb}{realRoute?.key === key ? " · " + tx("Real route (TomTom):") + " " + realRoute.mi.toFixed(1) + " mi · " + realRoute.mins + " min" : ""}. {tx("Only you see this. Never the client.")}</div>
+      <div className="pp-head" style={{ marginTop: 10 }}>{tx("CHECK THE APPS — TAP, SEE, TYPE")}</div>
+      <div className="grid2">
+        {([["Uber", "marketUber"], ["Lyft", "marketLyft"], ["Empower", "marketEmpower"], ["throo", "marketThroo"]] as const).map(([label, k]) => (
+          <div className="fld" key={k}>
+            <label>{label}</label>
+            <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(r.pickupAddress, r.dropoffAddress)[label]} target="_blank" rel="noreferrer">{tx("Open")} {label}</a>
+            <MoneyField value={Number(r[k]) || 0} onChange={(n) => ctx.updateReservation(r.id, { [k]: Math.max(0, n), marketCheckedAt: n > 0 ? new Date().toISOString() : r.marketCheckedAt } as Partial<CRMReservation>)} />
+          </div>
+        ))}
+      </div>
+      {competitive
+        ? <div className="pp-note">{tx("Checked average:")} {money(competitive.avg)} · {tx("cheapest")} {money(competitive.low)} · {tx("general suggested")} {money(competitive.suggested)} ({tx("better than any of them, floor")} {money(competitive.floor)}).</div>
+        : <div className="pp-note">{tx("No live app price checked yet — the general suggested is the formula estimate with the real route when TomTom answers, not an app price.")}</div>}
+    </div>
   )
 }
 
@@ -1071,6 +1129,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 </>
               )}
             </div>
+            {!group && <SuggestedPricePanel ctx={ctx} reservation={r!} />}
             <div className="pay2-box">
               <div className="pay2-rows">
                 <div className="pay2-row">
