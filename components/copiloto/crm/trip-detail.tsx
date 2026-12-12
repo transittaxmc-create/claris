@@ -254,6 +254,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      hoja PROPIA con el estilo de la pantalla, no el window.confirm
      nativo del navegador. */
   const [confirmDelete, setConfirmDelete] = useState(false)
+  /* §220: Price check desde viaje completado (solo lectura). */
+  const [closedPriceOpen, setClosedPriceOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   /* §171: petición de popup de status desde el botón de etapa. */
   const [statusRequest, setStatusRequest] = useState<{ kind: StatusKind; nonce: number } | null>(null)
@@ -495,19 +497,52 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <div className="td-title">{tx("Trip Detail")}</div>
             <span style={{ minWidth: 86 }} />
           </div>
-          <div className="tdcard" style={{ textAlign: "center", padding: 22 }}>
-            <span className="td-pill">{I.check} {r.status === "Completed" ? tx("Completed") : tx("Cancelled")}</span>
-            <div style={{ marginTop: 12, fontSize: 14, lineHeight: 1.5 }}>
-              {tx("This trip is closed. It can't be opened, navigated or messaged.")}
+          {/* §220 (Miguel 2026-12-12 00:06 EST): el viaje completado
+              se abre para atrás y se ve el detalle completo SOLO
+              LECTURA — sin editar, sin etapas, sin mensajes, sin
+              tocar datos. Desde aquí Price check toma pickup y
+              dropoff del viaje solos, sin escribir direcciones. */}
+          <div className="tdcard" style={{ padding: 18 }}>
+            <div style={{ textAlign: "center" }}>
+              <span className="td-pill">{I.check} {r.status === "Completed" ? tx("Completed") : tx("Cancelled")}</span>
+              <div style={{ marginTop: 10, fontSize: 17, fontWeight: 800 }}>{resTitle(ctx, r)}</div>
+              <div style={{ marginTop: 4, fontSize: 13, color: "var(--muted)" }}>
+                {r.serviceDate} · {r.pickupTime} · {tx("Read only — this trip can't be changed here.")}
+              </div>
             </div>
-            <div style={{ marginTop: 6, fontSize: 13, color: "var(--muted)" }}>
-              {resTitle(ctx, r)} · {r.serviceDate} · {r.pickupTime}
+            <div style={{ marginTop: 14, fontSize: 14, lineHeight: 1.55 }}>
+              <div><b>{tx("Pickup")}:</b> {r.pickupAddress || "—"}</div>
+              <div style={{ marginTop: 6 }}><b>{tx("Destination")}:</b> {r.dropoffAddress || "—"}</div>
+              {(Number(r.fare) || 0) > 0 && <div style={{ marginTop: 10 }}>{tx("Fare")} {money(Number(r.fare) || 0)}{(Number(r.tolls) || 0) > 0 ? " · " + tx("Tolls") + " " + money(Number(r.tolls) || 0) : ""}{(Number(r.tipAmount || r.tip) || 0) > 0 ? " · " + tx("Tip") + " " + money(Number(r.tipAmount || r.tip) || 0) : ""}</div>}
+              <div style={{ marginTop: 4, fontWeight: 800 }}>{tx("Total")} {money(total)}{r.paid ? " · " + tx("PAID") + (r.paymentMethod ? " · " + r.paymentMethod : "") : ""}</div>
             </div>
-            <div style={{ marginTop: 6, fontSize: 13, color: "var(--muted)" }}>
-              {canEditOrDeleteReservation(r)
-                ? tx("This trip hasn't reached the books yet — you can edit or delete it below.")
-                : tx("Marked paid / in the books — editing stays locked, but you can still delete this record below.")}
-            </div>
+            <button
+              type="button"
+              className="btn"
+              aria-expanded={closedPriceOpen}
+              style={{ width: "100%", minHeight: 48, marginTop: 14, fontWeight: 800 }}
+              onClick={() => setClosedPriceOpen(!closedPriceOpen)}
+            >
+              💲 {tx("Price check")} {closedPriceOpen ? "▾" : "▸"}
+            </button>
+            {closedPriceOpen && (
+              <>
+                <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--muted)" }}>
+                  {tx("Pickup and drop-off filled in from this trip — nothing to type.")}
+                </div>
+                <SuggestedPricePanel ctx={ctx} reservation={r} readOnly />
+              </>
+            )}
+            {r.status === "Completed" && (
+              <button
+                type="button"
+                className="btn"
+                style={{ width: "100%", minHeight: 48, marginTop: 10, fontWeight: 800 }}
+                onClick={() => ctx.patchUi({ receiptSel: r.id })}
+              >
+                {tx("Receipt")} · {tx("Print")}
+              </button>
+            )}
             {!!r.clientId && (
               <button
                 type="button"
@@ -531,12 +566,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               original queda intacto. */}
           {(
             <>
+              {/* §220: sin Edit — detalle completado solo lectura.
+                  Delete se queda (regla del Libro, borrar ejemplo). */}
               <div className="td-edrow">
-                {canEditOrDeleteReservation(r) && (
-                <button type="button" className="td-edit" onClick={() => ctx.openReservationForm({ id: r.id })}>
-                  {I.pencil} {tx("Edit")}
-                </button>
-                )}
                 <button type="button" className="td-del" onClick={() => setConfirmDelete(true)}>
                   {I.trash} {tx("Delete")}
                 </button>

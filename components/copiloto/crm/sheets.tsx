@@ -234,9 +234,28 @@ export function MoneyField({
  *  general competitivo para cualquier gente + especial del cliente
  *  aparte + desglose + botones de apps. Solo Miguel, nunca cliente.
  *  No escribe fare ni registra pago: referencia para cobrar. */
-export function SuggestedPricePanel({ ctx, reservation: r }: { ctx: CrmCtx; reservation: CRMReservation }) {
+export function SuggestedPricePanel({ ctx, reservation: r, readOnly = false }: { ctx: CrmCtx; reservation: CRMReservation; readOnly?: boolean }) {
   const client = ctx.clients.find((c) => c.id === r.clientId)
+  /* §220 viaje completado solo lectura: precios chequeados viven en
+     estado local, NUNCA se escriben en la reservación cerrada. */
+  const [localChecked, setLocalChecked] = useState<Record<string, number>>({})
   const [realRoute, setRealRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
+  /* §220: sin coordenadas guardadas, Open Uber caía al link solo-
+     dirección que daba error (§218). Geocodificar al abrir el
+     panel, igual que Price check §219; no escribe en la reserva. */
+  const [geoCoords, setGeoCoords] = useState<{ pickupLat?: number; pickupLng?: number; dropoffLat?: number; dropoffLng?: number }>({})
+  useEffect(() => {
+    const a = (r.pickupAddress || "").trim(), b = (r.dropoffAddress || "").trim()
+    if (a.length < 6 || b.length < 6) return
+    if (r.pickupLatitude && r.pickupLongitude && r.dropoffLatitude && r.dropoffLongitude) return
+    const geo = (address: string) => fetch("/api/crm/tomtom/route", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ geocodeOnly: true, address }) }).then((x) => x.json()).catch(() => null)
+    let alive = true
+    Promise.all([geo(a), geo(b)]).then(([pa, pb]) => {
+      if (alive && pa?.point && pb?.point) setGeoCoords({ pickupLat: pa.point.lat, pickupLng: pa.point.lng, dropoffLat: pb.point.lat, dropoffLng: pb.point.lng })
+    })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.pickupAddress, r.dropoffAddress])
   useEffect(() => {
     const a = (r.pickupAddress || "").trim(), b = (r.dropoffAddress || "").trim()
     if (a.length < 6 || b.length < 6) return
@@ -254,7 +273,9 @@ export function SuggestedPricePanel({ ctx, reservation: r }: { ctx: CrmCtx; rese
   const form: FareForm = { pickupKind: r.pickupKind, airport: r.airport, pickupAddress: r.pickupAddress, dropoffAddress: r.dropoffAddress, stopAddress: r.stopAddress, serviceDate: r.serviceDate, pickupTime: r.pickupTime, waitMinutes: r.waitMinutes, routeMi: realRoute?.key === key ? realRoute.mi : undefined, routeMins: realRoute?.key === key ? realRoute.mins : undefined }
   const calc = calcPrice(form)
   const special = specialFareMatch(client, calc.za, calc.zb)
-  const competitive = competitiveFare([r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo])
+  const competitive = competitiveFare(readOnly
+    ? [localChecked.marketUber, localChecked.marketLyft, localChecked.marketEmpower, localChecked.marketThroo]
+    : [r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo])
   const general = competitive ? competitive.suggested : calc.total
   return (
     <div className="pricepanel" style={{ marginTop: 10 }}>
@@ -273,8 +294,10 @@ export function SuggestedPricePanel({ ctx, reservation: r }: { ctx: CrmCtx; rese
         {([["Uber", "marketUber"], ["Lyft", "marketLyft"], ["Empower", "marketEmpower"], ["throo", "marketThroo"]] as const).map(([label, k]) => (
           <div className="fld" key={k}>
             <label>{label}</label>
-            <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(r.pickupAddress, r.dropoffAddress, { pickupLat: r.pickupLatitude, pickupLng: r.pickupLongitude, dropoffLat: r.dropoffLatitude, dropoffLng: r.dropoffLongitude })[label]} target="_blank" rel="noreferrer">{tx("Open")} {label}</a>
-            <MoneyField value={Number(r[k]) || 0} onChange={(n) => ctx.updateReservation(r.id, { [k]: Math.max(0, n), marketCheckedAt: n > 0 ? new Date().toISOString() : r.marketCheckedAt } as Partial<CRMReservation>)} />
+            <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(r.pickupAddress, r.dropoffAddress, { pickupLat: r.pickupLatitude || geoCoords.pickupLat, pickupLng: r.pickupLongitude || geoCoords.pickupLng, dropoffLat: r.dropoffLatitude || geoCoords.dropoffLat, dropoffLng: r.dropoffLongitude || geoCoords.dropoffLng })[label]} target="_blank" rel="noreferrer">{tx("Open")} {label}</a>
+            <MoneyField value={readOnly ? (localChecked[k] || 0) : (Number(r[k]) || 0)} onChange={(n) => readOnly
+              ? setLocalChecked({ ...localChecked, [k]: Math.max(0, n) })
+              : ctx.updateReservation(r.id, { [k]: Math.max(0, n), marketCheckedAt: n > 0 ? new Date().toISOString() : r.marketCheckedAt } as Partial<CRMReservation>)} />
           </div>
         ))}
       </div>
