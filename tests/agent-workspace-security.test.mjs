@@ -530,7 +530,7 @@ test("every agent carries its own specialty color (§90)", () => {
   // The color paints the name, the avatar and the bubble frame
   assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "1f"/)
   assert.match(workspace, /boxShadow: "inset 0 0 0 1px " \+ AGENT_COLORS\[agent\.id\] \+ "59"/)
-  assert.match(workspace, /borderColor: agentColor \+ "59"/)
+  assert.match(workspace, /boxShadow: "inset 3px 0 0 " \+ \(agentColor \|\| "#14365E"\)/)
 })
 
 test("the team dropdown lists every agent with name, switch and quota light (§90)", () => {
@@ -587,7 +587,7 @@ test("messages render formatted — code as code — with a dependency-free rend
 
 test("the room opens wide on large screens (§90)", () => {
   assert.match(workspace, /2xl:max-w-\[1680px\]/)
-  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\\[#0B2440\\] p-3 md:flex/)
+  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0B2440\] p-3 md:flex/)
 })
 
 test("on desktop the app leaves the phone column; on phone it is the same, a little bigger (§90)", () => {
