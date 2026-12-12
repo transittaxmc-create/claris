@@ -35,6 +35,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   alreadySent,
   loadStatusSwitch,
+  pickupInstant,
   markSent,
   resetTripStatus,
   saveStatusSwitch,
@@ -187,6 +188,20 @@ export function useStatusSwitch(ctx: CrmCtx) {
            permitido, nada salió al cliente. */
         commit({ ...stateRef.current, sent: stateRef.current.sent.filter((k) => k !== key) })
       }
+      /* §213 (Miguel 2026-12-11 22:22 EST): On My Way SOLO dentro de
+         30 min antes del pickup, nunca más de media hora antes
+         (recogida 6 AM: nada de texto a las 2-3 AM). Antes de la
+         ventana: aviso claro, nada se envía; si quiere avisar antes
+         lo manda de su teléfono y Copiloto lo archiva igual. */
+      const pickupAt = pickupInstant(r.serviceDate || "", r.pickupTime || "")
+      const minsToPickup = pickupAt ? Math.round((pickupAt.getTime() - Date.now()) / 60000) : null
+      if (kind === "onmyway" && minsToPickup != null && minsToPickup > 30) {
+        const opens = new Date((pickupAt as Date).getTime() - 30 * 60000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+        c.toast(tx(`On My Way message opens 30 minutes before pickup (${opens}). Nothing was sent. Call the client, or text from your phone and Copiloto archives it.`))
+        return null
+      }
+      /* Mapa/posición en vivo solo a 5-10 min del pickup. */
+      const withMap = minsToPickup == null || minsToPickup <= 10
       const client = c.clients.find((x) => x.id === r.clientId)
       const phone = (client?.phone || r.passengerPhone || "").trim()
       if (!phone) {
@@ -204,7 +219,7 @@ export function useStatusSwitch(ctx: CrmCtx) {
         name,
         etaMinutes: null,
         pickupTime: r.pickupTime || "",
-        trackLink: kind === "onmyway" ? trackDriverLink(c.gps, r.pickupAddress || "") : "",
+        trackLink: kind === "onmyway" && withMap ? trackDriverLink(c.gps, r.pickupAddress || "") : "",
       })
       if (kind === "onmyway" && onEnriched) {
         /* Enriquecimiento en paralelo, sin bloquear el popup. */
@@ -238,7 +253,7 @@ export function useStatusSwitch(ctx: CrmCtx) {
             name,
             etaMinutes,
             pickupTime: r.pickupTime || "",
-            trackLink: liveLink || trackDriverLink(ctxRef.current.gps, r.pickupAddress || ""),
+            trackLink: withMap ? liveLink || trackDriverLink(ctxRef.current.gps, r.pickupAddress || "") : "",
           })
           if (enriched !== baseBody) onEnriched(enriched)
         })()
@@ -329,11 +344,15 @@ export function StatusConfirmPopup({
   sending,
   onCancel,
   onConfirm,
+  onKind,
 }: {
   prepared: PreparedStatus
   sending: boolean
   onCancel: () => void
   onConfirm: () => void
+  /* §213: WAITING / I'M OUTSIDE viven como opciones pequeñas dentro
+     del popup de Arrived, una sola vez, sin cuadro grande. */
+  onKind?: (kind: StatusKind) => void
 }) {
   return (
     <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Send this message?")}>
@@ -352,6 +371,12 @@ export function StatusConfirmPopup({
         </div>
         <div className="td-msg-in" style={{ whiteSpace: "pre-wrap" }}>{prepared.body}</div>
         <div className="td-msg-note">{tx("To")}: {prepared.phone}</div>
+        {prepared.kind === "arrived" && onKind && (
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <button type="button" className="stchip" style={{ cursor: "pointer", padding: "7px 12px" }} disabled={sending} onClick={() => onKind("waiting")}>{tx("Waiting instead")}</button>
+            <button type="button" className="stchip" style={{ cursor: "pointer", padding: "7px 12px" }} disabled={sending} onClick={() => onKind("outside")}>{tx("I'm outside instead")}</button>
+          </div>
+        )}
         <div className="td-confirm-row">
           <button type="button" className="td-confirm-cancel" disabled={sending} onClick={onCancel}>
             {tx("Cancel")}
@@ -426,18 +451,12 @@ export function useStatusConfirm(status: StatusSwitch) {
       sending={sending}
       onCancel={cancel}
       onConfirm={() => void confirm()}
+      onKind={(kind) => void tap(prepared.reservation, kind)}
     />
   ) : null
 
   return { tap, busy, sending, popup }
 }
-
-const STATUS_BUTTONS: Array<{ kind: StatusKind; label: string }> = [
-  { kind: "onmyway", label: "ON THE WAY" },
-  { kind: "arrived", label: "ARRIVED" },
-  { kind: "waiting", label: "WAITING" },
-  { kind: "outside", label: "I'M OUTSIDE" },
-]
 
 /**
  * §168 — Panel de mensaje de status en la reservación (diseño de
@@ -474,49 +493,12 @@ export function StatusMessagePanel({
     void confirmFlow.tap(reservation, request.kind)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request])
-  return (
-    <div className="tdcard">
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", opacity: 0.75, marginBottom: 6 }}>
-        {tx("SEND STATUS MESSAGE TO CLIENT")}
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        {STATUS_BUTTONS.map(({ kind, label }) => {
-          const sent = status.wasSent(scopeId, kind)
-          const msgId = status.state.msgIds?.[statusSentKey(scopeId, kind)]
-          const msg = msgId ? ctx.messages.find((m) => m.id === msgId) : undefined
-          const failed = msg?.sendState === "failed"
-          const dispatched = !!msg && (msg.status === "sent" || !!msg.sentAt)
-          const at = dispatched ? msg!.sentAt : status.sentAtFor(scopeId, kind)
-          const time = at ? new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""
-          const chip = failed
-            ? tx("Failed — tap to retry")
-            : dispatched
-              ? `✓ ${tx("Sent from your phone")}${time ? " " + time : ""}`
-              : sent
-                ? `✓ ${tx("In outbox — not sent yet")}${time ? " " + time : ""}`
-                : confirmFlow.busy === kind ? tx("Preparing…") : tx("Tap to preview")
-          return (
-            <button
-              key={kind}
-              type="button"
-              className="td-act"
-              disabled={confirmFlow.busy !== null || confirmFlow.sending}
-              style={{ opacity: sent && !failed ? 0.55 : 1, minHeight: 52 }}
-              onClick={() => void confirmFlow.tap(reservation, kind)}
-            >
-              <span>
-                <span className="t1">{tx(label)}</span>
-                <span className="t2" style={{ display: "block" }}>{chip}</span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
-      <div style={{ fontSize: 11.5, opacity: 0.7, marginTop: 8 }}>
-        {tx("Nothing is sent automatically. You see the exact message first and confirm it.")}
-      </div>
-      {confirmFlow.popup}
-      <span hidden>{ctx.lang}</span>
-    </div>
-  )
+  /* §213 (Miguel 22:23 EST): fuera el cuadro grande SEND STATUS.
+     Queda UN solo botón de status junto a Pickup (I'm On My Way ->
+     Arrived); este componente solo monta el popup de confirmación
+     que ese botón pide. WAITING/I'M OUTSIDE: opciones pequeñas
+     dentro del popup de Arrived. Nada automático. */
+  void ctx
+  void scopeId
+  return <>{confirmFlow.popup}</>
 }

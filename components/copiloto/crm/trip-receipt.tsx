@@ -69,6 +69,8 @@ const PRINT_CSS = `
 }
 `
 
+const THANKS = "Thank you for your business. We appreciate you for riding with us."
+
 export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   /* §198: hooks ANTES de cualquier return — con el return temprano
      antes de useState, si la reserva aparecía/desaparecía en una

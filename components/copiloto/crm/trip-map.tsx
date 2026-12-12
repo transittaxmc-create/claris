@@ -264,9 +264,8 @@ export function TripMapBlock({
             {/* §212: GPS + selector TomTom|Google|Waze como píldoras
                 en las esquinas del mapa; sin filas Live map/Navigation
                 app desperdiciando espacio arriba. */}
-            <span className={gpsReady ? "td-mapshare on td-mapgps" : "td-mapshare td-mapgps"}>
+            <span className={gpsReady ? "td-mapshare on td-mapgps" : "td-mapshare td-mapgps"} title={tx(gpsReady ? "GPS on" : "Waiting for GPS")} aria-label={tx(gpsReady ? "GPS on" : "Waiting for GPS")}>
               <i />
-              {tx(gpsReady ? "GPS on" : "Waiting for GPS")}
             </span>
             {onNavAppChange && (
               <span className="td-mapnavsel">

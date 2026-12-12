@@ -531,4 +531,12 @@ export const CRM_CSS = `
 @media (max-width:430px){
 .crmx .tdscreen .td-pill{font-size:11px;padding:4px 7px}
 }
+/* §213 (Miguel 22:22-22:28 EST): un solo status, mapa marco finito,
+   ETA pegado al borde, cliente con reloj, botones pulgar. */
+.crmx .td-mapgps{padding:7px;border-radius:50%}
+.crmx .td-mapeta{padding:5px 12px 7px}
+.crmx .td-clientclock{display:inline-flex;align-items:center;gap:5px;color:var(--td-mut);font:700 12.5px var(--body);white-space:nowrap}
+.crmx .tdscreen .td-nav,.crmx .tdscreen .td-stagebtn{min-height:46px}
+.crmx .tdscreen .td-stop{padding:7px 0}
+.crmx .tdscreen .td-addr{font-size:15px}
 `

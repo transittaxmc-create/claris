@@ -989,6 +989,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             ) : (
               <span className="td-pill">{I.check} {tx("In Progress")}</span>
             )}
+            <span className="td-clientclock">{I.clock} {r.serviceDate} · {fmt12(r.pickupTime)}</span>
             {digitsOf(clientPhone).length >= 7 && (
               <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`} aria-label={tx("Call")}>{I.phone} {fmtPhone(clientPhone)}</a>
             )}
@@ -1202,7 +1203,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <span className="t2" style={{ display: "block" }}>{r.notes ? tx("View note") : tx("Add Note")}</span>
             </span>
           </button>
-          <button type="button" className="td-act" onClick={() => ctx.patchUi({ receiptSel: r.id })}>
+          <button type="button" className="td-act" onClick={() => { ctx.patchUi({ receiptSel: r.id }); ctx.toast(tx("Opening receipt…")) }}>
             {I.receipt}
             <span>
               <span className="t1">{tx("Receipt")}</span>
