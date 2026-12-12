@@ -69,4 +69,85 @@ create policy agent_tool_permissions_update_own on public.agent_tool_permissions
     where t.id = thread_id and t.user_id = auth.uid() and agent_id = any(t.participant_ids)
   ));
 
+
+-- One-turn, one-use owner authorizations for protected agent writes.
+-- No client role can read or insert these records; only the authenticated
+-- server route may issue one after parsing the exact owner chat command.
+create table if not exists public.agent_action_authorizations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  thread_id uuid not null references public.agent_threads(id) on delete cascade,
+  agent_id text not null,
+  action_key text not null check (action_key in ('github.write_file')),
+  target text not null,
+  turn_nonce uuid not null,
+  status text not null default 'approved'
+    check (status in ('approved','consumed','revoked','expired')),
+  issued_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  constraint agent_action_authorizations_expiry check (expires_at > issued_at),
+  unique (turn_nonce, agent_id, action_key, target)
+);
+create index if not exists agent_action_authorizations_lookup_idx
+  on public.agent_action_authorizations (user_id, thread_id, agent_id, turn_nonce, status);
+
+alter table public.agent_action_authorizations enable row level security;
+revoke all on public.agent_action_authorizations from public, anon, authenticated;
+grant all on public.agent_action_authorizations to service_role;
+
+-- Atomic consume: single use, same owner/thread/agent/target/turn; rechecks
+-- the individual agent switch and master service switch in the same DB
+-- statement so turning either OFF makes any outstanding approval unusable.
+create or replace function public.consume_agent_action_authorization(
+  p_user_id uuid,
+  p_thread_id uuid,
+  p_agent_id text,
+  p_action_key text,
+  p_target text,
+  p_turn_nonce uuid
+) returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  affected integer := 0;
+begin
+  update public.agent_action_authorizations a
+     set status = 'consumed',
+         consumed_at = now()
+   where a.user_id = p_user_id
+     and a.thread_id = p_thread_id
+     and a.agent_id = p_agent_id
+     and a.action_key = p_action_key
+     and a.target = p_target
+     and a.turn_nonce = p_turn_nonce
+     and a.status = 'approved'
+     and a.expires_at > now()
+     and exists (
+       select 1 from public.agent_threads t
+        where t.id = a.thread_id and t.user_id = a.user_id
+          and a.agent_id = any(t.participant_ids)
+     )
+     and exists (
+       select 1 from public.agent_tool_permissions p
+        where p.user_id = a.user_id and p.thread_id = a.thread_id
+          and p.agent_id = a.agent_id and p.tool_key = 'github.write'
+          and p.access_level = 'write' and p.enabled = true
+          and p.approval_required = false
+     )
+     and exists (
+       select 1 from public.crm_settings s
+        where s.user_id = a.user_id
+          and s.vehicle->'serviceAccess'->>'enabled' = 'true'
+     );
+  get diagnostics affected = row_count;
+  return affected = 1;
+end;
+$$;
+
+revoke all on function public.consume_agent_action_authorization(uuid, uuid, text, text, text, uuid) from public, anon, authenticated;
+grant execute on function public.consume_agent_action_authorization(uuid, uuid, text, text, text, uuid) to service_role;
+
 commit;
