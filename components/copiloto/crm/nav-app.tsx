@@ -67,8 +67,8 @@ export function scrollToLiveMap() {
   } catch {}
 }
 
-const NAV_APP_LABEL: Record<NavApp, string> = { google: "Google", tomtom: "TomTom", waze: "Waze" }
-const NAV_APP_FULL: Record<NavApp, string> = { google: "Google Maps", tomtom: "TomTom", waze: "Waze" }
+const NAV_APP_LABEL: Record<NavApp, string> = { google: "Google", tomtom: "TomTom", waze: "Waze", here: "HERE" }
+const NAV_APP_FULL: Record<NavApp, string> = { google: "Google Maps", tomtom: "TomTom", waze: "Waze", here: "HERE WeGo" }
 
 /**
  * El segmento discreto que se acopla al extremo derecho del botón
@@ -100,12 +100,12 @@ export function NavAppSegment({
     return () => window.removeEventListener("keydown", onKey)
   }, [open ])
   /* §215 (mockup aprobado 👍): dentro del mapa el selector se ve
-     entero — TomTom | Google | Waze — no un dropdown «TomTom ▾»
+     entero — Google | Waze | HERE (TomTom fuera de navegación §216) — no un dropdown «TomTom ▾»
      solo. Este bloque quedó local en §212 y nunca se pusheó. */
   if (solo) {
     return (
       <span role="radiogroup" aria-label={tx("Navigation app")} style={{ display: "inline-flex", gap: 2, background: "rgba(7,17,31,.78)", border: "1px solid var(--line)", borderRadius: 999, padding: 3 }}>
-        {(["tomtom", "google", "waze"] as NavApp[]).map((app) => (
+        {(["google", "waze", "here"] as NavApp[]).map((app) => (
           <button key={app} type="button" role="radio" aria-checked={value === app} onClick={() => onChange(app)}
             style={{ border: value === app ? "1.5px solid #E8C766" : "1.5px solid transparent", background: value === app ? "rgba(232,199,102,.18)" : "transparent",
               color: value === app ? "#E8C766" : "var(--ink)", borderRadius: 999, padding: "5px 9px", font: "800 11.5px var(--body)", cursor: "pointer", whiteSpace: "nowrap" }}>
@@ -213,7 +213,7 @@ export function NavAppSegment({
               boxShadow: "0 12px 32px rgba(0,0,0,.38)",
             }}
           >
-            {(Object.keys(NAV_APP_FULL) as NavApp[]).map((app) => (
+            {(["google", "waze", "here"] as NavApp[]).map((app) => (
               <button
                 key={app}
                 type="button"

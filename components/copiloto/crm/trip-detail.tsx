@@ -95,7 +95,7 @@ import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
-import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, navWazeLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
+import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchHereWeGo, launchTomTomGo, money, navGoogleLink, navWazeLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
 import { tx } from "./i18n"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
 import { RecordingIndicator } from "../recording-indicator"
@@ -258,7 +258,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   /* §171: petición de popup de status desde el botón de etapa. */
   const [statusRequest, setStatusRequest] = useState<{ kind: StatusKind; nonce: number } | null>(null)
   /* §199: TomTom GO no respondió — aviso claro, Google solo con toque. */
-  const [tomtomFail, setTomtomFail] = useState<{ addr: string; google: string; point: LatLng | null } | null>(null)
+  const [tomtomFail, setTomtomFail] = useState<{ addr: string; google: string; point: LatLng | null; app?: "tomtom" | "here" } | null>(null)
   /* §171: coordenadas de las paradas pre-geocodificadas al abrir,
      para que Navigate lance TomTom SÍNCRONO en el toque. */
   const navPointsRef = useRef<Record<string, LatLng>>({})
@@ -542,17 +542,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                 </button>
               </div>
                     {tomtomFail && (
-        <div role="dialog" aria-label={tx("TomTom GO did not open")} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(4,10,20,.72)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+        <div role="dialog" aria-label={tx(tomtomFail.app === "here" ? "HERE WeGo did not open" : "TomTom GO did not open")} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(4,10,20,.72)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
           <div style={{ background: "var(--surface)", color: "var(--ink)", borderRadius: "18px 18px 0 0", padding: 20, width: "100%", maxWidth: 520 }}>
-            <div style={{ fontSize: 19, fontWeight: 800 }}>{tx(tomtomFail.point ? "Open TomTom GO" : "TomTom GO did not open")}</div>
+            <div style={{ fontSize: 19, fontWeight: 800 }}>{tx(tomtomFail.app === "here" ? (tomtomFail.point ? "Open HERE WeGo" : "HERE WeGo did not open") : (tomtomFail.point ? "Open TomTom GO" : "TomTom GO did not open"))}</div>
             <div style={{ fontSize: 14.5, lineHeight: 1.5, margin: "8px 0 14px", color: "var(--muted)" }}>
-              {tx(tomtomFail.point ? "Coordinates ready. Tap to open TomTom GO with this destination — nothing opens by itself." : "TomTom GO did not answer on this phone. It may not be installed. Nothing was opened. Choose what to do:")}
+              {tx(tomtomFail.app === "here" ? (tomtomFail.point ? "Coordinates ready. Tap to open HERE WeGo with this destination — nothing opens by itself." : "HERE WeGo did not answer on this phone. It may not be installed. Nothing was opened. Choose what to do:") : (tomtomFail.point ? "Coordinates ready. Tap to open TomTom GO with this destination — nothing opens by itself." : "TomTom GO did not answer on this phone. It may not be installed. Nothing was opened. Choose what to do:"))}
             </div>
             <div style={{ fontSize: 13.5, marginBottom: 14 }}>{tomtomFail.addr}</div>
             {tomtomFail.point && (
               <button type="button" style={{ width: "100%", padding: 14, borderRadius: 12, border: "none", background: "#F5C518", color: "#0A1628", fontWeight: 800, fontSize: 16, marginBottom: 10 }}
-                onClick={() => { const pt = tomtomFail.point as LatLng; setTomtomFail(null); launchTomTomGo(pt, () => setTomtomFail({ addr: tomtomFail.addr, google: tomtomFail.google, point: null })) }}>
-                {tx("Open TomTom GO")}
+                onClick={() => { const pt = tomtomFail.point as LatLng; const app = tomtomFail.app || "tomtom"; const addr = tomtomFail.addr; const google = tomtomFail.google; setTomtomFail(null); if (app === "here") launchHereWeGo(pt, addr, () => setTomtomFail({ addr, google, point: null, app })); else launchTomTomGo(pt, () => setTomtomFail({ addr, google, point: null, app })) }}>
+                {tx(tomtomFail.app === "here" ? "Open HERE WeGo" : "Open TomTom GO")}
               </button>
             )}
             <button type="button" style={{ width: "100%", padding: 14, borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface-2)", color: "var(--ink)", fontWeight: 700, fontSize: 16, marginBottom: 10 }}
@@ -854,7 +854,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
    * TomTom GO con ese destino (launchTomTomGo en helpers). Si la
    * app no responde en ~2 s, abre Google Maps y lo dice; si la
    * dirección no se pudo geocodificar, muestra el mapa en vivo. */
-  function openTomTomDirections(addr: string) {
+  function openCoordDirections(addr: string, app: "tomtom" | "here") {
     const target = String(addr || "").trim()
     if (!target) { ctx.toast(tx("This stop has no address.")); return }
     const google = navGoogleLink(target, gps)
@@ -862,10 +862,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
        intenta TomTom GO; si no responde, aviso con botones. */
     const point = navPointsRef.current[target]
     if (point) {
-      launchTomTomGo(point, () => setTomtomFail({ addr: target, google, point }))
+      if (app === "here") launchHereWeGo(point, target, () => setTomtomFail({ addr: target, google, point, app })); else launchTomTomGo(point, () => setTomtomFail({ addr: target, google, point, app }))
       return
     }
-    ctx.toast(tx("Getting the coordinates for TomTom GO…"))
+    ctx.toast(tx(app === "here" ? "Getting the coordinates for HERE WeGo…" : "Getting the coordinates for TomTom GO…"))
     void (async () => {
       let pt: LatLng | null = null
       try {
@@ -880,30 +880,30 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       if (pt) {
         navPointsRef.current[target] = pt
         /* Fuera del gesto no se lanza a ciegas: botón para abrir. */
-        setTomtomFail({ addr: target, google, point: pt })
+        setTomtomFail({ addr: target, google, point: pt, app })
       } else {
-        setTomtomFail({ addr: target, google, point: null })
+        setTomtomFail({ addr: target, google, point: null, app })
       }
     })()
   }
   function openDirections(addr: string) {
     if (!String(addr || "").trim()) { ctx.toast(tx("This stop has no address.")); return }
-    if (navApp === "tomtom") { openTomTomDirections(addr); return }
+    if (navApp === "tomtom" || navApp === "here") { openCoordDirections(addr, navApp); return }
     if (navApp === "waze") { window.open(navWazeLink(addr, gps), "_blank", "noopener,noreferrer"); return }
     window.open(navGoogleLink(addr, gps), "_blank", "noopener,noreferrer")
   }
   function openFullRoute() {
     if (!r) return
     if (!(r.pickupAddress || r.dropoffAddress)) { ctx.toast(tx("This stop has no address.")); return }
-    if (navApp === "tomtom") {
-      /* El enlace de TomTom GO lleva UN destino: el botón Route
+    if (navApp === "tomtom" || navApp === "here") {
+      /* El enlace de TomTom GO/HERE lleva UN destino: el botón Route
        * navega a la próxima parada pendiente según la etapa (antes
        * de recoger, el Pickup; con el pasajero a bordo, la parada
        * intermedia si la hay y si no el destino). La ruta completa
        * con todas las piernas queda en el mapa en vivo (§66) y, en
        * modo Google, en el enlace de ruta completa de siempre. */
       const next = r.stage === "onboard" ? (r.stopAddress || r.dropoffAddress || "") : (r.pickupAddress || "")
-      openTomTomDirections(next)
+      openCoordDirections(next, navApp)
       return
     }
     window.open(googleRouteLink(r, gps), "_blank", "noopener,noreferrer")
@@ -947,7 +947,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               (TripMapBlock) y manda sobre este botón igual que antes. */}
           <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
             <button type="button" className="td-nav" aria-label={tx(navLabel)} onClick={() => openDirections(addr || "")}>
-              {I.nav} {tx("Navigate")} · {navApp === "tomtom" ? "TomTom" : navApp === "waze" ? "Waze" : "Google"}
+              {/* Miguel 2026-12-11 23:33 EST: el botón dice solo
+                  «Navigation» — la app escogida ya la muestra el
+                  selector del mapa, no va repetida en el botón. */}
+              {I.nav} {tx("Navigation")}
             </button>
           </span>
           {stageBtn ?? null}

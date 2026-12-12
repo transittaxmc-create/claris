@@ -176,10 +176,10 @@ export const navAppleLink = (addr: string, from: LatLng | null): string =>
  * vista de la ruta completa. Antes de §103, TomTom solo hacía scroll
  * al mapa y NUNCA navegaba — el defecto que Miguel reportó el
  * 2026-12-05 ~11:03 EST. */
-export type NavApp = "google" | "tomtom" | "waze"
+export type NavApp = "google" | "tomtom" | "waze" | "here"
 export const NAV_APP_KEY = "claris_crm_nav_app_v1"
 export function readNavApp(): NavApp {
-  try { const v = localStorage.getItem(NAV_APP_KEY); return v === "tomtom" || v === "waze" ? v : "google" } catch { return "google" }
+  try { const v = localStorage.getItem(NAV_APP_KEY); return v === "waze" || v === "here" ? v : v === "tomtom" ? "here" : "google" } catch { return "google" }
 }
 export function saveNavApp(app: NavApp) {
   try { localStorage.setItem(NAV_APP_KEY, app) } catch {}
@@ -194,6 +194,26 @@ export function saveNavApp(app: NavApp) {
  *  plan.tomtom.com, por eso la vía es la app, no la web. */
 export const tomtomGoLink = (p: LatLng): string =>
   "tomtomgo://x-callback-url/navigate?destination=" + p.lat + "," + p.lng
+
+/** §216 — HERE WeGo gratis, TomTom FUERA de navegación (Miguel
+ *  2026-12-11 noche: TomTom GO se paga, «quítalo» del selector
+ *  navegar; en el mapa se queda. Escogió HERE WeGo gratis; si
+ *  tenía TomTom guardado pasa a HERE). Enlace oficial HERE Deeplinking: /g = guidance
+ *  (navegación activa), mylocation = su posición, m=d = carro. */
+export const hereWeGoLink = (p: LatLng, title: string): string =>
+  "https://share.here.com/g/mylocation/" + p.lat + "," + p.lng + "," + encodeURIComponent(title || "Destination") + "?m=d"
+
+/** Abre HERE WeGo; si la app no responde en 2.5 s, onFallback
+ *  muestra aviso claro y Google solo con el toque de Miguel. */
+export function launchHereWeGo(p: LatLng, title: string, onFallback: () => void): void {
+  let settled = false
+  const cleanup = () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", onVis) }
+  const onVis = () => { if (document.hidden) { settled = true; cleanup() } }
+  const timer = window.setTimeout(() => { cleanup(); if (!settled && !document.hidden) onFallback() }, 2500)
+  document.addEventListener("visibilitychange", onVis)
+  window.addEventListener("pagehide", onVis)
+  window.location.href = hereWeGoLink(p, title)
+}
 
 /** §171 — TomTom GO no respondió en este teléfono (app no instalada):
  *  se recuerda para no volver a disparar el esquema y caer en el
