@@ -22,7 +22,7 @@
  * recibo por texto crean mensajes en la cola aprobada (outbox).
  */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { calcPrice, competitiveFare, marketAppLinks, specialFareMatch, type FareForm } from "@/lib/crm/fare"
+import { calcPrice, competitiveFare, marketAppLinks, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { evalCalc } from "@/lib/crm/calculator"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
