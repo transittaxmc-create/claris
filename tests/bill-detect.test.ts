@@ -3,7 +3,7 @@
  * detección automática de bills + extracción para el botón manual.
  */
 import assert from "node:assert/strict"
-import { extractBill, extractAmount, extractDueDate, blockAlreadyFromMessage, agendaBlockForBill } from "../lib/crm/bill-detect.ts"
+import { extractBill, extractAmount, extractDueDate, blockAlreadyFromMessage, agendaBlockForBill, companyFromText } from "../lib/crm/bill-detect.ts"
 
 const now = new Date(2026, 11, 10, 12, 0, 0) // 10-dic-2026 local
 let n = 0
@@ -61,5 +61,23 @@ const vzReminder = extractBill("Verizon reminder: your bill of $38.03 is due tod
 eq(agendaBlockForBill(vzBlocks, "vz-reminder-nuevo", vzReminder, ["Verizon"])?.date, "2026-12-11", "reminder Verizon casa por monto+fecha")
 eq(agendaBlockForBill(vzBlocks, "otro", extractBill("Verizon bill $99.00 due December 20, 2026", { fromName: "Verizon", now }), ["Verizon"]), undefined, "otro monto no casa")
 eq(agendaBlockForBill([{ date: "2026-12-11", note: "Bill — T-Mobile — $38.03" }], "x", vzReminder, ["Verizon"])?.date, "2026-12-11", "monto+fecha casa aunque nombre difiera")
+
+// §195 (foto Samsung 2026-12-11 19:32 EST): remitente código corto
+// «15», recordatorio «due today» y bloque en AGENDA con promesa
+// 25-dic — antes no casaba y volvía a la bandeja como pendiente.
+const vzBody = "This is a quick reminder that your Verizon bill of $38.03 is due today. Please make a payment as soon as possible to avoid being charged a late fee. It's easy to manage your bill on My Verizon."
+const vz195 = extractBill(vzBody, { fromName: "15", fromPhone: "15", now: new Date(2026, 11, 11, 17, 18) })
+eq([vz195.isBill, vz195.amount, vz195.dueDate, vz195.company, vz195.title],
+  [true, 38.03, "2026-12-11", "Verizon", "Bill — Verizon"], "§195 compañía del texto, no «15»")
+const vzPromise = [{ date: "2026-12-25", note: "Bill — 15 — $38.03\nFrom 15\nThanks for promising to pay $38.03 by 12/25/26\nSource message: vz-1236" }]
+eq(agendaBlockForBill(vzPromise, "vz-1718", vz195, ["15", "", "15"])?.date, "2026-12-25",
+  "§195 recordatorio casa con promesa 25-dic (compañía+monto)")
+eq(agendaBlockForBill([{ date: "2026-12-25", note: "Bill — 15 — $38.03\nFrom 15" }], "vz-1718", vz195, ["15"])?.date, "2026-12-25",
+  "§195 código corto exacto también casa")
+eq(agendaBlockForBill([{ date: "2026-12-25", note: "Bill — T-Mobile — $38.03\nFrom 999" }], "vz-1718", vz195, ["15"]),
+  undefined, "§195 otra compañía mismo monto NO casa")
+eq(companyFromText("Your T-Mobile bill is ready. Amount due $115.43"), "T-Mobile", "compañía general T-Mobile")
+eq(companyFromText("Reminder: your bill of $35 is due tomorrow."), "", "sin compañía no inventa")
+eq(companyFromText("Su factura de ConEd vence el 20 de diciembre. Monto $86.20"), "ConEd", "compañía en español")
 
 console.log(`bill-detect: ${n}/${n}`)

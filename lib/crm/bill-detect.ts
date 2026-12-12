@@ -26,6 +26,8 @@ export type BillExtraction = {
   dueDate: string | null
   /** Título corto para el evento de AGENDA. */
   title: string
+  /** Compañía identificada en el texto («your Verizon bill»), o "". */
+  company: string
 }
 
 const BILL_WORDS =
@@ -156,6 +158,48 @@ export function extractDueDate(text: string, now: Date = new Date()): string | n
   return dateIn(text, now)
 }
 
+const COMPANY_STOP = new Set([
+  "your", "the", "this", "a", "an", "my", "su", "tu", "la", "el", "una", "un",
+  "quick", "monthly", "new", "next", "total", "amount", "balance", "payment",
+  "minimum", "past", "electric", "gas", "water", "phone", "internet", "credit",
+  "card", "utility", "medical", "hospital", "auto", "home", "rent",
+  "reminder", "alert", "notice", "statement", "invoice", "bill", "due",
+  "please", "thanks", "thank", "hello", "hi", "dear", "important",
+  "vence", "vencimiento", "monto", "saldo", "pago", "factura", "cuenta",
+])
+
+/**
+ * §195 (Miguel 2026-12-11 19:32 EST, foto Samsung): el bill de
+ * Verizon se pintaba remitente «15» (código corto) y el recordatorio
+ * volvió a la bandeja. La compañía se lee del propio texto —
+ * «your Verizon bill», «My Verizon», «Verizon bill/invoice»,
+ * «factura de X» — función general, ningún nombre hard-coded.
+ */
+export function companyFromText(body: string): string {
+  const text = String(body || "")
+  const clean = (raw: string) => {
+    const words = raw.trim().replace(/\s+/g, " ").split(" ")
+      .filter((w) => w && !COMPANY_STOP.has(w.toLowerCase()))
+    const name = words.join(" ").replace(/[.,:;]+$/, "")
+    return /[a-záéíóúñ]/i.test(name) && name.length >= 2 ? name : ""
+  }
+  const patterns = [
+    /\byour\s+([A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,2})\s+(?:bill|invoice|statement|balance|payment)\b/,
+    /\bMy\s+([A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,2})\b/,
+    /(?:^|[.!]\s+)([A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,2})\s*[:\-—]\s*(?:your|su|tu)\b/,
+    /\b([A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,2})\s+(?:bill|invoice|statement)\b/,
+    /\bfactura\s+de\s+([A-ZÁÉÍÓÚÑ][\w&.'-]*(?:\s+[A-ZÁÉÍÓÚÑ][\w&.'-]*){0,2})\b/i,
+  ]
+  for (const re of patterns) {
+    const m = text.match(re)
+    if (m) {
+      const name = clean(m[1])
+      if (name) return name
+    }
+  }
+  return ""
+}
+
 export function extractBill(
   body: string,
   opts: { fromName?: string; fromPhone?: string; now?: Date } = {},
@@ -169,9 +213,13 @@ export function extractBill(
   // Bill = palabra de cuenta Y (monto o fecha). Sin palabra de
   // cuenta es un precio cualquiera; ya pagado no se propone.
   const isBill = hasBillWord && !alreadyPaid && (amount !== null || dueDate !== null)
-  const who = (opts.fromName || "").trim() || (opts.fromPhone || "").trim()
+  const company = companyFromText(text)
+  const named = (v?: string) => (v && /[a-záéíóúñ]/i.test(v) ? v.trim() : "")
+  // §195: remitente código corto («15») no es nombre — manda la
+  // compañía del texto; el código queda solo si no hay otra cosa.
+  const who = named(opts.fromName) || company || (opts.fromPhone || "").trim() || (opts.fromName || "").trim()
   const title = who ? `Bill — ${who}` : "Bill"
-  return { isBill, amount, dueDate, title }
+  return { isBill, amount, dueDate, title, company }
 }
 
 /** Marca de procedencia en la nota del bloque: dedupe entre aparatos. */
@@ -204,12 +252,24 @@ export function agendaBlockForBill<T extends { note?: string; date?: string }>(
   if (byMarker) return byMarker
   if (!bill.isBill || bill.amount === null) return undefined
   const amt = "$" + bill.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const tokens = senderTokens.map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 3)
+  // §195 (foto 19:32 EST): el recordatorio decía «due today»
+  // (11-dic) pero el bloque en AGENDA quedó con la promesa de pago
+  // (25-dic), y el remitente «15» se descartaba por corto — la
+  // huella monto+fecha/remitente no casó y volvió a la bandeja.
+  // Ahora casa monto exacto + (compañía leída del texto en la nota
+  // O remitente exacto, código corto incluido, O misma fecha).
+  // La fecha del bloque NO manda: una promesa posterior sigue
+  // siendo el mismo bill.
+  const tokens = [...senderTokens, bill.company]
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => t.length >= 2)
+  const wordIn = (hay: string, token: string) =>
+    new RegExp(`(^|[^a-z0-9])${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`, "i").test(hay)
   return blocks.find((b) => {
     const note = String(b.note || "")
     if (!note.includes(amt)) return false
     if (bill.dueDate && b.date === bill.dueDate) return true
     const low = note.toLowerCase()
-    return tokens.some((t) => low.includes(t))
+    return tokens.some((t) => (t.length >= 3 ? low.includes(t) : wordIn(low, t)))
   })
 }

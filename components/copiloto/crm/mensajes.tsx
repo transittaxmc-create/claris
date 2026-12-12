@@ -35,7 +35,7 @@ import { REPLY_FROM_OPTIONS, defaultReplyFrom, replyFromOption, type ReplyFromId
 import { saveToLocalVault } from "@/lib/crm/local-vault"
 import { RequestDocsButton } from "./request-docs"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
-import { agendaBlockForBill, billSourceMarker, extractBill } from "@/lib/crm/bill-detect"
+import { agendaBlockForBill, billSourceMarker, companyFromText, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey, todayKey } from "./helpers"
@@ -486,6 +486,37 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
     }
   }
   const setView = (v: LaneViewKey) => ctx.patchUi({ laneView: v, zapCheck: false })
+  // §195 (Miguel 2026-12-11 19:32 EST): recordatorio posterior de
+  // un bill ya en AGENDA se ENLAZA a ese mismo bloque (marca en la
+  // nota con fecha del recordatorio, seguimiento actualizado sin
+  // mover la fecha de promesa) y el mensaje se archiva fuera de
+  // bandeja — nunca pendiente nuevo, nunca badge, nunca historia
+  // de cliente. Función general para todo bill, no solo Verizon.
+  const billLinkedRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (!ctx.blocks.length) return
+    let blocks = ctx.blocks
+    let changed = false
+    for (const m of ctx.messages) {
+      if (m.status !== "pending" || m.direction === "outbound" || billLinkedRef.current.has(m.id)) continue
+      const bill = extractBill(m.body || "", { fromName: m.fromName || m.chatName, fromPhone: m.fromPhone })
+      if (!bill.isBill) continue
+      const block = agendaBlockForBill(blocks, m.id, bill, [m.fromName || "", m.chatName || "", m.fromPhone || ""])
+      if (!block) continue
+      billLinkedRef.current.add(m.id)
+      const marker = billSourceMarker(m.id)
+      if (!String(block.note || "").includes(marker)) {
+        const when = (m.createdAt || "").slice(0, 10)
+        blocks = blocks.map((b) => b === block
+          ? { ...b, note: [String(b.note || ""), `Reminder received ${when} — linked to this bill.`, marker].filter(Boolean).join("\n") }
+          : b)
+        changed = true
+      }
+      ctx.saveMessage({ ...m, status: "discarded", clientId: "", updatedAt: new Date().toISOString() })
+    }
+    if (changed) ctx.saveBlocks(blocks)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.messages, ctx.blocks])
   const counts = useMemo(() => pendingByView(ctx), [ctx])
   const hiddenPending = counts.scanner + counts.work + counts.quar > 0
   const list = ctx.messages
@@ -517,6 +548,9 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
     return (
       named(known?.name) ||
       named(m.fromName) ||
+      // §195: código corto («15») no es nombre — si el texto
+      // identifica la compañía («your Verizon bill»), esa manda.
+      companyFromText(m.body || "") ||
       parseMessageForReservation(m.body || "", new Date()).senderName ||
       named(m.chatName) ||
       m.fromPhone ||
