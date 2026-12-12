@@ -150,4 +150,57 @@ $$;
 revoke all on function public.consume_agent_action_authorization(uuid, uuid, text, text, text, uuid) from public, anon, authenticated;
 grant execute on function public.consume_agent_action_authorization(uuid, uuid, text, text, text, uuid) to service_role;
 
+
+-- Revoke outstanding one-turn approvals as soon as an individual FULL
+-- switch or the master service-key switch is turned OFF.
+create or replace function public.revoke_agent_action_authorizations_for_agent_switch()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if tg_op = 'DELETE' or (old.enabled = true and new.enabled = false) then
+    update public.agent_action_authorizations
+       set status = 'revoked'
+     where user_id = old.user_id
+       and thread_id = old.thread_id
+       and agent_id = old.agent_id
+       and status = 'approved';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$$;
+
+drop trigger if exists agent_action_authorizations_revoke_agent_switch
+  on public.agent_tool_permissions;
+create trigger agent_action_authorizations_revoke_agent_switch
+after update of enabled or delete on public.agent_tool_permissions
+for each row execute function public.revoke_agent_action_authorizations_for_agent_switch();
+
+create or replace function public.revoke_agent_action_authorizations_for_master_switch()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if old.vehicle->'serviceAccess'->>'enabled' = 'true'
+     and new.vehicle->'serviceAccess'->>'enabled' is distinct from 'true' then
+    update public.agent_action_authorizations
+       set status = 'revoked'
+     where user_id = new.user_id
+       and status = 'approved';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists agent_action_authorizations_revoke_master_switch
+  on public.crm_settings;
+create trigger agent_action_authorizations_revoke_master_switch
+after update of vehicle on public.crm_settings
+for each row execute function public.revoke_agent_action_authorizations_for_master_switch();
+
+
 commit;
