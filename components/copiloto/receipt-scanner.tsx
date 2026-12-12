@@ -1146,7 +1146,7 @@ export function ReceiptScanner({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label htmlFor="today-scan-reader" className="text-xs font-bold" style={{ color: INK }}>AI reader · Sala agent</label>
+            <label htmlFor="today-scan-reader" className="text-xs font-bold" style={{ color: INK }}>AI reader · Selected Sala agent</label>
             <select
               id="today-scan-reader"
               value={readerProvider}
