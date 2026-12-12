@@ -11,7 +11,8 @@ import { compareVersion } from "@/lib/version-check"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
-type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
+type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
+type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
   id: string
   title: string
@@ -995,7 +996,7 @@ export function AgentWorkspace() {
           const id = "gateway-" + String(reply.gatewayId || "")
           if (!reply.gatewayId || known.has(id) || typeof reply.text !== "string" || !reply.text.trim()) continue
           known.add(id)
-          fresh.push({ id, role: "assistant", content: reply.text, time: timeLabel(), agentId: "muse", agentName: "Amani" })
+          fresh.push({ id, role: "assistant", content: reply.text, time: timeLabel(), agentId: "muse", agentName: "Amani", provenance: reply.provenance })
         }
         if (!fresh.length) return
         const next = [...messagesRef.current, ...fresh]
@@ -1728,6 +1729,7 @@ export function AgentWorkspace() {
       // real. Se pinta como evento, jamás como burbuja suya.
       bridgeNotice: data.bridgeNotice === true,
       modelName: typeof data.modelName === "string" && data.modelName ? data.modelName : undefined,
+      provenance: data.provenance && typeof data.provenance.provider === "string" && typeof data.provenance.signature === "string" ? data.provenance as AgentProvenance : undefined,
       activity: Array.isArray(data.activity) ? data.activity.filter((item: any) => item && typeof item.source === "string" && typeof item.summary === "string").slice(0, 10) : [],
     }
   }
@@ -1884,7 +1886,7 @@ export function AgentWorkspace() {
       const result = await requestAgent(agentId, buildTurnPayload(promptText), false, mode, coordinatorId !== "none" && agentId === coordinatorId, localOnly)
       next = result.bridgeNotice
         ? [...next, { id: crypto.randomUUID(), role: "event", content: result.reply, time: timeLabel(), eventStatus: "info", eventSource: AGENT_NAMES[agentId], eventVerified: true }]
-        : [...next, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId, ...(result.modelName ? { agentName: result.modelName } : {}) }]
+        : [...next, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId, ...(result.modelName ? { agentName: result.modelName } : {}), ...(result.provenance ? { provenance: result.provenance } : {}) }]
       bumpUsage(agentId); setUsageTick((tick) => tick + 1)
       if (clearHungId) updateSala({ hung: (salaRef.current.hung || []).filter((item) => item !== clearHungId), lastReplied: [...(salaRef.current.lastReplied || []).filter((item) => item !== agentId), agentId] })
       applyRolling(threadId, buildRollingSummary(rollingRef.current, promptText, [{ name: result.modelName || AGENT_NAMES[agentId], text: result.reply }], []))
@@ -2133,7 +2135,7 @@ export function AgentWorkspace() {
           await addEvent(result.reply, "info", AGENT_NAMES[id], true)
           return
         }
-        finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id, ...(result.modelName ? { agentName: result.modelName } : {}) }]
+        finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id, ...(result.modelName ? { agentName: result.modelName } : {}), ...(result.provenance ? { provenance: result.provenance } : {}) }]
         roundReplies.push({ name: result.modelName || AGENT_NAMES[id], text: result.reply }); repliedIds.push(id); bumpUsage(id); setUsageTick((tick) => tick + 1); setMessages(finalMessages); saveLocal(threadId, finalMessages)
         await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
       } catch (error) {
@@ -2591,12 +2593,13 @@ export function AgentWorkspace() {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="flex justify-center px-6">
                       <div className="max-w-[92%] rounded-lg bg-[#0B2440] px-3 py-1.5 text-center shadow-sm ring-1 ring-white/[0.06]">
-                        <p className="whitespace-pre-wrap break-words text-[16px] leading-7 text-slate-100">{message.content} <span className="text-[13px] text-slate-400">{message.time}</span></p>
+                        <p className="whitespace-pre-wrap break-words text-[16px] leading-7 text-slate-100">{message.content} <span className="text-[13px] text-slate-400">{displayTime}</span></p>
                       </div>
                     </div>
                   )
                   const label = message.role === "user" ? "You" : message.agentName || AGENT_NAMES[message.agentId || "openai"]
                   const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
+                  const displayTime = message.role === "assistant" && message.provenance?.issuedAt ? new Date(message.provenance.issuedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : message.time
                   return (
                     <div key={message.id} id={"sala-msg-" + message.id} className={message.role === "user" ? "flex justify-end" : "flex items-start gap-2.5"}>
                       {message.role === "assistant" && (
