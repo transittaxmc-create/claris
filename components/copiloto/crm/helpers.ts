@@ -176,10 +176,10 @@ export const navAppleLink = (addr: string, from: LatLng | null): string =>
  * vista de la ruta completa. Antes de §103, TomTom solo hacía scroll
  * al mapa y NUNCA navegaba — el defecto que Miguel reportó el
  * 2026-12-05 ~11:03 EST. */
-export type NavApp = "google" | "tomtom"
+export type NavApp = "google" | "tomtom" | "waze"
 export const NAV_APP_KEY = "claris_crm_nav_app_v1"
 export function readNavApp(): NavApp {
-  try { return localStorage.getItem(NAV_APP_KEY) === "tomtom" ? "tomtom" : "google" } catch { return "google" }
+  try { const v = localStorage.getItem(NAV_APP_KEY); return v === "tomtom" || v === "waze" ? v : "google" } catch { return "google" }
 }
 export function saveNavApp(app: NavApp) {
   try { localStorage.setItem(NAV_APP_KEY, app) } catch {}

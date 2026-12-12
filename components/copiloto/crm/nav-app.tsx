@@ -67,8 +67,8 @@ export function scrollToLiveMap() {
   } catch {}
 }
 
-const NAV_APP_LABEL: Record<NavApp, string> = { google: "Google", tomtom: "TomTom" }
-const NAV_APP_FULL: Record<NavApp, string> = { google: "Google Maps", tomtom: "TomTom" }
+const NAV_APP_LABEL: Record<NavApp, string> = { google: "Google", tomtom: "TomTom", waze: "Waze" }
+const NAV_APP_FULL: Record<NavApp, string> = { google: "Google Maps", tomtom: "TomTom", waze: "Waze" }
 
 /**
  * El segmento discreto que se acopla al extremo derecho del botón

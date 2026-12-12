@@ -88,14 +88,14 @@
  * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { canEditOrDeleteReservation, isReturnLeg, stageButtonPress } from "@/lib/crm/stage"
+import { canEditOrDeleteReservation, isReturnLeg, isRoundTripReservation, returnLegPatch, stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, type FareForm } from "@/lib/crm/fare"
 import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
-import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
+import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, navWazeLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
@@ -832,6 +832,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   function openDirections(addr: string) {
     if (!String(addr || "").trim()) { ctx.toast(tx("This stop has no address.")); return }
     if (navApp === "tomtom") { openTomTomDirections(addr); return }
+    if (navApp === "waze") { window.open(navWazeLink(addr, gps), "_blank", "noopener,noreferrer"); return }
     window.open(navGoogleLink(addr, gps), "_blank", "noopener,noreferrer")
   }
   function openFullRoute() {
@@ -889,7 +890,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               (TripMapBlock) y manda sobre este botón igual que antes. */}
           <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
             <button type="button" className="td-nav" onClick={() => openDirections(addr || "")}>
-              {I.nav} {tx(navLabel)} · {navApp === "tomtom" ? "TomTom GO" : "Google Maps"}
+              {I.nav} {tx(navLabel)} · {navApp === "tomtom" ? "TomTom GO" : navApp === "waze" ? "Waze" : "Google Maps"}
             </button>
           </span>
           {stageBtn ?? <NavTiles address={addr || ""} gps={gps} hideGoogle={navApp === "google"} />}
@@ -957,28 +958,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
           <div className="td-title">{tx("Trip Detail")}</div>
           <button type="button" className="td-routebar" onClick={openFullRoute}>
-            {tx("FULL ROUTE")} · {navApp === "tomtom" ? "TomTom GO" : "Google Maps"} {I.pin}
+            {tx("FULL ROUTE")} · {navApp === "tomtom" ? "TomTom GO" : navApp === "waze" ? "Waze" : "Google Maps"} {I.pin}
           </button>
         </div>
 
-        {/* §174 round trip (Miguel 11:59–12:00 EST): misma reserva,
-            volteada. El retorno sale pick up/drop off al revés,
-            pendiente en UPCOMING, hora editable aquí mismo, y pin
-            + tono avisan que hay una pendiente por chequear. */}
-        {isReturnLeg(r) && (
-          <div className="notebox" role="alert" style={{ margin: "0 0 8px", border: "1.5px solid var(--due)" }}>
-            <b>📌 {tx("RETURN TRIP — same reservation, reversed")}</b>
-            <div style={{ marginTop: 4 }}>{tx("Pickup")}: {r.pickupAddress || "—"} → {tx("Drop-off")}: {r.dropoffAddress || "—"}</div>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
-              <span>{r.returnTime ? tx("Return time") : tx("Return time to check — enter it when they tell you")}</span>
-              <input
-                type="time"
-                value={r.returnTime || ""}
-                onChange={(e) => ctx.updateReservation(r.id, { returnTime: e.target.value, ...(e.target.value ? { pickupTime: e.target.value } : {}), updatedAt: new Date().toISOString() })}
-              />
-            </label>
-          </div>
-        )}
+        {/* §204: sin banner grande RETURN TRIP arriba — vive dentro de la ruta, junto a Destination. */}
         {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
         <div className="tdcard">
           <div className="td-toprow">
@@ -1002,32 +986,18 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`}>{I.phone} {clientPhone}</a>
             )}
           </div>
-          <div className="td-hr" />
-          <div className="td-vehrow">
-            {/* Vehículo SOLO EN TEXTO (decisión de Miguel, 2026-12-01
-                ~20:22 EST): la foto del carro SALE de esta pantalla —
-                "yo no tengo que ver esa foto, yo sé en el carro que
-                ando". Modelo y placa se leen del registro maestro de
-                Settings → Vehicle & driver (ctx.vehicle). La foto vive
-                en ese registro, no aquí. */}
-            <div className="td-veh">
-              <div style={{ minWidth: 0 }}>
-                <div className="vn">{vehicleName}</div>
-                <div className="vp">{vehicle.plate || "—"}</div>
-              </div>
-            </div>
-            {hasFlight && (
-              <div className="td-flight">
-                <span style={{ color: "#E6EDF7", display: "grid", placeItems: "center" }}>{I.plane}</span>
-                <div style={{ minWidth: 0 }}>
-                  <div className="fn">{flightLabel || r.airport || "—"}</div>
-                  {!!r.scheduledArrival && <div className="fa">{tx("Arr:")} {r.scheduledArrival}</div>}
-                </div>
-              </div>
-            )}
-          </div>
           {hasFlight && (
             <>
+              <div className="td-hr" />
+              <div className="td-vehrow">
+                <div className="td-flight">
+                  <span style={{ color: "#E6EDF7", display: "grid", placeItems: "center" }}>{I.plane}</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="fn">{flightLabel || r.airport || "—"}</div>
+                    {!!r.scheduledArrival && <div className="fa">{tx("Arr:")} {r.scheduledArrival}</div>}
+                  </div>
+                </div>
+              </div>
               <div className="td-checkrow">
                 <button type="button" className="td-btn-blue" disabled={flightBusy || !r.flightNumber} onClick={() => void trackFlight()}>
                   {I.plane} {flightBusy ? tx("Checking…") : tx("Check Flight")}
@@ -1087,39 +1057,44 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             {!!r.stopAddress && routeStop("stop", "B", "Stop", r.stopAddress, "", null, "Navigate to Stop")}
             {routeStop("destination", r.stopAddress ? "C" : "B", "Destination", r.dropoffAddress || "", routeMins > 0 ? addMinutes(r.pickupTime, routeMins) : "", routeMins > 0 ? `${routeMins} min` : null, "Navigate to Destination", destStageBtn)}
           </div>
+          {/* §204 round trip (Miguel 21:21 EST): SOLO si es round trip.
+              Botón pequeño junto a Destination / antes de cerrar: al
+              cerrarlo genera el regreso copiando todo invertido, sin
+              llenar nada; hora/destino editables si cambian. Misma
+              reservación. Ya en el regreso: línea RETURN invertida. */}
+          {isRoundTripReservation(r) && !isReturnLeg(r) && !closed && (
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
+              <button type="button" className="stchip" style={{ cursor: "pointer", padding: "8px 14px", fontSize: 13, borderColor: "var(--yellow)", color: "var(--yellow)", background: "transparent" }}
+                onClick={() => { ctx.updateReservation(r.id, returnLegPatch(r, new Date().toISOString())); ctx.toast(tx("Return trip created — copied inverted, nothing to fill.")) }}>
+                ↩ {tx("Round trip")}
+              </button>
+            </div>
+          )}
+          {isReturnLeg(r) && (
+            <div style={{ marginTop: 10, border: "1px solid var(--yellow)", borderRadius: 12, padding: "10px 12px", background: "color-mix(in srgb, var(--yellow) 8%, transparent)" }}>
+              <b style={{ color: "var(--yellow)", fontSize: 13.5 }}>⇄ {tx("RETURN — copied inverted, nothing to fill")}</b>
+              <div style={{ fontSize: 13, marginTop: 3 }}>{r.pickupAddress || "—"} → {r.dropoffAddress || "—"}</div>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, fontSize: 13 }}>
+                <span>{r.returnTime ? tx("Return time") : tx("Return time to check — enter it when they tell you")}</span>
+                <input type="time" value={r.returnTime || ""} onChange={(e) => ctx.updateReservation(r.id, { returnTime: e.target.value, ...(e.target.value ? { pickupTime: e.target.value } : {}), updatedAt: new Date().toISOString() })} />
+                <button type="button" className="stchip" style={{ cursor: "pointer" }} onClick={() => ctx.openReservationForm({ id: r.id })}>{tx("Edit")}</button>
+              </label>
+            </div>
+          )}
         </div>
 
-        {/* PRUEBA GPS DE ETAPAS (decisión de Miguel, 2026-12-01
-            ~20:29 EST): cada etapa presionada selló lugar y hora
-            automáticamente (stageProofs, escrito en crm-screen al
-            pasar por updateReservation). Aquí se lee la constancia:
-            dónde recogió y dónde dejó, con su hora. */}
+        {/* §204: TripProof sin bloques grandes — guardado en el record
+            y dentro del recibo; aquí solo una línea expandible. */}
         {(r.stageProofs || []).length > 0 && (
-          <div className="tdcard">
-            <div className="td-addr-lab">
-              <span className="ic">{I.pinBlue}</span>
-              <span className="lb">{tx("Trip proof · GPS")}</span>
-            </div>
+          <details className="tdcard" style={{ padding: "10px 14px" }}>
+            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 13.5 }}>{tx("TripProof · GPS")} ›</summary>
             {r.stageProofs.map((p) => (
               <div key={p.stage} className="td-proof">
-                <div className="who">
-                  <span>
-                    {p.stage === "enroute"
-                      ? tx("On the way")
-                      : p.stage === "arrived"
-                        ? tx("Arrived")
-                        : p.stage === "onboard"
-                          ? tx("On board")
-                          : tx("Drop Off")}
-                  </span>
-                  <b>{fmtDateTime(p.at, "en-US")}</b>
-                </div>
-                <div className="place">
-                  {p.place || (p.lat != null && p.lng != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : tx("Location unavailable"))}
-                </div>
+                <div className="who"><span>{p.stage === "enroute" ? tx("On the way") : p.stage === "arrived" ? tx("Arrived") : p.stage === "onboard" ? tx("On board") : tx("Drop Off")}</span><b>{fmtDateTime(p.at, "en-US")}</b></div>
+                <div className="place">{p.place || (p.lat != null && p.lng != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : tx("Location unavailable"))}</div>
               </div>
             ))}
-          </div>
+          </details>
         )}
 
         {/* §168+§172 — panel de status ARRIBA, junto a la ruta:
@@ -1129,8 +1104,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
         {/* FARE — fila de 4 columnas como en la foto de Miguel
             (Fare / método / Tolls / Tip, con su icono y color) */}
-        <div className="tdcard">
-          <div className="td-fare4">
+        <details className="tdcard" style={{ padding: "12px 14px" }}>
+          <summary style={{ cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 14.5, listStyle: "none" }}>
+            <span>{tx("Charge")} · {tx("Fare")} / {tx("Tolls")} / {tx("Tip")}</span>
+            <span style={{ color: "#35D465", fontSize: 17 }}>{money(total)} ›</span>
+          </summary>
+          <div className="td-fare4" style={{ marginTop: 12 }}>
             <div className="td-fcol">
               <span className="fi" style={{ color: "#5EA9FF" }}>{I.dollar}</span>
               <span className="fl" style={{ color: "#5EA9FF" }}>{tx("Fare")}</span>
@@ -1186,7 +1165,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {tx("CHARGE")} {money(total)}
             </button>
           )}
-        </div>
+        </details>
 
         {/* Rejilla de acciones (§103, 2026-12-05 — como la maqueta):
             Message a ancho completo ABRE la rejilla (su sitio del

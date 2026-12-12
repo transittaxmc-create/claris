@@ -36,7 +36,7 @@ test("§194 la pantalla cash no llama a Square ni ofrece Sandbox", () => {
 })
 test("§194 recibo de la foto: PAID método, Text/Email/Print/Share/Done, imagen oscura", () => {
   const rc = readFileSync(new URL("../components/copiloto/crm/trip-receipt.tsx", import.meta.url), "utf8")
-  for (const x of ["Print Receipt", "Email Receipt", "Text Receipt", "Share Receipt", "Done", "buildDarkReceiptPng", "CASH PAID", "Island City Transit", "Miguel Cabrera", "TRIP RECEIPT"]) assert.ok(rc.includes(x), x)
+  for (const x of ["Print Receipt", "Email Receipt", "Text Receipt", "Share Receipt", "Done", "buildDarkReceiptPng", "CASH PAID", "Island City Transit", "Driver: {driverName}", "TRIP RECEIPT"]) assert.ok(rc.includes(x), x)
   const sh = readFileSync(new URL("../components/copiloto/crm/sheets.tsx", import.meta.url), "utf8")
   assert.ok((sh.match(/receiptSel:/g) || []).length >= 3, "guardar pago abre la pantalla de recibo")
 })

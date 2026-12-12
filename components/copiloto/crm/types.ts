@@ -160,6 +160,13 @@ export type CRMReservation = {
   returnTime?: string
   leg?: string
   outboundDoneAt?: string
+  // §204 recibo con fees (Miguel 2026-12-11 21:21 EST): cualquier fee
+  // cobrado al cliente (congestion, airport, waiting, extra stop…)
+  // sale con su nombre en el recibo y suma al total; $0 no sale.
+  fees?: Array<{ label: string; amount: number }>
+  // §204: conductor de ESTE viaje para el recibo. Vacío = Miguel
+  // (solo «Miguel», sin Cabrera). Otro conductor = su nombre.
+  driverName?: string
 }
 
 export const RESERVATION_EXTRA_FIELDS = [
@@ -168,7 +175,7 @@ export const RESERVATION_EXTRA_FIELDS = [
   "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
   "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt", "stageProofs",
   "marketUber", "marketLyft", "marketEmpower", "marketThroo", "marketCheckedAt",
-  "roundTrip", "returnTime", "leg", "outboundDoneAt",
+  "roundTrip", "returnTime", "leg", "outboundDoneAt", "fees", "driverName",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"

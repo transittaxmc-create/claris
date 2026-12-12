@@ -28,7 +28,7 @@ import type { CrmCtx } from "./ctx"
 import { buildDarkReceiptPng, shareOrDownloadReceiptPng } from "./receipt-png"
 import { money, parseTimeParts } from "./helpers"
 import { tx } from "./i18n"
-import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
+import { chargeTotal, feesOf, tipOf, waitFeeOf } from "./sheets"
 import { ReceiptBarcode } from "./receipt-barcode"
 import { payLabel, type CRMReservation } from "./types"
 
@@ -75,6 +75,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      sync el conteo de hooks cambiaba y React tumbaba la página. */
   const [textPreview, setTextPreview] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
+  const [driverDraft, setDriverDraft] = useState<string | null>(null)
   const r = ctx.reservations.find((x) => x.id === id)
   if (!r) return (
     <div className="rcscreen"><div className="tdwrap">
@@ -115,23 +116,36 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const tripCode = "TR-" + (r.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase()
   const isCash = r.paymentMethod === "Efectivo" && r.paid && Number(r.cashTendered) > 0
   const paidMethodLabel = /stripe/i.test(r.payVia || "") ? "Stripe" : payLabel(r.paymentMethod)
+  /* §204: Driver: Miguel solamente, sin Cabrera, en todos los lugares.
+     Otro conductor en este viaje = su nombre. */
+  const driverName = (() => {
+    const raw = String(r.driverName || "").trim()
+    if (!raw || /^miguel(\s+cabrera)?$/i.test(raw)) return "Miguel"
+    return raw
+  })()
+  const proofLine = (r.stageProofs || []).length
+    ? "TripProof · " + r.stageProofs.map((s) => `${s.stage === "enroute" ? "On my way" : s.stage === "arrived" ? "Arrived" : s.stage === "onboard" ? "On board" : "Drop-off"} ${fmt12(new Date(s.at).toTimeString().slice(0, 5))}`).join(" · ")
+    : ""
 
+  /* §204: Fare/Tolls/cada fee con su nombre/Waiting/Tip. Fee $0 no
+     sale; el total (chargeTotal) suma todo lo visible. */
   const fareLines: Array<[string, number]> = [
     [tx("Fare"), Number(r.fare) || 0],
+    ...(Number(r.tolls) > 0 || !r.fareAllIn ? [[tx("Tolls"), Number(r.tolls) || 0] as [string, number]] : []),
+    ...feesOf(r).map((f) => [f.label, f.amount] as [string, number]),
+    ...(waitFeeOf(r) > 0 && !r.fareAllIn ? [[tx("Waiting"), waitFeeOf(r)] as [string, number]] : []),
     [tx("Tip"), tip],
-    [tx("Tolls"), Number(r.tolls) || 0],
-    ...(waitFeeOf(r) > 0 ? [[tx("Waiting"), waitFeeOf(r)] as [string, number]] : []),
     ...(isCash ? [[tx("CASH PAID"), Number(r.cashTendered)] as [string, number], [tx("Change"), Number(r.cashChange) || 0] as [string, number]] : []),
   ]
 
   const shareText = [
     `Island City Transit`,
-    `Miguel Cabrera`,
+    `Driver: ${driverName}`,
     `${tx("Trip Receipt")}`,
     `${name} · ${dateLine}`,
     `${tx("Pickup")}: ${r.pickupAddress || "—"}`,
     `${tx("Destination")}: ${r.dropoffAddress || "—"}`,
-    `${tx("Fare")} ${money(Number(r.fare) || 0)} · ${tx("Tolls")} ${money(Number(r.tolls) || 0)} · ${tx("Tip")} ${money(tip)}`,
+    ...fareLines.map(([l, a]) => `${l}: ${money(a)}`),
     `${tx("Total")} ${money(total)}${r.paid ? ` · ${tx("PAID")} · ${paidMethodLabel}` : ""}`,
   ].join("\n")
 
@@ -182,7 +196,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     const lines = [
       `<div class="brand">Island City Transit</div>`,
-      `<div class="driver">Miguel Cabrera</div>`,
+      `<div class="driver">Driver: ${esc(driverName)}</div>`,
       `<div class="sub">Private Transportation</div>`,
       `<div class="rtitle">TRIP RECEIPT</div>`,
       tripCode.length > 3 ? `<div class="code">${esc(tripCode)}</div>` : "",
@@ -198,8 +212,9 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       `<div class="row total"><span>Total</span><b>${esc(money(total))}</b></div>`,
       res.paid ? `<div class="paid">PAID · ${esc(paidMethodLabel)}</div>` : `<div class="paid">NOT PAID</div>`,
       `<hr>`,
+      proofLine ? `<div class="thanks">${esc(proofLine)}</div>` : "",
       `<div class="thanks">Thank you for riding with us</div>`,
-      `<div class="driver">Miguel Cabrera · Island City Transit</div>`,
+      `<div class="driver">Driver: ${esc(driverName)} · Island City Transit</div>`,
     ].join("")
     const popup = window.open("", "_blank")
     if (!popup) {
@@ -249,87 +264,44 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <button type="button" className="td-share" onClick={() => void doShare()}>{I.share} {tx("Share")}</button>
         </div>
 
-        <div className="tdcard" style={{ padding: "18px 16px" }}>
-          <div style={{ textAlign: "center", marginBottom: 12 }}>
-            <div style={{ fontSize: 21, fontWeight: 900 }}>Island City Transit</div>
-            <div style={{ fontSize: 14.5, fontWeight: 700, opacity: 0.85 }}>Miguel Cabrera</div>
-            <div style={{ fontSize: 12.5, fontWeight: 600, opacity: 0.65, marginTop: 2 }}>TRIP RECEIPT · {tripCode}</div>
-          </div>
-          <div className="rc-row">
-            <span className="rc-check">{I.checkBig}</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="rc-title">{title}</div>
-              <div className="rc-sub">{dateLine}</div>
-            </div>
-            {r.paid ? (
-              <span className="rc-paid">{tx("PAID")} {paidMethodLabel}</span>
-            ) : (
-              <span className="rc-paid owes">{tx("NOT PAID")}</span>
-            )}
-          </div>
-
-          <div className="td-hr" />
-
-          <div className="rc-row">
-            <span className="rc-ic">{I.person}</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="rc-name">{name}</div>
-              <div className="rc-sub2">{paxLine}</div>
-            </div>
-          </div>
-
-          {hasFlight && <div className="td-hr" />}
-
-          {hasFlight && (
-            <div className="rc-row">
-              <span className="rc-ic">{I.plane}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="rc-name" style={{ fontSize: 16.5 }}>{tx("Flight")} {flightLabel || r.airport || ""}</div>
-                {!!r.scheduledArrival && <div className="rc-sub2">{tx("Arrived:")} {r.scheduledArrival}</div>}
-              </div>
+        {/* §204: tarjeta blanca fiel a la foto de Miguel. */}
+        <div style={{ background: "#fff", color: "#101828", borderRadius: 24, padding: "26px 22px", marginBottom: 14, textAlign: "center" }}>
+          <div style={{ fontSize: 27, fontWeight: 900 }}>Island City Transit</div>
+          <div style={{ borderTop: "1px solid #CBD5E1", margin: "16px 0" }} />
+          <div style={{ fontSize: 13, letterSpacing: ".08em", color: "#475569" }}>TRIP RECEIPT</div>
+          <div style={{ fontSize: 17, marginTop: 4 }}>{dateLine}</div>
+          <div style={{ fontSize: 17, fontWeight: 800, marginTop: 4 }}>Driver: {driverName}</div>
+          <div style={{ borderTop: "1px solid #CBD5E1", margin: "16px 0" }} />
+          <div style={{ fontSize: 12, letterSpacing: ".08em", color: "#475569" }}>PICKUP</div>
+          <div style={{ fontSize: 21, fontWeight: 800 }}>{r.pickupAddress || "—"}</div>
+          {!!r.stopAddress && (<><div style={{ fontSize: 12, letterSpacing: ".08em", color: "#475569", marginTop: 12 }}>STOP</div><div style={{ fontSize: 19, fontWeight: 800 }}>{r.stopAddress}</div></>)}
+          <div style={{ fontSize: 12, letterSpacing: ".08em", color: "#475569", marginTop: 12 }}>DROP-OFF</div>
+          <div style={{ fontSize: 21, fontWeight: 800 }}>{r.dropoffAddress || "—"}</div>
+          {(hasFlight || r.passengers > 0) && (
+            <div style={{ fontSize: 14.5, color: "#475569", marginTop: 8 }}>
+              {[hasFlight ? `Flight ${flightLabel || r.airport || ""}` : "", `${r.passengers} ${r.passengers === 1 ? "Passenger" : "Passengers"}`, (Number(r.luggage) || 0) > 0 ? `${r.luggage} Luggage` : ""].filter(Boolean).join(" · ")}
             </div>
           )}
-
-          <div className="td-hr" />
-
-          <div style={{ display: "flex", gap: 12 }}>
-            <div className="rc-pins">
-              <span>{I.pinGreen}</span>
-              <span className="rc-dots" />
-              {!!r.stopAddress && <span style={{ margin: "2px 0" }}>{I.dot}</span>}
-              {!!r.stopAddress && <span className="rc-dots" />}
-              <span>{I.pinRed}</span>
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="rc-name" style={{ fontSize: 16 }}>{tx("Pickup")}</div>
-              <div className="rc-sub2" style={{ marginTop: 1 }}>{r.pickupAddress || "—"}</div>
-              {!!r.stopAddress && (
-                <>
-                  <div className="rc-name" style={{ fontSize: 16, marginTop: 14 }}>{tx("Stop")}</div>
-                  <div className="rc-sub2" style={{ marginTop: 1 }}>{r.stopAddress}</div>
-                </>
-              )}
-              <div className="rc-name" style={{ fontSize: 16, marginTop: 14 }}>{tx("Destination")}</div>
-              <div className="rc-sub2" style={{ marginTop: 1 }}>{r.dropoffAddress || "—"}</div>
-            </div>
-          </div>
-
-          <div className="td-hr" />
-
+          <div style={{ borderTop: "1px solid #CBD5E1", margin: "16px 0" }} />
           {fareLines.map(([label, amount]) => (
-            <div className="rc-frow" key={label}>
-              <span>{label}</span>
-              <b>{money(amount)}</b>
+            <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: 17, padding: "5px 0", textAlign: "left" }}>
+              <span>{label}</span><span>{money(amount)}</span>
             </div>
           ))}
-          <div className="rc-total">
-            <span>{tx("Total")}</span>
-            <b>{money(total)}</b>
+          <div style={{ borderTop: "1px solid #CBD5E1", margin: "12px 0" }} />
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 24, fontWeight: 900 }}>
+            <span>Total</span><span>{money(total)}</span>
           </div>
+          <div style={{ fontSize: 12, letterSpacing: ".08em", color: "#475569", marginTop: 14 }}>PAYMENT METHOD</div>
+          <div style={{ display: "inline-block", border: "1.5px solid #101828", borderRadius: 8, padding: "5px 14px", fontWeight: 800, marginTop: 6 }}>
+            {r.paid ? `${paidMethodLabel.toUpperCase()} · PAID` : "NOT PAID"}
+          </div>
+          {!!proofLine && <div style={{ fontSize: 12.5, color: "#64748B", marginTop: 14 }}>{proofLine}</div>}
+          <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 6 }}>{tripCode} · {name}</div>
         </div>
 
         <div className="rc-btnrow">
-          <button type="button" className="rc-btn" onClick={doPrint}>
+          <button type="button" className="rc-btn" style={{ background: "var(--yellow, #F5C518)", color: "#101828", fontWeight: 900 }} onClick={doPrint}>
             {I.printer} {tx("Print Receipt")}
           </button>
           <button type="button" className="rc-btn" onClick={doEmail}>
@@ -351,6 +323,19 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => setTextPreview(false)}>{tx("Cancel")}</button>
           </div>
         )}
+        {/* §204 control NO imprimible: otro conductor en este viaje. */}
+        <div style={{ textAlign: "center", fontSize: 13.5, opacity: 0.85, margin: "4px 0 10px" }}>
+          Driver on this receipt: {driverName} —{" "}
+          {driverDraft === null ? (
+            <button type="button" className="link" onClick={() => setDriverDraft(driverName === "Miguel" ? "" : driverName)}>Change driver</button>
+          ) : (
+            <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+              <input value={driverDraft} onChange={(e) => setDriverDraft(e.target.value)} placeholder="Driver name" aria-label="Driver name" style={{ padding: "7px 10px", borderRadius: 8, fontSize: 15 }} />
+              <button type="button" className="stchip" style={{ cursor: "pointer", padding: "7px 12px" }} onClick={() => { ctx.updateReservation(r.id, { driverName: driverDraft.trim() }); setDriverDraft(null); ctx.toast(tx("Driver saved on this receipt.")) }}>Save</button>
+            </span>
+          )}
+          <div style={{ marginTop: 4 }}>Receipt saved to Trips &gt; History</div>
+        </div>
         <button type="button" className="rc-done" onClick={() => ctx.patchUi({ receiptSel: null, resSel: null })}>
           {tx("Done")}
         </button>
@@ -359,7 +344,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       {/* Hoja térmica 80 mm — SOLO impresión (veredicto de Gemini) */}
       <div className="rc-print" aria-hidden="true">
         <div style={{ textAlign: "center", fontWeight: 700, fontSize: 15 }}>Island City Transit</div>
-        <div style={{ textAlign: "center", fontWeight: 700 }}>Miguel Cabrera</div>
+        <div style={{ textAlign: "center", fontWeight: 700 }}>Driver: {driverName}</div>
         <div style={{ textAlign: "center" }}>Private Transportation</div>
         <div style={{ textAlign: "center", fontWeight: 700, marginTop: 4 }}>TRIP RECEIPT</div>
         {tripCode.length > 3 && <div style={{ textAlign: "center" }}>{tripCode}</div>}
@@ -383,7 +368,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <span>{money(total)}</span>
         </div>
         <div>Payment: {r.paid ? `PAID · ${paidMethodLabel}` : "NOT PAID"}</div>
-        <div>Driver: {vehicle.driver || "Miguel"}</div>
+        <div>Driver: {driverName}</div>
         {!!vehicleName && <div>Vehicle: {vehicleName} · Plate {vehicle.plate || "—"}</div>}
         <div>--------------------------------</div>
         <div style={{ textAlign: "center" }}>Thank you for riding with Island City Transit.</div>

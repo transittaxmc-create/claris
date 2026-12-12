@@ -177,11 +177,18 @@ export function waitFeeOf(r: CRMReservation): number {
 export const tipOf = (r: CRMReservation): number =>
   Math.max(0, Number(r.tip) || 0, Number(r.tipAmount) || 0)
 
+/** §204: fees cobrados al cliente con nombre propio. Solo > 0. */
+export const feesOf = (r: CRMReservation): Array<{ label: string; amount: number }> =>
+  (Array.isArray(r.fees) ? r.fees : [])
+    .map((f) => ({ label: String(f?.label || "").trim(), amount: roundMoney(Number(f?.amount) || 0) }))
+    .filter((f) => f.label && f.amount > 0)
+
 export const chargeTotal = (r: CRMReservation): number => {
   const tip = tipOf(r)
+  const fees = feesOf(r).reduce((s, f) => s + f.amount, 0)
   return r.fareAllIn
-    ? roundMoney((Number(r.fare) || 0) + tip)
-    : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r) + tip)
+    ? roundMoney((Number(r.fare) || 0) + tip + fees)
+    : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r) + tip + fees)
 }
 
 /** Campo de dinero del CRM (P3-15, regla de Miguel): los decimales se
