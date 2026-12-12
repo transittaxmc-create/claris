@@ -2591,7 +2591,7 @@ export function AgentWorkspace() {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="flex justify-center px-6">
                       <div className="max-w-[92%] rounded-lg bg-[#0B2440] px-3 py-1.5 text-center shadow-sm ring-1 ring-white/[0.06]">
-                        <p className="whitespace-pre-wrap break-words text-[15px] leading-6 text-slate-200">{message.content} <span className="text-[13px] text-slate-400">{message.time}</span></p>
+                        <p className="whitespace-pre-wrap break-words text-[16px] leading-7 text-slate-100">{message.content} <span className="text-[13px] text-slate-400">{message.time}</span></p>
                       </div>
                     </div>
                   )
@@ -2604,17 +2604,17 @@ export function AgentWorkspace() {
                           <AgentAvatar id={message.agentId || "openai"} size={34} />
                         </button>
                       )}
-                      <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (message.role === "user" ? "max-w-[86%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[75%]" : "max-w-[86%] rounded-2xl rounded-tl-md text-slate-50 sm:max-w-[78%]")}
+                      <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (message.role === "user" ? "max-w-[94%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[82%]" : "max-w-[94%] rounded-2xl rounded-tl-md text-slate-50 sm:max-w-[84%]")}
                         style={message.role === "user"
                           ? { background: "linear-gradient(135deg, #FFD84D, #F5C518)" }
                           : { background: "#16324F", boxShadow: "inset 3px 0 0 " + (agentColor || "#14365E") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
                         {message.role === "assistant" && (
                           <div className="mb-0.5 flex items-baseline gap-2">
-                            <span className="text-[15px] font-bold" style={{ color: agentColor }}>{label}</span>
+                            <span className="text-[16px] font-bold" style={{ color: agentColor }}>{label}</span>
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[9px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
-                        <div className={"break-words text-[19px] leading-8 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
+                        <div className={"break-words text-[20px] leading-8 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
                         {/* §151: quiet WhatsApp foot — copy the answer to
                             use it, pin it, and the time. No toolbar. */}
                         <div className="mt-1 flex items-center justify-end gap-1">
