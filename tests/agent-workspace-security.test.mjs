@@ -43,7 +43,7 @@ test("provider dispatch rejects missing, foreign, and non-participant cloud thre
 test("TODAY scanner uses the selected Sala agent's own vision API without fallback", () => {
   assert.match(workspace, /copiloto_agent_last_selected_provider/)
   assert.match(scanner, /provider: readerProvider/)
-  assert.match(scanner, /AI reader · Sala agent/)
+  assert.match(scanner, /AI reader · Selected Sala agent/)
   assert.match(scanRoute, /getBuiltInAgentKey\(readerProvider/)
   assert.match(scanRoute, /selected Sala agent does not currently support direct image scanning/)
   assert.match(scanRoute, /No fallback was used/)
