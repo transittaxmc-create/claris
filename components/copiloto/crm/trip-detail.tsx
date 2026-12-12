@@ -1124,12 +1124,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               llenar nada; hora/destino editables si cambian. Misma
               reservación. Ya en el regreso: línea RETURN invertida. */}
           {isRoundTripReservation(r) && !isReturnLeg(r) && !closed && (
-            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
-              <button type="button" className="stchip" style={{ cursor: "pointer", padding: "8px 14px", fontSize: 13, borderColor: "var(--yellow)", color: "var(--yellow)", background: "transparent" }}
-                onClick={() => { ctx.updateReservation(r.id, returnLegPatch(r, new Date().toISOString())); ctx.toast(tx("Return trip created — copied inverted, nothing to fill.")) }}>
-                ↩ {tx("Round trip")}
-              </button>
-            </div>
+            /* Miguel 2026-12-11 23:35 EST: cuadro Return Trip visible,
+               tamaño normal de pulgar, no miniatura; sin botón extra
+               debajo — el propio cuadro es el toque. */
+            <button type="button" className="td-returnline" style={{ width: "100%", cursor: "pointer", textAlign: "left", color: "var(--ink)" }}
+              onClick={() => { ctx.updateReservation(r.id, returnLegPatch(r, new Date().toISOString())); ctx.toast(tx("Return trip created — copied inverted, nothing to fill.")) }}>
+              <span style={{ fontSize: 16 }}>↩ <b>{tx("Return Trip")}</b></span>
+              <span style={{ marginLeft: "auto", color: "var(--yellow)", fontWeight: 800 }}>{tx("Round trip")} ›</span>
+            </button>
           )}
           {isReturnLeg(r) && (
             /* §212: línea pequeña honesta, sin caja grande ni afirmar
@@ -1137,12 +1139,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                La hora de recogida del regreso ES pickupTime si ya se
                conoce (Shah 2:15 PM); returnTime solo si difiere. */
             <div className="td-returnline">
-              <span>⇄ <b>{tx("Return leg")}</b> · {tx("Pickup")} {fmt12(r.returnTime || r.pickupTime)}</span>
+              <span style={{ fontSize: 16 }}>⇄ <b>{tx("Return Trip")}</b> · {tx("Pickup")} {fmt12(r.returnTime || r.pickupTime)}</span>
               <label className="td-returntime">
                 <span>{tx("Return time")}</span>
                 <input type="time" value={r.returnTime || r.pickupTime || ""} onChange={(e) => ctx.updateReservation(r.id, { returnTime: e.target.value, ...(e.target.value ? { pickupTime: e.target.value } : {}), updatedAt: new Date().toISOString() })} />
               </label>
-              <button type="button" className="stchip" style={{ cursor: "pointer" }} onClick={() => ctx.openReservationForm({ id: r.id })}>{tx("Edit")}</button>
             </div>
           )}
         </div>

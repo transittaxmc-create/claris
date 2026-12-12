@@ -8,11 +8,12 @@ test("§216 HERE WeGo en selector y Navigate carro", () => {
   assert.match(helpers, /"google" \| "tomtom" \| "waze" \| "here"/)
   assert.match(helpers, /share\.here\.com\/g\/mylocation\//)
   assert.match(helpers, /\?m=d/)
-  assert.match(nav, /"google", "waze", "here"/)
+  assert.match(nav, /"here", "google", "waze"/)
   assert.doesNotMatch(nav, /\["tomtom", "google"/)
   assert.match(trip, /navApp === "here"/)
   assert.match(trip, /HERE WeGo did not open/)
   // Miguel 23:33: botón solo «Navigation», sin nombre de app
   assert.match(trip, /tx\("Navigation"\)/)
   assert.doesNotMatch(trip, /tx\("Navigate"\)\} ·/)
+  assert.match(trip, /Return Trip/)
 })
