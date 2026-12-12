@@ -483,6 +483,8 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         uncertainFields: Array.isArray((parsed as any).uncertainFields) ? (parsed as any).uncertainFields.map((x: unknown) => cleanText(x, 100)).filter(Boolean).slice(0, 40) as string[] : [],
         sourceText: cleanText((parsed as any).sourceText, 6000),
         confidence: typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : undefined,
+        readerProvider: readerProvider as AnalysisResult["readerProvider"],
+        readerModel,
       }
       // §129: cierre determinista del desglose — si el modelo dejó
       // Gross/Deductions/Net en null pero el documento trae las líneas,
