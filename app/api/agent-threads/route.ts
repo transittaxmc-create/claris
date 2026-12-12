@@ -30,7 +30,19 @@ export async function GET() {
     console.error("[agent-threads] read failed:", error.code || error.message)
     return NextResponse.json({ error: "thread_memory_unavailable" }, { status: 503 })
   }
-  return NextResponse.json({ threads: data || [] })
+  const threads = (data || []).map((thread: Record<string, unknown>) => ({
+    ...thread,
+    messages: Array.isArray(thread.messages) ? thread.messages.map((entry) => {
+      if (!entry || typeof entry !== "object" || (entry as Record<string, unknown>).role !== "assistant") return entry
+      const message = entry as Record<string, unknown>
+      const agentId = typeof message.agentId === "string" && ALLOWED.has(message.agentId) ? message.agentId : ""
+      if (!agentId) return { ...message, agentName: "Unknown agent", provenanceVerified: false }
+      return message.provenanceVerified === true
+        ? message
+        : { ...message, agentName: AGENT_LABELS[agentId], provenanceVerified: false }
+    }) : [],
+  }))
+  return NextResponse.json({ threads })
 }
 
 export async function POST(req: Request) {
@@ -88,7 +100,7 @@ export async function POST(req: Request) {
         if (!previous || previous.role !== "assistant" || previous.agentId !== agentId || previous.content !== m.content) {
           return NextResponse.json({ error: "unsigned_or_invalid_agent_provenance" }, { status: 403 })
         }
-        trustedAgentName = typeof previous.agentName === "string" ? previous.agentName : AGENT_LABELS[agentId]
+        trustedAgentName = AGENT_LABELS[agentId]
         trustedTime = typeof previous.time === "string" ? previous.time : trustedTime
         provenanceVerified = previous.provenanceVerified === true
       }
