@@ -21,7 +21,7 @@ alter table public.agent_threads
       'cloudflare','antigravity','siliconflow','mistral','cohere','pollinations',
       'scaleway','alibaba','requesty','vercel-gateway','netmind'
     ]::text[]
-    and cardinality(participant_ids) between 1 and 5
+    and cardinality(participant_ids) between 1 and 20
   );
 
 alter table public.agent_tool_permissions
@@ -31,6 +31,18 @@ alter table public.agent_tool_permissions
     'muse','deepseek','openai','anthropic','gemini','xai','openrouter','zai','groq',
     'cloudflare','antigravity','siliconflow','mistral','cohere','pollinations',
     'scaleway','alibaba','requesty','vercel-gateway','netmind'
+  ));
+
+
+-- The FULL-access switch writes github.write. The original check only
+-- admitted github.file.write, so the visible switch could fail at the DB.
+alter table public.agent_tool_permissions
+  drop constraint if exists agent_tool_permissions_tool_key_check;
+alter table public.agent_tool_permissions
+  add constraint agent_tool_permissions_tool_key_check check (tool_key in (
+    'web.search','github.read','github.pr.create','github.file.write','github.write',
+    'vercel.deployments.read','vercel.preview.deploy',
+    'supabase.schema.read','supabase.migration.apply'
   ));
 
 commit;
