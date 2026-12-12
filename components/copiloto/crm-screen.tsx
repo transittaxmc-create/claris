@@ -776,7 +776,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const updateReservation = useCallback((id: string, patch: Partial<CRMReservation>) => {
     markDirty("reservations", id)
     /* §171: etapa/status suben de inmediato a la nube. */
-    if (patch.stage !== undefined || patch.status !== undefined) {
+    if (patch.stage !== undefined || patch.status !== undefined || patch.paid !== undefined) { /* §198: PAID sube ya */
       window.setTimeout(() => window.dispatchEvent(new CustomEvent("copiloto:flush-reservations")), 400)
     }
     // §168: toda edición lleva su hora — sin sello, una copia vieja

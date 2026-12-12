@@ -70,8 +70,18 @@ const PRINT_CSS = `
 `
 
 export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
+  /* §198: hooks ANTES de cualquier return — con el return temprano
+     antes de useState, si la reserva aparecía/desaparecía en una
+     sync el conteo de hooks cambiaba y React tumbaba la página. */
+  const [textPreview, setTextPreview] = useState(false)
+  const [shareBusy, setShareBusy] = useState(false)
   const r = ctx.reservations.find((x) => x.id === id)
-  if (!r) return null
+  if (!r) return (
+    <div className="rcscreen"><div className="tdwrap">
+      <button type="button" className="td-back" onClick={() => ctx.patchUi({ receiptSel: null })}>{tx("Back")}</button>
+      <div className="notebox" style={{ marginTop: 16 }}>{tx("This trip is not on this phone yet. Go back and reopen it — nothing was sent.")}</div>
+    </div></div>
+  )
   const name = r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
   const client = ctx.clients.find((c) => c.id === r.clientId)
   const total = chargeTotal(r)
@@ -103,8 +113,6 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      caracteres, mayúsculas) — dato real de ESTA reserva, estable;
      el snapshot le añade su sufijo de versión (-V#) al guardarse. */
   const tripCode = "TR-" + (r.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase()
-  const [textPreview, setTextPreview] = useState(false)
-  const [shareBusy, setShareBusy] = useState(false)
   const isCash = r.paymentMethod === "Efectivo" && r.paid && Number(r.cashTendered) > 0
   const paidMethodLabel = /stripe/i.test(r.payVia || "") ? "Stripe" : payLabel(r.paymentMethod)
 

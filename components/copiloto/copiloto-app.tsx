@@ -473,7 +473,12 @@ export function CopilotoApp() {
           try { already = sessionStorage.getItem(key) === "1" } catch {}
           setUpdateSha(data.sha)
           if (!already) {
-            if (Date.now() - ultimoToque < 20000) {
+            /* §198 (Miguel 19:51 EST procesando cash): NUNCA recargar
+               encima de una hoja de cobro/recibo abierta ni tecleando:
+               el deploy §197 cayó con su pestaña en el pago y la
+               pantalla murió blanca. Se avisa y se espera a que cierre. */
+            const ocupado = !!document.querySelector(".sheetwrap, .rcscreen") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")
+            if (ocupado || Date.now() - ultimoToque < 20000) {
               /* §172 (Miguel 10:19 EST: «no se está actualizando»):
                  posponer en silencio dejaba el iPhone en la versión
                  vieja mientras él probaba. Ahora se AVISA con botón

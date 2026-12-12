@@ -21,7 +21,7 @@
  * receiptChoice. Nada se envía sin aprobación: SEND BY TEXT y el
  * recibo por texto crean mensajes en la cola aprobada (outbox).
  */
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { calcPrice, specialFareMatch, specialFareProp, type FareForm } from "@/lib/crm/fare"
 import { evalCalc } from "@/lib/crm/calculator"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
@@ -478,6 +478,24 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [cashAppInvoiceMessage, setCashAppInvoiceMessage] = useState("")
   const [cashAppInvoiceTextPreview, setCashAppInvoiceTextPreview] = useState("")
   const [receiptPngBusy, setReceiptPngBusy] = useState(false)
+  /* §198: borrador cash por reserva en sessionStorage — si un deploy
+     recarga la pestaña a mitad del cobro, lo digitado (total y cash
+     recibido) vuelve tal cual al reabrir la hoja. Se borra al pagar. */
+  const cashDraftKey = r ? "claris_cash_draft_" + r.id : ""
+  useEffect(() => {
+    if (!cashDraftKey) return
+    try {
+      const raw = sessionStorage.getItem(cashDraftKey)
+      if (raw) { const d = JSON.parse(raw); if (Number(d.tendered) > 0) setTenderedN(Number(d.tendered)); if (Number(d.cashTotal) > 0) setCashTotalN(Number(d.cashTotal)) }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cashDraftKey])
+  useEffect(() => {
+    if (!cashDraftKey) return
+    try {
+      if (tenderedN > 0 || cashTotalN > 0) sessionStorage.setItem(cashDraftKey, JSON.stringify({ tendered: tenderedN, cashTotal: cashTotalN }))
+    } catch {}
+  }, [cashDraftKey, tenderedN, cashTotalN])
   if (!r) return null
   const targets: CRMReservation[] = group ?? [r]
   const client = ctx.clients.find((c) => c.id === r!.clientId)
@@ -646,6 +664,15 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
    *  $0, el total que Miguel puso en esta pantalla queda como fare
    *  del viaje: nunca PAID $0.00. */
   function recordCash() {
+    /* §198 idempotente: si ya quedó PAID · Cash (p. ej. la pantalla
+       murió tras guardar), confirmar otra vez NO crea segundo
+       registro: abre el recibo del pago que ya existe. */
+    if (r && r.paid && (r.paymentMethod === "Efectivo" || r.payVia === "Cash")) {
+      try { if (cashDraftKey) sessionStorage.removeItem(cashDraftKey) } catch {}
+      setPopup(null)
+      ctx.patchUi({ paySel: null, receiptSel: r.id })
+      return
+    }
     const closeCash = cashClose(total, cashTotalN, tenderedN)
     if (closeCash.needsTotal) { ctx.toast(tx("Enter the trip total first.")); return }
     if (tenderedN <= 0) { ctx.toast(tx("Enter the exact cash amount received before confirming payment.")); return }
@@ -666,6 +693,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         updatedAt: paidAt,
       })
     })
+    try { if (cashDraftKey) sessionStorage.removeItem(cashDraftKey) } catch {}
+    /* §198: el pago sube a la nube YA (como la etapa §171), no en la
+       próxima sync: si la pantalla muere después, PAID · Cash ya
+       quedó guardado y no hay que registrarlo otra vez. */
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent("copiloto:flush-reservations")), 50)
     setPopup(null)
     ctx.toast(tx("PAID · Cash recorded in Copiloto."))
     ctx.patchUi({ paySel: null, receiptSel: r!.id })
