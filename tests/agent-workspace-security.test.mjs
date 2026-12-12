@@ -18,8 +18,8 @@ const crmStyles = read("components/copiloto/crm/crm-styles.ts")
 test("thread API authenticates and validates the owner-scoped thread payload", () => {
   assert.match(threads, /supabase\.auth\.getClaims\(\)/)
   assert.match(threads, /user_id: auth\.userId/)
-  assert.match(threads, /MAX_MESSAGES = 80/)
-  assert.match(threads, /MAX_CHARS = 120000/)
+  assert.match(threads, /MAX_MESSAGES = 600/)
+  assert.match(threads, /MAX_CHARS = 400000/)
   assert.match(threads, /message_agent_not_in_thread/)
 })
 
@@ -82,7 +82,7 @@ test("gateway feed is owner-authenticated, read-only and returns previews only",
 })
 
 test("workspace shows a live activity panel and refreshes the open thread every 10 seconds", () => {
-  assert.match(workspace, /AGENT ACTIVITY · LIVE/)
+  assert.match(workspace, /PROGRESO DEL PROYECTO/)
   assert.match(workspace, /GATEWAY · AMANI ↔ CHATGPT/)
   assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
   assert.match(workspace, /document\.hidden/)
@@ -618,7 +618,7 @@ test("every agent carries the verified link to its key page — room dropdown an
     anthropic: "https://console.anthropic.com/settings/keys",
     gemini: "https://aistudio.google.com/apikey",
     xai: "https://console.x.ai",
-    openrouter: "https://openrouter.ai/keys",
+    openrouter: "https://openrouter.ai/settings/keys",
     zai: "https://z.ai/manage-apikey/apikey-list",
     groq: "https://console.groq.com/keys",
     cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
@@ -656,7 +656,7 @@ test("Settings classifies the agent keys behind one dropdown — only the picked
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 18)
+  assert.equal(gates.length, 19)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
