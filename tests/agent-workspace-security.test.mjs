@@ -620,7 +620,7 @@ test("every agent carries the verified link to its key page — room dropdown an
     anthropic: "https://console.anthropic.com/settings/keys",
     gemini: "https://aistudio.google.com/apikey",
     xai: "https://console.x.ai",
-    openrouter: "https://openrouter.ai/settings/keys",
+    openrouter: "https://openrouter.ai/keys",
     zai: "https://z.ai/manage-apikey/apikey-list",
     groq: "https://console.groq.com/keys",
     cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
