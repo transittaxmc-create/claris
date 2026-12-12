@@ -37,6 +37,69 @@ import { CRM_AIRPORTS, PAYMENT_METHODS, RES_STATUSES, emptyReservation, payLabel
 
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
 
+
+/** §219 PRICE CHECK independiente (Miguel 2026-12-11 23:55 EST): el
+ *  estimador solo se alcanzaba con un trabajo abierto; viaje completado
+ *  no abre estimado. Herramienta sin cliente/viaje: pickup + dropoff,
+ *  suggested general + botones Open con viaje puesto (§218). */
+function PriceCheckTool() {
+  const [open, setOpen] = useState(false)
+  const [pickup, setPickup] = useState("")
+  const [dropoff, setDropoff] = useState("")
+  const [coords, setCoords] = useState<{ pickupLat?: number; pickupLng?: number; dropoffLat?: number; dropoffLng?: number }>({})
+  const [route, setRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
+  const [checked, setChecked] = useState<Record<string, number>>({})
+  const key = pickup.trim() + ">" + dropoff.trim()
+  useEffect(() => {
+    const a = pickup.trim(), b = dropoff.trim()
+    if (!open || a.length < 6 || b.length < 6) return
+    const t = setTimeout(() => {
+      const geo = (address: string) => fetch("/api/crm/tomtom/route", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ geocodeOnly: true, address }) }).then((x) => x.json()).catch(() => null)
+      Promise.all([geo(a), geo(b)]).then(([pa, pb]) => {
+        if (pa?.point && pb?.point) setCoords({ pickupLat: pa.point.lat, pickupLng: pa.point.lng, dropoffLat: pb.point.lat, dropoffLng: pb.point.lng })
+      })
+      fetch("/api/crm/tomtom/route", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ waypoints: [{ address: a }, { address: b }] }) })
+        .then((x) => x.json()).then((d) => { if (d && d.configured && d.distanceM > 0) setRoute({ mi: d.distanceM / 1609.344, mins: Math.max(1, Math.round((d.durationTrafficS || d.durationNoTrafficS) / 60)), key: a + ">" + b }) }).catch(() => {})
+    }, 700)
+    return () => clearTimeout(t)
+  }, [open, pickup, dropoff])
+  const ready = pickup.trim().length >= 6 && dropoff.trim().length >= 6
+  const calc = ready ? calcPrice({ pickupAddress: pickup, dropoffAddress: dropoff, routeMi: route?.key === key ? route.mi : undefined, routeMins: route?.key === key ? route.mins : undefined } as FareForm) : null
+  const competitive = competitiveFare([checked.Uber, checked.Lyft, checked.Empower, checked.throo])
+  const general = calc ? (competitive ? competitive.suggested : calc.total) : 0
+  const links = marketAppLinks(pickup, dropoff, coords)
+  return (
+    <div style={{ marginTop: 8 }}>
+      <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)} style={{ width: "100%", minHeight: 48, fontWeight: 800 }}>
+        💲 {tx("Price check")} {open ? "▾" : "▸"}
+      </button>
+      {open && (
+        <div className="pricepanel" style={{ marginTop: 8 }}>
+          <div className="fld"><label>{tx("Pickup")}</label>
+            <input className="search" style={{ width: "100%" }} placeholder={tx("Pickup address…")} value={pickup} onChange={(e) => setPickup(e.target.value)} /></div>
+          <div className="fld" style={{ marginTop: 8 }}><label>{tx("Drop-off")}</label>
+            <input className="search" style={{ width: "100%" }} placeholder={tx("Drop-off address…")} value={dropoff} onChange={(e) => setDropoff(e.target.value)} /></div>
+          {calc ? (<>
+            <div className="pp-head" style={{ marginTop: 10 }}>{tx("SUGGESTED PRICE")} · {tx(calc.band.name)}</div>
+            <div className="pp-price">{money(general)}</div>
+            <div className="pp-note">{tx("General suggested for anybody:")} {money(general)}{competitive ? " · " + tx("average of checked apps") + " " + money(competitive.avg) : " · " + tx("formula estimate, no live app price checked")}. {tx("Zones:")} {calc.za} → {calc.zb}{route?.key === key ? " · " + route.mi.toFixed(1) + " mi · " + route.mins + " min" : ""}. {tx("Only you see this. Never the client.")}</div>
+            <div className="pp-head" style={{ marginTop: 10 }}>{tx("CHECK THE APPS — TAP, SEE, TYPE")}</div>
+            <div className="grid2">
+              {(["Uber", "Lyft", "Empower", "throo"] as const).map((label) => (
+                <div className="fld" key={label}><label>{label}</label>
+                  <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={links[label]} target="_blank" rel="noreferrer">{tx("Open")} {label}</a>
+                  <MoneyField value={checked[label] || 0} onChange={(n) => setChecked({ ...checked, [label]: Math.max(0, n) })} />
+                </div>
+              ))}
+            </div>
+            <div className="pp-note">{tx("Uber/Lyft open with the trip filled in. Empower/throo do not allow prefill: the button opens their app, paste the addresses there.")} <a href={links.FareEstimate} target="_blank" rel="noreferrer">{tx("Open FareEstimate (Uber/Lyft/taxi range, no login)")}</a></div>
+          </>) : <div className="pp-note" style={{ marginTop: 8 }}>{tx("Write the pickup and drop-off to see the suggested price.")}</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
   // §168 (Miguel 2026-12-11: abre BOOKINGS y «no hay nada» con la
   // reserva en la nube): entrar a BOOKINGS trae la nube de verdad,
@@ -107,6 +170,7 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
           + {tx("NEW")}
         </button>
       </div>
+      <PriceCheckTool />
       <ReservationScanner ctx={ctx} />
       <div className="card" style={{ padding: 10, marginTop: 8, marginBottom: 8 }}>
         <button
