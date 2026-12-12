@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
 import { isPickupAlert } from "@/lib/crm/pickup-alert"
+import { isRoundTripReservation } from "@/lib/crm/stage"
 import { whatsappSuggestedApp, whatsappThreadUrl, type WhatsAppApp } from "@/lib/crm/client-match"
 import { effectiveCategory, withCategory } from "@/lib/crm/person-category"
 import { CategoryChip, CategorySelector } from "./person-category-ui"
@@ -830,22 +831,58 @@ export function PickupPop({ ctx }: { ctx: CrmCtx }) {
     try { localStorage.setItem(POP_SEEN_KEY, JSON.stringify([...seenRef.current!].slice(-100))) } catch { /* ok */ }
     setPopId(""); setSeenTick((t) => t + 1)
   }
-  const parsedT = parseMessageForReservation(candidate.body || "", new Date()).pickupTime
+  const parsed = parseMessageForReservation(candidate.body || "", new Date())
+  const parsedT = parsed.pickupTime
+  // Dixie pop/round-trip — diseño Gemini aprobado por Miguel (2026-12-11):
+  // pop grande navy/borde amarillo dentro de Copiloto al llegar el
+  // mensaje de recogida. Reserva enlazada por id, por cliente
+  // (teléfono/ficha) o por apellido en el texto (Mrs. Shah desde
+  // número nuevo → reserva de hoy de Mr. Shah): de ahí salen
+  // Pickup/Destination reales; sin reserva, lo que el mensaje
+  // mismo traiga. Nada se inventa.
+  const today = todayKey()
+  const known = clientForMessage(candidate, ctx.clients)
+  const surname = (candidate.body || "").match(/\b(?:mr|mrs|ms)\.?\s+([A-Za-z]+)/i)?.[1]?.toLowerCase() || ""
+  const openRes = ctx.reservations.filter((r) => r.status !== "Cancelled" && r.status !== "Completed")
+  const linked =
+    (candidate.reservationId ? openRes.find((r) => r.id === candidate.reservationId) : undefined) ||
+    openRes
+      .filter((r) => r.serviceDate >= today && ((known && r.clientId === known.id) || (surname && String(r.passengerName || "").toLowerCase().includes(surname))))
+      .sort((a, b) => `${a.serviceDate} ${a.pickupTime}`.localeCompare(`${b.serviceDate} ${b.pickupTime}`))[0]
+  // Round trip aún en ida + hora nueva en el mensaje = hora de
+  // REGRESO: la recogida que se pinta es donde se dejó al cliente.
+  const isReturnMsg = !!linked && isRoundTripReservation(linked) && linked.leg !== "return" && !!parsedT && parsedT !== linked.pickupTime
+  const pickupAddr = linked ? (isReturnMsg ? linked.dropoffAddress : linked.pickupAddress) : parsed.pickupAddress || ""
+  const destAddr = linked ? (isReturnMsg ? linked.pickupAddress : linked.dropoffAddress) : parsed.dropoffAddress || ""
+  const bigTime = parsedT || linked?.returnTime || linked?.pickupTime || ""
+  const pill = !linked || linked.serviceDate === today ? tx("PICKUP TODAY") : `${tx("PICKUP")} · ${linked.serviceDate}`
+  const who = known?.name || candidate.fromName || candidate.chatName || candidate.fromPhone || ""
   return (
     <div role="alertdialog" aria-label={tx("Pickup message")} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
-      <div style={{ background: "var(--surface, #fff)", color: "var(--text, #111)", borderRadius: 18, padding: 20, width: "92%", maxWidth: 480, boxShadow: "0 18px 60px rgba(0,0,0,.5)", border: "4px solid #f97316" }}>
-        <div style={{ fontSize: 24, fontWeight: 900 }}>🚕 {tx("PICKUP")}{queue.length > 1 ? ` · +${queue.length - 1} more pickup` : ""}</div>
-        {parsedT && <div style={{ fontSize: 44, fontWeight: 900, lineHeight: 1.05, marginTop: 6 }}>{fmtPickupTime(parsedT)}</div>}
-        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>{candidate.fromName || candidate.chatName || candidate.fromPhone}</div>
-        <div style={{ fontSize: 18, marginTop: 6, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{candidate.body}</div>
-        <div style={{ fontSize: 16, color: "var(--muted)", marginTop: 6 }}>{fmtDateTime(candidate.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</div>
-        <button type="button" style={{ width: "100%", height: 64, fontSize: 20, fontWeight: 800, marginTop: 16, borderRadius: 14, border: "none", background: "#16a34a", color: "#fff" }}
+      <div style={{ background: "#142c4c", color: "#fff", borderRadius: 28, padding: "22px 22px 18px", width: "100%", maxWidth: 480, maxHeight: "94vh", overflowY: "auto", boxShadow: "0 18px 60px rgba(0,0,0,.5)", border: "5px solid #facc15", fontFamily: "inherit" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <span style={{ background: "#facc15", color: "#0b1526", fontWeight: 900, fontSize: 16, letterSpacing: ".4px", borderRadius: 999, padding: "7px 16px" }}>{pill}{queue.length > 1 ? ` · +${queue.length - 1}` : ""}</span>
+          <span style={{ color: "#b9cbe4", fontWeight: 700, fontSize: 17 }}>{fmtClock(candidate.createdAt)}</span>
+        </div>
+        {bigTime && <div style={{ fontSize: 68, fontWeight: 900, lineHeight: 1.02, marginTop: 14, color: "#facc15", letterSpacing: "-1px" }}>{fmtPickupTime(bigTime)}</div>}
+        <div style={{ fontSize: 34, fontWeight: 900, lineHeight: 1.1, marginTop: bigTime ? 8 : 16 }}>{who}</div>
+        {pickupAddr && <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.3, marginTop: 10 }}>{tx("Pickup:")} {pickupAddr}</div>}
+        {destAddr && <div style={{ fontSize: 18, color: "#b9cbe4", lineHeight: 1.35, marginTop: 4 }}>{tx("Destination:")} {destAddr}</div>}
+        <div style={{ background: "#0b1a30", border: "1px solid #2b4a73", borderRadius: 18, padding: "16px 18px", fontSize: 19, lineHeight: 1.4, marginTop: 18, display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>“{candidate.body}”</div>
+        <button type="button" style={{ width: "100%", minHeight: 72, fontSize: 22, fontWeight: 900, letterSpacing: ".3px", marginTop: 22, borderRadius: 20, border: "none", background: "#facc15", color: "#0b1526" }}
           onClick={() => { markSeen(); ctx.openMessage(candidate.id) }}>
-          {tx("OPEN & REPLY")}
+          {tx("REPLY TO CLIENT")}
         </button>
-        <button type="button" style={{ width: "100%", height: 48, fontSize: 17, marginTop: 8, borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface-2, #eee)", color: "var(--text, #111)" }} onClick={markSeen}>
-          {tx("LATER")} ●
-        </button>
+        <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
+          <button type="button" disabled={!linked} style={{ flex: "1.35 1 0", minHeight: 68, fontSize: 19, fontWeight: 900, borderRadius: 20, border: "none", background: "#2563eb", color: "#fff", opacity: linked ? 1 : 0.45 }}
+            onClick={() => { if (!linked) return; markSeen(); ctx.openReservation(linked.id, "messages") }}>
+            {tx("VIEW BOOKING")}
+          </button>
+          <button type="button" style={{ flex: "1 1 0", minHeight: 68, fontSize: 19, fontWeight: 900, borderRadius: 20, border: "none", background: "#0e223f", color: "#fff" }} onClick={markSeen}>
+            {tx("LATER")}
+          </button>
+        </div>
+        <div style={{ textAlign: "center", color: "#b9cbe4", fontSize: 15, marginTop: 14 }}>{tx("Nothing sends without your confirmation")}</div>
       </div>
     </div>
   )
@@ -1457,7 +1494,8 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           if (!parsedT) return null
           const today = new Date().toLocaleDateString("en-CA")
           const surname = (srcBody.match(/\b(?:mr|mrs|ms)\.?\s+([A-Za-z]+)/i)?.[1] || "").toLowerCase()
-          const res = ctx.reservations.find((r: any) => r.roundTrip && r.leg === "return" && r.serviceDate === today && r.returnTime !== parsedT &&
+          const res = ctx.reservations.find((r: any) => isRoundTripReservation(r) && r.status !== "Completed" && r.status !== "Cancelled" &&
+            (r.serviceDate === today || r.leg === "return") && r.returnTime !== parsedT &&
             ((m.clientId && r.clientId === m.clientId) || (surname && String(r.passengerName || "").toLowerCase().includes(surname))))
           if (!res) return null
           return (
@@ -1465,7 +1503,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               <span>🕑 {tx("Return pickup time in this message:")} <b>{fmtPickupTime(parsedT)}</b></span>
               <button type="button" className="btn primary" style={{ marginLeft: 8 }}
                 onClick={() => {
-                  ctx.saveReservation({ ...res, returnTime: parsedT, updatedAt: new Date().toISOString() } as any)
+                  // Dixie: regreso ya volteado → la hora ES la de
+                  // recogida (pickupTime), no solo returnTime;
+                  // ida aún abierta → solo se guarda returnTime y
+                  // el volteo la aplica al completar la ida.
+                  ctx.saveReservation({ ...res, returnTime: parsedT, ...(res.leg === "return" ? { pickupTime: parsedT } : {}), updatedAt: new Date().toISOString() } as any)
                   if (m.reservationId !== res.id) ctx.saveMessage({ ...m, reservationId: res.id, updatedAt: new Date().toISOString() })
                   ctx.toast(tx("Return pickup set on the reservation."))
                 }}>

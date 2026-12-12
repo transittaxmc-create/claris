@@ -103,6 +103,19 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   if (!messageText || !from || (direction === "outbound" && !to)) {
     return { status: 400, body: { error: "missing_fields" } }
   }
+  // §200: el saliente manual se archiva con su HORA ORIGINAL del
+  // teléfono (occurredAt ISO o timestampMs), no con la hora en que el
+  // poller lo bajó. Si viene una hora inválida, futura o vieja de más
+  // de 30 días, falla cerrado: nunca se archiva con una hora inventada.
+  const nowMs = deps.nowMs ?? Date.now()
+  let occurredMs: number | null = null
+  if (direction === "outbound" && (body.occurredAt !== undefined || body.timestampMs !== undefined)) {
+    const raw = body.occurredAt !== undefined ? Date.parse(String(body.occurredAt)) : Number(body.timestampMs)
+    if (!Number.isFinite(raw) || raw > nowMs + 5 * 60 * 1000 || raw < nowMs - 30 * 24 * 60 * 60 * 1000) {
+      return { status: 400, body: { error: "invalid_occurred_at" } }
+    }
+    occurredMs = raw
+  }
 
   const channel = normalizeCrmIncomingChannel(body.channel ?? "WhatsApp")
   if (!channel) return { status: 400, body: { error: "unsupported_channel" } }
@@ -182,18 +195,26 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   // §192: recogida/reservación/cambio de hora POP aunque no traiga
   // dirección ni fecha (Mrs. Shah «pick us up by 2.15 pm»).
   const isOrder = direction === "inbound" && (isPickupAlert({ body: messageText, lane: laneFor(account.fn, channel), fn: account.fn, direction }) || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate))
-  const nowIso = new Date(deps.nowMs ?? Date.now()).toISOString()
+  const nowIso = new Date(nowMs).toISOString()
+  const eventIso = occurredMs !== null ? new Date(occurredMs).toISOString() : nowIso
   // §161 dedupe contra el outbox: si este saliente es el mismo que ya
   // salió aprobado desde la app (mismo cliente, mismo texto, ventana
-  // corta), se enlaza ese record en vez de crear un duplicado.
+  // corta alrededor de la HORA ORIGINAL), se enlaza ese record en vez
+  // de crear un duplicado.
   if (direction === "outbound") {
-    const cutoff = new Date((deps.nowMs ?? Date.now()) - 10 * 60 * 1000).toISOString()
-    const pending = await supabase.from("crm_messages").select("id")
+    const anchorMs = occurredMs ?? nowMs
+    const cutoff = new Date(anchorMs - 10 * 60 * 1000).toISOString()
+    const pending = await supabase.from("crm_messages").select("id,created_at")
       .eq("user_id", account.userId).eq("direction", "outbound")
       .eq("to_phone", to).eq("approved_reply", messageText)
       .in("send_state", ["sending", "queued", "sent", "indeterminate"])
       .gte("created_at", cutoff).limit(2)
-    if (!pending.error && pending.data?.length === 1) {
+    const near = (pending.data || []).filter((row: { created_at?: string }) => {
+      const t = row.created_at ? Date.parse(row.created_at) : NaN
+      return !Number.isFinite(t) || Math.abs(t - anchorMs) <= 10 * 60 * 1000
+    })
+    if (!pending.error && near.length === 1) {
+      pending.data = near
       await supabase.from("crm_messages").update({
         ext_source: CRM_WEBHOOK_EXT_SOURCE, ext_id: externalMessageId,
         send_state: "sent", provider_status: "sent", provider_status_at: nowIso,
@@ -222,12 +243,12 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     send_state: direction === "outbound" ? "sent" : "",
     send_error: "",
     send_via: isCall ? "call_log" : direction === "outbound" ? "phone_manual" : "",
-    sent_at: direction === "outbound" ? nowIso : null,
+    sent_at: direction === "outbound" ? eventIso : null,
     needs_follow_up: isOrder || (isCall && callOutcome === "missed"),
     provider_status: direction === "outbound" ? "sent" : "received",
-    provider_status_at: nowIso,
+    provider_status_at: direction === "outbound" ? eventIso : nowIso,
     media: [],
-    created_at: nowIso,
+    created_at: direction === "outbound" ? eventIso : nowIso,
     updated_at: nowIso,
   }).select("id").single()
 

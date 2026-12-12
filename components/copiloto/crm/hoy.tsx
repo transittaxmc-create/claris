@@ -20,7 +20,8 @@ import { useNavApp } from "./nav-app"
 import { RecordingIndicator } from "../recording-indicator"
 import { chargeTotal } from "./sheets"
 import { vehiclePhotoSrc, type CRMReservation } from "./types"
-import { STAGE_FLOW, STAGE_NAMES, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
+import { STAGE_FLOW, STAGE_NAMES, completionPatch, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
+import { useStatusConfirm, useStatusSwitch } from "./status-switch-ui"
 import { T } from "@/lib/theme-tokens"
 
 // El flujo de etapas vive en lib/crm/stage.ts (lógica pura, UNA
@@ -102,11 +103,17 @@ export function locLineText(ctx: CrmCtx): string {
 
 export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   const { reservations, clients } = ctx
+  /* Dixie 2026-12-11: el botón de etapa del hero abre el MISMO popup
+     de confirmación de status que Trip Detail (antes solo avanzaba
+     la etapa y no salía popup ni mensaje). Nada visible se añade a
+     TODAY: el popup solo aparece al tocar ON THE WAY / ARRIVED. */
+  const statusSwitch = useStatusSwitch(ctx)
+  const statusConfirm = useStatusConfirm(statusSwitch)
   // Reporte Meta #1: viaje de Upcoming desplegado, confirmación en
   // línea de Canceled y la barra de Undo real de 4 s (ver markPast).
   const [openUp, setOpenUp] = useState<string | null>(null)
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null)
-  const [undoState, setUndoState] = useState<{ id: string; prev: CRMReservation["status"]; next: "Completed" | "Cancelled"; name: string } | null>(null)
+  const [undoState, setUndoState] = useState<{ id: string; prev: Partial<CRMReservation>; next: "Completed" | "Cancelled"; name: string } | null>(null)
   const undoTimer = useRef<number | null>(null)
   useEffect(
     () => () => {
@@ -180,8 +187,16 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   // decorativo). Canceled NO va de un toque: markPast solo se llama
   // tras la confirmación mínima en línea (confirmCancelId).
   function markPast(r: CRMReservation, next: "Completed" | "Cancelled") {
-    const prev = r.status
-    ctx.updateReservation(r.id, { status: next, updatedAt: new Date().toISOString() })
+    // Dixie pop/round-trip: Completed en la IDA de un round trip no cierra la
+    // reserva — voltea al regreso vivo (misma reserva, hora y
+    // direcciones del regreso). Undo restaura el tramo entero.
+    const prev: Partial<CRMReservation> = {
+      status: r.status, stage: r.stage, leg: r.leg, roundTrip: r.roundTrip,
+      returnTime: r.returnTime, outboundDoneAt: r.outboundDoneAt,
+      pickupAddress: r.pickupAddress, dropoffAddress: r.dropoffAddress,
+      pickupTime: r.pickupTime, paid: r.paid, paidAt: r.paidAt,
+    }
+    ctx.updateReservation(r.id, completionPatch(r, next, new Date().toISOString()))
     setConfirmCancelId(null)
     setUndoState({ id: r.id, prev, next, name: r.passengerName || clientOf(r)?.name || "—" })
     if (undoTimer.current) window.clearTimeout(undoTimer.current)
@@ -189,7 +204,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   }
   function undoPast() {
     if (!undoState) return
-    ctx.updateReservation(undoState.id, { status: undoState.prev, updatedAt: new Date().toISOString() })
+    ctx.updateReservation(undoState.id, { ...undoState.prev, updatedAt: new Date().toISOString() })
     setUndoState(null)
     if (undoTimer.current) window.clearTimeout(undoTimer.current)
   }
@@ -296,12 +311,18 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
               // hecho APARTE (la marca paid de la hoja de pago):
               // Completed sin pagar va a CHARGES como deuda, no a
               // "still open".
+              const stageBefore = current.stage || ""
               const press = stageButtonPress(current.stage, new Date().toISOString(), current)
               ctx.updateReservation(current.id, press.patch)
-              /* §168: nada automático — el botón de etapa NO textea a nadie. */
               if (press.completes || press.returnLeg) {
                 ctx.patchUi({ paySel: current.id })
                 return
+              }
+              /* Dixie 2026-12-11: ON THE WAY / ARRIVED abren el popup
+                 con el mensaje exacto; solo si Miguel confirma se
+                 encola, cerrar no envía, nunca automático. */
+              if (stageBefore === "" || stageBefore === "enroute") {
+                void statusConfirm.tap(current, stageBefore === "" ? "onmyway" : "arrived")
               }
               if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
             }}
@@ -502,6 +523,7 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
           </button>
         </div>
       )}
+      {statusConfirm.popup}
     </>
   )
 }
@@ -509,6 +531,10 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
 /** Pantalla CURRENT TRIP: una sola pierna visible, botón de etapa
  *  grande (.cgo), logos de navegación (.navrow) y la ruta completa. */
 export function CarView({ ctx }: { ctx: CrmCtx }) {
+  /* Dixie 2026-12-11: CAR MODE abre el mismo popup de confirmación
+     de status que Trip Detail/TODAY al tocar ON THE WAY / ARRIVED. */
+  const statusSwitch = useStatusSwitch(ctx)
+  const statusConfirm = useStatusConfirm(statusSwitch)
   const trip =
     ctx.reservations.find((r) => r.id === ctx.ui.carTripId && r.status !== "Completed" && r.status !== "Cancelled") ||
     ctx.reservations.find((r) => (r.stage === "enroute" || r.stage === "arrived" || r.stage === "onboard") && r.status !== "Completed" && r.status !== "Cancelled") ||
@@ -546,10 +572,14 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
     // hoja de cobro registra el pago como hecho aparte.
     const press = stageButtonPress(stage, new Date().toISOString(), trip)
     ctx.updateReservation(trip!.id, press.patch)
-    /* §168: nada automático al cliente. */
     if (press.completes || press.returnLeg) {
       ctx.patchUi({ paySel: trip!.id })
       return
+    }
+    /* Dixie 2026-12-11: popup con el mensaje exacto; confirmar
+       encola una vez, cerrar no envía, nunca automático. */
+    if (stage === "" || stage === "enroute") {
+      void statusConfirm.tap(trip!, stage === "" ? "onmyway" : "arrived")
     }
     if (press.armsTolls) ctx.toast(tx("On the way — toll detection armed (E-ZPass rates)."))
   }
@@ -601,6 +631,7 @@ export function CarView({ ctx }: { ctx: CrmCtx }) {
       <button type="button" className="cexit" onClick={() => ctx.patchUi({ car: false })}>
         {tx("EXIT")}
       </button>
+      {statusConfirm.popup}
     </div>
   )
 }

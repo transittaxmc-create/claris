@@ -122,6 +122,19 @@ export function setDaySwitch(state: StatusSwitchState, todayKey: string, on: boo
 
 export const statusSentKey = (tripId: string, kind: StatusKind): string => `${tripId}:${kind}`
 
+/**
+ * Dixie 2026-12-11 (fallo Shah 14:14/14:23 EST): la identidad de un
+ * status es reserva + TRAMO + tipo. Un round trip es UNA reserva con
+ * el mismo id en ida y regreso: con la clave vieja (solo id), el
+ * ON MY WAY / ARRIVED confirmados en la ida bloqueaban en silencio
+ * los del regreso — Miguel tocaba Arrived y no salía popup ni
+ * mensaje. La ida conserva la clave histórica (id a secas, compatible
+ * con lo ya guardado en su teléfono); el regreso usa id#return.
+ */
+export function statusScopeId(r: { id: string; leg?: string | null }): string {
+  return r.leg === "return" ? `${r.id}#return` : r.id
+}
+
 export function alreadySent(state: StatusSwitchState, tripId: string, kind: StatusKind): boolean {
   return state.sent.includes(statusSentKey(tripId, kind))
 }
@@ -138,17 +151,18 @@ export function markSent(state: StatusSwitchState, tripId: string, kind: StatusK
  *  y cualquier retenido de ESE viaje, para poder mandar de nuevo
  *  deliberadamente. Sin reset, ningún status se repite. */
 export function resetTripStatus(state: StatusSwitchState, tripId: string): StatusSwitchState {
-  const prefix = `${tripId}:`
+  /* RESET limpia AMBOS tramos: ida (id:kind) y regreso (id#return:kind). */
+  const mine = (k: string) => k.startsWith(`${tripId}:`) || k.startsWith(`${tripId}#`)
   const sentAt: Record<string, string> = {}
-  for (const [k, v] of Object.entries(state.sentAt || {})) if (!k.startsWith(prefix)) sentAt[k] = v
+  for (const [k, v] of Object.entries(state.sentAt || {})) if (!mine(k)) sentAt[k] = v
   const msgIds: Record<string, string> = {}
-  for (const [k, v] of Object.entries(state.msgIds || {})) if (!k.startsWith(prefix)) msgIds[k] = v
+  for (const [k, v] of Object.entries(state.msgIds || {})) if (!mine(k)) msgIds[k] = v
   return {
     ...state,
-    sent: state.sent.filter((k) => !k.startsWith(prefix)),
+    sent: state.sent.filter((k) => !mine(k)),
     sentAt,
     msgIds,
-    held: state.held.filter((h) => h.tripId !== tripId),
+    held: state.held.filter((h) => h.tripId !== tripId && !h.tripId.startsWith(`${tripId}#`)),
   }
 }
 

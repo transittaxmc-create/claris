@@ -157,6 +157,16 @@ export function paymentCompletionPatch(r: RoundTripLike, nowIso: string): StageP
   return { status: "Completed", updatedAt: nowIso }
 }
 
+/** Dixie pop/round-trip: TODA vía que «completa» (cobro, FINISH, botón
+ *  Completed de Past-open en TODAY) pasa por aquí. La ida de un
+ *  round trip NUNCA cierra la reserva: voltea a regreso vivo con
+ *  su hora (returnTime → pickupTime) y direcciones invertidas.
+ *  Cancelar sí es cancelar la reserva entera (acto explícito). */
+export function completionPatch(r: RoundTripLike, next: "Completed" | "Cancelled", nowIso: string): StagePatch {
+  if (next === "Completed") return paymentCompletionPatch(r, nowIso)
+  return { status: "Cancelled", updatedAt: nowIso }
+}
+
 export type StagePress = {
   patch: StagePatch
   /** true → esta pulsación TERMINA el viaje (escribe Completed). */

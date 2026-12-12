@@ -36,10 +36,12 @@ ok(route.includes("nominatim.openstreetmap.org"), "respaldo Nominatim sin llave"
 // 2) Popup ON THE WAY: el botón de etapa lo abre; cerrar no envía
 ok(td.includes('setStatusRequest({ kind: st === "" ? "onmyway" : "arrived"'), "I'm On My Way / Arrived piden el popup")
 ok(panel.includes("request?: { kind: StatusKind; nonce: number }"), "panel acepta la petición")
-ok(panel.includes("void tap(request.kind)"), "la petición abre el popup con el texto exacto")
+// Dixie 2026-12-11: el flujo toque→popup→confirmar vive en
+// useStatusConfirm (compartido con TODAY/CAR MODE); mismas garantías.
+ok(panel.includes("void confirmFlow.tap(reservation, request.kind)"), "la petición abre el popup con el texto exacto")
 ok(panel.includes('aria-label={tx("Close — do not send")}'), "✕ cierra sin enviar")
-ok(panel.includes("onClick={() => setPrepared(null)}"), "Cancel/✕ solo cierra, no encola")
-ok(panel.includes("status.confirmStatus(reservation, prepared)"), "solo Confirm encola, una vez")
+ok(panel.includes("status.cancelPrepared(cur.reservation, cur.prepared.kind)"), "Cancel/✕ solo cierra, no encola")
+ok(panel.includes("status.confirmStatus(cur.reservation, cur.prepared)"), "solo Confirm encola, una vez")
 ok(panel.includes("AbortController"), "ETA con timeout: el popup no espera la red")
 
 // 3) Bloque superior compacto + mapa apagado en una línea

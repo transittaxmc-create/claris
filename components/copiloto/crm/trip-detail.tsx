@@ -899,7 +899,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   ) : stageNow === "enroute" ? (
     <button type="button" className="td-stagebtn live" onClick={pressPickup}>{I.check} {tx("Arrived at Pickup")}</button>
   ) : (
-    <button type="button" className="td-stagebtn done" disabled>{I.check} {tx("Arrived")}</button>
+    /* Dixie 2026-12-11: ya no es un botón muerto. Si la etapa llegó a
+       Arrived sin que el mensaje se confirmara (p. ej. avanzó desde
+       TODAY), tocarlo abre el popup ARRIVED; si ya se envió, avisa.
+       Nunca silencio. */
+    <button type="button" className="td-stagebtn done" onClick={openArrivedMessage}>{I.check} {tx("Arrived")}</button>
   )
   const destStageBtn = closed || stageNow === "" || stageNow === "enroute" ? undefined : (
     <button type="button" className="td-stagebtn live" onClick={pressDropoff}>
