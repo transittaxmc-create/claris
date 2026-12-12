@@ -95,7 +95,7 @@ import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
-import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, parseTimeParts, todayKey, tomtomGoMissing, type LatLng } from "./helpers"
+import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
 import { tx } from "./i18n"
 import { NavTiles } from "./logos"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
@@ -252,6 +252,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   const [confirmReset, setConfirmReset] = useState(false)
   /* §171: petición de popup de status desde el botón de etapa. */
   const [statusRequest, setStatusRequest] = useState<{ kind: StatusKind; nonce: number } | null>(null)
+  /* §199: TomTom GO no respondió — aviso claro, Google solo con toque. */
+  const [tomtomFail, setTomtomFail] = useState<{ addr: string; google: string; point: LatLng | null } | null>(null)
   /* §171: coordenadas de las paradas pre-geocodificadas al abrir,
      para que Navigate lance TomTom SÍNCRONO en el toque. */
   const navPointsRef = useRef<Record<string, LatLng>>({})
@@ -498,7 +500,32 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                   {I.trash} {tx("Delete")}
                 </button>
               </div>
-              {confirmDelete && (
+                    {tomtomFail && (
+        <div role="dialog" aria-label={tx("TomTom GO did not open")} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(4,10,20,.72)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+          <div style={{ background: "var(--surface)", color: "var(--ink)", borderRadius: "18px 18px 0 0", padding: 20, width: "100%", maxWidth: 520 }}>
+            <div style={{ fontSize: 19, fontWeight: 800 }}>{tx(tomtomFail.point ? "Open TomTom GO" : "TomTom GO did not open")}</div>
+            <div style={{ fontSize: 14.5, lineHeight: 1.5, margin: "8px 0 14px", color: "var(--muted)" }}>
+              {tx(tomtomFail.point ? "Coordinates ready. Tap to open TomTom GO with this destination — nothing opens by itself." : "TomTom GO did not answer on this phone. It may not be installed. Nothing was opened. Choose what to do:")}
+            </div>
+            <div style={{ fontSize: 13.5, marginBottom: 14 }}>{tomtomFail.addr}</div>
+            {tomtomFail.point && (
+              <button type="button" style={{ width: "100%", padding: 14, borderRadius: 12, border: "none", background: "#F5C518", color: "#0A1628", fontWeight: 800, fontSize: 16, marginBottom: 10 }}
+                onClick={() => { const pt = tomtomFail.point as LatLng; setTomtomFail(null); launchTomTomGo(pt, () => setTomtomFail({ addr: tomtomFail.addr, google: tomtomFail.google, point: null })) }}>
+                {tx("Open TomTom GO")}
+              </button>
+            )}
+            <button type="button" style={{ width: "100%", padding: 14, borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface-2)", color: "var(--ink)", fontWeight: 700, fontSize: 16, marginBottom: 10 }}
+              onClick={() => { const g = tomtomFail.google; setTomtomFail(null); window.open(g, "_blank", "noopener,noreferrer") }}>
+              {tx("Open Google Maps instead")}
+            </button>
+            <button type="button" style={{ width: "100%", padding: 12, borderRadius: 12, border: "none", background: "transparent", color: "var(--muted)", fontWeight: 700, fontSize: 15 }}
+              onClick={() => setTomtomFail(null)}>
+              {tx("Cancel — open nothing")}
+            </button>
+          </div>
+        </div>
+      )}
+      {confirmDelete && (
                 <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Delete this reservation?")}>
                   <div className="td-confirm-card">
                     <div className="td-confirm-title">{tx("Delete this reservation?")}</div>
@@ -774,21 +801,14 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const target = String(addr || "").trim()
     if (!target) { ctx.toast(tx("This stop has no address.")); return }
     const google = navGoogleLink(target, gps)
-    const fallback = () => {
-      ctx.toast(tx("TomTom GO app not detected — opening Google Maps."))
-      window.location.href = google
-    }
-    /* Ya se comprobó que TomTom GO no responde en este teléfono:
-       directo a Google, jamás otra vez la página inválida. */
-    if (tomtomGoMissing()) { fallback(); return }
+    /* §199: sin marca permanente ni Google en silencio. Cada toque
+       intenta TomTom GO; si no responde, aviso con botones. */
     const point = navPointsRef.current[target]
     if (point) {
-      /* SÍNCRONO en el toque: un toque = abre el GPS elegido. */
-      launchTomTomGo(point, fallback, google)
+      launchTomTomGo(point, () => setTomtomFail({ addr: target, google, point }))
       return
     }
-    /* Aún sin coordenadas (prefetch en curso o sin llave): se
-       geocodifica y se lanza; si no se puede, Google directo. */
+    ctx.toast(tx("Getting the coordinates for TomTom GO…"))
     void (async () => {
       let pt: LatLng | null = null
       try {
@@ -799,15 +819,13 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         })
         const data = (await res.json().catch(() => null)) as { point?: { lat: number; lng: number } } | null
         if (data?.point) pt = data.point
-      } catch { /* respaldo abajo */ }
+      } catch { /* aviso abajo */ }
       if (pt) {
         navPointsRef.current[target] = pt
-        launchTomTomGo(pt, fallback, google)
-      } else if (mapReady()) {
-        scrollToLiveMap()
-        ctx.toast(tx("TomTom couldn't resolve that address — showing the live map."))
+        /* Fuera del gesto no se lanza a ciegas: botón para abrir. */
+        setTomtomFail({ addr: target, google, point: pt })
       } else {
-        window.location.href = google
+        setTomtomFail({ addr: target, google, point: null })
       }
     })()
   }

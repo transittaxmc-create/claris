@@ -208,51 +208,42 @@ export function clearTomtomGoMissing() {
   try { localStorage.removeItem(TOMTOM_GO_MISSING_KEY) } catch {}
 }
 
-/** Abre TomTom GO con el destino (§103; §171 lanzamiento directo).
- *  DEBE llamarse SÍNCRONO dentro del toque: si antes hay un await
- *  (la geocodificación), Safari pierde el gesto del usuario, pide
- *  permiso para abrir el GPS y puede caer en «address invalid» —
- *  el defecto que Miguel reportó en vivo. Por eso el Trip Detail
- *  pre-geocodifica las paradas al abrir y el toque lanza directo:
- *  un toque = abre navegación, sin prompt repetido.
- *  Android (Samsung): intent:// con paquete y fallback web propio
- *  de Chrome — si la app no está, Chrome abre el fallback sin
- *  página de error. iOS: esquema tomtomgo:// directo; si la app no
- *  toma el control en ~1.8 s (la página no se oculta), se marca
- *  ausente y corre onFallback UNA vez (Google Maps con aviso). */
-export function launchTomTomGo(p: LatLng, onFallback: () => void, fallbackUrl?: string): void {
+/** Abre TomTom GO con el destino (§103; §171; §199).
+ *  DEBE llamarse SÍNCRONO dentro del toque. §199 (Miguel en llamada
+ *  2026-12-11 20:12 EST: «yo le he apretado TomTom y nunca abre
+ *  TomTom»): la causa era doble. (1) Android llevaba
+ *  el fallback web a Google: si TomTom GO no está instalado o
+ *  no toma el esquema, Chrome abría Google EN SILENCIO y el botón
+ *  decía «TomTom GO». (2) iOS marcaba la app «ausente» para siempre
+ *  tras 1.8 s sin ocultarse la página y ya nunca volvía a intentarlo.
+ *  Ahora: cada toque intenta TomTom de verdad (intent Android sin
+ *  fallback web; esquema iOS directo) y si la página sigue visible
+ *  a los 2.5 s corre onFallback, que muestra aviso claro con botón
+ *  para Google — Google solo con el toque de Miguel, nunca silencio
+ *  ni «address invalid». */
+export function launchTomTomGo(p: LatLng, onFallback: () => void): void {
   const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : ""
-  if (/Android/i.test(ua)) {
-    const fb = fallbackUrl ? ";S.browser_fallback_url=" + encodeURIComponent(fallbackUrl) : ""
-    window.location.href =
-      "intent://x-callback-url/navigate?destination=" + p.lat + "," + p.lng +
-      "#Intent;scheme=tomtomgo;package=com.tomtom.gplay.navapp" + fb + ";end"
-    return
-  }
   let settled = false
   const cleanup = () => {
     window.clearTimeout(timer)
     document.removeEventListener("visibilitychange", onVis)
     window.removeEventListener("pagehide", onVis)
-    window.removeEventListener("blur", onVis)
   }
   const onVis = () => {
-    if (document.hidden) {
-      settled = true
-      clearTomtomGoMissing()
-      cleanup()
-    }
+    if (document.hidden) { settled = true; clearTomtomGoMissing(); cleanup() }
   }
   const timer = window.setTimeout(() => {
     cleanup()
-    if (!settled && !document.hidden) {
-      try { localStorage.setItem(TOMTOM_GO_MISSING_KEY, "1") } catch {}
-      onFallback()
-    }
-  }, 1800)
+    if (!settled && !document.hidden) onFallback()
+  }, 2500)
   document.addEventListener("visibilitychange", onVis)
   window.addEventListener("pagehide", onVis)
-  window.addEventListener("blur", onVis)
+  if (/Android/i.test(ua)) {
+    window.location.href =
+      "intent://x-callback-url/navigate?destination=" + p.lat + "," + p.lng +
+      "#Intent;scheme=tomtomgo;package=com.tomtom.gplay.navapp;end"
+    return
+  }
   window.location.href = tomtomGoLink(p)
 }
 /** Ruta completa recogida → parada (si hay) → destino en UNA visita. */
