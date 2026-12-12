@@ -495,4 +495,13 @@ export const CRM_CSS = `
 .crmx .td-maphead{padding:6px 12px;gap:8px;flex-wrap:wrap}
 .crmx .td-mapview{height:clamp(88px,24vw,104px)}
 .crmx .td-mapeta{padding:6px 12px 8px}
+/* §211 ajuste leve Claude/Miguel 2026-12-11: mapa ~35% pantalla, pickup/destination compacto recogido un poquito arriba, cliente una fila, padding 16, CTA visible. Mismos elementos, no overcrowded. */
+.crmx .tdscreen .td-mapview{height:clamp(210px,35dvh,320px)}
+.crmx .tdscreen .tdcard{padding:16px}
+.crmx .tdscreen .td-toprow{flex-wrap:nowrap}
+.crmx .tdscreen .td-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crmx .tdscreen .td-meta{flex-wrap:nowrap;margin-top:4px;overflow:hidden}
+.crmx .tdscreen .td-stop{padding:8px 0}
+.crmx .tdscreen .td-hr{margin:10px 0}
+.crmx .tdscreen .td-stagebtn{min-height:52px}
 `
