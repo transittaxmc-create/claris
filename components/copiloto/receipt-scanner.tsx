@@ -1180,7 +1180,7 @@ export function ReceiptScanner({
               <option value="netmind" disabled>NetMind · image route not enabled</option>
             </select>
           </div>
-          `{!["gemini", "openai", "anthropic"].includes(readerProvider) && <p className="mt-1 rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in srgb, " + ERR + " 10%, transparent)", color: ERR }}>The selected Sala agent cannot scan images in this flow yet. Choose Gemini, ChatGPT, or Claude. No agent will be substituted.</p>}
+          {!["gemini", "openai", "anthropic"].includes(readerProvider) && <p className="mt-1 rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in srgb, " + ERR + " 10%, transparent)", color: ERR }}>The selected Sala agent cannot scan images in this flow yet. Choose Gemini, ChatGPT, or Claude. No agent will be substituted.</p>}
           {!modeConfirmed && <p className="mt-2 rounded-lg px-3 py-2 text-center text-xs font-bold" style={{ background: SURFACE, color: INK }}>Choose EXPENSE or INCOME above before taking a photo.</p>}
           <div className="mt-3.5 grid grid-cols-2 gap-2">
             <button
