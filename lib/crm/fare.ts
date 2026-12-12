@@ -452,6 +452,6 @@ export function marketAppLinks(pickup: string, dropoff: string): Record<string, 
     Uber: `https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${p}&dropoff[formatted_address]=${d}`,
     Lyft: `https://lyft.com/ride?id=lyft&pickup[address]=${p}&destination[address]=${d}`,
     Empower: "https://driveempower.com/",
-    throo: "https://www.throo.com/",
+    throo: "https://ridethroo.ai/",
   }
 }
