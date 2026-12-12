@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { extractSalaBridgeReplies } from "@/lib/crm/sala-bridge"
+import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 
 export const runtime = "nodejs"
 
@@ -43,5 +44,20 @@ export async function GET(req: Request) {
     return NextResponse.json({ available: false, reason: "gateway_read_failed", replies: [] })
   }
   const replies = extractSalaBridgeReplies(rows || [], threadId)
-  return NextResponse.json({ available: true, replies })
+  const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
+  if (!signingSecret) {
+    return NextResponse.json({ available: false, reason: "agent_provenance_signing_unavailable", replies: [] }, { status: 503 })
+  }
+  const signedReplies = replies.map((reply) => ({
+    ...reply,
+    provenance: signAgentProvenance(
+      signingSecret,
+      "muse",
+      threadId,
+      reply.text,
+      "Amani",
+      Date.parse(reply.sentAt) || Date.now(),
+    ),
+  }))
+  return NextResponse.json({ available: true, replies: signedReplies })
 }
