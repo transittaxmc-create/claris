@@ -871,7 +871,8 @@ export function AgentWorkspace() {
         if (!alive) return
         const list = Array.isArray(items) ? items : []
         setHistory(list)
-        const active = list.find((item) => item.id === localId) || list[0]
+        const localActive = list.find((item) => item.id === localId)
+        const active = (localActive && Array.isArray(localActive.messages) && localActive.messages.length ? localActive : list.find((item) => Array.isArray(item.messages) && item.messages.length) || localActive || list[0])
         if (active && Array.isArray(active.messages)) {
           setThreadId(active.id)
           persistLocalThread(active.id)
@@ -1181,6 +1182,8 @@ export function AgentWorkspace() {
         if (!alive || sendingRef.current) return
         const list = (Array.isArray(data.threads) ? data.threads : []) as Conversation[]
         setHistory(list)
+        const newest = list[0]
+        if (newest && newest.id !== threadId && Array.isArray(newest.messages) && newest.messages.length) setNotice("Hay actividad nueva en la sala: \u00ab" + (newest.title || "Conversation") + "\u00bb. Toca ese nombre arriba en HISTORIAL DE SALAS para abrirlo.")
         const active = list.find((item) => item.id === threadId)
         if (active) {
           // §105 functional layer: the room state syncs with the
@@ -2084,7 +2087,7 @@ export function AgentWorkspace() {
     setWorkingIds(activeIds)
     // The rolling transcript stays on this device. Create only the owner-scoped
     // topic shell first so server-side read permissions can be checked.
-    const topicReady = await saveCloud(threadId, activeIds, [], topicNotes, mode, coordinator)
+    const topicReady = await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const localOnly = !topicReady
     if (localOnly) {
       setCloudState("local")
@@ -2640,6 +2643,7 @@ export function AgentWorkspace() {
                       round runs, the bar names exactly who is writing
                       right now, with its dots, so the conversation
                       reads alive instead of silent. */}
+                  {!sending && participants.length === 0 && (<div className="mb-2 rounded-xl border border-[#F5C518]/50 bg-[#F5C518]/10 px-3 py-2 text-center text-[13px] font-bold text-[#F5C518]">Ningún agente está encendido — toca Gemini o Dixie arriba para que responda.</div>)}
                   {sending && workingIds.length > 0 && (
                     <div className="mb-2 flex items-center gap-2 px-1 text-[15px] font-semibold text-slate-100" role="status" aria-live="polite">
                       <span className="flex items-end gap-1" aria-hidden="true">
