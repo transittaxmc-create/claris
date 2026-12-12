@@ -19,6 +19,7 @@ import { CreditScreen } from "./credit-screen"
 import { CRMScreen } from "./crm-screen"
 import { Tax2026Screen } from "./tax-2026-screen"
 import { LibroApp } from "../libro/libro-app"
+import { pushScannedExpenseToLibroInbox } from "@/lib/libro/scan-door"
 import { syncEzpassWeekly } from "./ezpass-weekly"
 import { detectNewTolls, rateFor } from "./toll-detect"
 import { addShiftTolls, loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
@@ -1551,6 +1552,10 @@ export function CopilotoApp() {
           }}
           onSaveExpense={(e) => {
             saveExpense(e)
+            // §223 C8: scanned receipt also lands PENDING in the Libro
+            // Bandeja (approval there posts it; income scans stay on
+            // the trip/day-close route — never double-counted).
+            pushScannedExpenseToLibroInbox(e)
             // ¿Este recibo escaneado es pago de una factura abierta? Se ofrece
             // una sola vez; si Miguel acepta, el pago se amarra a la factura.
             if (e.docType === "recibo") {

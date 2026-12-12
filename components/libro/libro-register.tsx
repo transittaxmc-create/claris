@@ -3,7 +3,7 @@
 /** Libro · Registro — QuickBooks-style register; tap a row → the full asiento. */
 import React, { useMemo, useState } from "react"
 import { useLibro } from "@/lib/libro/store"
-import { accountBalance, buildSimpleEntry, reversedAmountOf, type JournalEntry, type Unit } from "@/lib/libro/ledger"
+import { accountBalance, reversedAmountOf, scaleEntryLines, type JournalEntry, type Unit } from "@/lib/libro/ledger"
 import {
   T, fmt, fmtSigned, ScopeChips, UnitChip, SecButton, useToast,
   entryDisplayAmount, feeOfEntry, unitOfEntry, dateLabel, dateFull, type Scope,
@@ -21,15 +21,7 @@ export function LibroRegister({ scope, setScope, openEntryId, setOpenEntryId }: 
     () => state.entries.filter((e) => e.status === "submitted" && (scope === "all" || unitOfEntry(e) === scope)),
     [state.entries, scope],
   )
-  const totals = useMemo(() => {
-    let inn = 0, out = 0
-    for (const e of entries) {
-      const d = entryDisplayAmount(e)
-      if (d.cents > 0 && d.kind === "income") inn += d.cents
-      if (d.cents < 0) out += -d.cents
-    }
-    return { inn, out }
-  }, [entries])
+  const [query, setQuery] = useState("")
 
   // Display rows: a platform/income entry with a fee expands into gross row + fee row (same entry).
   const rows = useMemo(() => {
@@ -45,11 +37,25 @@ export function LibroRegister({ scope, setScope, openEntryId, setOpenEntryId }: 
     return out
   }, [entries])
 
+  // §223 A1/M9: totals from the DISPLAY rows (fee row included,
+  // reversals netted), search filters rows, running net per row.
+  const visibleRows = rows.filter((r) => !query.trim()
+    || r.entry.narration.toLowerCase().includes(query.trim().toLowerCase())
+    || r.entry.voucherNo.toLowerCase().includes(query.trim().toLowerCase()))
+  const totals = visibleRows.reduce((t, r) => {
+    if (r.cents > 0) t.inn += r.cents; else t.out += -r.cents
+    return t
+  }, { inn: 0, out: 0 })
+  let running = 0
+  const runningByKey = new Map<string, number>()
+  for (const r of [...visibleRows].reverse()) { running += r.cents; runningByKey.set(r.key, running) }
   const openEntry = state.entries.find((e) => e.id === openEntryId) ?? null
 
   return (
     <div>
       <ScopeChips scope={scope} onChange={setScope} />
+      <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" placeholder="Search narration or voucher…"
+        className="mt-2 min-h-[44px] w-full rounded-xl border px-3 text-[16px]" style={{ background: T.s2, borderColor: T.border, color: T.text }} />
       <div className="mt-2 flex gap-1.5">
         <button type="button" onClick={() => setView(view === "register" ? "ledger" : "register")}
           className="min-h-[44px] rounded-full border px-3.5 text-[14px] font-semibold"
@@ -60,7 +66,7 @@ export function LibroRegister({ scope, setScope, openEntryId, setOpenEntryId }: 
 
       {view === "register" ? (
         <div className="mt-3 rounded-2xl border px-4 py-1.5" style={{ background: T.s1, borderColor: T.border }}>
-          {rows.map((r) => (
+          {visibleRows.map((r) => (
             <button key={r.key} type="button" onClick={() => setOpenEntryId(r.entry.id)}
               className="flex w-full items-center gap-2 border-b py-3 text-left last:border-0" style={{ borderColor: T.border }}>
               <span className="min-w-0 flex-1">
@@ -69,14 +75,14 @@ export function LibroRegister({ scope, setScope, openEntryId, setOpenEntryId }: 
                 </span>
                 <span className="block text-[13px]" style={{ color: T.sub }}>
                   {dateLabel(r.entry.postingDate)} · <UnitChip unit={unitOfEntry(r.entry)} /> · {r.entry.reversedById ? "⚠ Reverted" : r.entry.isReversal ? "Reversal" : reversedAmountOf(state, r.entry.id) > 0 ? `⚠ Partially reversed (${fmt(reversedAmountOf(state, r.entry.id))})` : "✓ Posted"}
-                  {r.feeRow ? " · fee on its own line" : ""}
+                  {r.feeRow ? " · fee on its own line" : ""} · running {fmtSigned(runningByKey.get(r.key) ?? 0)}
                 </span>
               </span>
               <span className="text-[16px] font-bold" style={{ color: T.text }}>{fmtSigned(r.cents)}</span>
               <span style={{ color: T.sub }}>›</span>
             </button>
           ))}
-          {rows.length === 0 && <p className="py-4 text-[14px]" style={{ color: T.sub }}>No entries in this scope yet.</p>}
+          {visibleRows.length === 0 && <p className="py-4 text-[14px]" style={{ color: T.sub }}>No entries in this scope yet.</p>}
         </div>
       ) : (
         <div className="mt-3 rounded-2xl border px-4 py-1.5" style={{ background: T.s1, borderColor: T.border }}>
@@ -148,15 +154,8 @@ export function EntryDetail({ entry, onClose }: { entry: JournalEntry; onClose: 
   const doReissue = () => {
     const cents = Math.round(parseFloat(newAmount || "0") * 100)
     if (cents <= 0) { toast("Amount missing — the reissue needs its amount."); return }
-    const kind = disp.kind === "income" ? "income" : disp.kind === "transfer" ? "transfer" : "expense"
-    const moneyLine = entry.lines.find((l) => ["acc-cash", "acc-citibank", "acc-paypal", "acc-bizchecking", "acc-brakha", "acc-visa", "acc-amex"].includes(l.accountId))
-    const expLine = entry.lines.find((l) => l.category)
-    const fee = feeOfEntry(entry)
-    const lines = buildSimpleEntry({
-      kind, unit: newUnit, amountCents: cents,
-      accountId: moneyLine?.accountId ?? "acc-citibank",
-      category: expLine?.category ?? "Other", feeCents: kind === "income" ? fee : undefined,
-    })
+    // §223 C4: original lines scaled — a draw stays a draw.
+    const lines = scaleEntryLines(entry, cents, newUnit)
     const r = reissue(entry.id, {
       voucherType: entry.voucherType, postingDate: entry.postingDate, externalId: entry.externalId,
       externalSource: entry.externalSource, narration: entry.narration, lines,

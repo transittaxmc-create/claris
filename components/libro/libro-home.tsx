@@ -18,7 +18,7 @@ export function LibroHome({ scope, setScope, go }: {
   const period = useMemo(() => currentPeriod(state), [state])
   const PERIOD = period.id
   const pl = useMemo(() => profitAndLoss(state, unit, PERIOD), [state, unit, PERIOD])
-  const draws = useMemo(() => ownerDrawsTotal(state, PERIOD), [state, PERIOD])
+  const draws = useMemo(() => ownerDrawsTotal(state, PERIOD, unit), [state, PERIOD, unit])
   const tb = useMemo(() => trialBalance(state), [state])
   const units = useMemo(() => (["transport", "medical", "tax"] as Unit[]).map((u) => ({ u, pl: profitAndLoss(state, u, PERIOD) })), [state, PERIOD])
   const totalIncome = units.reduce((s, x) => s + x.pl.income, 0) || 1
@@ -29,13 +29,13 @@ export function LibroHome({ scope, setScope, go }: {
     { id: ACC.cash, label: "Cash", sub: "Cash collected", unit: "transport" as Unit },
     { id: ACC.bizChecking, label: "Business Checking ·7780", sub: "NEMT company payments", unit: "medical" as Unit },
     { id: ACC.brakhaChecking, label: "Brakha Checking ·3310", sub: "Tax clients", unit: "tax" as Unit },
-    { id: ACC.visa, label: "💳 Visa Business", sub: "Liability · credit card", unit: "transport" as Unit },
-    { id: ACC.amex, label: "💳 Amex ·3005", sub: "Liability · credit card", unit: "medical" as Unit },
+    { id: ACC.visa, label: "Visa Business", sub: "Liability · credit card", unit: "transport" as Unit },
+    { id: ACC.amex, label: "Amex ·3005", sub: "Liability · credit card", unit: "medical" as Unit },
   ]
   const balances = moneyAccounts.map((a) => ({ ...a, bal: accountBalance(state, a.id) }))
   const assets = balances.filter((b) => b.bal > 0).reduce((s, b) => s + b.bal, 0)
   const liabilities = balances.filter((b) => b.bal < 0).reduce((s, b) => s + b.bal, 0)
-  const pendingInbox = state.inbox.filter((i) => i.status === "pending" || i.status === "duplicate").length
+  const pendingInbox = state.inbox.filter((i) => i.status === "pending" || i.status === "duplicate" || i.status === "currency_review").length
   const pendingAr = state.receivables.filter((r) => r.status === "pending" || r.status === "exception").length
   const pendingRecon = state.reconPairs.filter((p) => p.status === "proposed").length + state.reconExceptions.filter((e) => e.status === "open").length
 
@@ -79,7 +79,7 @@ export function LibroHome({ scope, setScope, go }: {
           {[
             { k: "Gross income", v: pl.income },
             { k: "Expenses", v: pl.totalExpenses },
-            { k: "Owner draws", v: scope === "all" || scope === "transport" ? draws : 0 },
+            { k: "Owner draws", v: draws },
           ].map((m) => (
             <div key={m.k} className="rounded-xl p-2.5" style={{ background: T.s2 }}>
               <p className="text-[12px]" style={{ color: T.sub }}>{m.k}</p>
@@ -110,7 +110,6 @@ export function LibroHome({ scope, setScope, go }: {
         <div className="mt-2 flex flex-wrap justify-between gap-1 text-[13px]" style={{ color: T.text }}>
           {units.map((x) => <span key={x.u}>{UNIT_ICON[x.u]} {UNIT_LABEL[x.u]} {fmt(x.pl.income)}</span>)}
         </div>
-        <p className="mt-2 text-[13px]" style={{ color: T.sub }}>One glance = how the business splits. The units are told apart by name and tone, never by color; cobalt is only for selection. Tap a unit card below to filter the whole Book.</p>
       </div>
 
       <div className="mt-3 rounded-2xl border p-4" style={{ background: T.s1, borderColor: T.border }}>

@@ -9,23 +9,40 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import {
   LedgerState, JournalEntry, InboxItem, PostResult, Unit,
-  postEntry, reverseEntry, reverseEntryAmount, reissueEntry, logAudit, buildSimpleEntry,
+  postEntry, reverseEntry, reverseEntryAmount, reissueEntry, logAudit,
   closeDayToReceivables, matchReceivable, adjustReceivable, postOwnerDraw, closePeriod, reopenPeriod,
-  classifyDeposit, postPayablePayment, rejectReconPair, localDateISO, ACC, uid, EntryDraft,
+  postPayablePayment, rejectReconPair, localDateISO, ACC, uid, EntryDraft,
+  approveInboxItem, approveInboxBatch, addInboxItemToState, addPayableToState,
+  migrateLedgerState, ensurePeriods, exportBookJSON, exportRegisterCSV, closeCheck,
+  type InboxOverrides,
 } from "./ledger"
 import { buildSeed } from "./seed"
 
 const STORAGE_KEY = "copiloto-libro-v1"
 
+/** §223 C2: corrupt JSON is NEVER overwritten with an empty seed.
+ *  The raw bytes are preserved under a rescue key and the failure is
+ *  surfaced; Miguel's book is not silently erased. */
+export let libroLoadError: string | null = null
 function loadState(): LedgerState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
-      const parsed = JSON.parse(raw) as LedgerState
-      if (parsed && Array.isArray(parsed.entries) && Array.isArray(parsed.accounts)) return parsed
+      const migrated = migrateLedgerState(JSON.parse(raw))
+      if (migrated) return migrated
+      try { localStorage.setItem(STORAGE_KEY + "-rescue", raw) } catch { /* keep raw in place */ }
+      libroLoadError = "Saved Book data could not be read. Nothing was overwritten — a rescue copy was kept on this phone. Export/backup before resetting."
+      return ensurePeriods(buildSeed())
     }
-  } catch { /* first run */ }
-  return buildSeed()
+  } catch {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw) localStorage.setItem(STORAGE_KEY + "-rescue", raw)
+    } catch { /* noop */ }
+    libroLoadError = "Saved Book data is corrupted. Nothing was overwritten — a rescue copy was kept on this phone."
+    return ensurePeriods(buildSeed())
+  }
+  return ensurePeriods(buildSeed())
 }
 
 export interface LibroActions {
@@ -37,19 +54,29 @@ export interface LibroActions {
   reversePartial: (entryId: string, amountCents: number) => PostResult
   reissue: (entryId: string, corrected: EntryDraft, reason: "enmendada" | "unidad_corregida" | "otro") => PostResult
   /** Inbox: finalize an approval after the 5-second undo window elapsed. */
-  approveInbox: (itemId: string, overrides?: Partial<NonNullable<InboxItem["proposal"]>>) => PostResult
+  approveInbox: (itemId: string, overrides?: InboxOverrides) => PostResult
+  approveInboxBatchNow: (itemIds: string[]) => { posted: number; failed: { id: string; message: string }[] }
+  /** 5-second undo window lives in the STORE (§223 A3): leaving the
+   *  screen never cancels an approval Miguel already confirmed. */
+  scheduleApproveInbox: (itemId: string, overrides?: InboxOverrides) => void
+  undoScheduledApprove: (itemId: string) => boolean
+  pendingApprovals: Record<string, number>
   discardInbox: (itemId: string) => void
   resolveDuplicate: (itemId: string, how: "other" | "discard") => void
   log: (action: string, detail: string, kind: "approval" | "posting" | "match" | "close" | "reversal" | "system") => void
   closeDay: (dateISO: string, days: { platform: string; unit: Unit; grossCents: number; feeCents: number; tollsCents: number }[]) => void
-  matchAr: (receivableId: string, depositAccountId: string, depositCents?: number) => PostResult
+  matchAr: (receivableId: string, depositAccountId: string, depositDateISO: string, depositCents: number) => PostResult
   adjustAr: (receivableId: string, patch: { grossCents?: number; feeCents?: number; reason: string }) => PostResult
-  addPayablePayment: (payableId: string, amountCents: number, method: string, note: string) => void
+  addPayablePayment: (payableId: string, amountCents: number, method: string, note: string, dateISO?: string) => void
+  addPayable: (p: { title: string; unit: Unit; category: string; totalCents: number; note?: string }) => PostResult
   confirmPair: (pairId: string) => void
   rejectPair: (pairId: string) => void
   documentException: (exceptionId: string, note: string) => void
   ownerDraw: (unit: Unit, amountCents: number, accountId: string) => PostResult
-  closeMonth: (periodId: string) => void
+  closeMonth: (periodId: string) => PostResult
+  exportBook: (kind: "json" | "csv") => void
+  saveError: string | null
+  loadError: string | null
   /** Reopen a closed month — exceptional, with a written reason (§5). */
   reopenMonth: (periodId: string, reason: string) => void
   /** Write the explanation of a 1099 difference (Fiscal §7). */
@@ -62,17 +89,28 @@ export interface LibroActions {
 const Ctx = createContext<LibroActions | null>(null)
 
 export function LibroProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<LedgerState>(() => buildSeed())
+  const [state, setState] = useState<LedgerState>(() => ensurePeriods(buildSeed()))
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [pendingApprovals, setPendingApprovals] = useState<Record<string, number>>({})
   const hydrated = useRef(false)
+  const approveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
   useEffect(() => {
     setState(loadState())
+    setLoadError(libroLoadError)
     hydrated.current = true
   }, [])
 
   useEffect(() => {
     if (!hydrated.current) return
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)) } catch { /* quota */ }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      setSaveError(null)
+    } catch {
+      // §223 C2: a failed save is VISIBLE, never swallowed.
+      setSaveError("The Book could not save on this phone (storage full or blocked). Export a copy now — do not close the app.")
+    }
   }, [state])
 
   const postManual = useCallback((draft: EntryDraft) => {
@@ -121,32 +159,54 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
     return result
   }, [])
 
-  const approveInbox = useCallback((itemId: string, overrides?: Partial<NonNullable<InboxItem["proposal"]>>) => {
+  const approveInbox = useCallback((itemId: string, overrides?: InboxOverrides) => {
     let result: PostResult = { ok: false }
     setState((s) => {
-      const item = s.inbox.find((i) => i.id === itemId)
-      if (!item || !item.proposal) { result = { ok: false, error: "bad_line", message: "Item has no complete proposal." }; return s }
-      const p = { ...item.proposal, ...(overrides ?? {}) }
-      // NAME RULE before anything: an income whose payer is Miguel / his
-      // companies is an internal transfer, never income.
-      if (p.kind === "income" && classifyDeposit(p.partyName) === "transfer") p.kind = "transfer"
-      const lines = buildSimpleEntry({
-        kind: p.kind, unit: p.unit, amountCents: Math.abs(item.amountCents),
-        accountId: p.accountId, category: p.category, feeCents: p.feeCents,
-      })
-      const r = postEntry(s, {
-        voucherType: p.kind === "income" ? "sales_invoice" : "journal_entry",
-        postingDate: item.dateISO, externalId: item.externalId,
-        externalSource: p.unit === "medical" ? "copiloto_medical" : p.unit === "tax" ? "copiloto_tax" : "copiloto_transport",
-        narration: item.title, lines,
-      })
+      const r = approveInboxItem(s, itemId, overrides ?? {})
       result = r.result
-      if (!r.result.ok) return logAudit(r.state, "Miguel", "Posting rejected", `${item.externalId} · ${r.result.message}`, "posting")
-      const inbox = r.state.inbox.map((i) => (i.id === itemId ? { ...i, status: "approved" as const } : i))
-      const withAudit = logAudit({ ...r.state, inbox }, "Miguel", "Approved & posted", `Inbox · ${item.title} · ${item.externalId} in the Register`, "approval")
-      return withAudit
+      if (!r.result.ok && r.result.error) {
+        return logAudit(r.state, "Miguel", "Posting rejected", `${itemId} · ${r.result.message}`, "posting")
+      }
+      return r.state
     })
     return result
+  }, [])
+
+  const approveInboxBatchNow = useCallback((itemIds: string[]) => {
+    let out = { posted: 0, failed: [] as { id: string; message: string }[] }
+    setState((s) => {
+      const r = approveInboxBatch(s, itemIds)
+      out = { posted: r.posted.length, failed: r.failed }
+      return r.state
+    })
+    return out
+  }, [])
+
+  const scheduleApproveInbox = useCallback((itemId: string, overrides?: InboxOverrides) => {
+    if (approveTimers.current[itemId]) return
+    setState((s) => {
+      const item = s.inbox.find((i) => i.id === itemId)
+      return item ? logAudit(s, "Miguel", "Approve (attempt)", `Inbox · ${item.title} · 5-second undo window started`, "approval") : s
+    })
+    setPendingApprovals((m) => ({ ...m, [itemId]: Date.now() + 5000 }))
+    approveTimers.current[itemId] = setTimeout(() => {
+      delete approveTimers.current[itemId]
+      setPendingApprovals((m) => { const n = { ...m }; delete n[itemId]; return n })
+      approveInbox(itemId, overrides)
+    }, 5000)
+  }, [approveInbox])
+
+  const undoScheduledApprove = useCallback((itemId: string) => {
+    const t = approveTimers.current[itemId]
+    if (!t) return false
+    clearTimeout(t)
+    delete approveTimers.current[itemId]
+    setPendingApprovals((m) => { const n = { ...m }; delete n[itemId]; return n })
+    setState((s) => {
+      const item = s.inbox.find((i) => i.id === itemId)
+      return item ? logAudit(s, "Miguel", "Approval undone", `Inbox · ${item.title} · undone inside the 5 seconds — nothing was written`, "approval") : s
+    })
+    return true
   }, [])
 
   const discardInbox = useCallback((itemId: string) => {
@@ -178,11 +238,10 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
     setState((s) => closeDayToReceivables(s, dateISO, days))
   }, [])
 
-  const matchAr = useCallback((receivableId: string, depositAccountId: string, depositCents?: number) => {
+  const matchAr = useCallback((receivableId: string, depositAccountId: string, depositDateISO: string, depositCents: number) => {
     let result: PostResult = { ok: false }
     setState((s) => {
-      const today = localDateISO()
-      const r = matchReceivable(s, receivableId, depositAccountId, today, depositCents)
+      const r = matchReceivable(s, receivableId, depositAccountId, depositDateISO, depositCents)
       result = r.result
       return r.state
     })
@@ -199,11 +258,17 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
     return result
   }, [])
 
-  const addPayablePayment = useCallback((payableId: string, amountCents: number, method: string, note: string) => {
+  const addPayable = useCallback((p: { title: string; unit: Unit; category: string; totalCents: number; note?: string }) => {
+    let result: PostResult = { ok: false }
+    setState((s) => { const r = addPayableToState(s, p); result = r.result; return r.state })
+    return result
+  }, [])
+
+  const addPayablePayment = useCallback((payableId: string, amountCents: number, method: string, note: string, dateISO?: string) => {
     // The payment record (and its id) is created ONCE, outside setState:
     // the journal entry's external_id derives from this id, so a re-sent
     // or double-fired action can never duplicate the payment or its entry.
-    const payment = { id: uid("pay"), dateISO: localDateISO(), amountCents, method, note }
+    const payment = { id: uid("pay"), dateISO: dateISO || localDateISO(), amountCents, method, note }
     setState((s) => {
       const target = s.payables.find((p) => p.id === payableId)
       if (!target) return s
@@ -251,7 +316,7 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
     let result: PostResult = { ok: false }
     setState((s) => {
       const today = localDateISO()
-      const r = postOwnerDraw(s, { unit, amountCents, accountId, dateISO: today })
+      const r = postOwnerDraw(s, { unit, amountCents, accountId, dateISO: today, attemptId: uid("att") })
       result = r.result
       return r.state
     })
@@ -259,8 +324,29 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const closeMonth = useCallback((periodId: string) => {
-    setState((s) => closePeriod(s, periodId))
+    let result: PostResult = { ok: false }
+    setState((s) => {
+      const check = closeCheck(s, periodId)
+      if (check.blockers > 0) {
+        result = { ok: false, error: "bad_line", message: `Close blocked by ${check.blockers} pending item(s) — the checklist names them.` }
+        return s
+      }
+      result = { ok: true }
+      return closePeriod(s, periodId)
+    })
+    return result
   }, [])
+
+  const exportBook = useCallback((kind: "json" | "csv") => {
+    const content = kind === "json" ? exportBookJSON(state) : exportRegisterCSV(state)
+    const blob = new Blob([content], { type: kind === "json" ? "application/json" : "text/csv" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `copiloto-libro-${localDateISO()}.${kind}`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 4000)
+  }, [state])
 
   const reopenMonth = useCallback((periodId: string, reason: string) => {
     setState((s) => reopenPeriod(s, periodId, reason))
@@ -277,7 +363,7 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const addInboxItem = useCallback((item: InboxItem) => {
-    setState((s) => ({ ...s, inbox: [item, ...s.inbox] }))
+    setState((s) => addInboxItemToState(s, item))
   }, [])
 
   const resetBook = useCallback(() => {
@@ -286,10 +372,12 @@ export function LibroProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const value = useMemo<LibroActions>(() => ({
-    state, postManual, reverse, reversePartial, reissue, approveInbox, discardInbox, resolveDuplicate,
-    log, closeDay, matchAr, adjustAr, addPayablePayment, confirmPair, rejectPair,
+    state, postManual, reverse, reversePartial, reissue, approveInbox, approveInboxBatchNow,
+    scheduleApproveInbox, undoScheduledApprove, pendingApprovals, discardInbox, resolveDuplicate,
+    log, closeDay, matchAr, adjustAr, addPayablePayment, addPayable, confirmPair, rejectPair,
     documentException, ownerDraw, closeMonth, reopenMonth, explain1099, addInboxItem, resetBook,
-  }), [state, postManual, reverse, reversePartial, reissue, approveInbox, discardInbox, resolveDuplicate, log, closeDay, matchAr, adjustAr, addPayablePayment, confirmPair, rejectPair, documentException, ownerDraw, closeMonth, reopenMonth, explain1099, addInboxItem, resetBook])
+    exportBook, saveError, loadError,
+  }), [state, postManual, reverse, reversePartial, reissue, approveInbox, approveInboxBatchNow, scheduleApproveInbox, undoScheduledApprove, pendingApprovals, discardInbox, resolveDuplicate, log, closeDay, matchAr, adjustAr, addPayablePayment, addPayable, confirmPair, rejectPair, documentException, ownerDraw, closeMonth, reopenMonth, explain1099, addInboxItem, resetBook, exportBook, saveError, loadError])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -5,7 +5,8 @@ import React, { useMemo, useRef, useState } from "react"
 import { txApp } from "@/lib/app-lang"
 import { useLibro } from "@/lib/libro/store"
 import {
-  closeCheck, profitAndLoss, ownerDrawsTotal, currentPeriod, ACC, type Unit,
+  closeCheck, profitAndLoss, profitAndLossYear, ownerDrawsTotal, currentPeriod,
+  localDateISO, ACC, type Unit,
 } from "@/lib/libro/ledger"
 import { T, fmt, Card, CardTitle, FinalButton, SecButton, useToast } from "./libro-ui"
 
@@ -14,7 +15,11 @@ export function LibroClose() {
   const { state, closeMonth, reopenMonth } = useLibro()
   const toast = useToast()
   // Dixie fix #9: the working period comes from the Book's state, never a fixed month.
-  const period = useMemo(() => currentPeriod(state), [state])
+  const [selectedPeriod, setSelectedPeriod] = useState<string | null>(null)
+  const period = useMemo(
+    () => state.periods.find((p) => p.id === selectedPeriod) ?? currentPeriod(state),
+    [state, selectedPeriod],
+  )
   const PERIOD = period.id
   const check = useMemo(() => closeCheck(state, PERIOD), [state, PERIOD])
   const closed = period?.status === "closed"
@@ -35,9 +40,9 @@ export function LibroClose() {
       setHoldPct(p)
       if (p >= 1) {
         stopHold()
-        closeMonth(PERIOD)
+        const r = closeMonth(PERIOD)
         setSheetOpen(false)
-        toast(`🔒 ${period.label} closed. The numbers are frozen — corrections only by reversal in the open month.`)
+        toast(r.ok ? `${period.label} closed. The numbers are frozen — corrections only by reversal in the open month.` : `✕ ${r.message}`)
       }
     }, 16)
   }
@@ -50,17 +55,26 @@ export function LibroClose() {
   const items = [
     { ok: check.inboxEmpty, warn: false, t: "Inbox empty for this month", s: check.inboxEmpty ? "Nothing left to review" : "Items left to review · Blocks the close" },
     { ok: check.duplicatesResolved, warn: false, t: "Duplicates resolved", s: check.duplicatesResolved ? "No duplicates pending" : "A duplicate is waiting for your decision · Blocks the close" },
-    { ok: check.reconClear, warn: false, t: "Accounts reconciled", s: check.reconClear ? "All pairs confirmed · exceptions documented" : "Matches to confirm or an exception open · Blocks the close" },
+    { ok: check.reconClear, warn: !check.reconHasEvidence, t: "Accounts reconciled", s: check.reconClear ? "All pairs confirmed · exceptions documented" : !check.reconHasEvidence ? "No bank evidence yet — not reconciled (warning, bank feed pending)" : "Matches to confirm or an exception open · Blocks the close" },
     { ok: check.transfersPaired, warn: false, t: "Internal transfers matched", s: check.transfersPaired ? "Bridge account at $0.00 · every out has its in" : "Bridge account is not $0.00 · Blocks the close" },
     { ok: check.uncategorizedCount === 0, warn: true, t: "Expenses with unit & category", s: check.uncategorizedCount === 0 ? "Everything classified" : `${check.uncategorizedCount} unclassified item(s) · warning, doesn't block` },
-    { ok: true, warn: true, t: "NEMT queue up to date", s: "1 claim to build or discard with a reason · warning" },
-    { ok: true, warn: false, t: "Payroll for the month recorded", s: `Owner draw ${fmt(draws)} · no drivers yet` },
+    { ok: state.receivables.filter((r) => r.unit === "medical" && r.status === "pending").length === 0, warn: true, t: "NEMT queue up to date", s: (() => { const n = state.receivables.filter((r) => r.unit === "medical" && r.status === "pending").length; return n ? `${n} medical receivable(s) waiting for company payment · warning` : "No medical receivables waiting" })() },
+    { ok: draws > 0, warn: true, t: "Payroll for the month recorded", s: draws > 0 ? `Owner draw ${fmt(draws)} · no drivers yet` : "No owner draw recorded this month · warning" },
     { ok: check.balanced, warn: false, t: "Book balanced", s: check.balanced ? "Debits = Credits all month" : "Does not balance · Blocks the close" },
   ]
 
   return (
     <div>
-      <p className="text-[14px]" style={{ color: T.sub }}>{period.label} · Status: <b style={{ color: T.text }}>{closed ? "Closed 🔒" : "Open"}</b> · the lock goes on safely</p>
+      <p className="text-[14px]" style={{ color: T.sub }}>{period.label} · Status: <b style={{ color: T.text }}>{closed ? "Closed" : "Open"}</b> · the lock goes on safely</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {state.periods.map((p) => (
+          <button key={p.id} type="button" onClick={() => setSelectedPeriod(p.id)}
+            className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold"
+            style={p.id === PERIOD ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>
+            {p.label}{p.status === "closed" ? " · closed" : ""}
+          </button>
+        ))}
+      </div>
       <Card className="mt-3">
         <CardTitle>Month checklist</CardTitle>
         {items.map((it) => (
@@ -95,7 +109,7 @@ export function LibroClose() {
             {check.blockers > 0 ? `Close month · blocked by ${check.blockers} pending item${check.blockers > 1 ? "s" : ""}` : "Close month"}
           </FinalButton>
         )}
-        <p className="mt-2 text-[13px]" style={{ color: T.sub }}>After closing, the month is locked 🔒 and can only be corrected with a reversal in the open month. Closing asks you to press and hold the button: no accidental closes.</p>
+        <p className="mt-2 text-[13px]" style={{ color: T.sub }}>After closing, the month is locked and can only be corrected with a reversal in the open month. Closing asks you to press and hold the button: no accidental closes.</p>
       </Card>
 
       {closed && period?.snapshot && (
@@ -139,7 +153,7 @@ export function LibroClose() {
               <h3 className="text-[19px] font-extrabold" style={{ color: T.text }}>Close {period.label}?</h3>
               <button type="button" onClick={() => setSheetOpen(false)} aria-label="Close" className="flex size-11 items-center justify-center rounded-full border" style={{ borderColor: T.border, color: T.text }}>✕</button>
             </div>
-            <p className="text-[14px]" style={{ color: T.sub }}>This is the impact of the close. After closing, the month is locked 🔒 and can only be corrected with a reversal in the open month.</p>
+            <p className="text-[14px]" style={{ color: T.sub }}>This is the impact of the close. After closing, the month is locked and can only be corrected with a reversal in the open month.</p>
             <div className="mt-3 space-y-1.5 text-[15px]">
               {profits.map((x) => (
                 <p key={x.u} className="flex justify-between"><span style={{ color: T.sub }}>Profit · {x.u === "transport" ? "Transport" : x.u === "medical" ? "Medical · NEMT" : "Taxes"}</span><b style={{ color: T.text }}>{fmt(x.pl.profit)}</b></p>
@@ -149,7 +163,7 @@ export function LibroClose() {
             </div>
             <button type="button"
               onPointerDown={startHold} onPointerUp={stopHold} onPointerLeave={stopHold}
-              onDoubleClick={() => { closeMonth(PERIOD); setSheetOpen(false); toast(`🔒 ${period.label} closed (double-tap seal).`) }}
+              onDoubleClick={() => { const r = closeMonth(PERIOD); setSheetOpen(false); toast(r.ok ? `${period.label} closed (double-tap seal).` : `✕ ${r.message}`) }}
               className="relative mt-4 min-h-[52px] w-full overflow-hidden rounded-xl text-[16px] font-extrabold"
               style={{ background: T.s2, color: T.text, border: `1px solid ${T.border}` }}>
               <span className="absolute inset-y-0 left-0" style={{ width: `${holdPct * 100}%`, background: T.yellow }} />
@@ -171,13 +185,15 @@ export function LibroPayroll() {
   const PERIOD = period.id
   const draws = ownerDrawsTotal(state, PERIOD)
   const [sheet, setSheet] = useState(false)
-  const [amount, setAmount] = useState("150.00")
+  const [amount, setAmount] = useState("")
   const [unit, setUnit] = useState<Unit>("transport")
+  const [accountId, setAccountId] = useState<string>(ACC.citibank)
+  const lastDraw = state.entries.find((e) => e.voucherType === "owner_draw" && !e.isReversal)
   const amtCents = Math.round(parseFloat(amount || "0") * 100) || 0
 
   const post = () => {
     if (amtCents <= 0) { toast("Amount missing — a draw needs its amount."); return }
-    const r = ownerDraw(unit, amtCents, ACC.citibank)
+    const r = ownerDraw(unit, amtCents, accountId)
     if (r.ok) { toast(`Draw posted · ${fmt(amtCents)} · to Equity / Owner draws. Profit does not move — it's your money, not an expense.`); setSheet(false) }
     else toast(`✕ ${r.message}`)
   }
@@ -203,7 +219,7 @@ export function LibroPayroll() {
       <Card className="mt-3">
         <CardTitle>Owner draw</CardTitle>
         <div className="space-y-1.5 text-[15px]">
-          <p className="flex justify-between gap-2"><span style={{ color: T.sub }}>Last draw</span><span className="text-right" style={{ color: T.text }}>Nov 23 · Transport · Citibank ·2144 → your personal account</span></p>
+          <p className="flex justify-between gap-2"><span style={{ color: T.sub }}>Last draw</span><span className="text-right" style={{ color: T.text }}>{lastDraw ? `${lastDraw.postingDate} · ${fmt(lastDraw.totalDebit)}` : "None recorded yet"}</span></p>
           <p className="flex justify-between gap-2"><span style={{ color: T.sub }}>Entry</span><span className="text-right" style={{ color: T.text }}>Debit Equity / Owner draws · Credit the unit's account</span></p>
           <p className="flex justify-between gap-2"><span style={{ color: T.sub }}>Effect</span><span className="text-right" style={{ color: T.text }}>Doesn't lower profit · shows in Balance → Equity</span></p>
         </div>
@@ -230,17 +246,22 @@ export function LibroPayroll() {
               className="mt-1 min-h-[48px] w-full rounded-xl border px-3 text-[17px] font-bold" style={{ background: T.s2, borderColor: T.border, color: T.text }} />
             <p className="mt-3 text-[13px] font-semibold" style={{ color: T.sub }}>From which unit</p>
             <div className="mt-1 flex flex-wrap gap-1.5">
-              {([["transport", "🚐 Transport"], ["medical", "✚ Medical · NEMT"], ["tax", "🧮 Taxes"]] as [Unit, string][]).map(([u, l]) => (
+              {([["transport", "Transport"], ["medical", "✚ Medical · NEMT"], ["tax", "Taxes"]] as [Unit, string][]).map(([u, l]) => (
                 <button key={u} type="button" onClick={() => setUnit(u)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold"
                   style={unit === u ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{l}</button>
               ))}
             </div>
             <p className="mt-3 text-[13px] font-semibold" style={{ color: T.sub }}>From account → to your personal account</p>
-            <div className="mt-1 rounded-xl border px-3 py-3 text-[15px] font-semibold" style={{ background: T.s2, borderColor: T.border, color: T.text }}>Citibank ·2144</div>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {([[ACC.citibank, "Citibank ·2144"], [ACC.paypal, "PayPal"], [ACC.cash, "Cash"], [ACC.bizChecking, "Business Checking ·7780"], [ACC.brakhaChecking, "Brakha Checking ·3310"]] as [string, string][]).map(([id, l]) => (
+                <button key={id} type="button" onClick={() => setAccountId(id)} className="min-h-[44px] rounded-full border px-3 text-[13px] font-semibold"
+                  style={accountId === id ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{l}</button>
+              ))}
+            </div>
             <table className="mt-3 w-full text-[15px]" style={{ color: T.text }}>
               <tbody>
                 <tr className="border-t" style={{ borderColor: T.border }}><td className="py-1.5">Equity · Owner draws</td><td className="py-1.5 text-right">{fmt(amtCents)}</td><td className="py-1.5 text-right">—</td></tr>
-                <tr className="border-t" style={{ borderColor: T.border }}><td className="py-1.5">Citibank ·2144</td><td className="py-1.5 text-right">—</td><td className="py-1.5 text-right">{fmt(amtCents)}</td></tr>
+                <tr className="border-t" style={{ borderColor: T.border }}><td className="py-1.5">{state.accounts.find((a) => a.id === accountId)?.name ?? accountId}</td><td className="py-1.5 text-right">—</td><td className="py-1.5 text-right">{fmt(amtCents)}</td></tr>
               </tbody>
             </table>
             <FinalButton className="mt-3" onClick={post}>Post draw</FinalButton>
@@ -256,14 +277,17 @@ export function LibroPayroll() {
 const DIFF_CAUSES = ["Deposit timing (January)", "Fees in the 1099 gross", "Refunds / chargebacks", "Income missing from the book — investigate"]
 
 export function LibroFiscal() {
-  const { state, explain1099 } = useLibro()
+  const { state, explain1099, exportBook } = useLibro()
   const toast = useToast()
+  const YEAR = Number(localDateISO().slice(0, 4))
   const PERIOD = currentPeriod(state).id
   const [causeDraft, setCauseDraft] = useState<Record<string, string>>({})
-  const profits = (["transport", "medical", "tax"] as Unit[]).map((u) => ({ u, pl: profitAndLoss(state, u, PERIOD) }))
+  const profits = (["transport", "medical", "tax"] as Unit[]).map((u) => ({ u, pl: profitAndLossYear(state, u, YEAR) }))
   const total = profits.reduce((s, x) => s + x.pl.profit, 0)
-  const plAll = profitAndLoss(state, "all", PERIOD)
-  const draws = ownerDrawsTotal(state, PERIOD)
+  const plAll = profitAndLossYear(state, "all", YEAR)
+  const draws = state.entries.filter((e) => e.voucherType === "owner_draw" && e.postingDate.startsWith(`${YEAR}-`)).reduce((sum, e) => sum + (e.isReversal ? -e.totalDebit : e.totalDebit), 0)
+  const transfersYear = state.entries.filter((e) => e.postingDate.startsWith(`${YEAR}-`) && e.lines.some((l) => l.accountId === ACC.bridge)).reduce((sum, e) => sum + e.totalDebit / 2, 0)
+  void PERIOD
   const bookByParty = useMemo(() => {
     const m = new Map<string, number>()
     for (const e of state.entries) {
@@ -284,9 +308,9 @@ export function LibroFiscal() {
 
   return (
     <div>
-      <p className="text-[14px]" style={{ color: T.sub }}>Year 2026 · Status: <b style={{ color: T.text }}>In progress</b> · the package builds itself from the book</p>
+      <p className="text-[14px]" style={{ color: T.sub }}>Year {YEAR} · Status: <b style={{ color: T.text }}>In progress</b> · the package builds itself from the book</p>
       <div className="mt-3 rounded-xl border p-3 text-[14px]" style={{ borderColor: T.border, background: T.s0, color: T.sub }}>
-        🛡 <b style={{ color: T.text }}>Structure with example data.</b> The PDFs (Schedule C and other forms) are auto-filled from the book when this section connects; nothing is filed to the IRS from here.
+        <b style={{ color: T.text }}>Real book figures, full year {YEAR}.</b> Schedule C mapping is confirmed with your CPA; nothing is filed to the IRS from here.
       </div>
 
       <Card className="mt-3">
@@ -300,8 +324,8 @@ export function LibroFiscal() {
       </Card>
 
       <div className="mt-3 rounded-2xl p-4" style={{ background: T.text, color: T.s0 }}>
-        <h4 className="text-[16px] font-extrabold">Island City Transit — CPA package 2026 · Cover letter (preview)</h4>
-        <p className="mt-1 text-[14px]">Dear CPA: this package is organized <b>by category</b>, per business and consolidated, and every figure can be traced to its receipt and its bank match. Summaries (November, example):</p>
+        <h4 className="text-[16px] font-extrabold">Island City Transit — CPA package {YEAR} · Cover letter</h4>
+        <p className="mt-1 text-[14px]">Dear CPA: this package is organized <b>by category</b>, per business and consolidated, and every figure can be traced to its receipt and its bank match. Summaries (full year {YEAR}):</p>
         <div className="mt-2 space-y-1 text-[14px]">
           {profits.map((x) => (
             <p key={x.u} className="flex justify-between"><span>{x.u === "transport" ? "Transport" : x.u === "medical" ? "Medical · NEMT" : "Taxes (Brakha Group)"} · profit</span><b>{fmt(x.pl.profit)}</b></p>
@@ -393,12 +417,12 @@ export function LibroFiscal() {
       </Card>
 
       <Card className="mt-3">
-        <CardTitle>3 · Tagged deductions · November</CardTitle>
+        <CardTitle>3 · Tagged deductions · Year {YEAR}</CardTitle>
         <div className="space-y-1.5 text-[15px]">
           <p className="flex justify-between"><span style={{ color: T.text }}>⛽ Fuel</span><b style={{ color: T.text }}>{fmt(plAll.expensesByCategory.get("Fuel") ?? 0)}</b></p>
           <p className="flex justify-between"><span style={{ color: T.text }}>🛣 Tolls (E-ZPass, with its split)</span><b style={{ color: T.text }}>{fmt(plAll.expensesByCategory.get("Tolls") ?? 0)}</b></p>
           <p className="flex justify-between"><span style={{ color: T.text }}>💻 Software &amp; equipment</span><b style={{ color: T.text }}>{fmt(plAll.expensesByCategory.get("Software & office") ?? 0)}</b></p>
-          <p className="flex justify-between"><span style={{ color: T.text }}>🔧 Repair · Maintenance · Oil · GPS</span><b style={{ color: T.text }}>{fmt((plAll.expensesByCategory.get("Repair") ?? 0) + (plAll.expensesByCategory.get("GPS") ?? 0))}</b></p>
+          <p className="flex justify-between"><span style={{ color: T.text }}>🔧 Repair · Maintenance · Oil · GPS</span><b style={{ color: T.text }}>{fmt((plAll.expensesByCategory.get("Repair") ?? 0) + (plAll.expensesByCategory.get("Maintenance") ?? 0) + (plAll.expensesByCategory.get("Oil change") ?? 0) + (plAll.expensesByCategory.get("GPS") ?? 0))}</b></p>
         </div>
         <p className="mt-2 text-[13px]" style={{ color: T.sub }}>Each tag opens its receipts: the photo stays attached to the entry as proof.</p>
       </Card>
@@ -407,15 +431,13 @@ export function LibroFiscal() {
         <CardTitle>4 · Other support &amp; retention</CardTitle>
         <div className="space-y-1.5 text-[15px]">
           <p className="flex justify-between"><span style={{ color: T.sub }}>Owner draws (equity, not a deduction)</span><span style={{ color: T.text }}>{fmt(draws)}</span></p>
-          <p className="flex justify-between"><span style={{ color: T.sub }}>Internal transfers reconciled</span><span style={{ color: T.text }}>$150.00</span></p>
+          <p className="flex justify-between"><span style={{ color: T.sub }}>Internal transfers reconciled</span><span style={{ color: T.text }}>{fmt(transfersYear)}</span></p>
           <p className="flex justify-between"><span style={{ color: T.sub }}>Document retention</span><span style={{ color: T.text }}>7 years · nothing is deleted before</span></p>
         </div>
-        <FinalButton className="mt-3" disabled={unexplainedDiffs > 0 || closedMonths < 12} onClick={() => toast("Package generated — cover letter first, detail after")}>
+        <FinalButton className="mt-3" disabled={unexplainedDiffs > 0} onClick={() => { exportBook("json"); exportBook("csv"); toast("CPA package files downloaded: full book (JSON) + register (CSV). Cover letter above travels with them.") }}>
           {unexplainedDiffs > 0
             ? `Generate CPA package · explain the ${unexplainedDiffs} difference${unexplainedDiffs > 1 ? "s" : ""} first`
-            : closedMonths < 12
-              ? `Generate CPA package · ${closedMonths}/12 months closed`
-              : "Generate CPA package"}
+            : `Generate CPA package · ${closedMonths} month(s) closed`}
         </FinalButton>
       </Card>
     </div>
@@ -426,7 +448,7 @@ export function LibroFiscal() {
 export function LibroAudit() {
   const { state } = useLibro()
   const [filter, setFilter] = useState<string>("all")
-  const kinds: Record<string, string> = { approval: "aprob", posting: "post", match: "match", close: "close" }
+  const kinds: Record<string, string> = { approval: "aprob", posting: "post", match: "match", close: "close", reversal: "rev", system: "sys" }
   const events = state.audit.filter((a) => filter === "all" || kinds[a.kind] === filter || (filter === "aprob" && a.kind === "approval"))
   const fmtWhen = (iso: string) => {
     const d = new Date(iso)
@@ -435,7 +457,7 @@ export function LibroAudit() {
   return (
     <div>
       <div className="flex flex-wrap gap-1.5">
-        {([["all", "All"], ["aprob", "Approvals"], ["post", "Postings"], ["match", "Matches"], ["close", "Closes"]] as const).map(([k, l]) => (
+        {([["all", "All"], ["aprob", "Approvals"], ["post", "Postings"], ["match", "Matches"], ["close", "Closes"], ["rev", "Reversals"], ["sys", "System"]] as const).map(([k, l]) => (
           <button key={k} type="button" onClick={() => setFilter(k)} className="min-h-[44px] rounded-full border px-3.5 text-[14px] font-semibold"
             style={filter === k ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{l}</button>
         ))}

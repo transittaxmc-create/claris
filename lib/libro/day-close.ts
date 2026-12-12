@@ -40,7 +40,7 @@ export interface DayPlatformTotal {
 
 /** NEMT/medical companies (the seed's Medical line: Classic Ryde +
  *  EcoRide pay weekly as medical). Everything else is Transport. */
-const MEDICAL_PLATFORMS = new Set(["classic ryde", "eco ride", "ecoride"])
+const MEDICAL_PLATFORMS = new Set(["classic ryde", "eco ride", "ecoride", "aventus ride", "aventus"]) // §223 A7: Aventus Ride = Médico (Miguel rule)
 
 export function unitForPlatform(platform: string): Unit {
   return MEDICAL_PLATFORMS.has(platform.trim().toLowerCase()) ? "medical" : "transport"

@@ -5,15 +5,17 @@
 import React, { useEffect, useRef, useState } from "react"
 import { useLibro } from "@/lib/libro/store"
 import { ACC, type InboxItem, type Unit } from "@/lib/libro/ledger"
+import { MONEY_ACCOUNTS } from "./libro-entry"
 import { T, fmt, fmtSigned, FinalButton, SecButton, useToast } from "./libro-ui"
 
 export function LibroInbox({ openScan }: { openScan: () => void }) {
-  const { state } = useLibro()
+  const { state, approveInboxBatchNow } = useLibro()
+  const toast = useToast()
   const [tab, setTab] = useState<"review" | "nemt">("review")
   const pending = state.inbox.filter((i) => i.status === "pending" || i.status === "duplicate" || i.status === "currency_review")
   const high = pending.filter((i) => i.status === "pending" && i.confidence === "high" && i.proposal)
   const highTotal = high.reduce((s, i) => s + Math.abs(i.amountCents), 0)
-  const batchRef = useRef<((id: string) => void) | null>(null)
+  const nemtPending = state.receivables.filter((r) => r.unit === "medical" && r.status === "pending")
 
   return (
     <div>
@@ -24,7 +26,7 @@ export function LibroInbox({ openScan }: { openScan: () => void }) {
         </button>
         <button type="button" onClick={() => setTab("nemt")} className="min-h-[44px] rounded-full border px-3.5 text-[14px] font-semibold"
           style={tab === "nemt" ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>
-          NEMT evidence · 2
+          NEMT evidence · {nemtPending.length}
         </button>
       </div>
 
@@ -34,25 +36,27 @@ export function LibroInbox({ openScan }: { openScan: () => void }) {
             🩺 <b style={{ color: T.text }}>Separate queue:</b> NEMT evidence proves your work and builds claims. <b style={{ color: T.text }}>It creates no entries</b> and never duplicates money.
           </div>
           <div className="mt-3 rounded-2xl border p-4" style={{ background: T.s1, borderColor: T.border }}>
-            <div className="flex items-center justify-between border-b py-2" style={{ borderColor: T.border }}>
-              <span><span className="block text-[16px] font-semibold" style={{ color: T.text }}>EcoRide — trip Nov 28</span>
-                <span className="block text-[13px]" style={{ color: T.sub }}>Screenshot ✓ · GPS ✓ · Invoice #E-4471 ✓</span></span>
-              <span className="text-[13px] font-semibold" style={{ color: T.green }}>✓ Complete evidence</span>
-            </div>
-            <div className="flex items-center justify-between py-2">
-              <span><span className="block text-[16px] font-semibold" style={{ color: T.text }}>Classic Ryde — trip Nov 27</span>
-                <span className="block text-[13px]" style={{ color: T.sub }}>Screenshot ✓ · GPS ✓ · Invoice #CR-2210 ✓</span></span>
-              <span className="text-[13px] font-semibold" style={{ color: T.red }}>✕ Payment differs −$18.50</span>
-            </div>
-            <SecButton className="mt-2 w-full">Build claim · −$18.50</SecButton>
-            <p className="mt-2 text-[13px]" style={{ color: T.sub }}>The claim goes out with the unit's branding; the sending message is signed only “Miguel”.</p>
+            {nemtPending.length === 0
+              ? <p className="py-2 text-[14px]" style={{ color: T.sub }}>No medical receivables waiting. Closed medical days (Classic Ryde, EcoRide, Aventus Ride) appear here as evidence until the company pays.</p>
+              : nemtPending.map((r) => (
+                <div key={r.id} className="flex items-center justify-between border-b py-2 last:border-0" style={{ borderColor: T.border }}>
+                  <span><span className="block text-[16px] font-semibold" style={{ color: T.text }}>{r.platform} — {r.dateISO}</span>
+                    <span className="block text-[13px]" style={{ color: T.sub }}>Gross {fmt(r.grossCents)} · Fee −{fmt(r.feeCents)} · waiting for company payment</span></span>
+                  <span className="text-[13px] font-semibold" style={{ color: T.amber }}>Pending</span>
+                </div>
+              ))}
           </div>
         </div>
       ) : (
         <div className="mt-3">
           {high.length > 0 && (
             <>
-              <FinalButton onClick={() => high.forEach((i) => batchRef.current?.(i.id))}>
+              <FinalButton onClick={() => {
+                const r = approveInboxBatchNow(high.map((i) => i.id))
+                toast(r.failed.length
+                  ? `Posted ${r.posted} · ${r.failed.length} could not post: ${r.failed[0].message}`
+                  : `Posted all ${r.posted} high-confidence items to the Register.`)
+              }}>
                 Approve the {high.length} high-confidence · {fmt(highTotal)}
               </FinalButton>
               <p className="mb-3 mt-2 text-[13px]" style={{ color: T.sub }}>
@@ -65,7 +69,7 @@ export function LibroInbox({ openScan }: { openScan: () => void }) {
 
           <div className="space-y-3">
             {pending.map((item) => (
-              <InboxCard key={item.id} item={item} registerBatch={(fn) => { batchRef.current = fn }} />
+              <InboxCard key={item.id} item={item} />
             ))}
             {pending.length === 0 && (
               <div className="rounded-2xl border p-4 text-[15px]" style={{ background: T.s1, borderColor: T.border, color: T.text }}>
@@ -80,47 +84,46 @@ export function LibroInbox({ openScan }: { openScan: () => void }) {
   )
 }
 
-function InboxCard({ item, registerBatch }: { item: InboxItem; registerBatch: (fn: (id: string) => void) => void }) {
-  const { approveInbox, discardInbox, resolveDuplicate, log } = useLibro()
+function InboxCard({ item }: { item: InboxItem }) {
+  const { scheduleApproveInbox, undoScheduledApprove, pendingApprovals, discardInbox, resolveDuplicate } = useLibro()
   const toast = useToast()
-  const [undoLeft, setUndoLeft] = useState<number | null>(null)
   const [category, setCategory] = useState<string | null>(null)
   const [unitPick, setUnitPick] = useState<Unit | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const interval = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [accountPick, setAccountPick] = useState<string | null>(null)
+  const [destPick, setDestPick] = useState<string | null>(null)
+  const [fixOpen, setFixOpen] = useState(false)
+  const [nowMs, setNowMs] = useState(Date.now())
+  const deadline = pendingApprovals[item.id]
+  const undoLeft = deadline ? Math.max(0, Math.ceil((deadline - nowMs) / 1000)) : null
+  useEffect(() => {
+    if (!deadline) return
+    const iv = setInterval(() => setNowMs(Date.now()), 500)
+    return () => clearInterval(iv)
+  }, [deadline])
 
-  const clearTimers = () => {
-    if (timer.current) clearTimeout(timer.current)
-    if (interval.current) clearInterval(interval.current)
-    timer.current = null; interval.current = null
+  const kind = item.proposal?.kind ?? (item.amountCents >= 0 ? "income" : "expense")
+  const effCategory = category ?? item.proposal?.category ?? null
+  const effUnit = unitPick ?? item.proposal?.unit ?? null
+  const effAccount = accountPick ?? item.proposal?.accountId ?? null
+  const effDest = destPick ?? item.proposal?.destAccountId ?? null
+  const missing = !effUnit ? "Unit missing — pick a unit"
+    : !effAccount ? "Account missing — pick the account"
+    : kind === "expense" && effCategory !== "Personal" && !effCategory ? "Category pending — pick one"
+    : kind === "transfer" && (!effDest || effDest === effAccount) ? "Destination missing — pick a different account"
+    : null
+  const blocked = item.status !== "pending" || !!missing || undoLeft !== null
+
+  const startApprove = () => {
+    if (blocked) return
+    scheduleApproveInbox(item.id, {
+      ...(category ? { category } : {}),
+      ...(unitPick ? { unit: unitPick } : {}),
+      ...(accountPick ? { accountId: accountPick } : {}),
+      ...(destPick ? { destAccountId: destPick } : {}),
+    })
   }
-  useEffect(() => clearTimers, [])
-
-  const startApprove = (id: string) => {
-    if (id !== item.id || undoLeft !== null) return
-    log("Approve (attempt)", `Inbox · ${item.title} ${fmtSigned(item.amountCents)} · 5-second undo window started`, "approval")
-    setUndoLeft(5)
-    interval.current = setInterval(() => setUndoLeft((v) => (v !== null && v > 1 ? v - 1 : v)), 1000)
-    timer.current = setTimeout(() => {
-      clearTimers()
-      setUndoLeft(null)
-      const overrides = {
-        ...(category ? { category } : {}),
-        ...(unitPick ? { unit: unitPick } : {}),
-        ...(item.proposal ? {} : { kind: "expense" as const, unit: (unitPick ?? "transport") as Unit, category: category ?? "Other", accountId: ACC.visa, partyName: item.title }),
-      }
-      const r = approveInbox(item.id, overrides)
-      if (r.ok) toast(`Posted to the Register · ${item.title} ${fmtSigned(item.amountCents)}`)
-      else toast(`✕ ${r.message}`)
-    }, 5000)
-  }
-  useEffect(() => { registerBatch(startApprove) })
-
   const undo = () => {
-    clearTimers()
-    setUndoLeft(null)
-    log("Approval undone", `Inbox · ${item.title} · undone inside the 5 seconds — nothing was written to the book`, "approval")
-    toast("Undone. The item stays in the Inbox; the attempt and the undo are in the audit log.")
+    if (undoScheduledApprove(item.id)) toast("Undone. The item stays in the Inbox; the attempt and the undo are in the audit log.")
   }
 
   const conf = item.confidence === "high"
@@ -129,28 +132,25 @@ function InboxCard({ item, registerBatch }: { item: InboxItem; registerBatch: (f
       ? <span style={{ color: T.amber }}>⚠ Medium · check the account</span>
       : item.confidence === "low"
         ? <span style={{ color: T.red }}>✕ Low · unit missing</span>
-        : <span style={{ color: T.red }}>✕ None · no rule matches — category PENDING your confirmation</span>
+        : <span style={{ color: T.red }}>✕ None · no rule matches — confirm below</span>
 
-  const blocked = item.status === "duplicate"
-    || item.status === "currency_review"
-    || (!item.proposal && !category)
-    || (item.needsUnit && !unitPick)
-    || undoLeft !== null
+  const chip = (active: boolean) => active
+    ? { background: T.s2, borderColor: T.cobalt, color: T.text }
+    : { borderColor: T.border, color: T.sub }
 
   return (
     <div className="rounded-2xl border p-4" style={{ background: T.s1, borderColor: item.status === "duplicate" ? T.red : T.border }}>
       {item.status === "duplicate" && (
         <div className="mb-3 rounded-xl border p-3 text-[14px]" style={{ borderColor: T.red, background: T.s0, color: T.text }}>
-          ✕ <b>Possible duplicate.</b> This looks exactly like a movement already in the book. It <b>cannot be approved</b> until you decide — and even if this screen failed, the book itself rejects a repeated external ID: no duplicates, ever.
+          ✕ <b>Possible duplicate.</b> This looks exactly like a movement already in the book. It <b>cannot be approved</b> until you decide.
         </div>
       )}
       {item.status === "currency_review" && (
         <div className="mb-3 rounded-xl border p-3 text-[14px]" style={{ borderColor: T.amber, background: T.s0, color: T.text }}>
-          ⚠ <b>Currency review.</b> This item is not in USD. The Book is USD only — mark it converted or discard it; it cannot be approved as it stands.
+          ⚠ <b>Currency review.</b> This item is not in USD. The Book is USD only — discard it or record the converted amount in Entry.
         </div>
       )}
       <div className="flex items-start gap-2">
-        <span className="text-[22px]">{item.amountCents >= 0 ? "💸" : "🧾"}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold" style={{ color: T.text }}>{item.title}</span>
           <span className="block text-[13px]" style={{ color: T.sub }}>{item.dateISO} · {item.sourceLabel}</span>
@@ -159,40 +159,57 @@ function InboxCard({ item, registerBatch }: { item: InboxItem; registerBatch: (f
       </div>
       <div className="mt-2 space-y-1 text-[14px]">
         <p><span style={{ color: T.sub }}>Proposal&nbsp;&nbsp;</span>
-          <span style={{ color: T.text }}>{item.proposal ? `${item.proposal.kind === "income" ? "Income" : item.proposal.kind === "transfer" ? "Internal transfer" : "Expense"} · ${item.proposal.unit === "transport" ? "Transport" : item.proposal.unit === "medical" ? "Medical · NEMT" : "Taxes"} · ${category ?? item.proposal.category}` : `Expense · category?`}</span></p>
+          <span style={{ color: T.text }}>{item.proposal ? `${kind === "income" ? "Income" : kind === "transfer" ? "Internal transfer" : effCategory === "Personal" ? "Personal → owner draw" : "Expense"} · ${effUnit ?? "unit?"} · ${effCategory ?? "category?"}` : "No proposal — confirm unit, account and category below"}</span></p>
         <p><span style={{ color: T.sub }}>Confidence&nbsp;&nbsp;</span><span className="font-semibold">{conf}</span></p>
         {item.learnedRuleNote && <p><span style={{ color: T.sub }}>Learned rule&nbsp;&nbsp;</span><span style={{ color: T.text }}>{item.learnedRuleNote}</span></p>}
-        {item.status === "duplicate" && <p><span style={{ color: T.sub }}>Already in the book&nbsp;&nbsp;</span><span style={{ color: T.text }}>{item.duplicateOfExternalId} · Register</span></p>}
-        {item.proposal?.kind === "income" && <p><span style={{ color: T.sub }}>Name rule&nbsp;&nbsp;</span><span style={{ color: T.text }}>Someone else pays → it's income</span></p>}
+        {item.evidenceNote && <p><span style={{ color: T.sub }}>Evidence&nbsp;&nbsp;</span><span style={{ color: T.text }}>{item.evidenceNote}</span></p>}
       </div>
 
-      {!item.proposal && item.status === "pending" && (
-        <div className="mt-3">
-          <p className="text-[13px] font-semibold" style={{ color: T.sub }}>Pick the category</p>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {["Equipment", "Vehicle", "Personal", "Other"].map((c) => (
-              <button key={c} type="button" onClick={() => setCategory(c)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold"
-                style={category === c ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{c}</button>
-            ))}
+      {(fixOpen || missing) && item.status === "pending" && (
+        <div className="mt-3 space-y-3">
+          <div>
+            <p className="text-[13px] font-semibold" style={{ color: T.sub }}>Unit</p>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {([["transport", "Transport"], ["medical", "Medical · NEMT"], ["tax", "Taxes"]] as [Unit, string][]).map(([u, l]) => (
+                <button key={u} type="button" onClick={() => setUnitPick(u)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold" style={chip(effUnit === u)}>{l}</button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-      {item.needsUnit && (
-        <div className="mt-3">
-          <p className="text-[13px] font-semibold" style={{ color: T.sub }}>Pick the unit — a movement with no unit never posts</p>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {([["transport", "Transport"], ["medical", "Medical · NEMT"], ["tax", "Taxes"]] as [Unit, string][]).map(([u, l]) => (
-              <button key={u} type="button" onClick={() => setUnitPick(u)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold"
-                style={unitPick === u ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{l}</button>
-            ))}
+          <div>
+            <p className="text-[13px] font-semibold" style={{ color: T.sub }}>Account</p>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {MONEY_ACCOUNTS.map((a) => (
+                <button key={a.id} type="button" onClick={() => setAccountPick(a.id)} className="min-h-[44px] rounded-full border px-3 text-[13px] font-semibold" style={chip(effAccount === a.id)}>{a.label}</button>
+              ))}
+            </div>
           </div>
+          {kind === "transfer" && (
+            <div>
+              <p className="text-[13px] font-semibold" style={{ color: T.sub }}>Destination account</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {MONEY_ACCOUNTS.filter((a) => a.id !== effAccount).map((a) => (
+                  <button key={a.id} type="button" onClick={() => setDestPick(a.id)} className="min-h-[44px] rounded-full border px-3 text-[13px] font-semibold" style={chip(effDest === a.id)}>{a.label}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {kind === "expense" && (
+            <div>
+              <p className="text-[13px] font-semibold" style={{ color: T.sub }}>Category (Personal = your draw, never a business expense)</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {["Fuel", "Tolls", "Vehicle", "Equipment", "Software & office", "Personal", "Other"].map((c) => (
+                  <button key={c} type="button" onClick={() => setCategory(c)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold" style={chip(effCategory === c)}>{c}</button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {undoLeft !== null ? (
         <div className="mt-3">
           <div className="flex items-center gap-2">
-            <span className="flex-1 text-[14px] font-semibold" style={{ color: T.green }}>✓ Approved · posting in {undoLeft}s…</span>
+            <span className="flex-1 text-[14px] font-semibold" style={{ color: T.green }}>✓ Approved · posting in {undoLeft}s… (leaving this screen does not cancel it)</span>
             <SecButton onClick={undo}>Undo</SecButton>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: T.s0 }}>
@@ -201,18 +218,16 @@ function InboxCard({ item, registerBatch }: { item: InboxItem; registerBatch: (f
         </div>
       ) : item.status === "duplicate" ? (
         <div className="mt-3 flex gap-2">
-          <SecButton className="flex-1" onClick={() => { resolveDuplicate(item.id, "other"); toast("Marked as another movement, with your reason in the audit log. It can now be reviewed like any other item.") }}>It's another movement</SecButton>
-          <SecButton className="flex-1" onClick={() => { resolveDuplicate(item.id, "discard"); toast("Duplicate discarded. The original stays in the book; nothing was written twice.") }}>Discard duplicate</SecButton>
+          <SecButton className="flex-1" onClick={() => { resolveDuplicate(item.id, "other"); toast("Marked as another movement. It can now be reviewed like any other item.") }}>It's another movement</SecButton>
+          <SecButton className="flex-1" onClick={() => { resolveDuplicate(item.id, "discard"); toast("Duplicate discarded. Nothing was written twice.") }}>Discard duplicate</SecButton>
         </div>
       ) : (
         <>
-          <FinalButton className="mt-3" disabled={blocked} onClick={() => startApprove(item.id)}>
-            {!item.proposal && !category ? "Category pending — pick one above"
-              : item.needsUnit && !unitPick ? "Unit missing — pick a unit above"
-              : `Approve${category ? ` · ${category}` : ""}`}
+          <FinalButton className="mt-3" disabled={blocked} onClick={startApprove}>
+            {missing ?? `Approve${effCategory ? ` · ${effCategory}` : ""}`}
           </FinalButton>
           <div className="mt-2 flex gap-2">
-            <SecButton className="flex-1" onClick={() => toast("Fix opens the fields and asks if it should become a rule for next time")}>Fix</SecButton>
+            <SecButton className="flex-1" onClick={() => setFixOpen(!fixOpen)}>{fixOpen ? "Hide fields" : "Fix"}</SecButton>
             <SecButton className="flex-1" onClick={() => { discardInbox(item.id); toast("Discarded — removed from the inbox without touching the book") }}>Discard</SecButton>
           </div>
         </>

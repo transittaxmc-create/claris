@@ -43,9 +43,11 @@ export function entryDisplayAmount(e: JournalEntry): { cents: number; kind: "inc
     else if (l.accountId === "acc-draws") draw += l.debit - l.credit
     else if (["acc-fees", "acc-medcost", "acc-fuel", "acc-tolls", "acc-gps", "acc-equipment", "acc-repair", "acc-maintenance", "acc-oil", "acc-software", "acc-vehicle", "acc-interest", "acc-recondiff", "acc-other"].includes(l.accountId)) expense += l.debit - l.credit
   }
-  if (income > 0) return { cents: income, kind: "income" }
-  if (draw > 0) return { cents: -draw, kind: "draw" }
-  if (expense > 0) return { cents: -expense, kind: "expense" }
+  // §223 A1: reversals carry negative income/expense/draw — they must
+  // display with the opposite sign, never fall through to "transfer +".
+  if (income !== 0) return { cents: income, kind: "income" }
+  if (draw !== 0) return { cents: -draw, kind: "draw" }
+  if (expense !== 0) return { cents: -expense, kind: "expense" }
   return { cents: e.totalDebit, kind: e.voucherType === "opening_balance" ? "other" : "transfer" }
 }
 

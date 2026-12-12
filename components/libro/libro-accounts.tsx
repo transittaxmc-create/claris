@@ -15,7 +15,7 @@ import { grossOf, tripDateOf } from "@/components/copiloto/types"
 import { T, fmt, FinalButton, SecButton, useToast, dateLabel } from "./libro-ui"
 
 export function LibroAccounts() {
-  const { state, closeDay, matchAr, adjustAr } = useLibro()
+  const { state, closeDay, matchAr, adjustAr, addPayable, addPayablePayment } = useLibro()
   const toast = useToast()
   const [confirming, setConfirming] = useState<string | null>(null)
   const [depositText, setDepositText] = useState<Record<string, string>>({})
@@ -23,10 +23,19 @@ export function LibroAccounts() {
   const [adjGross, setAdjGross] = useState("")
   const [adjFee, setAdjFee] = useState("")
   const [adjReason, setAdjReason] = useState("")
+  const [closeDate, setCloseDate] = useState(localDateISO())
+  const [depositDate, setDepositDate] = useState<Record<string, string>>({})
+  const [apTitle, setApTitle] = useState("")
+  const [apTotal, setApTotal] = useState("")
+  const [apCategory, setApCategory] = useState("Vehicle")
+  const [apUnit, setApUnit] = useState<Unit>("transport")
+  const [payAmount, setPayAmount] = useState<Record<string, string>>({})
+  const [payMethod, setPayMethod] = useState<Record<string, string>>({})
+  const [payDate, setPayDate] = useState<Record<string, string>>({})
 
   // §144: the Tray proposal is built from Miguel's REAL trips of today
   // (TODAY/Earnings), read fresh each time this screen opens.
-  const TODAY_ISO = localDateISO()
+  const TODAY_ISO = closeDate
   const TODAY_DAYS = useMemo(() => {
     const trips = loadTrips() ?? []
     return consolidateDayTrips(
@@ -42,25 +51,36 @@ export function LibroAccounts() {
   const TODAY_PLATFORMS = TODAY_DAYS.map((d) => d.platform).join(" · ")
 
   const closedToday = state.closedDays.includes(TODAY_ISO)
+  const isToday = TODAY_ISO === localDateISO()
   const todayAr = state.receivables.filter((r) => r.dateISO === TODAY_ISO)
   const olderAr = state.receivables.filter((r) => r.dateISO !== TODAY_ISO)
-  const weekTolls = useMemo(
-    () => state.receivables.reduce((sum, r) => sum + r.tollsCents, 0),
-    [state.receivables],
-  )
+  const weekTolls = useMemo(() => {
+    // §223 A7: real current week (Mon–Sun, business local), not history.
+    const today = new Date(localDateISO() + "T12:00:00")
+    const dow = (today.getDay() + 6) % 7
+    const monday = new Date(today); monday.setDate(today.getDate() - dow)
+    const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6)
+    const iso = (d: Date) => d.toISOString().slice(0, 10)
+    return state.receivables
+      .filter((r) => r.dateISO >= iso(monday) && r.dateISO <= iso(sunday))
+      .reduce((sum, r) => sum + r.tollsCents, 0)
+  }, [state.receivables])
 
   const doCloseDay = () => {
-    if (!TODAY_DAYS.length) { toast("No platform trips today yet — nothing to close."); return }
+    if (!TODAY_DAYS.length) { toast(`No platform trips on ${TODAY_LABEL} — nothing to close.`); return }
     closeDay(TODAY_ISO, TODAY_DAYS)
     toast(`Day closed: ${fmt(TODAY_TOTAL)} is now in Receivables by platform. The closed day can't be edited — and nothing posts to the Register until the bank pays and it matches.`)
   }
 
   const doMatch = (id: string, platform: string, unit: Unit, expectedCents: number) => {
     const typed = (depositText[id] ?? "").trim()
-    const depositCents = typed ? Math.round(Number(typed.replace(/[^0-9.]/g, "")) * 100) : expectedCents
+    // §223 A7: exact deposit is REQUIRED — empty never assumes expected.
+    if (!typed) { toast("✕ Type the exact deposit amount that landed in the bank — empty does not assume the expected net."); return }
+    const depositCents = Math.round(Number(typed.replace(/[^0-9.]/g, "")) * 100)
     if (!Number.isFinite(depositCents) || depositCents <= 0) { toast("✕ Type the exact deposit amount that landed in the bank."); return }
+    const depDate = depositDate[id] || localDateISO()
     if (confirming !== id) { setConfirming(id); return }
-    const r = matchAr(id, defaultDepositAccountId(unit), depositCents)
+    const r = matchAr(id, defaultDepositAccountId(unit), depDate, depositCents)
     if (r.ok) toast(`${platform} · deposit matched to the cent — PAID and posted: gross in the Register, fee on its own line, never net.`)
     else toast(`✕ ${r.message}`)
     setConfirming(null)
@@ -96,7 +116,12 @@ export function LibroAccounts() {
 
       {!closedToday && (
         <div className="rounded-2xl border p-4" style={{ background: T.s1, borderColor: T.border }}>
-          <p className="text-[16px] font-semibold" style={{ color: T.text }}>Tray proposal · Today · {TODAY_LABEL}</p>
+          <p className="text-[16px] font-semibold" style={{ color: T.text }}>Tray proposal · {isToday ? "Today" : "Day"} · {TODAY_LABEL}</p>
+          <label className="mt-2 block text-[13px] font-semibold" style={{ color: T.sub }}>
+            Day to close (yesterday is reachable)
+            <input type="date" value={closeDate} max={localDateISO()} onChange={(e) => setCloseDate(e.target.value)}
+              className="mt-1 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+          </label>
           {TODAY_DAYS.length ? (
             <>
               <div className="mt-2 space-y-1.5 text-[15px]">
@@ -111,7 +136,7 @@ export function LibroAccounts() {
               <FinalButton className="mt-3" onClick={doCloseDay}>Close day · move {fmt(TODAY_TOTAL)} to Receivables</FinalButton>
             </>
           ) : (
-            <p className="mt-1 text-[14px]" style={{ color: T.sub }}>No platform trips recorded today yet. Work in TODAY/Earnings first — the day closes from those real trips, never from example numbers.</p>
+            <p className="mt-1 text-[14px]" style={{ color: T.sub }}>No platform trips recorded that day. Work in TODAY/Earnings first — the day closes from those real trips, never from example numbers.</p>
           )}
         </div>
       )}
@@ -141,6 +166,12 @@ export function LibroAccounts() {
                     className="mt-1 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]"
                     style={{ borderColor: T.border, color: T.text }}
                   />
+                </label>
+                <label className="mt-2 block text-[13px] font-semibold" style={{ color: T.sub }}>
+                  Date the deposit landed
+                  <input type="date" value={depositDate[r.id] ?? localDateISO()} max={localDateISO()}
+                    onChange={(e) => { setDepositDate((m) => ({ ...m, [r.id]: e.target.value })); setConfirming(null) }}
+                    className="mt-1 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
                 </label>
                 <SecButton className="mt-2 w-full" onClick={() => doMatch(r.id, r.platform, r.unit, expectedDepositCents(r))}>
                   {confirming === r.id
@@ -189,6 +220,31 @@ export function LibroAccounts() {
       </div>
 
       <p className="font-barlow-condensed mb-2 mt-5 text-[13px] font-bold uppercase tracking-wider" style={{ color: T.sub }}>Payables · what you owe</p>
+      <div className="mb-3 rounded-2xl border p-4" style={{ background: T.s1, borderColor: T.border }}>
+        <p className="text-[16px] font-semibold" style={{ color: T.text }}>New payable</p>
+        <input value={apTitle} onChange={(e) => setApTitle(e.target.value)} placeholder="Who do you owe? e.g. Verizon, CB Livery"
+          className="mt-2 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <input value={apTotal} onChange={(e) => setApTotal(e.target.value)} inputMode="decimal" placeholder="Total owed $"
+            className="min-h-[48px] rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+          <select value={apCategory} onChange={(e) => setApCategory(e.target.value)} aria-label="Payable category"
+            className="min-h-[48px] rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text, background: T.s2 }}>
+            {["Vehicle", "Tolls", "Fuel", "Software & office", "Equipment", "Repair", "Other"].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {([["transport", "Transport"], ["medical", "Medical · NEMT"], ["tax", "Taxes"]] as [Unit, string][]).map(([u, l]) => (
+            <button key={u} type="button" onClick={() => setApUnit(u)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold"
+              style={apUnit === u ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{l}</button>
+          ))}
+        </div>
+        <FinalButton className="mt-3" onClick={() => {
+          const totalCents = Math.round(Number(apTotal.replace(/[^0-9.]/g, "")) * 100)
+          const r = addPayable({ title: apTitle, unit: apUnit, category: apCategory, totalCents })
+          if (r.ok) { toast(`Payable created · ${apTitle} · ${fmt(totalCents)}. Record each payment below as you pay it.`); setApTitle(""); setApTotal("") }
+          else toast(`✕ ${r.message}`)
+        }}>Create payable</FinalButton>
+      </div>
       <div className="space-y-3">
         {state.payables.map((p) => {
           const paid = p.payments.reduce((s, x) => s + x.amountCents, 0)
@@ -217,7 +273,34 @@ export function LibroAccounts() {
                   <span className="font-bold" style={{ color: T.text }}>{fmt(pay.amountCents)}</span>
                 </div>
               ))}
-              <p className="mt-2 text-[13px]" style={{ color: T.sub }}>Every scanned payment lands here with its exact amount — $300 here, $200 there — and at reconciliation the parts must sum to the total. The expense is recognized once, in the Register.</p>
+              {remaining > 0 && (
+                <div className="mt-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={payAmount[p.id] ?? ""} onChange={(e) => setPayAmount((m) => ({ ...m, [p.id]: e.target.value }))}
+                      inputMode="decimal" placeholder={`Pay $ (remaining ${fmt(remaining)})`} aria-label="Payment amount"
+                      className="min-h-[48px] rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+                    <input type="date" value={payDate[p.id] ?? localDateISO()} max={localDateISO()}
+                      onChange={(e) => setPayDate((m) => ({ ...m, [p.id]: e.target.value }))} aria-label="Payment date"
+                      className="min-h-[48px] rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {["Citibank ·2144", "Cash", "PayPal", "Visa", "Amex"].map((m) => (
+                      <button key={m} type="button" onClick={() => setPayMethod((x) => ({ ...x, [p.id]: m }))}
+                        className="min-h-[44px] rounded-full border px-3 text-[13px] font-semibold"
+                        style={(payMethod[p.id] ?? "Citibank ·2144") === m ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{m}</button>
+                    ))}
+                  </div>
+                  <SecButton className="mt-2 w-full" onClick={() => {
+                    const cents = Math.round(Number((payAmount[p.id] ?? "").replace(/[^0-9.]/g, "")) * 100)
+                    if (!cents || cents <= 0) { toast("✕ Type the exact payment amount."); return }
+                    if (cents > remaining) { toast(`✕ That is more than the remaining ${fmt(remaining)}.`); return }
+                    addPayablePayment(p.id, cents, payMethod[p.id] ?? "Citibank ·2144", "Recorded in Payables", payDate[p.id] || localDateISO())
+                    setPayAmount((m) => ({ ...m, [p.id]: "" }))
+                    toast(`Payment recorded · ${fmt(cents)} · posted to the Register.`)
+                  }}>Record payment</SecButton>
+                </div>
+              )}
+              <p className="mt-2 text-[13px]" style={{ color: T.sub }}>Each payment posts its journal entry; the expense is recognized once and Accounts Payable always ties to the remaining.</p>
             </div>
           )
         })}
@@ -235,16 +318,58 @@ export function LibroAccounts() {
  * Libro); receipts are recorded as payable payments / manual
  * entries with the amount Miguel types. */
 export function ScanSheet({ onClose }: { onClose: () => void }) {
+  const { addInboxItem } = useLibro()
+  const toast = useToast()
+  const [title, setTitle] = useState("")
+  const [amount, setAmount] = useState("")
+  const [dateISO, setDateISO] = useState(localDateISO())
+  const [category, setCategory] = useState("Fuel")
+  const [unit, setUnit] = useState<Unit>("transport")
+  const cents = Math.round(Number(amount.replace(/[^0-9.]/g, "")) * 100) || 0
+  const save = () => {
+    if (!title.trim() || cents <= 0) { toast("✕ Vendor and exact amount are required."); return }
+    addInboxItem({
+      id: `inb-${Date.now().toString(36)}`,
+      externalId: `MANUAL-SCAN-${Date.now().toString(36).toUpperCase()}`,
+      title: `${title.trim()} — ${category}`,
+      dateISO, amountCents: -cents, currency: "USD",
+      sourceLabel: "Book capture",
+      proposal: { kind: "expense", unit, category, accountId: "acc-citibank", partyName: title.trim(), scope: category === "Personal" ? "personal" : "business" },
+      confidence: "medium", status: "pending",
+      evidenceNote: "Captured in the Book — check account and category before approving.",
+    })
+    toast("Sent to the Inbox — approve it there and it posts to the Register.")
+    onClose()
+  }
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70" onClick={onClose}>
       <div className="max-h-[88vh] overflow-y-auto rounded-t-3xl border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" style={{ background: T.s1, borderColor: T.border }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between">
-          <h3 className="text-[19px] font-extrabold" style={{ color: T.text }}>📷 Scan</h3>
+          <h3 className="text-[19px] font-extrabold" style={{ color: T.text }}>Scan / capture a receipt</h3>
           <button type="button" onClick={onClose} aria-label="Close" className="flex size-11 items-center justify-center rounded-full border" style={{ borderColor: T.border, color: T.text }}>✕</button>
         </div>
-        <p className="mt-2 text-[15px]" style={{ color: T.text }}>The real scanner is in <b>TODAY / Earnings</b> — the small scanner icon. It reads the voucher, fills the trip with its platform, gross, fee and tolls, and saves it there.</p>
-        <p className="mt-2 text-[14px]" style={{ color: T.sub }}>Then this screen closes the day from those real trips into Receivables by platform, and the Book posts only when the bank deposit matches. A receipt you paid is recorded in Payables / Entry with the exact amount you type — nothing here invents an amount.</p>
-        <FinalButton className="mt-3" onClick={onClose}>Got it</FinalButton>
+        <p className="mt-2 text-[14px]" style={{ color: T.sub }}>The photo scanner in <b>TODAY / Earnings</b> reads the voucher and its expense lands in this Inbox automatically. Or capture it here with the exact amount — either way it waits for your approval, nothing posts alone.</p>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Vendor — e.g. Shell, E-ZPass"
+          className="mt-3 min-h-[48px] w-full rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="Exact amount $"
+            className="min-h-[48px] rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+          <input type="date" value={dateISO} max={localDateISO()} onChange={(e) => setDateISO(e.target.value)}
+            className="min-h-[48px] rounded-xl border bg-transparent px-3 text-[16px]" style={{ borderColor: T.border, color: T.text }} />
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {["Fuel", "Tolls", "Vehicle", "Equipment", "Software & office", "Personal", "Other"].map((c) => (
+            <button key={c} type="button" onClick={() => setCategory(c)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold"
+              style={category === c ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{c}</button>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {([["transport", "Transport"], ["medical", "Medical · NEMT"], ["tax", "Taxes"]] as [Unit, string][]).map(([u, l]) => (
+            <button key={u} type="button" onClick={() => setUnit(u)} className="min-h-[44px] rounded-full border px-3 text-[14px] font-semibold"
+              style={unit === u ? { background: T.s2, borderColor: T.cobalt, color: T.text } : { borderColor: T.border, color: T.sub }}>{l}</button>
+          ))}
+        </div>
+        <FinalButton className="mt-3" onClick={save}>Send to Inbox for approval</FinalButton>
       </div>
     </div>
   )

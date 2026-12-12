@@ -3,7 +3,7 @@
 /** Libro · Reportes/Estados — calculated from the GL, never written by hand. */
 import React, { useMemo, useState } from "react"
 import { useLibro } from "@/lib/libro/store"
-import { profitAndLoss, trialBalance, ownerDrawsTotal, glLines, currentPeriod, ACC, type Unit } from "@/lib/libro/ledger"
+import { profitAndLoss, trialBalance, ownerDrawsTotal, balanceSheet, cashFlow, currentPeriod, ACC, type Unit } from "@/lib/libro/ledger"
 import { T, fmt, ScopeChips, SCOPE_LABEL, type Scope } from "./libro-ui"
 
 type Tab = "r" | "b" | "e" | "t"
@@ -38,32 +38,8 @@ export function LibroStatements({ scope, setScope }: {
     return total
   }, [state])
 
-  const balance = useMemo(() => {
-    let assets = 0, liabilities = 0, opening = 0
-    for (const g of glLines(state)) {
-      const acc = state.accounts.find((a) => a.id === g.accountId)
-      if (!acc) continue
-      if (acc.rootType === "asset" && acc.accountType !== "temporary") assets += g.debit - g.credit
-      if (acc.rootType === "liability") liabilities += g.credit - g.debit
-      if (acc.id === "acc-capital" || acc.id === "acc-retained") opening += g.credit - g.debit
-    }
-    return { assets, liabilities, opening }
-  }, [state])
-
-  const cash = useMemo(() => {
-    let inn = 0, out = 0, transfers = 0
-    for (const e of state.entries) {
-      if (e.status !== "submitted") continue
-      const isTransfer = e.lines.some((l) => l.accountId === "acc-bridge") || e.narration.toLowerCase().includes("internal transfer")
-      for (const l of e.lines) {
-        const acc = state.accounts.find((a) => a.id === l.accountId)
-        if (!acc || (acc.accountType !== "bank" && acc.accountType !== "cash")) continue
-        if (isTransfer) transfers += Math.max(l.debit, l.credit) / 2
-        else { inn += l.debit; out += l.credit }
-      }
-    }
-    return { inn, out, transfers }
-  }, [state])
+  const balance = useMemo(() => balanceSheet(state), [state])
+  const cash = useMemo(() => cashFlow(state, PERIOD), [state, PERIOD])
 
   const cats = [...pl.expensesByCategory.entries()].sort((a, b) => b[1] - a[1])
   const burnPct = pl.income > 0 ? Math.round((pl.totalExpenses / pl.income) * 100) : 0
@@ -129,14 +105,16 @@ export function LibroStatements({ scope, setScope }: {
               <tr><td className="py-1.5"><b>Assets</b> · accounts by unit</td><td className="py-1.5 text-right font-semibold">{fmt(balance.assets)}</td></tr>
               <tr><td className="py-1.5"><b>Liabilities</b> · credit cards</td><td className="py-1.5 text-right font-semibold">−{fmt(balance.liabilities)}</td></tr>
               <tr style={{ color: T.sub }}><td className="py-1 pl-4">Equity · opening balance &amp; contributions</td><td className="py-1 text-right">{fmt(balance.opening)}</td></tr>
-              <tr style={{ color: T.sub }}><td className="py-1 pl-4">Equity · profit for the period</td><td className="py-1 text-right">{fmt(pl.profit)}</td></tr>
-              <tr style={{ color: T.sub }}><td className="py-1 pl-4">Equity · owner draws</td><td className="py-1 text-right">−{fmt(draws)}</td></tr>
+              <tr style={{ color: T.sub }}><td className="py-1 pl-4">Equity · accumulated profit (all months)</td><td className="py-1 text-right">{fmt(balance.accumulatedProfit)}</td></tr>
+              <tr style={{ color: T.sub }}><td className="py-1 pl-4">Equity · owner draws (all months)</td><td className="py-1 text-right">−{fmt(balance.draws)}</td></tr>
               <tr className="border-t font-extrabold" style={{ borderColor: T.border }}>
-                <td className="py-2">Liabilities + Equity</td><td className="py-2 text-right">{fmt(balance.assets)}</td>
+                <td className="py-2">Liabilities + Equity</td><td className="py-2 text-right">{fmt(balance.liabilitiesPlusEquity)}</td>
               </tr>
             </tbody>
           </table>
-          <p className="mt-2 text-[14px] font-semibold" style={{ color: T.green }}>✓ Assets = Liabilities + Equity</p>
+          <p className="mt-2 text-[14px] font-semibold" style={{ color: balance.balanced ? T.green : T.red }}>
+            {balance.balanced ? "✓ Assets = Liabilities + Equity" : `✕ Difference ${fmt(balance.difference)} — the balance does not tie yet`}
+          </p>
           <p className="mt-1 text-[13px]" style={{ color: T.sub }}>Your draw lives in Equity: it's your money coming out, never an expense, and it doesn't lower profit. It sits in its own “Owner draws” account, never mixed with car expenses or income.</p>
         </div>
       )}
@@ -150,7 +128,7 @@ export function LibroStatements({ scope, setScope }: {
               <tr><td className="py-1.5">Out (expenses, fees and draws)</td><td className="py-1.5 text-right font-semibold">−{fmt(cash.out)}</td></tr>
               <tr><td className="py-1.5">Internal transfers (kept separate)</td><td className="py-1.5 text-right font-semibold">{fmt(cash.transfers)}</td></tr>
               <tr className="border-t font-extrabold" style={{ borderColor: T.border }}>
-                <td className="py-2">Net flow for the month</td><td className="py-2 text-right">{fmt(cash.inn - cash.out)}</td>
+                <td className="py-2">Net flow for the month</td><td className="py-2 text-right">{fmt(cash.net)}</td>
               </tr>
             </tbody>
           </table>

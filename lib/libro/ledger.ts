@@ -111,6 +111,8 @@ export interface InboxProposal {
   category: string
   accountId: string // money account (bank/cash/card) the movement touches
   partyName: string
+  destAccountId?: string // transfer only: destination money account (REQUIRED, != accountId)
+  scope?: ScopePB // personal = owner draw, never a business expense
   feeCents?: number // income only: fee on its OWN line, same entry
 }
 
@@ -288,8 +290,13 @@ export function manualExternalId(draft: {
   voucherType: VoucherType
   lines: JournalLine[]
   narration: string
-}): string {
-  return `MANUAL-${payloadHash(draft).toUpperCase()}`
+}, attemptId?: string): string {
+  // §223 C6: the id is per ATTEMPT. A retry of the SAME attempt (double
+  // tap / resend) reuses its attemptId and no-ops with an honest notice;
+  // a genuinely second identical movement (two $40 fuel stops) is a new
+  // attempt and posts — it is never silently discarded.
+  const base = `MANUAL-${payloadHash(draft).toUpperCase()}`
+  return attemptId ? `${base}-${attemptId}` : base
 }
 
 export function normalizeName(raw: string): string {
@@ -437,9 +444,38 @@ export function periodOf(dateISO: string): string {
   return dateISO.slice(0, 7)
 }
 
+export const BOOK_START_PERIOD = "2026-11"
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"]
+export function periodLabel(periodId: string): string {
+  const [y, m] = periodId.split("-").map(Number)
+  return `${MONTH_NAMES[(m || 1) - 1]} ${y}`
+}
+function nextPeriodId(id: string): string {
+  const [y, m] = id.split("-").map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`
+}
+/** §223 C1: periods exist automatically from Nov 2026 through the
+ *  requested month (current/future). Jan 2027 can never reject an entry
+ *  for a missing period again. Months before Nov 2026 stay out (the
+ *  Book starts Nov 2026 — Miguel's default, not seeded backwards). */
+export function ensurePeriods(state: LedgerState, throughPeriodId?: string): LedgerState {
+  const target = throughPeriodId && throughPeriodId > periodOf(localDateISO()) ? throughPeriodId : periodOf(localDateISO())
+  if (target < BOOK_START_PERIOD) return state
+  const have = new Set(state.periods.map((p) => p.id))
+  const add: Period[] = []
+  let cur = BOOK_START_PERIOD
+  while (cur <= target) {
+    if (!have.has(cur)) add.push({ id: cur, label: periodLabel(cur), status: "open" })
+    cur = nextPeriodId(cur)
+  }
+  if (!add.length) return state
+  const periods = [...state.periods, ...add].sort((a, b) => a.id.localeCompare(b.id))
+  return { ...state, periods }
+}
 export function isPeriodOpen(state: LedgerState, dateISO: string): boolean {
   const p = state.periods.find((x) => x.id === periodOf(dateISO))
-  return !!p && p.status === "open"
+  if (p) return p.status === "open"
+  return periodOf(dateISO) >= BOOK_START_PERIOD // auto-created on post
 }
 
 /**
@@ -489,7 +525,8 @@ export interface EntryDraft {
  * by the caller when state must stay pure — here we log into a copy only on
  * success paths; rejections return `error` and the CALLER logs the attempt).
  */
-export function postEntry(state: LedgerState, draft: EntryDraft): { state: LedgerState; result: PostResult } {
+export function postEntry(stateIn: LedgerState, draft: EntryDraft): { state: LedgerState; result: PostResult } {
+  const state = ensurePeriods(stateIn, periodOf(draft.postingDate))
   const fail = (error: PostError, message: string): { state: LedgerState; result: PostResult } => ({
     state,
     result: { ok: false, error, message },
@@ -532,6 +569,14 @@ export function postEntry(state: LedgerState, draft: EntryDraft): { state: Ledge
     }
   }
 
+  // (3b) §223 C5: a transfer whose debit and credit hit the SAME single
+  // account moves nothing — reject it in the motor, never post net $0.
+  const debitAccs = new Set(draft.lines.filter((l) => l.debit > 0).map((l) => l.accountId))
+  const creditAccs = new Set(draft.lines.filter((l) => l.credit > 0).map((l) => l.accountId))
+  if (debitAccs.size === 1 && creditAccs.size === 1 && [...debitAccs][0] === [...creditAccs][0]) {
+    return fail("bad_line", "Origin and destination are the same account — a transfer must move money to a DIFFERENT account. Zero rows written.")
+  }
+
   // (4) Movement accounts only (group accounts take NO entries).
   for (const l of draft.lines) {
     const acc = state.accounts.find((a) => a.id === l.accountId)
@@ -542,7 +587,7 @@ export function postEntry(state: LedgerState, draft: EntryDraft): { state: Ledge
   const seq = state.seq + 1
   const entry: JournalEntry = {
     id: uid("je"),
-    voucherNo: `JE-2026-${String(seq).padStart(6, "0")}`,
+    voucherNo: `JE-${draft.postingDate.slice(0, 4)}-${String(seq).padStart(6, "0")}`,
     voucherType: draft.voucherType,
     postingDate: draft.postingDate,
     externalId: draft.externalId,
@@ -664,15 +709,20 @@ export function reissueEntry(
 ): { state: LedgerState; result: PostResult } {
   const orig = state.entries.find((e) => e.id === entryId)
   if (!orig) return { state, result: { ok: false, error: "bad_line", message: "Entry not found." } }
+  // §223 C4 ATOMIC: simulate reversal + replacement first. If the
+  // replacement cannot post, the ORIGINAL state returns untouched —
+  // a reissue can never delete the entry it was correcting.
   const rev = reverseEntry(state, entryId, dateISO, `Reissue (${reason})`)
-  if (!rev.result.ok) return rev
+  if (!rev.result.ok) return { state, result: rev.result }
+  const correctedDate = isPeriodOpen(rev.state, corrected.postingDate) ? corrected.postingDate : dateISO
   const posted = postEntry(rev.state, {
     ...corrected,
+    postingDate: correctedDate,
     externalId: `${orig.externalId}-AMD${countAmendments(rev.state, orig.id) + 1}`,
     reissueOfId: orig.id,
     reissueReason: reason,
   })
-  if (!posted.result.ok || !posted.result.entry) return posted
+  if (!posted.result.ok || !posted.result.entry) return { state, result: posted.result }
   const entries = posted.state.entries.map((e) => (e.id === orig.id ? { ...e, supersededById: posted.result.entry!.id } : e))
   const next = { ...posted.state, entries }
   audit(next, "Miguel", "Entry reissued", `${orig.voucherNo} superseded by ${posted.result.entry.voucherNo} · reason: ${reason}`, "reversal")
@@ -681,6 +731,28 @@ export function reissueEntry(
 
 function countAmendments(state: LedgerState, entryId: string): number {
   return state.entries.filter((e) => e.reissueOfId === entryId).length
+}
+
+/** §223 C4: corrected lines are the ORIGINAL lines scaled to the new
+ *  amount (and unit) — an owner draw stays an owner draw, income keeps
+ *  its fee line, nothing is rebuilt by type into "Other". */
+export function scaleEntryLines(orig: JournalEntry, amountCents: number, unit?: Unit): JournalLine[] {
+  const ratio = orig.totalDebit > 0 ? amountCents / orig.totalDebit : 0
+  const lines = orig.lines.map((l) => ({
+    ...l,
+    debit: Math.round(l.debit * ratio),
+    credit: Math.round(l.credit * ratio),
+    unit: unit && l.unit !== "none" ? unit : l.unit,
+  }))
+  for (const side of ["debit", "credit"] as const) {
+    const sum = lines.reduce((a, l) => a + l[side], 0)
+    const delta = amountCents - sum
+    if (delta !== 0) {
+      const idx = lines.reduce((best, l, i) => (l[side] > lines[best][side] ? i : best), 0)
+      lines[idx][side] += delta
+    }
+  }
+  return lines.filter((l) => l.debit > 0 || l.credit > 0)
 }
 
 /* ------------------------------------------------------------------ */
@@ -721,7 +793,7 @@ export interface TrialBalanceRow { accountId: string; code: string; name: string
 export function trialBalance(state: LedgerState, periodId?: string): { rows: TrialBalanceRow[]; totalDebit: number; totalCredit: number; balanced: boolean } {
   const byAcc = new Map<string, { debit: number; credit: number }>()
   for (const g of glLines(state)) {
-    if (periodId && periodOf(g.postingDate) !== periodId) continue
+    if (periodId && periodOf(g.postingDate) > periodId) continue // cumulative balance AS OF period end (§223 A9)
     const cur = byAcc.get(g.accountId) ?? { debit: 0, credit: 0 }
     cur.debit += g.debit; cur.credit += g.credit
     byAcc.set(g.accountId, cur)
@@ -767,14 +839,79 @@ export function profitAndLoss(state: LedgerState, unit: Unit | "all", periodId?:
   return { income, fees, expensesByCategory: byCat, totalExpenses, profit: income - totalExpenses }
 }
 
-export function ownerDrawsTotal(state: LedgerState, periodId?: string): number {
+export function ownerDrawsTotal(state: LedgerState, periodId?: string, unit?: Unit | "all"): number {
   let total = 0
   for (const g of glLines(state)) {
     if (periodId && periodOf(g.postingDate) !== periodId) continue
+    if (unit && unit !== "all" && g.unit !== unit) continue
     const acc = state.accounts.find((a) => a.id === g.accountId)
     if (acc?.accountType === "owner_draws") total += g.debit - g.credit
   }
   return total
+}
+
+/** §223 A6: full-year P&L (Fiscal is a YEAR, never December in disguise). */
+export function profitAndLossYear(state: LedgerState, unit: Unit | "all", year: number): PLResult {
+  let income = 0, fees = 0
+  const byCat = new Map<string, number>()
+  for (const g of glLines(state)) {
+    if (!g.postingDate.startsWith(`${year}-`)) continue
+    if (unit !== "all" && g.unit !== unit) continue
+    if (g.rootType === "income") income += g.credit - g.debit
+    if (g.rootType === "expense") {
+      const amt = g.debit - g.credit
+      const cat = g.category ?? "Other"
+      if (cat === "Fees & commissions") fees += amt
+      else byCat.set(cat, (byCat.get(cat) ?? 0) + amt)
+    }
+  }
+  let other = 0
+  byCat.forEach((v) => { other += v })
+  const totalExpenses = fees + other
+  return { income, fees, expensesByCategory: byCat, totalExpenses, profit: income - totalExpenses }
+}
+
+export interface BalanceSheet {
+  assets: number; liabilities: number; opening: number
+  accumulatedProfit: number; draws: number; equity: number
+  liabilitiesPlusEquity: number; difference: number; balanced: boolean
+}
+/** §223 C7: real balance — accumulated profit of ALL months reaches
+ *  equity; Liabilities+Equity is COMPUTED, ✓ only when it truly ties. */
+export function balanceSheet(state: LedgerState): BalanceSheet {
+  let assets = 0, liabilities = 0, opening = 0
+  for (const g of glLines(state)) {
+    const acc = state.accounts.find((a) => a.id === g.accountId)
+    if (!acc) continue
+    if (acc.rootType === "asset") assets += g.debit - g.credit
+    if (acc.rootType === "liability") liabilities += g.credit - g.debit
+    if (acc.id === ACC.ownerCapital || acc.id === ACC.retained) opening += g.credit - g.debit
+  }
+  const accumulatedProfit = profitAndLoss(state, "all").profit
+  const draws = ownerDrawsTotal(state)
+  const equity = opening + accumulatedProfit - draws
+  const liabilitiesPlusEquity = liabilities + equity
+  const difference = assets - liabilitiesPlusEquity
+  return { assets, liabilities, opening, accumulatedProfit, draws, equity, liabilitiesPlusEquity, difference, balanced: difference === 0 }
+}
+
+/** §223 A1/A9: cash In/Out/Net for ONE period, reversals netted by
+ *  their own lines, internal transfers kept separate. */
+export function cashFlow(state: LedgerState, periodId?: string): { inn: number; out: number; transfers: number; net: number } {
+  let inn = 0, out = 0, transfers = 0
+  for (const e of state.entries) {
+    if (e.status !== "submitted") continue
+    if (periodId && periodOf(e.postingDate) !== periodId) continue
+    const isTransfer = e.lines.some((l) => l.accountId === ACC.bridge)
+      || (e.lines.every((l) => ["bank", "cash"].includes(state.accounts.find((a) => a.id === l.accountId)?.accountType ?? "")) && e.lines.length >= 2)
+    for (const l of e.lines) {
+      const acc = state.accounts.find((a) => a.id === l.accountId)
+      if (!acc || (acc.accountType !== "bank" && acc.accountType !== "cash")) continue
+      if (isTransfer) transfers += Math.max(l.debit, l.credit) / 2
+      else { inn += l.debit; out += l.credit }
+    }
+  }
+  return { inn, out, transfers, net: inn - out }
 }
 
 /* ------------------------------------------------------------------ */
@@ -854,7 +991,8 @@ export function buildSimpleEntry(p: {
   }
   // transfer
   const toUnit = p.toUnit ?? unit
-  const dest = p.destAccountId ?? accountId
+  const dest = p.destAccountId ?? ""
+  if (!dest || dest === accountId) throw new Error("Transfer needs a destination account different from the origin.")
   if (toUnit !== unit) {
     // Dixie case 9 (recommended): 4 lines through the bridge account 1999.
     return [
@@ -1088,12 +1226,12 @@ export function rejectReconPair(state: LedgerState, pairId: string): LedgerState
 /** Owner draw: Debit Equity/Owner draws — capital, NEVER an expense (§7). */
 export function postOwnerDraw(
   state: LedgerState,
-  p: { unit: Unit; amountCents: number; accountId: string; dateISO: string },
+  p: { unit: Unit; amountCents: number; accountId: string; dateISO: string; attemptId?: string },
 ): { state: LedgerState; result: PostResult } {
   return postEntry(state, {
     voucherType: "owner_draw",
     postingDate: p.dateISO,
-    externalId: `DRAW-${p.dateISO}-${p.amountCents}`,
+    externalId: `DRAW-${p.dateISO}-${p.amountCents}-${p.attemptId ?? uid("att")}`,
     externalSource: "manual",
     narration: "Owner draw",
     lines: [
@@ -1108,6 +1246,7 @@ export interface CloseCheck {
   inboxEmpty: boolean
   duplicatesResolved: boolean
   reconClear: boolean
+  reconHasEvidence: boolean
   transfersPaired: boolean
   balanced: boolean
   uncategorizedCount: number // warning
@@ -1115,20 +1254,27 @@ export interface CloseCheck {
 }
 export function closeCheck(state: LedgerState, periodId: string): CloseCheck {
   const inboxEmpty = !state.inbox.some((i) => periodOf(i.dateISO) === periodId && (i.status === "pending" || i.status === "duplicate" || i.status === "currency_review"))
-  const duplicatesResolved = !state.inbox.some((i) => i.status === "duplicate")
-  const reconClear = !state.reconPairs.some((x) => x.status === "proposed") && !state.reconExceptions.some((x) => x.status === "open")
+  const duplicatesResolved = !state.inbox.some((i) => i.status === "duplicate" && periodOf(i.dateISO) === periodId)
+  const reconHasEvidence = state.reconPairs.length > 0 || state.reconExceptions.length > 0
+  const reconClear = reconHasEvidence && !state.reconPairs.some((x) => x.status === "proposed") && !state.reconExceptions.some((x) => x.status === "open")
   const bridge = accountBalance(state, ACC.bridge)
   const tb = trialBalance(state)
-  const uncategorizedCount = state.inbox.filter((i) => i.status === "pending" && !i.proposal).length
+  const uncategorizedCount = state.inbox.filter((i) => i.status === "pending" && !i.proposal && periodOf(i.dateISO) === periodId).length
+  // No recon evidence = honest warning, not a fake ✓ and not a blocker
+  // that can never clear before the bank feed exists.
+  const reconBlocks = reconHasEvidence && !reconClear
   const blockers =
-    (inboxEmpty ? 0 : 1) + (duplicatesResolved ? 0 : 1) + (reconClear ? 0 : 1) +
+    (inboxEmpty ? 0 : 1) + (duplicatesResolved ? 0 : 1) + (reconBlocks ? 1 : 0) +
     (bridge === 0 ? 0 : 1) + (tb.balanced ? 0 : 1)
-  return { inboxEmpty, duplicatesResolved, reconClear, transfersPaired: bridge === 0, balanced: tb.balanced, uncategorizedCount, blockers }
+  return { inboxEmpty, duplicatesResolved, reconClear, reconHasEvidence, transfersPaired: bridge === 0, balanced: tb.balanced, uncategorizedCount, blockers }
 }
 
 export function closePeriod(state: LedgerState, periodId: string): LedgerState {
   const period = state.periods.find((p) => p.id === periodId)
   if (!period || period.status === "closed") return state
+  // §223 C3: the MOTOR validates blockers — closing with pending items
+  // is impossible even if a screen forgets to disable its button.
+  if (closeCheck(state, periodId).blockers > 0) return state
   const pl = profitAndLoss(state, "all", periodId)
   const snapshot = {
     income: pl.income,
@@ -1153,4 +1299,154 @@ export function reopenPeriod(state: LedgerState, periodId: string, reason: strin
   const next = { ...state, periods }
   audit(next, "Miguel", "Month reopened", `${periodId} · reason: ${reason}`, "close")
   return next
+}
+
+/* ------------------------------------------------------------------ */
+/* §223 — Inbox approval, payables door, export (pure, tested)         */
+/* ------------------------------------------------------------------ */
+
+export interface InboxOverrides {
+  kind?: InboxProposal["kind"]; unit?: Unit; category?: string
+  accountId?: string; destAccountId?: string; partyName?: string
+  scope?: ScopePB; feeCents?: number
+}
+
+/** Approve ONE inbox item. Defaults never invent: kind/unit/category/
+ *  account must be complete (proposal or Miguel's picks); Personal is
+ *  an owner draw (equity), never a business expense; a transfer needs
+ *  a destination different from the origin; the name rule runs first. */
+export function approveInboxItem(
+  state: LedgerState, itemId: string, overrides: InboxOverrides = {},
+): { state: LedgerState; result: PostResult } {
+  const item = state.inbox.find((i) => i.id === itemId)
+  if (!item) return { state, result: { ok: false, error: "bad_line", message: "Inbox item not found." } }
+  if (item.status !== "pending") return { state, result: { ok: false, error: "bad_line", message: `Item is ${item.status} — it cannot be approved.` } }
+  const base: Partial<InboxProposal> = item.proposal ?? {}
+  const p: InboxProposal = {
+    kind: overrides.kind ?? base.kind ?? (item.amountCents >= 0 ? "income" : "expense"),
+    unit: (overrides.unit ?? base.unit) as Unit,
+    category: overrides.category ?? base.category ?? "",
+    accountId: overrides.accountId ?? base.accountId ?? "",
+    destAccountId: overrides.destAccountId ?? base.destAccountId,
+    partyName: overrides.partyName ?? base.partyName ?? item.title,
+    scope: overrides.scope ?? base.scope ?? (overrides.category === "Personal" || base.category === "Personal" ? "personal" : "business"),
+    feeCents: overrides.feeCents ?? base.feeCents,
+  }
+  if (!p.unit) return { state, result: { ok: false, error: "missing_unit", message: "Pick the unit — a movement with no unit never posts." } }
+  if (!p.accountId) return { state, result: { ok: false, error: "bad_line", message: "Pick the account this movement touches." } }
+  if (p.kind === "expense" && p.scope !== "personal" && !p.category) {
+    return { state, result: { ok: false, error: "bad_line", message: "Pick the category — nothing posts uncategorized." } }
+  }
+  if (p.kind === "income" && classifyDeposit(p.partyName) === "transfer") p.kind = "transfer"
+  const amount = Math.abs(item.amountCents)
+  let lines: JournalLine[]
+  let voucherType: VoucherType = p.kind === "income" ? "sales_invoice" : "journal_entry"
+  if (p.scope === "personal" && p.kind !== "income") {
+    voucherType = "owner_draw"
+    lines = [
+      { accountId: ACC.ownerDraws, debit: amount, credit: 0, unit: p.unit, scope: "personal" },
+      { accountId: p.accountId, debit: 0, credit: amount, unit: p.unit, scope: "personal" },
+    ]
+  } else if (p.kind === "transfer") {
+    if (!p.destAccountId || p.destAccountId === p.accountId) {
+      return { state, result: { ok: false, error: "bad_line", message: "Pick a destination account different from the origin — a transfer must move money." } }
+    }
+    lines = buildSimpleEntry({ kind: "transfer", unit: p.unit, amountCents: amount, accountId: p.accountId, destAccountId: p.destAccountId, category: p.category || "Internal transfer" })
+  } else {
+    lines = buildSimpleEntry({ kind: p.kind, unit: p.unit, amountCents: amount, accountId: p.accountId, category: p.category, feeCents: p.feeCents })
+  }
+  const r = postEntry(state, {
+    voucherType, postingDate: item.dateISO, externalId: item.externalId,
+    externalSource: p.unit === "medical" ? "copiloto_medical" : p.unit === "tax" ? "copiloto_tax" : "copiloto_transport",
+    narration: item.title, lines,
+  })
+  if (!r.result.ok) return r
+  const inbox = r.state.inbox.map((i) => (i.id === itemId ? { ...i, status: "approved" as const } : i))
+  const next = logAudit({ ...r.state, inbox }, "Miguel", "Approved & posted", `Inbox · ${item.title} · ${item.externalId} in the Register`, "approval")
+  return { state: next, result: r.result }
+}
+
+/** Batch: approves EVERY listed item that can post; failures stay
+ *  pending and are named — never "approve max 1" (§223 A3). */
+export function approveInboxBatch(
+  state: LedgerState, itemIds: string[],
+): { state: LedgerState; posted: string[]; failed: { id: string; message: string }[] } {
+  let s = state
+  const posted: string[] = []
+  const failed: { id: string; message: string }[] = []
+  for (const id of itemIds) {
+    const r = approveInboxItem(s, id)
+    if (r.result.ok) { s = r.state; posted.push(id) }
+    else failed.push({ id, message: r.result.message ?? "Could not post." })
+  }
+  return { state: s, posted, failed }
+}
+
+/** Add an inbox item; same external_id again = duplicate, never two. */
+export function addInboxItemToState(state: LedgerState, item: InboxItem): LedgerState {
+  const exists = state.inbox.some((i) => i.externalId === item.externalId)
+    || state.entries.some((e) => e.externalId === item.externalId && e.status === "submitted")
+  const withStatus: InboxItem = exists
+    ? { ...item, status: "duplicate", duplicateOfExternalId: item.externalId }
+    : item
+  return logAudit({ ...state, inbox: [withStatus, ...state.inbox] }, "System", "Inbox item received",
+    `${item.title} · ${item.externalId}${exists ? " · marked duplicate" : ""}`, "system")
+}
+
+/** §223 C8: create a payable (the door that never existed). */
+export function addPayableToState(
+  state: LedgerState,
+  p: { title: string; unit: Unit; category: string; totalCents: number; note?: string },
+): { state: LedgerState; result: PostResult; payableId?: string } {
+  if (!p.title.trim() || !p.category || !Number.isInteger(p.totalCents) || p.totalCents <= 0) {
+    return { state, result: { ok: false, error: "bad_line", message: "Payable needs title, category and a positive total." } }
+  }
+  const payable: Payable = {
+    id: uid("ap"), title: p.title.trim(), unit: p.unit, category: p.category,
+    totalCents: p.totalCents, payments: [], note: p.note ?? "",
+  }
+  const next = logAudit({ ...state, payables: [payable, ...state.payables] }, "Miguel", "Payable created",
+    `${payable.title} · $${(payable.totalCents / 100).toFixed(2)} · ${payable.category}`, "posting")
+  return { state: next, result: { ok: true }, payableId: payable.id }
+}
+
+/** §223 C2: full export — JSON (whole book) and CSV (register lines). */
+export function exportBookJSON(state: LedgerState): string {
+  return JSON.stringify({ exportedAt: new Date().toISOString(), book: "Copiloto Libro", state }, null, 2)
+}
+export function exportRegisterCSV(state: LedgerState): string {
+  const esc = (v: string) => `"${String(v).replace(/"/g, '""')}"`
+  const rows = ["date,voucher,narration,account,debit,credit,unit,external_id"]
+  for (const e of [...state.entries].sort((a, b) => a.postingDate.localeCompare(b.postingDate))) {
+    for (const l of e.lines) {
+      const acc = state.accounts.find((a) => a.id === l.accountId)
+      rows.push([e.postingDate, e.voucherNo, esc(e.narration), esc(acc?.name ?? l.accountId),
+        (l.debit / 100).toFixed(2), (l.credit / 100).toFixed(2), l.unit, e.externalId].join(","))
+    }
+  }
+  return rows.join("\n")
+}
+
+/** Migration of a saved phone state (§223 C1/C2): fill missing arrays,
+ *  ensure periods through today, never drop what Miguel recorded. */
+export function migrateLedgerState(raw: unknown): LedgerState | null {
+  if (!raw || typeof raw !== "object") return null
+  const p = raw as Partial<LedgerState>
+  if (!Array.isArray(p.entries) || !Array.isArray(p.accounts)) return null
+  const state: LedgerState = {
+    accounts: p.accounts, entries: p.entries,
+    periods: Array.isArray(p.periods) ? p.periods : [],
+    inbox: Array.isArray(p.inbox) ? p.inbox : [],
+    receivables: Array.isArray(p.receivables) ? p.receivables : [],
+    payables: Array.isArray(p.payables) ? p.payables : [],
+    parties: Array.isArray(p.parties) ? p.parties : [],
+    map1099: Array.isArray(p.map1099) ? p.map1099 : [],
+    reconPairs: Array.isArray(p.reconPairs) ? p.reconPairs : [],
+    reconExceptions: Array.isArray(p.reconExceptions) ? p.reconExceptions : [],
+    audit: Array.isArray(p.audit) ? p.audit : [],
+    rules: Array.isArray(p.rules) ? p.rules : [],
+    closedDays: Array.isArray(p.closedDays) ? p.closedDays : [],
+    seq: typeof p.seq === "number" ? p.seq : p.entries.length,
+  }
+  return ensurePeriods(state)
 }

@@ -8,7 +8,8 @@
  * The Copiloto bottom nav is hidden while the Book is open (same
  * pattern as the CRM).
  */
-import React, { useCallback, useMemo, useState } from "react"
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { BarChart3, BookOpen, Download, Home, Inbox, Landmark, Lock, MoreHorizontal, Plus, Scale, Shield, User, X } from "lucide-react"
 import { LibroProvider, useLibro } from "@/lib/libro/store"
 import { currentPeriod } from "@/lib/libro/ledger"
 import { T, MANUALS, ToastProvider, type Scope } from "./libro-ui"
@@ -42,18 +43,18 @@ const HEAD: Record<LibroScreen, { title: string; sub: (periodLabel: string) => s
   audit: { title: "Audit", sub: () => "Every action on the book leaves a trace · who, what, when · it cannot be edited or deleted", manual: "audit" },
 }
 
-const MORE_ITEMS: { key: LibroScreen; icon: string; label: string }[] = [
-  { key: "entry", icon: "＋", label: "Entry (simple mode)" },
-  { key: "statements", icon: "📊", label: "Statements · Reports" },
-  { key: "recon", icon: "⚖", label: "Reconciliation" },
-  { key: "payroll", icon: "👤", label: "Payroll · Owner draws" },
-  { key: "fiscal", icon: "🛡", label: "Taxes · CPA package" },
-  { key: "close", icon: "🔒", label: "Month close" },
-  { key: "audit", icon: "🧾", label: "Audit" },
+const MORE_ITEMS: { key: LibroScreen; icon: React.ReactNode; label: string }[] = [
+  { key: "entry", icon: <Plus size={19} />, label: "Entry (simple mode)" },
+  { key: "statements", icon: <BarChart3 size={19} />, label: "Statements · Reports" },
+  { key: "recon", icon: <Scale size={19} />, label: "Reconciliation" },
+  { key: "payroll", icon: <User size={19} />, label: "Payroll · Owner draws" },
+  { key: "fiscal", icon: <Shield size={19} />, label: "Taxes · CPA package" },
+  { key: "close", icon: <Lock size={19} />, label: "Month close" },
+  { key: "audit", icon: <BookOpen size={19} />, label: "Audit" },
 ]
 
 function LibroShell({ onExit }: { onExit: () => void }) {
-  const { state } = useLibro()
+  const { state, exportBook, saveError, loadError } = useLibro()
   const [screen, setScreen] = useState<LibroScreen>("home")
   const [scope, setScope] = useState<Scope>("all")
   const [moreOpen, setMoreOpen] = useState(false)
@@ -67,9 +68,22 @@ function LibroShell({ onExit }: { onExit: () => void }) {
     setTimeout(() => setToastMsg(null), 3600)
   }, [])
 
+  const historyRef = useRef<LibroScreen[]>([])
   const go = useCallback((s: string) => {
-    setScreen(s as LibroScreen)
+    setScreen((cur) => { if (cur !== s) historyRef.current.push(cur); return s as LibroScreen })
     setMoreOpen(false)
+  }, [])
+  const goBack = useCallback(() => {
+    const prev = historyRef.current.pop()
+    if (prev) setScreen(prev)
+    else onExit()
+  }, [onExit])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setMoreOpen(false); setManualKey(null); setScanOpen(false) }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
   }, [])
 
   const inboxPending = useMemo(
@@ -90,9 +104,9 @@ function LibroShell({ onExit }: { onExit: () => void }) {
       <div className="flex h-full min-h-0 flex-col" style={{ background: T.bg, color: T.text }}>
         {/* Header: ‹ Copiloto exit + title + ⋯ reference */}
         <div className="shrink-0 px-3 pb-2 pt-3">
-          <button type="button" onClick={onExit} className="mb-1.5 flex min-h-[44px] items-center gap-1 rounded-full border px-3 text-[14px] font-bold"
+          <button type="button" onClick={goBack} className="mb-1.5 flex min-h-[44px] items-center gap-1 rounded-full border px-3 text-[14px] font-bold"
             style={{ borderColor: T.border, color: T.text, background: T.s1 }}>
-            ‹ Copiloto
+            ‹ {screen === "home" ? "Copiloto" : "Back"}
           </button>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -102,11 +116,16 @@ function LibroShell({ onExit }: { onExit: () => void }) {
             <button type="button" aria-label="Reference for this screen" onClick={() => setManualKey(head.manual)}
               className="flex size-11 shrink-0 items-center justify-center rounded-full border text-[18px]"
               style={{ borderColor: T.border, color: T.text, background: T.s1 }}>
-              ⋯
+              <MoreHorizontal size={20} />
             </button>
           </div>
         </div>
 
+        {(saveError || loadError) && (
+          <div role="alert" className="mx-3 mb-2 rounded-xl border p-3 text-[14px] font-semibold" style={{ borderColor: T.red, background: T.s0, color: T.text }}>
+            {saveError ?? loadError}
+          </div>
+        )}
         <main className="min-h-0 flex-1 overflow-y-auto overflow-x-clip px-3 pb-4">
           {screen === "home" && <LibroHome scope={scope} setScope={setScope} go={go} />}
           {screen === "register" && <LibroRegister scope={scope} setScope={setScope} openEntryId={openEntryId} setOpenEntryId={setOpenEntryId} />}
@@ -125,10 +144,10 @@ function LibroShell({ onExit }: { onExit: () => void }) {
         <nav className="flex shrink-0 items-stretch gap-1 border-t px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2"
           style={{ background: T.s0, borderColor: T.border }} aria-label="Book">
           {([
-            { key: "home" as LibroScreen, icon: "⌂", label: "Home" },
-            { key: "intray" as LibroScreen, icon: "📥", label: "Inbox", badge: inboxPending },
-            { key: "register" as LibroScreen, icon: "▤", label: "Register" },
-            { key: "receivables" as LibroScreen, icon: "⇄", label: "Accounts" },
+            { key: "home" as LibroScreen, icon: <Home size={19} />, label: "Home" },
+            { key: "intray" as LibroScreen, icon: <Inbox size={19} />, label: "Inbox", badge: inboxPending },
+            { key: "register" as LibroScreen, icon: <BookOpen size={19} />, label: "Register" },
+            { key: "receivables" as LibroScreen, icon: <Landmark size={19} />, label: "Accounts" },
           ]).map((b) => (
             <button key={b.key} type="button" onClick={() => go(b.key)}
               className="relative flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1"
@@ -143,30 +162,40 @@ function LibroShell({ onExit }: { onExit: () => void }) {
           <button type="button" onClick={() => setMoreOpen(true)}
             className="flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1"
             style={barBtn(inMore)}>
-            <span className="text-[19px] leading-none">•••</span>
+            <MoreHorizontal size={19} />
             <span className="text-[12px] font-semibold">More</span>
           </button>
         </nav>
 
         {/* Book · More sheet */}
         {moreOpen && (
-          <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70" onClick={() => setMoreOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Book more" className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70" onClick={() => setMoreOpen(false)}>
             <div className="rounded-t-3xl border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" style={{ background: T.s1, borderColor: T.border }} onClick={(e) => e.stopPropagation()}>
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="text-[18px] font-extrabold">Book · More</h3>
                   <p className="text-[13px]" style={{ color: T.sub }}>Everything else in the Book. The ⋯ at the top of each screen opens its own reference.</p>
                 </div>
-                <button type="button" onClick={() => setMoreOpen(false)} aria-label="Close" className="flex size-11 items-center justify-center rounded-full border" style={{ borderColor: T.border, color: T.text }}>✕</button>
+                <button type="button" onClick={() => setMoreOpen(false)} aria-label="Close" className="flex size-11 items-center justify-center rounded-full border" style={{ borderColor: T.border, color: T.text }}><X size={18} /></button>
               </div>
               <div className="mt-3 flex flex-col gap-1.5">
                 {MORE_ITEMS.map((m) => (
                   <button key={m.key} type="button" onClick={() => go(m.key)}
                     className="flex min-h-[48px] items-center gap-3 rounded-2xl border px-3 text-left text-[15px] font-semibold"
                     style={{ borderColor: screen === m.key ? T.cobalt : T.border, background: T.s2, color: T.text }}>
-                    <span className="w-6 text-center">{m.icon}</span> {m.label}
+                    <span className="flex w-6 justify-center">{m.icon}</span> {m.label}
                   </button>
                 ))}
+                <button type="button" onClick={() => { exportBook("json"); toast("Book copy downloaded (JSON) — keep it safe.") }}
+                  className="flex min-h-[48px] items-center gap-3 rounded-2xl border px-3 text-left text-[15px] font-semibold"
+                  style={{ borderColor: T.border, background: T.s2, color: T.text }}>
+                  <span className="flex w-6 justify-center"><Download size={19} /></span> Export book copy (JSON)
+                </button>
+                <button type="button" onClick={() => { exportBook("csv"); toast("Register downloaded (CSV).") }}
+                  className="flex min-h-[48px] items-center gap-3 rounded-2xl border px-3 text-left text-[15px] font-semibold"
+                  style={{ borderColor: T.border, background: T.s2, color: T.text }}>
+                  <span className="flex w-6 justify-center"><Download size={19} /></span> Export register (CSV)
+                </button>
                 <button type="button" onClick={onExit}
                   className="flex min-h-[48px] items-center gap-3 rounded-2xl border px-3 text-left text-[15px] font-semibold"
                   style={{ borderColor: T.border, background: T.s2, color: T.text }}>
@@ -179,11 +208,11 @@ function LibroShell({ onExit }: { onExit: () => void }) {
 
         {/* Per-screen manual (⋯) */}
         {manual && (
-          <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70" onClick={() => setManualKey(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Screen manual" className="fixed inset-0 z-50 flex flex-col justify-end bg-black/70" onClick={() => setManualKey(null)}>
             <div className="max-h-[82vh] overflow-y-auto rounded-t-3xl border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]" style={{ background: T.s1, borderColor: T.border }} onClick={(e) => e.stopPropagation()}>
               <div className="flex items-start justify-between">
-                <h3 className="text-[18px] font-extrabold">📖 {manual.title}</h3>
-                <button type="button" onClick={() => setManualKey(null)} aria-label="Close" className="flex size-11 items-center justify-center rounded-full border" style={{ borderColor: T.border, color: T.text }}>✕</button>
+                <h3 className="text-[18px] font-extrabold">{manual.title}</h3>
+                <button type="button" onClick={() => setManualKey(null)} aria-label="Close" className="flex size-11 items-center justify-center rounded-full border" style={{ borderColor: T.border, color: T.text }}><X size={18} /></button>
               </div>
               <p className="text-[13px]" style={{ color: T.sub }}>This screen's manual: how it comes in, how it posts, where it goes.</p>
               {manual.body.map((s) => (

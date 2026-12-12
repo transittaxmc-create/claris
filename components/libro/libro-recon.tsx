@@ -6,19 +6,14 @@ import { useLibro } from "@/lib/libro/store"
 import { accountBalance, ACC } from "@/lib/libro/ledger"
 import { T, fmt, SecButton, useToast, dateLabel } from "./libro-ui"
 
-/** Dixie fix #7: DEMO offset — the seed's already-matched pairs are not
- *  modeled as reconPairs, so the Matched counter adds them to read true to
- *  the demo data. Remove when the bank feed connects at integration. */
-const DEMO_MATCHED_OFFSET = 9
 
 export function LibroRecon({ go }: { go?: (s: string) => void }) {
   const { state, confirmPair, rejectPair, documentException } = useLibro()
   const toast = useToast()
   const bookBal = accountBalance(state, ACC.citibank)
-  // Dixie fix #7: DEMO bank balance — until the bank feed connects there is
-  // no real bank figure; the demo mirrors the book balance, and Difference
-  // below is COMPUTED (bookBal − bankBalDemo), never a hardcoded 0.
-  const bankBalDemo = bookBal
+  // §223 C3: no bank feed yet = NO bank balance is shown. The screen
+  // says "not connected" instead of inventing a matching figure.
+  const bankBalDemo: number | null = null
   const proposed = state.reconPairs.filter((p) => p.status === "proposed")
   const confirmed = state.reconPairs.filter((p) => p.status === "confirmed")
   const openExceptions = state.reconExceptions.filter((e) => e.status === "open")
@@ -26,7 +21,7 @@ export function LibroRecon({ go }: { go?: (s: string) => void }) {
   return (
     <div>
       <div className="rounded-xl border p-3 text-[14px]" style={{ borderColor: T.border, background: T.s0, color: T.sub }}>
-        ⚖ <b style={{ color: T.text }}>Demo reconciliation.</b> Bank balance and Difference are DEMO until the bank feed connects — not a real reconciliation. Confirm the proposed pairs and resolve the exception here — the Month close checklist listens. The real matching engine (bank feed, name rule, fuzzy cascade) connects at integration.
+        <b style={{ color: T.text }}>Bank feed not connected yet.</b> The Book balance below is real (from your entries); the bank side shows “—” until the feed connects — nothing here invents a match. Pairs and exceptions, when they exist, are confirmed by you, never automatically.
       </div>
 
       <p className="mt-4 text-[13px] font-semibold" style={{ color: T.sub }}>Account</p>
@@ -36,19 +31,19 @@ export function LibroRecon({ go }: { go?: (s: string) => void }) {
 
       <div className="mt-3 flex gap-2 rounded-2xl border p-4 text-center" style={{ background: T.s1, borderColor: T.border }}>
         {[
-          { k: "Book balance", v: bookBal },
-          { k: "Bank balance", v: bankBalDemo },
-          { k: "Difference", v: bookBal - bankBalDemo },
+          { k: "Book balance", v: fmt(bookBal) },
+          { k: "Bank balance", v: bankBalDemo === null ? "— not connected" : fmt(bankBalDemo) },
+          { k: "Difference", v: bankBalDemo === null ? "—" : fmt(bookBal - bankBalDemo) },
         ].map((c) => (
           <div key={c.k} className="flex-1">
             <p className="font-barlow-condensed text-[12px] font-bold uppercase" style={{ color: T.sub }}>{c.k}</p>
-            <p className="text-[19px] font-bold" style={{ color: c.k === "Difference" ? T.green : T.text }}>{fmt(c.v)}</p>
+            <p className="text-[19px] font-bold" style={{ color: T.text }}>{c.v}</p>
           </div>
         ))}
       </div>
 
       <div className="mt-2 flex gap-1.5 text-[14px] font-semibold">
-        <span className="rounded-full border px-3 py-2" style={{ borderColor: T.border, color: T.text, background: T.s2 }}>Matched · {confirmed.length + DEMO_MATCHED_OFFSET}</span>
+        <span className="rounded-full border px-3 py-2" style={{ borderColor: T.border, color: T.text, background: T.s2 }}>Matched · {confirmed.length}</span>
         <span className="rounded-full border px-3 py-2" style={{ borderColor: T.border, color: T.sub }}>To confirm · {proposed.length}</span>
         <span className="rounded-full border px-3 py-2" style={{ borderColor: T.border, color: T.sub }}>Exceptions · {openExceptions.length}</span>
       </div>
@@ -72,7 +67,7 @@ export function LibroRecon({ go }: { go?: (s: string) => void }) {
             </div>
           </div>
         ))}
-        {proposed.length === 0 && <p className="py-2 text-[14px]" style={{ color: T.green }}>✓ All proposed pairs confirmed.</p>}
+        {proposed.length === 0 && <p className="py-2 text-[14px]" style={{ color: T.sub }}>{confirmed.length ? "✓ All proposed pairs confirmed." : "No pairs yet — they appear when bank movements are imported. Nothing is matched until then."}</p>}
         <p className="mt-2 text-[13px]" style={{ color: T.sub }}>Penny differences (≤ $0.05) are adjusted with a line to “Reconciliation differences”, always with your confirmation. Every match keeps who confirmed it, when, and at what confidence level.</p>
       </div>
 
