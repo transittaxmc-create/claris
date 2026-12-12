@@ -442,16 +442,29 @@ export function competitiveFare(
   return { avg, low, high, count: nums.length, suggested, floor }
 }
 
-/** §208 botones de chequeo: Uber/Lyft abren con el viaje puesto
- *  (deep link oficial); Empower/Throo abren su app/sitio — ninguna
- *  entrega precio en vivo a Copiloto, Miguel ve y escribe. */
-export function marketAppLinks(pickup: string, dropoff: string): Record<string, string> {
+/** §218 botones de chequeo probados 2026-12-11: Uber exige lat/lng +
+ *  dirección (solo dirección = error/cierre); con coordenadas abre
+ *  m.uber.com/looking con el viaje puesto. Lyft no tiene deep link web
+ *  oficial: lyft://ridetype con coordenadas abre la app en el precio.
+ *  Empower/throo no permiten prellenar (app-only, precio por conductor
+ *  en Empower): abren su app oficial. FareEstimate = estimador
+ *  Uber/Lyft/taxi sin login (rango calculado, no surge vivo). */
+export type MarketCoords = { pickupLat?: number; pickupLng?: number; dropoffLat?: number; dropoffLng?: number }
+export function marketAppLinks(pickup: string, dropoff: string, c: MarketCoords = {}): Record<string, string> {
   const p = encodeURIComponent(pickup.trim())
   const d = encodeURIComponent(dropoff.trim())
+  const has = [c.pickupLat, c.pickupLng, c.dropoffLat, c.dropoffLng].every((n) => typeof n === "number" && isFinite(n) && n !== 0)
+  const uberLoc = (lat: number, lng: number, addr: string) =>
+    encodeURIComponent(JSON.stringify({ latitude: lat, longitude: lng, addressLine1: addr.trim(), addressLine2: "" }))
   return {
-    Uber: `https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${p}&dropoff[formatted_address]=${d}`,
-    Lyft: `https://lyft.com/ride?id=lyft&pickup[address]=${p}&destination[address]=${d}`,
-    Empower: "https://driveempower.com/",
+    Uber: has
+      ? `https://m.uber.com/looking?pickup=${uberLoc(c.pickupLat!, c.pickupLng!, pickup)}&drop[0]=${uberLoc(c.dropoffLat!, c.dropoffLng!, dropoff)}`
+      : `https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${p}&dropoff[formatted_address]=${d}`,
+    Lyft: has
+      ? `lyft://ridetype?id=lyft&pickup[latitude]=${c.pickupLat}&pickup[longitude]=${c.pickupLng}&destination[latitude]=${c.dropoffLat}&destination[longitude]=${c.dropoffLng}`
+      : `https://lyft.com/ride?id=lyft&pickup[address]=${p}&destination[address]=${d}`,
+    Empower: "https://rideempower.app.link/",
     throo: "https://ridethroo.ai/",
+    FareEstimate: "https://fareestimate.com/",
   }
 }

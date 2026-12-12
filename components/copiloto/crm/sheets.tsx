@@ -273,11 +273,12 @@ export function SuggestedPricePanel({ ctx, reservation: r }: { ctx: CrmCtx; rese
         {([["Uber", "marketUber"], ["Lyft", "marketLyft"], ["Empower", "marketEmpower"], ["throo", "marketThroo"]] as const).map(([label, k]) => (
           <div className="fld" key={k}>
             <label>{label}</label>
-            <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(r.pickupAddress, r.dropoffAddress)[label]} target="_blank" rel="noreferrer">{tx("Open")} {label}</a>
+            <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(r.pickupAddress, r.dropoffAddress, { pickupLat: r.pickupLatitude, pickupLng: r.pickupLongitude, dropoffLat: r.dropoffLatitude, dropoffLng: r.dropoffLongitude })[label]} target="_blank" rel="noreferrer">{tx("Open")} {label}</a>
             <MoneyField value={Number(r[k]) || 0} onChange={(n) => ctx.updateReservation(r.id, { [k]: Math.max(0, n), marketCheckedAt: n > 0 ? new Date().toISOString() : r.marketCheckedAt } as Partial<CRMReservation>)} />
           </div>
         ))}
       </div>
+      <div className="pp-note">{tx("Uber/Lyft open with the trip filled in. Empower/throo do not allow prefill: the button opens their app, paste the addresses there.")} <a href="https://fareestimate.com/" target="_blank" rel="noreferrer">{tx("Open FareEstimate (Uber/Lyft/taxi range, no login)")}</a></div>
       {competitive
         ? <div className="pp-note">{tx("Checked average:")} {money(competitive.avg)} · {tx("cheapest")} {money(competitive.low)} · {tx("general suggested")} {money(competitive.suggested)} ({tx("better than any of them, floor")} {money(competitive.floor)}).</div>
         : <div className="pp-note">{tx("No live app price checked yet — the general suggested is the formula estimate with the real route when TomTom answers, not an app price.")}</div>}

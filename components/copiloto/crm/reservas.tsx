@@ -695,7 +695,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
               ] as const).map(([label, key]) => (
                 <div className="fld" key={key}>
                   <label>{label}</label>
-                  <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(draft.pickupAddress, draft.dropoffAddress)[label]} target="_blank" rel="noreferrer">
+                  <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(draft.pickupAddress, draft.dropoffAddress, { pickupLat: draft.pickupLatitude, pickupLng: draft.pickupLongitude, dropoffLat: draft.dropoffLatitude, dropoffLng: draft.dropoffLongitude })[label]} target="_blank" rel="noreferrer">
                     {tx("Open")} {label}
                   </a>
                   <MoneyField
@@ -708,6 +708,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 </div>
               ))}
             </div>
+            <div className="pp-note">{tx("Uber/Lyft open with the trip filled in. Empower/throo do not allow prefill: the button opens their app, paste the addresses there.")} <a href="https://fareestimate.com/" target="_blank" rel="noreferrer">{tx("Open FareEstimate (Uber/Lyft/taxi range, no login)")}</a></div>
             {competitive ? (
               <div className="pp-note">
                 {tx("Checked average:")} {money(competitive.avg)} · {tx("cheapest")} {money(competitive.low)} · {tx("general suggested")} {money(competitive.suggested)} ({tx("better than any of them, floor")} {money(competitive.floor)}).
