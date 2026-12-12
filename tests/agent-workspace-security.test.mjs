@@ -26,6 +26,7 @@ test("thread API authenticates and validates the owner-scoped thread payload", (
   assert.match(threads, /verifyAgentProvenance/)
   assert.match(threads, /unsigned_or_invalid_agent_provenance/)
   assert.match(threads, /provenanceVerified/)
+  assert.match(threads, /Legacy · unverified/)
 })
 
 test("provider dispatch rejects missing, foreign, and non-participant cloud threads", () => {
@@ -591,6 +592,7 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /line\.startsWith\("```"\)/)
   assert.match(workspace, /renderInline/)
   assert.match(workspace, /text-\[20px\] leading-8/)
+  assert.match(workspace, /Legacy · unverified/)
   assert.match(workspace, /max-w-\[94%\] rounded-2xl/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
 })
