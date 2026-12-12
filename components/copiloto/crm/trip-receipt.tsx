@@ -74,6 +74,8 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      antes de useState, si la reserva aparecía/desaparecía en una
      sync el conteo de hooks cambiaba y React tumbaba la página. */
   const [textPreview, setTextPreview] = useState(false)
+  const [receiptImgUrl, setReceiptImgUrl] = useState("")
+  const [receiptImgBusy, setReceiptImgBusy] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [driverDraft, setDriverDraft] = useState<string | null>(null)
   const r = ctx.reservations.find((x) => x.id === id)
@@ -156,36 +158,68 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   async function doShare() {
     setShareBusy(true)
     try {
-      const blob = await buildDarkReceiptPng({
-        code: tripCode, clientName: name, dateLine,
-        pickup: r!.pickupAddress || "—", destination: r!.dropoffAddress || "—",
-        lines: fareLines.map(([l, a]) => [l, money(a)] as [string, string]),
-        total: money(total),
-        paidLabel: r!.paid ? `${tx("PAID")} ${payLabel(r!.paymentMethod)}` : tx("NOT PAID"),
-      })
+      const blob = await makeReceiptImage()
       const how = await shareOrDownloadReceiptPng(blob, "receipt-" + tripCode + ".png")
       ctx.toast(tx(how === "shared" ? "Receipt image shared." : "Receipt image downloaded."))
     } catch { ctx.toast(tx("The receipt image could not be created.")) }
     finally { setShareBusy(false) }
   }
 
-  /** §194 TEXT RECEIPT: Miguel ve el texto exacto y confirma; recién
-   *  ahí se encola (record en el hilo/ficha). El SMS de Copiloto no
-   *  adjunta imagen hoy: la imagen del recibo viaja por SHARE. */
-  function doText() {
+  /** §205 TEXT RECEIPT = IMAGEN, nunca texto plano (Miguel
+   *  2026-12-11 21:25 EST). SMS Copiloto no adjunta: imagen por
+   *  WhatsApp ZapClaw send/media o Share a Messages MMS/RCS. */
+  async function makeReceiptImage(): Promise<Blob> {
+    return buildDarkReceiptPng({
+      code: tripCode, clientName: name, dateLine,
+      pickup: r!.pickupAddress || "—", destination: r!.dropoffAddress || "—",
+      lines: fareLines.map(([l, a]) => [l, money(a)] as [string, string]),
+      total: money(total), driverName,
+      paidLabel: r!.paid ? `${tx("PAID")} ${payLabel(r!.paymentMethod)}` : tx("NOT PAID"),
+    })
+  }
+  async function openTextImage() {
     const recipient = (client?.phone || r!.passengerPhone || "").trim()
-    const digits = recipient.replace(/\D/g, "")
-    if (digits.length < 10 || digits.length > 15) {
+    if (recipient.replace(/\D/g, "").length < 10) {
       ctx.toast(tx("This client has no valid phone number on file — the receipt was not queued."))
       return
     }
-    if (!textPreview) { setTextPreview(true); return }
-    ctx.queueOutgoing({
-      clientId: r!.clientId, reservationId: r!.id, channel: "SMS", lane: "sms_transport", fn: "transport",
-      fromName: "Island City Transit", fromPhone: recipient, body: shareText, draftReply: "",
-    })
-    setTextPreview(false)
-    ctx.toast(tx("Receipt submitted to Messages — awaiting outbox confirmation. Not sent yet."))
+    setReceiptImgBusy(true)
+    try {
+      const blob = await makeReceiptImage()
+      if (receiptImgUrl) URL.revokeObjectURL(receiptImgUrl)
+      setReceiptImgUrl(URL.createObjectURL(blob))
+      setTextPreview(true)
+    } catch { ctx.toast(tx("The receipt image could not be created.")) }
+    finally { setReceiptImgBusy(false) }
+  }
+  async function sendTextImageWhatsApp() {
+    const recipient = (client?.phone || r!.passengerPhone || "").trim()
+    setReceiptImgBusy(true)
+    try {
+      const blob = await makeReceiptImage()
+      const form = new FormData()
+      form.append("file", blob, "island-city-transit-receipt.png")
+      form.append("reservationId", r!.id)
+      form.append("clientId", r!.clientId || "")
+      form.append("to", recipient)
+      form.append("caption", `Island City Transit — ${tx("Trip Receipt")} · Driver: ${driverName} · ${tx("Total")} ${money(total)}`)
+      const q = await fetch("/api/crm/receipts/text-image", { method: "POST", body: form })
+      const qd = (await q.json().catch(() => ({}))) as { ok?: boolean; messageId?: string; error?: string }
+      if (!q.ok || !qd.messageId) throw new Error(qd.error || "queue_failed")
+      const res = await fetch("/api/crm/send/provider", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: qd.messageId }),
+      })
+      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!res.ok || !d.ok) {
+        ctx.toast(tx("WhatsApp could not send the receipt image yet — it stays queued in Messages. Use SHARE IMAGE to send it now by Messages or WhatsApp."))
+        return
+      }
+      setTextPreview(false)
+      ctx.toast(tx("Receipt image sent by WhatsApp."))
+    } catch {
+      ctx.toast(tx("The receipt image could not be queued. Use SHARE IMAGE to send it by Messages or WhatsApp."))
+    } finally { setReceiptImgBusy(false) }
   }
 
   /* §168: PRINT funciona también en la app instalada (window.print
@@ -309,18 +343,21 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           </button>
         </div>
         <div className="rc-btnrow">
-          <button type="button" className="rc-btn" onClick={doText}>
-            {tx("Text Receipt")}
+          <button type="button" className="rc-btn" disabled={receiptImgBusy} onClick={() => void openTextImage()}>
+            {receiptImgBusy ? tx("PLEASE WAIT…") : tx("Text Receipt")}
           </button>
           <button type="button" className="rc-btn" disabled={shareBusy} onClick={() => void doShare()}>
             {I.share} {shareBusy ? tx("PLEASE WAIT…") : tx("Share Receipt")}
           </button>
         </div>
         {textPreview && (
-          <div className="notebox" style={{ marginBottom: 10, whiteSpace: "pre-wrap" }}>
-            <b>{tx("This exact text will be queued:")}</b>{"\n"}{shareText}
-            <button type="button" className="btn primary" style={{ width: "100%", minHeight: 48, marginTop: 10 }} onClick={doText}>{tx("QUEUE THIS TEXT")}</button>
-            <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => setTextPreview(false)}>{tx("Cancel")}</button>
+          <div className="notebox" style={{ marginBottom: 10 }}>
+            <b>{tx("This receipt image will be sent — not plain text:")}</b>
+            {!!receiptImgUrl && <img src={receiptImgUrl} alt={tx("Trip Receipt")} style={{ width: "100%", borderRadius: 14, marginTop: 10 }} />}
+            <div style={{ fontSize: 13, marginTop: 8 }}>{tx("Copiloto SMS cannot attach images. Send it as an image by WhatsApp, or share it to Messages (MMS/RCS) or WhatsApp.")}</div>
+            <button type="button" className="btn primary" style={{ width: "100%", minHeight: 52, marginTop: 10 }} disabled={receiptImgBusy} onClick={() => void sendTextImageWhatsApp()}>{tx("SEND IMAGE BY WHATSAPP")}</button>
+            <button type="button" className="btn" style={{ width: "100%", minHeight: 48, marginTop: 6 }} disabled={receiptImgBusy || shareBusy} onClick={() => void doShare()}>{tx("SHARE IMAGE — Messages / WhatsApp")}</button>
+            <button type="button" className="btn" style={{ width: "100%", marginTop: 6 }} onClick={() => setTextPreview(false)}>{tx("Cancel — send nothing")}</button>
           </div>
         )}
         {/* §204 control NO imprimible: otro conductor en este viaje. */}

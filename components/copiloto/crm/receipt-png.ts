@@ -169,6 +169,7 @@ export interface DarkReceiptData {
   lines: Array<[string, string]>
   total: string
   paidLabel: string
+  driverName?: string
 }
 export async function buildDarkReceiptPng(d: DarkReceiptData): Promise<Blob> {
   const W = 824, M = 48
@@ -178,13 +179,13 @@ export async function buildDarkReceiptPng(d: DarkReceiptData): Promise<Blob> {
   const g = canvas.getContext("2d")
   if (!g) throw new Error("receipt_canvas_unavailable")
   g.fillStyle = "#0A1628"; g.fillRect(0, 0, W, H)
-  g.fillStyle = "#13253F"
+  g.fillStyle = "#FFFFFF"
   const rr = (x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill() }
   rr(24, 24, W - 48, H - 48, 28)
-  g.textAlign = "center"; g.fillStyle = "#FFFFFF"
+  g.textAlign = "center"; g.fillStyle = "#0B1526"
   g.font = "800 44px Arial, sans-serif"; g.fillText("Island City Transit", W / 2, 104)
-  g.font = "700 30px Arial, sans-serif"; g.fillStyle = "#C7D6EE"; g.fillText("Miguel Cabrera", W / 2, 146)
-  g.font = "600 24px Arial, sans-serif"; g.fillStyle = "#8FA8C8"; g.fillText("TRIP RECEIPT · " + d.code, W / 2, 186)
+  g.font = "700 30px Arial, sans-serif"; g.fillStyle = "#334155"; g.fillText("Driver: " + (d.driverName || "Miguel"), W / 2, 146)
+  g.font = "600 24px Arial, sans-serif"; g.fillStyle = "#64748B"; g.fillText("TRIP RECEIPT · " + d.code, W / 2, 186)
   // pastilla PAID
   g.font = "800 32px Arial, sans-serif"
   const pw = g.measureText(d.paidLabel).width + 56
@@ -192,8 +193,8 @@ export async function buildDarkReceiptPng(d: DarkReceiptData): Promise<Blob> {
   g.fillStyle = "#FFFFFF"; g.fillText(d.paidLabel, W / 2, 256)
   let y = 340
   const meta = (label: string, value: string) => {
-    g.textAlign = "left"; g.font = "600 25px Arial, sans-serif"; g.fillStyle = "#8FA8C8"; g.fillText(label, M + 16, y)
-    g.textAlign = "right"; g.font = "700 27px Arial, sans-serif"; g.fillStyle = "#FFFFFF"
+    g.textAlign = "left"; g.font = "600 25px Arial, sans-serif"; g.fillStyle = "#64748B"; g.fillText(label, M + 16, y)
+    g.textAlign = "right"; g.font = "700 27px Arial, sans-serif"; g.fillStyle = "#0B1526"
     const v = value.length > 34 ? value.slice(0, 33) + "…" : value
     g.fillText(v, W - M - 16, y); y += 52
   }
@@ -201,13 +202,13 @@ export async function buildDarkReceiptPng(d: DarkReceiptData): Promise<Blob> {
   meta("Date", d.dateLine || "—")
   meta("Pickup", d.pickup || "—")
   meta("Destination", d.destination || "—")
-  y += 8; g.strokeStyle = "#2A4368"; g.lineWidth = 2
+  y += 8; g.strokeStyle = "#D7DEE9"; g.lineWidth = 2
   g.beginPath(); g.moveTo(M + 16, y); g.lineTo(W - M - 16, y); g.stroke(); y += 48
   for (const [label, value] of d.lines) meta(label, value)
   y += 6; g.beginPath(); g.moveTo(M + 16, y); g.lineTo(W - M - 16, y); g.stroke(); y += 66
-  g.textAlign = "left"; g.font = "800 38px Arial, sans-serif"; g.fillStyle = "#FFFFFF"; g.fillText("Total", M + 16, y)
+  g.textAlign = "left"; g.font = "800 38px Arial, sans-serif"; g.fillStyle = "#0B1526"; g.fillText("Total", M + 16, y)
   g.textAlign = "right"; g.font = "800 52px Arial, sans-serif"; g.fillStyle = "#2FBF4B"; g.fillText(d.total, W - M - 16, y)
-  y += 64; g.textAlign = "center"; g.font = "600 26px Arial, sans-serif"; g.fillStyle = "#C7D6EE"
+  y += 64; g.textAlign = "center"; g.font = "600 26px Arial, sans-serif"; g.fillStyle = "#334155"
   g.fillText("Thank you for riding with us", W / 2, y)
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("receipt_png_failed"))), "image/png")
