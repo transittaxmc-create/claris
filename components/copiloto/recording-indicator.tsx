@@ -19,8 +19,14 @@
  * stop the recording.
  *
  * One shared recorder core serves every screen that mounts this
- * component (TODAY, Trip Detail, Day summary): a single camera stream,
- * and the recording lives while at least one of those screens is open.
+ * component (TODAY, Trip Detail, Day summary): a single camera stream.
+ *
+ * §222 (Miguel, 2026-12-12 00:26 EST, from his iPhone): the camera
+ * NEVER asks permission when the app opens. It is OFF by default and
+ * only starts when Miguel taps its visible switch ON — the system
+ * permission prompt, if needed, appears only on that tap. Turning it
+ * OFF persists on this phone (localStorage) and reopening the app
+ * never turns it on by itself.
  *
  * VISIBILITY (Miguel's order, 2026-12-03 ~15:11 EST): the indicator
  * renders through a portal to document.body with the maximum
@@ -178,9 +184,20 @@ async function idbPrune(): Promise<void> {
 
 type RecState = "idle" | "starting" | "recording" | "denied" | "unavailable" | "stopped" | "error"
 
+const ENABLED_KEY = "copiloto_camera_enabled_v1"
+
+function persistEnabled(on: boolean) {
+  try { window.localStorage.setItem(ENABLED_KEY, on ? "1" : "0") } catch { /* private mode */ }
+}
+
 const core = {
   state: "idle" as RecState,
+  // §222: OFF unless Miguel taps the switch in THIS session. The
+  // persisted flag records his last choice; it is never used to
+  // auto-start the camera or ask permission on open/reopen.
+  enabled: false,
   mounts: 0,
+  unmountTimer: null as ReturnType<typeof setTimeout> | null,
   stream: null as MediaStream | null,
   recorder: null as MediaRecorder | null,
   mime: "",
@@ -231,9 +248,18 @@ function teardown(endState: RecState) {
   core.setState(endState)
 }
 
+function setEnabled(on: boolean) {
+  core.enabled = on
+  persistEnabled(on)
+  core.emit()
+}
+
 async function acquire() {
+  // §222: only ever called from Miguel's tap on the switch.
+  if (!core.enabled) return
   if (core.state === "recording" || core.state === "starting") return
   if (typeof window === "undefined" || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    setEnabled(false)
     core.setState("unavailable")
     return
   }
@@ -242,12 +268,12 @@ async function acquire() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: true })
   } catch {
-    if (core.mounts > 0) core.setState("denied")
-    else core.setState("idle")
+    setEnabled(false)
+    core.setState("denied")
     return
   }
-  if (core.mounts === 0) {
-    // Every screen closed while the permission prompt was up: release.
+  if (!core.enabled) {
+    // Miguel turned it off while the permission prompt was up: release.
     stream.getTracks().forEach((t) => t.stop())
     core.setState("idle")
     return
@@ -260,6 +286,7 @@ async function acquire() {
     rec = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: RECORDER_BPS }) : new MediaRecorder(stream, { videoBitsPerSecond: RECORDER_BPS })
   } catch {
     stopTracks()
+    setEnabled(false)
     core.setState("error")
     return
   }
@@ -271,51 +298,74 @@ async function acquire() {
     if (core.recorder === rec) {
       core.recorder = null
       stopTracks()
-      if (core.state === "recording") core.setState("stopped")
+      if (core.state === "recording") { setEnabled(false); core.setState("stopped") }
     }
   }
   rec.onerror = () => {
-    if (core.recorder === rec) teardown("error")
+    if (core.recorder === rec) { setEnabled(false); teardown("error") }
   }
   stream.getVideoTracks().forEach((track) => {
     track.onended = () => {
       // The camera itself went away (app backgrounded, device busy…):
       // the light must go off — never claim a recording that is not live.
-      if (core.recorder === rec) teardown("stopped")
+      if (core.recorder === rec) { setEnabled(false); teardown("stopped") }
     }
   })
   try {
     rec.start(SEGMENT_MS)
   } catch {
+    setEnabled(false)
     teardown("error")
     return
   }
   if (rec.state === "recording") core.setState("recording")
-  else teardown("error")
+  else { setEnabled(false); teardown("error") }
 }
 
 function mountCore() {
   core.mounts += 1
-  if (core.mounts === 1) void acquire()
+  if (core.unmountTimer) {
+    clearTimeout(core.unmountTimer)
+    core.unmountTimer = null
+  }
+  // §222: mounting a screen NEVER starts the camera and NEVER asks
+  // permission. Only Miguel's tap on the switch does.
 }
 
 function unmountCore() {
   core.mounts = Math.max(0, core.mounts - 1)
-  if (core.mounts === 0) {
-    // Last screen closed: stop for real and release the camera.
-    const rec = core.recorder
-    core.recorder = null
-    if (rec && rec.state !== "inactive") {
-      rec.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) void idbAddSegment(ev.data, core.mime || ev.data.type || "video/webm")
+  if (core.mounts === 0 && !core.unmountTimer) {
+    // Short grace so moving TODAY -> Trip Detail keeps one recording
+    // without a new permission prompt; if no screen comes back, stop
+    // for real, release the camera and stay OFF.
+    core.unmountTimer = setTimeout(() => {
+      core.unmountTimer = null
+      if (core.mounts > 0) return
+      setEnabled(false)
+      const rec = core.recorder
+      core.recorder = null
+      if (rec && rec.state !== "inactive") {
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) void idbAddSegment(ev.data, core.mime || ev.data.type || "video/webm")
+        }
+        rec.onstop = () => stopTracks()
+        try { rec.stop() } catch { stopTracks() }
+      } else {
+        stopTracks()
       }
-      rec.onstop = () => stopTracks()
-      try { rec.stop() } catch { stopTracks() }
-    } else {
-      stopTracks()
-    }
-    core.setState("idle")
+      core.setState("idle")
+    }, 2500)
   }
+}
+
+function turnOn() {
+  setEnabled(true)
+  void acquire()
+}
+
+function turnOff() {
+  setEnabled(false)
+  stopRecordingNow()
 }
 
 function stopRecordingNow() {
@@ -329,11 +379,11 @@ function stopRecordingNow() {
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && core.mounts > 0 && (core.state === "stopped" || core.state === "error")) {
-      // Back in the foreground after an interruption: resume real recording.
-      void acquire()
-    }
+    // §222: coming back to the foreground NEVER restarts the camera
+    // and NEVER asks permission. If the system killed it, it stays
+    // OFF until Miguel taps the switch again.
     if (document.visibilityState === "hidden" && core.recorder && core.recorder.state !== "recording") {
+      setEnabled(false)
       core.setState("stopped")
     }
   })
@@ -356,13 +406,14 @@ function fmtWhen(ts: number): string {
 
 export function RecordingIndicator() {
   const [state, setState] = useState<RecState>(core.state)
+  const [enabled, setEnabledState] = useState(core.enabled)
   const [open, setOpen] = useState(false)
   const [segs, setSegs] = useState<SegMeta[]>([])
   const [playUrl, setPlayUrl] = useState<string | null>(null)
   const playIdRef = useRef<number | null>(null)
 
   useEffect(() => {
-    const fn = () => setState(core.state)
+    const fn = () => { setState(core.state); setEnabledState(core.enabled) }
     core.listeners.add(fn)
     fn()
     mountCore()
@@ -374,7 +425,6 @@ export function RecordingIndicator() {
 
   useEffect(() => {
     if (state !== "recording") {
-      setOpen(false)
       if (playUrl) {
         URL.revokeObjectURL(playUrl)
         setPlayUrl(null)
@@ -384,7 +434,8 @@ export function RecordingIndicator() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state])
 
-  if (state !== "recording") return null
+  const recording = state === "recording"
+  const starting = state === "starting"
 
   const refreshList = () => {
     void idbListSegments().then(setSegs)
@@ -418,10 +469,7 @@ export function RecordingIndicator() {
 
   return createPortal(
     <>
-      <button
-        type="button"
-        aria-label="Recording in progress — tap to manage recordings"
-        onClick={togglePanel}
+      <div
         style={{
           position: "fixed",
           top: "calc(env(safe-area-inset-top, 0px) + 10px)",
@@ -429,35 +477,74 @@ export function RecordingIndicator() {
           zIndex: 2147483000,
           display: "flex",
           alignItems: "center",
-          gap: 5,
-          width: 34,
-          height: 28,
-          padding: "0 7px",
+          gap: 6,
+          height: 32,
+          padding: "0 6px 0 8px",
           borderRadius: 999,
           border: "1px solid rgba(255,255,255,0.18)",
           background: "rgba(10,14,22,0.55)",
           backdropFilter: "blur(4px)",
-          cursor: "pointer",
         }}
       >
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style={{ color: "#c7d2e0", flex: "none" }}>
-          <path d="M6.75 2.988a3 3 0 0 1 1.5 2.597v1.097a3 3 0 0 0 3 3h.993A3 3 0 0 0 15 7.085v-1.097a3 3 0 0 1 1.5-2.597" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-          <path d="M9.75 8.25H6a2.25 2.25 0 0 0-2.25 2.25v8.25A2.25 2.25 0 0 0 6 19.5h12a2.25 2.25 0 0 0 2.25-2.25v-8.25a2.25 2.25 0 0 0-2.25-2.25H15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        </svg>
-        <span
-          aria-hidden="true"
+        <button
+          type="button"
+          aria-label={recording ? "Recording in progress — tap to manage recordings" : "Camera off — tap to manage recordings"}
+          onClick={togglePanel}
+          style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: "none", padding: 2, cursor: "pointer" }}
+        >
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style={{ color: recording ? "#c7d2e0" : "#7d8aa0", flex: "none" }}>
+            <path d="M6.75 2.988a3 3 0 0 1 1.5 2.597v1.097a3 3 0 0 0 3 3h.993A3 3 0 0 0 15 7.085v-1.097a3 3 0 0 1 1.5-2.597" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            <path d="M9.75 8.25H6a2.25 2.25 0 0 0-2.25 2.25v8.25A2.25 2.25 0 0 0 6 19.5h12a2.25 2.25 0 0 0 2.25-2.25v-8.25a2.25 2.25 0 0 0-2.25-2.25H15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+          </svg>
+          {recording && (
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: "#3b82f6",
+                boxShadow: "0 0 8px 2px #3b82f6",
+                animation: "recBlinkReal 1s steps(2, start) infinite",
+                flex: "none",
+              }}
+            />
+          )}
+          <style>{`@keyframes recBlinkReal { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }`}</style>
+        </button>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={enabled ? "Turn camera off" : "Turn camera on"}
+          onClick={() => (enabled ? turnOff() : turnOn())}
           style={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            background: "#3b82f6",
-            boxShadow: "0 0 8px 2px #3b82f6",
-            animation: "recBlinkReal 1s steps(2, start) infinite",
+            width: 40,
+            height: 22,
+            borderRadius: 999,
+            border: "1px solid rgba(255,255,255,0.25)",
+            background: enabled ? "#2563eb" : "rgba(255,255,255,0.14)",
+            position: "relative",
+            cursor: "pointer",
             flex: "none",
+            padding: 0,
           }}
-        />
-        <style>{`@keyframes recBlinkReal { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }`}</style>
-      </button>
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              top: 2,
+              left: enabled ? 20 : 2,
+              width: 16,
+              height: 16,
+              borderRadius: "50%",
+              background: "#fff",
+              transition: "left 0.15s ease",
+            }}
+          />
+        </button>
+      </div>
 
       {open && (
         <div
@@ -465,7 +552,7 @@ export function RecordingIndicator() {
           aria-label="Recordings saved on this phone"
           style={{
             position: "fixed",
-            top: "calc(env(safe-area-inset-top, 0px) + 46px)",
+            top: "calc(env(safe-area-inset-top, 0px) + 50px)",
             right: 10,
             zIndex: 2147483000,
             width: 300,
@@ -488,6 +575,22 @@ export function RecordingIndicator() {
           <p style={{ margin: "6px 0 10px", color: "#9aa8bc", fontSize: 12 }}>
             Saved only on this phone — nothing is uploaded. The oldest delete themselves past ~300 MB.
           </p>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: "rgba(255,255,255,0.05)", borderRadius: 10, padding: "8px 10px", marginBottom: 10 }}>
+            <span style={{ fontSize: 12.5 }}>
+              <strong style={{ display: "block", fontSize: 12.5 }}>Camera {enabled ? "ON" : "OFF"}</strong>
+              <span style={{ color: "#9aa8bc", fontSize: 11.5 }}>Off by default. It starts only when you turn it on — permission is asked only then, never when the app opens.</span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={enabled}
+              aria-label={enabled ? "Turn camera off" : "Turn camera on"}
+              onClick={() => (enabled ? turnOff() : turnOn())}
+              style={{ width: 46, height: 26, borderRadius: 999, border: "1px solid rgba(255,255,255,0.25)", background: enabled ? "#2563eb" : "rgba(255,255,255,0.14)", position: "relative", cursor: "pointer", flex: "none", padding: 0 }}
+            >
+              <span aria-hidden="true" style={{ position: "absolute", top: 2, left: enabled ? 24 : 2, width: 20, height: 20, borderRadius: "50%", background: "#fff", transition: "left 0.15s ease" }} />
+            </button>
+          </div>
 
           {playUrl && (
             <video src={playUrl} controls autoPlay playsInline style={{ width: "100%", borderRadius: 10, marginBottom: 10, background: "#000" }} />
@@ -519,13 +622,15 @@ export function RecordingIndicator() {
           )}
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {recording && (
             <button
               type="button"
-              onClick={() => { stopRecordingNow(); setOpen(false) }}
+              onClick={() => { turnOff(); setOpen(false) }}
               style={{ flex: 1, background: "#b91c1c", color: "#fff", border: "none", borderRadius: 8, padding: "8px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
             >
-              Stop recording
+              Turn camera off
             </button>
+            )}
             {segs.length > 0 && (
               <button
                 type="button"

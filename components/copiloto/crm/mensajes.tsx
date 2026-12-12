@@ -40,6 +40,7 @@ import { RequestDocsButton } from "./request-docs"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { agendaBlockForBill, billSourceMarker, companyFromText, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { approvedWithoutOutbox, isConcluded, signedName } from "@/lib/crm/message-conclude"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey, todayKey } from "./helpers"
 import { tx } from "./i18n"
@@ -209,6 +210,31 @@ export function messageAttended(ctx: CrmCtx, m: CRMMessage): "agenda" | "reserva
   const bill = extractBill(m.body || "", { fromName: m.fromName || m.chatName, fromPhone: m.fromPhone })
   if (agendaBlockForBill(ctx.blocks, m.id, bill, [m.fromName || "", m.chatName || "", m.fromPhone || ""])) return "agenda"
   return null
+}
+
+/**
+ * §196: atendido que CONCLUYE. Pendiente: igual que siempre
+ * (messageAttended). No pendiente (aprobado/enviado): solo concluye
+ * si el viaje ya se hizo (Completed/arrived/onboard, o ida de round
+ * trip cerrada) o es bill en agenda — una reserva FUTURA enlazada
+ * NO esconde un aprobado sin cola: su banner debe verse para
+ * encolarlo una vez o concluirlo sin enviar.
+ */
+export function concludedAttended(ctx: CrmCtx, m: CRMMessage): "agenda" | "reservation" | null {
+  const att = messageAttended(ctx, m)
+  if (!att || m.status === "pending" || att === "agenda") return att
+  const known = clientForMessage(m, ctx.clients)
+  const clientIds = new Set([m.clientId, known?.id].filter(Boolean))
+  const today = new Date().toLocaleDateString("en-CA")
+  const msgAt = m.createdAt || ""
+  const done = (r: (typeof ctx.reservations)[number]) =>
+    r.status === "Completed" || r.stage === "arrived" || r.stage === "onboard" ||
+    (r.leg === "return" && !!r.outboundDoneAt && !!msgAt && msgAt <= r.outboundDoneAt)
+  if (m.reservationId) {
+    const linked = ctx.reservations.find((r) => r.id === m.reservationId)
+    return linked && done(linked) ? "reservation" : null
+  }
+  return ctx.reservations.some((r) => clientIds.has(r.clientId) && r.serviceDate && r.serviceDate <= today && done(r)) ? "reservation" : null
 }
 
 export function pendingByView(ctx: CrmCtx): Record<LaneViewKey, number> {
@@ -526,7 +552,10 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
     // Ignorar (diseño de Miguel, 2026-11-28 ~20:13 EST): el mensaje
     // ignorado SALE de la bandeja principal — vive en el historial
     // de su cliente con la etiqueta IGNORED. No es un borrado.
-    .filter((m) => isConversationMsg(m) && m.status !== "discarded" && !(m.status === "pending" && messageAttended(ctx, m)) && msgViewKey(m) === view)
+    // §196: concluido (respondido/enviado/viaje hecho) sale de la
+    // bandeja y queda en la historia — antes aprobado/enviado/
+    // saliente se quedaban para siempre (foto Mrs. Shah 19:33).
+    .filter((m) => isConversationMsg(m) && !isConcluded(m, ctx.messages, concludedAttended(ctx, m)) && msgViewKey(m) === view)
     .sort((a, b) => {
       const pa = (a.sourceType === "reservation_scan" ? a.sourceReviewState === "pending" || a.sourceReviewState === "needs_review" : a.status === "pending" && !messageAttended(ctx, a)) ? 0 : 1
       const pb = (b.sourceType === "reservation_scan" ? b.sourceReviewState === "pending" || b.sourceReviewState === "needs_review" : b.status === "pending" && !messageAttended(ctx, b)) ? 0 : 1
@@ -554,6 +583,8 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
       // §195: código corto («15») no es nombre — si el texto
       // identifica la compañía («your Verizon bill»), esa manda.
       companyFromText(m.body || "") ||
+      // §196: firma en el texto («… mrs Shah») pinta el nombre.
+      signedName(m.body) ||
       parseMessageForReservation(m.body || "", new Date()).senderName ||
       named(m.chatName) ||
       m.fromPhone ||
@@ -659,7 +690,11 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 {m.refCode ? <small>{m.refCode}</small> : null}
               </span>
               <span className="chipsrow">
-                <CategoryChip category={effectiveCategory(clientForMessage(m, ctx.clients))} />
+                {/* §196: identificado (ficha, reserva o firma en el
+                    texto) no pinta TO CLASSIFY ni número crudo solo. */}
+                {(clientForMessage(m, ctx.clients) || m.reservationId || signedName(m.body))
+                  ? (clientForMessage(m, ctx.clients) ? <CategoryChip category={effectiveCategory(clientForMessage(m, ctx.clients))} /> : null)
+                  : <CategoryChip category={effectiveCategory(undefined)} />}
                 <span className={"stchip st-" + statusClass}>{tx(statusLabel.toUpperCase())}</span>
                 {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
                 {chip && <span className={"stchip " + chip.cls + " dlvchip"}>{tx(chip.text)}</span>}
@@ -676,10 +711,20 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 </span>
               </div>
             )}
-            {m.status === "approved" && !m.sendState && !m.sendError && (
+            {approvedWithoutOutbox(m, ctx.messages) && (
               <div className="infobanner" role="note">
                 <span className="ib-ic" aria-hidden="true">⚠</span>
-                <span>{tx("Approved, but it never entered the outbox — open it and approve again to queue it, or delete it.")}</span>
+                <span>
+                  {tx("Approved, but it never entered the outbox and nothing was sent. If you already answered by hand, conclude it — nothing will be sent.")}
+                  {" "}
+                  <button type="button" className="btn" onClick={() => { ctx.saveMessage({ ...m, status: "discarded", sendState: "", updatedAt: new Date().toISOString() }); ctx.toast(tx("Concluded. Nothing was sent. It stays in the client record.")) }}>
+                    {tx("ALREADY ANSWERED — CONCLUDE, SEND NOTHING")}
+                  </button>
+                  {" "}
+                  <button type="button" className="btn" onClick={() => void ctx.approveMessage(m, (m.approvedReply || m.draftReply || "").trim())}>
+                    {tx("QUEUE IT ONCE")}
+                  </button>
+                </span>
               </div>
             )}
             {m.sourceType !== "reservation_scan" && m.direction !== "outbound" && <AddToCalendar ctx={ctx} m={m} />}
