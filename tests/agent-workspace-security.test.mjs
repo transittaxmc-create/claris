@@ -48,7 +48,7 @@ test("TODAY scanner uses the selected Sala agent's own vision API without fallba
   assert.match(scanRoute, /selected Sala agent does not currently support direct image scanning/)
   assert.match(scanRoute, /No fallback was used/)
   assert.match(scanRoute, /readerProvider === "openai"/)
-  assert.match(scanRoute, /readerProvider === "anthropic"/)
+  assert.match(scanRoute, /claude-sonnet-4-5/)
   assert.match(scanRoute, /readerProvider === "gemini"/)
 })
 
