@@ -8,6 +8,8 @@ const permissions = read("app/api/agent-tool-permissions/route.ts")
 const chat = read("app/api/ai-chat/route.ts")
 const salaBridge = read("app/api/agents/sala-bridge/route.ts")
 const provenance = read("lib/crm/agent-provenance.ts")
+const scanRoute = read("app/api/scan-receipt/route.ts")
+const scanner = read("components/copiloto/receipt-scanner.tsx")
 const status = read("app/api/agents/status/route.ts")
 const agentKeys = read("lib/crm/agent-keys.ts")
 const settingsAgents = read("app/api/crm/settings/agents/route.ts")
@@ -36,6 +38,18 @@ test("provider dispatch rejects missing, foreign, and non-participant cloud thre
   assert.match(chat, /signAgentProvenance/)
   assert.match(salaBridge, /signAgentProvenance/)
   assert.match(provenance, /timingSafeEqual/)
+})
+
+test("TODAY scanner uses the selected Sala agent's own vision API without fallback", () => {
+  assert.match(workspace, /copiloto_agent_last_selected_provider/)
+  assert.match(scanner, /provider: readerProvider/)
+  assert.match(scanner, /AI reader · Sala agent/)
+  assert.match(scanRoute, /getBuiltInAgentKey\(readerProvider/)
+  assert.match(scanRoute, /selected Sala agent does not currently support direct image scanning/)
+  assert.match(scanRoute, /No fallback was used/)
+  assert.match(scanRoute, /readerProvider === "openai"/)
+  assert.match(scanRoute, /readerProvider === "anthropic"/)
+  assert.match(scanRoute, /readerProvider === "gemini"/)
 })
 
 test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
