@@ -139,7 +139,9 @@ test("ai-chat dispatches openrouter through the package fallback and signs the a
 
 test("threads accept openrouter participants and preserve the answering model's signature", () => {
   assert.ok(threads.includes('ALLOWED = new Set(["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter"'), "thread API includes the OpenRouter provider")
-  assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
+  assert.match(threads, /trustedAgentName = signed\.modelName \|\| AGENT_LABELS\[agentId\]/)
+  assert.match(threads, /trustedAgentName = AGENT_LABELS\[agentId\]/)
+  assert.doesNotMatch(threads, /m\.agentName/)
 })
 
 test("manual index and sections record the openrouter free package (§82)", () => {
