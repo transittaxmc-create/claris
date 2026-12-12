@@ -1713,6 +1713,7 @@ export function AgentWorkspace() {
   }
 
   const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false, agentMode: "coordinated" | "free" = mode, isCoordinator = false, localOnly = false) => {
+    try { localStorage.setItem("copiloto_agent_last_selected_provider", provider) } catch {}
     const response = await fetch("/api/ai-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
