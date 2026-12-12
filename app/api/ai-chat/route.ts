@@ -1710,9 +1710,11 @@ export async function POST(req: Request) {
   try {
     const data = (await res.clone().json()) as Record<string, unknown>
     if (data.success !== true || typeof data.reply !== "string") return res
-    if (data.reply.includes("copiloto-action")) {
-      data.reply = await executeAgentActions(data.reply, provider, threadId)
+    let finalReply = data.reply
+    if (finalReply.includes("copiloto-action")) {
+      finalReply = await executeAgentActions(finalReply, provider, threadId)
     }
+    data.reply = finalReply
     const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
     if (!signingSecret) {
       return NextResponse.json({ error: "agent_provenance_signing_unavailable" }, { status: 503 })
@@ -1721,7 +1723,7 @@ export async function POST(req: Request) {
       signingSecret,
       provider,
       threadId,
-      data.reply,
+      finalReply,
       typeof data.modelName === "string" ? data.modelName : "",
     )
     return NextResponse.json(data)
