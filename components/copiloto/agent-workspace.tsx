@@ -161,7 +161,7 @@ export const AGENT_KEY_LINKS: Record<ProviderId, string> = {
   anthropic: "https://console.anthropic.com/settings/keys",
   gemini: "https://aistudio.google.com/apikey",
   xai: "https://console.x.ai",
-  openrouter: "https://openrouter.ai/keys",
+  openrouter: "https://openrouter.ai/settings/keys",
   zai: "https://z.ai/manage-apikey/apikey-list",
   groq: "https://console.groq.com/keys",
   cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
