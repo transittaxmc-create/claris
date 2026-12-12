@@ -2593,7 +2593,7 @@ export function AgentWorkspace() {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="flex justify-center px-6">
                       <div className="max-w-[92%] rounded-lg bg-[#0B2440] px-3 py-1.5 text-center shadow-sm ring-1 ring-white/[0.06]">
-                        <p className="whitespace-pre-wrap break-words text-[16px] leading-7 text-slate-100">{message.content} <span className="text-[13px] text-slate-400">{displayTime}</span></p>
+                        <p className="whitespace-pre-wrap break-words text-[16px] leading-7 text-slate-100">{message.content} <span className="text-[13px] text-slate-400">{message.time}</span></p>
                       </div>
                     </div>
                   )
