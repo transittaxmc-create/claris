@@ -395,8 +395,12 @@ export async function executeAgentActions(
   const lines: string[] = []
   if (actions.length) {
     const cfg = await readServiceConfig()
-    if (!approval || !cfg.accessEnabled) {
-      lines.push("⚠️ Change NOT uploaded: explicit owner authorization for this exact agent and file is required, and both access switches must be ON.")
+    if (!cfg.accessEnabled) {
+      lines.push("⚠️ Change NOT uploaded: the master service-access switch is OFF.")
+    } else if (!approval) {
+      for (const action of actions) {
+        lines.push(`⚠️ NOT submitted: ${action.path}. To authorize only this agent and this exact file for this chat turn, add this exact line to your message: AUTORIZO AGENTE ${agentId} PARA github_write_file EN ${action.path}`)
+      }
     } else {
       const admin = await crmSupabaseAdminReady()
       if (!admin) {
