@@ -201,7 +201,7 @@ export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promis
     // sube: no hay ítem al que amarrarla. Se queda en el teléfono y, si
     // envejece una semana sin dueño, se limpia — nunca se pierde un
     // registro por ella ni se crea un archivo huérfano en la nube.
-    const exists = await deps.entryExists(capture.entryId).catch(() => false)
+    const exists = await Promise.resolve().then(() => deps.entryExists(capture.entryId)).catch(() => false)
     if (!exists) {
       if (deps.deleteCapture && new Date(deps.nowIso()).getTime() - new Date(capture.createdAt).getTime() > ORPHAN_CAPTURE_MAX_AGE_MS) {
         await deps.deleteCapture(capture.entryId).catch(() => {})
@@ -213,15 +213,17 @@ export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promis
       const result = await deps.uploadCapture(capture)
       const done = applyIncomeUploadSuccess(capture, result.path, deps.nowIso())
       await deps.storeCapture(done).catch(() => {})
-      await deps
-        .markEntryUploaded(capture.entryId, {
-          bucket: "crm-client-photos",
-          path: result.path,
-          sha256: result.sha256,
-          mimeType: result.mimeType,
-          byteSize: result.byteSize,
-          savedAt: result.savedAt,
-        })
+      await Promise.resolve()
+        .then(() =>
+          deps.markEntryUploaded(capture.entryId, {
+            bucket: "crm-client-photos",
+            path: result.path,
+            sha256: result.sha256,
+            mimeType: result.mimeType,
+            byteSize: result.byteSize,
+            savedAt: result.savedAt,
+          }),
+        )
         .catch(() => false)
       uploaded++
     } catch (error) {

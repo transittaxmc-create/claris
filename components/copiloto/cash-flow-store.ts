@@ -2,10 +2,10 @@
 // LIBRO MAYOR (Cash Flow Register)
 // ============================================================================
 
-import type { CashFlowEntry, CashFlowOrigin, Expense, Trip, ScheduledEntry, ScheduleOverride } from "./types"
+import type { CashFlowEntry, CashFlowOrigin, Expense, Trip, ScheduledEntry } from "./types"
 import { netOf, tripDateOf, migrateCategory } from "./types"
 import { FINANCE_SCHEDULES_KEY, FINANCE_SYNCED_EVENT } from "./finance-sync"
-import { SCHEDULE_OVERRIDES_KEY, isRealIsoDate } from "./dinero-forecast"
+import { SCHEDULE_OVERRIDES_KEY, isRealIsoDate, type ScheduleOverride } from "./dinero-forecast"
 
 export const LEDGER_KEY = "claris_cash_flow_entries"
 

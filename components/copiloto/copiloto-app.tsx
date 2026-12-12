@@ -48,7 +48,7 @@ import {
   ruleKeyFor,
   syncBillToProjections,
 } from "./bill-payments"
-import { buildBackupBundle, buildBackupHtml, collectAppKeys } from "@/lib/backup"
+import { buildBackupHtml, collectAppKeys } from "@/lib/backup"
 import {
   addExpenseTombstone,
   addTombstone,
@@ -775,11 +775,20 @@ export function CopilotoApp() {
   function applyExpenseUpdates(
     updates: { expenseId: string; category?: string; classification?: "business" | "personal" }[],
   ): number {
-    const result = applyExpenseUpdatesToExpenses(expensesRef.current, updates)
-    if (result.applied === 0) return 0
+    const knownIds = new Set(expensesRef.current.map((e) => e.id))
+    const applied = new Set(updates.filter((u) => knownIds.has(u.expenseId)).map((u) => u.expenseId)).size
+    if (applied === 0) return 0
+    const result = applyExpenseUpdatesToExpenses(
+      expensesRef.current,
+      updates.map((u) => ({
+        id: u.expenseId,
+        ...(u.category !== undefined ? { category: u.category } : {}),
+        ...(u.classification !== undefined ? { classification: u.classification } : {}),
+      })),
+    )
     expensesRef.current = result.expenses
     setExpenses(result.expenses.map((e) => stampExpense(e)))
-    return result.applied
+    return applied
   }
 
   function applySchedules(entries: ScheduledEntry[]): number {
@@ -1239,9 +1248,24 @@ export function CopilotoApp() {
 
   function exportFullBackup() {
     persist(tripsRef.current, expensesRef.current)
-    const keys = collectAppKeys()
-    const bundle = buildBackupBundle(keys)
-    const html = buildBackupHtml(bundle, getAppLang())
+    const input = {
+      date: localDateKey(new Date()),
+      trips: tripsRef.current.map((t) => ({
+        date: tripDateOf(t),
+        platform: t.platform,
+        gross: grossOf(t),
+        net: netOf(t),
+      })),
+      expenses: expensesRef.current.map((e) => ({
+        date: e.date,
+        vendor: e.vendor,
+        category: e.category,
+        amount: e.amount,
+        classification: e.classification,
+      })),
+      keys: collectAppKeys(localStorage),
+    }
+    const html = buildBackupHtml(input, getAppLang())
     const blob = new Blob([html], { type: "text/html" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
@@ -1508,7 +1532,7 @@ export function CopilotoApp() {
               }}
             />
           )}
-          {tab === "DASH" && <DashScreen trips={trips} expenses={expenses} shift={shift} />}
+          {tab === "DASH" && <DashScreen trips={trips} expenses={expenses} />}
           {tab === "V1DASH" && (
             <V1DashScreen trips={trips} expenses={expenses} shift={shift} onGoData={() => setTab("DATA")} />
           )}

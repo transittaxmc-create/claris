@@ -1,8 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // Auditoría integral 2026-12-12 (Miguel): ningún error se
+  // ignora para compilar. Si hay error de tipos, el build FALLA
+  // en voz alta. Prohibido reponer ignoreBuildErrors.
   images: {
     unoptimized: true,
   },

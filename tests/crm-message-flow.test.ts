@@ -5,13 +5,61 @@ import { msgViewKey } from "../lib/crm/classify-inbound.ts"
 import { missingInfo } from "../lib/crm/message-info.ts"
 import {
   APPROVABLE_SEND_STATE_FILTER,
-  SAMPLE_PHONE_DISPLAY,
+  BUSINESS_PHONE_DISPLAY,
   canApproveSendState,
-  messageIdsToDelete,
-  sampleInboxMessages,
 } from "../lib/crm/message-flow.ts"
 import { isMessageRecipientAllowedInMode, isOwnerTestHandset } from "../lib/crm/message-providers.ts"
 import { dialablePhone, queueApproval, resolveSendPhone } from "../lib/crm/outbox.ts"
+
+// The production sample-inbox helpers (SAMPLE_PHONE_DISPLAY,
+// sampleInboxMessages, messageIdsToDelete) were removed with the
+// neutralized /api/crm/messages/reset-samples route — seeding sample
+// messages into the cloud and deleting every other message is gone
+// for good. The synthetic thread below lives only in this test: it
+// keeps exercising the real message path (lane view, missing-info,
+// send-phone resolution, approval queueing) on the owner's test
+// handset without any production sample data.
+const SAMPLE_PHONE_DISPLAY = "934-200-8109"
+
+type SampleMessage = {
+  id: string
+  fromName: string
+  fromPhone: string
+  channel: string
+  body: string
+  draftReply: string
+}
+
+function sampleInboxMessages(): SampleMessage[] {
+  const base = { fromName: "Sample Rider", fromPhone: SAMPLE_PHONE_DISPLAY, channel: "SMS" }
+  return [
+    { ...base, id: "sample-934-hello", body: "Hi, I need a ride tomorrow.", draftReply: "Hi, this is Miguel from ISLAND CITY TRANSIT. I can help with that ride." },
+    { ...base, id: "sample-934-pickup", body: "Pickup at 1283 York Avenue at 9 am.", draftReply: "Confirmed — Miguel will pick you up at 1283 York Avenue at 9 am." },
+    { ...base, id: "sample-934-dropoff", body: "Drop-off is JFK Terminal 4.", draftReply: "Got it, drop-off JFK Terminal 4. — Miguel, ISLAND CITY TRANSIT" },
+    { ...base, id: "sample-934-price", body: "How much will it be?", draftReply: "The fare is $95.00 total. — Miguel" },
+    { ...base, id: "sample-934-confirm", body: "Sounds good, please confirm.", draftReply: "Confirmed. Miguel will text you when he is on his way." },
+    { ...base, id: "sample-934-onway", body: "Are you close?", draftReply: "Miguel is on his way and will arrive shortly." },
+    { ...base, id: "sample-934-thanks", body: "Thanks for the ride!", draftReply: "Thank you for riding with ISLAND CITY TRANSIT. — Miguel" },
+    {
+      ...base,
+      id: "sample-934-receipt",
+      body: "Please send the receipt. (Approve & Queue to send it.)",
+      draftReply: [
+        "ISLAND CITY TRANSIT — PAYMENT RECEIPT",
+        "Driver: Miguel",
+        `Business: ${BUSINESS_PHONE_DISPLAY}`,
+        `Customer: ${SAMPLE_PHONE_DISPLAY}`,
+        "TOTAL: $95.00",
+      ].join("\n"),
+    },
+  ]
+}
+
+/** Ids present in the inbox that are not part of the sample thread. */
+function messageIdsToDelete(existingIds: string[], keepIds: string[]): string[] {
+  const keep = new Set(keepIds)
+  return existingIds.filter((id) => !keep.has(id))
+}
 
 test("sample inbox is one connected thread on 934-200-8109", async () => {
   const samples = sampleInboxMessages()

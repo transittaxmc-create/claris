@@ -314,6 +314,7 @@ export type Expense = {
   }
   createdAt?: string
   updatedAt?: string
+  savedAt?: string
 }
 
 export function newExpense(): Expense {
@@ -455,6 +456,13 @@ export type Reconciliation = {
   status?: string
   matchedTripId?: string
   notes?: string
+  // Montos de la reconciliación real (storage/reconciliation los
+  // leen y escriben desde siempre; el tipo no los declaraba y
+  // ignoreBuildErrors lo escondía — auditoría 2026-12-12).
+  expected?: number
+  received?: number
+  note?: string
+  reconciledAt?: string
 }
 
 export type Trip = {
@@ -468,8 +476,12 @@ export type Trip = {
   platformFee: number
   pickup: string
   dropoff: string
+  // Puntos GPS capturados (entry/storage los usan de verdad).
+  pickupLoc?: LocationPoint
+  dropoffLoc?: LocationPoint
   time: string
   ref: string
+  notes?: string
   status: TripStatus
   // Marca de trabajo no realizado (ver TripOutcome). Los viajes
   // guardados antes de esta marca no la traen: undefined = normal.

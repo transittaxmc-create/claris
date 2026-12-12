@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
 import { organizePages } from "@/lib/crm/scan-organize"
+import { PORTAL_UPLOAD_ENABLED } from "@/lib/crm/client-portal"
 
 /** §180 portal cliente (Miguel 2026-12-11): pantalla bonita de
  *  teléfono, logo Brakha Services cuando Miguel lo dé (no
@@ -125,6 +126,7 @@ export default function PortalPage() {
     setPages((p) => { const r = organizePages([...p, ...next]); if (r.warnings.length) setMsg("⚠ " + r.warnings.join(" ")); return r.ordered })
   }
   const send = async () => {
+    setMsg("Not available yet — upload is not open. Please contact Miguel."); return
     if (!pages.length) { setMsg("Add at least one page or PDF."); return }
     setMsg("Sending securely…")
     const joined = await joinPagesPdf(pages)
@@ -135,6 +137,20 @@ export default function PortalPage() {
       if (!r.ok) { setMsg(d.error === "link_expired" ? "This link has expired (24 hours). Please contact Miguel for a new link." : "That file type/size cannot be received."); return }
     }
     setPages([]); setMsg("Received for secure review. Thank you — Miguel will confirm.")
+  }
+
+  if (!PORTAL_UPLOAD_ENABLED) {
+    return (
+      <main style={{ maxWidth: 520, margin: "0 auto", padding: 20, fontFamily: "system-ui", background: "#f8fafc", minHeight: "100vh" }}>
+        <div style={{ textAlign: "center", padding: "18px 0 8px" }}>
+          <div style={{ fontSize: 26, fontWeight: 800, color: "#0a1628" }}>Brakha Services</div>
+          <div style={{ color: "#475569" }}>Secure document upload · not by WhatsApp</div>
+          <div role="alert" style={{ marginTop: 16, padding: 16, borderRadius: 12, background: "#fef3c7", color: "#92400e", fontWeight: 700 }}>
+            Not available yet — document upload is not open. Please contact Miguel; do not send documents here yet.
+          </div>
+        </div>
+      </main>
+    )
   }
 
   const input = { width: "100%", padding: 14, fontSize: 17, borderRadius: 12, border: "1px solid #cbd5e1", marginBottom: 10, boxSizing: "border-box" as const }

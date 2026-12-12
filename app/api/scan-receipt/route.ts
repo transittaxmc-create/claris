@@ -78,7 +78,6 @@ interface AnalysisResult {
   timeToPickup?: string
   pickupTime?: string
   dropoffTime?: string
-  voucherNo?: string
   confirmationNo?: string
   referenceId?: string
   startTime?: string

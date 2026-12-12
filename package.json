@@ -45,6 +45,9 @@
     "test:platform-income": "node --experimental-strip-types --test tests/platform-income.test.ts",
     "test:contact-import": "node --experimental-strip-types --test tests/crm-contact-import.test.ts",
     "test:scan-totals": "node --experimental-strip-types --import ./tests/register-alias.mjs --test tests/scan-totals.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --import ./tests/register-alias.mjs --test tests/*.test.mjs tests/*.test.ts",
+    "test:integral": "node --experimental-strip-types --test tests/integral-audit-2026-12-12.test.ts tests/portal-vault-178-179.test.ts tests/comentario-filtrado-221.test.mjs",
     "test:libro": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/libro-motor-223.test.ts tests/libro-day-close.test.ts"
   },
   "dependencies": {

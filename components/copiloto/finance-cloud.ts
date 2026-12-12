@@ -634,7 +634,7 @@ async function syncNow() {
     // viejo: fusionarla por unión resucitaba lo ya borrado en la nube.
     // Sin datos en la nube (arranque desde cero) sí se parte de lo local.
     const merged =
-      firstContact && keysHaveData(cloud) ? cloud : mergeKeys(baseIdx, local, cloud, firstContact)
+      firstContact && keysHaveData(cloud) ? cloud : mergeKeys(baseIdx ?? {}, local, cloud, firstContact)
 
     // REGLA 3 (anti-vacío): si el fusionado pierde los datos que la nube
     // sí tiene, no se sube: se baja la nube y el teléfono se recupera.

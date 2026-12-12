@@ -24,7 +24,9 @@ export function RequestDocsButton({ clientId, clientName, phone, email, onRecord
   ] : []
   return (
     <>
-      <button type="button" className="btn" disabled={busy} onClick={async () => {
+      {/* Auditoría integral 2026-12-12: portal cerrado hasta que
+          suba el archivo de verdad y Miguel elija bóveda. */}
+      <button type="button" className="btn" disabled title={tx("Not available yet — secure upload is not ready")} onClick={async () => {
         setBusy(true)
         try {
           const r = await fetch("/api/crm/portal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId }) })
@@ -32,7 +34,7 @@ export function RequestDocsButton({ clientId, clientName, phone, email, onRecord
           if (r.ok && d.url) setState({ url: d.url, expiresAt: d.expiresAt })
           else alert(tx("Could not create the link yet — the portal table migration is pending in Supabase."))
         } finally { setBusy(false) }
-      }}>📎 {tx("Request documents (secure link 24h)")}</button>
+      }}>📎 {tx("Request documents")} — {tx("Not available yet")}</button>
       {state && (
         <div className="sheetwrap" role="dialog" aria-modal="true">
           <div className="sheet" style={{ maxWidth: 520 }}>

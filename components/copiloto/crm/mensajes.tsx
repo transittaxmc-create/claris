@@ -671,6 +671,9 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
         // sobrevive a cerrar la hoja; solo se apaga al completar la
         // información, al enviarse, al ignorar o al borrar.
         const banner = infoBanner(m, ctx.clients)
+        // clientForMessage devuelve la vista estrecha (InfoClientLike);
+        // la categoría vive en la ficha completa de ctx.clients.
+        const knownMsgClient = ctx.clients.find((c) => c.id === clientForMessage(m, ctx.clients)?.id)
         return (
           <div key={m.id}>
             <button type="button" className="row msgrow" onClick={() => ctx.openMessage(m.id)}>
@@ -692,8 +695,8 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
               <span className="chipsrow">
                 {/* §196: identificado (ficha, reserva o firma en el
                     texto) no pinta TO CLASSIFY ni número crudo solo. */}
-                {(clientForMessage(m, ctx.clients) || m.reservationId || signedName(m.body))
-                  ? (clientForMessage(m, ctx.clients) ? <CategoryChip category={effectiveCategory(clientForMessage(m, ctx.clients))} /> : null)
+                {(knownMsgClient || m.reservationId || signedName(m.body))
+                  ? (knownMsgClient ? <CategoryChip category={effectiveCategory(knownMsgClient)} /> : null)
                   : <CategoryChip category={effectiveCategory(undefined)} />}
                 <span className={"stchip st-" + statusClass}>{tx(statusLabel.toUpperCase())}</span>
                 {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
@@ -734,7 +737,7 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                     (8109 WhatsApp normal / 1400 Business), no la
                     que el teléfono elija. Hilo, no mensaje exacto:
                     WhatsApp no permite más desde fuera. */}
-                <WhatsAppOpenButtons phone={m.direction === "outbound" ? m.toPhone : m.fromPhone} lane={m.lane} />
+                <WhatsAppOpenButtons phone={(m.direction === "outbound" ? m.toPhone : m.fromPhone) || ""} lane={m.lane} />
               </div>
             )}
             {m.status === "pending" && (
@@ -1113,7 +1116,9 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const client = ctx.clients.find((c) => c.id === m.clientId)
   // Cliente conocido por el número de origen aunque la fila aún no
   // traiga clientId (D) — y el banner persistente (A) de esta hoja.
-  const knownClient = client || clientForMessage(m, ctx.clients)
+  // La ficha COMPLETA (categoría/notas incluidas), no la vista
+  // estrecha InfoClientLike que devuelve clientForMessage.
+  const knownClient = client || ctx.clients.find((c) => c.id === clientForMessage(m, ctx.clients)?.id)
   const banner = infoBanner(m, ctx.clients)
   const linkedRes = m.reservationId ? ctx.reservations.find((r) => r.id === m.reservationId) : undefined
   const dupRes = dupResId ? ctx.reservations.find((r) => r.id === dupResId) : undefined
@@ -1440,7 +1445,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
           {/whatsapp/i.test(m.channel || "") && whatsappThreadUrl(m.direction === "outbound" ? m.toPhone : m.fromPhone, m.lane) && (
-            <WhatsAppOpenButtons phone={m.direction === "outbound" ? m.toPhone : m.fromPhone} lane={m.lane} />
+            <WhatsAppOpenButtons phone={(m.direction === "outbound" ? m.toPhone : m.fromPhone) || ""} lane={m.lane} />
           )}
           {effectiveCategory(knownClient) === "client" && (
             <RequestDocsButton clientId={knownClient?.id} clientName={displayName} phone={m.direction === "outbound" ? (m.toPhone || "") : (m.fromPhone || "")} />

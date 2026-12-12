@@ -68,15 +68,15 @@ test("§155 sync contra copia vieja de Supabase: la línea borrada NO resucita",
   // Miguel desliza y borra la del día 11.
   deleteProjectionLine({ entry: { id: "e-1" }, date: "2026-12-11" }, null, "2026-12-10T18:00:00.000Z")
   const local = collectLocalFinance(null, "2026-12-10T18:01:00.000Z")!
-  assert.ok(local.deletedLedger["e-1"], "tombstone viaja en el sync")
+  assert.ok(local.deletedLedger!["e-1"], "tombstone viaja en el sync")
   // La nube todavía trae la copia vieja con e-1: la mezcla la mata.
   const merged = mergeFinance(local, cloudBefore)
-  assert.deepEqual(merged.ledger.map((t) => t.id), ["e-2"])
+  assert.deepEqual(merged.ledger!.map((t) => t.id), ["e-2"])
   // Cerrar/reabrir: aplicar la mezcla y volver a sincronizar contra la
   // misma copia vieja — sigue sin resucitar.
   applyMergedFinance(merged)
   const again = mergeFinance(collectLocalFinance(null, "2026-12-10T19:00:00.000Z")!, cloudBefore)
-  assert.deepEqual(again.ledger.map((t) => t.id), ["e-2"])
+  assert.deepEqual(again.ledger!.map((t) => t.id), ["e-2"])
   assert.deepEqual(JSON.parse(store.get(FINANCE_LEDGER_KEY)!).map((e: any) => e.id), ["e-2"])
 })
 
@@ -89,7 +89,7 @@ test("§155 tombstone durable aunque la foto de sync se pierda", () => {
   // igual deja tombstone directo en el estado de sync (§142).
   deleteProjectionLine({ entry: { id: "e-9" }, date: "2026-12-11" }, null, "2026-12-10T18:00:00.000Z")
   const local = collectLocalFinance(null, "2026-12-10T18:01:00.000Z")!
-  assert.ok(local.deletedLedger["e-9"])
+  assert.ok(local.deletedLedger!["e-9"])
   assert.deepEqual(mergeFinance(local, cloudBefore).ledger, [])
 })
 
@@ -112,7 +112,7 @@ test("§155 recurrente: borrar la línea del día 11 solo quita ese día", () =>
   assert.ok(after.some((l: any) => l.date === "2026-12-18"), "los demás días siguen")
   // El override viaja en el sync al documento finance (blob).
   const local = collectLocalFinance(null, "2026-12-10T18:01:00.000Z")!
-  assert.match(local.blobs["claris_schedule_overrides"].value, /"skip":true/)
+  assert.match(local.blobs!["claris_schedule_overrides"].value, /"skip":true/)
 })
 
 test("§155 línea no borrable (sin entrada ni recurrente) no toca nada", () => {

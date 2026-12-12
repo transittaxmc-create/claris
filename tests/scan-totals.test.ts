@@ -1736,7 +1736,8 @@ test("§138 no exceptions: an item whose money lives ONLY in its line items (tot
     pickup: "12:40 PM · Shell, Rockaway Turnpike",
     dropoff: "JFK Airport, Queens",
     lineItems: [{ id: "fare", label: "Fare", kind: "base_fare", amount: 48.5 }],
-    reconcileBasis: "unknown",
+    reconcileBasis: null,
+    unrecognizedFields: [],
     uncertainFields: [],
   }
   const entry = { id: "income-lines-only", amount: 0, date: "2026-11-24", platformIncome: linesOnly }
@@ -1769,6 +1770,7 @@ test("§138 printed toll: it lands in the trip's TOLL line — added into the br
     grossAmount: 33.59,
     displayedTotal: 33.59,
     reconcileBasis: "displayed",
+    unrecognizedFields: [],
     uncertainFields: [],
   }
   const uberTrip = buildTripFromPlatformIncome({ id: "trip-uber-toll", entryId: "income-uber-toll", amount: 33.59, date: DAY, draft: uberToll, nowIso: "2026-12-08T22:00:00.000Z", fallbackTime: "09:00" })
@@ -1830,7 +1832,7 @@ test("§138 the question's YES: the toll joins the trip's TOLL line — on top o
   assert.equal(uberAdded.amountDelta, 0)
   assert.equal(uberAdded.grossAmount, 50)
   assert.equal(uberAdded.lineItems.some((l) => l.kind === "toll" && l.amount === 7.46), true)
-  const uberTrip = buildTripFromPlatformIncome({ id: "trip-uber-route-toll", entryId: "income-uber-route-toll", amount: 50, date: DAY, draft: { schemaVersion: 1, platform: "uber", platformIdentified: true, documentType: "trip_receipt", date: DAY, lineItems: uberAdded.lineItems, grossAmount: 50, displayedTotal: 50, reconcileBasis: "displayed", uncertainFields: [] }, nowIso: "2026-12-08T22:00:00.000Z", fallbackTime: "09:00" })
+  const uberTrip = buildTripFromPlatformIncome({ id: "trip-uber-route-toll", entryId: "income-uber-route-toll", amount: 50, date: DAY, draft: { schemaVersion: 1, platform: "uber", platformIdentified: true, documentType: "trip_receipt", date: DAY, lineItems: uberAdded.lineItems, grossAmount: 50, displayedTotal: 50, reconcileBasis: "displayed", unrecognizedFields: [], uncertainFields: [] }, nowIso: "2026-12-08T22:00:00.000Z", fallbackTime: "09:00" })
   assert.equal(round2(uberTrip.toll), 7.46, "recorded in the TOLL line")
   assert.equal(round2(grossOf(uberTrip)), 50, "totals unchanged — no double count")
 })

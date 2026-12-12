@@ -23,13 +23,95 @@ import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
 import { CLIENT_LIST_TAGS, emptyClient, type Client } from "./types"
 import {
+  cleanExtractedContact,
+  dedupeExtracted,
   parseContactsCsv,
-  parseVCardContacts,
-  pickerContactsToExtracted,
   planContactImport,
   type ExtractedContact,
   type ImportPlanItem,
 } from "@/lib/crm/contact-import"
+
+/* §188: lectura local del .vcf (iPhone: Contacts → Lists → Export)
+ * y de los contactos elegidos en la libreta del teléfono (Contact
+ * Picker, Samsung/Chrome). lib/crm/contact-import no exporta estas
+ * dos funciones; viven aquí y TODO pasa por cleanExtractedContact
+ * (lista blanca + redactor de Social) y dedupeExtracted, igual que
+ * el CSV. De cada contacto se toma UN teléfono: el celular si la
+ * tarjeta lo marca, si no el primero. */
+function decodeVCardValue(value: string, params: string): string {
+  let v = value
+  if (/QUOTED-PRINTABLE/i.test(params)) {
+    const bytes: number[] = []
+    const raw = v.replace(/=$/, "")
+    for (let i = 0; i < raw.length; i++) {
+      if (raw[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(raw.slice(i + 1, i + 3))) {
+        bytes.push(parseInt(raw.slice(i + 1, i + 3), 16))
+        i += 2
+      } else {
+        bytes.push(raw.charCodeAt(i) & 0xff)
+      }
+    }
+    v = new TextDecoder("utf-8").decode(new Uint8Array(bytes))
+  }
+  return v
+    .replace(/\\n/gi, "\n")
+    .replace(/\\,/g, ",")
+    .replace(/\\;/g, ";")
+    .replace(/\\\\/g, "\\")
+    .trim()
+}
+
+function parseVCardContacts(text: string): ExtractedContact[] {
+  const unfolded = String(text ?? "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "")
+  const cards = unfolded.split(/BEGIN:VCARD/i).slice(1)
+  const blocks = cards.length ? cards : [unfolded]
+  const out: ExtractedContact[] = []
+  for (const block of blocks) {
+    const body = block.split(/END:VCARD/i)[0]
+    const fields: Record<string, string> = {}
+    const tels: { value: string; cell: boolean }[] = []
+    for (const line of body.split(/\r\n|\n|\r/)) {
+      const colon = line.indexOf(":")
+      if (colon < 0) continue
+      const left = line.slice(0, colon)
+      const semi = left.indexOf(";")
+      const name = (semi < 0 ? left : left.slice(0, semi)).split(".").pop()?.toUpperCase() || ""
+      const params = semi < 0 ? "" : left.slice(semi + 1)
+      const value = decodeVCardValue(line.slice(colon + 1), params)
+      if (!value) continue
+      if (name === "TEL") {
+        tels.push({ value: value.replace(/^tel:/i, ""), cell: /CELL|MOBILE/i.test(params) })
+      } else if (name === "N" && !fields.name) {
+        const [family = "", given = ""] = value.split(";")
+        fields.name = [given, family].filter(Boolean).join(" ")
+      } else if (name === "FN") fields.name = value
+      else if (name === "EMAIL" && !fields.email) fields.email = value
+      else if (name === "ORG" && !fields.company) fields.company = value.split(";")[0]
+      else if (name === "ADR" && !fields.address) {
+        fields.address = value.split(";").map((s) => s.trim()).filter(Boolean).join(", ")
+      } else if (name === "NOTE" && !fields.notes) fields.notes = value
+    }
+    const phone = (tels.find((t) => t.cell) || tels[0])?.value || ""
+    const contact = cleanExtractedContact({ ...fields, phone })
+    if (contact) out.push(contact)
+  }
+  return dedupeExtracted(out)
+}
+
+function pickerContactsToExtracted(
+  picked: { name?: string[]; tel?: string[]; email?: string[] }[],
+): ExtractedContact[] {
+  const out: ExtractedContact[] = []
+  for (const p of picked) {
+    const contact = cleanExtractedContact({
+      name: p.name?.[0] || "",
+      phone: p.tel?.[0] || "",
+      email: p.email?.[0] || "",
+    })
+    if (contact) out.push(contact)
+  }
+  return dedupeExtracted(out)
+}
 
 type Phase = "pick" | "reading" | "preview" | "done"
 

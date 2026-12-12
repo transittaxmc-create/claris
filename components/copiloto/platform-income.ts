@@ -1249,7 +1249,7 @@ export function markVoucherWithoutReference(draft: PlatformIncomeDraft): Platfor
 // ---------------------------------------------------------------------------
 
 export interface RouteTollAddition {
-  lineItems: PlatformIncomeLineItem[]
+  lineItems: PlatformIncomeLine[]
   grossAmount?: number
   netAmount?: number
   displayedTotal?: number
@@ -1259,7 +1259,7 @@ export interface RouteTollAddition {
 export function applyRouteTollAddition(
   input: {
     platform: IncomePlatform
-    lineItems: PlatformIncomeLineItem[]
+    lineItems: PlatformIncomeLine[]
     grossAmount?: number
     netAmount?: number
     displayedTotal?: number
@@ -1267,7 +1267,7 @@ export function applyRouteTollAddition(
   toll: { plazaName: string; amount: number },
 ): RouteTollAddition {
   const amount = Math.round(Number(toll.amount) * 100) / 100
-  const line: PlatformIncomeLineItem = {
+  const line: PlatformIncomeLine = {
     id: `route-toll-${Date.now()}`,
     label: toll.plazaName,
     kind: "toll",

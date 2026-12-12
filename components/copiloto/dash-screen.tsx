@@ -3,7 +3,8 @@
 import { useMemo } from "react"
 import { Banknote, Car, CircleAlert, PiggyBank, ReceiptText, Wallet } from "lucide-react"
 import { localDateKey } from "@/lib/dates"
-import { grossOf, money, netOf, normalizePlatformName, type Expense, type Trip } from "./types"
+import { grossOf, money, netOf, normalizePlatformName, tripDateOf, type Expense, type Trip } from "./types"
+import { computeDaySummary } from "@/lib/day-summary"
 import { PlatformAvatar } from "./platform-avatar"
 import { RecordingIndicator } from "./recording-indicator"
 
@@ -32,31 +33,10 @@ function StatCard({
 export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expense[] }) {
   const today = localDateKey(new Date())
 
-  const data = useMemo(() => {
-    const gross = trips.reduce((s, t) => s + grossOf(t), 0)
-    const fee = trips.reduce((s, t) => s + (Number(t.platformFee) || 0), 0)
-    const net = gross - fee
-    const tips = trips.reduce((s, t) => s + (Number(t.tips) || 0), 0)
-    const tolls = trips.reduce((s, t) => s + (Number(t.toll) || 0), 0)
-    const pending = trips.filter((t) => t.status === "pending")
-    const pendingAmount = pending.reduce((s, t) => s + netOf(t), 0)
-
-    const byPlatform = new Map<string, { gross: number; count: number }>()
-    for (const t of trips) {
-      const g = byPlatform.get(t.platform) ?? { gross: 0, count: 0 }
-      g.gross += grossOf(t)
-      g.count += 1
-      byPlatform.set(t.platform, g)
-    }
-    const platforms = [...byPlatform.entries()]
-      .map(([platform, v]) => ({ platform, ...v }))
-      .sort((a, b) => b.gross - a.gross)
-
-    const expensesToday = expenses.filter((e) => e.date === today)
-    const expensesTotal = expensesToday.reduce((s, e) => s + (Number(e.amount) || 0), 0)
-
-    return { gross, net, tips, tolls, pending, pendingAmount, platforms, expensesTotal, count: trips.length }
-  }, [trips, expenses, today])
+  const data = useMemo(
+    () => computeDaySummary(trips, expenses, today, { dateOf: tripDateOf, grossOf, netOf }),
+    [trips, expenses, today],
+  )
 
   const fecha = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -75,7 +55,7 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
       {data.count === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--n1-border)] bg-[var(--s1)] px-6 py-10 text-center">
           <Car className="size-8 text-neutral-600" />
-          <p className="text-sm font-bold text-neutral-300">No trips recorded yet</p>
+          <p className="text-sm font-bold text-neutral-300">No trips recorded today</p>
           <p className="text-xs text-neutral-500">
             Add your first trip in EARNINGS and you'll see your day summary here.
           </p>

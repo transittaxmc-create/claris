@@ -40,7 +40,7 @@ type HistoryMessage = {
 
 const MEDIA_TYPES = new Set(["image", "video", "audio", "document", "sticker"])
 
-export function historyToEvent(msg: HistoryMessage, phoneNumberId: string, displayNumber: string) {
+function historyToEvent(msg: HistoryMessage, phoneNumberId: string, displayNumber: string) {
   const inbound = msg.direction === "inbound"
   // §166: history returns the wamid with base64 padding ("=" at the
   // end); the webhook validates message_id without it and answered

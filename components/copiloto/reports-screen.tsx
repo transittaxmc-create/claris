@@ -557,7 +557,7 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
 
         <BankTxReport />
 
-        <ScheduleCDraft trips={trips} expenses={expenses} from={from} to={to} opts={scOpts} onOpts={setScOpts} />
+        <ScheduleCDraft trips={trips.filter((x) => inRange(tripDateOf(x), from, to)).map((x) => ({ gross: grossOf(x), platformFee: Number(x.platformFee) || 0 }))} expenses={expenses} from={from} to={to} opts={scOpts} onOpts={setScOpts} />
         <TaxWorksheet
           gross={data?.gross ?? 0}
           fees={0}

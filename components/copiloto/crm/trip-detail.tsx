@@ -322,7 +322,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     const newest = [...fresh].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
     const client = ctx.clients.find((c) => c.id === r.clientId)
     const first = (resTitle(ctx, r) || "").split(" ")[0]
-    const quick = quickReplyFor(newest.body || "", first)
+    const quick = quickReplyFor(newest.body || "", first, ctx.vehicle.autoReplies)
     const sug = quick || ((newest.draftReply || "").trim()
       ? (newest.draftReply as string)
       : buildDraftReply({
@@ -396,7 +396,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       (r.dropoffAddress || "").includes("1283 York")
     if (shahReversed) {
       heal215Ref.current = r.id
-      ctx.updateReservation(r.id, {
+      // outbound*Address viajan en RESERVATION_EXTRA_FIELDS y en la
+      // nube (crm-cloud op=/od=) pero faltan en el tipo CRMReservation.
+      const healPatch: Partial<CRMReservation> & {
+        outboundPickupAddress: string
+        outboundDropoffAddress: string
+      } = {
         pickupAddress: r.dropoffAddress,
         dropoffAddress: r.pickupAddress,
         pickupLatitude: r.dropoffLatitude,
@@ -407,7 +412,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         outboundDropoffAddress: r.dropoffAddress,
         fare: 180, tip: 20, tipAmount: 20, fareAllIn: true,
         updatedAt: nowIso,
-      })
+      }
+      ctx.updateReservation(r.id, healPatch)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r?.id, r?.leg, r?.pickupAddress, r?.dropoffAddress])

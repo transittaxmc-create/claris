@@ -20,3 +20,24 @@ export function portalFileVerdict(mime: string, size: number): { verdict: "quara
   // + OCR/clasificación + bóveda elegida por Miguel.
   return { verdict: "quarantine", reason: "awaiting_scan_and_vault_choice" }
 }
+
+// Auditoría integral 2026-12-12 (Vera): el portal NO sube el
+// archivo todavía (solo metadatos) — cerrado a clientes hasta que
+// Miguel elija bóveda y exista upload real. Nada de «Received»
+// falso: botón bloqueado y servidor responde portal_not_available.
+export const PORTAL_UPLOAD_ENABLED = false
+
+// OTP: máximo 5 intentos FALLIDOS por link+IP en una hora. Antes
+// se contaban subidas exitosas (20) y adivinar era ilimitado.
+export const PORTAL_OTP_MAX_FAILED_PER_HOUR = 5
+export const portalOtpBlocked = (failedLastHour: number) =>
+  failedLastHour >= PORTAL_OTP_MAX_FAILED_PER_HOUR
+
+// Dueño: un clientId solo vale si la ficha es del mismo user_id
+// de la sesión/link. Cliente de otro dueño = rechazo.
+export function portalClientBelongsToOwner(
+  client: { user_id?: string | null } | null | undefined,
+  ownerId: string,
+): boolean {
+  return !!client && !!ownerId && client.user_id === ownerId
+}

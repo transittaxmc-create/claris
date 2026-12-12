@@ -7,9 +7,11 @@ import { milesByHalfYear } from "./mileage-log"
 import { computeScheduleC, DEFAULT_SCHEDULE_C_OPTS, type ScheduleCOpts } from "./schedule-c-draft"
 import type { Expense, Trip } from "./types"
 import { grossOf, tripDateOf } from "./types"
+import { suggestDocIdsFromFilename } from "@/lib/tax-checklist"
 
 const STORAGE_KEY = "claris_tax_2026_docs"
 const FILES_KEY = "claris_tax_2026_files"
+const SUGGESTED_KEY = "claris_tax_2026_suggested"
 
 interface DocItem {
   id: string
@@ -87,6 +89,7 @@ export function Tax2026Screen({
 }) {
   const year = 2026
   const [docs, setDocs] = useState<Record<string, boolean>>({})
+  const [suggested, setSuggested] = useState<Record<string, boolean>>({})
   const [files, setFiles] = useState<UploadedFile[]>([])
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -102,6 +105,7 @@ export function Tax2026Screen({
   useEffect(() => {
     setDocs(loadDocs())
     setFiles(loadFiles())
+    try { setSuggested(JSON.parse(localStorage.getItem(SUGGESTED_KEY) || "{}")) } catch {}
   }, [])
 
   const autoStatus = useMemo(() => {
@@ -130,6 +134,11 @@ export function Tax2026Screen({
     const next = { ...docs, [id]: !docs[id] }
     setDocs(next)
     saveDocs(next)
+    if (suggested[id]) {
+      const ns = { ...suggested }; delete ns[id]
+      setSuggested(ns)
+      try { localStorage.setItem(SUGGESTED_KEY, JSON.stringify(ns)) } catch {}
+    }
   }
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -157,23 +166,14 @@ export function Tax2026Screen({
           const next = [...newFiles, ...files].slice(0, 30)
           setFiles(next)
           saveFiles(next)
-          // Auto-mark checklist from filenames
-          const auto: Record<string, boolean> = {}
-          for (const f of newFiles) {
-            const n = f.name.toLowerCase()
-            if (n.includes("1099-k") || n.includes("1099k") || n.includes("1099_k")) auto["1099-k"] = true
-            else if (n.includes("1099-nec") || n.includes("1099nec") || n.includes("1099_nec")) auto["1099-nec"] = true
-            else if (n.includes("1099")) auto["1099-k"] = true
-            if (n.includes("summary") || n.includes("annual") || n.includes("earnings")) auto["annual-summary"] = true
-            if (n.includes("bank") || n.includes("statement") || n.includes("stmt")) auto["bank-statements"] = true
-            if (n.includes("phone") || n.includes("verizon") || n.includes("t-mobile") || n.includes("att")) auto["phone"] = true
-            if (n.includes("tlc") || n.includes("license") || n.includes("permit")) auto["licenses"] = true
-            if (n.includes("return") || n.includes("1040") || n.includes("tax")) auto["prior-return"] = true
-          }
-          if (Object.keys(auto).length) {
-            setDocs((prev) => {
-              const merged = { ...prev, ...auto }
-              saveDocs(merged)
+          // El nombre solo sugiere («Suggested — confirm»); nunca
+          // marca recibido. Recibido lo confirma Miguel tocando.
+          const sug: Record<string, boolean> = {}
+          for (const f of newFiles) for (const id of suggestDocIdsFromFilename(f.name)) sug[id] = true
+          if (Object.keys(sug).length) {
+            setSuggested((prev) => {
+              const merged = { ...prev, ...sug }
+              try { localStorage.setItem(SUGGESTED_KEY, JSON.stringify(merged)) } catch {}
               return merged
             })
           }
@@ -256,8 +256,11 @@ export function Tax2026Screen({
           <div className="h-2 overflow-hidden rounded-full bg-neutral-800">
             <div className="h-full bg-amber-400 transition-all" style={{ width: `${percent}%` }} />
           </div>
+          <p className="mt-1.5 text-[10px] font-semibold text-amber-300">
+            Local checklist only — not secure storage. Files stay in this browser and can be lost; the secure vault is not chosen yet.
+          </p>
           <p className="mt-1.5 text-[9px] text-neutral-500">
-            Auto-detected from app data where possible. Mark the rest when you upload or confirm.
+            Auto-detected from app data where possible. A filename only suggests an item — tap it to confirm received.
           </p>
         </section>
 
@@ -294,6 +297,7 @@ export function Tax2026Screen({
                     <p className={cn("text-[11px] font-bold", done ? "text-emerald-300" : "text-white")}>{item.label}</p>
                     <p className="text-[9px] text-neutral-500">{item.note}</p>
                     {auto && <p className="text-[9px] text-sky-400">Auto-detected from app</p>}
+                    {!done && suggested[item.id] && <p className="text-[9px] font-bold text-amber-300">Suggested — confirm</p>}
                   </div>
                 </button>
               )
@@ -324,7 +328,7 @@ export function Tax2026Screen({
             {uploading ? "Uploading..." : "Choose 1099 / form files"}
           </button>
           <p className="mb-2 text-[9px] text-neutral-500">
-            PDF, images, or spreadsheets. Stored on this device (small files only). Mark the matching checklist item above after upload.
+            PDF, images, or spreadsheets. Stored on this device only (small files only) — not secure storage. The filename suggests a checklist item; tap it above to confirm.
           </p>
           {files.length === 0 ? (
             <p className="text-[10px] text-neutral-600">No files uploaded yet.</p>

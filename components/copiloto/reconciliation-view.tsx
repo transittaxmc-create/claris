@@ -37,7 +37,7 @@ export function ReconciliationSection(props: {
   return (
     <div className="pt-1">
       <div className="mb-1 flex items-center justify-between gap-2 px-1">
-        <p className="text-[13px] font-extrabold tracking-[.08em] text-[var(--n1-pos-2)]">DAY CLOSE · {hoy}</p>
+        <p className="text-[13px] font-extrabold tracking-[.08em] text-[var(--n1-pos-2)]">DAY CLOSE · {today}</p>
         {report && report.ok && (
           <span
             className={cn(

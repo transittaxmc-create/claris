@@ -21,7 +21,7 @@ export type PlatformMeta = {
   fill?: boolean
 }
 
-export const PLATFORM_META: Record<Platform, PlatformMeta> = {
+export const PLATFORM_META: Record<Platform | "Island City Transit", PlatformMeta> = {
   Uber: { logo: "/logos/uber.svg" },
   Lyft: { logo: "/logos/lyft.svg" },
   Limosys: { logo: "/logos/limosys.svg" },
@@ -75,7 +75,7 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
 }
 
 /** Where platform payouts typically land (cash-flow & reconciliation). */
-export const PLATFORM_DEPOSIT_ACCOUNT: Partial<Record<Platform, string>> = {
+export const PLATFORM_DEPOSIT_ACCOUNT: Partial<Record<Platform | "Island City Transit", string>> = {
   Uber: "Uber Card",
   Lyft: "PayPal",
   "Aventus Ride": "Branch",

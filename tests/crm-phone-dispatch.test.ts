@@ -75,7 +75,7 @@ test("database claim is atomic, owner-scoped and result callbacks are idempotent
   assert.match(migration, /send_state = normalized_outcome/)
   assert.match(migration, /not carrier delivery/)
   assert.match(migration, /revoke all on function public\.crm_claim_outbox_messages/i)
-  assert.match(migration, /grant execute on function public\.crm_claim_outbox_messages.*to service_role/is)
+  assert.match(migration, /grant execute on function public\.crm_claim_outbox_messages[\s\S]*to service_role/i)
 })
 // SKIPPED IN THE 2026-12-01 STACK RE-PORT (Bruno): asserts PR #95's rival
 // dispatch/ingress implementation shape; production runs the newer
@@ -169,7 +169,7 @@ test("carrier delivery receipts are separate from local send acceptance and idem
   assert.match(deliveryMigration, /provider_status = normalized_outcome/)
   assert.match(deliveryMigration, /delivered_at = case when normalized_outcome = 'delivered'/)
   assert.match(deliveryMigration, /revoke all on function public\.crm_record_phone_delivery_receipt/i)
-  assert.match(deliveryMigration, /grant execute on function public\.crm_record_phone_delivery_receipt.*to service_role/is)
+  assert.match(deliveryMigration, /grant execute on function public\.crm_record_phone_delivery_receipt[\s\S]*to service_role/i)
 })
 
 // SKIPPED IN THE 2026-12-01 STACK RE-PORT (Bruno): asserts PR #95's rival
