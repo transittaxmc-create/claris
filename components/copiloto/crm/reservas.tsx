@@ -67,7 +67,8 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
     .filter((r) => !todayCompletedIds.has(r.id) && !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
     .sort((a, b) => (b.serviceDate + b.pickupTime).localeCompare(a.serviceDate + a.pickupTime))
   const row = (r: CRMReservation) => (
-    <button key={r.id} type="button" className="row" onClick={() => ctx.openReservation(r.id, "reservations")}>
+    <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
+    <button type="button" className="row" style={{ flex: 1, minWidth: 0 }} onClick={() => ctx.openReservation(r.id, "reservations")}>
       <span className="row-main">
         <span className="row-t">
           {r.serviceDate} · {fmtPickupTime(r.pickupTime)} — {resTitle(ctx, r)}
@@ -83,6 +84,13 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
         {(Number(r.fare) || 0) > 0 && <span className="row-s">{money(Number(r.fare) || 0)}</span>}
       </span>
     </button>
+    {/* §206: cada reservación terminada reimprime su recibo blanco. */}
+    {r.status === "Completed" && (
+      <button type="button" className="btn" style={{ minWidth: 86, fontWeight: 800 }} onClick={() => ctx.patchUi({ receiptSel: r.id })}>
+        {tx("Receipt")}<br />{tx("Print")}
+      </button>
+    )}
+    </div>
   )
   return (
     <>

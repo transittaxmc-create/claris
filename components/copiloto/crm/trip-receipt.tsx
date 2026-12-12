@@ -25,7 +25,7 @@
  */
 import { useState } from "react"
 import type { CrmCtx } from "./ctx"
-import { buildDarkReceiptPng, shareOrDownloadReceiptPng } from "./receipt-png"
+import { buildWhiteReceiptPng, shareOrDownloadReceiptPng } from "./receipt-png"
 import { money, parseTimeParts } from "./helpers"
 import { tx } from "./i18n"
 import { chargeTotal, feesOf, tipOf, waitFeeOf } from "./sheets"
@@ -129,6 +129,35 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     ? "TripProof · " + r.stageProofs.map((s) => `${s.stage === "enroute" ? "On my way" : s.stage === "arrived" ? "Arrived" : s.stage === "onboard" ? "On board" : "Drop-off"} ${fmt12(new Date(s.at).toTimeString().slice(0, 5))}`).join(" · ")
     : ""
 
+  /* §206 franja Pickup/Drop-off reformada con TODA la info que la
+     app recolectó del viaje (hora, estampas GPS lugar/hora, vuelo,
+     aeropuerto, pasajeros, equipaje, terminal/gate). Resto del
+     recibo igual, sin cambiar formato ni configuración. */
+  const proofs = Array.isArray(r.stageProofs) ? r.stageProofs : []
+  const proofAt = (st: string) => proofs.find((pf) => pf.stage === st)
+  const fmtProof = (pf?: { at: string; place: string }) => pf
+    ? [new Date(pf.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }), pf.place].filter(Boolean).join(" · ")
+    : ""
+  const tripInfoLine = [
+    hasFlight ? `${tx("Flight")} ${flightLabel || r.airport || ""}` : "",
+    r.airport && flightLabel ? r.airport : "",
+    r.scheduledArrival ? `${tx("Arrived:")} ${r.scheduledArrival}` : "",
+    `${r.passengers} ${r.passengers === 1 ? tx("Passenger") : tx("Passengers")}`,
+    (Number(r.luggage) || 0) > 0 ? `${r.luggage} ${tx("Luggage")}` : "",
+    r.terminal ? `${tx("Terminal")} ${r.terminal}` : "",
+    r.gate ? `${tx("Gate")} ${r.gate}` : "",
+  ].filter(Boolean).join("  ·  ")
+  const pickupDetail = [
+    r.pickupTime ? `${tx("Pickup time")} ${fmt12(r.pickupTime)}` : "",
+    proofAt("arrived") ? `${tx("Driver arrived")} ${fmtProof(proofAt("arrived"))}` : "",
+    proofAt("onboard") ? `${tx("Picked up")} ${fmtProof(proofAt("onboard"))}` : "",
+    tripInfoLine,
+  ].filter(Boolean).join("  ·  ")
+  const dropDetail = [
+    proofAt("dropoff") ? `${tx("Dropped off")} ${fmtProof(proofAt("dropoff"))}` : "",
+    tripInfoLine,
+  ].filter(Boolean).join("  ·  ")
+
   /* §204: Fare/Tolls/cada fee con su nombre/Waiting/Tip. Fee $0 no
      sale; el total (chargeTotal) suma todo lo visible. */
   const fareLines: Array<[string, number]> = [
@@ -146,7 +175,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     `${tx("Trip Receipt")}`,
     `${name} · ${dateLine}`,
     `${tx("Pickup")}: ${r.pickupAddress || "—"}`,
-    `${tx("Destination")}: ${r.dropoffAddress || "—"}`,
+    `${tx("Drop-off")}: ${r.dropoffAddress || "—"}`,
     ...fareLines.map(([l, a]) => `${l}: ${money(a)}`),
     `${tx("Total")} ${money(total)}${r.paid ? ` · ${tx("PAID")} · ${paidMethodLabel}` : ""}`,
   ].join("\n")
@@ -160,7 +189,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     try {
       const blob = await makeReceiptImage()
       const how = await shareOrDownloadReceiptPng(blob, "receipt-" + tripCode + ".png")
-      ctx.toast(tx(how === "shared" ? "Receipt image shared." : "Receipt image downloaded."))
+      ctx.toast(tx(how === "shared" ? "White receipt image shared — only the receipt card, no buttons." : "White receipt image downloaded."))
     } catch { ctx.toast(tx("The receipt image could not be created.")) }
     finally { setShareBusy(false) }
   }
@@ -169,12 +198,15 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
    *  2026-12-11 21:25 EST). SMS Copiloto no adjunta: imagen por
    *  WhatsApp ZapClaw send/media o Share a Messages MMS/RCS. */
   async function makeReceiptImage(): Promise<Blob> {
-    return buildDarkReceiptPng({
+    return buildWhiteReceiptPng({
       code: tripCode, clientName: name, dateLine,
       pickup: r!.pickupAddress || "—", destination: r!.dropoffAddress || "—",
+      stop: r!.stopAddress || "", paxLine, pickupDetail, dropDetail,
+      flightLine: hasFlight ? `${tx("Flight")} ${flightLabel || r!.airport || ""}` : "",
+      proofs: proofs.map((pf) => `${pf.stage === "enroute" ? "On my way" : pf.stage === "arrived" ? "Arrived" : pf.stage === "onboard" ? "On board" : "Drop-off"}: ${fmtProof(pf)}`),
       lines: fareLines.map(([l, a]) => [l, money(a)] as [string, string]),
       total: money(total), driverName,
-      paidLabel: r!.paid ? `${tx("PAID")} ${payLabel(r!.paymentMethod)}` : tx("NOT PAID"),
+      paidLabel: r!.paid ? `${paidMethodLabel.toUpperCase()} · ${tx("PAID")}` : tx("NOT PAID"),
     })
   }
   async function openTextImage() {
@@ -238,8 +270,10 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       `<div class="row"><span>Passenger</span><b>${esc(name)}</b></div>`,
       `<div class="row"><span>Date</span><b>${esc(dateLine)}</b></div>`,
       `<div class="row"><span>Pickup</span><b>${esc(res.pickupAddress || "—")}</b></div>`,
+      pickupDetail ? `<div class="row"><span></span><b>${esc(pickupDetail)}</b></div>` : "",
       res.stopAddress ? `<div class="row"><span>Stop</span><b>${esc(res.stopAddress)}</b></div>` : "",
-      `<div class="row"><span>Destination</span><b>${esc(res.dropoffAddress || "—")}</b></div>`,
+      `<div class="row"><span>Drop-off</span><b>${esc(res.dropoffAddress || "—")}</b></div>`,
+      dropDetail ? `<div class="row"><span></span><b>${esc(dropDetail)}</b></div>` : "",
       hasFlight ? `<div class="row"><span>Flight</span><b>${esc(flightLabel || res.airport || "")}</b></div>` : "",
       `<hr>`,
       ...fareLines.map(([label, amount]) => `<div class="row"><span>${esc(label)}</span><b>${esc(money(amount))}</b></div>`),
@@ -247,7 +281,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       res.paid ? `<div class="paid">PAID · ${esc(paidMethodLabel)}</div>` : `<div class="paid">NOT PAID</div>`,
       `<hr>`,
       proofLine ? `<div class="thanks">${esc(proofLine)}</div>` : "",
-      `<div class="thanks">Thank you for riding with us</div>`,
+      `<div class="thanks">Thank you for your business. We appreciate you for riding with us.</div>`,
       `<div class="driver">Driver: ${esc(driverName)} · Island City Transit</div>`,
     ].join("")
     const popup = window.open("", "_blank")
@@ -276,17 +310,28 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     window.setTimeout(() => { try { popup.focus(); popup.print() } catch { /* queda abierto para imprimir a mano */ } }, 300)
   }
 
-  function doEmail() {
+  /** §206 EMAIL = imagen SOLO tarjeta blanca adjunta (mailto no
+   *  adjunta ni lleva formato): hoja del sistema a Mail/Gmail;
+   *  sin compartir archivos, descarga + correo para adjuntarla. */
+  async function doEmail() {
     const email = (client?.email || "").trim()
-    if (!email) {
-      ctx.toast(tx("This client has no email on file — add it in the client profile to email the receipt."))
-      return
-    }
-    const subject = encodeURIComponent("Trip Receipt — Island City Transit")
-    const body = encodeURIComponent(shareText + `\n\n${tx("Thank you for riding with us")}`)
-    window.location.href = `mailto:${email}?subject=${subject}&body=${body}`
+    setShareBusy(true)
+    try {
+      const blob = await makeReceiptImage()
+      const how = await shareOrDownloadReceiptPng(blob, "receipt-" + tripCode + ".png", {
+        title: "Trip Receipt — Island City Transit",
+        text: `Island City Transit — Trip Receipt · Driver: ${driverName} · Total ${money(total)}. ${THANKS}`,
+      })
+      if (how === "shared") ctx.toast(tx(email ? `Choose Mail and send the white receipt image to ${email}.` : "Choose Mail to email the white receipt image."))
+      else {
+        ctx.toast(tx("White receipt image downloaded — attach it to the email that opens."))
+        const subject = encodeURIComponent("Trip Receipt — Island City Transit")
+        const body = encodeURIComponent(`Island City Transit — Trip Receipt\nDriver: ${driverName}\nTotal ${money(total)}\n\n${THANKS}\n(The white receipt image was downloaded — please attach it.)`)
+        window.location.href = `mailto:${email}?subject=${subject}&body=${body}`
+      }
+    } catch { ctx.toast(tx("The receipt image could not be created.")) }
+    finally { setShareBusy(false) }
   }
-
 
   return (
     <div className="rcscreen">
@@ -308,9 +353,11 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div style={{ borderTop: "1px solid #CBD5E1", margin: "16px 0" }} />
           <div style={{ fontSize: 12, letterSpacing: ".08em", color: "#475569" }}>PICKUP</div>
           <div style={{ fontSize: 21, fontWeight: 800 }}>{r.pickupAddress || "—"}</div>
+          {!!pickupDetail && <div style={{ fontSize: 14.5, color: "#475569", marginTop: 4, lineHeight: 1.45 }}>{pickupDetail}</div>}
           {!!r.stopAddress && (<><div style={{ fontSize: 12, letterSpacing: ".08em", color: "#475569", marginTop: 12 }}>STOP</div><div style={{ fontSize: 19, fontWeight: 800 }}>{r.stopAddress}</div></>)}
           <div style={{ fontSize: 12, letterSpacing: ".08em", color: "#475569", marginTop: 12 }}>DROP-OFF</div>
           <div style={{ fontSize: 21, fontWeight: 800 }}>{r.dropoffAddress || "—"}</div>
+          {!!dropDetail && <div style={{ fontSize: 14.5, color: "#475569", marginTop: 4, lineHeight: 1.45 }}>{dropDetail}</div>}
           {(hasFlight || r.passengers > 0) && (
             <div style={{ fontSize: 14.5, color: "#475569", marginTop: 8 }}>
               {[hasFlight ? `Flight ${flightLabel || r.airport || ""}` : "", `${r.passengers} ${r.passengers === 1 ? "Passenger" : "Passengers"}`, (Number(r.luggage) || 0) > 0 ? `${r.luggage} Luggage` : ""].filter(Boolean).join(" · ")}
@@ -331,6 +378,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             {r.paid ? `${paidMethodLabel.toUpperCase()} · PAID` : "NOT PAID"}
           </div>
           {!!proofLine && <div style={{ fontSize: 12.5, color: "#64748B", marginTop: 14 }}>{proofLine}</div>}
+          <div style={{ fontSize: 15.5, fontWeight: 700, marginTop: 16, lineHeight: 1.45 }}>Thank you for your business. We appreciate you for riding with us.</div>
           <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 6 }}>{tripCode} · {name}</div>
         </div>
 
@@ -338,7 +386,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <button type="button" className="rc-btn" style={{ background: "var(--yellow, #F5C518)", color: "#101828", fontWeight: 900 }} onClick={doPrint}>
             {I.printer} {tx("Print Receipt")}
           </button>
-          <button type="button" className="rc-btn" onClick={doEmail}>
+          <button type="button" className="rc-btn" disabled={shareBusy} onClick={() => void doEmail()}>
             {I.mail} {tx("Email Receipt")}
           </button>
         </div>
@@ -352,7 +400,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         </div>
         {textPreview && (
           <div className="notebox" style={{ marginBottom: 10 }}>
-            <b>{tx("This receipt image will be sent — not plain text:")}</b>
+            <b>{tx("This white receipt card will be sent as an image — only the receipt, no buttons, not plain text:")}</b>
             {!!receiptImgUrl && <img src={receiptImgUrl} alt={tx("Trip Receipt")} style={{ width: "100%", borderRadius: 14, marginTop: 10 }} />}
             <div style={{ fontSize: 13, marginTop: 8 }}>{tx("Copiloto SMS cannot attach images. Send it as an image by WhatsApp, or share it to Messages (MMS/RCS) or WhatsApp.")}</div>
             <button type="button" className="btn primary" style={{ width: "100%", minHeight: 52, marginTop: 10 }} disabled={receiptImgBusy} onClick={() => void sendTextImageWhatsApp()}>{tx("SEND IMAGE BY WHATSAPP")}</button>
@@ -390,8 +438,10 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div>Date: {dateLine}</div>
         <div>{paxLine}</div>
         <div>Pickup: {r.pickupAddress || "—"}</div>
+        {!!pickupDetail && <div>{pickupDetail}</div>}
         {!!r.stopAddress && <div>Stop: {r.stopAddress}</div>}
-        <div>Destination: {r.dropoffAddress || "—"}</div>
+        <div>Drop-off: {r.dropoffAddress || "—"}</div>
+        {!!dropDetail && <div>{dropDetail}</div>}
         {hasFlight && <div>Flight: {flightLabel || r.airport || ""}{r.scheduledArrival ? ` · Arrived: ${r.scheduledArrival}` : ""}</div>}
         <div>--------------------------------</div>
         {fareLines.map(([label, amount]) => (
@@ -408,7 +458,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         <div>Driver: {driverName}</div>
         {!!vehicleName && <div>Vehicle: {vehicleName} · Plate {vehicle.plate || "—"}</div>}
         <div>--------------------------------</div>
-        <div style={{ textAlign: "center" }}>Thank you for riding with Island City Transit.</div>
+        <div style={{ textAlign: "center" }}>Thank you for your business. We appreciate you for riding with us.</div>
         {tripCode.length > 3 && (
           <div style={{ textAlign: "center", marginTop: 6 }}>
             <ReceiptBarcode value={tripCode} />

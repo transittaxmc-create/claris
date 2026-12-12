@@ -60,7 +60,7 @@ const BUSINESS = {
     name: "Island City Transit",
     subtitle: "PRIVATE TRANSPORTATION",
     mark: "ICT",
-    footer: ["Thank you for riding with Island City Transit.", "Keep this receipt for your records."],
+    footer: ["Thank you for your business. We appreciate you for riding with us.", "Keep this receipt for your records."],
   },
   taxes: {
     name: "Brakha Group Tax Services",
