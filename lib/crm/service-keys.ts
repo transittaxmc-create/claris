@@ -17,9 +17,9 @@ import { extractAgentActions } from "@/lib/crm/agent-actions"
  * apagado) y se verifica en el servidor en CADA consulta: apagado =
  * ninguna consulta usa las claves, existan o no.
  *
- * Alcance: SOLO LECTURA (consultar archivos del repo, despliegues de
- * Vercel y estado de Supabase). Nada de commits ni despliegues desde
- * el chat — eso sigue siendo del ejecutor del equipo.
+ * Alcance: lectura de GitHub/Vercel/Supabase y cambios de código en
+ * ramas de revisión con Pull Request. Nunca escribe en main, nunca
+ * fusiona y nunca despliega desde el chat.
  */
 
 export type ServiceKeys = {
@@ -270,8 +270,8 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
         "You CAN add, modify and fix Copiloto code yourself and upload the change: end your reply with one fenced block per file, exactly like this:\n" +
         "```copiloto-action\n{\"action\":\"github_write_file\",\"path\":\"lib/example.ts\",\"content\":\"<the COMPLETE new file content>\",\"message\":\"short commit message\"}\n```\n" +
         "Rules: content is the complete file, never a diff or a fragment; one block per file, max 3 files per reply; paths only under app/, components/, lib/, docs/, tests/, public/; " +
-        "read the current file first (name its path in your message and it is attached live when your read switch is on) so you never overwrite blind; " +
-        "the server executes the block, commits to main and Vercel deploys automatically — the result line is appended to your reply, so never claim the upload worked before that line exists. " +
+        "read the current file first so you never overwrite blind; " +
+        "the server creates an isolated review branch and Pull Request to main. It NEVER commits to main, merges, or deploys. Miguel must review and approve the PR separately. " +
         "Only change what Miguel asked for in this room. If Miguel did not ask for a code change, do not emit an action block.",
       )
     }
@@ -294,7 +294,7 @@ export async function writeGithubFile(
   path: string,
   content: string,
   message: string,
-): Promise<{ ok: true; commit: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; commit: string; pullRequestNumber: number; pullRequestUrl: string } | { ok: false; error: string }> {
   if (!keys.githubToken) return { ok: false, error: "GitHub key is not in Settings → SERVICE KEYS" }
   const headers = {
     Authorization: `Bearer ${keys.githubToken}`,
@@ -302,40 +302,77 @@ export async function writeGithubFile(
     "X-GitHub-Api-Version": "2022-11-28",
   }
   try {
-    let sha: string | undefined
-    const current = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${path}?ref=main`, {
+    // Every agent edit is isolated from main. Vercel production cannot
+    // deploy this change until Miguel reviews and merges its Pull Request.
+    const baseRef = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/git/ref/heads/main`, {
+      headers, signal: timeout(10000),
+    })
+    if (!baseRef.ok) return { ok: false, error: `GitHub main ref read failed (HTTP ${baseRef.status})` }
+    const baseData = (await baseRef.json()) as { object?: { sha?: string } }
+    const baseSha = baseData.object?.sha
+    if (!baseSha) return { ok: false, error: "GitHub main ref returned no commit SHA" }
+
+    const slug = path.split("/").pop()?.replace(/[^a-zA-Z0-9-]/g, "-").slice(0, 32) || "file"
+    const branch = `agents/review-${Date.now()}-${slug}`
+    const createRef = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/git/refs`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: baseSha }),
+      signal: timeout(15000),
+    })
+    if (!createRef.ok) return { ok: false, error: `GitHub review branch creation failed (HTTP ${createRef.status})` }
+
+    let fileSha: string | undefined
+    const current = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(branch)}`, {
       headers, signal: timeout(10000),
     })
     if (current.ok) {
       const data = (await current.json()) as Record<string, unknown>
-      if (typeof data.sha === "string") sha = data.sha
+      if (typeof data.sha === "string") fileSha = data.sha
     } else if (current.status !== 404) {
-      return { ok: false, error: `GitHub read failed (HTTP ${current.status})` }
+      return { ok: false, error: `GitHub review-branch file read failed (HTTP ${current.status})` }
     }
-    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${path}`, {
+
+    const write = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${path}`, {
       method: "PUT",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
         message,
         content: Buffer.from(content, "utf8").toString("base64"),
-        branch: "main",
-        ...(sha ? { sha } : {}),
+        branch,
+        ...(fileSha ? { sha: fileSha } : {}),
       }),
       signal: timeout(20000),
     })
-    if (!res.ok) return { ok: false, error: `GitHub upload failed (HTTP ${res.status})` }
-    const data = (await res.json()) as { commit?: { sha?: string } }
-    return { ok: true, commit: String(data.commit?.sha || "").slice(0, 8) }
+    if (!write.ok) return { ok: false, error: `GitHub review-branch upload failed (HTTP ${write.status})` }
+    const writeData = (await write.json()) as { commit?: { sha?: string } }
+    const commit = String(writeData.commit?.sha || "").slice(0, 8)
+
+    const pr = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/pulls`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: message.slice(0, 240) || "Copiloto agent change",
+        head: branch,
+        base: "main",
+        body: "Prepared by an individually authorized Copiloto agent. This change is isolated in a review branch. It has NOT been merged or deployed. Miguel must review and approve before production.",
+      }),
+      signal: timeout(15000),
+    })
+    if (!pr.ok) return { ok: false, error: `Change committed to review branch ${branch}, but Pull Request creation failed (HTTP ${pr.status}); main was not changed` }
+    const prData = (await pr.json()) as { number?: number; html_url?: string }
+    if (!prData.number || !prData.html_url) return { ok: false, error: `Review branch ${branch} created, but GitHub returned no Pull Request reference; main was not changed` }
+    return { ok: true, commit, pullRequestNumber: prData.number, pullRequestUrl: prData.html_url }
   } catch {
-    return { ok: false, error: "GitHub unreachable" }
+    return { ok: false, error: "GitHub unreachable; main was not changed" }
   }
 }
 
 /** §150: ejecuta los bloques de acción de la respuesta de UN
  *  agente, solo si TODO está encendido: switch maestro de
  *  servicio, el agente es participante del hilo y su grant de
- *  escritura está habilitado. Devuelve el texto visible (sin
- *  JSON) con la línea de resultado honesta al final. */
+ *  escritura está habilitado. Las ediciones van a rama + PR, nunca
+ *  a main; devuelve el resultado verificable sin JSON. */
 export async function executeAgentActions(
   reply: string,
   agentId: string,
@@ -372,8 +409,8 @@ export async function executeAgentActions(
       for (const action of actions) {
         const result = await writeGithubFile(keys, action.path, action.content, action.message)
         lines.push(result.ok
-          ? `✅ Uploaded: ${action.path} (commit ${result.commit}) — Vercel deploys it automatically.`
-          : `⚠️ NOT uploaded: ${action.path} — ${result.error}.`)
+          ? `✅ Review PR #${result.pullRequestNumber} opened for ${action.path} (commit ${result.commit}): ${result.pullRequestUrl}. Not merged; not deployed.`
+          : `⚠️ NOT submitted: ${action.path} — ${result.error}.`)
       }
     }
   }
