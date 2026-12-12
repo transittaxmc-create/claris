@@ -142,7 +142,8 @@ export async function shareOrDownloadReceiptPng(blob: Blob, filename: string, op
   const file = new File([blob], filename, { type: "image/png" })
   const nav = navigator as Navigator & { canShare?: (data: { files: File[] }) => boolean }
   if (typeof nav.share === "function" && nav.canShare && nav.canShare({ files: [file] })) {
-    await nav.share({ files: [file], title: opts?.title || "Trip Receipt — Island City Transit", text: opts?.text || "Thank you for your business. We appreciate you for riding with us." })
+    /* §207: imagen sola — sin text/caption acompañante; title solo si es asunto de email. */
+    await nav.share({ files: [file], ...(opts?.title ? { title: opts.title } : {}), ...(opts?.text ? { text: opts.text } : {}) })
     return "shared"
   }
   const url = URL.createObjectURL(blob)

@@ -25,7 +25,8 @@ export async function POST(req: Request) {
   const clientId = String(form.get("clientId") || "")
   const toRaw = String(form.get("to") || "").replace(/\D/g, "")
   const to = toRaw.length === 10 ? "1" + toRaw : toRaw
-  const caption = String(form.get("caption") || "Island City Transit — Trip Receipt").slice(0, 500)
+  /* §207: imagen sola, sin caption/texto encima (Miguel foto 21:35). */
+  const caption = String(form.get("caption") || "").slice(0, 500)
   if (!(file instanceof File) || file.type !== "image/png" || file.size < 100 || file.size > 5 * 1024 * 1024)
     return NextResponse.json({ ok: false, error: "receipt_image_invalid" }, { status: 400 })
   if (!UUID.test(reservationId) || to.length < 11 || to.length > 15)

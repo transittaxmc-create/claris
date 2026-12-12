@@ -27,3 +27,15 @@ test("§206 text/email/share/print blanco, driver Miguel, fees",()=>{
  assert.ok(rv.includes('r.status === "Completed"')&&rv.includes("receiptSel: r.id")&&rv.includes('tx("Receipt")'))
  assert.equal(80+12.5+9+10,111.5)
 })
+
+test("§207 imagen sola sin caption",()=>{
+ const rc=read("components/copiloto/crm/trip-receipt.tsx")
+ assert.ok(rc.includes('form.append("caption", "")'))
+ assert.ok(!rc.includes("Trip Receipt} · Driver"))
+ const ep=read("app/api/crm/receipts/text-image/route.ts")
+ assert.ok(ep.includes('form.get("caption") || ""'))
+ const png=read("components/copiloto/crm/receipt-png.ts")
+ assert.ok(!png.includes('text: opts?.text ||'))
+ const man=read("components/copiloto/how-it-works-screen.tsx")
+ assert.ok(man.includes("§207 IMAGEN SOLA SIN CAPTION"))
+})

@@ -234,7 +234,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       form.append("reservationId", r!.id)
       form.append("clientId", r!.clientId || "")
       form.append("to", recipient)
-      form.append("caption", `Island City Transit — ${tx("Trip Receipt")} · Driver: ${driverName} · ${tx("Total")} ${money(total)}`)
+      form.append("caption", "") /* §207 imagen sola, sin burbuja de texto encima */
       const q = await fetch("/api/crm/receipts/text-image", { method: "POST", body: form })
       const qd = (await q.json().catch(() => ({}))) as { ok?: boolean; messageId?: string; error?: string }
       if (!q.ok || !qd.messageId) throw new Error(qd.error || "queue_failed")
@@ -320,7 +320,6 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       const blob = await makeReceiptImage()
       const how = await shareOrDownloadReceiptPng(blob, "receipt-" + tripCode + ".png", {
         title: "Trip Receipt — Island City Transit",
-        text: `Island City Transit — Trip Receipt · Driver: ${driverName} · Total ${money(total)}. ${THANKS}`,
       })
       if (how === "shared") ctx.toast(tx(email ? `Choose Mail and send the white receipt image to ${email}.` : "Choose Mail to email the white receipt image."))
       else {
