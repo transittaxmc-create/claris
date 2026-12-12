@@ -99,6 +99,12 @@ export type StagePatch = {
   outboundDoneAt?: string
   pickupAddress?: string
   dropoffAddress?: string
+  pickupLatitude?: number
+  pickupLongitude?: number
+  dropoffLatitude?: number
+  dropoffLongitude?: number
+  outboundPickupAddress?: string
+  outboundDropoffAddress?: string
   roundTrip?: boolean
   pickupTime?: string
   paid?: boolean
@@ -111,6 +117,12 @@ export type RoundTripLike = {
   notes?: string | null
   pickupAddress?: string | null
   dropoffAddress?: string | null
+  pickupLatitude?: number | null
+  pickupLongitude?: number | null
+  dropoffLatitude?: number | null
+  dropoffLongitude?: number | null
+  outboundPickupAddress?: string | null
+  outboundDropoffAddress?: string | null
   returnTime?: string | null
 }
 
@@ -152,6 +164,15 @@ export function returnLegPatch(r: RoundTripLike, nowIso: string): StagePatch {
     outboundDoneAt: nowIso,
     pickupAddress: r.dropoffAddress || "",
     dropoffAddress: r.pickupAddress || "",
+    // §215: las coordenadas también se invierten y la ida original
+    // queda guardada — si una copia vieja revierte las direcciones,
+    // healReturnLegPatch lo detecta y lo re-invierte una sola vez.
+    pickupLatitude: r.dropoffLatitude ?? undefined,
+    pickupLongitude: r.dropoffLongitude ?? undefined,
+    dropoffLatitude: r.pickupLatitude ?? undefined,
+    dropoffLongitude: r.pickupLongitude ?? undefined,
+    outboundPickupAddress: r.pickupAddress || "",
+    outboundDropoffAddress: r.dropoffAddress || "",
     ...(r.returnTime ? { pickupTime: r.returnTime } : {}),
     updatedAt: nowIso,
   }
@@ -216,4 +237,27 @@ export function stageButtonPress(stage: string | undefined, nowIso: string, trip
   }
   // "onboard" y cualquier etapa desconocida: terminar.
   return { patch: finishTripPatch(nowIso), completes: true, armsTolls: false }
+}
+
+/** §215 (Miguel foto 23:05 EST: regreso Shah al revés otra vez):
+ *  si el tramo ya es regreso pero las direcciones volvieron a ser
+ *  las de la IDA guardada (copia vieja de otro teléfono), se
+ *  re-invierten. Sin ida guardada no se adivina nada. */
+export function healReturnLegPatch(r: RoundTripLike, nowIso: string): StagePatch | null {
+  if (!r || r.leg !== "return") return null
+  const op = (r.outboundPickupAddress || "").trim()
+  const od = (r.outboundDropoffAddress || "").trim()
+  if (!op || !od || op === od) return null
+  if ((r.pickupAddress || "").trim() !== op || (r.dropoffAddress || "").trim() !== od) return null
+  return {
+    leg: "return",
+    roundTrip: true,
+    pickupAddress: od,
+    dropoffAddress: op,
+    pickupLatitude: r.dropoffLatitude ?? undefined,
+    pickupLongitude: r.dropoffLongitude ?? undefined,
+    dropoffLatitude: r.pickupLatitude ?? undefined,
+    dropoffLongitude: r.pickupLongitude ?? undefined,
+    updatedAt: nowIso,
+  }
 }

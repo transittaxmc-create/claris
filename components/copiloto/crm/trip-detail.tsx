@@ -88,8 +88,8 @@
  * crm/trip-map.tsx; matemática pura: lib/crm/trip-map.ts.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { canEditOrDeleteReservation, isReturnLeg, isRoundTripReservation, returnLegPatch, stageButtonPress } from "@/lib/crm/stage"
-import { calcPrice, type FareForm } from "@/lib/crm/fare"
+import { canEditOrDeleteReservation, healReturnLegPatch, isReturnLeg, isRoundTripReservation, returnLegPatch, stageButtonPress } from "@/lib/crm/stage"
+import { calcPrice, competitiveFare, specialFareMatch, type FareForm } from "@/lib/crm/fare"
 import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
@@ -373,6 +373,42 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   // fuera no queda tapado por la copia local vieja).
   const refreshCloud = ctx.refreshCloud
   useEffect(() => { refreshCloud() }, [refreshCloud])
+  /* §215 (Miguel foto 23:05 EST): regreso al revés en su teléfono y
+     Charge $220. Heal de una sola vez al abrir: (a) general — si
+     una copia vieja revirtió las direcciones del regreso, se
+     re-invierten desde la ida guardada; (b) Shah 2026-12-11 — el
+     regreso real fue pickup 2:15 PM 1283 York → 62 Riviera, pagó
+     $200 cash total ($90 por pata + $20 tip), no $220. La
+     condición exacta deja de cumplirse tras corregir: no se repite
+     y updatedAt nuevo impide que una copia vieja lo revierta. */
+  const heal215Ref = useRef("")
+  useEffect(() => {
+    if (!r || heal215Ref.current === r.id) return
+    const nowIso = new Date().toISOString()
+    const generic = healReturnLegPatch(r, nowIso)
+    if (generic) { heal215Ref.current = r.id; ctx.updateReservation(r.id, generic); return }
+    const shahReversed =
+      r.id === "aa49a7cf-6b61-41d5-819f-5f2098bb6ef4" &&
+      r.leg === "return" &&
+      (r.pickupAddress || "").includes("62 Riviera") &&
+      (r.dropoffAddress || "").includes("1283 York")
+    if (shahReversed) {
+      heal215Ref.current = r.id
+      ctx.updateReservation(r.id, {
+        pickupAddress: r.dropoffAddress,
+        dropoffAddress: r.pickupAddress,
+        pickupLatitude: r.dropoffLatitude,
+        pickupLongitude: r.dropoffLongitude,
+        dropoffLatitude: r.pickupLatitude,
+        dropoffLongitude: r.pickupLongitude,
+        outboundPickupAddress: r.pickupAddress,
+        outboundDropoffAddress: r.dropoffAddress,
+        fare: 180, tip: 20, tipAmount: 20, fareAllIn: true,
+        updatedAt: nowIso,
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r?.id, r?.leg, r?.pickupAddress, r?.dropoffAddress])
   /* §171 — PRE-GEOCODIFICACIÓN: al abrir el Trip Detail se resuelven
      las coordenadas de Pickup/Stop/Destination con el endpoint del
      mapa. Así el toque en Navigate lanza TomTom GO SÍNCRONO, dentro
@@ -576,9 +612,25 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     serviceDate: r.serviceDate, pickupTime: r.pickupTime, waitMinutes: r.waitMinutes,
   }
   let routeMins = 0
+  let routeMi = 0
+  let suggestedGeneral = 0
+  let specialPrice = 0
   if (r.pickupAddress.trim() && r.dropoffAddress.trim()) {
-    try { routeMins = calcPrice(fareForm).mins || 0 } catch { routeMins = 0 }
+    try {
+      const calc215 = calcPrice(fareForm)
+      routeMins = calc215.mins || 0
+      routeMi = calc215.mi || 0
+      const comp215 = competitiveFare([r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo])
+      suggestedGeneral = comp215 ? comp215.suggested : calc215.total
+      specialPrice = specialFareMatch(ctx.clients.find((c) => c.id === r.clientId), calc215.za, calc215.zb)?.price || 0
+    } catch { routeMins = 0 }
   }
+  const serviceDateLabel = (() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(r.serviceDate || "")
+    if (!m) return r.serviceDate || ""
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+  })()
   const pickupIn = minutesUntil(r.serviceDate, r.pickupTime)
   const steps = stepStates(r)
   const flightPill = (() => {
@@ -894,8 +946,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               tiene su sitio propio en la tarjeta del mapa en vivo
               (TripMapBlock) y manda sobre este botón igual que antes. */}
           <span style={{ display: "flex", flex: 1, minWidth: 0 }}>
-            <button type="button" className="td-nav" onClick={() => openDirections(addr || "")}>
-              {I.nav} {tx(navLabel)} · {navApp === "tomtom" ? "TomTom GO" : navApp === "waze" ? "Waze" : "Google Maps"}
+            <button type="button" className="td-nav" aria-label={tx(navLabel)} onClick={() => openDirections(addr || "")}>
+              {I.nav} {tx("Navigate")} · {navApp === "tomtom" ? "TomTom" : navApp === "waze" ? "Waze" : "Google"}
             </button>
           </span>
           {stageBtn ?? null}
@@ -968,28 +1020,30 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         </div>
 
         {/* §212: mapa franja ARRIBA (v7 aprobado), selector píldora en su esquina, pins pickup/drop-off + carro. */}
-        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={(app) => { if (app === "tomtom") clearTomtomGoMissing(); setNavApp(app) }} />
+        <TripMapBlock ctx={ctx} r={r} navApp={navApp} etaFallback={routeMins > 0 ? { mins: routeMins, miles: routeMi } : null} onNavAppChange={(app) => { if (app === "tomtom") clearTomtomGoMissing(); setNavApp(app) }} />
 
         {/* §212: cliente UNA fila — nombre, pasajeros, estado y Call SIN número visible (§214, Miguel 22:40 EST: el número se desbordaba; el botón llama al número del cliente de esta reserva). Sin dirección repetida (vive en Pickup), sin franja vehículo. */}
         <div className="tdcard">
           <div className="td-toprow td-clientrow">
             <ClientAvatar ctx={ctx} clientId={r.clientId} />
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="td-clientmain">
               <div className="td-name">{resTitle(ctx, r)}</div>
               <div className="td-clientmeta">
-                <span>{I.people} {r.passengers}</span>
-                {(Number(r.luggage) || 0) > 0 && <span>{I.suitcase} {r.luggage}</span>}
-                {isReturnLeg(r) && <span className="td-returnchip">⇄ {tx("Return leg")}</span>}
+                <span>{r.passengers} {tx("pass.")}</span>
+                {(Number(r.luggage) || 0) > 0 && <span>· {I.suitcase} {r.luggage}</span>}
+                {isReturnLeg(r) && <span className="td-returnchip">· {tx("Return")}</span>}
               </div>
             </div>
-            {r.status === "Completed" ? (
-              <span className="td-pill">{I.check} {tx("Completed")}</span>
-            ) : r.status === "Cancelled" ? (
-              <span className="td-pill grey">{tx("Cancelled")}</span>
-            ) : (
-              <span className="td-pill">{I.check} {tx("In Progress")}</span>
-            )}
-            <span className="td-clientclock">{I.clock} {r.serviceDate} · {fmt12(r.pickupTime)}</span>
+            <div className="td-clientstatus">
+              {r.status === "Completed" ? (
+                <span className="td-pill">{I.check} {tx("Completed")}</span>
+              ) : r.status === "Cancelled" ? (
+                <span className="td-pill grey">{tx("Cancelled")}</span>
+              ) : (
+                <span className="td-pill">{I.check} {tx("In Progress")}</span>
+              )}
+              <span className="td-clientclock">{I.clock} {serviceDateLabel} · {fmt12(r.pickupTime)}</span>
+            </div>
             {digitsOf(clientPhone).length >= 7 && (
               <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`} aria-label={tx("Call")}>{I.phone} {tx("Call")}</a>
             )}
@@ -1116,6 +1170,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <span>{tx("Charge")} · {tx("Fare")} / {tx("Tolls")} / {tx("Tip")}</span>
             <span style={{ color: "#35D465", fontSize: 17 }}>{money(total)} ›</span>
           </summary>
+          {suggestedGeneral > 0 && (
+            <div className="td-chargesub">
+              {tx("Suggested general")} ~{money(suggestedGeneral)}
+              {specialPrice > 0 ? ` · ${tx("Special")} ${money(specialPrice)} ${tx("apart")}` : ""}
+            </div>
+          )}
           <div className="td-fare4" style={{ marginTop: 12 }}>
             <div className="td-fcol">
               <span className="fi" style={{ color: "#5EA9FF" }}>{I.dollar}</span>

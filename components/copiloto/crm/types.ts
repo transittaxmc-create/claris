@@ -175,7 +175,7 @@ export const RESERVATION_EXTRA_FIELDS = [
   "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
   "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt", "stageProofs",
   "marketUber", "marketLyft", "marketEmpower", "marketThroo", "marketCheckedAt",
-  "roundTrip", "returnTime", "leg", "outboundDoneAt", "fees", "driverName",
+  "roundTrip", "returnTime", "leg", "outboundDoneAt", "fees", "driverName", "outboundPickupAddress", "outboundDropoffAddress",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"

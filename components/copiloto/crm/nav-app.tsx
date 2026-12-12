@@ -99,6 +99,22 @@ export function NavAppSegment({
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [open ])
+  /* §215 (mockup aprobado 👍): dentro del mapa el selector se ve
+     entero — TomTom | Google | Waze — no un dropdown «TomTom ▾»
+     solo. Este bloque quedó local en §212 y nunca se pusheó. */
+  if (solo) {
+    return (
+      <span role="radiogroup" aria-label={tx("Navigation app")} style={{ display: "inline-flex", gap: 2, background: "rgba(7,17,31,.78)", border: "1px solid var(--line)", borderRadius: 999, padding: 3 }}>
+        {(["tomtom", "google", "waze"] as NavApp[]).map((app) => (
+          <button key={app} type="button" role="radio" aria-checked={value === app} onClick={() => onChange(app)}
+            style={{ border: value === app ? "1.5px solid #E8C766" : "1.5px solid transparent", background: value === app ? "rgba(232,199,102,.18)" : "transparent",
+              color: value === app ? "#E8C766" : "var(--ink)", borderRadius: 999, padding: "5px 9px", font: "800 11.5px var(--body)", cursor: "pointer", whiteSpace: "nowrap" }}>
+            {NAV_APP_LABEL[app]}
+          </button>
+        ))}
+      </span>
+    )
+  }
   return (
     <span
       style={

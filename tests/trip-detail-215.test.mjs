@@ -1,0 +1,27 @@
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"
+const read=(p)=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8")
+const td=read("components/copiloto/crm/trip-detail.tsx")
+const map=read("components/copiloto/crm/trip-map.tsx")
+const nav=read("components/copiloto/crm/nav-app.tsx")
+const styles=read("components/copiloto/crm/crm-styles.ts")
+const stage=read("lib/crm/stage.ts")
+const cloud=read("lib/crm/crm-cloud.ts")
+test("§215 header/cliente como mockup, sin overflow",()=>{
+  assert.ok(styles.includes("§215")&&styles.includes("td-head{padding-right:54px"))
+  assert.ok(styles.includes("td-clientrow{display:grid"))
+  assert.ok(td.includes("td-clientstatus")&&td.includes("serviceDateLabel"))
+  assert.ok(!td.includes("{r.serviceDate} · {fmt12(r.pickupTime)}"))
+  assert.ok(td.includes('{I.phone} {tx("Call")}'))
+})
+test("§215 mapa selector triple, pins A/B, ETA pill borde",()=>{
+  assert.ok(nav.includes('role="radiogroup"')&&nav.includes('"tomtom", "google", "waze"'))
+  assert.ok(map.includes("td-mapetapill")&&map.includes("etaFallback")&&map.includes("td-mappin"))
+  assert.ok(!map.includes('td-mapeta">'))
+})
+test("§215 regreso heal + Shah $200, suggested en Charge",()=>{
+  assert.ok(stage.includes("healReturnLegPatch")&&stage.includes("outboundPickupAddress"))
+  assert.ok(cloud.includes("op=${b64e(r.outboundPickupAddress)}"))
+  assert.ok(td.includes("aa49a7cf-6b61-41d5-819f-5f2098bb6ef4")&&td.includes("fare: 180, tip: 20"))
+  assert.ok(td.includes("td-chargesub")&&td.includes("suggestedGeneral"))
+  assert.ok(!td.includes('tx("Notify client")'))
+})

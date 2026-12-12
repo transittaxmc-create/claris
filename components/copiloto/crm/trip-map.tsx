@@ -52,11 +52,15 @@ export function TripMapBlock({
   r,
   navApp,
   onNavAppChange,
+  etaFallback,
 }: {
   ctx: CrmCtx
   r: CRMReservation
   navApp?: NavApp
   onNavAppChange?: (app: NavApp) => void
+  /* §215: ETA/millas de la ruta calculada, para que la pill del
+     borde salga aunque TomTom tarde o falle (foto 23:05 sin ETA). */
+  etaFallback?: { mins: number; miles: number } | null
 }) {
   const gpsReady = ctx.gps.status === "ready"
   const me: MapPoint | null =
@@ -230,21 +234,12 @@ export function TripMapBlock({
   const etaNoTraffic = leg ? formatEta(leg.durationNoTrafficS, leg.distanceM) : null
   const etaTraffic = leg ? formatEta(leg.durationTrafficS, leg.distanceM) : null
 
-  const pin = (p: MapPoint, color: string, label: string) => {
+  const pin = (p: MapPoint, color: string, letter: string, label: string) => {
     if (!view) return null
     const px = projectPoint(p.lat, p.lng, view)
     return (
-      <span className="td-mapmark" style={{ left: px.x, top: px.y }}>
-        <svg width="26" height="34" viewBox="0 0 26 34" aria-hidden="true">
-          <path
-            d="M13 0C5.8 0 0 5.7 0 12.7 0 21.5 13 34 13 34s13-12.5 13-21.3C26 5.7 20.2 0 13 0z"
-            fill={color}
-            stroke="rgba(255,255,255,.95)" style={{ filter: "drop-shadow(0 0 6px rgba(255,255,255,.75))" }}
-            strokeWidth="1.4"
-          />
-          <circle cx="13" cy="12.5" r="5" fill="#0A1526" />
-        </svg>
-        <span className="td-mapmarklabel">{label}</span>
+      <span className="td-mapmark" style={{ left: px.x, top: px.y }} title={label} aria-label={label}>
+        <span className="td-mappin" style={{ background: color }}>{letter}</span>
       </span>
     )
   }
@@ -300,8 +295,8 @@ export function TripMapBlock({
                 />
               </svg>
             ) : null}
-            {pickupPoint ? pin(pickupPoint, "#E8C766", "A · " + tx("Pickup")) : null}
-            {destPoint ? pin(destPoint, "#22C55E", "B · " + tx("Destination")) : null}
+            {pickupPoint ? pin(pickupPoint, "#E8C766", "A", "A · " + tx("Pickup")) : null}
+            {destPoint ? pin(destPoint, "#22C55E", "B", "B · " + tx("Destination")) : null}
             {me && view
               ? (() => {
                   const px = projectPoint(me.lat, me.lng, view)
@@ -314,20 +309,22 @@ export function TripMapBlock({
                   )
                 })()
               : null}
+            {/* §215: ETA/millas en pill pegada al borde inferior del
+                mapa (mockup), sin franja inferior grande debajo. */}
+            {etaTraffic && plan ? (
+              <span className="td-mapetapill">
+                {tx("ETA")} {etaTraffic.mins} min · {etaTraffic.miles} mi
+                {etaNoTraffic && etaNoTraffic.mins !== etaTraffic.mins ? ` · ${etaNoTraffic.mins} ${tx("without traffic")}` : ""}
+              </span>
+            ) : etaFallback && etaFallback.mins > 0 ? (
+              <span className="td-mapetapill">
+                {tx("ETA")} {etaFallback.mins} min{etaFallback.miles > 0 ? ` · ${Math.round(etaFallback.miles)} mi` : ""}
+              </span>
+            ) : routeError ? (
+              <span className="td-mapetapill">{tx("Route unavailable right now")}</span>
+            ) : null}
             <span className="td-mapattr">© TomTom</span>
           </div>
-          {etaNoTraffic && etaTraffic && plan ? (
-            <div className="td-mapeta">
-              <span>
-                ETA: {etaNoTraffic.mins} min • {etaTraffic.mins} min {tx("with Traffic")}
-              </span>
-              <small>
-                {etaTraffic.miles} mi · {plan.target === "pickup" ? tx("to Pickup") : tx("to Destination")}
-              </small>
-            </div>
-          ) : routeError ? (
-            <p className="td-mapmsg">{tx("Route unavailable right now")}</p>
-          ) : null}
         </>
       )}
     </section>

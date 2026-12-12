@@ -554,4 +554,42 @@ export const CRM_CSS = `
 .crmx .tdscreen .td-grid{gap:12px;margin-bottom:12px}
 .crmx .tdscreen .td-act.wide{margin-bottom:12px}
 
+
+/* §215 (Miguel foto 23:05 EST vs mockup completo 👍): en su teléfono
+   NO se veía como el mockup. Header con sitio para la camarita
+   flotante (FULL ROUTE ya no se corta), cliente en grid de una fila
+   (nombre completo, estado+reloj apilados, Call normal), mapa
+   franja con ETA pill en el borde, botones de pulgar no huge. */
+.crmx .td-head{padding-right:54px;gap:6px}
+.crmx .td-back{font-size:15px}
+.crmx .td-title{font-size:17px}
+.crmx .td-routebar{font-size:12px;letter-spacing:.02em}
+.crmx .tdscreen .td-mapview{height:clamp(168px,27dvh,232px)}
+.crmx .td-mappin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2.5px solid #fff;color:#0A1526;font:800 14px var(--body);box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.crmx .td-mapmark{transform:translate(-50%,-50%);z-index:4}
+.crmx .td-mapme{z-index:5}
+.crmx .td-mapetapill{position:absolute;left:10px;bottom:10px;z-index:6;background:rgba(6,14,27,.88);border:1px solid var(--td-line-3);color:#fff;border-radius:999px;padding:6px 12px;font:800 13px var(--body);white-space:nowrap}
+.crmx .td-mapnavsel{right:8px;top:8px}
+.crmx .tdscreen .td-clientrow{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;align-items:center;gap:7px;flex-wrap:nowrap}
+.crmx .td-clientmain{min-width:0}
+.crmx .tdscreen .td-name{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crmx .td-clientmeta{font-size:11.5px;gap:4px;margin-top:3px;overflow:hidden;text-overflow:ellipsis}
+.crmx .td-clientstatus{display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:0}
+.crmx .tdscreen .td-pill{font-size:11.5px;padding:4px 8px}
+.crmx .td-clientclock{font-size:10.5px;letter-spacing:-.01em}
+.crmx .tdscreen .td-clientrow .td-call{margin-left:0;min-height:42px;padding:9px 10px;font-size:12.5px}
+.crmx .tdscreen .tdcard{padding:13px 12px}
+.crmx .tdscreen .td-nav,.crmx .tdscreen .td-stagebtn{min-height:44px;padding:9px 10px;font-size:13.5px}
+.crmx .td-navrow{gap:10px}
+.crmx .td-chargesub{margin-top:5px;color:var(--td-mut);font:600 12.5px var(--body)}
+@media (max-width:380px){
+.crmx .tdscreen .td-clientrow{grid-template-columns:34px minmax(0,1fr) auto auto;gap:6px}
+.crmx .tdscreen .td-name{font-size:15.5px}
+.crmx .td-clientmeta{font-size:10.5px}
+.crmx .tdscreen .td-pill{font-size:10.5px;padding:3px 6px}
+.crmx .td-clientclock{font-size:9.5px}
+.crmx .tdscreen .td-clientrow .td-call{padding:8px 9px;font-size:12px}
+.crmx .td-title{font-size:16px}
+.crmx .td-routebar{font-size:11px}
+}
 `

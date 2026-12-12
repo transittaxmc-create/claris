@@ -186,6 +186,10 @@ export type CrmReservationLike = {
   returnTime?: string
   leg?: string
   outboundDoneAt?: string
+  fees?: Array<{ label: string; amount: number }>
+  driverName?: string
+  outboundPickupAddress?: string
+  outboundDropoffAddress?: string
 }
 
 /**
@@ -285,22 +289,42 @@ export function rowToClient(r: CrmClientRow): CrmClientLike {
 
 
 const RT_MARKER = /\s*\[Copiloto roundtrip:([^\]]*)\]/g
-export function notesWithRoundTrip(r: { notes?: string; roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string }): string {
-  const base = String(r.notes || "").replace(RT_MARKER, "").trim()
-  // Dixie §192: versión vieja que edita notes sin campos roundtrip
-  // NO borra el marcador: se preserva tal cual.
-  if (r.roundTrip === undefined && r.leg === undefined && r.returnTime === undefined) return String(r.notes || "")
+const FEE_MARKER = /\s*\[Copiloto receipt:([^\]]*)\]/g
+const b64e = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const b64d = (s: string) => { try { const t = s.replace(/-/g, "+").replace(/_/g, "/"); return decodeURIComponent(escape(atob(t + "=".repeat((4 - t.length % 4) % 4)))) } catch { return "" } }
+export function notesWithRoundTrip(r: { notes?: string; roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string; fees?: Array<{ label: string; amount: number }>; driverName?: string; outboundPickupAddress?: string; outboundDropoffAddress?: string }): string {
+  let base = String(r.notes || "").replace(RT_MARKER, "").replace(FEE_MARKER, "").trim()
+  const fees = (Array.isArray(r.fees) ? r.fees : []).filter((f) => f?.label && Number(f.amount) > 0)
+  const driver = String(r.driverName || "").trim()
+  if (fees.length || driver) base = (base ? base + " " : "") + `[Copiloto receipt: ${b64e(JSON.stringify({ fees, driver }))}]`
+  if (r.roundTrip === undefined && r.leg === undefined && r.returnTime === undefined) {
+    const old = /\[Copiloto roundtrip:[^\]]*\]/.exec(String(r.notes || ""))
+    return old ? (base ? base + " " : "") + old[0] : base
+  }
   if (!r.roundTrip && !r.leg && !r.returnTime) return base
   const parts = [`leg=${r.leg || "outbound"}`]
   if (r.returnTime) parts.push(`returnTime=${r.returnTime}`)
   if (r.outboundDoneAt) parts.push(`outboundDoneAt=${r.outboundDoneAt}`)
+  // §215: la ida original viaja en el marcador (b64) para que el
+  // heal del regreso funcione en cualquier teléfono.
+  if (r.outboundPickupAddress) parts.push(`op=${b64e(r.outboundPickupAddress)}`)
+  if (r.outboundDropoffAddress) parts.push(`od=${b64e(r.outboundDropoffAddress)}`)
   return (base ? base + " " : "") + `[Copiloto roundtrip: ${parts.join(" ")}]`
 }
-export function roundTripFromNotes(notes?: string | null): { roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string } {
+export function receiptMetaFromNotes(notes?: string | null): { fees?: Array<{ label: string; amount: number }>; driverName?: string } {
+  const m = /\[Copiloto receipt:([^\]]*)\]/.exec(String(notes || ""))
+  if (!m) return {}
+  try {
+    const o = JSON.parse(b64d(m[1].trim())) as { fees?: unknown; driver?: unknown }
+    const fees = Array.isArray(o.fees) ? o.fees.filter((f): f is { label: string; amount: number } => !!f && typeof f === "object" && typeof (f as {label?:unknown}).label === "string" && Number((f as {amount?:unknown}).amount) > 0) : []
+    return { fees, driverName: typeof o.driver === "string" ? o.driver : "" }
+  } catch { return {} }
+}
+export function roundTripFromNotes(notes?: string | null): { roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string; outboundPickupAddress?: string; outboundDropoffAddress?: string } {
   const m = /\[Copiloto roundtrip:([^\]]*)\]/.exec(String(notes || ""))
   if (!m) return {}
   const get = (k: string) => new RegExp(k + "=([^\\s\\]]+)").exec(m[1])?.[1] || ""
-  return { roundTrip: true, leg: get("leg") || "outbound", returnTime: get("returnTime"), outboundDoneAt: get("outboundDoneAt") }
+  return { roundTrip: true, leg: get("leg") || "outbound", returnTime: get("returnTime"), outboundDoneAt: get("outboundDoneAt"), outboundPickupAddress: get("op") ? b64d(get("op")) : "", outboundDropoffAddress: get("od") ? b64d(get("od")) : "" }
 }
 
 export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
@@ -408,6 +432,7 @@ export function rowToReservation(r: CrmReservationRow): CrmReservationLike {
     flightLandedAt: r.flight_landed_at || "",
     arrivedAt: r.arrived_at || "",
     ...roundTripFromNotes(r.notes),
+    ...receiptMetaFromNotes(r.notes),
     createdAt: r.created_at || new Date().toISOString(),
     updatedAt: r.updated_at || new Date().toISOString(),
   }
