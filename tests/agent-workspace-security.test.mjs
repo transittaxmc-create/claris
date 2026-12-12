@@ -129,7 +129,7 @@ test("ai-chat dispatches openrouter through the package fallback and signs the a
 })
 
 test("threads accept openrouter participants and preserve the answering model's signature", () => {
-  assert.match(threads, /ALLOWED = new Set\\(\\["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter"/)
+  assert.ok(threads.includes('ALLOWED = new Set(["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter"'), "thread API includes the OpenRouter provider")
   assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
 })
 
@@ -216,8 +216,8 @@ test("antigravity has no key of its own — its public status mirrors the gemini
   assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
   assert.doesNotMatch(agentKeys, /type BuiltInAgentId = [^\n]*antigravity/)
   // Its AgentsStatus entry mirrors Gemini exactly (same status object)
-  assert.match(agentKeys, /antigravity: \\{ configured: boolean; source: "settings" \\| "env" \\| null; warning\\?: "no_credits" \\}/)
-  assert.match(agentKeys, /antigravity: \\{ configured: boolean; source: "settings" \\| "env" \\| null; warning\\?: "no_credits" \\}/)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
   // No Settings field, no validation probe and no env fallback for an "antigravity key"
   assert.doesNotMatch(ajustes, /[Aa]ntigravity/)
   assert.doesNotMatch(settingsAgents, /antigravity/)
@@ -528,8 +528,8 @@ test("every agent carries its own specialty color (§90)", () => {
     assert.ok(workspace.includes(entry), "agent color present: " + entry)
   }
   // The color paints the name, the avatar and the bubble frame
-  assert.match(workspace, /backgroundColor: AGENT_COLORS\\[agent\\.id\\] \\+ "1f"/)
-  assert.match(workspace, /boxShadow: "inset 0 0 0 1px " \\+ AGENT_COLORS\\[agent\\.id\\] \\+ "59"/)
+  assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "1f"/)
+  assert.match(workspace, /boxShadow: "inset 0 0 0 1px " \+ AGENT_COLORS\[agent\.id\] \+ "59"/)
   assert.match(workspace, /borderColor: agentColor \+ "59"/)
 })
 
@@ -756,7 +756,7 @@ test("no prompt or brief instructs a per-message coordination report (§92)", ()
 test("the direct answer form is pinned and reaches every server room prompt (§92)", () => {
   assert.match(workspace, /every agent answers directly, in one parallel round — answer first/)
   assert.match(chat, /const FAST_RESPONSE_FORM =/)
-  assert.match(chat, /FAST RESPONSE FORM \\(§92 \+ §151\\): This room is a WhatsApp-style conversation/)
+  assert.match(chat, /FAST RESPONSE FORM \(§92 \+ §151\): This room is a WhatsApp-style conversation/)
   assert.match(chat, /the answer or result FIRST/)
   assert.match(chat, /No process narration/)
   assert.ok((chat.match(/FAST_RESPONSE_FORM \+ svcCtx/g) || []).length >= 16, "FAST_RESPONSE_FORM reaches every provider dispatch")
