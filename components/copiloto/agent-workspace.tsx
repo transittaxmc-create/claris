@@ -2614,6 +2614,7 @@ export function AgentWorkspace() {
                         {message.role === "assistant" && (
                           <div className="mb-0.5 flex items-baseline gap-2">
                             <span className="text-[16px] font-bold" style={{ color: agentColor }}>{label}</span>
+                            {message.provenanceVerified === false && <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">Legacy · unverified</span>}
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[9px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
