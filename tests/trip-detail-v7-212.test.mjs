@@ -1,0 +1,36 @@
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"
+const read=(p)=>fs.readFileSync(new URL("../"+p,import.meta.url),"utf8")
+const td=read("components/copiloto/crm/trip-detail.tsx")
+const map=read("components/copiloto/crm/trip-map.tsx")
+const styles=read("components/copiloto/crm/crm-styles.ts")
+const stage=read("lib/crm/stage.ts")
+const reservas=read("components/copiloto/crm/reservas.tsx")
+test("§212 header cabe, mapa arriba, cliente compacto telefono formateado",()=>{
+  assert.ok(td.includes('{tx("FULL ROUTE")} {I.pin}'))
+  assert.ok(!td.includes('FULL ROUTE")} · {navApp'))
+  assert.ok(td.indexOf("<TripMapBlock") < td.indexOf("td-clientrow"))
+  assert.ok(td.includes("fmtPhone(clientPhone)"))
+  assert.ok(!td.includes("td-clientaddr"))
+  assert.ok(styles.includes("32dvh")&&styles.includes("td-mapnavsel"))
+})
+test("§212 mapa pins sin ruta + selector esquina, sin filas",()=>{
+  assert.ok(map.includes("geocodeOnly: true"))
+  assert.ok(map.includes("td-mapnavsel")&&map.includes("td-mapgps"))
+  assert.ok(!map.includes('tx("Live map")')&&!map.includes('tx("Navigation app")}</span>'))
+})
+test("§212 sin duplicados navigate/status",()=>{
+  assert.ok(!td.includes("NavTiles"))
+  assert.ok(!td.includes('tx("Notify client")'))
+  assert.ok(td.includes("StatusMessagePanel")&&td.includes("I'm On My Way"))
+  assert.ok(td.includes("td-grid3"))
+})
+test("§212 return honesto y nunca re-invierte",()=>{
+  assert.ok(td.includes("td-returnline"))
+  assert.ok(!td.includes("RETURN — copied inverted"))
+  assert.ok(stage.includes('if (r.leg === "return")'))
+  assert.ok(reservas.includes("!r.returnTime && !r.pickupTime"))
+})
+test("§212 bookings receipt pequeno + suggested intactos",()=>{
+  assert.ok(reservas.includes('flex: "0 0 76px"'))
+  assert.ok(td.includes("<SuggestedPricePanel ctx={ctx} reservation={r} />"))
+})

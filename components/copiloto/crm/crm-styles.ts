@@ -504,4 +504,31 @@ export const CRM_CSS = `
 .crmx .tdscreen .td-stop{padding:8px 0}
 .crmx .tdscreen .td-hr{margin:10px 0}
 .crmx .tdscreen .td-stagebtn{min-height:52px}
+/* §212 (Miguel fotos 2026-12-11 22:15 EST): Trip Detail v7 de verdad.
+   Header cabe en una línea, mapa franja arriba con selector en esquina,
+   cliente una fila, botones sin duplicar, secciones respiran. */
+.crmx .td-head{flex-wrap:nowrap;gap:8px}
+.crmx .td-back{flex:none;white-space:nowrap}
+.crmx .td-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px}
+.crmx .td-routebar{flex:none;white-space:nowrap;font-size:12.5px}
+.crmx .tdscreen .td-mapview{height:clamp(190px,32dvh,300px);border-radius:18px}
+.crmx .tdscreen .td-mapcard{padding:0;border-radius:18px;overflow:hidden}
+.crmx .td-mapgps{position:absolute;left:8px;top:8px;z-index:6;background:rgba(6,14,27,.78)}
+.crmx .td-mapnavsel{position:absolute;right:8px;top:8px;z-index:6}
+.crmx .tdscreen .td-clientrow{gap:8px 10px;flex-wrap:wrap}
+.crmx .tdscreen .td-clientrow .td-call{margin-left:auto}
+.crmx .tdscreen .td-avatar{width:42px;height:42px}
+.crmx .td-clientmeta{display:flex;align-items:center;gap:10px;margin-top:2px;color:var(--td-mut);font:600 13px var(--body);white-space:nowrap}
+.crmx .td-clientmeta span{display:inline-flex;align-items:center;gap:5px}
+.crmx .td-returnchip{color:var(--yellow);font-weight:800}
+.crmx .tdscreen .td-pill{padding:5px 9px;font-size:12px;white-space:nowrap}
+.crmx .tdscreen .td-call{margin-left:0;padding:9px 12px;white-space:nowrap;font-size:13px}
+.crmx .tdscreen .td-nav,.crmx .tdscreen .td-stagebtn{min-height:50px;padding:10px 8px}
+.crmx .td-returnline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:9px 12px;border:1px solid color-mix(in srgb,var(--yellow) 55%,transparent);border-radius:12px;background:color-mix(in srgb,var(--yellow) 7%,transparent);font-size:13px}
+.crmx .td-returntime{display:inline-flex;align-items:center;gap:6px;margin-left:auto;color:var(--td-mut);font-weight:700}
+.crmx .td-returntime input{background:var(--td-btn-2);color:var(--td-ink);border:1px solid var(--td-line-3);border-radius:8px;padding:5px 7px;font:700 13px var(--body)}
+.crmx .tdscreen .td-grid3{grid-template-columns:repeat(3,1fr)}
+@media (max-width:430px){
+.crmx .tdscreen .td-pill{font-size:11px;padding:4px 7px}
+}
 `

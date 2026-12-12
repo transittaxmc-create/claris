@@ -134,6 +134,13 @@ export const isReturnLeg = (r: RoundTripLike | null | undefined): boolean =>
  *  se dejó al cliente). Los mensajes de la mañana se archivan por
  *  outboundDoneAt; la historia queda en la ficha. */
 export function returnLegPatch(r: RoundTripLike, nowIso: string): StagePatch {
+  /* §212: ya en el regreso, JAMÁS volver a invertir. Una copia vieja
+     en el otro teléfono re-aplicando el parche volteaba las
+     direcciones de vuelta a la ida con leg="return" (Shah 22:15:
+     pickup 62 Riviera 2:15 PM, caja RETURN sin invertir). */
+  if (r.leg === "return") {
+    return { leg: "return", roundTrip: true, updatedAt: nowIso }
+  }
   return {
     status: "Confirmed",
     stage: "",

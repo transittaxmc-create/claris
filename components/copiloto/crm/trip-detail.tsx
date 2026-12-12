@@ -97,7 +97,6 @@ import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import type { CrmCtx } from "./ctx"
 import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchTomTomGo, money, navGoogleLink, navWazeLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
 import { tx } from "./i18n"
-import { NavTiles } from "./logos"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
 import { RecordingIndicator } from "../recording-indicator"
 import { CrmPhotosBlock } from "./photos-block"
@@ -119,6 +118,12 @@ type FlightData = {
 }
 
 const resTitle = (ctx: CrmCtx, r: CRMReservation) => r.passengerName || ctx.clients.find((c) => c.id === r.clientId)?.name || "—"
+/* §212: teléfono siempre formateado, nunca crudo (foto Miguel 22:15). */
+const fmtPhone = (raw: string): string => {
+  const d = digitsOf(raw)
+  const ten = d.length === 11 && d.startsWith("1") ? d.slice(1) : d
+  return ten.length === 10 ? `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}` : raw
+}
 
 /** Respuesta corta según lo que escribió el cliente. No se envía sola. */
 function quickReplyFor(body: string, first: string, saved: Parameters<typeof autoReplyText>[0]): string | null {
@@ -893,7 +898,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               {I.nav} {tx(navLabel)} · {navApp === "tomtom" ? "TomTom GO" : navApp === "waze" ? "Waze" : "Google Maps"}
             </button>
           </span>
-          {stageBtn ?? <NavTiles address={addr || ""} gps={gps} hideGoogle={navApp === "google"} />}
+          {stageBtn ?? null}
         </div>
       </div>
     </div>
@@ -958,18 +963,24 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
           <div className="td-title">{tx("Trip Detail")}</div>
           <button type="button" className="td-routebar" onClick={openFullRoute}>
-            {tx("FULL ROUTE")} · {navApp === "tomtom" ? "TomTom GO" : navApp === "waze" ? "Waze" : "Google Maps"} {I.pin}
+            {tx("FULL ROUTE")} {I.pin}
           </button>
         </div>
 
-        {/* §204: sin banner grande RETURN TRIP arriba — vive dentro de la ruta, junto a Destination. */}
-        {/* Tarjeta principal: pasajero + carro/placa + vuelo */}
+        {/* §212: mapa franja ARRIBA (v7 aprobado), selector píldora en su esquina, pins pickup/drop-off + carro. */}
+        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={(app) => { if (app === "tomtom") clearTomtomGoMissing(); setNavApp(app) }} />
+
+        {/* §212: cliente UNA fila — nombre, pasajeros, estado y Call formateado. Sin dirección repetida (vive en Pickup), sin franja vehículo. */}
         <div className="tdcard">
-          <div className="td-toprow">
+          <div className="td-toprow td-clientrow">
             <ClientAvatar ctx={ctx} clientId={r.clientId} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="td-name">{resTitle(ctx, r)}</div>
-              {!!clientAddress && <div className="td-clientaddr">{I.pin} {clientAddress}</div>}
+              <div className="td-clientmeta">
+                <span>{I.people} {r.passengers}</span>
+                {(Number(r.luggage) || 0) > 0 && <span>{I.suitcase} {r.luggage}</span>}
+                {isReturnLeg(r) && <span className="td-returnchip">⇄ {tx("Return leg")}</span>}
+              </div>
             </div>
             {r.status === "Completed" ? (
               <span className="td-pill">{I.check} {tx("Completed")}</span>
@@ -978,12 +989,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             ) : (
               <span className="td-pill">{I.check} {tx("In Progress")}</span>
             )}
-          </div>
-          <div className="td-meta">
-            <span>{I.people} {r.passengers}</span>
-            {(Number(r.luggage) || 0) > 0 && <span>{I.suitcase} {r.luggage}</span>}
             {digitsOf(clientPhone).length >= 7 && (
-              <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`}>{I.phone} {clientPhone}</a>
+              <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`} aria-label={tx("Call")}>{I.phone} {fmtPhone(clientPhone)}</a>
             )}
           </div>
           {hasFlight && (
@@ -1021,10 +1028,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </>
           )}
         </div>
-
-        {/* Mapa en vivo TomTom (§66) — el bloque de la foto oscura,
-            entre la tarjeta principal y las tarjetas de direcciones */}
-        <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={(app) => { if (app === "tomtom") clearTomtomGoMissing(); setNavApp(app) }} />
 
         {/* TARJETA ÚNICA DE RUTA (§103, 2026-12-05): etapas +
             Pickup/Stop/Destination en UNA tarjeta con la línea de
@@ -1071,14 +1074,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             </div>
           )}
           {isReturnLeg(r) && (
-            <div style={{ marginTop: 10, border: "1px solid var(--yellow)", borderRadius: 12, padding: "10px 12px", background: "color-mix(in srgb, var(--yellow) 8%, transparent)" }}>
-              <b style={{ color: "var(--yellow)", fontSize: 13.5 }}>⇄ {tx("RETURN — copied inverted, nothing to fill")}</b>
-              <div style={{ fontSize: 13, marginTop: 3 }}>{r.pickupAddress || "—"} → {r.dropoffAddress || "—"}</div>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, fontSize: 13 }}>
-                <span>{r.returnTime ? tx("Return time") : tx("Return time to check — enter it when they tell you")}</span>
-                <input type="time" value={r.returnTime || ""} onChange={(e) => ctx.updateReservation(r.id, { returnTime: e.target.value, ...(e.target.value ? { pickupTime: e.target.value } : {}), updatedAt: new Date().toISOString() })} />
-                <button type="button" className="stchip" style={{ cursor: "pointer" }} onClick={() => ctx.openReservationForm({ id: r.id })}>{tx("Edit")}</button>
+            /* §212: línea pequeña honesta, sin caja grande ni afirmar
+               «copied inverted» sobre direcciones que no lo prueban.
+               La hora de recogida del regreso ES pickupTime si ya se
+               conoce (Shah 2:15 PM); returnTime solo si difiere. */
+            <div className="td-returnline">
+              <span>⇄ <b>{tx("Return leg")}</b> · {tx("Pickup")} {fmt12(r.returnTime || r.pickupTime)}</span>
+              <label className="td-returntime">
+                <span>{tx("Return time")}</span>
+                <input type="time" value={r.returnTime || r.pickupTime || ""} onChange={(e) => ctx.updateReservation(r.id, { returnTime: e.target.value, ...(e.target.value ? { pickupTime: e.target.value } : {}), updatedAt: new Date().toISOString() })} />
               </label>
+              <button type="button" className="stchip" style={{ cursor: "pointer" }} onClick={() => ctx.openReservationForm({ id: r.id })}>{tx("Edit")}</button>
             </div>
           )}
         </div>
@@ -1181,14 +1187,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             <span className="t2" style={{ display: "block" }}>{tx("Text this client")}</span>
           </span>
         </button>
-        <div className="td-grid">
-          <button type="button" className="td-act" onClick={openArrivedMessage}>
-            {I.chat}
-            <span>
-              <span className="t1">{tx("I've arrived")}</span>
-              <span className="t2" style={{ display: "block" }}>{tx("Notify client")}</span>
-            </span>
-          </button>
+        <div className="td-grid td-grid3">
           <button type="button" className="td-act" onClick={() => setPhotosOpen((o) => !o)} aria-expanded={photosOpen}>
             {I.photo}
             <span>

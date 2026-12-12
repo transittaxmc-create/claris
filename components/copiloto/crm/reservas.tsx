@@ -79,7 +79,7 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
       </span>
       <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
         <span className="chip">{tx(isReturnLeg(r) ? "RETURN TRIP OPEN" : isRoundTripReservation(r) && r.status !== "Completed" ? "ROUND TRIP" : r.status)}</span>
-        {isReturnLeg(r) && !r.returnTime && <span className="flagchip">📌 {tx("RETURN TIME TO CHECK")}</span>}
+        {isReturnLeg(r) && !r.returnTime && !r.pickupTime && <span className="flagchip">📌 {tx("RETURN TIME TO CHECK")}</span>}
         {r.status === "Completed" && !r.paid && <span className="stchip st-discarded">{tx("OWES")} {money(chargeTotal(r))}</span>}
         {(Number(r.fare) || 0) > 0 && <span className="row-s">{money(Number(r.fare) || 0)}</span>}
       </span>

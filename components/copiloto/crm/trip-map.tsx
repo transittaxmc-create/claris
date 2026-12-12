@@ -157,11 +157,40 @@ export function TripMapBlock({
     }
   }, [plan, configured])
 
+  /* §212 (foto Miguel 22:15): sin ruta cargada el mapa solo encajaba
+     el carro y los pins pickup/drop-off nunca salían. Geocodifica
+     cada dirección por separado (endpoint existente) para que los
+     tres puntos existan aunque la ruta falle o tarde. */
+  const [geoPoints, setGeoPoints] = useState<Record<string, MapPoint>>({})
+  useEffect(() => {
+    let alive = true
+    for (const slot of [pickup, dest]) {
+      const addr = slot.address
+      if (!addr || slot.point || geoPoints[addr]) continue
+      fetch("/api/crm/tomtom/route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ geocodeOnly: true, address: addr }),
+      })
+        .then((res) => res.json())
+        .then((data: { point?: MapPoint }) => {
+          if (alive && data?.point) setGeoPoints((g) => ({ ...g, [addr]: data.point as MapPoint }))
+        })
+        .catch(() => {})
+    }
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickup.address, dest.address])
+
   // Puntos resueltos (el servidor geocodifica lo que falte) o locales.
   const resolvedAt = (slot: RouteSlot): MapPoint | null => {
-    if (!plan || !routeData) return slot.point
-    const idx = plan.slots.indexOf(slot)
-    return (idx >= 0 ? routeData.points[idx] : null) ?? slot.point
+    if (slot.point) return slot.point
+    if (plan && routeData) {
+      const idx = plan.slots.indexOf(slot)
+      const fromRoute = idx >= 0 ? routeData.points[idx] : null
+      if (fromRoute) return fromRoute
+    }
+    return geoPoints[slot.address] ?? null
   }
   const pickupPoint = resolvedAt(pickup)
   const destPoint = resolvedAt(dest)
@@ -210,7 +239,7 @@ export function TripMapBlock({
           <path
             d="M13 0C5.8 0 0 5.7 0 12.7 0 21.5 13 34 13 34s13-12.5 13-21.3C26 5.7 20.2 0 13 0z"
             fill={color}
-            stroke="rgba(255,255,255,.85)"
+            stroke="rgba(255,255,255,.95)" style={{ filter: "drop-shadow(0 0 6px rgba(255,255,255,.75))" }}
             strokeWidth="1.4"
           />
           <circle cx="13" cy="12.5" r="5" fill="#0A1526" />
@@ -222,23 +251,6 @@ export function TripMapBlock({
 
   return (
     <section className="tdcard td-mapcard" data-map-ready={configured === true && view ? "1" : "0"}>
-      {/* §171: UNA sola fila arriba del mapa — Live map + GPS +
-          selector de navegación. Antes el selector vivía en su
-          propia fila y dejaba un bloque de espacio vacío encima
-          del mapa (Miguel en vivo: «todavía hay mucho espacio»). */}
-      <div className="td-maphead">
-        <strong>{tx("Live map")}</strong>
-        <span className={gpsReady ? "td-mapshare on" : "td-mapshare"}>
-          <i />
-          {tx(gpsReady ? "GPS on" : "Waiting for GPS")}
-        </span>
-        {onNavAppChange && (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: "auto" }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", whiteSpace: "nowrap" }}>{tx("Navigation app")}</span>
-            <NavAppSegment value={navApp ?? "google"} onChange={onNavAppChange} variant="solo" />
-          </span>
-        )}
-      </div>
       {configured === false ? (
         /* §171: una línea pequeña, jamás un bloque gigante. */
         <p className="td-mapmsg" style={{ padding: "0 12px 8px" }}>
@@ -249,6 +261,18 @@ export function TripMapBlock({
       ) : (
         <>
           <div className="td-mapview" ref={boxRef}>
+            {/* §212: GPS + selector TomTom|Google|Waze como píldoras
+                en las esquinas del mapa; sin filas Live map/Navigation
+                app desperdiciando espacio arriba. */}
+            <span className={gpsReady ? "td-mapshare on td-mapgps" : "td-mapshare td-mapgps"}>
+              <i />
+              {tx(gpsReady ? "GPS on" : "Waiting for GPS")}
+            </span>
+            {onNavAppChange && (
+              <span className="td-mapnavsel">
+                <NavAppSegment value={navApp ?? "google"} onChange={onNavAppChange} variant="solo" />
+              </span>
+            )}
             {view.tiles.map((t) => (
               <img
                 key={`${t.z}/${t.x}/${t.y}`}
@@ -277,13 +301,13 @@ export function TripMapBlock({
                 />
               </svg>
             ) : null}
-            {pickupPoint ? pin(pickupPoint, "#22C55E", tx("Pickup")) : null}
-            {destPoint ? pin(destPoint, "#EF4444", tx("Destination")) : null}
+            {pickupPoint ? pin(pickupPoint, "#E8C766", "A · " + tx("Pickup")) : null}
+            {destPoint ? pin(destPoint, "#22C55E", "B · " + tx("Destination")) : null}
             {me && view
               ? (() => {
                   const px = projectPoint(me.lat, me.lng, view)
                   return (
-                    <span className="td-mapme" style={{ left: px.x, top: px.y }}>
+                    <span className="td-mapme" style={{ left: px.x, top: px.y, filter: "drop-shadow(0 0 7px rgba(56,189,248,.95))" }} title="YOU">
                       <svg width="17" height="17" viewBox="0 0 24 24" fill="#fff" aria-hidden="true">
                         <path d="M5.2 16.6 4 20.4c-.1.4.3.7.6.5L8 19.4c.6-.3 1.3-.4 2-.4h4c.7 0 1.4.1 2 .4l3.4 1.5c.3.2.7-.1.6-.5L18.8 16.6c.8-.4 1.2-1 1.2-1.8v-3.5c0-.4-.2-.8-.5-1L17.6 5c-.3-.7-1-1.2-1.9-1.2H8.3C7.6 3.8 6.9 4.3 6.6 5L4.5 10.3c-.3.2-.5.6-.5 1v3.5c0 .8.4 1.4 1.2 1.8zM8.3 5.6h7.4c.3 0 .5.1.6.4l1.5 4.1H6.2L7.7 6c.1-.3.3-.4.6-.4zM7 15.7a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2zm10 0a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2z" />
                       </svg>
