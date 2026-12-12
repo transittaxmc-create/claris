@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
@@ -1708,8 +1709,21 @@ export async function POST(req: Request) {
   if (!provider || !threadId || res.status !== 200) return res
   try {
     const data = (await res.clone().json()) as Record<string, unknown>
-    if (data.success !== true || typeof data.reply !== "string" || !data.reply.includes("copiloto-action")) return res
-    data.reply = await executeAgentActions(data.reply, provider, threadId)
+    if (data.success !== true || typeof data.reply !== "string") return res
+    if (data.reply.includes("copiloto-action")) {
+      data.reply = await executeAgentActions(data.reply, provider, threadId)
+    }
+    const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
+    if (!signingSecret) {
+      return NextResponse.json({ error: "agent_provenance_signing_unavailable" }, { status: 503 })
+    }
+    data.provenance = signAgentProvenance(
+      signingSecret,
+      provider,
+      threadId,
+      data.reply,
+      typeof data.modelName === "string" ? data.modelName : "",
+    )
     return NextResponse.json(data)
   } catch {
     return res
