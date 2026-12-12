@@ -1670,6 +1670,9 @@ export function AgentWorkspace() {
     const next = participants.includes(id)
       ? participants.filter((item) => item !== id)
       : [...participants, id]
+    if (!participants.includes(id)) {
+      try { localStorage.setItem("copiloto_agent_last_selected_provider", id) } catch {}
+    }
     setParticipants(next)
     persistLocalThread(threadId, next)
     setNotice("")
