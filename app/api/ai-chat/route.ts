@@ -1726,6 +1726,6 @@ export async function POST(req: Request) {
     )
     return NextResponse.json(data)
   } catch {
-    return res
+    return NextResponse.json({ error: "agent_provenance_signing_failed" }, { status: 502 })
   }
 }
