@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   const body = raw as Record<string, unknown>
   const id = typeof body.id === "string" ? body.id : ""
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
-  if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
+  if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || body.participantIds.length > 20) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
   const participants = [...new Set(body.participantIds)]
   if (participants.some((x) => typeof x !== "string" || !ALLOWED.has(x))) return NextResponse.json({ error: "invalid_participant" }, { status: 400 })
   if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) return NextResponse.json({ error: "invalid_messages" }, { status: 400 })
