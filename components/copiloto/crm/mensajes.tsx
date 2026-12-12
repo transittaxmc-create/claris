@@ -32,6 +32,8 @@ import { whatsappSuggestedApp, whatsappThreadUrl, type WhatsAppApp } from "@/lib
 import { effectiveCategory, withCategory } from "@/lib/crm/person-category"
 import { CategoryChip, CategorySelector } from "./person-category-ui"
 import { REPLY_FROM_OPTIONS, defaultReplyFrom, replyFromOption, type ReplyFromId } from "@/lib/crm/reply-from"
+import { formatPhoneDisplay, channelPill, detailState, STATE_PILL, canReply } from "@/lib/crm/message-detail-view"
+import { PERSON_CATEGORY_LABEL } from "@/lib/crm/person-category"
 import { saveToLocalVault } from "@/lib/crm/local-vault"
 import { RequestDocsButton } from "./request-docs"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
@@ -865,6 +867,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // el botón lleva a verla en vez de abrir el formulario.
   const [dupResId, setDupResId] = useState("")
   const [consentOpen, setConsentOpen] = useState(false)
+  const [classifyOpen, setClassifyOpen] = useState(false)
   // §189: responder desde — origen preseleccionado, Miguel decide.
   const [replyFrom, setReplyFrom] = useState<ReplyFromId>("wa_business_transport")
   useEffect(() => { if (m) setReplyFrom(defaultReplyFrom(m.lane)) }, [m?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1038,6 +1041,22 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const bodyName = !m.fromName && !client ? parseMessageForReservation(m.body || "", new Date()).senderName : undefined
   const displayName = (knownClient?.name && /[a-záéíóúñ]/i.test(knownClient.name) ? knownClient.name : "") || (m.fromName && /[a-záéíóúñ]/i.test(m.fromName) ? m.fromName : "") || bodyName || m.chatName || m.fromPhone || ""
   const chip = deliveryChip(m)
+  // §197 diseño aprobado: estado de la página de un vistazo.
+  const contactPhone = (m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone || ""
+  const billInfo = m.direction !== "outbound" ? extractBill(m.body || "", { fromName: m.fromName || m.chatName, fromPhone: m.fromPhone }) : null
+  const billBlock = billInfo ? agendaBlockForBill(ctx.blocks, m.id, billInfo, [m.fromName || "", m.chatName || "", m.fromPhone || ""]) : undefined
+  const category197 = effectiveCategory(knownClient)
+  const state197 = detailState({ direction: m.direction, status: m.status, sendState: m.sendState, category: category197, hasKnownPerson: !!knownClient, isBill: !!billInfo?.isBill })
+  const pill197 = STATE_PILL[state197]
+  const pillLabel197 = state197 === "contact" ? tx(PERSON_CATEGORY_LABEL[category197]) : tx(pill197.label)
+  const chan197 = channelPill(m.lane, m.fn)
+  const name197 = state197 === "bill" ? (companyFromText(m.body || "") || displayName) : displayName
+  const hasName197 = !!name197 && /[a-záéíóúñ]/i.test(name197) && name197 !== contactPhone
+  const title197 = hasName197 ? name197 : formatPhoneDisplay(contactPhone) || tx("Message")
+  const today197 = new Date().toLocaleDateString("en-CA")
+  const pickupRes197 = createdRes || (knownClient ? ctx.reservations.filter((r) => r.clientId === knownClient.id && r.serviceDate === today197 && r.status !== "Cancelled" && r.status !== "Completed").sort((a,b)=>String(a.pickupTime).localeCompare(String(b.pickupTime)))[0] : undefined)
+  const pickupTime197 = pickupRes197 ? fmtPickupTime(pickupRes197.pickupTime) : fmtPickupTime(parseMessageForReservation(m.body || "", new Date()).pickupTime || "")
+  const showPickup197 = state197 !== "bill" && state197 !== "own_done" && isPickupAlert(m) && !!pickupTime197
   // P2-16: el hilo une por cliente Y teléfono dentro del mismo carril
   // (antes era O: dos fichas con el mismo número se mezclaban). Una
   // clave presente en ambos lados debe coincidir; si el mensaje aún
@@ -1074,7 +1093,6 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // con la ficha ya creada, y solo un segundo toque a Create la
   // "encontraba". Con ficha existente: "Client file on record" y
   // "Open client" DESDE EL INICIO, sin tocar nada.
-  const sheetCase = m.reservationId ? "Reservation linked" : knownClient ? "Client file on record" : "No client file yet"
   // Ítem 3 (2026-11-30): los botones de la fila se REPARTEN el ancho
   // (flex 1 1 0, min-width 0) y su texto puede partirse en dos
   // líneas dentro del botón — antes eran flex 0 0 auto con nowrap
@@ -1289,31 +1307,35 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     <div className="sheetwrap">
       <div className="sheet msgsheet">
         <div className="msgsheet-head">
-        <div className="sheet-h">
-          <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            <span className="avatar" style={{ width: 38, height: 38, fontSize: 14 }} aria-hidden="true">
-              {initials(displayName || "?")}
-            </span>
-            <span style={{ minWidth: 0 }}>
-              <b style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName || tx("Message")}</b>
-              {/* §193: el número SIEMPRE visible — «IR» solo no
-                  identifica a nadie (foto Miguel 2026-12-11). */}
-              {(m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone ? (
-                <span style={{ display: "block", fontSize: 13, color: "var(--muted)", fontWeight: 600 }}>
-                  {(m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone}
-                </span>
-              ) : null}
-            </span>
+        {/* §197: identidad arriba — quién, qué es, por qué línea. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+          <span className="avatar" style={{ width: 55, height: 55, fontSize: 19, flex: "0 0 auto" }} aria-hidden="true">
+            {initials(title197 || "?")}
           </span>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <b style={{ display: "block", fontSize: 26, lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title197}</b>
+            {hasName197 && contactPhone ? (
+              <span style={{ display: "block", fontSize: 15, color: "var(--muted)", fontWeight: 600 }}>{formatPhoneDisplay(contactPhone)}</span>
+            ) : null}
+          </span>
+          <span style={{ flex: "0 0 auto", fontSize: 13, fontWeight: 800, letterSpacing: ".4px", padding: "6px 12px", borderRadius: 999, background: pill197.bg, color: pill197.fg, border: "1.5px solid " + pill197.border }}>{pillLabel197}</span>
           <button type="button" className="x" aria-label={tx("Close")} onClick={close}>✕</button>
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-          <span className="chip">{tx(laneShortLabel(m))}</span>
-          <CategoryChip category={effectiveCategory(knownClient)} />
-          {m.refCode && <span className="chip">{m.refCode}</span>}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "10px 0 8px" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 700, padding: "6px 12px", borderRadius: 999, background: chan197.bg, color: chan197.fg }}>
+            <span style={{ width: 9, height: 9, borderRadius: 99, background: chan197.dot }} />{tx(chan197.label)}
+          </span>
           {m.needsFollowUp && <span className="flagchip">⚑ {tx("FOLLOW-UP")}</span>}
-          <span style={{ alignSelf: "center", fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
+          <span style={{ marginLeft: "auto", fontSize: 14, color: "var(--muted)", fontWeight: 600 }}>{fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}</span>
         </div>
+        {showPickup197 && (
+          <div style={{ border: "2px solid #F5C518", background: "rgba(245,197,24,.10)", borderRadius: 14, padding: "10px 14px", marginBottom: 8 }}>
+            <div style={{ fontSize: 18, fontWeight: 900, color: "#F5C518", letterSpacing: ".3px" }}>{tx("PICKUP TODAY")} · {pickupTime197}</div>
+            {pickupRes197 && (pickupRes197.pickupAddress || pickupRes197.dropoffAddress) && (
+              <div style={{ fontSize: 15, color: "#fde68a", marginTop: 2 }}>{pickupRes197.pickupAddress || "—"} → {pickupRes197.dropoffAddress || "—"}</div>
+            )}
+          </div>
+        )}
         </div>
         <div className="msgsheet-scroll" ref={scrollRef}>
         {/* §193: el mensaje ORIGINAL completo, primero y siempre
@@ -1321,12 +1343,10 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             cuerpo entero. Sin cuerpo: aviso honesto, nada escondido. */}
         <div ref={originalRef} style={{ background: "var(--surface-2)", border: "1px solid var(--line)", borderRadius: 14, padding: "12px 14px", marginBottom: 10 }}>
           <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 800, letterSpacing: ".4px", marginBottom: 6 }}>
-            {tx(m.direction === "outbound" ? "YOUR MESSAGE" : "THEIR MESSAGE")} · {displayName || tx("Message")}
-            {((m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone) ? " · " + ((m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone) : ""}
-            {" · "}{tx(laneShortLabel(m))} · {fmtDateTime(m.createdAt, ctx.lang === "es" ? "es-ES" : "en-US")}
+            {tx(m.direction === "outbound" ? "YOUR MESSAGE" : "THEIR MESSAGE")}
           </div>
           {(m.body || "").trim() && !/^\[(audio|image|video|document|sticker|revoke)\]$/i.test((m.body || "").trim()) && !/^\[WhatsApp \w+ message\]$/i.test((m.body || "").trim()) ? (
-            <div style={{ fontSize: 17, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.body}</div>
+            <div style={{ fontSize: 18, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.body}</div>
           ) : (
             <div style={{ fontSize: 15.5, lineHeight: 1.45, fontWeight: 700 }}>
               {tx("The message body did not arrive in Copiloto — open it in WhatsApp to read it. No reply is suggested until the message can be read.")}
@@ -1344,16 +1364,42 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             <RequestDocsButton clientId={knownClient?.id} clientName={displayName} phone={m.direction === "outbound" ? (m.toPhone || "") : (m.fromPhone || "")} />
           )}
         </div>
-        <CategorySelector
-          value={effectiveCategory(knownClient)}
-          onPick={(cat) => {
-            const base = knownClient || ctx.findOrCreateClient(displayName, m.direction === "outbound" ? m.toPhone : m.fromPhone)
-            if (!base) { ctx.toast(tx("No phone on this message to file the person.")); return }
-            ctx.saveClient(withCategory(base, cat))
-            if (!m.clientId) ctx.saveMessage({ ...m, clientId: base.id, updatedAt: new Date().toISOString() })
-            ctx.toast(tx("Saved in Copiloto."))
-          }}
-        />
+        {(state197 === "unknown" || classifyOpen) && state197 !== "bill" && state197 !== "own_done" && (
+          <div style={{ marginBottom: 10 }}>
+            <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 800, letterSpacing: ".4px", marginBottom: 6 }}>{tx("Classify")}</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {(["client", "family", "friends", "siblings", "business"] as const).map((cat) => (
+                <button key={cat} type="button" className="btn" aria-pressed={category197 === cat}
+                  style={{ flex: "1 1 0", minWidth: 0, minHeight: 38, padding: "6px 4px", fontSize: 13.5, borderRadius: 10, fontWeight: category197 === cat ? 900 : 700 }}
+                  onClick={() => {
+                    const base = knownClient || ctx.findOrCreateClient(displayName, contactPhone)
+                    if (!base) { ctx.toast(tx("No phone on this message to file the person.")); return }
+                    ctx.saveClient(withCategory(base, cat))
+                    if (!m.clientId) ctx.saveMessage({ ...m, clientId: base.id, updatedAt: new Date().toISOString() })
+                    setClassifyOpen(false)
+                    ctx.toast(tx("Saved in Copiloto."))
+                  }}>
+                  {tx(cat === "client" ? "Client" : cat === "family" ? "Family" : cat === "friends" ? "Friends" : cat === "siblings" ? "Sibling" : "Business")}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {state197 === "bill" && billInfo && (
+          <div style={{ border: "1.5px solid #F5C518", borderRadius: 14, padding: "12px 14px", marginBottom: 10 }}>
+            <div style={{ fontSize: 20, fontWeight: 900 }}>{title197}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, marginTop: 2 }}>
+              {billInfo.amount !== null ? "$" + billInfo.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ""}
+              {billBlock ? " · " + tx("in Agenda") + " " + String(billBlock.date || "") : billInfo.dueDate ? " · " + tx("due") + " " + billInfo.dueDate : ""}
+            </div>
+            <div style={{ fontSize: 14.5, color: "var(--muted)", marginTop: 4 }}>{tx("Lives in Agenda / Accounts Payable. Not in inbox. Never client history.")}</div>
+          </div>
+        )}
+        {state197 === "own_done" && (
+          <div style={{ fontSize: 15, color: "var(--muted)", fontWeight: 700, marginBottom: 10 }}>
+            {tx("Concluded — archived in history. No suggested reply. Nothing re-sends.")}
+          </div>
+        )}
         {/* Banner persistente (A), junto a la marca de Follow: dice
             exactamente qué falta y no se apaga cerrando la hoja. */}
         {banner && (
@@ -1392,11 +1438,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
           ))}
         </div>
-        {sheetCase && (
-          <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 700, letterSpacing: ".4px", marginBottom: 6 }}>
-            {tx(sheetCase.toUpperCase())}
-          </div>
-        )}
+
         {chip && (
           <div>
             <span className={"stchip " + chip.cls}>{tx(chip.text)}</span>
@@ -1432,10 +1474,10 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </div>
           )
         })()}
-        {(
+        {canReply(state197) && (
           <>
             <div className="fld" ref={composerRef}>
-            <label>{tx("SUGGESTED REPLY — edit it right on the text")}</label>
+            <label>{tx("SUGGESTED REPLY — tap to edit")}</label>
             {draftMissing && (
               <div
                 style={{
@@ -1463,28 +1505,16 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             />
             </div>
             <div className="fld">
-              <label>{tx("REPLY FROM — check the number before sending")}</label>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                {REPLY_FROM_OPTIONS.map((opt) => {
-                  const isOrigin = opt.lane === m.lane
-                  const disabled = opt.mode === "not-connected"
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={disabled}
-                      className={replyFrom === opt.id ? "btn primary" : "btn"}
-                      style={{ textAlign: "left", opacity: disabled ? 0.55 : 1 }}
-                      onClick={() => setReplyFrom(opt.id)}
-                    >
-                      {replyFrom === opt.id ? "● " : "○ "}{tx(opt.label)}{opt.number ? " " + opt.number : ""}
-                      {isOrigin ? " — " + tx("same number that received it") : ""}
-                      {disabled ? " — " + tx("not connected yet") : ""}
-                      <span style={{ display: "block", fontSize: 12, fontWeight: 400 }}>{tx(opt.note)}</span>
-                    </button>
-                  )
-                })}
-              </div>
+              <label>{tx("REPLY FROM")}</label>
+              <select value={replyFrom} onChange={(e) => setReplyFrom(e.target.value as ReplyFromId)}
+                style={{ width: "100%", minHeight: 52, fontSize: 16, fontWeight: 700, borderRadius: 12, padding: "0 12px", background: "var(--surface-2)", color: "var(--text)", border: "1px solid var(--line)" }}>
+                {REPLY_FROM_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id} disabled={opt.mode === "not-connected"}>
+                    {(opt.channel === "SMS" ? "SMS" : opt.label) + (opt.number ? " · " + opt.number : "") + (opt.mode === "not-connected" ? " — " + tx("not connected yet") : "")}
+                  </option>
+                ))}
+              </select>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 5 }}>{tx("Same line it came in on.")} {tx(replyFromOption(replyFrom).note)}</div>
             </div>
             {m.status === "approved" && draftDirty && (
               <div className="notebox">
@@ -1494,6 +1524,21 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           </>
         )}
 
+        <div style={{ display: "flex", gap: 8, margin: "12px 0 4px" }}>
+          <button type="button" className="btn" style={{ flex: "1 1 0", minWidth: 0, minHeight: 38, borderRadius: 10, fontSize: 14.5 }}
+            disabled={!createdRes && !pickupRes197}
+            onClick={() => { const r = createdRes || pickupRes197; if (r) ctx.openReservation(r.id, "messages") }}>
+            {tx("View booking")}
+          </button>
+          <button type="button" className="btn" style={{ flex: "1 1 0", minWidth: 0, minHeight: 38, borderRadius: 10, fontSize: 14.5 }}
+            onClick={() => { ctx.saveMessage({ ...m, status: "discarded", updatedAt: new Date().toISOString() }); ctx.toast(tx("Archived. It stays in the client record.")); close() }}>
+            {tx("Archive")}
+          </button>
+          <button type="button" className="btn" style={{ flex: "1 1 0", minWidth: 0, minHeight: 38, borderRadius: 10, fontSize: 14.5 }}
+            onClick={() => setClassifyOpen((v) => !v)}>
+            {tx("Classify")}
+          </button>
+        </div>
         <div className="msgtail">
         {["sms_transport", "wa_business_transport"].includes(m.lane) && (
           <div style={{ margin: "10px 0", padding: 10, border: "1px solid var(--line)", borderRadius: 10 }}>
@@ -1666,6 +1711,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         </div>
         </div>
+        {canReply(state197) && (
         <div className="msgbar">
           {(
             <div className="msgbar-main">
@@ -1696,6 +1742,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               <button
                 type="button"
                 className="btn primary"
+                style={{ minHeight: 60, fontSize: 16.5, fontWeight: 900, borderRadius: 14 }}
                 disabled={!draft.trim()}
                 onClick={() => {
                   const opt = replyFromOption(replyFrom)
@@ -1743,12 +1790,13 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                   }
                 }}
               >
-                {tx("APPROVE & QUEUE")} — {tx(replyFromOption(replyFrom).label)} {replyFromOption(replyFrom).number}
+                {tx("APPROVE & SEND TO")} {formatPhoneDisplay(contactPhone)}
               </button>
             )}
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   )
