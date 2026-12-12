@@ -970,7 +970,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {/* §212: mapa franja ARRIBA (v7 aprobado), selector píldora en su esquina, pins pickup/drop-off + carro. */}
         <TripMapBlock ctx={ctx} r={r} navApp={navApp} onNavAppChange={(app) => { if (app === "tomtom") clearTomtomGoMissing(); setNavApp(app) }} />
 
-        {/* §212: cliente UNA fila — nombre, pasajeros, estado y Call formateado. Sin dirección repetida (vive en Pickup), sin franja vehículo. */}
+        {/* §212: cliente UNA fila — nombre, pasajeros, estado y Call SIN número visible (§214, Miguel 22:40 EST: el número se desbordaba; el botón llama al número del cliente de esta reserva). Sin dirección repetida (vive en Pickup), sin franja vehículo. */}
         <div className="tdcard">
           <div className="td-toprow td-clientrow">
             <ClientAvatar ctx={ctx} clientId={r.clientId} />
@@ -991,7 +991,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             )}
             <span className="td-clientclock">{I.clock} {r.serviceDate} · {fmt12(r.pickupTime)}</span>
             {digitsOf(clientPhone).length >= 7 && (
-              <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`} aria-label={tx("Call")}>{I.phone} {fmtPhone(clientPhone)}</a>
+              <a className="td-call" href={`tel:+${digitsOf(clientPhone).length === 10 ? "1" : ""}${digitsOf(clientPhone)}`} aria-label={tx("Call")}>{I.phone} {tx("Call")}</a>
             )}
           </div>
           {hasFlight && (

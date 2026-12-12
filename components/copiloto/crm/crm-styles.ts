@@ -539,4 +539,19 @@ export const CRM_CSS = `
 .crmx .tdscreen .td-nav,.crmx .tdscreen .td-stagebtn{min-height:46px}
 .crmx .tdscreen .td-stop{padding:7px 0}
 .crmx .tdscreen .td-addr{font-size:15px}
+/* §214 (Miguel 2026-12-11 22:40 EST, mockup completo): «Quita el
+   número de ahí… se ve overflow» + «Arregla esos botones», muy
+   crowded. Call compacto icono + «Call», sin número visible (llama
+   al número del cliente de la reserva), aire entre nombre / In
+   Progress fecha-hora / Call y botones que respiran en la página. */
+.crmx .tdscreen .td-clientrow{gap:10px 12px;align-items:center}
+.crmx .tdscreen .td-clientrow .td-avatar{flex:none}
+.crmx .tdscreen .td-clientrow .td-pill,.crmx .tdscreen .td-clientclock{flex:none}
+.crmx .tdscreen .td-clientrow .td-call{flex:none;margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;font-size:14px}
+.crmx .tdscreen .tdcard{margin-bottom:12px}
+.crmx .td-navrow{gap:12px}
+.crmx .tdscreen .td-nav,.crmx .tdscreen .td-stagebtn{min-height:50px;padding:12px 10px}
+.crmx .tdscreen .td-grid{gap:12px;margin-bottom:12px}
+.crmx .tdscreen .td-act.wide{margin-bottom:12px}
+
 `
