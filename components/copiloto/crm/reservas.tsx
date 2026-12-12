@@ -18,7 +18,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
-import { calcPrice, routeEst, specialFareMatch, specialFareProp, streetFare, zoneOf, type FareForm } from "@/lib/crm/fare"
+import { calcPrice, competitiveFare, marketAppLinks, routeEst, specialFareMatch, specialFareProp, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
 import { isReturnLeg, isRoundTripReservation } from "@/lib/crm/stage"
 import type { CrmCtx } from "./ctx"
@@ -175,6 +175,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const [dupFound, setDupFound] = useState<CRMReservation | null>(null)
   const fareTouched = useRef(false)
   const [surge, setSurge] = useState(false)
+  // §208 ruta real TomTom para el precio (millas/minutos medidos).
+  const [realRoute, setRealRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
   const set = (p: Partial<CRMReservation>) => setDraft((d) => ({ ...d, ...p }))
   const close = () => ctx.patchUi({ resForm: null, resPrefill: null, resFromMessage: "" })
 
@@ -228,19 +230,42 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     serviceDate: draft.serviceDate,
     pickupTime: draft.pickupTime,
     waitMinutes: draft.waitMinutes,
+    routeMi: realRoute && realRoute.key === draft.pickupAddress + ">" + draft.dropoffAddress ? realRoute.mi : undefined,
+    routeMins: realRoute && realRoute.key === draft.pickupAddress + ">" + draft.dropoffAddress ? realRoute.mins : undefined,
   }
   const calc = useMemo(
     () => (draft.pickupAddress.trim() && draft.dropoffAddress.trim() ? calcPrice(fareForm) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draft.pickupAddress, draft.dropoffAddress, draft.pickupKind, draft.airport, draft.stopAddress, draft.serviceDate, draft.pickupTime, draft.waitMinutes],
+    [draft.pickupAddress, draft.dropoffAddress, draft.pickupKind, draft.airport, draft.stopAddress, draft.serviceDate, draft.pickupTime, draft.waitMinutes, realRoute],
   )
+  useEffect(() => {
+    const a = draft.pickupAddress.trim(), b = draft.dropoffAddress.trim()
+    if (a.length < 6 || b.length < 6) return
+    const key = a + ">" + b
+    if (realRoute?.key === key) return
+    const t = setTimeout(() => {
+      fetch("/api/crm/tomtom/route", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ waypoints: [{ address: a }, { address: b }] }),
+      }).then((r) => r.json()).then((d) => {
+        if (d && d.configured && d.distanceM > 0) {
+          setRealRoute({ mi: d.distanceM / 1609.344, mins: Math.max(1, Math.round((d.durationTrafficS || d.durationNoTrafficS) / 60)), key })
+        }
+      }).catch(() => {})
+    }, 900)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.pickupAddress, draft.dropoffAddress])
   const est = calc ? routeEst(calc.za, calc.zb) : null
   const special = calc ? specialFareMatch(client, calc.za, calc.zb) : null
   const prop = calc && !special ? specialFareProp(client, fareForm, calc) : null
   const market = calc ? (surge && calc.basis !== "taxi" ? calc.totalHigh : calc.total) : 0
   const zoneQuote = special ? special.price : prop ? prop.prop : market
-  const street = streetFare(zoneQuote, [draft.marketUber, draft.marketLyft, draft.marketEmpower, draft.marketThroo], calc?.floor || 25)
-  const suggested = zoneQuote
+  const competitive = competitiveFare([draft.marketUber, draft.marketLyft, draft.marketEmpower, draft.marketThroo])
+  // §208: general competitivo manda si chequeó apps; especial del
+  // cliente manda al cobrar y el general queda visible de referencia.
+  const generalSuggested = competitive ? competitive.suggested : market
+  const suggested = special ? special.price : prop ? prop.prop : generalSuggested
 
   // P2-06: el auto-relleno de la tarifa sugerida aplica SOLO a
   // reservas nuevas o con fare = 0. Al EDITAR una reserva con precio
@@ -580,7 +605,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 <div className="pp-note">
                   {tx("Their rate covers this route:")} {special.seg}
                 </div>
-                <div className="pp-note">{tx("Standard formula for this route:")} {money(calc.total)}</div>
+                <div className="pp-note">{tx("General suggested for anybody:")} {money(generalSuggested)}{competitive ? " · " + tx("average of checked apps") + " " + money(competitive.avg) : " · " + tx("formula estimate, no live app price checked")}. {tx("Special rate charges.")}</div>
               </>
             ) : calc && est ? (
               <>
@@ -658,8 +683,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             )}
           </div>
           <div className="pricepanel" style={{ marginTop: 8 }}>
-            <div className="pp-head">{tx("MARKET REFERENCE")}</div>
-            <div className="pp-note">{tx("Uber, Lyft, Empower and throo are only a reference, so you can see the market. They do not change this price. Open each app and type what it shows.")}</div>
+            <div className="pp-head">{tx("CHECK THE APPS — TAP, SEE, TYPE")}</div>
+            <div className="pp-note">{tx("Only you see this. Never the client. Tap an app, see its price, type it: the general suggested becomes the average of what you checked, slightly better than any of them, never too low. No app gives Copiloto a live price by itself.")}</div>
             <div className="grid2">
               {([
                 ["Uber", "marketUber"],
@@ -669,6 +694,9 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
               ] as const).map(([label, key]) => (
                 <div className="fld" key={key}>
                   <label>{label}</label>
+                  <a className="btn" style={{ display: "block", textAlign: "center", marginBottom: 6 }} href={marketAppLinks(draft.pickupAddress, draft.dropoffAddress)[label]} target="_blank" rel="noreferrer">
+                    {tx("Open")} {label}
+                  </a>
                   <MoneyField
                     value={Number(draft[key]) || 0}
                     onChange={(n) => set({
@@ -679,13 +707,17 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
                 </div>
               ))}
             </div>
-            {street ? (
+            {competitive ? (
               <div className="pp-note">
-                {tx("Cheapest reference:")} {money(street.low)}. {tx("Your price stays")} {money(zoneQuote)}.
+                {tx("Checked average:")} {money(competitive.avg)} · {tx("cheapest")} {money(competitive.low)} · {tx("general suggested")} {money(competitive.suggested)} ({tx("better than any of them, floor")} {money(competitive.floor)}).
+                {special ? " " + tx("This client pays their special rate; the general stays for reference.") : ""}
                 {draft.marketCheckedAt ? " " + tx("Checked") + " " + draft.marketCheckedAt.slice(11, 16) + "." : ""}
               </div>
             ) : (
-              <div className="pp-note">{tx("No reference yet. The price is the taxi rule or the zone formula, not an app.")}</div>
+              <div className="pp-note">{tx("No live app price checked yet — the general suggested is the formula estimate with the real route when TomTom answers, not an app price.")}</div>
+            )}
+            {realRoute && realRoute.key === draft.pickupAddress + ">" + draft.dropoffAddress && (
+              <div className="pp-note">{tx("Real route (TomTom):")} {realRoute.mi.toFixed(1)} mi · {realRoute.mins} min. {tx("Tolls and fees are shown apart above, never doubled.")}</div>
             )}
           </div>
           </>

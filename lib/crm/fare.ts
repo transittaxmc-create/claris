@@ -46,6 +46,9 @@ export type FareForm = {
   serviceDate?: string
   pickupTime?: string
   waitMinutes?: string | number
+  /** Ruta real TomTom (§208): millas/minutos medidos, no tabla. */
+  routeMi?: number
+  routeMins?: number
 }
 
 export function zoneOf(text?: string): string {
@@ -54,7 +57,7 @@ export function zoneOf(text?: string): string {
   if (/ lga |laguardia|la guardia/.test(s)) return "lga"
   if (/ ewr |newark airport/.test(s)) return "ewr"
   if (/macarthur| isp /.test(s)) return "isp"
-  if (/manhattan|midtown|penn station|times square|wall street|harlem|inwood|washington heights/.test(s)) return "manhattan"
+  if (/manhattan|midtown|penn station|times square|wall street|harlem|inwood|washington heights|york ave|lexington ave|park ave|madison ave|fifth ave|5th ave|amsterdam ave|columbus ave|riverside dr|west end ave|central park|\b10[0-2]\d\d\b/.test(s)) return "manhattan"
   if (/staten island|st\. george|tottenville/.test(s)) return "staten"
   if (/bronx|riverdale|fordham/.test(s)) return "bronx"
   if (/brooklyn|williamsburg|bushwick|park slope|bay ridge|flatbush|brownsville/.test(s)) return "brooklyn"
@@ -198,7 +201,19 @@ export function calcPrice(f: FareForm): FareCalc {
   const za = f.pickupKind === "airport" && f.airport ? zoneOf(f.airport) : zoneOf(f.pickupAddress)
   const zb = zoneOf(f.dropoffAddress)
   const est = routeEst(za, zb)
-  const miIn = est[0], miOut = est[1], minIn = est[2], minOut = est[3], tolls = est[4]
+  let miIn = est[0], miOut = est[1], minIn = est[2], minOut = est[3]
+  const tolls = est[4]
+  // §208 ruta real TomTom: millas/minutos medidos reemplazan la
+  // tabla, repartidos in/out en la proporción de la zona.
+  const realMi = Number(f.routeMi) || 0
+  const realMins = Number(f.routeMins) || 0
+  if (realMi > 0 && realMins > 0) {
+    const estMi = miIn + miOut, estMin = minIn + minOut
+    const inShareMi = estMi > 0 ? miIn / estMi : 0.5
+    const inShareMin = estMin > 0 ? minIn / estMin : 0.5
+    miIn = realMi * inShareMi; miOut = realMi - miIn
+    minIn = realMins * inShareMin; minOut = realMins - minIn
+  }
   const extraMinOut = za === "manhattan" && zb === "ewr" ? 30 : 0 // regreso vacío monetizado (estudio ruta 7)
   const subtotal = miIn * 1.283 + miOut * 1.757 + minIn * 0.681 + (minOut + extraMinOut) * 0.725
   // La banda manda la hora DEL SERVICIO; sin fecha/hora en la
@@ -398,4 +413,45 @@ export function specialFareProp(
     return { anchorPrice, anchorSeg: seg.trim(), anchorZone: az, anchorLabel: SF_ZONE_LABEL[az] || az, anchorFormula, prop }
   }
   return null
+}
+
+/** §208 PRECIO COMPETITIVO (Miguel aprobó 2026-12-11 21:41 EST):
+ *  el sugerido general es el PROMEDIO de lo chequeado en
+ *  Uber/Lyft/Empower/Throo, ajustado ligeramente mejor que
+ *  cualquiera de ellos (bajo el más barato) pero no demasiado
+ *  bajito: piso = 85% del más barato (y nunca bajo $25), para no
+ *  regalar el viaje. El cliente revisa 2-3 apps; Miguel queda
+ *  competitivo contra todas. Sin chequeo devuelve null y el panel
+ *  lo dice honesto: estimado, sin precio en vivo. Solo Miguel. */
+export function competitiveFare(
+  quotes: Array<number | null | undefined>,
+): { avg: number; low: number; high: number; count: number; suggested: number; floor: number } | null {
+  const nums = quotes.map((n) => Number(n) || 0).filter((n) => n > 0)
+  if (!nums.length) return null
+  const avg = nums.reduce((a, b) => a + b, 0) / nums.length
+  const low = Math.min(...nums)
+  const high = Math.max(...nums)
+  const floor = Math.max(25, Math.round((low * 0.85) / 5) * 5)
+  // Promedio −5%, pero siempre bajo el más barato (mejor que
+  // cualquiera) y nunca bajo el piso.
+  let target = Math.min(avg * 0.95, low * 0.98)
+  target = Math.max(target, floor)
+  let suggested = Math.round(target / 5) * 5
+  if (suggested >= low && low - 5 >= floor) suggested = Math.floor((low - 1) / 5) * 5
+  suggested = Math.max(suggested, floor)
+  return { avg, low, high, count: nums.length, suggested, floor }
+}
+
+/** §208 botones de chequeo: Uber/Lyft abren con el viaje puesto
+ *  (deep link oficial); Empower/Throo abren su app/sitio — ninguna
+ *  entrega precio en vivo a Copiloto, Miguel ve y escribe. */
+export function marketAppLinks(pickup: string, dropoff: string): Record<string, string> {
+  const p = encodeURIComponent(pickup.trim())
+  const d = encodeURIComponent(dropoff.trim())
+  return {
+    Uber: `https://m.uber.com/ul/?action=setPickup&pickup[formatted_address]=${p}&dropoff[formatted_address]=${d}`,
+    Lyft: `https://lyft.com/ride?id=lyft&pickup[address]=${p}&destination[address]=${d}`,
+    Empower: "https://driveempower.com/",
+    throo: "https://www.throo.com/",
+  }
 }
