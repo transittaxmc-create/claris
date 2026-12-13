@@ -112,6 +112,7 @@ export async function GET() {
         "serviceAccess" in vehicle ||
         "agentBrief" in vehicle ||
         "agentActivity" in vehicle ||
+        "agentAudit" in vehicle ||
         "liveTracking" in vehicle)
     ) {
       vehicle = { ...vehicle }
@@ -122,6 +123,7 @@ export async function GET() {
       delete vehicle.serviceAccess
       delete vehicle.agentBrief
       delete vehicle.agentActivity
+      delete vehicle.agentAudit
       delete vehicle.liveTracking
     }
   }
@@ -474,6 +476,7 @@ export async function POST(req: Request) {
         !("serviceAccess" in vehicleToSave) ||
         !("agentBrief" in vehicleToSave) ||
         !("agentActivity" in vehicleToSave) ||
+        !("agentAudit" in vehicleToSave) ||
         !("liveTracking" in vehicleToSave) ||
         !("deletedMessages" in vehicleToSave)
       ) {
@@ -497,6 +500,9 @@ export async function POST(req: Request) {
           }
           if (!("agentActivity" in vehicleToSave) && Array.isArray(curVehicle.agentActivity)) {
             vehicleToSave = { ...vehicleToSave, agentActivity: curVehicle.agentActivity }
+          }
+          if (!("agentAudit" in vehicleToSave) && Array.isArray(curVehicle.agentAudit)) {
+            vehicleToSave = { ...vehicleToSave, agentAudit: curVehicle.agentAudit }
           }
           if (!("liveTracking" in vehicleToSave) && curVehicle.liveTracking && typeof curVehicle.liveTracking === "object") {
             vehicleToSave = { ...vehicleToSave, liveTracking: curVehicle.liveTracking }

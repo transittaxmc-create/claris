@@ -3,6 +3,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { allowedToolsFor, grantAllowsWrite } from "@/lib/crm/agent-grants"
 import { extractAgentActions } from "@/lib/crm/agent-actions"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
+import { appendAgentAudit, type AgentAuditEntry } from "@/lib/crm/agent-audit"
 
 /**
  * CLAVES DE SERVICIO (manual §77): GitHub, Vercel y Supabase. Miguel
@@ -72,6 +73,23 @@ export async function readServiceConfig(): Promise<ServiceConfig> {
   } catch {
     return EMPTY
   }
+}
+
+/** §233: constancia visible de qué hizo cada agente con las llaves
+ *  (subida a PR, denegación, lectura en vivo). Sin llaves, best-effort. */
+export async function recordAgentAudit(entries: AgentAuditEntry[]): Promise<void> {
+  if (!entries.length) return
+  try {
+    const supabase = await crmSupabaseServer()
+    if (!supabase) return
+    const { data, error } = await supabase.auth.getClaims()
+    const userId = (data?.claims as { sub?: string } | undefined)?.sub
+    if (error || !userId) return
+    const { data: row } = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+    const vehicle = ((row as { vehicle?: Record<string, unknown> } | null)?.vehicle || {}) as Record<string, unknown>
+    vehicle.agentAudit = appendAgentAudit(vehicle.agentAudit, entries)
+    await supabase.from("crm_settings").upsert({ user_id: userId, vehicle, updated_at: new Date().toISOString() }, { onConflict: "user_id" })
+  } catch { /* best-effort: la línea honesta del chat manda */ }
 }
 
 export type ServiceStatus = {
@@ -229,15 +247,21 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
     const userId = (authData?.claims as { sub?: string } | undefined)?.sub
     if (authError || !userId) return ""
     const { data: ownedThread } = await supabase.from("agent_threads")
-      .select("id,participant_ids").eq("id", threadId).eq("user_id", userId).maybeSingle()
-    if (!ownedThread || !(ownedThread.participant_ids || []).includes(agentId)) return ""
+      .select("id,participant_ids,topic_memory").eq("id", threadId).eq("user_id", userId).maybeSingle()
+    const tm = (ownedThread?.topic_memory || {}) as Record<string, unknown>
+    const isChannel = tm.channelAgentId === agentId
+    const isActive = Array.isArray(tm.activeAgentIds) && tm.activeAgentIds.includes(agentId)
+    if (!ownedThread || !((ownedThread.participant_ids || []).includes(agentId) || isChannel || isActive)) return ""
+    // §233: FULL vive en el tema padre; el chat directo hereda ese grant.
+    const parentId = typeof tm.parentThreadId === "string" && /^[0-9a-f-]{36}$/i.test(tm.parentThreadId) ? tm.parentThreadId : null
+    const grantThreadId = parentId || threadId
     // §148: el grant se aplica por agente con la lógica pura de
     // agent-grants — sin fila habilitada para ESTE agente y ESA
     // herramienta no hay contexto de servicio; el grant de otro
     // agente nunca presta acceso.
     const { data: grants } = await supabase.from("agent_tool_permissions")
       .select("agent_id,tool_key,access_level,enabled,approval_required")
-      .eq("thread_id", threadId)
+      .eq("thread_id", grantThreadId)
       .eq("user_id", userId)
       .eq("agent_id", agentId)
     const allowed = allowedToolsFor(grants || [], agentId)
@@ -277,6 +301,8 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
       )
     }
     if (!blocks.length) return ""
+    const readBlocks = blocks.filter((b) => b.includes("(live read)"))
+    if (readBlocks.length) void recordAgentAudit(readBlocks.map((b) => ({ at: new Date().toISOString(), agent: agentId, kind: "read" as const, text: b.split(":")[0].slice(0, 300) })))
     return (
       "\n\nLive read-only service context (Miguel turned service-key access ON; " +
       "this data was just consulted server-side — use it to answer, and say plainly that it is a live read):\n" +
@@ -397,9 +423,11 @@ export async function executeAgentActions(
     const cfg = await readServiceConfig()
     if (!cfg.accessEnabled) {
       lines.push("⚠️ Change NOT uploaded: the master service-access switch is OFF.")
+      void recordAgentAudit(actions.map((a) => ({ at: new Date().toISOString(), agent: agentId, kind: "denied" as const, text: "Change denied (master switch OFF): " + a.path })))
     } else if (!approval) {
       for (const action of actions) {
         lines.push(`⚠️ NOT submitted: ${action.path}. To authorize only this agent and this exact file for this chat turn, add this exact line to your message: AUTORIZO AGENTE ${agentId} PARA github_write_file EN ${action.path}`)
+        void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: "denied", text: "Change denied (no exact owner authorization this turn): " + action.path }])
       }
     } else {
       const admin = await crmSupabaseAdminReady()
@@ -427,6 +455,7 @@ export async function executeAgentActions(
           lines.push(result.ok
             ? `✅ Review PR #${result.pullRequestNumber} opened for ${action.path} (commit ${result.commit}): ${result.pullRequestUrl}. Not merged; not deployed.`
             : `⚠️ NOT submitted: ${action.path} — ${result.error}.`)
+          void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: result.ok ? "upload" : "failed", text: result.ok ? `Review PR #${result.pullRequestNumber} opened: ${action.path} (commit ${result.commit})` : `Change failed: ${action.path} — ${result.error}` }])
         }
       }
     }

@@ -1716,11 +1716,13 @@ async function authorizeOwnerActionTurn(
   const userId = (authData?.claims as { sub?: string } | undefined)?.sub
   if (authError || !userId) return null
   const { data: thread, error: threadError } = await supabase.from("agent_threads")
-    .select("id,participant_ids")
+    .select("id,participant_ids,topic_memory")
     .eq("id", threadId)
     .eq("user_id", userId)
     .maybeSingle()
-  if (threadError || !thread || !Array.isArray(thread.participant_ids) || !thread.participant_ids.includes(provider)) return null
+  const tm = (thread?.topic_memory || {}) as Record<string, unknown>
+  const inThread = Boolean(thread && ((Array.isArray(thread.participant_ids) && thread.participant_ids.includes(provider)) || tm.channelAgentId === provider || (Array.isArray(tm.activeAgentIds) && tm.activeAgentIds.includes(provider))))
+  if (threadError || !inThread) return null
 
   const admin = await crmSupabaseAdminReady()
   if (!admin) return null

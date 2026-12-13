@@ -12,6 +12,7 @@ import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
 import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrigin } from "@/lib/crm/sala-message-visibility"
 import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
 import { buildSalaContextBlock, buildSalaMemo, salaHistoryLines, salaMemoText } from "@/lib/crm/sala-context"
+import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } from "@/lib/crm/sala-switches"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -595,6 +596,7 @@ export function AgentWorkspace() {
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
   const [services, setServices] = useState<ServiceStatus | null>(null)
+  const [agentAudit, setAgentAudit] = useState<Array<{ at: string; agent: string; kind: string; text: string }>>([])
   // §116: project access. The read-only research grant is no longer a
   // one-shot flag that resets after every send: Miguel turns it on for
   // the project and it stays on for RESEARCH_WINDOW_MS, then expires
@@ -761,6 +763,9 @@ export function AgentWorkspace() {
       // §232: el memo del tema viaja guardado con el hilo y se
       // regenera del hilo real en cada guardado (tras cada intercambio).
       topicMemory.memo = buildSalaMemo({ title, notes, messages: next, agentNames: AGENT_NAMES })
+      // §233: ACTIVATE persistente — el roster exacto que Miguel encendió
+      // en este tema viaja guardado y se restaura al cerrar/reabrir.
+      if (!channelAgentId) topicMemory.activeAgentIds = [...new Set(selected)]
       if (channelAgentId) {
         topicMemory.channelAgentId = channelAgentId
         topicMemory.parentThreadId = parentThreadId || null
@@ -780,6 +785,7 @@ export function AgentWorkspace() {
       }
       const response = await fetch("/api/agent-threads", {
         method: "POST",
+        signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: channelAgentId ? "direct:" + channelAgentId + ":" + (parentThreadId || id) : id, topicMemory,
@@ -939,20 +945,20 @@ export function AgentWorkspace() {
           if (activeChannel) {
             const parent = typeof active.topic_memory?.parentThreadId === "string" ? active.topic_memory.parentThreadId : null
             const parentItem = parent ? list.find((entry) => entry.id === parent) : null
-            teamContextRef.current = parent ? { id: parent, messages: parentItem?.messages || readLocal(parent), participants: [], topicNotes: typeof parentItem?.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : readLocalTopicNotes(parent), mode: parentItem?.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem?.topic_memory?.coordinatorId === "none" ? "none" : (parentItem?.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem?.topic_memory?.routingMode === "automatic" || parentItem?.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem?.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES, rollingSummary: typeof parentItem?.topic_memory?.rollingSummary === "string" ? parentItem.topic_memory.rollingSummary : readLocalRollingSummary(parent), sala: readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent), savedSummary: typeof parentItem?.topic_memory?.summary === "string" ? parentItem.topic_memory.summary : "", roomOpen: Boolean((readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent))?.createdAt), closingRecord: typeof parentItem?.topic_memory?.summary === "string" && parentItem.topic_memory.summary ? { summary: parentItem.topic_memory.summary, archivedAt: typeof parentItem.topic_memory.archivedAt === "string" ? parentItem.topic_memory.archivedAt : "" } : null } : null
+            teamContextRef.current = parent ? { id: parent, messages: parentItem?.messages || readLocal(parent), participants: activeRosterFromTopicMemory(parentItem?.topic_memory, AGENTS.map((a) => a.id)) as SpecialistId[], topicNotes: typeof parentItem?.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : readLocalTopicNotes(parent), mode: parentItem?.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem?.topic_memory?.coordinatorId === "none" ? "none" : (parentItem?.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem?.topic_memory?.routingMode === "automatic" || parentItem?.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem?.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES, rollingSummary: typeof parentItem?.topic_memory?.rollingSummary === "string" ? parentItem.topic_memory.rollingSummary : readLocalRollingSummary(parent), sala: readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent), savedSummary: typeof parentItem?.topic_memory?.summary === "string" ? parentItem.topic_memory.summary : "", roomOpen: Boolean((readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent))?.createdAt), closingRecord: typeof parentItem?.topic_memory?.summary === "string" && parentItem.topic_memory.summary ? { summary: parentItem.topic_memory.summary, archivedAt: typeof parentItem.topic_memory.archivedAt === "string" ? parentItem.topic_memory.archivedAt : "" } : null } : null
             setThreadFilter(activeChannel)
             setParticipants([activeChannel])
           } else {
             teamContextRef.current = null
             setThreadFilter("all")
-            setParticipants([])
+            setParticipants(activeRosterFromTopicMemory(active.topic_memory, AGENTS.map((a) => a.id)) as SpecialistId[])
           }
           setThreadId(active.id)
-          persistLocalThread(active.id, activeChannel ? [activeChannel] : [])
+          persistLocalThread(active.id, activeChannel ? [activeChannel] : activeRosterFromTopicMemory(active.topic_memory, AGENTS.map((a) => a.id)) as SpecialistId[])
           setMessages(active.messages)
-          // §115: el roster guardado del tema NO enciende a nadie al
-          // abrir — mensajes, brief y marcas vuelven; los agentes,
-          // solo con el switch de Miguel.
+          // §233: el roster ACTIVATE que Miguel dejó encendido en este
+          // tema vuelve tal cual al reabrir (activeAgentIds). Nadie se
+          // enciende solo: solo vuelve lo que él encendió.
           setTopicNotes(typeof active.topic_memory?.notes === "string" ? active.topic_memory.notes : readLocalTopicNotes(active.id))
           setSavedSummary(typeof active.topic_memory?.summary === "string" ? active.topic_memory.summary : "")
           closingRecordRef.current = typeof active.topic_memory?.summary === "string" && active.topic_memory.summary
@@ -1309,12 +1315,13 @@ export function AgentWorkspace() {
   }, [])
 
 
+  const grantThreadId = threadFilter === "all" ? threadId : (teamContextRef.current?.id || threadId)
   useEffect(() => {
-    if (!threadId) return
+    if (!grantThreadId) return
     let alive = true
     setResearchUntil(0)
     setPermissions({})
-    fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(threadId)}`, { cache: "no-store" })
+    fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(grantThreadId)}`, { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "permissions_unavailable")
@@ -1340,8 +1347,26 @@ export function AgentWorkspace() {
         }
       })
     return () => { alive = false }
-  }, [threadId])
+  }, [grantThreadId])
 
+  useEffect(() => {
+    if (!accessOpen) return
+    let alive = true
+    fetch("/api/crm/agent-audit", { cache: "no-store" })
+      .then(async (r) => { const d = await r.json(); if (alive && r.ok && Array.isArray(d.entries)) setAgentAudit(d.entries.slice(-30).reverse()) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [accessOpen])
+  const toggleMasterService = async () => {
+    const enabled = !(services?.accessEnabled === true)
+    try {
+      const r = await fetch("/api/crm/settings/service-keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ access: enabled }), signal: AbortSignal.timeout(15000) })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || "save_failed")
+      setServices(d)
+      setNotice("Master service switch " + (enabled ? "ON" : "OFF") + " — saved on the server." + (enabled ? "" : " No agent can use service keys now."))
+    } catch { setNotice("Could not save the master service switch. Nothing changed.") }
+  }
   const hasReadGrant = Object.values(permissions).some(Boolean)
   useEffect(() => {
     if (!researchUntil) return
@@ -1374,6 +1399,7 @@ export function AgentWorkspace() {
   // be used again; amber "Needs key" while no key is saved.
   const quotaFor = (id: ProviderId): { state: "needs-key" | "ready" | "exhausted"; label: string } => {
     void usageTick
+    if (id === "muse") return { state: "ready", label: "Agent Gateway route" }
     if (!statuses[id]?.configured) return { state: "needs-key", label: "Needs key" }
     const rule = AGENT_QUOTA_RULES[id]
     if (rule) {
@@ -1381,7 +1407,7 @@ export function AgentWorkspace() {
       if (used >= rule.limit) return { state: "exhausted", label: "Quota used up — usable again " + quotaResetLabel(rule) }
       return { state: "ready", label: (rule.limit - used) + " of " + rule.limit + " left " + (rule.period === "day" ? "today" : "this month") }
     }
-    return { state: "ready", label: AGENT_QUOTA_NOTES[id] || (id === "muse" ? "Agent Gateway route" : "Key saved · live API not tested") }
+    return { state: "ready", label: AGENT_QUOTA_NOTES[id] || "Key saved · live API not tested" }
   }
 
   const renderQuotaLight = (id: ProviderId) => {
@@ -1401,7 +1427,7 @@ export function AgentWorkspace() {
   // herramientas a la vez; apagado, nada. Sin switches sueltos.
   const FULL_TOOLS = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
   const setFullAccess = async (agentId: ProviderId, enabled: boolean) => {
-    if (!threadId || sending || participantSaving) return
+    if (!grantThreadId || sending || participantSaving) return
     const previous = Object.fromEntries(FULL_TOOLS.map((k) => [k, permissions[`${agentId}:${k}`] === true]))
     setPermissions((current) => {
       const next = { ...current }
@@ -1412,7 +1438,8 @@ export function AgentWorkspace() {
       const response = await fetch("/api/agent-tool-permissions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ threadId, agentId, toolKey: "full.access", enabled }),
+        body: JSON.stringify({ threadId: grantThreadId, agentId, toolKey: "full.access", enabled }),
+        signal: AbortSignal.timeout(15000),
       })
       const data = await response.json()
       if (!response.ok || !data.permission) {
@@ -1427,6 +1454,8 @@ export function AgentWorkspace() {
         setNotice(data.error === "sala_sql_pending" && typeof data.message === "string"
           ? data.message
           : "Could not update this agent's FULL access switch. Nothing was granted.")
+      } else {
+        setNotice("PERMISSIONS FULL " + (enabled ? "ON" : "OFF") + " for " + AGENT_NAMES[agentId] + " — saved. FULL only works for the exact instruction you authorize; it is not permission to do anything else.")
       }
     } catch {
       setPermissions((current) => {
@@ -1760,9 +1789,15 @@ export function AgentWorkspace() {
   }
 
   const toggleParticipant = async (id: SpecialistId) => {
-    if (!statuses[id]?.configured || sending || participantSaving || !threadId) return
+    if (sending || participantSaving || !threadId) return
     const roster = threadFilter === "all" ? participants : (teamContextRef.current?.participants || [])
-    const next = roster.includes(id) ? roster.filter((item) => item !== id) : [...roster, id]
+    // §233: Amani no depende de la carga de llaves (Gateway); apagar
+    // siempre se puede; encender sin llave avisa, no falla en silencio.
+    if (!agentCanToggleActivate(id, statuses[id]?.configured === true, roster.includes(id))) {
+      setNotice(AGENT_NAMES[id] + " has no provider key yet — add it in Settings → AGENTS — API KEYS, then turn ACTIVATE on.")
+      return
+    }
+    const next = toggleRoster(roster, id) as SpecialistId[]
     if (!roster.includes(id)) {
       try { localStorage.setItem("copiloto_agent_last_selected_provider", id) } catch {}
     }
@@ -1773,13 +1808,16 @@ export function AgentWorkspace() {
       teamContextRef.current = { ...teamContextRef.current, participants: next }
       persistLocalThread(teamContextRef.current.id, next)
     }
-    setNotice("")
     setParticipantSaving(true)
-    const saved = threadFilter === "all"
-      ? await saveCloud(threadId, next, messages)
-      : teamContextRef.current ? await saveCloud(teamContextRef.current.id, next, teamContextRef.current.messages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId) : false
-    setParticipantSaving(false)
-    if (!saved) setNotice("Participant selection is saved on this device only. The CRM could not confirm the update.")
+    let saved = false
+    try {
+      saved = threadFilter === "all"
+        ? await saveCloud(threadId, next, messages)
+        : teamContextRef.current ? await saveCloud(teamContextRef.current.id, next, teamContextRef.current.messages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId) : false
+    } finally { setParticipantSaving(false) }
+    setNotice(saved
+      ? "ACTIVATE " + (next.includes(id) ? "ON" : "OFF") + " for " + AGENT_NAMES[id] + " — saved in this topic."
+      : "ACTIVATE " + (next.includes(id) ? "ON" : "OFF") + " for " + AGENT_NAMES[id] + " on this device. The cloud did not confirm yet; it will save with the next message.")
   }
 
   const startVoice = () => {
@@ -2510,7 +2548,7 @@ export function AgentWorkspace() {
     if (channelAgent) {
       const parent = typeof item.topic_memory?.parentThreadId === "string" ? item.topic_memory.parentThreadId : null
       const parentItem = parent ? history.find((entry) => entry.id === parent) : null
-      teamContextRef.current = parent ? { id: parent, messages: parentItem?.messages || readLocal(parent), participants: [], topicNotes: typeof parentItem?.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : readLocalTopicNotes(parent), mode: parentItem?.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem?.topic_memory?.coordinatorId === "none" ? "none" : (parentItem?.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem?.topic_memory?.routingMode === "automatic" || parentItem?.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem?.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES, rollingSummary: typeof parentItem?.topic_memory?.rollingSummary === "string" ? parentItem.topic_memory.rollingSummary : readLocalRollingSummary(parent), sala: readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent), savedSummary: typeof parentItem?.topic_memory?.summary === "string" ? parentItem.topic_memory.summary : "", roomOpen: Boolean((readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent))?.createdAt), closingRecord: typeof parentItem?.topic_memory?.summary === "string" && parentItem.topic_memory.summary ? { summary: parentItem.topic_memory.summary, archivedAt: typeof parentItem.topic_memory.archivedAt === "string" ? parentItem.topic_memory.archivedAt : "" } : null } : null
+      teamContextRef.current = parent ? { id: parent, messages: parentItem?.messages || readLocal(parent), participants: activeRosterFromTopicMemory(parentItem?.topic_memory, AGENTS.map((a) => a.id)) as SpecialistId[], topicNotes: typeof parentItem?.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : readLocalTopicNotes(parent), mode: parentItem?.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem?.topic_memory?.coordinatorId === "none" ? "none" : (parentItem?.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem?.topic_memory?.routingMode === "automatic" || parentItem?.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem?.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES, rollingSummary: typeof parentItem?.topic_memory?.rollingSummary === "string" ? parentItem.topic_memory.rollingSummary : readLocalRollingSummary(parent), sala: readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent), savedSummary: typeof parentItem?.topic_memory?.summary === "string" ? parentItem.topic_memory.summary : "", roomOpen: Boolean((readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent))?.createdAt), closingRecord: typeof parentItem?.topic_memory?.summary === "string" && parentItem.topic_memory.summary ? { summary: parentItem.topic_memory.summary, archivedAt: typeof parentItem.topic_memory.archivedAt === "string" ? parentItem.topic_memory.archivedAt : "" } : null } : null
       if (parent) writeDirectThreadId(parent, channelAgent, item.id)
       setThreadFilter(channelAgent)
     } else {
@@ -2518,9 +2556,8 @@ export function AgentWorkspace() {
       setThreadFilter("all")
     }
     setThreadId(item.id)
-    // §115: abrir un tema del historial tampoco enciende a nadie —
-    // el roster guardado es el registro, no un switch.
-    setParticipants(channelAgent ? [channelAgent] : [])
+    // §233: reabrir un tema restaura su roster ACTIVATE guardado.
+    setParticipants(channelAgent ? [channelAgent] : activeRosterFromTopicMemory(item.topic_memory, AGENTS.map((a) => a.id)) as SpecialistId[])
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
     setSavedSummary(typeof item.topic_memory?.summary === "string" ? item.topic_memory.summary : "")
     closingRecordRef.current = typeof item.topic_memory?.summary === "string" && item.topic_memory.summary
@@ -2533,7 +2570,7 @@ export function AgentWorkspace() {
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     setRoutingMode(item.topic_memory?.routingMode === "automatic" || item.topic_memory?.routingMode === "collaborative" ? item.topic_memory.routingMode : "manual")
     setExpertise(item.topic_memory?.expertise && typeof item.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(item.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES)
-    persistLocalThread(item.id, channelAgent ? [channelAgent] : [])
+    persistLocalThread(item.id, channelAgent ? [channelAgent] : activeRosterFromTopicMemory(item.topic_memory, AGENTS.map((a) => a.id)) as SpecialistId[])
     setMessages(item.messages || [])
     setCloudState("saved")
     setNotice("")
@@ -2542,8 +2579,8 @@ export function AgentWorkspace() {
   const statusText = !statusLoaded ? "Checking saved provider keys…" : statusError ? statusError : (mode === "coordinated" ? (AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates this topic.") : (coordinatorId === "none" ? "You direct this free conversation." : AGENT_NAMES[coordinatorId] + " coordinates the free conversation."))
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
-    const ready = statuses[agent.id]?.configured === true
     const selected = threadFilter === "all" ? participants.includes(agent.id) : (teamContextRef.current?.participants || []).includes(agent.id)
+    const ready = agentCanToggleActivate(agent.id, statuses[agent.id]?.configured === true, selected)
     const quota = quotaFor(agent.id)
     return (
       <button key={agent.id} type="button" role="switch" aria-checked={selected}
@@ -2648,8 +2685,8 @@ export function AgentWorkspace() {
               <p className="px-2 pb-2 text-[11px] leading-4 text-slate-500"><strong>ACTIVATE</strong> = the agent participates and gives its opinion. <strong>PERMISSIONS FULL</strong> = it may modify code / deployment / GitHub / Supabase / Vercel. Opinion only without FULL: it does not touch code. Tap a name (Chat) to open its own conversation.</p>
               <div className="space-y-1">
                 {AGENTS.map((agent) => {
-                  const ready = statuses[agent.id]?.configured === true
-                  const selected = participants.includes(agent.id)
+                  const selected = (threadFilter === "all" ? participants : (teamContextRef.current?.participants || [])).includes(agent.id)
+                  const ready = agentCanToggleActivate(agent.id, statuses[agent.id]?.configured === true, selected)
                   const full = isFull(agent.id)
                   const working = workingIds.includes(agent.id)
                   return (
@@ -2723,13 +2760,23 @@ export function AgentWorkspace() {
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><Wifi size={14} /> Server access</div>
-            <p className="mb-2 text-[11px] leading-5 text-slate-500">One switch per agent below. ON = that agent can enter and modify Copiloto completely (read GitHub, Vercel and Supabase, edit and upload code). OFF = it cannot modify or upload anything.</p>
+            <p className="mb-2 text-[11px] leading-5 text-slate-500">One switch per agent below. ON = limited access: that agent may read GitHub, Vercel and Supabase and prepare a code change ONLY for the exact instruction you authorize in this topic. OFF = it cannot modify or upload anything.</p>
                         <p className="mt-2 text-[10px] leading-4 text-slate-500">{services?.accessEnabled ? "Server access is ON." : "Server access is OFF — turn on \u201cService-key access\u201d in the Chat with Amani panel, or no switch can upload."} GitHub key {services?.github.configured ? "ready" : "MISSING — paste it in Settings \u2192 SERVICE KEYS"} · Vercel {services?.vercel.configured ? "ready" : "not configured"} · Supabase {services?.supabase.configured ? "ready" : "not configured"}.</p>
+          </div>
+          <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div><div className="text-[15px] font-bold text-slate-100">Master service switch</div>
+              <div className="text-[11px] leading-4 text-slate-500">{services?.accessEnabled ? "ON — agents with FULL may use the service keys for your exact authorized instruction." : "OFF — no agent can use GitHub/Vercel/Supabase keys, even with FULL on."}</div></div>
+              <button type="button" role="switch" aria-checked={services?.accessEnabled === true} aria-label="Master service switch" onClick={() => void toggleMasterService()} className={"relative h-9 w-16 shrink-0 rounded-full " + (services?.accessEnabled ? "bg-emerald-500" : "bg-slate-600")}><span className={"absolute top-1 h-7 w-7 rounded-full bg-white " + (services?.accessEnabled ? "left-8" : "left-1")} /></button>
+            </div>
+            <div className="mt-3 text-[13px] font-bold text-slate-100">Who did what — agent audit</div>
+            {agentAudit.length ? <div className="mt-1 max-h-48 space-y-1 overflow-y-auto">{agentAudit.map((e, i) => <div key={i} className="rounded-lg bg-[#0A2038] px-2.5 py-1.5 text-[11px] leading-4 text-slate-300"><strong>{AGENT_NAMES[e.agent as ProviderId] || e.agent}</strong> · {e.kind} · {e.at ? new Date(e.at).toLocaleString() : ""}<br />{e.text}</div>)}</div>
+            : <p className="mt-1 text-[11px] leading-4 text-slate-500">No agent service action recorded yet. Uploads, denials and live reads will appear here with agent and time.</p>}
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-2 text-[15px] font-bold text-slate-100">FULL access — one switch per agent</div>
             {renderToolPermissions()}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">The change uploads to main and Vercel deploys it; the agent\u2019s message shows the \u201cUploaded\u201d line. Keys never reach the agent — they stay on the server.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">The change goes to a review branch + Pull Request — never straight to main, never deployed without your approval. Keys never reach the agent — they stay on the server.</p>
           </div>
           <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§146): she is the SAME Amani from the main chat. Miguel turns her on with her switch; her turn deposits his message in her Agent Gateway inbox (identity “muse”) and her real answer lands back in this thread with her name and color — no other engine answers in her place, and she needs no provider key.</div>
         </aside>
@@ -2742,8 +2789,8 @@ export function AgentWorkspace() {
             </div>
             <div className="flex gap-2 overflow-x-auto pb-2 pt-1">
               {AGENTS.map((agent) => {
-                const ready = statuses[agent.id]?.configured === true
-                const selected = participants.includes(agent.id)
+                const selected = (threadFilter === "all" ? participants : (teamContextRef.current?.participants || [])).includes(agent.id)
+                const ready = agentCanToggleActivate(agent.id, statuses[agent.id]?.configured === true, selected)
                 const quota = quotaFor(agent.id)
                 return (
                   <button key={agent.id} type="button" role="switch" aria-checked={selected}

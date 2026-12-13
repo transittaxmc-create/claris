@@ -44,11 +44,13 @@ export async function GET(req: Request) {
   const threadId = new URL(req.url).searchParams.get("threadId") || ""
   if (!validId(threadId)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
   const { data: thread } = await auth.supabase.from("agent_threads")
-    .select("id").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
+    .select("id,topic_memory").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
   if (!thread) return NextResponse.json({ permissions: [] })
+  const parentId = (thread.topic_memory as Record<string, unknown> | null)?.parentThreadId
+  const grantThreadId = typeof parentId === "string" && validId(parentId) ? parentId : threadId
   const { data, error } = await auth.supabase.from("agent_tool_permissions")
     .select("agent_id,tool_key,access_level,enabled,approval_required")
-    .eq("thread_id", threadId).eq("user_id", auth.userId)
+    .eq("thread_id", grantThreadId).eq("user_id", auth.userId)
   if (error) {
     console.error("[agent-tool-permissions] read failed:", error.code || error.message)
     return sqlPending(error) || NextResponse.json({ error: "permissions_unavailable" }, { status: 503 })
@@ -74,7 +76,13 @@ export async function POST(req: Request) {
   }
 
   let { data: thread } = await auth.supabase.from("agent_threads")
-    .select("id,participant_ids").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
+    .select("id,participant_ids,topic_memory").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
+  const parentId = (thread?.topic_memory as Record<string, unknown> | null)?.parentThreadId
+  const grantThreadId = typeof parentId === "string" && validId(parentId) ? parentId : threadId
+  if (grantThreadId !== threadId) {
+    const { data: parent } = await auth.supabase.from("agent_threads").select("id,participant_ids,topic_memory").eq("id", grantThreadId).eq("user_id", auth.userId).maybeSingle()
+    if (parent) thread = parent
+  }
   if (!thread) {
     const { data: created, error: createError } = await auth.supabase.from("agent_threads").insert({
       id: threadId,
@@ -84,7 +92,7 @@ export async function POST(req: Request) {
       participant_ids: Array.from(new Set(["openai", agentId])),
       topic_memory: {},
       messages: [],
-    }).select("id,participant_ids").single()
+    }).select("id,participant_ids,topic_memory").single()
     if (createError || !created) {
       console.error("[agent-tool-permissions] topic bootstrap failed:", createError?.code || createError?.message)
       return sqlPending(createError) || NextResponse.json({ error: "topic_not_available" }, { status: 503 })
@@ -95,8 +103,8 @@ export async function POST(req: Request) {
     const updatedParticipants = [...new Set([...(thread.participant_ids || []), agentId, "openai"])]
     const { data: updatedThread, error: updateThreadError } = await auth.supabase.from("agent_threads")
       .update({ participant_ids: updatedParticipants, updated_at: new Date().toISOString() })
-      .eq("id", threadId).eq("user_id", auth.userId)
-      .select("id,participant_ids").single()
+      .eq("id", grantThreadId).eq("user_id", auth.userId)
+      .select("id,participant_ids,topic_memory").single()
     if (updateThreadError || !updatedThread) {
       return sqlPending(updateThreadError) || NextResponse.json({ error: "agent_not_a_thread_participant" }, { status: 403 })
     }
@@ -105,7 +113,7 @@ export async function POST(req: Request) {
 
   const { data, error } = await auth.supabase.from("agent_tool_permissions").upsert(
     toolKeys.map((key) => ({
-      thread_id: threadId,
+      thread_id: grantThreadId,
       user_id: auth.userId,
       agent_id: agentId,
       tool_key: key,
