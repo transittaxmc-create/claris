@@ -114,3 +114,9 @@ test("Sala transcript hides operational clutter but preserves real conversation 
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "finalizar proyecto" }), true)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "resumen automático" }), true)
 })
+
+test("Gemini never borrows the OpenAI key or silently changes provider identity", () => {
+  const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
+  assert.match(keys, /gemini: \(\) => \(process\.env\.GEMINI_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.doesNotMatch(keys, /gemini:\s*\(\)\s*=>[^\n]*OPENAI_API_KEY/)
+})
