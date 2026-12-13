@@ -3094,7 +3094,7 @@ export function AgentWorkspace() {
                   </div>
                 )}
                 {/* §226 Sala EN VIVO: estado honesto + controles. */}
-                <div className="sticky top-0 z-20 mx-auto w-full max-w-[1440px] bg-[#F4F7FB]/95 px-1 pb-2 pt-1 backdrop-blur sm:px-3" aria-label="Estado en vivo de los agentes">
+                <div className="mx-auto w-full max-w-[1440px] px-1 pb-1 pt-1 sm:px-3" aria-label="Estado en vivo de los agentes">
                   {(() => {
                     const roster = Array.from(new Set([...workingIds, ...(awaitingAmaniAt ? ["muse" as ProviderId] : [])]))
                     if (!roster.length) return <div className="truncate text-[12px] font-semibold text-slate-500">○ {(threadFilter === "all" ? participants : [threadFilter]).map((id) => AGENT_NAMES[id]).join(", ") || "Sin agentes activos"} — esperando tu mensaje</div>
@@ -3154,12 +3154,7 @@ export function AgentWorkspace() {
                   const displayTime = message.role === "assistant" && message.provenance?.issuedAt ? new Date(message.provenance.issuedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : message.time
                   return (
                     <div key={message.id} id={"sala-msg-" + message.id} className={isOwnerMessage ? "flex justify-end" : "flex items-start gap-2.5"}>
-                      {message.role === "assistant" && (
-                        <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Live activity of this agent">
-                          <AgentAvatar id={message.agentId || "openai"} size={34} />
-                        </button>
-                      )}
-                      <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (isOwnerMessage ? "max-w-[94%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[82%]" : "max-w-[94%] rounded-2xl rounded-tl-md text-[#172B45] sm:max-w-[84%]")}
+                      <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (isOwnerMessage ? "max-w-[96%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[88%]" : "w-full max-w-full rounded-2xl rounded-tl-md text-[#172B45]")}
                         style={isOwnerMessage
                           ? { background: "#D9FDD3", boxShadow: "inset 0 0 0 1px #BFE8B8" }
                           : message.role === "assistant"
@@ -3184,7 +3179,6 @@ export function AgentWorkspace() {
                           <span className={"pl-1 text-[11px] " + (isOwnerMessage ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
                         </div>
                       </div>
-                      {message.role === "user" && <span aria-hidden="true" className="hidden h-[34px] w-[34px] shrink-0 select-none items-center justify-center rounded-full text-[11px] font-bold text-[#0B2A4A] sm:flex" style={{ background: "linear-gradient(135deg, #FFD84D, #F5C518)" }}>MG</span>}
                     </div>
                   )
                 })}
