@@ -4,6 +4,7 @@ import { allowedToolsFor, grantAllowsWrite } from "@/lib/crm/agent-grants"
 import { extractAgentActions } from "@/lib/crm/agent-actions"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { appendAgentAudit, type AgentAuditEntry } from "@/lib/crm/agent-audit"
+import { AGENT_REGISTRY_PATHS, agentInventoryContext, extractAgentInventory, extractGrantAgentIds, isAgentAuditIntent } from "@/lib/crm/agent-registry-inventory"
 
 /**
  * CLAVES DE SERVICIO (manual §77): GitHub, Vercel y Supabase. Miguel
@@ -240,7 +241,15 @@ export async function consultSupabase(
 export async function buildServiceContext(lastUserText: string, agentId: string, threadId: string): Promise<string> {
   try {
     const cfg = await readServiceConfig()
-    if (!cfg.accessEnabled || !threadId || !/^[0-9a-f-]{36}$/i.test(threadId)) return ""
+    const auditIntent = isAgentAuditIntent(lastUserText)
+    if (!threadId || !/^[0-9a-f-]{36}$/i.test(threadId)) return ""
+    if (!cfg.accessEnabled) {
+      // §240: auditoría pedida y master OFF = causa exacta en el hilo,
+      // nunca plantilla vacía ni pedir rutas a Miguel.
+      return auditIntent
+        ? "\n\nAUDIT ACCESS DENIED — exact cause: the master service-access switch is OFF, so the server cannot read the agent registry. Report THIS cause in the thread; do not ask Miguel for any file path and do not return an empty template as a report."
+        : ""
+    }
     const supabase = await crmSupabaseServer()
     if (!supabase) return ""
     const { data: authData, error: authError } = await supabase.auth.getClaims()
@@ -283,6 +292,26 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
     if (allowed.has("supabase.schema.read") && /supabase|base de datos|tablas?/i.test(text)) {
       const r = await consultSupabase(cfg.keys, "tables", "", 0)
       if (r.ok) blocks.push(`Supabase tables (live read): ${JSON.stringify(r.data)}`)
+    }
+    // §240: auditoría/inventario con FULL abierto — el servidor
+    // encuentra y lee el registro él mismo; el agente recibe IDs
+    // reales con evidencia y nunca pide la ruta a Miguel.
+    if (auditIntent && !allowed.has("github.read")) {
+      blocks.push("AUDIT ACCESS DENIED — exact cause: this agent's FULL/github.read grant is OFF in this thread, so the server cannot read the agent registry for it. Report THIS cause; do not ask Miguel for any file path and do not return an empty template as a report.")
+    }
+    if (auditIntent && allowed.has("github.read")) {
+      const reads = await Promise.all(AGENT_REGISTRY_PATHS.map((p) => consultGithub(cfg.keys, "read_file", p)))
+      const byPath = new Map(AGENT_REGISTRY_PATHS.map((p, i) => [p, reads[i]]))
+      const reg = byPath.get("components/copiloto/agent-workspace.tsx")
+      const grantsRead = byPath.get("lib/crm/agent-grants.ts")
+      const rows = reg?.ok ? extractAgentInventory(String((reg.data as { content?: string }).content || ""), "components/copiloto/agent-workspace.tsx") : []
+      if (rows.length) {
+        const grantIds = grantsRead?.ok ? extractGrantAgentIds(String((grantsRead.data as { content?: string }).content || "")) : []
+        blocks.push(agentInventoryContext(rows, grantIds) + " (live read)")
+      } else {
+        const causes = AGENT_REGISTRY_PATHS.map((p) => { const r = byPath.get(p); return r && !r.ok ? `${p}: ${r.error}` : `${p}: sin filas AGENTS en la lectura` }).join("; ")
+        blocks.push(`AUDIT REGISTRY READ FAILED — exact causes: ${causes}. Report these causes in the thread; do not ask Miguel for any file path and do not return an empty template as a report.`)
+      }
     }
     const pathMatch = text.match(/\b((?:app|components|lib|docs)\/[\w./-]+\.(?:ts|tsx|md|json))\b/)
     if (allowed.has("github.read") && pathMatch) {
@@ -416,7 +445,7 @@ export async function executeAgentActions(
   threadId: string,
   approval: AgentActionApprovalContext | null,
 ): Promise<string> {
-  const { text, actions, rejected } = extractAgentActions(reply)
+  const { text, actions, rejected, rejectedReasons } = extractAgentActions(reply)
   if (!actions.length && !rejected) return reply
   const lines: string[] = []
   if (actions.length) {
@@ -460,6 +489,6 @@ export async function executeAgentActions(
       }
     }
   }
-  if (rejected) lines.push(`⚠️ ${rejected} change block(s) were invalid and were not uploaded.`)
+  for (const reason of rejectedReasons) lines.push(`⚠️ Change block NOT uploaded — causa: ${reason}.`)
   return [text, ...lines].filter(Boolean).join("\n\n")
 }

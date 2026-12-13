@@ -252,8 +252,8 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
       ? [
           ...msgs,
           ...agentLog
-            .filter((e) => e.agent === "Dixie")
-            .map((e) => ({ from: "agent" as const, agent: "Dixie", text: e.text, at: e.at })),
+            .filter((e) => e.agent === "Dixie" || e.agent === "DeepSeek")
+            .map((e) => ({ from: "agent" as const, agent: "DeepSeek", text: e.text, at: e.at })),
         ].sort((a, b) => (a.at || "").localeCompare(b.at || ""))
       : msgs
   const customSel = (agentStatus?.custom || []).find((a) => agent === `custom:${a.id}`)

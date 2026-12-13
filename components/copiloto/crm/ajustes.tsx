@@ -560,7 +560,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         <select value={agentPick} onChange={(e) => setAgentPick(e.target.value)}>
           <option value="amani">Amani — Muse (Agent Gateway)</option>
           <option value="gemini">Gemini — Google</option>
-          <option value="deepseek">DeepSeek — Dixie</option>
+          <option value="deepseek">DeepSeek</option>
           <option value="anthropic">Anthropic — Claude</option>
           <option value="openai">OpenAI — ChatGPT</option>
           <option value="xai">xAI — Grok</option>
@@ -610,11 +610,11 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
       )}
       {agentPick === "deepseek" && (
 <BuiltInKeyField
-        label={tx("DeepSeek API key — Dixie")}
+        label={tx("DeepSeek API key")}
         keyUrl="https://platform.deepseek.com/api_keys"
         configured={status ? status.deepseek.configured : loadFailed ? "failed" : null}
-        activeText={tx("DeepSeek key active — Dixie answers in the CRM chat.")}
-        waitingText={tx("No DeepSeek key yet — Dixie is waiting for it.")}
+        activeText={tx("DeepSeek key active — DeepSeek answers in the CRM chat.")}
+        waitingText={tx("No DeepSeek key yet — DeepSeek is waiting for it.")}
         value={deepseekKey}
         onChange={setDeepseekKey}
         onSave={() => void saveBuiltIn("deepseek")}

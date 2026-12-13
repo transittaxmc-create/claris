@@ -508,7 +508,7 @@ export const I18N_PAIRS: [string, string][] = [
 ['Guardado en este teléfono','Saved on this phone'],
 ['Mensaje guardado ✓','Message saved ✓'],
 ['Asistente contable (Gemini)','Accounting assistant (Gemini)'],
-['Dixie — analizando el código de los mensajes · En curso','Dixie — reviewing the messages code · In progress'],
+['DeepSeek — analizando el código de los mensajes · En curso','DeepSeek — reviewing the messages code · In progress'],
 ['Actividad de agentes','Agent activity'],
 ['Tu lista de pendientes','Your pending list'],
 ['RESPUESTA','REPLY'],

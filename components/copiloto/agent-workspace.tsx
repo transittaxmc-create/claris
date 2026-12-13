@@ -34,7 +34,7 @@ type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "muse", name: "Amani", description: "Miguel's own assistant (Muse) — coordination, synthesis and verification; connected through the Agent Gateway (identity “muse”), no pasted key" },
-  { id: "deepseek", name: "Dixie", description: "DeepSeek — engineering, debugging and tests" },
+  { id: "deepseek", name: "DeepSeek", description: "Engineering, debugging and tests" },
   { id: "openai", name: "ChatGPT", description: "Coordination, synthesis and the shared record" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
@@ -56,7 +56,7 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
   muse: "Amani",
-  deepseek: "Dixie",
+  deepseek: "DeepSeek",
   openai: "ChatGPT",
   anthropic: "Claude",
   gemini: "Gemini",

@@ -35,9 +35,10 @@ export function validWritePath(path: string): boolean {
 
 /** Extrae los bloques copiloto-action válidos y devuelve el texto
  *  visible sin ellos (Miguel lee palabras, no JSON). */
-export function extractAgentActions(reply: string): { text: string; actions: AgentWriteAction[]; rejected: number } {
+export function extractAgentActions(reply: string): { text: string; actions: AgentWriteAction[]; rejected: number; rejectedReasons: string[] } {
   const actions: AgentWriteAction[] = []
   let rejected = 0
+  const rejectedReasons: string[] = []
   const text = String(reply || "").replace(/```copiloto-action\s*\n([\s\S]*?)```/g, (_m, body: string) => {
     try {
       const parsed = JSON.parse(body) as Record<string, unknown>
@@ -56,11 +57,20 @@ export function extractAgentActions(reply: string): { text: string; actions: Age
         actions.push({ action: "github_write_file", path, content, message })
       } else {
         rejected++
+        // §240: causa visible del bloque inválido, nunca un conteo mudo.
+        rejectedReasons.push(
+          parsed.action !== "github_write_file" ? `action inválida: ${String(parsed.action || "(sin action)")}`
+          : !validWritePath(path) ? `ruta no permitida: ${path || "(sin ruta)"} (solo app/ components/ lib/ docs/ tests/ public/, sin secretos)`
+          : content.length === 0 ? `contenido vacío en ${path}`
+          : content.length > MAX_CONTENT ? `contenido demasiado grande en ${path} (${content.length} > ${MAX_CONTENT})`
+          : `máximo ${MAX_ACTIONS} archivos por respuesta (${path} quedó fuera)`,
+        )
       }
-    } catch {
+    } catch (e) {
       rejected++
+      rejectedReasons.push(`JSON inválido en el bloque copiloto-action: ${e instanceof Error ? e.message : "no parsea"}`)
     }
     return ""
   })
-  return { text: text.replace(/\n{3,}/g, "\n\n").trim(), actions, rejected }
+  return { text: text.replace(/\n{3,}/g, "\n\n").trim(), actions, rejected, rejectedReasons }
 }
