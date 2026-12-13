@@ -20,7 +20,7 @@ test("request row deposits in the real Amani's Gateway inbox, authorship explici
     ownerText: "Amani, ¿cómo va Copiloto?",
     requestedAt: "2026-12-10T12:00:00.000Z",
   })
-  assert.equal(row.sender_agent_id, "muse")
+  assert.equal(row.sender_agent_id, "chatgpt")
   assert.equal(row.recipient_agent_id, "muse")
   assert.match(String(row.subject), /Miguel te pide respuesta, Amani/)
   const body = row.body as Record<string, unknown>
@@ -33,12 +33,14 @@ test("request row deposits in the real Amani's Gateway inbox, authorship explici
 
 test("only marked replies for the exact thread extract; mirror/request rows never import", () => {
   const rows = [
-    { id: "r1", sent_at: "2026-12-10T12:05:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Aquí estoy, Miguel." } },
-    { id: "r2", sent_at: "2026-12-10T12:06:00Z", body: { salaBridgeReply: true, salaThreadId: "other-thread", text: "No es de este hilo" } },
-    { id: "r3", sent_at: "2026-12-10T12:07:00Z", body: { salaMirror: true, salaThreadId: THREAD, text: "espejo §123" } },
-    { id: "r4", sent_at: "2026-12-10T12:08:00Z", body: { salaBridgeRequest: true, salaThreadId: THREAD, text: "petición" } },
-    { id: "r5", sent_at: "2026-12-10T12:09:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "   " } },
-    { id: "r0", sent_at: "2026-12-10T12:01:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Primera respuesta" } },
+    { id: "r1", sender_agent_id: "muse", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:05:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Aquí estoy, Miguel." } },
+    { id: "r2", sender_agent_id: "muse", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:06:00Z", body: { salaBridgeReply: true, salaThreadId: "other-thread", text: "No es de este hilo" } },
+    { id: "r3", sender_agent_id: "muse", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:07:00Z", body: { salaMirror: true, salaThreadId: THREAD, text: "espejo §123" } },
+    { id: "r4", sender_agent_id: "muse", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:08:00Z", body: { salaBridgeRequest: true, salaThreadId: THREAD, text: "petición" } },
+    { id: "r5", sender_agent_id: "muse", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:09:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "   " } },
+    { id: "r0", sender_agent_id: "muse", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:01:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Primera respuesta" } },
+    { id: "wrong-sender", sender_agent_id: "chatgpt", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:02:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "No es Amani" } },
+    { id: "wrong-recipient", sender_agent_id: "muse", recipient_agent_id: "muse", sent_at: "2026-12-10T12:03:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "No fue a ChatGPT" } },
   ]
   const replies = extractSalaBridgeReplies(rows, THREAD)
   assert.deepEqual(replies.map((r) => r.gatewayId), ["r0", "r1"])
@@ -69,6 +71,9 @@ test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports repli
   const workspace = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
   assert.match(workspace, /\/api\/agents\/sala-bridge\?threadId=/)
   assert.match(workspace, /bridgeNotice/)
+  const bridgeRoute = readFileSync(new URL("../app/api/agents/sala-bridge/route.ts", import.meta.url), "utf8")
+  assert.match(bridgeRoute, /\.eq\("sender_agent_id", "muse"\)/)
+  assert.match(bridgeRoute, /\.eq\("recipient_agent_id", "chatgpt"\)/)
   const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
   assert.doesNotMatch(keys, /muse: geminiStatus/)
 })
