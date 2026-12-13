@@ -1074,7 +1074,7 @@ export function AgentWorkspace() {
         const touch = parseFileTouch(message)
         items.push({ id: message.id, time: message.time, agentId: message.agentId, label: AGENT_NAMES[message.agentId], text: touch ? "worked on " + touch.file + " (" + touch.tag + ")" : "replied in the thread" })
       } else if (message.role === "event") {
-        items.push({ id: message.id, time: message.time, label: message.eventSource || "Room", text: message.content })
+        items.push({ id: message.id, time: message.time, label: message.eventSource === "sala" ? "Room" : message.eventSource === "finalizar proyecto" ? "Finish project" : message.eventSource === "resumen automático" ? "Automatic summary" : message.eventSource || "Room", text: message.content })
       } else if (message.role === "user") {
         items.push({ id: message.id, time: message.time, label: salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Room automation" : "Miguel", text: message.content.split("\n")[0] })
       }
@@ -1633,11 +1633,11 @@ export function AgentWorkspace() {
             reported does not appear; the map is never painted. */}
         {fileMap.filter((touch) => !liveFocus || touch.agentId === liveFocus).length === 0 && <p className="mb-2 text-[11px] leading-4 text-slate-500">{liveFocus ? "This agent has not reported a file yet." : "No agent has reported a file yet. When an agent replies with a File line, the file will appear here in that agent’s color."}</p>}
         {fileMap.filter((touch) => !liveFocus || touch.agentId === liveFocus).map((touch) => (
-          <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className="mb-1.5 flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left hover:bg-white/[0.05]" aria-label={"Abrir " + touch.file + " — lo tiene " + AGENT_NAMES[touch.agentId]}>
+          <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className="mb-1.5 flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left hover:bg-white/[0.05]" aria-label={"Open " + touch.file + " — assigned to " + AGENT_NAMES[touch.agentId]}>
             <FileText size={15} className="shrink-0 text-slate-400" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[11px] font-semibold text-slate-100">{touch.file}</span>
-              <span className="block text-[10px] text-slate-500">por {AGENT_NAMES[touch.agentId]} · {touch.time}</span>
+              <span className="block text-[10px] text-slate-500">by {AGENT_NAMES[touch.agentId]} · {touch.time}</span>
             </span>
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: AGENT_COLORS[touch.agentId], boxShadow: "0 0 6px " + AGENT_COLORS[touch.agentId] }} />
             {renderWorkTag(touch.tag)}
@@ -1955,7 +1955,7 @@ export function AgentWorkspace() {
     try {
       const briefMsg: ChatMessage = { id: crypto.randomUUID(), role: "user", content: "[FINISH PROJECT — CONCLUSIÓN]\nCada participante marcó su check de cierre. Escribe la conclusión del proyecto para el hilo: acuerdos alcanzados, decisiones tomadas y próximos pasos exactos — y lo que siga pendiente. Conciso; etiqueta lo no verificado.", time: timeLabel() }
       const result = await requestAgent(agent, transcriptForClosing([...messages, briefMsg]), false, mode, true, cloudState !== "saved")
-      const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "CONCLUSIÓN DEL PROYECTO — acuerdos, decisiones y próximos pasos\nEscrita por " + (result.modelName || AGENT_NAMES[agent]) + " cuando cada participante había marcado su check.\n\n" + result.reply, time: timeLabel(), eventStatus: "completed", eventSource: "finalizar proyecto", eventVerified: true }
+      const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "PROJECT CONCLUSION — agreements, decisions and next steps\nWritten by " + (result.modelName || AGENT_NAMES[agent]) + " after every participant completed their check.\n\n" + result.reply, time: timeLabel(), eventStatus: "completed", eventSource: "finalizar proyecto", eventVerified: true }
       const withConclusion = [...messages, event]
       // §113 (Parte 2.3): the automatic summary at the end — the
       // system appends its own digest of the important points
@@ -2300,7 +2300,7 @@ export function AgentWorkspace() {
             raíz de la app, que es la dueña del margen superior, y
             sin esto la pastilla podía quedar bajo la isla o la
             barra de estado en la app de pantalla de inicio. */}
-        <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#F5C518] px-3.5 text-sm font-bold text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D]" aria-label="Volver al CRM" title="Volver al CRM"><ArrowLeft size={20} /> CRM</a>
+        <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#F5C518] px-3.5 text-sm font-bold text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D]" aria-label="Back to CRM" title="Back to CRM"><ArrowLeft size={20} /> CRM</a>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xl font-bold tracking-tight text-white sm:text-2xl">Agent Room</div>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-300"><span className={"h-2 w-2 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Session active · topic synced" : cloudState === "local" ? "Session active · local record" : "Connecting…"} · {participants.length} agent{participants.length === 1 ? "" : "s"} in this topic</div>
@@ -2558,7 +2558,7 @@ export function AgentWorkspace() {
             <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#071A30] xl:hidden" role="dialog" aria-modal="true" aria-label="Live activity">
               <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#0C2748] px-3 pb-2" style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
                 <button type="button" onClick={() => setActivityOpen(false)} className="flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-white hover:bg-white/10" aria-label="Back to the room">
-                  <ArrowLeft size={22} /> <span className="text-sm font-semibold">Volver</span>
+                  <ArrowLeft size={22} /> <span className="text-sm font-semibold">Back</span>
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-base font-bold text-white">{liveFocus ? "Activity · " + AGENT_NAMES[liveFocus] : "Live Activity"}</div>
