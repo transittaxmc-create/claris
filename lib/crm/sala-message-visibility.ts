@@ -17,7 +17,17 @@ const DURABLE_EVENT_SOURCES = new Set([
 
 export function isSalaConversationMessage(message: SalaVisibilityMessage): boolean {
   if (message.role !== "event") return true
-  return DURABLE_EVENT_SOURCES.has((message.eventSource || "").trim().toLowerCase())
+  const source = (message.eventSource || "").trim().toLowerCase()
+  if (DURABLE_EVENT_SOURCES.has(source)) return true
+  // §227 (Miguel, 2026-12-13: «se ve igual como estaba antes»): el
+  // movimiento en vivo aprobado en §226 — empezó / terminó / error /
+  // RESULTADO / intervención — vive DENTRO del hilo, segundo a
+  // segundo. Este filtro lo escondía entero y solo quedaba en el
+  // panel de actividad: por eso la Sala se veía igual que antes.
+  if (source === "sala en vivo") return true
+  if (message.eventStatus === "started" || message.eventStatus === "failed") return true
+  if (message.eventStatus === "completed" && source !== "workspace") return true
+  return false
 }
 
 /**

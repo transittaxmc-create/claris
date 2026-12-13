@@ -1,0 +1,34 @@
+// §227 (Miguel, 2026-12-13): «se ve igual como estaba antes» y
+// Amani encendida debe responder DENTRO del hilo de la Sala.
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8")
+const workspace = read("../components/copiloto/agent-workspace.tsx")
+const visibility = read("../lib/crm/sala-message-visibility.ts")
+const aiChat = read("../app/api/ai-chat/route.ts")
+const bridge = read("../app/api/agents/sala-bridge/route.ts")
+
+test("el movimiento en vivo se ve dentro del hilo, no solo en el panel", () => {
+  assert.match(visibility, /source === "sala en vivo"/)
+  assert.match(visibility, /eventStatus === "started"/)
+  assert.match(visibility, /eventStatus === "failed"/)
+})
+
+test("estado en vivo visible en el teléfono: header y barra fija", () => {
+  assert.doesNotMatch(workspace, /hidden items-center gap-1\.5 text-\[10px\]/)
+  assert.match(workspace, /sticky top-0 z-20/)
+  assert.match(workspace, /AGENTES — ESTADO REAL/)
+})
+
+test("toda respuesta de agente se firma en el servidor antes de guardar", () => {
+  assert.match(aiChat, /signAgentProvenance\(secret, provider, threadId, String\(data\.reply\), modelName\)/)
+  assert.match(aiChat, /bridgeNotice !== true/)
+})
+
+test("la respuesta de Amani cae firmada dentro del hilo y persiste", () => {
+  assert.match(bridge, /signAgentProvenance\(secret, "muse", threadId, reply\.text, "Amani"\)/)
+  assert.doesNotMatch(workspace, /if \(!threadId \|\| !participants\.includes\("muse"\)\) return/)
+  assert.match(workspace, /\[\.\.\.participantsRef\.current, "muse" as ProviderId\]/)
+})

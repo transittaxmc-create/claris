@@ -1046,7 +1046,11 @@ export function AgentWorkspace() {
   const participantsRef = useRef<SpecialistId[]>([])
   useEffect(() => { participantsRef.current = participants }, [participants])
   useEffect(() => {
-    if (!threadId || !participants.includes("muse")) return
+    // §227: la respuesta de Amani cae en el hilo aunque al reabrir
+    // su switch vuelva apagado (§115) — antes el poll exigía
+    // participants.includes("muse") y su respuesta quedaba solo en
+    // el Gateway, nunca en la Sala.
+    if (!threadId) return
     let alive = true
     const pullBridgeReplies = async () => {
       if (!alive || sendingRef.current) return
@@ -1067,7 +1071,7 @@ export function AgentWorkspace() {
         const next = [...messagesRef.current, ...fresh]
         setMessages(next); saveLocal(threadId, next)
         if (threadFilter !== "all") void saveCloud(threadId, [threadFilter], next, topicNotes, "free", "none", "", threadFilter, teamContextRef.current?.id)
-        else void saveCloud(threadId, participantsRef.current, next)
+        else void saveCloud(threadId, Array.from(new Set([...participantsRef.current, "muse" as ProviderId])), next)
         setNotice("Amani answered from the main chat through the Agent Gateway — her reply is in this thread.")
       } catch {}
     }
@@ -2546,7 +2550,7 @@ export function AgentWorkspace() {
         <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#173B63] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#214D7A]" aria-label="Volver al CRM" title="Volver al CRM"><ArrowLeft size={20} /> CRM</a>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xl font-bold tracking-tight text-[#172B45] sm:text-2xl">Sala de Agentes</div>
-          <div className="hidden items-center gap-1.5 text-[10px] text-slate-400 sm:flex"><span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Synced" : cloudState === "local" ? "Local record" : "Connecting"} · {workingIds.length ? "● " + workingIds.length + " trabajando ahora · movimiento en vivo" : "○ Nadie trabajando"} · {participants.length} en el tema</div>
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Synced" : cloudState === "local" ? "Local record" : "Connecting"} · {workingIds.length ? "● " + workingIds.length + " trabajando ahora · movimiento en vivo" : "○ Nadie trabajando"} · {participants.length} en el tema</div>
         </div>
         <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 lg:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
         <div className="relative shrink-0">
@@ -2860,11 +2864,11 @@ export function AgentWorkspace() {
                   </div>
                 )}
                 {/* §226 Sala EN VIVO: estado honesto + controles. */}
-                <div className="mx-auto w-full max-w-[1440px] px-1 sm:px-3" aria-label="Estado en vivo de los agentes">
+                <div className="sticky top-0 z-20 mx-auto w-full max-w-[1440px] bg-[#F4F7FB]/95 px-1 pb-2 pt-1 backdrop-blur sm:px-3" aria-label="Estado en vivo de los agentes">
                   <div className="mb-1 text-[11px] font-bold tracking-[0.14em] text-slate-500">AGENTES — ESTADO REAL {workingIds.length ? "· ● " + workingIds.length + " TRABAJANDO AHORA" : "· ○ NADIE TRABAJANDO"}</div>
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible">
                     {liveAgents.map((agent) => { const st = liveStatus(agent.id); return (
-                      <div key={agent.id} className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+                      <div key={agent.id} className="flex min-w-[230px] shrink-0 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:min-w-0">
                         <AgentAvatar id={agent.id} size={32} />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[13px] font-bold text-[#172B45]">{agent.name}{agent.id === "muse" ? " · Agent Gateway" : ""}</div>

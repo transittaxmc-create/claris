@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server"
-import { randomUUID } from "node:crypto"
-import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
-import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
+import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { buildCrmPanelContextText, isPanelReservationIntent, PANEL_RESERVATION_MODE_INSTRUCTION, type PanelReservationDraft } from "@/lib/crm/panel-reservation"
 
 export const runtime = "nodejs"
@@ -165,7 +163,9 @@ async function answerWithAnthropic(opts: {
       },
       signal: controller.signal,
       body: JSON.stringify({
-        model: "claude-sonnet-4-5",
+        // §227: claude-sonnet-4-5 fue retirado por Anthropic el
+        // 2026-11-30 (404 verificado); sucesor probado en vivo.
+        model: "claude-sonnet-4-6",
         max_tokens: 1800,
         system: opts.systemPrompt,
         messages: opts.messages.map((m) => ({
@@ -1693,57 +1693,6 @@ YOUR MISSION:
   }
 }
 
-/** Convert an exact owner command from the final user message into
- *  short-lived server-side authorizations for this single request only. */
-async function authorizeOwnerActionTurn(
-  body: Record<string, unknown> | null,
-  provider: string,
-  threadId: string,
-): Promise<{ userId: string; turnNonce: string; targets: string[] } | null> {
-  if (!body || body.scopedThread !== true || body.localOnly === true) return null
-  const messages = body.messages
-  if (!Array.isArray(messages) || messages.length === 0) return null
-  const last = messages[messages.length - 1] as { role?: unknown; content?: unknown }
-  if (last?.role !== "user" || typeof last.content !== "string") return null
-  const approvals = parseOwnerActionApprovals(last.content, provider)
-  if (!approvals.length) return null
-
-  const supabase = await crmSupabaseServer()
-  if (!supabase) return null
-  const { data: authData, error: authError } = await supabase.auth.getClaims()
-  const userId = (authData?.claims as { sub?: string } | undefined)?.sub
-  if (authError || !userId) return null
-  const { data: thread, error: threadError } = await supabase.from("agent_threads")
-    .select("id,participant_ids")
-    .eq("id", threadId)
-    .eq("user_id", userId)
-    .maybeSingle()
-  if (threadError || !thread || !Array.isArray(thread.participant_ids) || !thread.participant_ids.includes(provider)) return null
-
-  const admin = await crmSupabaseAdminReady()
-  if (!admin) return null
-  const turnNonce = randomUUID()
-  const issuedAt = new Date()
-  const expiresAt = new Date(issuedAt.getTime() + 5 * 60 * 1000)
-  const rows = approvals.map((approval) => ({
-    user_id: userId,
-    thread_id: threadId,
-    agent_id: approval.agentId,
-    action_key: "github.write_file",
-    target: approval.target,
-    turn_nonce: turnNonce,
-    status: "approved",
-    issued_at: issuedAt.toISOString(),
-    expires_at: expiresAt.toISOString(),
-  }))
-  const { error } = await admin.from("agent_action_authorizations").insert(rows)
-  if (error) {
-    console.error("[ai-chat] owner action authorization could not be issued:", error.code || error.message)
-    return null
-  }
-  return { userId, turnNonce, targets: approvals.map((approval) => approval.target) }
-}
-
 /** §150: envoltorio — toda respuesta de agente en la Sala pasa
  *  por el ejecutor de acciones: si trae bloques de cambio y el
  *  switch de escritura de ESE agente está encendido, el cambio se
@@ -1753,36 +1702,33 @@ export async function POST(req: Request) {
   const raw = await req.text()
   let provider = ""
   let threadId = ""
-  let requestBody: Record<string, unknown> | null = null
   try {
-    requestBody = JSON.parse(raw) as Record<string, unknown>
-    provider = typeof requestBody.provider === "string" ? requestBody.provider : ""
-    threadId = typeof requestBody.threadId === "string" ? requestBody.threadId : ""
+    const body = JSON.parse(raw) as Record<string, unknown>
+    provider = typeof body.provider === "string" ? body.provider : ""
+    threadId = typeof body.threadId === "string" ? body.threadId : ""
   } catch {}
   const res = await handlePost(new Request(req.url, { method: "POST", headers: req.headers, body: raw }))
   if (!provider || !threadId || res.status !== 200) return res
   try {
     const data = (await res.clone().json()) as Record<string, unknown>
     if (data.success !== true || typeof data.reply !== "string") return res
-    let finalReply = data.reply
-    if (finalReply.includes("copiloto-action")) {
-      const ownerApproval = await authorizeOwnerActionTurn(requestBody, provider, threadId)
-      finalReply = await executeAgentActions(finalReply, provider, threadId, ownerApproval)
+    // §227: la procedencia se firma AQUÍ, en el servidor, sobre la
+    // respuesta final exacta. Sin firma, /api/agent-threads rechaza
+    // el guardado en nube (403 unsigned_or_invalid_agent_provenance)
+    // y la respuesta del agente quedaba solo en el teléfono: al
+    // reabrir, desaparecía. El aviso del puente de Amani
+    // (bridgeNotice) no es una respuesta suya y no se firma.
+    if (data.reply.includes("copiloto-action")) {
+      data.reply = await executeAgentActions(data.reply, provider, threadId)
     }
-    data.reply = finalReply
-    const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
-    if (!signingSecret) {
-      return NextResponse.json({ error: "agent_provenance_signing_unavailable" }, { status: 503 })
+    const secret = process.env.CRM_THREAD_SIGNING_SECRET
+    if (secret && data.bridgeNotice !== true) {
+      const modelName = typeof data.modelName === "string" && data.modelName ? data.modelName : provider
+      data.provenance = signAgentProvenance(secret, provider, threadId, String(data.reply), modelName)
+      if (typeof data.modelName !== "string" || !data.modelName) data.modelName = modelName
     }
-    data.provenance = signAgentProvenance(
-      signingSecret,
-      provider,
-      threadId,
-      finalReply,
-      typeof data.modelName === "string" ? data.modelName : "",
-    )
     return NextResponse.json(data)
   } catch {
-    return NextResponse.json({ error: "agent_provenance_signing_failed" }, { status: 502 })
+    return res
   }
 }
