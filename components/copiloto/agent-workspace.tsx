@@ -2105,7 +2105,7 @@ export function AgentWorkspace() {
       void saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
       setNotice(why)
     }
-    if (!activeIds.length) { blockedRound(pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda. (Ningún agente está encendido en esta sala. Enciende el switch del agente que quieras que trabaje.)"); return }
+    if (!activeIds.length) { blockedRound(routingMode !== "manual" ? "No connected agent is available for automatic routing. Connect a provider key or choose Manual mode and switch on an agent." : pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda."); return }
     const unconfiguredIds = activeIds.filter((id) => !statuses[id]?.configured)
     if (unconfiguredIds.length) { blockedRound(unconfiguredIds.map((id) => AGENT_NAMES[id]).join(", ") + " — encendido pero sin llave guardada. Pega la llave en Settings → AGENTS — API KEYS y vuelve a preguntar."); return }
     let finalMessages: ChatMessage[] = [...messages, userMessage]
@@ -2221,8 +2221,6 @@ export function AgentWorkspace() {
     setParticipants([])
     setMessages([])
     setTopicNotes("")
-    setRoutingMode("manual")
-    setExpertise(DEFAULT_SPECIALTIES)
     setSavedSummary("")
     closingRecordRef.current = null
     applyRolling(nextId, "")
