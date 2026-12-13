@@ -790,7 +790,7 @@ export function AgentWorkspace() {
       }
       const response = await fetch("/api/agent-threads", {
         method: "POST",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(8000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: channelAgentId ? "direct:" + channelAgentId + ":" + (parentThreadId || id) : id, topicMemory,
@@ -1920,20 +1920,33 @@ export function AgentWorkspace() {
 
   const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false, agentMode: "coordinated" | "free" = mode, isCoordinator = false, localOnly = false, imageDataUrl?: string) => {
     try { localStorage.setItem("copiloto_agent_last_selected_provider", provider) } catch {}
-    // §226: latido con límite — si el proveedor no responde en
-    // 120 s, la llamada se corta y el agente pasa a colgado/error
-    // con el motivo visible. Pausar corta la llamada igual.
-    const timeout = AbortSignal.timeout(120000)
+    // One deadline for every provider. It is longer than the 50 s
+    // free-package fallback budget and the 80 s Antigravity budget,
+    // but short enough to release the room before the serverless ceiling.
+    const timeout = AbortSignal.timeout(90000)
     const signal = liveAbortRef.current ? AbortSignal.any([liveAbortRef.current.signal, timeout]) : timeout
-    const response = await fetch("/api/ai-chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal,
-      body: JSON.stringify({ provider, scopedThread: true, research: allowResearch && !localOnly, threadId, messages: transcript, agentMode, isCoordinator, localOnly, topicMemory: topicNotes, ...(provider === "gemini" && imageDataUrl ? { image: imageDataUrl } : {}) }),
-    })
-    const data = await response.json()
-    if (!response.ok || typeof data.reply !== "string") {
-      throw new Error(data.error || (AGENT_NAMES[provider] + " did not return a response"))
+    let response: Response
+    try {
+      response = await fetch("/api/ai-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({ provider, scopedThread: true, research: allowResearch && !localOnly, threadId, messages: transcript, agentMode, isCoordinator, localOnly, topicMemory: topicNotes, ...(provider === "gemini" && imageDataUrl ? { image: imageDataUrl } : {}) }),
+      })
+    } catch (error) {
+      if (signal.aborted) {
+        throw new Error(liveAbortRef.current?.signal.aborted ? "Request paused or cancelled." : "Provider timed out after 90 seconds. The room was released; retry or choose another agent.")
+      }
+      throw new Error(error instanceof Error ? error.message : "Network request failed before the provider responded.")
+    }
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      throw new Error("The provider route returned an invalid or empty response. The room was released; retry the agent.")
+    }
+    if (!response.ok || typeof data.reply !== "string" || !data.reply.trim()) {
+      throw new Error(data.error || (AGENT_NAMES[provider] + " did not return a usable response"))
     }
     return {
       reply: data.reply as string,
