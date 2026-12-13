@@ -895,6 +895,8 @@ export function AgentWorkspace() {
           setRoomOpen(Boolean((readSala(active.topic_memory?.sala) || readLocalSala(active.id))?.createdAt))
           setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
           setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
+          setRoutingMode(active.topic_memory?.routingMode === "automatic" || active.topic_memory?.routingMode === "collaborative" ? active.topic_memory.routingMode : "manual")
+          setExpertise(active.topic_memory?.expertise && typeof active.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(active.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES)
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
