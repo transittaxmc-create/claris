@@ -80,9 +80,9 @@ test("each agent's initial activity write is inside its guarded request lifecycl
 test("Sala client deadline is longer than provider package budgets and always bounded", () => {
   const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
   const route = readFileSync("app/api/ai-chat/route.ts", "utf8")
-  assert.match(workspace, /AbortSignal\.timeout\(90000\)/)
-  assert.match(route, /export const maxDuration = 100/)
-  assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 80000/)
+  assert.match(workspace, /AbortSignal\.timeout\(45000\)/)
+  assert.match(route, /export const maxDuration = 50/)
+  assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 35000/)
   assert.doesNotMatch(route, /ANTIGRAVITY_BUDGET_MS = 270000/)
 })
 
@@ -91,7 +91,7 @@ test("Sala reports timeout, cancellation and invalid provider responses instead 
   const start = workspace.indexOf("const requestAgent = async")
   const end = workspace.indexOf("// §92: the FULL transcript builder", start)
   const request = workspace.slice(start, end)
-  assert.match(request, /Provider timed out after 90 seconds/)
+  assert.match(request, /Provider timed out after 45 seconds/)
   assert.match(request, /Request paused or cancelled/)
   assert.match(request, /invalid or empty response/)
   assert.match(request, /!data\.reply\.trim\(\)/)
@@ -104,4 +104,25 @@ test("Cloud transcript persistence cannot hold the agent before provider executi
   const save = workspace.slice(saveStart, saveEnd)
   assert.match(save, /signal: AbortSignal\.timeout\(8000\)/)
   assert.doesNotMatch(save, /signal: AbortSignal\.timeout\(15000\)/)
+})
+
+
+test("Sala prioritizes provider response over cloud transcript persistence", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const start = workspace.indexOf("const runDirectChat = async")
+  const end = workspace.indexOf("const runIdeas = async", start)
+  const direct = workspace.slice(start, end)
+  assert.match(direct, /const topicReady = cloudState === "saved"/)
+  assert.match(direct, /void saveCloud\(threadId, \[agent\]/)
+  assert.ok(direct.indexOf("void saveCloud(threadId, [agent]") < direct.indexOf("await requestAgent(agent, payload"))
+  assert.doesNotMatch(direct, /await saveCloud\(threadId, \[agent\], nextMessages/)
+})
+
+test("Sala speed budgets are bounded below one minute", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const route = readFileSync("app/api/ai-chat/route.ts", "utf8")
+  assert.match(workspace, /AbortSignal\.timeout\(45000\)/)
+  assert.match(route, /export const maxDuration = 50/)
+  assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 35000/)
+  assert.match(route, /opts\.start \+ 25000/)
 })
