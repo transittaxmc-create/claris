@@ -1,0 +1,48 @@
+export type RoutingMode = "manual" | "automatic" | "collaborative"
+export type ExpertiseMap = Partial<Record<string, string>>
+
+// Suggested starting profiles; the owner can edit every specialty in the Sala.
+export const DEFAULT_SPECIALTIES: ExpertiseMap = {
+  muse: "coordination, synthesis, verification, follow-up, task delegation",
+  deepseek: "programming, code, engineering, debugging, tests, APIs, backend, database",
+  openai: "architecture, planning, analysis, reasoning, CRM workflows, requirements, coordination",
+  anthropic: "product design, UI, UX, visual design, writing, user flows, accessibility",
+  gemini: "research, documents, PDFs, images, accounting, tax analysis, data extraction",
+  xai: "security, adversarial review, risk, edge cases, critique, verification",
+  openrouter: "model comparison, AI model selection, provider research, cost comparison",
+  zai: "reasoning, document analysis, structured extraction",
+  groq: "fast answers, summarization, classification, quick research",
+  cloudflare: "infrastructure, networking, edge computing, deployment architecture",
+  antigravity: "autonomous coding tasks, repository implementation, multi-step engineering",
+  siliconflow: "machine learning, model inference, AI performance, technical research",
+  mistral: "code generation, multilingual writing, technical documentation",
+  cohere: "enterprise search, retrieval, embeddings, classification, knowledge bases",
+  pollinations: "image generation, visual concepts, creative exploration",
+  scaleway: "cloud infrastructure, hosting, servers, deployment operations",
+  alibaba: "multilingual research, data analysis, Qwen models",
+  requesty: "AI routing, provider selection, model gateway, cost optimization",
+  "vercel-gateway": "AI gateway, model routing, Vercel deployment integration",
+  netmind: "AI inference, model evaluation, performance benchmarking",
+}
+
+function normalize(value: string): string {
+  return value.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9+#. -]/g, " ").replace(/\\s+/g, " ").trim()
+}
+
+export function routeSpecialists(prompt: string, expertise: ExpertiseMap, eligible: string[], mode: Exclude<RoutingMode, "manual">, coordinator: string): string[] {
+  if (!eligible.length) return []
+  const text = normalize(prompt)
+  const scored = eligible.map((id, index) => {
+    const terms = (expertise[id] || "").split(/[,;\\n]/).map(normalize).filter((term) => term.length >= 3)
+    let score = 0
+    for (const term of terms) if (text.includes(term)) score += term.includes(" ") ? 4 : 2
+    if (id === coordinator && score > 0) score += 0.25
+    return { id, score, index }
+  }).sort((a, b) => b.score - a.score || a.index - b.index)
+  const matched = scored.filter((item) => item.score > 0)
+  if (!matched.length) {
+    const fallback = scored.find((item) => item.id === coordinator) || scored[0]
+    return fallback ? [fallback.id] : []
+  }
+  return (mode === "collaborative" ? matched.slice(0, 3) : matched.slice(0, 1)).map((item) => item.id)
+}

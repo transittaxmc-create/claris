@@ -10,6 +10,7 @@ import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-brows
 import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
 import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrigin } from "@/lib/crm/sala-message-visibility"
+import { DEFAULT_SPECIALTIES, routeSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -563,6 +564,8 @@ export function AgentWorkspace() {
   const [participants, setParticipants] = useState<SpecialistId[]>([])
   const [mode, setMode] = useState<"coordinated" | "free">("coordinated")
   const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
+  const [routingMode, setRoutingMode] = useState<RoutingMode>("manual")
+  const [expertise, setExpertise] = useState<ExpertiseMap>(DEFAULT_SPECIALTIES)
   const [topicNotes, setTopicNotes] = useState("")
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -709,7 +712,7 @@ export function AgentWorkspace() {
       // notes, the closing summary and the rolling summary ever
       // collide at their caps, the rolling summary is trimmed first.
       const closing = summary ? { summary: summary.slice(0, 12000), archivedAt: new Date().toISOString() } : closingRecordRef.current
-      const topicMemory: Record<string, unknown> = { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator }
+      const topicMemory: Record<string, unknown> = { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator, routingMode, expertise }
       // §105 functional layer: the room state (checks, pauses, hung
       // marks, debate/finalize stamps) rides in the same record.
       const salaNow = salaRef.current
@@ -735,7 +738,7 @@ export function AgentWorkspace() {
       setHistory((prev) => [data.thread, ...prev.filter((item) => item.id !== data.thread.id)].slice(0, 30))
       return true
     } catch { setCloudState("local"); return false }
-  }, [topicNotes, mode, coordinatorId])
+  }, [topicNotes, mode, coordinatorId, routingMode, expertise])
 
   const signInToWorkspace = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -2075,10 +2078,11 @@ export function AgentWorkspace() {
   const runRound = async (content: string) => {
     if (sending || !threadId) return
     const pausedNow = salaRef.current.paused || []
-    // §115: la ronda la decide roundActiveIds (función pura, probada
-    // por la suite) — solo trabajan los agentes que Miguel tiene
-    // encendidos; el coordinador designado pero apagado NO entra.
-    const activeIds = roundActiveIds(participants, coordinatorId, mode, pausedNow)
+    // Manual preserves owner-controlled switches. Automatic and collaborative
+    // routing use only configured providers and this topic\u2019s saved expertise.
+    const manualIds = roundActiveIds(participants, coordinatorId, mode, pausedNow)
+    const eligibleIds = PROVIDER_IDS.filter((id) => statuses[id]?.configured && !pausedNow.includes(id))
+    const activeIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
     const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
@@ -2133,6 +2137,7 @@ export function AgentWorkspace() {
     const turnPayload = buildTurnPayload(content)
     const callAgent = (id: ProviderId, isCoord: boolean) => requestAgent(id, turnPayload, research && !localOnly, mode, isCoord, localOnly)
     await addEvent(localOnly ? "Cloud storage is unavailable. Starting a local-only test; the transcript will not be archived to the CRM." : "Topic storage is connected. Team activity is beginning in this shared conversation.", "info", "workspace", !localOnly)
+    if (routingMode !== "manual") await addEvent((routingMode === "automatic" ? "Automatic routing selected: " : "Collaborative routing selected: ") + activeIds.map((id) => AGENT_NAMES[id]).join(", ") + ".", "info", "Expertise & Task Routing", true)
     const failures: string[] = []
     const failedIds: ProviderId[] = []
     const repliedIds: ProviderId[] = []
@@ -2216,6 +2221,8 @@ export function AgentWorkspace() {
     setParticipants([])
     setMessages([])
     setTopicNotes("")
+    setRoutingMode("manual")
+    setExpertise(DEFAULT_SPECIALTIES)
     setSavedSummary("")
     closingRecordRef.current = null
     applyRolling(nextId, "")
@@ -2242,6 +2249,8 @@ export function AgentWorkspace() {
     setRoomOpen(true)
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
+    setRoutingMode(item.topic_memory?.routingMode === "automatic" || item.topic_memory?.routingMode === "collaborative" ? item.topic_memory.routingMode : "manual")
+    setExpertise(item.topic_memory?.expertise && typeof item.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(item.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES)
     persistLocalThread(item.id, [])
     setMessages(item.messages || [])
     setCloudState("saved")
@@ -2360,7 +2369,18 @@ export function AgentWorkspace() {
             {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
             {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : " · add API key in Settings"}</option>)}
           </select>
-          <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
+          <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
+            <div className="mb-2 text-xs font-semibold text-slate-100">EXPERTISE & TASK ROUTING</div>
+            <label htmlFor="sala-routing-mode" className="mb-1 block text-[10px] font-semibold tracking-[0.12em] text-slate-500">HOW SHOULD THE ROOM CHOOSE?</label>
+            <select id="sala-routing-mode" value={routingMode} onChange={(event) => setRoutingMode(event.target.value as RoutingMode)} disabled={sending} className="mb-2 w-full rounded-lg border border-slate-700 bg-[#0A2038] px-3 py-2.5 text-xs text-slate-100">
+              <option value="manual">Manual — use only my ON switches</option><option value="automatic">Automatic — choose the best specialist</option><option value="collaborative">Collaborative — ask up to 3 specialists</option>
+            </select>
+            <p className="mb-3 text-[10px] leading-4 text-slate-400">Automatic modes can call any connected agent whose key or Gateway route is configured. They do not grant project or production permissions.</p>
+            <div className="mb-2 text-[10px] font-semibold tracking-[0.12em] text-slate-500">EDIT EACH AGENT\u2019S SPECIALTIES</div>
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">{AGENTS.map((agent) => <label key={agent.id} className="block"><span className="mb-1 block text-[11px] font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span><input aria-label={agent.name + " specialties"} value={expertise[agent.id] || ""} onChange={(event) => setExpertise((current) => ({ ...current, [agent.id]: event.target.value.slice(0, 240) }))} placeholder="Comma-separated topics and keywords" className="min-h-9 w-full rounded-lg border border-slate-700 bg-[#0A2038] px-2.5 text-[11px] text-slate-100 outline-none focus:border-[#F5C518]" /></label>)}</div>
+            <button type="button" onClick={() => void saveCloud(threadId, participants, messages)} disabled={!threadId || sending} className="mt-3 min-h-10 w-full rounded-lg border border-[#F5C518]/50 px-3 py-2 text-xs font-semibold text-[#F5C518] disabled:opacity-40">Save routing and specialties</button>
+          </div>
+          <div className="mb-2 mt-3 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory isolation</div>
