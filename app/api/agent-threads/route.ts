@@ -80,7 +80,10 @@ export async function POST(req: Request) {
     total += m.content.length
     if (total > MAX_CHARS) return NextResponse.json({ error: "thread_too_large" }, { status: 413 })
     const agentId = typeof m.agentId === "string" && ALLOWED.has(m.agentId) ? m.agentId : null
+    const channelAgentId = typeof m.channelAgentId === "string" && ALLOWED.has(m.channelAgentId) ? m.channelAgentId : null
+    if (m.channelAgentId !== undefined && !channelAgentId) return NextResponse.json({ error: "invalid_message_channel" }, { status: 400 })
     if (m.role === "assistant" && (!agentId || !participants.includes(agentId))) return NextResponse.json({ error: "message_agent_not_in_thread" }, { status: 400 })
+    if (m.role === "assistant" && channelAgentId && channelAgentId !== agentId) return NextResponse.json({ error: "assistant_channel_mismatch" }, { status: 400 })
     if (m.role === "user" && m.agentId !== undefined) return NextResponse.json({ error: "user_message_cannot_name_agent" }, { status: 400 })
     if (m.role === "event" && (typeof m.eventStatus !== "string" || !["started", "completed", "failed", "info"].includes(m.eventStatus) || typeof m.eventSource !== "string" || m.eventSource.length > 80)) return NextResponse.json({ error: "invalid_activity_event" }, { status: 400 })
     const messageId = typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID()
@@ -109,6 +112,7 @@ export async function POST(req: Request) {
       id: messageId,
       role: m.role, content: m.content,
       ...(agentId ? { agentId } : {}),
+      ...(channelAgentId ? { channelAgentId } : {}),
       ...(m.role === "assistant" ? { agentName: trustedAgentName, provenanceVerified } : {}),
       ...(m.role === "assistant" && provenanceVerified ? { provenance: m.provenance } : {}),
       ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: false } : {}),
