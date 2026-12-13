@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { getBuiltInAgentKey } from "@/lib/crm/agent-keys"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
 import { completeIncomeTotals, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 
@@ -89,23 +91,42 @@ interface AnalysisResult {
   unrecognizedFields?: string[]
   uncertainFields?: string[]
   sourceText?: string
+  readerProvider?: "gemini" | "openai" | "anthropic"
+  readerModel?: string
 }
 
 export async function POST(req: Request) {
   const start = Date.now()
   try {
-    const apiKey = process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY
-    if (!apiKey) {
-      console.error("[scan-receipt] GEMINI_API_KEY no configurada")
-      return NextResponse.json(
-        { error: "API de IA no configurada (GEMINI_API_KEY ausente)" },
-        { status: 503 },
-      )
+    // The scanner is a private CRM operation. Do not spend a provider API
+    // key or process uploaded documents for anonymous callers.
+    const supabase = await crmSupabaseServer()
+    if (!supabase) {
+      return NextResponse.json({ error: "crm_auth_not_configured" }, { status: 503 })
     }
-
-    const { image, mimeType, kind } = await req.json()
+    const { data: authData, error: authError } = await supabase.auth.getClaims()
+    const userId = (authData?.claims as { sub?: string } | undefined)?.sub
+    if (authError || !userId) {
+      return NextResponse.json({ error: "authentication_required" }, { status: 401 })
+    }
+    const body = await req.json() as Record<string, unknown>
+    const image = typeof body.image === "string" ? body.image : ""
+    const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg"
+    const kind = typeof body.kind === "string" ? body.kind : ""
+    const readerProvider = typeof body.provider === "string" ? body.provider : "gemini"
+    if (!["gemini", "openai", "anthropic"].includes(readerProvider)) {
+      return NextResponse.json({ error: "The selected Sala agent does not currently support direct image scanning. Choose Gemini, ChatGPT, or Claude; no other agent will be substituted." }, { status: 422 })
+    }
     if (!image) {
       return NextResponse.json({ error: "Falta la imagen en base64" }, { status: 400 })
+    }
+    if (mimeType === "application/pdf" && readerProvider === "openai") {
+      return NextResponse.json({ error: "ChatGPT image scanning in this flow accepts photos/screenshots, not PDF files. Choose Gemini or Claude for a PDF." }, { status: 422 })
+    }
+    const apiKey = await getBuiltInAgentKey(readerProvider as "gemini" | "openai" | "anthropic")
+    if (!apiKey) {
+      const name = readerProvider === "gemini" ? "Gemini" : readerProvider === "openai" ? "ChatGPT" : "Claude"
+      return NextResponse.json({ error: name + " is not configured. Add its own API key in Settings → AGENTS — API KEYS. No fallback was used." }, { status: 503 })
     }
 
     const cleanBase64 = image.replace(/^data:[^;]+;base64,/, "")
@@ -242,46 +263,57 @@ ${EXPENSE_CATEGORIES.map((c) => `   - "${c}"`).join("\n")}
 
 Respond with ONLY a valid JSON object with those exact keys: vendor, date, amount, category, notes, invoiceNo, invoiceRefs, confidence.`
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`
-
-    // Llamada a Google con REINTENTOS (Miguel, 2026-10-29: el escáner le
-    // daba "mucho error" — eran caídas de conexión y timeouts pasajeros sin
-    // ningún reintento). Hasta 3 intentos ante: error de red/timeout o
-    // respuesta 5xx. Un 4xx real no se reintenta.
-    const geminiBody = JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType: resolvedMime,
-                data: cleanBase64,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: "application/json",
+    const readerModel = readerProvider === "gemini" ? "gemini-3.5-flash-lite" : readerProvider === "openai" ? "gpt-4o-mini" : "claude-sonnet-4-5"
+    let requestUrl = ""
+    let requestHeaders: Record<string, string> = { "Content-Type": "application/json" }
+    let requestBody = ""
+    if (readerProvider === "gemini") {
+      requestUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + readerModel + ":generateContent"
+      requestHeaders["x-goog-api-key"] = apiKey
+      requestBody = JSON.stringify({
+        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: resolvedMime, data: cleanBase64 } }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+      })
+    } else if (readerProvider === "openai") {
+      requestUrl = "https://api.openai.com/v1/chat/completions"
+      requestHeaders.Authorization = "Bearer " + apiKey
+      requestBody = JSON.stringify({
+        model: readerModel,
+        messages: [{ role: "user", content: [
+          { type: "text", text: prompt },
+          { type: "image_url", image_url: { url: "data:" + resolvedMime + ";base64," + cleanBase64 } },
+        ] }],
+        response_format: { type: "json_object" },
         temperature: 0.1,
-      },
-    })
+      })
+    } else {
+      requestUrl = "https://api.anthropic.com/v1/messages"
+      requestHeaders["x-api-key"] = apiKey
+      requestHeaders["anthropic-version"] = "2023-06-01"
+      const mediaBlock = resolvedMime === "application/pdf"
+        ? { type: "document", source: { type: "base64", media_type: resolvedMime, data: cleanBase64 } }
+        : { type: "image", source: { type: "base64", media_type: resolvedMime, data: cleanBase64 } }
+      requestBody = JSON.stringify({
+        model: readerModel,
+        max_tokens: 5000,
+        system: "You are a precise document reader. Follow the extraction instructions and return only a valid JSON object.",
+        messages: [{ role: "user", content: [{ type: "text", text: prompt }, mediaBlock] }],
+      })
+    }
 
+    // Retry only transient failures. The selected provider is fixed for
+    // the entire scan: there is never an automatic switch to another agent.
     let response: Response | null = null
     let lastErr: unknown = null
     for (let intento = 1; intento <= 3; intento++) {
       const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 20000)
+      const timer = setTimeout(() => controller.abort(), 25000)
       try {
-        response = await fetch(url, {
+        response = await fetch(requestUrl, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
+          headers: requestHeaders,
           signal: controller.signal,
-          body: geminiBody,
+          body: requestBody,
         })
         lastErr = null
       } catch (e) {
@@ -291,13 +323,13 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         clearTimeout(timer)
       }
       if (response && response.status < 500) break
-      if (Date.now() - start > 45000) break
-      console.log(`[scan-receipt] Intento ${intento} falló (${response ? response.status : String(lastErr)}); reintentando…`)
+      if (Date.now() - start > 50000) break
+      console.log("[scan-receipt] " + readerProvider + " attempt " + intento + " failed (" + (response ? response.status : String(lastErr)) + "); retrying")
     }
 
     if (!response) {
       const aborted = lastErr instanceof Error && lastErr.name === "AbortError"
-      console.error("[scan-receipt] Gemini no respondió tras los reintentos:", lastErr)
+      console.error("[scan-receipt] " + readerProvider + " did not respond after retries:", lastErr)
       return NextResponse.json(
         {
           error: aborted
@@ -308,11 +340,11 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       )
     }
 
-    console.log(`[scan-receipt] Gemini respondió en ${Date.now() - start}ms con status ${response.status}`)
+    console.log(`[scan-receipt] ${readerProvider} responded in ${Date.now() - start}ms with status ${response.status}`)
 
     if (!response.ok) {
       const errText = await response.text()
-      console.error("[scan-receipt] Gemini API error:", response.status, errText)
+      console.error("[scan-receipt] " + readerProvider + " API error:", response.status, errText)
       return NextResponse.json(
         { error: `Error del servicio de IA (${response.status})` },
         { status: 502 },
@@ -320,8 +352,14 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
     }
 
     const data = await response.json()
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"
+    const rawText = readerProvider === "gemini"
+      ? data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"
+      : readerProvider === "openai"
+        ? data?.choices?.[0]?.message?.content || "{}"
+        : data?.content?.find((part: any) => part?.type === "text")?.text || "{}"
     const parsed: AnalysisResult = JSON.parse(rawText)
+    parsed.readerProvider = readerProvider as AnalysisResult["readerProvider"]
+    parsed.readerModel = readerModel
 
     if (esPlatformIncome) {
       const cleanText = (v: unknown, max = 500): string | undefined => {
@@ -457,6 +495,8 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         uncertainFields: Array.isArray((parsed as any).uncertainFields) ? (parsed as any).uncertainFields.map((x: unknown) => cleanText(x, 100)).filter(Boolean).slice(0, 40) as string[] : [],
         sourceText: cleanText((parsed as any).sourceText, 6000),
         confidence: typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : undefined,
+        readerProvider: readerProvider as AnalysisResult["readerProvider"],
+        readerModel,
       }
       // §129: cierre determinista del desglose — si el modelo dejó
       // Gross/Deductions/Net en null pero el documento trae las líneas,
@@ -539,6 +579,8 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         classType: cleanText(parsed.classType, 20),
         dispatchPhone: cleanText(parsed.dispatchPhone, 30),
         confidence: typeof parsed.confidence === "number" ? parsed.confidence : undefined,
+        readerProvider: readerProvider as AnalysisResult["readerProvider"],
+        readerModel,
       }
       console.log(`[scan-receipt] Despacho leído en ${Date.now() - start}ms:`, tripResult.company, tripResult.amount, tripResult.voucherNo)
       return NextResponse.json({ success: true, result: tripResult })

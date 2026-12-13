@@ -19,10 +19,16 @@ on:
       - "app/api/agent-threads/**"
       - "app/api/agent-tool-permissions/**"
       - "app/api/agents/status/**"
+      - "app/api/agents/sala-bridge/**"
+      - "lib/crm/sala-bridge.ts"
+      - "tests/sala-bridge.test.ts"
       - "app/api/ai-chat/**"
       - "components/copiloto/agent-workspace.tsx"
       - "components/copiloto/ai-screen.tsx"
       - "lib/crm/service-keys.ts"
+      - "lib/crm/agent-action-authorization.ts"
+      - "tests/sala-action-authorization.test.mjs"
+      - "supabase/proposals/20261208_agent_threads_allow_all_agents.sql"
       - "supabase/migrations/*agent_threads*.sql"
       - "docs/copiloto-v7-master/*AI-TEAM*.md"
       - "docs/copiloto-v7-master/MULTI-AGENT-FREE-CONVERSATION.md"
@@ -49,6 +55,9 @@ on:
       - "app/api/agent-threads/**"
       - "app/api/agent-tool-permissions/**"
       - "app/api/agents/status/**"
+      - "app/api/agents/sala-bridge/**"
+      - "lib/crm/sala-bridge.ts"
+      - "tests/sala-bridge.test.ts"
       - "app/api/ai-chat/**"
       - "components/copiloto/agent-workspace.tsx"
       - "components/copiloto/ai-screen.tsx"
@@ -85,6 +94,10 @@ jobs:
         run: node --experimental-strip-types --test tests/crm-push-validation.test.ts
       - name: Run bank sync-request tests
         run: npm run test:bank-sync
+      - name: Run scoped Sala action authorization tests
+        run: node --test tests/sala-action-authorization.test.mjs
+      - name: Run Sala Gateway bridge routing tests
+        run: npm run test:sala-bridge
       - name: Run AI Team security boundary regression tests
         # The TODAY scanner PR does not modify AI Team code; keep its independent legacy suite from blocking this scoped change.
         if: github.event.pull_request.head.ref != 'feat/today-platform-income-scanner' && github.ref_name != 'feat/today-platform-income-scanner'

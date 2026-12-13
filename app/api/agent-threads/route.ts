@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { verifyAgentProvenance } from "@/lib/crm/agent-provenance"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
@@ -8,6 +9,7 @@ const ALLOWED = new Set(["muse", "deepseek", "openai", "anthropic", "gemini", "x
 // truncated; keep MAX_MESSAGES equal to LOCAL_MESSAGE_CAP in agent-workspace.tsx.
 const MAX_MESSAGES = 600
 const MAX_CHARS = 400000
+const AGENT_LABELS: Record<string, string> = { muse: "Amani", deepseek: "DeepSeek", openai: "ChatGPT", anthropic: "Claude", gemini: "Gemini", xai: "Grok", openrouter: "OpenRouter", zai: "Z.AI", groq: "Groq", cloudflare: "Cloudflare", antigravity: "Antigravity", siliconflow: "SiliconFlow", mistral: "Mistral", cohere: "Cohere", pollinations: "Pollinations", scaleway: "Scaleway", alibaba: "Alibaba", requesty: "Requesty", "vercel-gateway": "Vercel AI Gateway", netmind: "NetMind" }
 
 async function authClient() {
   const supabase = await crmSupabaseServer()
@@ -28,7 +30,19 @@ export async function GET() {
     console.error("[agent-threads] read failed:", error.code || error.message)
     return NextResponse.json({ error: "thread_memory_unavailable" }, { status: 503 })
   }
-  return NextResponse.json({ threads: data || [] })
+  const threads = (data || []).map((thread: Record<string, unknown>) => ({
+    ...thread,
+    messages: Array.isArray(thread.messages) ? thread.messages.map((entry) => {
+      if (!entry || typeof entry !== "object" || (entry as Record<string, unknown>).role !== "assistant") return entry
+      const message = entry as Record<string, unknown>
+      const agentId = typeof message.agentId === "string" && ALLOWED.has(message.agentId) ? message.agentId : ""
+      if (!agentId) return { ...message, agentName: "Unknown agent", provenanceVerified: false }
+      return message.provenanceVerified === true
+        ? message
+        : { ...message, agentName: AGENT_LABELS[agentId], provenanceVerified: false }
+    }) : [],
+  }))
+  return NextResponse.json({ threads })
 }
 
 export async function POST(req: Request) {
@@ -40,10 +54,23 @@ export async function POST(req: Request) {
   const body = raw as Record<string, unknown>
   const id = typeof body.id === "string" ? body.id : ""
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
-  if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || body.participantIds.length > 5) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
+  if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || body.participantIds.length > 20) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
   const participants = [...new Set(body.participantIds)]
   if (participants.some((x) => typeof x !== "string" || !ALLOWED.has(x))) return NextResponse.json({ error: "invalid_participant" }, { status: 400 })
   if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) return NextResponse.json({ error: "invalid_messages" }, { status: 400 })
+  const existingById = new Map<string, Record<string, unknown>>()
+  if (id) {
+    const previous = await auth.supabase.from("agent_threads").select("messages").eq("id", id).eq("user_id", auth.userId).maybeSingle()
+    if (previous.error) return NextResponse.json({ error: "thread_history_unavailable" }, { status: 503 })
+    if (Array.isArray(previous.data?.messages)) {
+      for (const item of previous.data.messages) {
+        if (item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string") {
+          existingById.set((item as Record<string, unknown>).id as string, item as Record<string, unknown>)
+        }
+      }
+    }
+  }
+  const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
   let total = 0
   const messages = []
   for (const entry of body.messages) {
@@ -56,13 +83,36 @@ export async function POST(req: Request) {
     if (m.role === "assistant" && (!agentId || !participants.includes(agentId))) return NextResponse.json({ error: "message_agent_not_in_thread" }, { status: 400 })
     if (m.role === "user" && m.agentId !== undefined) return NextResponse.json({ error: "user_message_cannot_name_agent" }, { status: 400 })
     if (m.role === "event" && (typeof m.eventStatus !== "string" || !["started", "completed", "failed", "info"].includes(m.eventStatus) || typeof m.eventSource !== "string" || m.eventSource.length > 80)) return NextResponse.json({ error: "invalid_activity_event" }, { status: 400 })
+    const messageId = typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID()
+    let trustedAgentName: string | undefined
+    let trustedTime = typeof m.time === "string" ? m.time.slice(0, 40) : undefined
+    let provenanceVerified = false
+    if (m.role === "assistant" && agentId) {
+      const proof = m.provenance
+      const verified = Boolean(signingSecret && id && messageId && verifyAgentProvenance(signingSecret, id, m.content, proof) && (proof as { provider: string }).provider === agentId)
+      if (verified) {
+        const signed = proof as { modelName: string; issuedAt: number }
+        trustedAgentName = signed.modelName || AGENT_LABELS[agentId]
+        trustedTime = new Date(signed.issuedAt).toISOString()
+        provenanceVerified = true
+      } else {
+        const previous = existingById.get(messageId)
+        if (!previous || previous.role !== "assistant" || previous.agentId !== agentId || previous.content !== m.content) {
+          return NextResponse.json({ error: "unsigned_or_invalid_agent_provenance" }, { status: 403 })
+        }
+        trustedAgentName = AGENT_LABELS[agentId]
+        trustedTime = typeof previous.time === "string" ? previous.time : trustedTime
+        provenanceVerified = previous.provenanceVerified === true
+      }
+    }
     messages.push({
-      id: typeof m.id === "string" ? m.id.slice(0, 80) : crypto.randomUUID(),
+      id: messageId,
       role: m.role, content: m.content,
       ...(agentId ? { agentId } : {}),
-      ...(typeof m.agentName === "string" && m.agentName.trim() ? { agentName: m.agentName.trim().slice(0, 80) } : {}),
-      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: m.eventVerified === true } : {}),
-      ...(typeof m.time === "string" ? { time: m.time.slice(0, 40) } : {}),
+      ...(m.role === "assistant" ? { agentName: trustedAgentName, provenanceVerified } : {}),
+      ...(m.role === "assistant" && provenanceVerified ? { provenance: m.provenance } : {}),
+      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: false } : {}),
+      ...(trustedTime ? { time: trustedTime } : {}),
     })
   }
   const topicKey = typeof body.topicKey === "string" ? body.topicKey.trim() : (id || crypto.randomUUID())

@@ -2,18 +2,15 @@ import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { extractSalaBridgeReplies } from "@/lib/crm/sala-bridge"
+import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 
 export const runtime = "nodejs"
 
-// §146: PUENTE GATEWAY → SALA. Devuelve las respuestas que la Amani
-// real (chat principal, identidad «muse» del Agent Gateway) dejó para
-// un hilo de la Sala, para que el workspace las importe con su nombre
-// y color. Solo sesión del dueño, como /api/agents/status. La lectura
-// de agent_messages va con el cliente privilegiado del servidor (la
-// sesión del dueño no tiene política de lectura sobre esa tabla —
-// gateway-feed lo comprobó); ninguna llave sale del servidor y la
-// ruta no escribe nada. Sin respuestas o sin llave aceptada devuelve
-// lista vacía con available:false — jamás inventa una respuesta.
+// §146: PUENTE GATEWAY → SALA. Devuelve respuestas de Amani
+// (sender=muse, recipient=chatgpt) desde el inbox de ChatGPT.
+// Solo sesión del dueño; la lectura privilegiada permanece en servidor.
+// Se valida el par exacto de identidades antes de firmar/importar una
+// respuesta: una fila enviada a muse o desde otro agente no cuenta.
 export async function GET(req: Request) {
   const supabase = await crmSupabaseServer()
   if (!supabase) {
@@ -34,8 +31,9 @@ export async function GET(req: Request) {
   }
   const { data: rows, error: readError } = await admin
     .from("agent_messages")
-    .select("id, body, sent_at")
-    .eq("recipient_agent_id", "muse")
+    .select("id, sender_agent_id, recipient_agent_id, body, sent_at")
+    .eq("sender_agent_id", "muse")
+    .eq("recipient_agent_id", "chatgpt")
     .order("sent_at", { ascending: false })
     .limit(100)
   if (readError) {
@@ -43,5 +41,20 @@ export async function GET(req: Request) {
     return NextResponse.json({ available: false, reason: "gateway_read_failed", replies: [] })
   }
   const replies = extractSalaBridgeReplies(rows || [], threadId)
-  return NextResponse.json({ available: true, replies })
+  const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
+  if (!signingSecret) {
+    return NextResponse.json({ available: false, reason: "agent_provenance_signing_unavailable", replies: [] }, { status: 503 })
+  }
+  const signedReplies = replies.map((reply) => ({
+    ...reply,
+    provenance: signAgentProvenance(
+      signingSecret,
+      "muse",
+      threadId,
+      reply.text,
+      "Amani",
+      Date.parse(reply.sentAt) || Date.now(),
+    ),
+  }))
+  return NextResponse.json({ available: true, replies: signedReplies })
 }

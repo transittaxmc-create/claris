@@ -114,6 +114,9 @@ export function ReceiptScanner({
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>(initialDireccion ?? "gasto")
+  const [readerProvider, setReaderProvider] = useState<string>(() => {
+    try { return localStorage.getItem("copiloto_agent_last_selected_provider") || localStorage.getItem("copiloto_scanner_reader_provider") || "gemini" } catch { return "gemini" }
+  })
   const [modeConfirmed, setModeConfirmed] = useState(Boolean(initialDocTipo || initialFile || initialDireccion))
   const [foto, setFoto] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
@@ -442,7 +445,7 @@ export function ReceiptScanner({
           res = await fetch("/api/scan-receipt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ image, mimeType, ...(direccion === "ingreso" ? { kind: "platform-income" } : isPdf ? { kind: "bill" } : {}) }),
+            body: JSON.stringify({ image, mimeType, provider: readerProvider, ...(direccion === "ingreso" ? { kind: "platform-income" } : isPdf ? { kind: "bill" } : {}) }),
           })
           json = await res.json().catch(() => null)
         } catch {
@@ -1142,6 +1145,42 @@ export function ReceiptScanner({
             })}
           </div>
 
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label htmlFor="today-scan-reader" className="text-xs font-bold" style={{ color: INK }}>AI reader · Selected Sala agent</label>
+            <select
+              id="today-scan-reader"
+              value={readerProvider}
+              onChange={(event) => {
+                const next = event.target.value
+                setReaderProvider(next)
+                try { localStorage.setItem("copiloto_scanner_reader_provider", next) } catch {}
+              }}
+              className="min-h-10 flex-1 rounded-lg border px-2 text-sm font-semibold"
+              style={{ borderColor: LINE, background: SURFACE, color: INK }}
+            >
+              <option value="gemini">Gemini · image ready</option>
+              <option value="openai">ChatGPT · image ready</option>
+              <option value="anthropic">Claude · image and PDF ready</option>
+              <option value="muse" disabled>Amani · image route not enabled</option>
+              <option value="deepseek" disabled>DeepSeek · image route not enabled</option>
+              <option value="xai" disabled>Grok · image route not enabled</option>
+              <option value="openrouter" disabled>OpenRouter · image route not enabled</option>
+              <option value="zai" disabled>Z.AI · image route not enabled</option>
+              <option value="groq" disabled>Groq · image route not enabled</option>
+              <option value="cloudflare" disabled>Cloudflare · image route not enabled</option>
+              <option value="antigravity" disabled>Antigravity · image route not enabled</option>
+              <option value="siliconflow" disabled>SiliconFlow · image route not enabled</option>
+              <option value="mistral" disabled>Mistral · image route not enabled</option>
+              <option value="cohere" disabled>Cohere · image route not enabled</option>
+              <option value="pollinations" disabled>Pollinations · image route not enabled</option>
+              <option value="scaleway" disabled>Scaleway · image route not enabled</option>
+              <option value="alibaba" disabled>Alibaba · image route not enabled</option>
+              <option value="requesty" disabled>Requesty · image route not enabled</option>
+              <option value="vercel-gateway" disabled>Vercel AI Gateway · image route not enabled</option>
+              <option value="netmind" disabled>NetMind · image route not enabled</option>
+            </select>
+          </div>
+          {!["gemini", "openai", "anthropic"].includes(readerProvider) && <p className="mt-1 rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in srgb, " + ERR + " 10%, transparent)", color: ERR }}>The selected Sala agent cannot scan images in this flow yet. Choose Gemini, ChatGPT, or Claude. No agent will be substituted.</p>}
           {!modeConfirmed && <p className="mt-2 rounded-lg px-3 py-2 text-center text-xs font-bold" style={{ background: SURFACE, color: INK }}>Choose EXPENSE or INCOME above before taking a photo.</p>}
           <div className="mt-3.5 grid grid-cols-2 gap-2">
             <button

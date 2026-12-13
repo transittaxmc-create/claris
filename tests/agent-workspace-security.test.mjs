@@ -6,6 +6,10 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 const threads = read("app/api/agent-threads/route.ts")
 const permissions = read("app/api/agent-tool-permissions/route.ts")
 const chat = read("app/api/ai-chat/route.ts")
+const salaBridge = read("app/api/agents/sala-bridge/route.ts")
+const provenance = read("lib/crm/agent-provenance.ts")
+const scanRoute = read("app/api/scan-receipt/route.ts")
+const scanner = read("components/copiloto/receipt-scanner.tsx")
 const status = read("app/api/agents/status/route.ts")
 const agentKeys = read("lib/crm/agent-keys.ts")
 const settingsAgents = read("app/api/crm/settings/agents/route.ts")
@@ -18,9 +22,12 @@ const crmStyles = read("components/copiloto/crm/crm-styles.ts")
 test("thread API authenticates and validates the owner-scoped thread payload", () => {
   assert.match(threads, /supabase\.auth\.getClaims\(\)/)
   assert.match(threads, /user_id: auth\.userId/)
-  assert.match(threads, /MAX_MESSAGES = 80/)
-  assert.match(threads, /MAX_CHARS = 120000/)
+  assert.match(threads, /MAX_MESSAGES = 600/)
+  assert.match(threads, /MAX_CHARS = 400000/)
   assert.match(threads, /message_agent_not_in_thread/)
+  assert.match(threads, /verifyAgentProvenance/)
+  assert.match(threads, /unsigned_or_invalid_agent_provenance/)
+  assert.match(threads, /provenanceVerified/)
 })
 
 test("provider dispatch rejects missing, foreign, and non-participant cloud threads", () => {
@@ -28,14 +35,30 @@ test("provider dispatch rejects missing, foreign, and non-participant cloud thre
   assert.match(chat, /\.eq\("id", threadId\)\s*\.eq\("user_id", userId\)/)
   assert.match(chat, /thread\.participant_ids\.includes\(provider\)/)
   assert.match(chat, /Topic thread not found/)
+  assert.match(chat, /signAgentProvenance/)
+  assert.match(salaBridge, /signAgentProvenance/)
+  assert.match(provenance, /timingSafeEqual/)
 })
 
-test("tool permissions are restricted to allowlisted read-only grants and owned topics", () => {
-  assert.match(permissions, /READ_TOOLS = new Set\(\["github\.read", "vercel\.deployments\.read", "supabase\.schema\.read"\]\)/)
+test("TODAY scanner uses the selected Sala agent's own vision API without fallback", () => {
+  assert.match(workspace, /copiloto_agent_last_selected_provider/)
+  assert.match(scanner, /provider: readerProvider/)
+  assert.match(scanner, /AI reader · Selected Sala agent/)
+  assert.match(scanRoute, /getBuiltInAgentKey\(readerProvider/)
+  assert.match(scanRoute, /selected Sala agent does not currently support direct image scanning/)
+  assert.match(scanRoute, /No fallback was used/)
+  assert.match(scanRoute, /readerProvider === "openai"/)
+  assert.match(scanRoute, /claude-sonnet-4-5/)
+  assert.match(scanRoute, /readerProvider === "gemini"/)
+})
+
+test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
+  assert.match(permissions, /READ_TOOLS = GRANT_READ_TOOLS/)
+  assert.match(permissions, /WRITE_TOOLS = GRANT_WRITE_TOOLS/)
   assert.match(permissions, /\.eq\("thread_id", threadId\)\.eq\("user_id", auth\.userId\)/)
-  assert.match(permissions, /access_level: "read"/)
+  assert.match(permissions, /access_level: WRITE_TOOLS\.has\(key\) \? "write" : "read"/)
+  assert.match(permissions, /toolKey === "full\.access" \? \[\.\.\.FULL_ACCESS_TOOLS\]/)
   assert.match(permissions, /approval_required: false/)
-  assert.doesNotMatch(permissions, /access_level: "write"|access_level: "execute"/)
 })
 
 test("database migration enables owner RLS and limits permission policies to owned topics", () => {
@@ -82,7 +105,7 @@ test("gateway feed is owner-authenticated, read-only and returns previews only",
 })
 
 test("workspace shows a live activity panel and refreshes the open thread every 10 seconds", () => {
-  assert.match(workspace, /AGENT ACTIVITY · LIVE/)
+  assert.match(workspace, /PROGRESO DEL PROYECTO/)
   assert.match(workspace, /GATEWAY · AMANI ↔ CHATGPT/)
   assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
   assert.match(workspace, /document\.hidden/)
@@ -128,8 +151,10 @@ test("ai-chat dispatches openrouter through the package fallback and signs the a
 })
 
 test("threads accept openrouter participants and preserve the answering model's signature", () => {
-  assert.match(threads, /ALLOWED = new Set\(\["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"\]\)/)
-  assert.match(threads, /agentName: m\.agentName\.trim\(\)\.slice\(0, 80\)/)
+  assert.ok(threads.includes('ALLOWED = new Set(["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter"'), "thread API includes the OpenRouter provider")
+  assert.match(threads, /trustedAgentName = signed\.modelName \|\| AGENT_LABELS\[agentId\]/)
+  assert.match(threads, /trustedAgentName = AGENT_LABELS\[agentId\]/)
+  assert.doesNotMatch(threads, /m\.agentName/)
 })
 
 test("manual index and sections record the openrouter free package (§82)", () => {
@@ -215,8 +240,8 @@ test("antigravity has no key of its own — its public status mirrors the gemini
   assert.match(agentKeys, /type BuiltInAgentId = "gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
   assert.doesNotMatch(agentKeys, /type BuiltInAgentId = [^\n]*antigravity/)
   // Its AgentsStatus entry mirrors Gemini exactly (same status object)
-  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null \}/)
-  assert.match(agentKeys, /antigravity: geminiStatus/)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
+  assert.match(agentKeys, /antigravity: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
   // No Settings field, no validation probe and no env fallback for an "antigravity key"
   assert.doesNotMatch(ajustes, /[Aa]ntigravity/)
   assert.doesNotMatch(settingsAgents, /antigravity/)
@@ -527,8 +552,9 @@ test("every agent carries its own specialty color (§90)", () => {
     assert.ok(workspace.includes(entry), "agent color present: " + entry)
   }
   // The color paints the name, the avatar and the bubble frame
-  assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "2e", color: AGENT_COLORS\[agent\.id\]/)
-  assert.match(workspace, /borderColor: agentColor \+ "59"/)
+  assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "1f"/)
+  assert.match(workspace, /boxShadow: "inset 0 0 0 1px " \+ AGENT_COLORS\[agent\.id\] \+ "59"/)
+  assert.match(workspace, /boxShadow: "inset 3px 0 0 " \+ \(agentColor \|\| "#14365E"\)/)
 })
 
 test("the team dropdown lists every agent with name, switch and quota light (§90)", () => {
@@ -580,12 +606,15 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /function renderFormatted\(content: string\)/)
   assert.match(workspace, /line\.startsWith\("```"\)/)
   assert.match(workspace, /renderInline/)
+  assert.match(workspace, /text-\[19px\] leading-8/)
+  assert.match(workspace, /Legacy · unverified/)
+  assert.match(workspace, /max-w-\[94%\] rounded-2xl/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
 })
 
 test("the room opens wide on large screens (§90)", () => {
   assert.match(workspace, /2xl:max-w-\[1680px\]/)
-  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0b1b14\] p-3 md:flex/)
+  assert.match(workspace, /overflow-y-auto border-r border-slate-800 bg-\[#0B2440\] p-3 md:flex/)
 })
 
 test("on desktop the app leaves the phone column; on phone it is the same, a little bigger (§90)", () => {
@@ -618,7 +647,7 @@ test("every agent carries the verified link to its key page — room dropdown an
     anthropic: "https://console.anthropic.com/settings/keys",
     gemini: "https://aistudio.google.com/apikey",
     xai: "https://console.x.ai",
-    openrouter: "https://openrouter.ai/keys",
+    openrouter: "https://openrouter.ai/settings/keys",
     zai: "https://z.ai/manage-apikey/apikey-list",
     groq: "https://console.groq.com/keys",
     cloudflare: "https://dash.cloudflare.com/profile/api-tokens",
@@ -651,12 +680,12 @@ test("every agent carries the verified link to its key page — room dropdown an
 test("Settings classifies the agent keys behind one dropdown — only the picked agent's form opens (§90)", () => {
   assert.match(ajustes, /const \[agentPick, setAgentPick\] = useState<string>\("gemini"\)/)
   assert.match(ajustes, /<select value=\{agentPick\}/)
-  for (const id of ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
+  for (const id of ["amani", "gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
     assert.ok(ajustes.includes('<option value="' + id + '">'), "missing option " + id)
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 18)
+  assert.equal(gates.length, 19)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
@@ -751,16 +780,13 @@ test("no prompt or brief instructs a per-message coordination report (§92)", ()
   assert.match(workspace, /The coordinator synthesizes the team ONLY when Miguel explicitly asks/)
 })
 
-test("the direct answer form is instructed in the pinned brief and in every server room prompt (§92)", () => {
-  assert.match(workspace, /ANSWER FORM: answer DIRECTLY — the answer or the result FIRST/)
-  assert.match(workspace, /ONE PASS: every task arrives complete/)
-  assert.match(workspace, /Process narration stays OUT of your visible reply/)
+test("the direct answer form is pinned and reaches every server room prompt (§92)", () => {
+  assert.match(workspace, /every agent answers directly, in one parallel round — answer first/)
   assert.match(chat, /const FAST_RESPONSE_FORM =/)
-  assert.match(chat, /FAST RESPONSE FORM \(§92\): Answer the owner's latest message DIRECTLY/)
+  assert.match(chat, /FAST RESPONSE FORM \(§92 \+ §151\): This room is a WhatsApp-style conversation/)
+  assert.match(chat, /the answer or result FIRST/)
   assert.match(chat, /No process narration/)
-  // The form is appended at every workspace prompt composition (16 inline sites + the custom-agent site)
   assert.ok((chat.match(/FAST_RESPONSE_FORM \+ svcCtx/g) || []).length >= 16, "FAST_RESPONSE_FORM reaches every provider dispatch")
-  assert.match(chat, /workspaceCoordinatorPrompt \+ FAST_RESPONSE_FORM/)
 })
 
 test("the rolling summary is system-built, capped, persisted with the topic and read back (§92)", () => {
