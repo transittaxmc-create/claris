@@ -24,6 +24,8 @@ on:
       - "tests/sala-bridge.test.ts"
       - "app/api/ai-chat/**"
       - "components/copiloto/agent-workspace.tsx"
+      - "lib/crm/chatgpt-continuity.ts"
+      - "tests/chatgpt-copiloto-continuity.test.mjs"
       - "components/copiloto/ai-screen.tsx"
       - "lib/crm/service-keys.ts"
       - "lib/crm/agent-action-authorization.ts"
@@ -98,6 +100,8 @@ jobs:
         run: node --test tests/sala-action-authorization.test.mjs
       - name: Run Sala Gateway bridge routing tests
         run: npm run test:sala-bridge
+      - name: Run ChatGPT ↔ Copiloto continuity tests
+        run: node --experimental-strip-types --test tests/chatgpt-copiloto-continuity.test.mjs
       - name: Run AI Team security boundary regression tests
         # The TODAY scanner PR does not modify AI Team code; keep its independent legacy suite from blocking this scoped change.
         if: github.event.pull_request.head.ref != 'feat/today-platform-income-scanner' && github.ref_name != 'feat/today-platform-income-scanner'
