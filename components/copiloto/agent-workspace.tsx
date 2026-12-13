@@ -571,7 +571,7 @@ export function AgentWorkspace() {
   const [threadId, setThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
-  const teamContextRef = useRef<{ id: string; messages: ChatMessage[]; participants: SpecialistId[]; topicNotes: string; mode: "coordinated" | "free"; coordinatorId: ProviderId | "none"; routingMode: RoutingMode; expertise: ExpertiseMap } | null>(null)
+  const teamContextRef = useRef<{ id: string; messages: ChatMessage[]; participants: SpecialistId[]; topicNotes: string; mode: "coordinated" | "free"; coordinatorId: ProviderId | "none"; routingMode: RoutingMode; expertise: ExpertiseMap; rollingSummary: string; sala: SalaState; savedSummary: string; roomOpen: boolean; closingRecord: { summary: string; archivedAt: string } | null } | null>(null)
   // §115 (orden de Miguel, 2026-12-05 22:55 EST): la sala nace con
   // TODOS los agentes APAGADOS. Ningún agente se activa solo: solo
   // entra el que Miguel enciende con su switch (toggleParticipant),
@@ -900,8 +900,20 @@ export function AgentWorkspace() {
         setHistory(list)
         const active = chooseInitialSalaThread(list, localId)
         if (active && Array.isArray(active.messages)) {
+          const activeChannel = typeof active.topic_memory?.channelAgentId === "string" && AGENTS.some((agent) => agent.id === active.topic_memory?.channelAgentId) ? active.topic_memory.channelAgentId as ProviderId : null
+          if (activeChannel) {
+            const parent = typeof active.topic_memory?.parentThreadId === "string" ? active.topic_memory.parentThreadId : null
+            const parentItem = parent ? list.find((entry) => entry.id === parent) : null
+            teamContextRef.current = parent ? { id: parent, messages: parentItem?.messages || readLocal(parent), participants: [], topicNotes: typeof parentItem?.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : readLocalTopicNotes(parent), mode: parentItem?.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem?.topic_memory?.coordinatorId === "none" ? "none" : (parentItem?.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem?.topic_memory?.routingMode === "automatic" || parentItem?.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem?.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES, rollingSummary: typeof parentItem?.topic_memory?.rollingSummary === "string" ? parentItem.topic_memory.rollingSummary : readLocalRollingSummary(parent), sala: readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent), savedSummary: typeof parentItem?.topic_memory?.summary === "string" ? parentItem.topic_memory.summary : "", roomOpen: Boolean((readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent))?.createdAt), closingRecord: typeof parentItem?.topic_memory?.summary === "string" && parentItem.topic_memory.summary ? { summary: parentItem.topic_memory.summary, archivedAt: typeof parentItem.topic_memory.archivedAt === "string" ? parentItem.topic_memory.archivedAt : "" } : null } : null
+            setThreadFilter(activeChannel)
+            setParticipants([activeChannel])
+          } else {
+            teamContextRef.current = null
+            setThreadFilter("all")
+            setParticipants([])
+          }
           setThreadId(active.id)
-          persistLocalThread(active.id)
+          persistLocalThread(active.id, activeChannel ? [activeChannel] : [])
           setMessages(active.messages)
           // §115: el roster guardado del tema NO enciende a nadie al
           // abrir — mensajes, brief y marcas vuelven; los agentes,
@@ -911,9 +923,9 @@ export function AgentWorkspace() {
           closingRecordRef.current = typeof active.topic_memory?.summary === "string" && active.topic_memory.summary
             ? { summary: active.topic_memory.summary, archivedAt: typeof active.topic_memory?.archivedAt === "string" ? active.topic_memory.archivedAt : "" }
             : null
-          applyRolling(active.id, typeof active.topic_memory?.rollingSummary === "string" ? active.topic_memory.rollingSummary : readLocalRollingSummary(active.id))
-          applySala(active.id, readSala(active.topic_memory?.sala) || readLocalSala(active.id))
-          setRoomOpen(Boolean((readSala(active.topic_memory?.sala) || readLocalSala(active.id))?.createdAt))
+          applyRolling(active.id, activeChannel ? "" : (typeof active.topic_memory?.rollingSummary === "string" ? active.topic_memory.rollingSummary : readLocalRollingSummary(active.id)))
+          applySala(active.id, activeChannel ? {} : (readSala(active.topic_memory?.sala) || readLocalSala(active.id)))
+          setRoomOpen(activeChannel ? false : Boolean((readSala(active.topic_memory?.sala) || readLocalSala(active.id))?.createdAt))
           setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
           setCoordinatorId(active.topic_memory?.coordinatorId === "none" ? "none" : (active.topic_memory?.coordinatorId as ProviderId) || "openai")
           setRoutingMode(active.topic_memory?.routingMode === "automatic" || active.topic_memory?.routingMode === "collaborative" ? active.topic_memory.routingMode : "manual")
@@ -925,6 +937,8 @@ export function AgentWorkspace() {
           // clean local room. Older local-only conversations remain in
           // the history strip and are never overwritten or discarded.
           const freshId = crypto.randomUUID()
+          teamContextRef.current = null
+          setThreadFilter("all")
           persistLocalThread(freshId)
           setThreadId(freshId)
           setMessages([])
@@ -1072,7 +1086,8 @@ export function AgentWorkspace() {
     // Direct agent chats are isolated channels: only messages explicitly
     // tagged for this provider are shown. Team-room messages never leak in.
     if (threadFilter !== "all") {
-      return messages.filter((message) => message.channelAgentId === threadFilter && message.role !== "event")
+      // The active record is already this provider's private thread; Gateway replies may not carry a channel tag.
+      return messages.filter((message) => message.role !== "event")
     }
     // Operational events stay in Live Activity; durable owner-requested
     // summaries remain part of the shared team transcript.
@@ -1862,6 +1877,8 @@ export function AgentWorkspace() {
     if (!ready.length) { setNotice("Ningún agente tiene una llave configurada todavía. Añade una llave en Settings → AGENTS — API KEYS y vuelve a tocar CREAR SALA."); return }
     const coord: ProviderId = coordinatorId !== "none" ? (coordinatorId as ProviderId) : "openai"
     const nextId = crypto.randomUUID()
+    teamContextRef.current = null
+    setThreadFilter("all")
     persistLocalThread(nextId, [])
     setThreadId(nextId)
     setParticipants([])
@@ -2223,7 +2240,7 @@ export function AgentWorkspace() {
       return
     }
     const prior = messages
-      .filter((message) => (!message.channelAgentId || message.channelAgentId === agent) && (message.role === "user" || message.role === "assistant"))
+      .filter((message) => message.role === "user" || message.role === "assistant")
       .slice(-24)
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent,
@@ -2273,15 +2290,14 @@ export function AgentWorkspace() {
   const openDirectChat = (agent: ProviderId) => {
     if (!threadId || sending) return
     if (threadFilter === "all") {
-      teamContextRef.current = { id: threadId, messages, participants, topicNotes, mode, coordinatorId, routingMode, expertise }
+      teamContextRef.current = { id: threadId, messages, participants, topicNotes, mode, coordinatorId, routingMode, expertise, rollingSummary: rollingRef.current, sala: salaRef.current, savedSummary, roomOpen, closingRecord: closingRecordRef.current }
     }
     const parent = teamContextRef.current?.id || threadId
     let directId = readDirectThreadId(parent, agent)
     if (!directId) { directId = crypto.randomUUID(); writeDirectThreadId(parent, agent, directId) }
     const cloud = history.find((item) => item.id === directId)
-    const legacyMessages = (teamContextRef.current?.messages || messages).filter((message) => message.channelAgentId === agent && message.role !== "event")
     const directMessages = cloud?.messages || readLocal(directId)
-    const initialMessages = directMessages.length ? directMessages : legacyMessages
+    const initialMessages = directMessages
     setThreadFilter(agent)
     setThreadId(directId)
     setMessages(initialMessages)
@@ -2305,6 +2321,11 @@ export function AgentWorkspace() {
     setCoordinatorId(team.coordinatorId)
     setRoutingMode(team.routingMode)
     setExpertise(team.expertise)
+    applyRolling(team.id, team.rollingSummary)
+    applySala(team.id, team.sala)
+    setSavedSummary(team.savedSummary)
+    closingRecordRef.current = team.closingRecord
+    setRoomOpen(team.roomOpen)
     persistLocalThread(team.id, team.participants)
     setThreadFilter("all")
     setNotice("")
@@ -2356,7 +2377,7 @@ export function AgentWorkspace() {
     if (channelAgent) {
       const parent = typeof item.topic_memory?.parentThreadId === "string" ? item.topic_memory.parentThreadId : null
       const parentItem = parent ? history.find((entry) => entry.id === parent) : null
-      teamContextRef.current = parentItem ? { id: parentItem.id, messages: parentItem.messages || [], participants: [], topicNotes: typeof parentItem.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : "", mode: parentItem.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem.topic_memory?.coordinatorId === "none" ? "none" : (parentItem.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem.topic_memory?.routingMode === "automatic" || parentItem.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES } : null
+      teamContextRef.current = parent ? { id: parent, messages: parentItem?.messages || readLocal(parent), participants: [], topicNotes: typeof parentItem?.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : readLocalTopicNotes(parent), mode: parentItem?.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem?.topic_memory?.coordinatorId === "none" ? "none" : (parentItem?.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem?.topic_memory?.routingMode === "automatic" || parentItem?.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem?.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES, rollingSummary: typeof parentItem?.topic_memory?.rollingSummary === "string" ? parentItem.topic_memory.rollingSummary : readLocalRollingSummary(parent), sala: readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent), savedSummary: typeof parentItem?.topic_memory?.summary === "string" ? parentItem.topic_memory.summary : "", roomOpen: Boolean((readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent))?.createdAt), closingRecord: typeof parentItem?.topic_memory?.summary === "string" && parentItem.topic_memory.summary ? { summary: parentItem.topic_memory.summary, archivedAt: typeof parentItem.topic_memory.archivedAt === "string" ? parentItem.topic_memory.archivedAt : "" } : null } : null
       setThreadFilter(channelAgent)
     } else {
       teamContextRef.current = null
