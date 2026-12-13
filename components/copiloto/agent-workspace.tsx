@@ -1151,7 +1151,7 @@ export function AgentWorkspace() {
           if (!saved.length) continue
           seen.add(id)
           const firstUser = saved.find((message) => message.role === "user")
-          items.push({ id, title: (firstUser?.content || "Sala guardada en este teléfono").slice(0, 60), localOnly: true })
+          items.push({ id, title: (firstUser?.content || "Room saved on this device").slice(0, 60), localOnly: true })
         }
       }
     } catch {}
@@ -1194,7 +1194,7 @@ export function AgentWorkspace() {
         const list = (Array.isArray(data.threads) ? data.threads : []) as Conversation[]
         setHistory(list)
         const newest = list[0]
-        if (newest && newest.id !== threadId && Array.isArray(newest.messages) && newest.messages.length) setNotice("Hay actividad nueva en la sala: \u00ab" + (newest.title || "Conversation") + "\u00bb. Toca ese nombre arriba en HISTORIAL DE SALAS para abrirlo.")
+        if (newest && newest.id !== threadId && Array.isArray(newest.messages) && newest.messages.length) setNotice("New activity is available in the room: \u00ab" + (newest.title || "Conversation") + "\u00bb. Select that title in ROOM HISTORY above to open it.")
         const active = list.find((item) => item.id === threadId)
         if (active) {
           // §105 functional layer: the room state syncs with the
@@ -1420,18 +1420,18 @@ export function AgentWorkspace() {
             return (
               <div key={id} className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2">
                 <div className="flex items-center gap-2.5">
-                  <button type="button" onClick={() => { setLiveFocus(id); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + AGENT_NAMES[id]} title="Live activity of this agent">
+                  <button type="button" onClick={() => { setLiveFocus(id); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"View live activity for " + AGENT_NAMES[id]} title="Live activity of this agent">
                     <AgentAvatar id={id} size={30} />
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{AGENT_NAMES[id]}</div>
-                    <div className="text-[10px] text-slate-500">{id === coordinatorId ? "Coordinator" : AGENTS.find((agent) => agent.id === id)?.description || "Agente"}{(turnCounts.get(id) || 0) > 0 ? " · " + (turnCounts.get(id) || 0) + " turn" + ((turnCounts.get(id) || 0) === 1 ? "" : "s") : ""}</div>
+                    <div className="text-[10px] text-slate-500">{id === coordinatorId ? "Coordinator" : AGENTS.find((agent) => agent.id === id)?.description || "Agent"}{(turnCounts.get(id) || 0) > 0 ? " · " + (turnCounts.get(id) || 0) + " turn" + ((turnCounts.get(id) || 0) === 1 ? "" : "s") : ""}</div>
                   </div>
                   <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + st.cls}>{st.label}</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <button type="button" onClick={() => void toggleCheck(id)} disabled={sending || !threadId} className={"flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold disabled:opacity-40 " + (checked ? "bg-emerald-500/20 text-emerald-200" : "border border-white/15 text-slate-200 hover:bg-white/10")} aria-label={(checked ? "Quitar el check de cierre de " : "Marcar el check de cierre de ") + AGENT_NAMES[id]}><Check size={11} /> {checked ? "Check puesto" : "Marcar check"}</button>
-                  <button type="button" onClick={() => void togglePause(id)} disabled={sending || !threadId} className="rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-40">{paused ? "Reanudar" : "Pausar"}</button>
+                  <button type="button" onClick={() => void togglePause(id)} disabled={sending || !threadId} className="rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-40">{paused ? "Resume" : "Pause"}</button>
                   {hung && <button type="button" onClick={() => void retryHung(id)} disabled={sending || !threadId} className="rounded-lg border border-rose-300/30 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-400/10 disabled:opacity-40">Retry</button>}
                   {hung && <button type="button" onClick={() => void reassignHung(id)} disabled={sending || !threadId} className="rounded-lg border border-[#F5C518]/40 px-2 py-1 text-[10px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10 disabled:opacity-40">Reassign task</button>}
                 </div>
@@ -1504,7 +1504,7 @@ export function AgentWorkspace() {
           <span className="text-[13px] font-bold text-white">Live Share</span>
           <span className="rounded-full bg-[#F55036] px-2 py-0.5 text-[9px] font-bold text-white">LIVE ACTIVITY</span>
           <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-400"><Users size={12} /> {connectedCount} configured{connectedCount === 1 ? "" : "s"}</span>
-          <button type="button" onClick={() => setOpenDoc(null)} className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-100 hover:bg-white/10" aria-label="Cerrar el archivo y volver"><ArrowLeft size={13} /> Volver</button>
+          <button type="button" onClick={() => setOpenDoc(null)} className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-100 hover:bg-white/10" aria-label="Close file and return"><ArrowLeft size={13} /> Back</button>
         </div>
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] bg-[#0A2038] px-2 pt-1.5">
           {tabs.map((touch) => (
@@ -1600,7 +1600,7 @@ export function AgentWorkspace() {
             const statusLine = !configured
               ? "Not configured — add the API key in Settings."
               : work && work.file
-                ? work.file + (touch && work.file === touch.file ? " · línea " + touch.lineNo : "") + " · " + work.time
+                ? work.file + (touch && work.file === touch.file ? " · line " + touch.lineNo : "") + " · " + work.time
                 : work
                   ? (act ? act.text : "Commented in the thread") + " · " + work.time
                   : act ? act.text : "No activity yet in this topic."
@@ -1611,7 +1611,7 @@ export function AgentWorkspace() {
                 </button>
                 <div className="min-w-0 flex-1">
                   {hasDoc ? (
-                    <button type="button" onClick={() => openAgentDoc(id)} className="text-left text-[11px] font-bold underline-offset-2 hover:underline" style={{ color: AGENT_COLORS[id] }} aria-label={"Abrir el archivo de " + name} title={"Abrir el archivo de " + name}>{name}</button>
+                    <button type="button" onClick={() => openAgentDoc(id)} className="text-left text-[11px] font-bold underline-offset-2 hover:underline" style={{ color: AGENT_COLORS[id] }} aria-label={"Open file from " + name} title={"Open file from " + name}>{name}</button>
                   ) : (
                     <div className="text-[11px] font-bold" style={{ color: AGENT_COLORS[id] }}>{name}</div>
                   )}
@@ -1671,7 +1671,7 @@ export function AgentWorkspace() {
       </div>
       <div className="rounded-2xl p-3" style={{ border: "1.5px solid #F5C518", background: "rgba(245,197,24,0.05)" }}>
         <div className="mb-0.5 flex items-center gap-1.5 text-[13px] font-bold text-white"><Zap size={14} className="text-[#F5C518]" /> Summary</div>
-        <p className="text-[11px] leading-5 text-slate-300">{tagCounts.Editing} editando · {tagCounts.Reading} leyendo · {tagCounts["Running tests"]} ejecutando test · {tagCounts.Commenting} comentando</p>
+        <p className="text-[11px] leading-5 text-slate-300">{tagCounts.Editing} editing · {tagCounts.Reading} reading · {tagCounts["Running tests"]} running tests · {tagCounts.Commenting} commenting</p>
         <p className="text-[11px] leading-5 text-slate-300">{participants.length} in this topic · {recentEvents.length} recent movement{recentEvents.length === 1 ? "" : "s"} · {gatewayFeed?.available ? gatewayFeed.items.length : 0} Gateway exchange{(gatewayFeed?.items.length || 0) === 1 ? "" : "s"}</p>
         {/* §113 (Parte 1.4): the turn counter, in the Resumen too —
             who has spoken and how much, so no agent talks alone. */}
@@ -1998,7 +1998,7 @@ export function AgentWorkspace() {
     const pinnedNow = salaRef.current.pinned || []
     const pinned = pinnedNow.includes(messageId) ? pinnedNow.filter((item) => item !== messageId) : [...pinnedNow, messageId]
     updateSala({ pinned })
-    setNotice(pinnedNow.includes(messageId) ? "Mensaje desfijado." : "Mensaje fijado — queda arriba, en MENSAJES FIJADOS.")
+    setNotice(pinnedNow.includes(messageId) ? "Message unpinned." : "Message pinned at the top in PINNED MESSAGES.")
     await saveCloud(threadId, participants, messages)
   }
 
@@ -2178,7 +2178,7 @@ export function AgentWorkspace() {
     const prevHung = salaRef.current.hung || []
     const nextHung = Array.from(new Set([...prevHung.filter((id) => !activeIds.includes(id)), ...failedIds]))
     updateSala({ lastTurnAt: new Date().toISOString(), lastReplied: repliedIds, lastFailed: failedIds, hung: nextHung })
-    if (failedIds.length) setNotice(failedIds.map((id) => AGENT_NAMES[id]).join(", ") + " no respondió en su turno — quedó marcado como colgado en el panel de progreso. Reinténtalo o reasigna su parte.")
+    if (failedIds.length) setNotice(failedIds.map((id) => AGENT_NAMES[id]).join(", ") + " did not respond during the turn and was marked as stalled in Project Progress. Retry or reassign the task.")
     // §92: the system folds this round into the rolling summary —
     // deterministically, with no extra agent call — and the thread
     // (the full record) is saved with it for the next turn.
@@ -2200,7 +2200,7 @@ export function AgentWorkspace() {
       setInput("")
       if (command === "/resumen") { await postAutoSummary(); return }
       if (command === "/ideas") { await runIdeas(); return }
-      setNotice("Comandos de la sala: /resumen — el resumen automático con los puntos importantes, al instante · /ideas — agent proposals sobre el brief.")
+      setNotice("Room commands: /resumen — instant summary of key points · /ideas — agent proposals based on the shared brief.")
       return
     }
     setInput("")
@@ -2458,7 +2458,7 @@ export function AgentWorkspace() {
                 together above the chat. FINALIZAR carries the same
                 gate as the progress panel's — every agent's check —
                 and writes the summary of agreements into the thread. */}
-            <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "border border-slate-700 text-slate-400")} aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" title={salaCanFinalize ? "Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" : "Se activa cuando cada agente marque su check" + (salaMissingChecks.length ? ". Faltan: " + salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ") : "")}>{finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} <span className="hidden sm:inline">FINALIZE PROJECT</span></button>
+            <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "border border-slate-700 text-slate-400")} aria-label="Finish project: generate the decision summary and close the project" title={salaCanFinalize ? "Finish project: generate the decision summary and close the project" : "Available after every agent checks off" + (salaMissingChecks.length ? ". Faltan: " + salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ") : "")}>{finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} <span className="hidden sm:inline">FINALIZE PROJECT</span></button>
             <button type="button" onClick={newConversation} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800"><Plus size={14} /> <span className="hidden sm:inline">New topic</span></button>
             <button type="button" onClick={() => setActivityOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 xl:hidden" aria-label={activityOpen ? "Hide live activity" : "Show live activity"}><Activity size={14} /> <span className="hidden sm:inline">Activity</span></button>
             <button type="button" onClick={() => setRightOpen((v) => !v)} className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:flex" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
@@ -2557,11 +2557,11 @@ export function AgentWorkspace() {
           {activityOpen && (
             <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#071A30] xl:hidden" role="dialog" aria-modal="true" aria-label="Live activity">
               <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#0C2748] px-3 pb-2" style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
-                <button type="button" onClick={() => setActivityOpen(false)} className="flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-white hover:bg-white/10" aria-label="Volver a la Sala">
+                <button type="button" onClick={() => setActivityOpen(false)} className="flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-white hover:bg-white/10" aria-label="Back to the room">
                   <ArrowLeft size={22} /> <span className="text-sm font-semibold">Volver</span>
                 </button>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-base font-bold text-white">{liveFocus ? "Actividad · " + AGENT_NAMES[liveFocus] : "Live Activity"}</div>
+                  <div className="truncate text-base font-bold text-white">{liveFocus ? "Activity · " + AGENT_NAMES[liveFocus] : "Live Activity"}</div>
                   <div className="truncate text-[10px] text-slate-400">Toca otro avatar para cambiar de agente</div>
                 </div>
                 {liveFocus && <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>}
@@ -2625,7 +2625,7 @@ export function AgentWorkspace() {
                   return (
                     <div key={message.id} id={"sala-msg-" + message.id} className={isOwnerMessage ? "flex justify-end" : "flex items-start gap-2.5"}>
                       {message.role === "assistant" && (
-                        <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Live activity of this agent">
+                        <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"View live activity for " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Live activity of this agent">
                           <AgentAvatar id={message.agentId || "openai"} size={34} />
                         </button>
                       )}
@@ -2660,7 +2660,7 @@ export function AgentWorkspace() {
                 <div ref={bottomRef} aria-hidden="true" className="h-px" />
               </div>
               {!atBottom && messages.length > 0 && (
-                <button type="button" onClick={jumpToLatest} className="fixed bottom-28 right-4 z-30 flex items-center gap-2 rounded-lg bg-[#F5C518] px-3 py-2 text-xs font-bold text-[#0B2A4A] shadow-lg" aria-label="Ir al último mensaje">
+                <button type="button" onClick={jumpToLatest} className="fixed bottom-28 right-4 z-30 flex items-center gap-2 rounded-lg bg-[#F5C518] px-3 py-2 text-xs font-bold text-[#0B2A4A] shadow-lg" aria-label="Go to latest message">
                   ↓ Latest{messages.length - seenCount > 0 ? " · " + (messages.length - seenCount) + " new" : ""}
                 </button>
               )}
