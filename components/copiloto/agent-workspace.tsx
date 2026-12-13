@@ -1046,7 +1046,8 @@ export function AgentWorkspace() {
         if (!fresh.length) return
         const next = [...messagesRef.current, ...fresh]
         setMessages(next); saveLocal(threadId, next)
-        void saveCloud(threadId, participantsRef.current, next)
+        if (threadFilter !== "all") void saveCloud(threadId, [threadFilter], next, topicNotes, "free", "none", "", threadFilter, teamContextRef.current?.id)
+        else void saveCloud(threadId, participantsRef.current, next)
         setNotice("Amani answered from the main chat through the Agent Gateway — her reply is in this thread.")
       } catch {}
     }
@@ -1720,19 +1721,25 @@ export function AgentWorkspace() {
 
   const toggleParticipant = async (id: SpecialistId) => {
     if (!statuses[id]?.configured || sending || participantSaving || !threadId) return
-    const next = participants.includes(id)
-      ? participants.filter((item) => item !== id)
-      : [...participants, id]
-    if (!participants.includes(id)) {
+    const roster = threadFilter === "all" ? participants : (teamContextRef.current?.participants || [])
+    const next = roster.includes(id) ? roster.filter((item) => item !== id) : [...roster, id]
+    if (!roster.includes(id)) {
       try { localStorage.setItem("copiloto_agent_last_selected_provider", id) } catch {}
     }
-    setParticipants(next)
-    persistLocalThread(threadId, next)
+    if (threadFilter === "all") {
+      setParticipants(next)
+      persistLocalThread(threadId, next)
+    } else if (teamContextRef.current) {
+      teamContextRef.current = { ...teamContextRef.current, participants: next }
+      persistLocalThread(teamContextRef.current.id, next)
+    }
     setNotice("")
     setParticipantSaving(true)
-    const saved = await saveCloud(threadId, next, messages)
+    const saved = threadFilter === "all"
+      ? await saveCloud(threadId, next, messages)
+      : teamContextRef.current ? await saveCloud(teamContextRef.current.id, next, teamContextRef.current.messages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId) : false
     setParticipantSaving(false)
-    if (!saved) setNotice("Participant selection is saved on this device only. The approved topic-memory migration is required before agents can be invited.")
+    if (!saved) setNotice("Participant selection is saved on this device only. The CRM could not confirm the update.")
   }
 
   const startVoice = () => {
@@ -2338,7 +2345,7 @@ export function AgentWorkspace() {
     if (!content || sending || !threadId) return
     // §113 (Parte 1.3): the slash commands are the room's own quick
     // shortcuts — they never go out as a message to the team.
-    if (content.startsWith("/")) {
+    if (content.startsWith("/") && threadFilter === "all") {
       const command = content.split(/\s+/)[0].toLowerCase()
       setInput("")
       if (command === "/resumen") { await postAutoSummary(); return }
@@ -2412,7 +2419,7 @@ export function AgentWorkspace() {
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
-    const selected = participants.includes(agent.id)
+    const selected = threadFilter === "all" ? participants.includes(agent.id) : (teamContextRef.current?.participants || []).includes(agent.id)
     const quota = quotaFor(agent.id)
     return (
       <button key={agent.id} type="button" role="switch" aria-checked={selected}
@@ -2530,7 +2537,7 @@ export function AgentWorkspace() {
             <p className="mb-3 text-[10px] leading-4 text-slate-400">Automatic modes can call any connected agent whose key or Gateway route is configured. They do not grant project or production permissions.</p>
             <div className="mb-2 text-[10px] font-semibold tracking-[0.12em] text-slate-500">EDIT EACH AGENT\u2019S SPECIALTIES</div>
             <div className="max-h-64 space-y-2 overflow-y-auto pr-1">{AGENTS.map((agent) => <label key={agent.id} className="block"><span className="mb-1 block text-[11px] font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span><input aria-label={agent.name + " specialties"} value={expertise[agent.id] || ""} onChange={(event) => setExpertise((current) => ({ ...current, [agent.id]: event.target.value.slice(0, 240) }))} placeholder="Comma-separated topics and keywords" className="min-h-9 w-full rounded-lg border border-slate-700 bg-[#0A2038] px-2.5 text-[11px] text-slate-100 outline-none focus:border-[#F5C518]" /></label>)}</div>
-            <button type="button" onClick={() => { if (threadId) void saveCloud(threadId, participants, messages) }} disabled={!threadId || sending} className="mt-3 min-h-10 w-full rounded-lg border border-[#F5C518]/50 px-3 py-2 text-xs font-semibold text-[#F5C518] disabled:opacity-40">Save routing and specialties</button>
+            <button type="button" onClick={() => { if (threadId) { if (threadFilter !== "all") void saveCloud(threadId, [threadFilter], messages, topicNotes, "free", "none", "", threadFilter, teamContextRef.current?.id); else void saveCloud(threadId, participants, messages) } }} disabled={!threadId || sending} className="mt-3 min-h-10 w-full rounded-lg border border-[#F5C518]/50 px-3 py-2 text-xs font-semibold text-[#F5C518] disabled:opacity-40">Save routing and specialties</button>
           </div>
           <div className="mb-2 mt-3 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
           <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
@@ -2866,7 +2873,7 @@ export function AgentWorkspace() {
               <aside className="fixed inset-y-0 right-0 z-40 flex w-[min(90vw,360px)] shrink-0 flex-col border-l border-slate-800 bg-[#0B2440] p-4 shadow-2xl">
                 <div className="mb-4 flex items-center justify-between"><span className="text-[10px] font-semibold tracking-[0.18em] text-slate-500">MEMORY FOR THIS TOPIC ONLY</span><button type="button" onClick={() => setRightOpen(false)} className="flex h-9 items-center gap-1 rounded-full border border-white/15 px-3 text-xs text-slate-200"><X size={13} /> Close</button></div>
                 <textarea value={topicNotes} onChange={(event) => setTopicNotes(event.target.value.slice(0, 8000))} rows={5} placeholder="Notes and decisions for this topic. Only included agents receive these notes." className="mb-3 w-full resize-y rounded-lg border border-slate-700 bg-[#0A2038] p-2 text-xs text-slate-200 outline-none" />
-                <button type="button" onClick={() => threadId && void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId)} disabled={!threadId || sending} className="mb-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic memory</button>
+                <button type="button" onClick={() => { if (threadId) { if (threadFilter !== "all") void saveCloud(threadId, [threadFilter], messages, topicNotes, "free", "none", "", threadFilter, teamContextRef.current?.id); else void saveCloud(threadId, participants, messages, topicNotes, mode, coordinatorId) } }} disabled={!threadId || sending} className="mb-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Save topic memory</button>
                 <div className="mb-4 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
                   <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory status</div>
                   <p className="text-xs text-slate-400">{cloudState === "saved" ? "This topic is saved to your signed-in CRM account." : cloudState === "loading" ? "Checking account history…" : "The live transcript stays in this browser until the final report is archived to your CRM. Browser localStorage is not encrypted; cloud archiving requires the approved database migration."}</p>
