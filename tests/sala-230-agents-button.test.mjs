@@ -35,7 +35,7 @@ test("message text readable on white bubble (no white on white)", () => {
 })
 
 test("composer fixed, taller downward, no tap-avatar row", () => {
-  assert.match(w, /sticky bottom-0 z-30 shrink-0 border-t/)
+  assert.match(w, /z-30 mt-auto shrink-0 border-t/) // §231: composer pegado abajo sin blanco muerto
   assert.match(w, /rows=\{2\}/)
   assert.match(w, /min-h-\[64px\]/)
   assert.doesNotMatch(w, /Tap an avatar to see that agent live/)

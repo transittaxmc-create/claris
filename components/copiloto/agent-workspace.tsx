@@ -11,6 +11,7 @@ import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
 import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrigin } from "@/lib/crm/sala-message-visibility"
 import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
+import { buildSalaContextBlock, salaHistoryLines } from "@/lib/crm/sala-context"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -368,7 +369,7 @@ function readLocal(id: string): ChatMessage[] {
 // temporary local copy); it is simply never re-sent to the agents.
 const STANDING_BRIEF = [
   "You are an agent in Miguel's AI Team room inside Copiloto V7. These standing instructions are PINNED — they travel with every message, so they never need to be re-read from any history.",
-  "YOUR WHOLE CONTEXT is this pinned brief, the short rolling summary of where this topic stands, and Miguel's new message. The full transcript is kept as the record but is NOT re-sent; work from the summary and do not ask for the history.",
+  "YOUR CONTEXT (§231) is this pinned brief, the topic notes, the rolling summary AND the recent history of this conversation (and of the parent topic when you are in a private chat), all included below, plus Miguel's new message. That IS your memory of what was said: use it. Never say you do not know what topic was being discussed when it is in that context.",
   "ANSWER FORM (§151, Miguel's order 2026-12-10): this room is a WhatsApp-style conversation. Answer SHORT and PRECISE — exactly what it is, well organized, well written, nothing strange, no filler. The answer or result FIRST, in a few lines; detail ONLY when Miguel asks for it. One idea per line. Format code as code. Process narration stays OUT of your visible reply: never write that you are reading the history, checking your role, contrasting contributions or preparing a report.",
   "OUTSIDE THE APP TOO (§151): Miguel can ask you for ANYTHING here — things inside Copiloto and things outside it: a text to send, an idea, a question, a design opinion, a price, a letter. Answer it directly in the room with a reply he can USE as-is: when he asks for a text, give the finished text ready to copy, nothing around it. Never refuse or redirect a request just because it is not about the app or not code.",
   "ONE PASS: every task arrives complete. Deliver it in one pass and do not ask follow-up questions — the only exception is a decision only Miguel can make.",
@@ -674,10 +675,14 @@ export function AgentWorkspace() {
   // §226: el reloj de la Sala late cada segundo mientras alguien
   // trabaja, para que el tiempo corriendo se vea moverse.
   useEffect(() => {
-    if (!sending) return
+    // §231: el reloj también late mientras se espera la respuesta
+    // firmada de Amani por el Gateway (sin movimiento inventado:
+    // solo el tiempo real transcurrido).
+    const awaiting = messages.some((m, i) => m.role === "event" && m.eventAgentId === "muse" && !messages.slice(i + 1).some((n) => n.role === "assistant" && n.agentId === "muse"))
+    if (!sending && !awaiting) return
     const timer = window.setInterval(() => setNowTick(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [sending])
+  }, [sending, messages])
   const [finalizeBusy, setFinalizeBusy] = useState(false)
   // §92: the rolling summary of the open topic — the context the
   // agents receive instead of the full history. Kept in a ref (plus
@@ -756,6 +761,10 @@ export function AgentWorkspace() {
       if (channelAgentId) {
         topicMemory.channelAgentId = channelAgentId
         topicMemory.parentThreadId = parentThreadId || null
+        // §231: el hilo privado también guarda su resumen rodante;
+        // sin esto, al reabrir el agente volvía sin memoria.
+        const rollingDirect = rollingRef.current.slice(0, ROLLING_SUMMARY_CAP)
+        if (rollingDirect) topicMemory.rollingSummary = rollingDirect
       } else {
         // Room state belongs only to the shared team record.
         const salaNow = salaRef.current
@@ -946,7 +955,7 @@ export function AgentWorkspace() {
           closingRecordRef.current = typeof active.topic_memory?.summary === "string" && active.topic_memory.summary
             ? { summary: active.topic_memory.summary, archivedAt: typeof active.topic_memory?.archivedAt === "string" ? active.topic_memory.archivedAt : "" }
             : null
-          applyRolling(active.id, activeChannel ? "" : (typeof active.topic_memory?.rollingSummary === "string" ? active.topic_memory.rollingSummary : readLocalRollingSummary(active.id)))
+          applyRolling(active.id, (typeof active.topic_memory?.rollingSummary === "string" && active.topic_memory.rollingSummary) || readLocalRollingSummary(active.id))
           applySala(active.id, activeChannel ? {} : (readSala(active.topic_memory?.sala) || readLocalSala(active.id)))
           setRoomOpen(activeChannel ? false : Boolean((readSala(active.topic_memory?.sala) || readLocalSala(active.id))?.createdAt))
           setMode(active.topic_memory?.mode === "free" ? "free" : "coordinated")
@@ -1079,7 +1088,7 @@ export function AgentWorkspace() {
       } catch {}
     }
     void pullBridgeReplies()
-    const timer = window.setInterval(() => void pullBridgeReplies(), 20000)
+    const timer = window.setInterval(() => void pullBridgeReplies(), 8000)
     return () => { alive = false; window.clearInterval(timer) }
   }, [threadId, participants, saveCloud])
 
@@ -1851,13 +1860,19 @@ export function AgentWorkspace() {
   // agent called in that turn, so nobody's input includes a sibling's
   // reply to the same message.
   const buildTurnPayload = (userText: string) => {
-    const payload: Array<{ role: string; content: string }> = [
-      { role: "user", content: "[STANDING BRIEF — PINNED FOR THIS TOPIC]\n" + STANDING_BRIEF + (topicNotes.trim() ? "\n\nOWNER NOTES FOR THIS TOPIC:\n" + topicNotes.trim() : "") },
+    // §231: brief + notas + resumen + historial reciente real.
+    // Antes solo iba el resumen: si estaba vacío, el agente no
+    // sabía de qué se estaba hablando.
+    const context = buildSalaContextBlock({
+      brief: STANDING_BRIEF,
+      notes: topicNotes,
+      rolling: rollingRef.current,
+      history: salaHistoryLines(messages, AGENT_NAMES),
+    })
+    return [
+      { role: "user", content: context },
+      { role: "user", content: userText },
     ]
-    const rolling = rollingRef.current.trim()
-    if (rolling) payload.push({ role: "user", content: "[ROLLING SUMMARY — WHERE THIS TOPIC STANDS]\n" + rolling + "\n(The full transcript is kept as the record and is NOT re-sent — this summary is your context. When you build on an earlier point, reference it by name — who said it and what it decided.)" })
-    payload.push({ role: "user", content: userText })
-    return payload
   }
 
   // §90: the designated agent for the closing summary — Miguel's pick
@@ -2314,9 +2329,21 @@ export function AgentWorkspace() {
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent,
     }
+    // §231: el chat privado HEREDA el contexto del tema padre
+    // (notas, resumen e historial reciente) además de su propio
+    // historial. Antes arrancaba vacío al cambiar en el dropdown
+    // y el agente respondía que no sabía de qué se hablaba.
+    const team = teamContextRef.current
+    const context = buildSalaContextBlock({
+      brief: "[DIRECT PRIVATE CHAT — ONLY " + AGENT_NAMES[agent] + "]\n" + STANDING_BRIEF + "\n\nThis is a one-to-one conversation. Answer as your own provider/model identity. Do not speak for another agent or claim another provider's identity.",
+      notes: topicNotes || team?.topicNotes || "",
+      rolling: rollingRef.current,
+      teamRolling: team?.rollingSummary || "",
+      teamHistory: team ? salaHistoryLines(team.messages, AGENT_NAMES) : "",
+      history: salaHistoryLines(prior, AGENT_NAMES, 24),
+    })
     const payload: Array<{ role: string; content: string }> = [
-      { role: "user", content: "[DIRECT PRIVATE CHAT — ONLY " + AGENT_NAMES[agent] + "]\n" + STANDING_BRIEF + "\n\nThis is a one-to-one conversation. Answer as your own provider/model identity. Do not speak for another agent or claim another provider's identity." },
-      ...prior.map((message) => ({ role: message.role === "assistant" ? "assistant" : "user", content: message.content })),
+      { role: "user", content: context },
       { role: "user", content },
     ]
     let nextMessages = [...messages, userMessage]
@@ -2332,6 +2359,12 @@ export function AgentWorkspace() {
       setMessages(nextMessages); saveLocal(threadId, nextMessages)
       const result = await requestAgent(agent, payload, false, "free", false, !topicReady)
       if (result.bridgeNotice) {
+        // §231: el depósito en el Gateway queda como evento del hilo;
+        // mientras no caiga la respuesta firmada, el estado dice
+        // «esperando respuesta», nunca «nadie trabajando».
+        nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: result.reply, time: timeLabel(), at: Date.now(), eventStatus: "info", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
+        setMessages(nextMessages); saveLocal(threadId, nextMessages)
+        await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
         setNotice(AGENT_NAMES[agent] + " received the message through its own Gateway. Its reply will appear here when the provider sends it back.")
       } else {
         const assistantMessage: ChatMessage = {
@@ -2347,6 +2380,7 @@ export function AgentWorkspace() {
         nextMessages = [...nextMessages, assistantMessage]
         setMessages(nextMessages)
         saveLocal(threadId, nextMessages)
+        applyRolling(threadId, buildRollingSummary(rollingRef.current, content, [{ name: AGENT_NAMES[agent], text: result.reply }], []))
         await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
         if (voiceReply) speak(result.reply)
       }
@@ -2375,6 +2409,9 @@ export function AgentWorkspace() {
     setThreadFilter(agent)
     setThreadId(directId)
     setMessages(initialMessages)
+    // §231: el resumen del hilo privado se restaura (nube/local) o
+    // se siembra con el del tema padre — nunca arranca en blanco.
+    applyRolling(directId, (typeof cloud?.topic_memory?.rollingSummary === "string" && cloud.topic_memory.rollingSummary) || readLocalRollingSummary(directId) || teamContextRef.current?.rollingSummary || rollingRef.current || "")
     setRoomOpen(false)
     setParticipants([agent])
     persistLocalThread(directId, [agent])
@@ -2484,7 +2521,7 @@ export function AgentWorkspace() {
     closingRecordRef.current = typeof item.topic_memory?.summary === "string" && item.topic_memory.summary
       ? { summary: item.topic_memory.summary, archivedAt: typeof item.topic_memory?.archivedAt === "string" ? item.topic_memory.archivedAt : "" }
       : null
-    applyRolling(item.id, channelAgent ? "" : (typeof item.topic_memory?.rollingSummary === "string" ? item.topic_memory.rollingSummary : readLocalRollingSummary(item.id)))
+    applyRolling(item.id, (typeof item.topic_memory?.rollingSummary === "string" && item.topic_memory.rollingSummary) || readLocalRollingSummary(item.id))
     applySala(item.id, channelAgent ? {} : (readSala(item.topic_memory?.sala) || readLocalSala(item.id)))
     setRoomOpen(channelAgent ? false : true)
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
@@ -2551,10 +2588,21 @@ export function AgentWorkspace() {
   const lastMovement = (id: ProviderId) => [...messages].reverse().find((m) => m.role === "event" && (m.eventAgentId === id || m.eventSource === AGENT_NAMES[id]))?.content || ""
   const isFull = (id: ProviderId) => FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true)
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant")
+  // §231: Amani (muse) responde por el Gateway, no en la llamada:
+  // si su turno se depositó y aún no cae su respuesta firmada, la
+  // Sala está ESPERANDO — decir «nadie trabajando» era falso.
+  const awaitingAmaniAt = (() => {
+    let at: number | null = null
+    for (const m of messages) {
+      if (m.role === "assistant" && m.agentId === "muse") at = null
+      else if (m.role === "event" && m.eventAgentId === "muse" && (m.eventStatus === "started" || /Gateway/.test(m.content))) at = m.at || at || Date.now()
+    }
+    return at
+  })()
   const publishCandidate = !sending && lastAssistant && /(publicar|publish|deployment|commit|pull request|PR #)/i.test(lastAssistant.content) ? lastAssistant : null
 
   return (
-    <div data-sala-redesign="light" className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F4F7FB] text-slate-900">
+    <div data-sala-redesign="light" className="fixed inset-0 flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F4F7FB] text-slate-900">
       {/* §119: si esta copia de la Sala es vieja y ya gastó su
           recarga única (ver el chequeo de versión), el banner ofrece
           el enlace bueno — nunca un bucle de recargas. */}
@@ -2580,7 +2628,7 @@ export function AgentWorkspace() {
         <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#173B63] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#214D7A]" aria-label="Volver al CRM" title="Volver al CRM"><ArrowLeft size={20} /> CRM</a>
         <div className="min-w-0 flex-1">
           <div className="truncate text-lg font-bold tracking-tight text-[#172B45] sm:text-xl">Sala de Agentes</div>
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Synced" : cloudState === "local" ? "Local record" : "Connecting"} · {workingIds.length ? "● " + workingIds.length + " trabajando ahora · movimiento en vivo" : "○ Nadie trabajando"} · {participants.length} en el tema</div>
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Synced" : cloudState === "local" ? "Local record" : "Connecting"} · {workingIds.length ? "● " + workingIds.length + " trabajando ahora · movimiento en vivo" : awaitingAmaniAt ? "● Amani — esperando su respuesta firmada" : "○ Nadie trabajando"} · {participants.length} en el tema</div>
         </div>
         <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 lg:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
         <div className="relative shrink-0">
@@ -2630,7 +2678,7 @@ export function AgentWorkspace() {
         <button type="button" onClick={() => setAccessOpen((value) => !value)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Room controls and agent settings"><Settings size={19} /></button>
       </header>
 
-      <main className="flex min-h-0 w-full flex-1">
+      <main className="flex min-h-0 w-full flex-1 overflow-hidden">
         <aside className={"fixed inset-y-0 left-0 z-50 flex w-[min(90vw,360px)] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0B2440] p-3 md:flex shadow-2xl transition-transform " + (accessOpen ? "translate-x-0" : "-translate-x-full pointer-events-none")} style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)" }}>
           <div className="mb-3 flex justify-end"><button type="button" onClick={() => setAccessOpen(false)} className="flex min-h-10 items-center gap-2 rounded-full border border-white/15 px-3 text-xs font-semibold text-slate-200"><X size={14} /> Close controls</button></div>
           <div className="mb-3 px-1">
@@ -2680,7 +2728,7 @@ export function AgentWorkspace() {
           <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§146): she is the SAME Amani from the main chat. Miguel turns her on with her switch; her turn deposits his message in her Agent Gateway inbox (identity “muse”) and her real answer lands back in this thread with her name and color — no other engine answers in her place, and she needs no provider key.</div>
         </aside>
 
-        <section className="flex min-w-0 flex-1 flex-col">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="hidden border-b border-white/[0.06] px-3 pb-1 pt-3 md:hidden">
             <div className="mb-2 flex items-center justify-between px-1">
               <span className="text-[11px] font-semibold text-slate-300">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " · Coordinator" : (coordinatorId === "none" ? "You · Team lead" : AGENT_NAMES[coordinatorId] + " · Coordinator")}</span>
@@ -2759,7 +2807,8 @@ export function AgentWorkspace() {
           )}
 
 
-          <div ref={roomScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:contents">
+          {/* §231: la columna LLENA la pantalla — nada de scroll de página en móvil que dejaba el composer a mitad con un tercio blanco debajo; solo la conversación hace scroll. */}
+          <div ref={roomScrollRef} className="flex min-h-0 flex-1 flex-col overflow-hidden xl:contents">
           {/* §112 (Mera's flow, point 1): the one-click door of the
               room — a big button that creates the project, opens
               the Sala and loads the agents Miguel has connected,
@@ -2867,8 +2916,8 @@ export function AgentWorkspace() {
               <div className="min-h-0 flex-1 overflow-y-auto p-3">{renderLiveActivity()}</div>
             </div>
           )}
-          <div className="flex min-h-0 flex-1 max-xl:flex-none">
-            <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {/* §112: on wide screens the open file takes the CENTER
                   panel (Mera's point 6); the chat returns with the
                   viewer's own Volver. Below xl the viewer lives
@@ -2914,7 +2963,12 @@ export function AgentWorkspace() {
                 )}
                 {/* §226 Sala EN VIVO: estado honesto + controles. */}
                 <div className="sticky top-0 z-20 mx-auto w-full max-w-[1440px] bg-[#F4F7FB]/95 px-1 pb-2 pt-1 backdrop-blur sm:px-3" aria-label="Estado en vivo de los agentes">
-                  {workingIds.length === 0 ? (
+                  {workingIds.length === 0 && awaitingAmaniAt ? (
+                    <div className="min-w-[220px] max-w-[340px] rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 shadow-sm" role="status" aria-live="polite">
+                      <div className="truncate text-[12px] font-bold text-[#172B45]">● Amani · {Math.max(0, Math.floor((nowTick - awaitingAmaniAt) / 1000))}s · desde {exactTime(awaitingAmaniAt)}</div>
+                      <div className="truncate text-[11px] font-semibold text-amber-800">mensaje en su Gateway — esperando su respuesta firmada</div>
+                    </div>
+                  ) : workingIds.length === 0 ? (
                     <div className="text-[11px] font-bold tracking-[0.08em] text-slate-500">○ NADIE TRABAJANDO — activa un agente en 👤</div>
                   ) : (
                     <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Agentes trabajando ahora">
@@ -3010,7 +3064,7 @@ export function AgentWorkspace() {
                 </button>
               )}
 
-              <div className="sticky bottom-0 z-30 shrink-0 border-t border-slate-200 bg-white px-2.5 pb-2 pt-2 sm:px-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)" }} aria-label="Write a message">
+              <div className="z-30 mt-auto shrink-0 border-t border-slate-200 bg-white px-2.5 pb-2 pt-2 sm:px-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)" }} aria-label="Write a message">
                 <div className="mx-auto w-full max-w-[1400px]">
                   {/* §113 (Parte 1.1): the typing indicator — while a
                       round runs, the bar names exactly who is writing
