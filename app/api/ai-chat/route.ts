@@ -330,14 +330,15 @@ async function answerWithOpenRouter(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
+      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
     const data = await response.json()
+    clearTimeout(timer)
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
@@ -415,14 +416,15 @@ async function answerWithFreePackage(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
+      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
     const data = await response.json()
+    clearTimeout(timer)
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
@@ -497,14 +499,15 @@ async function answerWithCohere(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
+      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
     const data = await response.json()
+    clearTimeout(timer)
     const content = Array.isArray(data?.message?.content) ? data.message.content : []
     const reply = content
       .filter((b: { type?: string }) => b?.type === "text")
