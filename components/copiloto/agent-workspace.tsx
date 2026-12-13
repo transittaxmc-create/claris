@@ -874,7 +874,6 @@ export function AgentWorkspace() {
         if (!alive) return
         const list = Array.isArray(items) ? items : []
         setHistory(list)
-        const localActive = list.find((item) => item.id === localId)
         const active = chooseInitialSalaThread(list, localId)
         if (active && Array.isArray(active.messages)) {
           setThreadId(active.id)
