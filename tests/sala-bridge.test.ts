@@ -1,6 +1,6 @@
 /**
  * §146 — PUENTE GATEWAY → SALA: una sola Amani.
- * Ejecutar: npx tsx --test tests/sala-bridge.test.ts
+ * Ejecutar: node --experimental-strip-types --test tests/sala-bridge.test.ts
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -9,7 +9,7 @@ import {
   buildSalaBridgeRequestRow,
   extractSalaBridgeReplies,
   planSalaBridgeImport,
-} from "../lib/crm/sala-bridge"
+} from "../lib/crm/sala-bridge.ts"
 
 const THREAD = "11111111-2222-4333-8444-555555555555"
 
