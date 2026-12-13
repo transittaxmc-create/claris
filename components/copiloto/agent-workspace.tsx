@@ -1041,6 +1041,13 @@ export function AgentWorkspace() {
   // §117: on phones the brief and the project progress start folded so the
   // thread gets the screen; one bar opens/closes both.
   const [panelsOpen, setPanelsOpen] = useState(false)
+  // Claridad visual (2026-12-12): lo que se usa poco vive plegado —
+  // el Historial y la Configuración avanzada en la columna de agentes,
+  // y las acciones de la sala (crear, debatir, tema nuevo) en un menú.
+  // Solo cambia la presentación: la lógica de cada botón es la misma.
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [threadFilter, setThreadFilter] = useState<"all" | ProviderId>("all")
   const threadAuthors = useMemo(() => {
     const seen = new Set<ProviderId>()
@@ -2254,24 +2261,30 @@ export function AgentWorkspace() {
     const ready = statuses[agent.id]?.configured === true
     const selected = participants.includes(agent.id)
     const quota = quotaFor(agent.id)
+    // Un solo sistema de estado, igual en todas las filas:
+    // verde = listo, ámbar = escribiendo ahora, rojo = cuota agotada,
+    // gris = sin llave. El detalle de la cuota queda en el tooltip.
+    const writing = sending && workingIds.includes(agent.id)
+    const dotClass = writing ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : quota.state === "needs-key" ? "bg-slate-500" : "bg-emerald-400"
+    const stateLabel = writing ? "Escribiendo…" : quota.state === "needs-key" ? "Sin llave" : quota.state === "exhausted" ? "Cuota agotada" : selected ? "En este tema" : "Disponible"
     return (
       <button key={agent.id} type="button" role="switch" aria-checked={selected}
         aria-label={"Include " + agent.name + " in this conversation"}
+        title={ready ? agent.description + " · " + quota.label : agent.id === "antigravity" ? "Not connected · runs on the Gemini key — add it in Settings → AGENTS — API KEYS" : "Not connected · add provider key in Settings → AGENTS — API KEYS"}
         disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)}
-        className={"flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition " +
-          (selected ? "text-white" : "border-white/[0.06] bg-white/[0.02] text-slate-300 hover:bg-white/[0.05]") +
+        className={"flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition " +
+          (selected ? "bg-white/[0.08] text-white" : "text-slate-300 hover:bg-white/[0.05]") +
           (!ready || sending || participantSaving ? " cursor-not-allowed opacity-50" : "")}
-        style={selected ? { borderColor: AGENT_COLORS[agent.id] + "73", background: "linear-gradient(135deg, " + AGENT_COLORS[agent.id] + "30, " + AGENT_COLORS[agent.id] + "12)" } : undefined}>
-        <AgentAvatar id={agent.id} size={44} />
+        style={selected ? { boxShadow: "inset 3px 0 0 " + AGENT_COLORS[agent.id] } : undefined}>
+        <AgentAvatar id={agent.id} size={40} />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
-          <span className="block truncate text-[11px] text-slate-400">{ready ? agent.description : agent.id === "antigravity" ? "Not connected · runs on the Gemini key — add it in Settings → AGENTS — API KEYS" : "Not connected · add provider key in Settings → AGENTS — API KEYS"}</span>
-          <span className="mt-1 block">{renderQuotaLight(agent.id)}</span>
+          <span className="block truncate text-[15px] font-semibold leading-5 text-white">{agent.name}</span>
+          <span className={"flex items-center gap-1.5 text-xs " + (quota.state === "exhausted" ? "text-rose-300" : "text-slate-400")}>
+            <span className={"h-2 w-2 shrink-0 rounded-full " + dotClass} />
+            <span className="truncate">{stateLabel}</span>
+          </span>
         </span>
-        <span className={"flex shrink-0 items-center gap-1.5 text-[10px] font-semibold " + (quota.state === "needs-key" ? "text-amber-300" : quota.state === "exhausted" ? "text-rose-300" : selected ? "text-emerald-300" : "text-slate-500")}>
-          <span className={"h-1.5 w-1.5 rounded-full " + (quota.state === "needs-key" ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : selected ? "bg-emerald-400" : "bg-slate-500")} />
-          {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "Active" : "Key saved"}
-        </span>
+        {selected && <Check size={17} className="shrink-0 text-emerald-300" aria-hidden="true" />}
       </button>
     )
   }
@@ -2342,13 +2355,31 @@ export function AgentWorkspace() {
 
       <main className="flex min-h-0 w-full flex-1">
         <aside className="hidden w-[292px] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0B2440] p-3 md:flex">
-          <div className="mb-3 px-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[22px] font-bold tracking-tight text-white">Agentes</span>
-              <span className="rounded-full bg-[#F5C518] px-3 py-1 text-[11px] font-bold text-[#0A2540]">Agent roster</span>
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400">{participants.length} in this topic · {AGENTS.filter((agent) => statuses[agent.id]?.configured).length} configured</div>
+          <div className="shrink-0 px-2 pb-2 pt-1">
+            <div className="text-[22px] font-bold tracking-tight text-white">Agentes</div>
+            <div className="mt-0.5 text-xs text-slate-400">{participants.length} en este tema · {mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordina" : coordinatorId === "none" ? "Tú diriges" : AGENT_NAMES[coordinatorId] + " dirige"}</div>
           </div>
+          <div className="space-y-0.5 pb-2">{AGENTS.map(renderParticipant)}</div>
+          <div className="mt-auto shrink-0 border-t border-slate-800 pt-2">
+            <button type="button" onClick={() => setHistoryOpen((value) => !value)} aria-expanded={historyOpen} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-100 hover:bg-white/[0.05]"><Clock3 size={18} className="text-slate-300" /><span className="flex-1">Historial</span><ChevronDown size={16} className={"text-slate-400 transition " + (historyOpen ? "rotate-180" : "")} /></button>
+            {historyOpen && (
+              <div className="max-h-52 space-y-0.5 overflow-y-auto px-1 pb-2">
+                {historyTopics.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">Todavía no hay salas guardadas.</p>}
+                {historyTopics.map((topic) => (
+                  <button key={topic.id} type="button" disabled={sending || topic.id === threadId}
+                    onClick={() => { const cloud = history.find((item) => item.id === topic.id); if (cloud) openConversation(cloud); else openLocalTopic(topic.id) }}
+                    className={"flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs " + (topic.id === threadId ? "bg-white/[0.08] text-[#F5C518]" : "text-slate-300 hover:bg-white/[0.05]") + " disabled:opacity-70"}
+                    aria-label={"Reabrir la sala: " + topic.title}>
+                    <span className="min-w-0 flex-1 truncate">{topic.title}</span>
+                    {topic.localOnly && <span className="shrink-0 text-[10px] text-slate-500">este teléfono</span>}
+                    {topic.id === threadId && <span className="shrink-0 text-[10px] font-bold">ABIERTA</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button type="button" onClick={() => setAdvancedOpen((value) => !value)} aria-expanded={advancedOpen} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-100 hover:bg-white/[0.05]"><Settings size={18} className="text-slate-300" /><span className="flex-1">Configuración avanzada</span><ChevronDown size={16} className={"text-slate-400 transition " + (advancedOpen ? "rotate-180" : "")} /></button>
+            {advancedOpen && (
+          <div className="px-1 pb-2 pt-2">
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">WORKING MODE</div>
           <div className="mb-3 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setMode("coordinated")} disabled={sending} className={"rounded-lg border px-2 py-2 text-xs " + (mode === "coordinated" ? "border-[#F5C518] bg-[#F5C518]/15 text-amber-200" : "border-slate-700 text-slate-400")}>Coordinator-led</button>
@@ -2359,8 +2390,6 @@ export function AgentWorkspace() {
             {mode === "free" && <option value="none">No coordinator — I direct the team</option>}
             {Object.entries(AGENT_NAMES).map(([id, name]) => <option key={id} value={id} disabled={!statuses[id as ProviderId]?.configured}>{name}{statuses[id as ProviderId]?.configured ? "" : " · add API key in Settings"}</option>)}
           </select>
-          <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">INCLUDE TEAM MEMBERS</div>
-          <div className="space-y-1">{AGENTS.map(renderParticipant)}</div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-slate-300"><ShieldCheck size={14} className="text-emerald-400" /> Memory isolation</div>
             <p className="text-[11px] leading-5 text-slate-500">Each provider receives this topic&apos;s pinned brief, its rolling summary and your new message — never the full transcript, and never other topics.</p>
@@ -2376,6 +2405,9 @@ export function AgentWorkspace() {
             <p className="mt-2 text-[10px] leading-4 text-slate-500">The change uploads to main and Vercel deploys it; the agent\u2019s message shows the \u201cUploaded\u201d line. Keys never reach the agent — they stay on the server.</p>
           </div>
           <div className="mt-auto pt-3 text-[11px] leading-5 text-slate-600">Amani is a participant in this room like every agent (§146): she is the SAME Amani from the main chat. Miguel turns her on with her switch; her turn deposits his message in her Agent Gateway inbox (identity “muse”) and her real answer lands back in this thread with her name and color — no other engine answers in her place, and she needs no provider key.</div>
+          </div>
+            )}
+          </div>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col">
@@ -2452,14 +2484,24 @@ export function AgentWorkspace() {
               <p className="text-xs text-slate-500 max-md:hidden">{statusText}</p>
               <p className={"mt-1 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : cloudState === "local" ? "text-amber-300" : "text-slate-500")}>{cloudState === "saved" ? "Topic archive connected" : cloudState === "local" ? "Local-only / archive pending" : "Checking topic storage…"}</p>
             </div>
-            <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex h-9 items-center gap-2 rounded-lg bg-[#F5C518] px-3 text-xs font-bold text-[#0B2A4A] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Crear sala con un clic"><Users size={14} /> <span className="hidden sm:inline">CREATE ROOM</span></button>
-            <button type="button" onClick={() => void startDebate()} disabled={sending || !threadId || !participants.length} className="flex h-9 items-center gap-2 rounded-lg border border-[#F5C518]/60 px-3 text-xs font-bold text-[#F5C518] hover:bg-[#F5C518]/10 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar debate: el mismo brief a todos los agentes a la vez"><Zap size={14} /> <span className="hidden sm:inline">START DEBATE</span></button>
             {/* §112 (Mera's flow, point 5): INICIAR and FINALIZAR sit
                 together above the chat. FINALIZAR carries the same
                 gate as the progress panel's — every agent's check —
                 and writes the summary of agreements into the thread. */}
             <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "border border-slate-700 text-slate-400")} aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" title={salaCanFinalize ? "Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" : "Se activa cuando cada agente marque su check" + (salaMissingChecks.length ? ". Faltan: " + salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ") : "")}>{finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} <span className="hidden sm:inline">FINALIZE PROJECT</span></button>
-            <button type="button" onClick={newConversation} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800"><Plus size={14} /> <span className="hidden sm:inline">New topic</span></button>
+            {/* Claridad visual: crear sala, debate y tema nuevo salen de
+                la barra y viven en un menú; cada uno llama a la misma
+                función de antes. FINALIZAR queda a la vista. */}
+            <div className="relative shrink-0">
+              <button type="button" onClick={() => setMoreOpen((value) => !value)} aria-haspopup="menu" aria-expanded={moreOpen} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800"><Plus size={14} /> <span className="hidden sm:inline">Acciones</span><ChevronDown size={13} className={moreOpen ? "rotate-180 transition" : "transition"} /></button>
+              {moreOpen && (
+                <div role="menu" className="absolute right-0 top-[calc(100%+6px)] z-40 w-[260px] rounded-xl border border-white/15 bg-[#0C2748] p-1.5 shadow-2xl">
+                  <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void createRoom() }} disabled={sending || summaryBusy} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Crear sala con un clic"><Users size={16} className="text-[#F5C518]" /> Crear sala</button>
+                  <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void startDebate() }} disabled={sending || !threadId || !participants.length} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar debate: el mismo brief a todos los agentes a la vez"><Zap size={16} className="text-[#F5C518]" /> Iniciar debate</button>
+                  <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); newConversation() }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-100 hover:bg-white/[0.06]"><Plus size={16} className="text-[#F5C518]" /> Tema nuevo</button>
+                </div>
+              )}
+            </div>
             <button type="button" onClick={() => setActivityOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 xl:hidden" aria-label={activityOpen ? "Hide live activity" : "Show live activity"}><Activity size={14} /> <span className="hidden sm:inline">Activity</span></button>
             <button type="button" onClick={() => setRightOpen((v) => !v)} className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:flex" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
           </div>
@@ -2484,7 +2526,7 @@ export function AgentWorkspace() {
               with its previous messages, cloud or this phone's
               record alike. Visible on phone and desktop alike. */}
           {historyTopics.length > 0 && (
-            <div className="shrink-0 px-3 pt-3 sm:px-6">
+            <div className="shrink-0 px-3 pt-3 sm:px-6 md:hidden">
               <div className="mx-auto w-full max-w-[1400px]">
                 <div className="mb-1.5 flex items-center gap-2 px-1">
                   <Clock3 size={12} className="text-slate-500" />
