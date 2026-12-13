@@ -23,12 +23,12 @@ test("estado en vivo visible en el teléfono: header y barra fija", () => {
 })
 
 test("toda respuesta de agente se firma en el servidor antes de guardar", () => {
-  assert.match(aiChat, /signAgentProvenance\(secret, provider, threadId, String\(data\.reply\), modelName\)/)
-  assert.match(aiChat, /bridgeNotice !== true/)
+  assert.match(aiChat, /signAgentProvenance\(\s*signingSecret,\s*provider,\s*threadId,\s*finalReply,/)
+  assert.match(aiChat, /claude-sonnet-4-6/)
 })
 
 test("la respuesta de Amani cae firmada dentro del hilo y persiste", () => {
-  assert.match(bridge, /signAgentProvenance\(secret, "muse", threadId, reply\.text, "Amani"\)/)
+  assert.match(bridge, /signAgentProvenance\(\s*signingSecret,\s*"muse",\s*threadId,\s*reply\.text,\s*"Amani",/)
   assert.doesNotMatch(workspace, /if \(!threadId \|\| !participants\.includes\("muse"\)\) return/)
   assert.match(workspace, /\[\.\.\.participantsRef\.current, "muse" as ProviderId\]/)
 })
