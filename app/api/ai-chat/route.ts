@@ -177,31 +177,46 @@ async function answerWithAnthropic(opts: {
       }),
     })
   } catch {
+    clearTimeout(timer)
     return NextResponse.json(
-      { error: "Anthropic AI service is unreachable right now" },
+      { error: "Anthropic AI service is unreachable right now (connection or 25-second timeout)" },
       { status: 502 },
     )
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) {
     const errText = await response.text()
-    console.error("[ai-chat] Anthropic API error:", response.status, errText)
+    clearTimeout(timer)
+    console.error("[ai-chat] Anthropic API error:", response.status, response.statusText)
     return NextResponse.json(
       { error: `Error en servicio Anthropic AI (${response.status})` },
       { status: 502 },
     )
   }
 
-  const data = await response.json()
-  const reply =
-    (Array.isArray(data?.content)
-      ? data.content
-          .filter((b: { type?: string }) => b?.type === "text")
-          .map((b: { text?: string }) => b.text || "")
-          .join("")
-      : "") || "Could not generate a response."
+  let data: any
+  try {
+    data = await response.json()
+  } catch {
+    clearTimeout(timer)
+    return NextResponse.json(
+      { error: "Anthropic no entregó un cuerpo JSON válido antes del timeout." },
+      { status: 502 },
+    )
+  }
+  clearTimeout(timer)
+  const reply = Array.isArray(data?.content)
+    ? data.content
+        .filter((b: { type?: string }) => b?.type === "text")
+        .map((b: { text?: string }) => b.text || "")
+        .join("")
+    : ""
+  if (!reply.trim()) {
+    return NextResponse.json(
+      { error: "Anthropic respondió sin contenido de texto; no se registró una respuesta vacía como éxito." },
+      { status: 502 },
+    )
+  }
   console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: "anthropic", reply, activity: opts.activity || [] })
 }
@@ -244,25 +259,41 @@ async function answerWithOpenAICompatible(opts: {
       }),
     })
   } catch {
+    clearTimeout(timer)
     return NextResponse.json(
-      { error: `${opts.label} AI service is unreachable right now` },
+      { error: `${opts.label} AI service is unreachable right now (connection or 25-second timeout)` },
       { status: 502 },
     )
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) {
     const errText = await response.text()
-    console.error(`[ai-chat] ${opts.label} API error:`, response.status, errText)
+    clearTimeout(timer)
+    console.error(`[ai-chat] ${opts.label} API error:`, response.status, response.statusText)
     return NextResponse.json(
       { error: `Error en servicio ${opts.label} AI (${response.status})` },
       { status: 502 },
     )
   }
 
-  const data = await response.json()
-  const reply = data?.choices?.[0]?.message?.content || "Could not generate a response."
+  let data: any
+  try {
+    data = await response.json()
+  } catch {
+    clearTimeout(timer)
+    return NextResponse.json(
+      { error: `${opts.label} no entregó un cuerpo JSON válido antes del timeout.` },
+      { status: 502 },
+    )
+  }
+  clearTimeout(timer)
+  const reply = data?.choices?.[0]?.message?.content
+  if (typeof reply !== "string" || !reply.trim()) {
+    return NextResponse.json(
+      { error: `${opts.label} respondió sin contenido de texto; no se registró una respuesta vacía como éxito.` },
+      { status: 502 },
+    )
+  }
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
 }
@@ -317,14 +348,22 @@ async function answerWithOpenRouter(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
+      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      clearTimeout(timer)
+      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
+      continue
+    }
+    clearTimeout(timer)
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
@@ -402,14 +441,22 @@ async function answerWithFreePackage(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
+      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      clearTimeout(timer)
+      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
+      continue
+    }
+    clearTimeout(timer)
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
@@ -484,14 +531,22 @@ async function answerWithCohere(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
+      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      clearTimeout(timer)
+      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
+      continue
+    }
+    clearTimeout(timer)
     const content = Array.isArray(data?.message?.content) ? data.message.content : []
     const reply = content
       .filter((b: { type?: string }) => b?.type === "text")
