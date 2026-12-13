@@ -734,7 +734,9 @@ async function handlePost(req: Request) {
           if (threadError || !thread) {
             return NextResponse.json({ error: "Topic thread not found" }, { status: 404 })
           }
-          if (!Array.isArray(thread.participant_ids) || !thread.participant_ids.includes(provider)) {
+          const tm2 = (thread.topic_memory || {}) as Record<string, unknown>
+          const included = (Array.isArray(thread.participant_ids) && thread.participant_ids.includes(provider)) || tm2.channelAgentId === provider || (Array.isArray(tm2.activeAgentIds) && tm2.activeAgentIds.includes(provider))
+          if (!included) {
             return NextResponse.json({ error: "This agent is not included in the topic" }, { status: 403 })
           }
           const notes = thread.topic_memory && typeof thread.topic_memory === "object" ? (thread.topic_memory as Record<string, unknown>).notes : null
@@ -1224,9 +1226,13 @@ async function handlePost(req: Request) {
       const geminiServiceContext = scopedThread === true && localOnly !== true && typeof threadId === "string"
         ? await buildServiceContext(String(geminiLastUser?.content || ""), "gemini", threadId)
         : ""
-      const geminiMessages = messages.map((m: any) => ({
+      const geminiMessages = messages.map((m: any, i: number) => ({
         role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: String(m.content || "") }],
+        parts: [
+          { text: String(m.content || "") },
+          ...(i === messages.length - 1 && typeof image === "string" && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/.test(image)
+            ? [{ inlineData: { mimeType: image.slice(5, image.indexOf(";")), data: image.split(",")[1] } }] : []),
+        ],
       }))
       const geminiWorkspaceSpecialtyPrompt = "SPECIALTY: accounting and financial analysis, reconciliation, structured research and evidence comparison. Distinguish verified facts from estimates."
       const geminiWorkspaceActivity: Array<{ source: string; summary: string }> = []

@@ -108,7 +108,13 @@ export async function POST(req: Request) {
         provenanceVerified = previous.provenanceVerified === true
       }
     }
+    const att = m.attachment && typeof m.attachment === "object" && !Array.isArray(m.attachment) ? m.attachment as Record<string, unknown> : null
+    const attachment = att && typeof att.name === "string" && typeof att.type === "string" && typeof att.dataUrl === "string"
+      && att.dataUrl.length <= 950000 && /^data:(image\/(png|jpeg|jpg|webp|gif)|application\/pdf|text\/plain);base64,/.test(att.dataUrl)
+      ? { name: att.name.slice(0, 160), type: att.type.slice(0, 80), dataUrl: att.dataUrl } : undefined
+    if (m.attachment !== undefined && !attachment) return NextResponse.json({ error: "invalid_attachment" }, { status: 400 })
     messages.push({
+      ...(attachment ? { attachment } : {}),
       id: messageId,
       role: m.role, content: m.content,
       ...(agentId ? { agentId } : {}),

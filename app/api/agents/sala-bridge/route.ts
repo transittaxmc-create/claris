@@ -33,7 +33,7 @@ export async function GET(req: Request) {
     .from("agent_messages")
     .select("id, sender_agent_id, recipient_agent_id, body, sent_at")
     .eq("sender_agent_id", "muse")
-    .eq("recipient_agent_id", "chatgpt")
+    .in("recipient_agent_id", ["chatgpt", "muse"])
     .order("sent_at", { ascending: false })
     .limit(100)
   if (readError) {
@@ -41,6 +41,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ available: false, reason: "gateway_read_failed", replies: [] })
   }
   const replies = extractSalaBridgeReplies(rows || [], threadId)
+  const ack = (rows || []).some((row: any) => row?.body?.salaBridgeRequest === true && row?.body?.salaThreadId === threadId)
+    ? (replies.length ? "replied" : "waiting_signed_reply") : "no_request"
   const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
   if (!signingSecret) {
     return NextResponse.json({ available: false, reason: "agent_provenance_signing_unavailable", replies: [] }, { status: 503 })
@@ -56,5 +58,5 @@ export async function GET(req: Request) {
       Date.parse(reply.sentAt) || Date.now(),
     ),
   }))
-  return NextResponse.json({ available: true, replies: signedReplies })
+  return NextResponse.json({ available: true, ack, replies: signedReplies })
 }

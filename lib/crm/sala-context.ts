@@ -45,9 +45,9 @@ export function buildSalaContextBlock(input: {
 // Determinista, del hilo real — nunca inventado: título del primer
 // mensaje de Miguel, brief de sus notas, decisiones/pendientes de
 // las líneas etiquetadas en las respuestas y últimos mensajes.
-export type SalaMemo = { title: string; brief: string; decisions: string[]; pending: string[]; lastMessages: string[]; updatedAt: string }
+export type SalaMemo = { title: string; brief: string; decisions: string[]; pending: string[]; lastMessages: string[]; updatedAt: string; updatedBy: string; correction?: string }
 
-export function buildSalaMemo(input: { title?: string; notes?: string; messages: SalaContextMessage[]; agentNames: Record<string, string> }): SalaMemo {
+export function buildSalaMemo(input: { title?: string; notes?: string; messages: SalaContextMessage[]; agentNames: Record<string, string>; correction?: string }): SalaMemo {
   const convo = input.messages.filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim())
   const firstUser = convo.find((m) => m.role === "user")
   const decisions: string[] = []
@@ -65,12 +65,17 @@ export function buildSalaMemo(input: { title?: string; notes?: string; messages:
     decisions: Array.from(new Set(decisions)).slice(-6),
     pending: Array.from(new Set(pending)).slice(-6),
     lastMessages: salaHistoryLines(convo, input.agentNames, 4).split("\n").filter(Boolean),
-    updatedAt: new Date().toISOString(),
+    updatedAt: "", // sin reloj en render: causaba hidratación React #418
+    // §234: quién actualizó el memo = autor real del último intercambio
+    // (el agente que trabajó, Antigravity incluido, o Miguel). Nunca inventado.
+    updatedBy: (() => { const last = [...convo].reverse()[0]; if (!last) return "Sala (tema nuevo)"; return last.role === "user" ? "Miguel" : (last.agentName || input.agentNames[last.agentId || ""] || "Agente") })(),
+    ...(input.correction?.trim() ? { correction: input.correction.trim().slice(0, 1000) } : {}),
   }
 }
 
 export function salaMemoText(memo: SalaMemo): string {
   const lines = ["[MEMO DEL TEMA — " + memo.title + "]"]
+  if (memo.correction) lines.push("Corrección de Miguel (manda sobre el memo): " + memo.correction)
   if (memo.brief) lines.push("Brief: " + memo.brief)
   if (memo.decisions.length) lines.push("Decisiones:\n" + memo.decisions.map((d) => "- " + d).join("\n"))
   if (memo.pending.length) lines.push("Pendientes:\n" + memo.pending.map((d) => "- " + d).join("\n"))
