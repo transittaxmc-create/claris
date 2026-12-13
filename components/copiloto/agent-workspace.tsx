@@ -2413,9 +2413,9 @@ export function AgentWorkspace() {
 
           <div className="flex min-h-[48px] shrink-0 flex-nowrap items-center gap-2 overflow-x-auto border-b border-slate-800 px-2.5 py-1.5 sm:px-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl text-[#0A2540]" style={{ background: "linear-gradient(135deg, #FFC82E, #F5C518)" }}><Sparkles size={19} /></div>
-            <div className="min-w-[190px] flex-1">
+            <div className="min-w-0 max-w-[130px] flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base font-bold sm:text-[15px]">Team chat · Shared topic</h1>
+                <h1 className="truncate text-sm font-bold sm:text-[15px]">Team chat · Shared topic</h1>
                 <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : (coordinatorId === "none" ? "Owner-directed" : AGENT_NAMES[coordinatorId] + " leads")}</span>
               </div>
               <p className="text-xs text-slate-500 max-md:hidden">{statusText}</p>
