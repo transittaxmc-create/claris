@@ -75,3 +75,30 @@ test("each agent's initial activity write is inside its guarded request lifecycl
   assert.ok(runOne.indexOf("const resultPromise = callAgent") < runOne.indexOf("await addEvent(AGENT_NAMES[id] + \" empezó a trabajar\""))
   assert.match(runOne, /finally \{[\s\S]*?setWorkingIds\(\(current\) => current\.filter/)
 })
+
+
+test("Sala client deadline is longer than provider package budgets and always bounded", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const route = readFileSync("app/api/ai-chat/route.ts", "utf8")
+  assert.match(workspace, /AbortSignal\.timeout\(90000\)/)
+  assert.match(route, /export const maxDuration = 100/)
+  assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 80000/)
+  assert.doesNotMatch(route, /ANTIGRAVITY_BUDGET_MS = 270000/)
+})
+
+test("Sala reports timeout, cancellation and invalid provider responses instead of hanging", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const start = workspace.indexOf("const requestAgent = async")
+  const end = workspace.indexOf("// §92: the FULL transcript builder", start)
+  const request = workspace.slice(start, end)
+  assert.match(request, /Provider timed out after 90 seconds/)
+  assert.match(request, /Request paused or cancelled/)
+  assert.match(request, /invalid or empty response/)
+  assert.match(request, /!data\.reply\.trim\(\)/)
+})
+
+test("Cloud transcript persistence cannot hold the agent before provider execution for 15 seconds", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /signal: AbortSignal\.timeout\(8000\)/)
+  assert.doesNotMatch(workspace, /signal: AbortSignal\.timeout\(15000\)/)
+})
