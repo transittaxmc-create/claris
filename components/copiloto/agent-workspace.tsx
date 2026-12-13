@@ -1300,7 +1300,7 @@ export function AgentWorkspace() {
       if (used >= rule.limit) return { state: "exhausted", label: "Quota used up — usable again " + quotaResetLabel(rule) }
       return { state: "ready", label: (rule.limit - used) + " of " + rule.limit + " left " + (rule.period === "day" ? "today" : "this month") }
     }
-    return { state: "ready", label: AGENT_QUOTA_NOTES[id] || "Connected" }
+    return { state: "ready", label: AGENT_QUOTA_NOTES[id] || (id === "muse" ? "Agent Gateway route" : "Key saved · live API not tested") }
   }
 
   const renderQuotaLight = (id: ProviderId) => {
@@ -1500,7 +1500,7 @@ export function AgentWorkspace() {
         <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#0C2748] px-3 py-2">
           <span className="text-[13px] font-bold text-white">Live Share</span>
           <span className="rounded-full bg-[#F55036] px-2 py-0.5 text-[9px] font-bold text-white">ACTIVIDAD EN VIVO</span>
-          <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-400"><Users size={12} /> {connectedCount} conectado{connectedCount === 1 ? "" : "s"}</span>
+          <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-400"><Users size={12} /> {connectedCount} configurado{connectedCount === 1 ? "" : "s"}</span>
           <button type="button" onClick={() => setOpenDoc(null)} className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold text-slate-100 hover:bg-white/10" aria-label="Cerrar el archivo y volver"><ArrowLeft size={13} /> Volver</button>
         </div>
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] bg-[#0A2038] px-2 pt-1.5">
@@ -1530,7 +1530,7 @@ export function AgentWorkspace() {
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-white/[0.08] bg-[#0C2748] px-3 py-1.5 text-[10px] text-slate-400">
           <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Línea {cursorIdx + 1}, Col {colNo}</span>
           <span style={{ color }}>{AGENT_NAMES[docAgent]}</span>
-          <span>Live Share · {connectedCount} conectado{connectedCount === 1 ? "" : "s"} · Sin problemas</span>
+          <span>Live Share · {connectedCount} configurado{connectedCount === 1 ? "" : "s"} · Sin problemas</span>
         </div>
       </div>
     )
@@ -1555,7 +1555,7 @@ export function AgentWorkspace() {
       {renderProgress()}
       <div>
         <div className="text-[19px] font-bold tracking-tight text-white">Actividad en Vivo</div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds · {connectedCount} conectado{connectedCount === 1 ? "" : "s"}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds · {connectedCount} configurado{connectedCount === 1 ? "" : "s"}</div>
       </div>
       {/* §112: the short timeline at the top of the panel (Mera's
           point 6): the latest real action as the banner, then the
@@ -2245,7 +2245,7 @@ export function AgentWorkspace() {
     setNotice("")
   }
 
-  const statusText = !statusLoaded ? "Checking provider connections…" : statusError ? statusError : (mode === "coordinated" ? (AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates this topic.") : (coordinatorId === "none" ? "You direct this free conversation." : AGENT_NAMES[coordinatorId] + " coordinates the free conversation."))
+  const statusText = !statusLoaded ? "Checking saved provider keys…" : statusError ? statusError : (mode === "coordinated" ? (AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates this topic.") : (coordinatorId === "none" ? "You direct this free conversation." : AGENT_NAMES[coordinatorId] + " coordinates the free conversation."))
 
   const renderParticipant = (agent: typeof AGENTS[number]) => {
     const ready = statuses[agent.id]?.configured === true
@@ -2267,7 +2267,7 @@ export function AgentWorkspace() {
         </span>
         <span className={"flex shrink-0 items-center gap-1.5 text-[10px] font-semibold " + (quota.state === "needs-key" ? "text-amber-300" : quota.state === "exhausted" ? "text-rose-300" : selected ? "text-emerald-300" : "text-slate-500")}>
           <span className={"h-1.5 w-1.5 rounded-full " + (quota.state === "needs-key" ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : selected ? "bg-emerald-400" : "bg-slate-500")} />
-          {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "Active" : "Ready"}
+          {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "Active" : "Key saved"}
         </span>
       </button>
     )
@@ -2344,7 +2344,7 @@ export function AgentWorkspace() {
               <span className="text-[22px] font-bold tracking-tight text-white">Agentes</span>
               <span className="rounded-full bg-[#F5C518] px-3 py-1 text-[11px] font-bold text-[#0A2540]">Online</span>
             </div>
-            <div className="mt-0.5 text-xs text-slate-400">{participants.length} in this topic · {AGENTS.filter((agent) => statuses[agent.id]?.configured).length} connected</div>
+            <div className="mt-0.5 text-xs text-slate-400">{participants.length} in this topic · {AGENTS.filter((agent) => statuses[agent.id]?.configured).length} configured</div>
           </div>
           <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-slate-500">WORKING MODE</div>
           <div className="mb-3 grid grid-cols-2 gap-2">
@@ -2398,7 +2398,7 @@ export function AgentWorkspace() {
                     <span className="w-full truncate text-xs font-bold text-white">{agent.name}</span>
                     <span className={"flex items-center gap-1 text-[9px] font-semibold " + (selected ? "text-white/90" : quota.state === "needs-key" ? "text-amber-300" : quota.state === "exhausted" ? "text-rose-300" : "text-slate-400")}>
                       <span className={"h-1.5 w-1.5 rounded-full " + (quota.state === "needs-key" ? "bg-amber-300" : quota.state === "exhausted" ? "bg-rose-400" : "bg-emerald-400")} />
-                      {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "In topic" : "Ready"}
+                      {quota.state === "needs-key" ? "Needs key" : quota.state === "exhausted" ? "Quota used" : selected ? "In topic" : "Key saved"}
                     </span>
                   </button>
                 )
@@ -2410,7 +2410,7 @@ export function AgentWorkspace() {
               <div className="mb-1 text-xs font-semibold text-emerald-200">Connect your agents</div>
               <p className="mb-3 text-[11px] leading-5 text-slate-400">Add a missing provider key in CRM Settings → AGENTS — API KEYS. Keys stay private on the server; reopen this workspace to refresh connection status.</p>
               <div className="grid grid-cols-2 gap-2">
-                {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? "Connected" : "Needs key"}</span></div>)}
+                {AGENTS.map((agent) => <div key={agent.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 px-2 py-2"><span className="text-xs text-slate-200">{agent.name}</span><span className={"text-[10px] " + (statuses[agent.id]?.configured ? "text-emerald-300" : "text-amber-300")}>{statuses[agent.id]?.configured ? (agent.id === "muse" ? "Gateway route" : "Key saved") : "Needs key"}</span></div>)}
               </div>
               <p className="mt-3 text-[10px] leading-4 text-slate-500">Amani is in the room too (§146) — the same Amani from the main chat, through the Agent Gateway (identity “muse”), with no provider API key. Her switch is in the roster, like every agent’s.</p>
             </div>
