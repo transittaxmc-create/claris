@@ -2542,6 +2542,13 @@ export function AgentWorkspace() {
     return { label: (id === "muse" ? "Agent Gateway conectado" : "Llave guardada") + " — no está trabajando", cls: "text-amber-600" }
   }
   const liveAgents = AGENTS.filter((agent) => participants.includes(agent.id) || workingIds.includes(agent.id) || threadFilter === agent.id || statuses[agent.id]?.configured).slice(0, 8)
+  // §229 (Miguel 2026-12-13 09:43–09:48 EST): cuadrito de 1–2
+  // líneas por agente TRABAJANDO, cambiando en tiempo real con su
+  // último movimiento real del hilo (archivo/rama/deployment tal
+  // como el evento lo trae). Sin movimiento real no se inventa:
+  // dice que espera el primer paso. Quieto = no trabaja.
+  const lastMovement = (id: ProviderId) => [...messages].reverse().find((m) => m.role === "event" && (m.eventAgentId === id || m.eventSource === AGENT_NAMES[id]))?.content || ""
+  const isFull = (id: ProviderId) => FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true)
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant")
   const publishCandidate = !sending && lastAssistant && /(publicar|publish|deployment|commit|pull request|PR #)/i.test(lastAssistant.content) ? lastAssistant : null
 
@@ -2571,35 +2578,47 @@ export function AgentWorkspace() {
             barra de estado en la app de pantalla de inicio. */}
         <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#173B63] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#214D7A]" aria-label="Volver al CRM" title="Volver al CRM"><ArrowLeft size={20} /> CRM</a>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xl font-bold tracking-tight text-[#172B45] sm:text-2xl">Sala de Agentes</div>
+          <div className="truncate text-lg font-bold tracking-tight text-[#172B45] sm:text-xl">Sala de Agentes</div>
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Synced" : cloudState === "local" ? "Local record" : "Connecting"} · {workingIds.length ? "● " + workingIds.length + " trabajando ahora · movimiento en vivo" : "○ Nadie trabajando"} · {participants.length} en el tema</div>
         </div>
         <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 lg:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
         <div className="relative shrink-0">
-          <button type="button" onClick={() => setTeamMenuOpen((value) => !value)} aria-haspopup="true" aria-expanded={teamMenuOpen} className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Users size={15} /> <span className="hidden sm:inline">Team</span><ChevronDown size={13} className={teamMenuOpen ? "rotate-180 transition" : "transition"} /></button>
+          <button type="button" onClick={() => setTeamMenuOpen((value) => !value)} aria-haspopup="true" aria-expanded={teamMenuOpen} aria-label="Agents: activate and permissions" title="Agents — ACTIVATE / PERMISSIONS FULL" className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><span aria-hidden="true" className="text-base leading-none">👤</span> <span className="hidden sm:inline">Agents</span><ChevronDown size={13} className={teamMenuOpen ? "rotate-180 transition" : "transition"} /></button>
           {teamMenuOpen && (
-            <div className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[72vh] w-[min(92vw,360px)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 text-slate-800 shadow-2xl">
+            <div className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[72vh] w-[min(94vw,400px)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 text-slate-800 shadow-2xl">
               <div className="flex items-center justify-between px-2 py-1">
                 <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-400">ALL AGENTS</span>
                 <button type="button" onClick={() => setTeamMenuOpen(false)} className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10">Close</button>
               </div>
-              <p className="px-2 pb-2 text-[10px] leading-4 text-slate-400">Flip a switch to bring an agent into the room — several can be on at once. An agent is available when its key or Gateway route is configured. A saved key does not prove the provider API is responding. Red light: quota used up, with the time it can be used again.</p>
+              <p className="px-2 pb-2 text-[11px] leading-4 text-slate-500"><strong>ACTIVATE</strong> = the agent participates and gives its opinion. <strong>PERMISSIONS FULL</strong> = it may modify code / deployment / GitHub / Supabase / Vercel. Opinion only without FULL: it does not touch code. Tap a name (Chat) to open its own conversation.</p>
               <div className="space-y-1">
                 {AGENTS.map((agent) => {
                   const ready = statuses[agent.id]?.configured === true
                   const selected = participants.includes(agent.id)
+                  const full = isFull(agent.id)
+                  const working = workingIds.includes(agent.id)
                   return (
-                    <div key={agent.id} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5" style={selected ? { backgroundColor: AGENT_COLORS[agent.id] + "1f", boxShadow: "inset 0 0 0 1px " + AGENT_COLORS[agent.id] + "59" } : undefined}>
+                    <div key={agent.id} className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2.5" style={selected ? { backgroundColor: AGENT_COLORS[agent.id] + "1f", boxShadow: "inset 0 0 0 1px " + AGENT_COLORS[agent.id] + "59" } : undefined}>
                       <AgentAvatar id={agent.id} size={34} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
+                        <span className="block text-[10px] font-semibold text-slate-500">{working ? "● working now" : !selected ? "off" : full ? "can modify (FULL)" : "opinion only"}</span>
                         {renderQuotaLight(agent.id)}
                         <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="mt-0.5 block text-[11px] text-sky-300 underline decoration-dotted underline-offset-2">Get key ↗</a>
                       </span>
                       <button type="button" onClick={() => { if (ready && !sending) { openDirectChat(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-9 shrink-0 rounded-full border border-white/15 px-3 text-[11px] font-semibold text-slate-100 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
-                      <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in the team conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-600") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
-                        <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (selected ? "left-6" : "left-1")} />
-                      </button>
+                      <span className="flex shrink-0 flex-col items-center gap-0.5">
+                        <span className="text-[8px] font-bold tracking-wide text-emerald-700">ACTIVATE</span>
+                        <button type="button" role="switch" aria-checked={selected} aria-label={"ACTIVATE " + agent.name + " to participate and give its opinion"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-400") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
+                          <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (selected ? "left-6" : "left-1")} />
+                        </button>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-center gap-0.5">
+                        <span className="text-[8px] font-bold tracking-wide text-amber-700">FULL</span>
+                        <button type="button" role="switch" aria-checked={full} aria-label={"PERMISSIONS FULL for " + agent.name + ": modify code, deployment, GitHub, Supabase, Vercel"} disabled={sending || participantSaving} onClick={() => void setFullAccess(agent.id, !full)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (full ? "bg-amber-400" : "bg-slate-400") + (sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
+                          <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (full ? "left-6" : "left-1")} />
+                        </button>
+                      </span>
                     </div>
                   )
                 })}
@@ -2692,8 +2711,8 @@ export function AgentWorkspace() {
           </div>
           {/* Room controls are available from the compact Settings and Team menus. */}
 
-          <div className="flex min-h-[58px] shrink-0 flex-nowrap items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 sm:px-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl text-[#0A2540]" style={{ background: "linear-gradient(135deg, #FFC82E, #F5C518)" }}><Sparkles size={19} /></div>
+          <div className="flex min-h-[44px] shrink-0 flex-nowrap items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-3 py-1.5 sm:px-6 md:min-h-[58px] md:py-2">
+            <div className="hidden h-10 w-10 items-center justify-center rounded-2xl text-[#0A2540] md:flex" style={{ background: "linear-gradient(135deg, #FFC82E, #F5C518)" }}><Sparkles size={19} /></div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate text-base font-bold text-[#172B45] sm:text-lg">{threadFilter === "all" ? "Team conversation" : AGENT_NAMES[threadFilter]}</h1>
@@ -2737,10 +2756,10 @@ export function AgentWorkspace() {
               room — a big button that creates the project, opens
               the Sala and loads the agents Miguel has connected,
               with the common brief pinned. No extra configuration. */}
-          {!roomOpen && threadFilter === "all" && (
+          {!roomOpen && threadFilter === "all" && messages.length === 0 && (
           <div className="shrink-0 px-3 pt-3 sm:px-6">
             <div className="mx-auto w-full max-w-[1400px]">
-              <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#F5C518] px-4 py-4 text-base font-extrabold tracking-wide text-[#0B2A4A] shadow-[0_6px_20px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar sala de agentes con un clic"><Users size={20} /> INICIAR SALA DE AGENTES</button>
+              <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#F5C518] px-4 py-2.5 text-sm font-extrabold tracking-wide text-[#0B2A4A] shadow-[0_6px_20px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar sala de agentes con un clic"><Users size={20} /> INICIAR SALA DE AGENTES</button>
               <p className="mt-1.5 text-center text-[11px] text-slate-400">Un clic: crea el proyecto, abre la Sala y carga los agentes con su rol — brief común fijado, sin configuración extra.</p>
             </div>
           </div>
@@ -2773,10 +2792,10 @@ export function AgentWorkspace() {
             </div>
           )}
 
-          <div className="shrink-0 px-3 pt-2 md:hidden">
+          <div className="shrink-0 px-3 pt-2 xl:hidden">
             <button type="button" aria-expanded={panelsOpen} onClick={() => setPanelsOpen((v) => !v)} className="flex w-full items-center justify-between rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200"><span>Project brief & progress</span><span className="text-[#F5C518]">{panelsOpen ? "Hide" : "Show"}</span></button>
           </div>
-          <div className={"shrink-0 px-3 pt-3 sm:px-6" + (panelsOpen ? "" : " max-md:hidden")}>
+          <div className={"shrink-0 px-3 pt-3 sm:px-6" + (panelsOpen ? "" : " max-xl:hidden")}>
             <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <Pin size={15} className="text-[#F5C518]" />
@@ -2815,7 +2834,7 @@ export function AgentWorkspace() {
             </div>
           )}
           {!activityOpen && !roomOpen && threadFilter === "all" && (
-            <div className={"shrink-0 px-3 pt-3 sm:px-6 xl:hidden" + (panelsOpen ? "" : " max-md:hidden")}>
+            <div className={"shrink-0 px-3 pt-3 sm:px-6 xl:hidden" + (panelsOpen ? "" : " max-xl:hidden")}>
               <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-white/[0.06] bg-[#0B2440] p-3">
                 {renderProgress()}
               </div>
@@ -2847,7 +2866,7 @@ export function AgentWorkspace() {
                   viewer's own Volver. Below xl the viewer lives
                   inside the Live Activity full screen instead. */}
               {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
-              <div ref={scrollRef} className={"min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5" + (openDoc ? " xl:hidden" : "")}>
+              <div ref={scrollRef} style={{ background: "#EFEAE2" }} className={"min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 sm:px-6 sm:py-4" + (openDoc ? " xl:hidden" : "")}>
                 {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-[15px] leading-6 text-amber-100">{notice}</div>}
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}
                 {statusError && (statusError === "Sign in to the CRM to use provider agents." ? (
@@ -2887,17 +2906,17 @@ export function AgentWorkspace() {
                 )}
                 {/* §226 Sala EN VIVO: estado honesto + controles. */}
                 <div className="sticky top-0 z-20 mx-auto w-full max-w-[1440px] bg-[#F4F7FB]/95 px-1 pb-2 pt-1 backdrop-blur sm:px-3" aria-label="Estado en vivo de los agentes">
-                  <div className="mb-1 text-[11px] font-bold tracking-[0.14em] text-slate-500">AGENTES — ESTADO REAL {workingIds.length ? "· ● " + workingIds.length + " TRABAJANDO AHORA" : "· ○ NADIE TRABAJANDO"}</div>
-                  <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible">
-                    {liveAgents.map((agent) => { const st = liveStatus(agent.id); return (
-                      <div key={agent.id} className="flex min-w-[230px] shrink-0 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:min-w-0">
-                        <AgentAvatar id={agent.id} size={32} />
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[13px] font-bold text-[#172B45]">{agent.name}{agent.id === "muse" ? " · Agent Gateway" : ""}</div>
-                          <div className={"truncate text-[11px] font-semibold " + st.cls}>{st.label}</div>
-                        </div>
-                      </div>) })}
-                  </div>
+                  {workingIds.length === 0 ? (
+                    <div className="text-[11px] font-bold tracking-[0.08em] text-slate-500">○ NADIE TRABAJANDO — activa un agente en 👤</div>
+                  ) : (
+                    <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Agentes trabajando ahora">
+                      {workingIds.map((id) => { const since = workingSince[id]; const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0; const move = lastMovement(id); return (
+                        <div key={id} className="min-w-[220px] max-w-[300px] shrink-0 rounded-xl border border-emerald-200 bg-white px-2.5 py-1.5 shadow-sm">
+                          <div className="truncate text-[12px] font-bold text-[#172B45]">● {AGENT_NAMES[id]} · {secs}s{since ? " · desde " + exactTime(since) : ""}</div>
+                          <div className="truncate text-[11px] font-semibold text-emerald-700">{move || "working — waiting for its first real step…"}</div>
+                        </div>) })}
+                    </div>
+                  )}
                   {(sending || (sala.hung || []).length > 0) && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {sending && !livePaused && <button type="button" onClick={pauseLive} className="min-h-10 rounded-full border border-slate-300 bg-white px-4 text-[13px] font-bold text-[#172B45]">⏸ Pausar</button>}
@@ -2949,7 +2968,7 @@ export function AgentWorkspace() {
                       )}
                       <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (isOwnerMessage ? "max-w-[94%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[82%]" : "max-w-[94%] rounded-2xl rounded-tl-md text-slate-50 sm:max-w-[84%]")}
                         style={isOwnerMessage
-                          ? { background: "linear-gradient(135deg, #E4EFFB, #D8E8F8)", boxShadow: "inset 0 0 0 1px #C7D9EC" }
+                          ? { background: "#D9FDD3", boxShadow: "inset 0 0 0 1px #BFE8B8" }
                           : message.role === "assistant"
                             ? { background: "#FFFFFF", boxShadow: "inset 3px 0 0 " + (agentColor || "#4B78A8") + ", inset 0 0 0 1px #E3EAF2" }
                             : { background: "#F1F5F9", boxShadow: "inset 3px 0 0 #94A3B8, inset 0 0 0 1px #E2E8F0" }}>
@@ -3025,7 +3044,7 @@ export function AgentWorkspace() {
                       {listening ? <MicOff size={19} /> : <Mic size={19} />}
                       {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#0C2748]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={3} placeholder={sending ? "Escribe mientras trabajan: «espera», «cambia esto»…" : threadFilter === "all" ? "Message the team…" : "Message " + AGENT_NAMES[threadFilter] + " privately…"} className="max-h-56 min-h-[88px] flex-1 resize-y bg-transparent px-3 py-3 text-[17px] leading-7 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50" />
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={1} placeholder={sending ? "Escribe mientras trabajan: «espera», «cambia esto»…" : threadFilter === "all" ? "Message the team…" : "Message " + AGENT_NAMES[threadFilter] + " privately…"} className="max-h-40 min-h-[44px] flex-1 resize-y bg-transparent px-3 py-2 text-[17px] leading-6 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"hidden h-10 w-10 shrink-0 items-center justify-center rounded-full sm:flex " + (voiceReply ? "bg-[#F5C518]/20 text-[#F5C518]" : "text-slate-500 hover:bg-white/10")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
                     <button type="button" onClick={() => void send()} disabled={!input.trim() || !threadId || (threadFilter === "all" && !participants.length && coordinatorId === "none" && mode === "free") || (threadFilter !== "all" && !statuses[threadFilter]?.configured)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white shadow-sm hover:bg-[#214D7A] disabled:cursor-not-allowed disabled:opacity-40" aria-label={threadFilter === "all" ? "Send message to team" : "Send private message to " + AGENT_NAMES[threadFilter]}>{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
                   </div>
