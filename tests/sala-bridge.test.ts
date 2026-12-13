@@ -50,7 +50,7 @@ test("only marked replies for the exact thread extract; mirror/request rows neve
 
 test("import is idempotent by stable gateway id and paints Amani with her name", () => {
   const replies = extractSalaBridgeReplies(
-    [{ id: "r1", sent_at: "2026-12-10T12:05:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Aquí estoy." } }],
+    [{ id: "r1", sender_agent_id: "muse", recipient_agent_id: "chatgpt", sent_at: "2026-12-10T12:05:00Z", body: { salaBridgeReply: true, salaThreadId: THREAD, text: "Aquí estoy." } }],
     THREAD,
   )
   const first = planSalaBridgeImport(["u1"], replies, () => "7:05 AM")
@@ -76,4 +76,29 @@ test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports repli
   assert.match(bridgeRoute, /\.eq\("recipient_agent_id", "chatgpt"\)/)
   const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
   assert.doesNotMatch(keys, /muse: geminiStatus/)
+})
+
+
+test("a stale cloud poll never removes messages already visible in the Sala", () => {
+  const local = [
+    { id: "user-1", role: "user", content: "Hola" },
+    { id: "reply-1", role: "assistant", content: "Respuesta recién recibida" },
+  ]
+  const staleCloud = [
+    { id: "user-1", role: "user", content: "Hola" },
+  ]
+  const merged = mergeThreadMessages(local, staleCloud)
+  assert.deepEqual(merged.map((message) => message.id), ["user-1", "reply-1"])
+  assert.equal(merged[1].content, "Respuesta recién recibida")
+})
+
+test("cloud poll adds unseen messages once and refreshes metadata without duplication", () => {
+  const local = [{ id: "m1", content: "Hola", verified: false }]
+  const remote = [
+    { id: "m1", content: "Hola", verified: true },
+    { id: "m2", content: "Respuesta", verified: true },
+  ]
+  const merged = mergeThreadMessages(local, remote)
+  assert.deepEqual(merged, remote)
+  assert.equal(mergeThreadMessages(merged, remote).length, 2)
 })
