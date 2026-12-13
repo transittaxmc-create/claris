@@ -2632,7 +2632,9 @@ export function AgentWorkspace() {
                       <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (isOwnerMessage ? "max-w-[94%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[82%]" : "max-w-[94%] rounded-2xl rounded-tl-md text-slate-50 sm:max-w-[84%]")}
                         style={isOwnerMessage
                           ? { background: "linear-gradient(135deg, #FFD84D, #F5C518)" }
-                          : { background: message.role === "assistant" ? "#16324F" : "#0B2440", boxShadow: "inset 3px 0 0 " + (agentColor || "#64748B") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
+                          : message.role === "assistant"
+                            ? { background: "#16324F", boxShadow: "inset 3px 0 0 " + (agentColor || "#14365E") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }
+                            : { background: "#0B2440", boxShadow: "inset 3px 0 0 #64748B, inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
                         {(message.role === "assistant" || !isOwnerMessage) && (
                           <div className="mb-0.5 flex items-baseline gap-2">
                             <span className="text-[15px] font-bold" style={{ color: agentColor || (userOrigin === "amani" ? "#14B8A6" : "#94A3B8") }}>{label}</span>
