@@ -9,6 +9,7 @@ import {
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
+import { isSalaConversationMessage } from "@/lib/crm/sala-message-visibility"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -1044,8 +1045,13 @@ export function AgentWorkspace() {
     return Array.from(seen)
   }, [messages])
   const visibleMessages = useMemo(() => {
-    if (threadFilter === "all" || !threadAuthors.includes(threadFilter)) return messages
-    return messages.filter((m) => m.role === "user" || (m.role === "assistant" && m.agentId === threadFilter))
+    // Keep the transcript conversational: internal room lifecycle,
+    // routing, queue and polling events stay in Live Activity, not as
+    // noisy chat bubbles. Owner-requested closing/project summaries
+    // remain visible as durable conversation records.
+    const conversation = messages.filter(isSalaConversationMessage)
+    if (threadFilter === "all" || !threadAuthors.includes(threadFilter)) return conversation
+    return conversation.filter((m) => m.role === "user" || (m.role === "assistant" && m.agentId === threadFilter) || m.role === "event")
   }, [messages, threadFilter, threadAuthors])
   const fileTouches = useMemo(() => messages.map(parseFileTouch).filter((touch): touch is FileTouch => touch !== null), [messages])
   const fileMap = useMemo(() => {
@@ -2588,7 +2594,7 @@ export function AgentWorkspace() {
                   </form>
                 ) : <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-700/40 bg-amber-950/30 p-3 text-sm text-amber-200"><AlertCircle className="mr-2 inline" size={14} />{statusError}</div>)}
                 
-                {messages.length === 0 && (
+                {visibleMessages.length === 0 && (
                   <div className="mx-auto mt-10 max-w-[1080px] rounded-2xl border border-slate-800 bg-[#0E2C4E] p-6 sm:p-8">
                     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#14365E]"><Sparkles size={22} /></div>
                     <h2 className="text-xl font-semibold">One topic. One conversation. Coordinated agents.</h2>
