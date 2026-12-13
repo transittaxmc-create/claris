@@ -11,6 +11,7 @@ import {
   planSalaBridgeImport,
 } from "../lib/crm/sala-bridge.ts"
 import { mergeThreadMessages } from "../lib/crm/sala-message-merge.ts"
+import { isSalaConversationMessage } from "../lib/crm/sala-message-visibility.ts"
 
 const THREAD = "11111111-2222-4333-8444-555555555555"
 
@@ -102,4 +103,14 @@ test("cloud poll adds unseen messages once and refreshes metadata without duplic
   const merged = mergeThreadMessages(local, remote)
   assert.deepEqual(merged, remote)
   assert.equal(mergeThreadMessages(merged, remote).length, 2)
+})
+
+test("Sala transcript hides operational clutter but preserves real conversation and closing records", () => {
+  assert.equal(isSalaConversationMessage({ role: "user" }), true)
+  assert.equal(isSalaConversationMessage({ role: "assistant" }), true)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "workspace" }), false)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani" }), false)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "closing summary" }), true)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "finalizar proyecto" }), true)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "resumen automático" }), true)
 })
