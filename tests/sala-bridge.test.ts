@@ -136,3 +136,12 @@ test("initial Sala load restores the selected empty thread instead of jumping in
   assert.equal(chooseInitialSalaThread(threads, null)?.id, "new-empty")
   assert.equal(chooseInitialSalaThread([{ id: "only-old", messages: [{ id: "m1" }] }], null), null)
 })
+
+
+test("legacy Sala test prompts are not attributed to Miguel", () => {
+  assert.equal(salaUserMessageOrigin("PRUEBA DE MIGUEL — pasada por Amani a Gemini en la Sala del CRM"), "amani")
+  assert.equal(salaUserMessageOrigin("ORDEN DE MIGUEL — pasada por Amani a Gemini"), "amani")
+  assert.equal(salaUserMessageOrigin("[INICIAR DEBATE — el brief común va a todos los agentes]"), "system")
+  assert.equal(salaUserMessageOrigin("[SLASH /ideas — propuestas al instante]"), "system")
+  assert.equal(salaUserMessageOrigin("Hola Gemini, revisa este archivo."), "owner")
+})
