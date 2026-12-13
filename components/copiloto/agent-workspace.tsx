@@ -1508,7 +1508,7 @@ export function AgentWorkspace() {
         </div>
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] bg-[#0A2038] px-2 pt-1.5">
           {tabs.map((touch) => (
-            <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className={"flex shrink-0 items-center gap-1.5 rounded-t-lg px-2.5 py-1.5 text-[11px] font-medium " + (touch.file === openDoc.file ? "bg-[#081E33] text-white" : "text-slate-400 hover:text-slate-200")} aria-label={"Abrir " + touch.file}>
+            <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className={"flex shrink-0 items-center gap-1.5 rounded-t-lg px-2.5 py-1.5 text-[11px] font-medium " + (touch.file === openDoc.file ? "bg-[#081E33] text-white" : "text-slate-400 hover:text-slate-200")} aria-label={"Open " + touch.file}>
               <FileText size={12} style={{ color: AGENT_COLORS[touch.agentId] }} />
               <span className="max-w-[180px] truncate">{touch.file}</span>
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: AGENT_COLORS[touch.agentId] }} />
@@ -1580,7 +1580,7 @@ export function AgentWorkspace() {
       {liveFocus && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-[#F5C518]/40 bg-[#F5C518]/10 px-3 py-2">
           <span className="text-[11px] font-semibold text-slate-100">Showing activity for <span style={{ color: AGENT_COLORS[liveFocus] }}>{AGENT_NAMES[liveFocus]}</span></span>
-          <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>
+          <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-100 hover:bg-white/10">Show all</button>
         </div>
       )}
       {/* §112: on phone/tablet the open file shows inside this view;
@@ -1649,7 +1649,7 @@ export function AgentWorkspace() {
           <div key={event.id} className="mb-1.5 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
             <span className={"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg " + (event.eventStatus === "failed" ? "bg-rose-400/15 text-rose-300" : event.eventStatus === "started" ? "bg-sky-400/15 text-sky-300" : "bg-white/[0.06] text-slate-300")}><Zap size={12} /></span>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2"><span className="truncate text-[10px] font-bold text-slate-200">{event.eventSource || "Workspace"}</span><span className="shrink-0 text-[10px] text-slate-500">{event.time}</span></div>
+              <div className="flex items-center justify-between gap-2"><span className="truncate text-[10px] font-bold text-slate-200">{event.eventSource === "sala" ? "Room" : event.eventSource === "finalizar proyecto" ? "Finish project" : event.eventSource === "resumen automático" ? "Automatic summary" : event.eventSource || "Workspace"}</span><span className="shrink-0 text-[10px] text-slate-500">{event.time}</span></div>
               <p className="text-[10px] leading-4 text-slate-400">{event.content}</p>
             </div>
             <span className={"shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold " + (event.eventStatus === "failed" ? "bg-rose-400/15 text-rose-300" : event.eventStatus === "completed" ? "bg-emerald-400/15 text-emerald-300" : event.eventStatus === "started" ? "bg-sky-400/15 text-sky-300" : "bg-amber-400/15 text-amber-300")}>{event.eventStatus || "info"}</span>
@@ -1914,7 +1914,7 @@ export function AgentWorkspace() {
       const reason = error instanceof Error ? error.message : "Connection error"
       next = [...next, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agentId] + " failed: " + reason, time: timeLabel(), eventStatus: "failed", eventSource: AGENT_NAMES[agentId], eventVerified: true }]
       if (clearHungId && clearHungId !== agentId) updateSala({ hung: Array.from(new Set([...(salaRef.current.hung || []), agentId])) })
-      setNotice(AGENT_NAMES[agentId] + " tampoco respondió: " + reason)
+      setNotice(AGENT_NAMES[agentId] + " did not respond: " + reason)
     }
     setMessages(next); saveLocal(threadId, next)
     await saveCloud(threadId, participants, next)
@@ -2564,7 +2564,7 @@ export function AgentWorkspace() {
                   <div className="truncate text-base font-bold text-white">{liveFocus ? "Activity · " + AGENT_NAMES[liveFocus] : "Live Activity"}</div>
                   <div className="truncate text-[10px] text-slate-400">Select another avatar to switch agents</div>
                 </div>
-                {liveFocus && <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>}
+                {liveFocus && <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-slate-100 hover:bg-white/10">Show all</button>}
                 {/* §116: también desde la Live Activity (pantalla
                     completa que tapa el header) hay salida directa al
                     CRM, sin tener que volver primero a la Sala. */}
