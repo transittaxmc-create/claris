@@ -30,7 +30,13 @@ export function chooseInitialSalaThread<T extends { id: string; messages?: unkno
   preferredId: string | null,
 ): T | null {
   const preferred = preferredId ? threads.find((thread) => thread.id === preferredId) : undefined
-  if (preferred) return preferred
+  if (preferred && Array.isArray(preferred.messages) && preferred.messages.length === 0) return preferred
+  const preferredHasOwnerConversation = Boolean(preferred && Array.isArray(preferred.messages) && preferred.messages.some((entry) => {
+    if (!entry || typeof entry !== "object") return false
+    const message = entry as { role?: unknown; content?: unknown }
+    return message.role === "user" && typeof message.content === "string" && salaUserMessageOrigin(message.content) === "owner"
+  }))
+  if (preferred && preferredHasOwnerConversation) return preferred
   return threads.find((thread) => Array.isArray(thread.messages) && thread.messages.length === 0) || null
 }
 
