@@ -2491,9 +2491,9 @@ export function AgentWorkspace() {
     liveAbortRef.current = new AbortController(); interventionsRef.current = []
     setNotice("")
     try {
-      // Persist in the background: cloud latency must not delay the provider call.
+      // Provider-first: the user turn stays in local storage immediately;
+      // the complete turn is persisted after the provider returns.
       const topicReady = cloudState === "saved"
-      void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
       nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " empezó a trabajar" + (agent === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", time: timeLabel(), at: Date.now(), eventStatus: "started", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
       setMessages(nextMessages); saveLocal(threadId, nextMessages)
       const result = await requestAgent(agent, payload, false, "free", false, !topicReady, att?.type.startsWith("image/") ? att.dataUrl : undefined)
@@ -2525,6 +2525,9 @@ export function AgentWorkspace() {
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Connection error"
+      nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " failed: " + reason, time: timeLabel(), eventStatus: "failed", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
+      setMessages(nextMessages); saveLocal(threadId, nextMessages)
+      void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
       setNotice(AGENT_NAMES[agent] + " could not respond: " + reason)
     } finally {
       setWorkingIds([]); setWorkingSince({}); liveAbortRef.current = null
