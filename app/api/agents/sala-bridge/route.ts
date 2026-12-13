@@ -41,6 +41,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ available: false, reason: "gateway_read_failed", replies: [] })
   }
   const replies = extractSalaBridgeReplies(rows || [], threadId)
+  const instructions = (rows || [])
+    .filter((row: any) => row?.body?.salaInstruction === true && typeof row?.body?.text === "string" && row.body.text.trim()
+      && (!row.body.salaThreadId || row.body.salaThreadId === threadId))
+    .map((row: any) => ({ gatewayId: row.id, recipient: row.body.recipientName || row.recipient_agent_id, recipientName: row.body.recipientName || row.recipient_agent_id, text: row.body.text, sentAt: row.sent_at || "" }))
+    .sort((a: any, b: any) => String(a.sentAt).localeCompare(String(b.sentAt)))
   const ack = (rows || []).some((row: any) => row?.body?.salaBridgeRequest === true && row?.body?.salaThreadId === threadId)
     ? (replies.length ? "replied" : "waiting_signed_reply") : "no_request"
   const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
@@ -58,5 +63,5 @@ export async function GET(req: Request) {
       Date.parse(reply.sentAt) || Date.now(),
     ),
   }))
-  return NextResponse.json({ available: true, ack, replies: signedReplies })
+  return NextResponse.json({ available: true, ack, instructions, replies: signedReplies })
 }

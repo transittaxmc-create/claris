@@ -339,9 +339,11 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         className="amanibtn"
         aria-label={tx("Agents Room")}
         title={tx("Agents Room")}
-        onClick={() => {
-          // §109: la puerta de agentes abre LA SALA (/agents) — la
-          // vista vieja de este panel ya no es lo primero que se ve.
+        onPointerDown={() => { try { const l = document.createElement("link"); l.rel = "prefetch"; l.href = "/agents"; document.head.appendChild(l) } catch {} }}
+        onClick={(e) => {
+          // §236: reacción inmediata al toque + navegación sin demora.
+          const btn = e.currentTarget as HTMLButtonElement
+          btn.style.opacity = "0.6"; btn.textContent = "Abriendo…"
           try { window.location.assign("/agents") } catch {}
         }}
       >

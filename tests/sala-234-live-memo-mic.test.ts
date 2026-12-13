@@ -34,7 +34,7 @@ test("§234 cuadrito por agente activo: quieto = no trabaja, segundos reales", (
 })
 test("§234 Search topics grande y legible", () => {
   assert.match(ws, /placeholder="Search topics"/)
-  assert.match(ws, /min-h-12 min-w-0 flex-1[^"]*text-\[17px\] font-semibold text-slate-900/)
+  assert.match(ws, /min-h-12 min-w-0 flex-1[^"]*text-\[18px\] font-semibold text-slate-900/)
 })
 test("§234 Dixie y Claude en lista con ruta propia; Claude FULL no simulado", () => {
   assert.match(ws, /id: "deepseek", name: "Dixie"/)
