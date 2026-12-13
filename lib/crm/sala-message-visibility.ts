@@ -33,3 +33,13 @@ export function chooseInitialSalaThread<T extends { id: string; messages?: unkno
   if (preferred) return preferred
   return threads.find((thread) => Array.isArray(thread.messages) && thread.messages.length === 0) || null
 }
+
+export type SalaUserMessageOrigin = "owner" | "amani" | "system"
+
+/** Older test/debate prompts were stored as role=user; identify their real source. */
+export function salaUserMessageOrigin(content: string): SalaUserMessageOrigin {
+  const text = content.trimStart()
+  if (/^(?:PRUEBA|ORDEN) DE MIGUEL\s*[—-]\s*pasada por Amani\b/i.test(text)) return "amani"
+  if (/^\[(?:INICIAR DEBATE|SLASH \/ideas)\b/i.test(text)) return "system"
+  return "owner"
+}
