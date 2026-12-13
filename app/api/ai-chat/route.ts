@@ -194,7 +194,16 @@ async function answerWithAnthropic(opts: {
     )
   }
 
-  const data = await response.json()
+  let data: any
+  try {
+    data = await response.json()
+  } catch {
+    clearTimeout(timer)
+    return NextResponse.json(
+      { error: "Anthropic no entregó un cuerpo JSON válido antes del timeout." },
+      { status: 502 },
+    )
+  }
   clearTimeout(timer)
   const reply = Array.isArray(data?.content)
     ? data.content
@@ -267,7 +276,16 @@ async function answerWithOpenAICompatible(opts: {
     )
   }
 
-  const data = await response.json()
+  let data: any
+  try {
+    data = await response.json()
+  } catch {
+    clearTimeout(timer)
+    return NextResponse.json(
+      { error: `${opts.label} no entregó un cuerpo JSON válido antes del timeout.` },
+      { status: 502 },
+    )
+  }
   clearTimeout(timer)
   const reply = data?.choices?.[0]?.message?.content
   if (typeof reply !== "string" || !reply.trim()) {
@@ -337,7 +355,14 @@ async function answerWithOpenRouter(opts: {
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      clearTimeout(timer)
+      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
+      continue
+    }
     clearTimeout(timer)
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
@@ -506,7 +531,14 @@ async function answerWithCohere(opts: {
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      clearTimeout(timer)
+      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
+      continue
+    }
     clearTimeout(timer)
     const content = Array.isArray(data?.message?.content) ? data.message.content : []
     const reply = content
