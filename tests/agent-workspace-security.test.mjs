@@ -554,7 +554,7 @@ test("every agent carries its own specialty color (§90)", () => {
   // The color paints the name, the avatar and the bubble frame
   assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "1f"/)
   assert.match(workspace, /boxShadow: "inset 0 0 0 1px " \+ AGENT_COLORS\[agent\.id\] \+ "59"/)
-  assert.match(workspace, /boxShadow: "inset 3px 0 0 " \+ \(agentColor \|\| "#14365E"\)/)
+  assert.match(workspace, /boxShadow: "inset 3px 0 0 " \+ \(agentColor \|\| "#4B78A8"\) \+ ", inset 0 0 0 1px #E3EAF2"/)
 })
 
 test("the team dropdown lists every agent with name, switch and quota light (§90)", () => {

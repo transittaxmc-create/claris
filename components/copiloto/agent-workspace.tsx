@@ -2897,7 +2897,7 @@ export function AgentWorkspace() {
           </div>
         </section>
       </main>
-<style jsx global>{`        [data-sala-redesign="light"] { color-scheme: light; }
+<style>{`        [data-sala-redesign="light"] { color-scheme: light; }
         [data-sala-redesign="light"] main, [data-sala-redesign="light"] section { background-color: #F4F7FB; }
         [data-sala-redesign="light"] [class*="bg-[#0B2440]"], [data-sala-redesign="light"] [class*="bg-[#0C2748]"], [data-sala-redesign="light"] [class*="bg-[#0E2C4E]"], [data-sala-redesign="light"] [class*="bg-[#081E33]"], [data-sala-redesign="light"] [class*="bg-[#0A2038]"] { background-color: #FFFFFF !important; color: #263B54 !important; }
         [data-sala-redesign="light"] [class*="border-slate-800"], [data-sala-redesign="light"] [class*="border-white/"] { border-color: #E3EAF2 !important; }
