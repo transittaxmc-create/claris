@@ -1047,11 +1047,6 @@ export function AgentWorkspace() {
   // thread gets the screen; one bar opens/closes both.
   const [panelsOpen, setPanelsOpen] = useState(false)
   const [threadFilter, setThreadFilter] = useState<"all" | ProviderId>("all")
-  const threadAuthors = useMemo(() => {
-    const seen = new Set<ProviderId>()
-    for (const m of messages) if (m.role === "assistant" && m.agentId) seen.add(m.agentId)
-    return Array.from(seen)
-  }, [messages])
   const visibleMessages = useMemo(() => {
     // Direct agent chats are isolated channels: only messages explicitly
     // tagged for this provider are shown. Team-room messages never leak in.
