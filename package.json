@@ -10,7 +10,6 @@
     "test:sala-exit": "node --test tests/sala-exit-crm.test.mjs",
     "test:keys-unify": "node --test tests/settings-keys-unify.test.mjs",
     "test:amani-room": "node --test tests/amani-room.test.mjs",
-    "test:sala-bridge": "node --experimental-strip-types --test tests/sala-bridge.test.ts",
     "dev": "next dev",
     "build": "next build",
     "build:cloudflare": "opennextjs-cloudflare build",
@@ -49,7 +48,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --import ./tests/register-alias.mjs --test tests/*.test.mjs tests/*.test.ts",
     "test:integral": "node --experimental-strip-types --test tests/integral-audit-2026-12-12.test.ts tests/portal-vault-178-179.test.ts tests/comentario-filtrado-221.test.mjs",
-    "test:libro": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/libro-motor-223.test.ts tests/libro-day-close.test.ts"
+    "test:libro": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/libro-motor-223.test.ts tests/libro-day-close.test.ts",
+    "test:storage-blocked": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/storage-blocked.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

@@ -24,17 +24,89 @@ const TEMP_KEYS = ["CURRENT_PICKUP", "CURRENT_DROP_OFF"]
 
 type RawEntry = Record<string, any>
 
-// localStorage puede estar bloqueado (modo privado, WebView, permisos).
-// Se comprueba con una prueba real de escritura para no fallar en silencio.
+// localStorage puede estar bloqueado (modo privado, WebView, permisos) o
+// LLENO (cuota). Son dos cosas distintas y no se pueden confundir:
+//  - Si la cuota está llena, LEER sigue funcionando. La sonda anterior
+//    probaba ESCRITURA y devolvía null, así que loadTrips() descartaba
+//    los viajes guardados, la app hidrataba vacía y el siguiente guardado
+//    podía pisar la copia buena (IndexedDB/nube) con la lista vacía.
+//  - safeLocal() = se puede leer. La escritura se comprueba aparte y el
+//    guardado intenta de verdad, con recuperación de cuota (abajo).
 export function safeLocal(): Storage | null {
   try {
     if (typeof localStorage === "undefined") return null
-    const probe = "__claris_probe__"
-    localStorage.setItem(probe, "1")
-    localStorage.removeItem(probe)
+    // Lectura de sonda: si ni leer se puede, está bloqueado de verdad.
+    localStorage.getItem("__claris_probe__")
     return localStorage
   } catch {
     return null
+  }
+}
+
+// ¿Se puede ESCRIBIR ahora mismo? (cuota llena = false, aunque se lea bien)
+export function localStorageWritable(ls: Storage | null = safeLocal()): boolean {
+  if (!ls) return false
+  try {
+    const probe = "__claris_probe__"
+    ls.setItem(probe, "1")
+    ls.removeItem(probe)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false
+  const e = err as { name?: string; code?: number; message?: string }
+  return (
+    e.name === "QuotaExceededError" ||
+    e.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+    e.code === 22 ||
+    e.code === 1014 ||
+    /quota|storage.*full|exceeded/i.test(e.message ?? "")
+  )
+}
+
+// Escribe la clave principal. Si la cuota está llena, libera primero las
+// copias duplicadas de respaldo (el mismo documento guardado dos veces es
+// lo que más cuota consume) y reintenta UNA vez: guardar lo nuevo manda
+// sobre conservar el duplicado viejo. IndexedDB queda como segunda copia.
+function writeMainKey(
+  ls: Storage,
+  key: string,
+  serialized: string,
+  droppableBackups: string[],
+): { ok: boolean; error?: string; freedBackup?: boolean } {
+  try {
+    ls.setItem(key, serialized)
+    return { ok: true }
+  } catch (err) {
+    if (!isQuotaError(err)) {
+      return { ok: false, error: err instanceof Error ? err.message : "Couldn't save" }
+    }
+  }
+  let freed = false
+  for (const backup of droppableBackups) {
+    try {
+      if (ls.getItem(backup) != null) {
+        ls.removeItem(backup)
+        freed = true
+      }
+    } catch {}
+  }
+  try {
+    ls.setItem(key, serialized)
+    return { ok: true, freedBackup: freed }
+  } catch (err) {
+    return {
+      ok: false,
+      error: isQuotaError(err)
+        ? "Browser storage is full"
+        : err instanceof Error
+          ? err.message
+          : "Couldn't save",
+    }
   }
 }
 
@@ -253,16 +325,22 @@ export function saveTrips(trips: Trip[]): SaveResult {
   doc.version = typeof doc.version === "number" ? doc.version : 1
 
   const serialized = JSON.stringify(doc)
-  try {
-    ls.setItem(KEY, serialized)
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Couldn't save" }
-  }
+  const written = writeMainKey(ls, KEY, serialized, [BACKUP_KEY, EXPENSES_BACKUP_KEY])
+  if (!written.ok) return { ok: false, error: written.error }
 
-  // La copia de seguridad es un extra: si falla, el guardado principal ya está bien.
-  try {
-    ls.setItem(BACKUP_KEY, serialized)
-  } catch {}
+  // La copia de seguridad es un extra: si hubo que liberar cuota para
+  // guardar, no se reescribe (volvería a llenarla). Si falla por cuota,
+  // se suelta el duplicado viejo para dejar sitio al próximo guardado;
+  // IndexedDB sigue siendo la segunda copia completa.
+  if (!written.freedBackup) {
+    try {
+      ls.setItem(BACKUP_KEY, serialized)
+    } catch {
+      try {
+        ls.removeItem(BACKUP_KEY)
+      } catch {}
+    }
+  }
 
   return { ok: true }
 }
@@ -336,14 +414,17 @@ export function saveExpenses(expenses: Expense[]): SaveResult {
 
   const doc = { version: 1, savedAt: new Date().toISOString(), entries: expenses }
   const serialized = JSON.stringify(doc)
-  try {
-    ls.setItem(EXPENSES_KEY, serialized)
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Couldn't save expenses" }
+  const written = writeMainKey(ls, EXPENSES_KEY, serialized, [EXPENSES_BACKUP_KEY, BACKUP_KEY])
+  if (!written.ok) return { ok: false, error: written.error }
+  if (!written.freedBackup) {
+    try {
+      ls.setItem(EXPENSES_BACKUP_KEY, serialized)
+    } catch {
+      try {
+        ls.removeItem(EXPENSES_BACKUP_KEY)
+      } catch {}
+    }
   }
-  try {
-    ls.setItem(EXPENSES_BACKUP_KEY, serialized)
-  } catch {}
   return { ok: true }
 }
 
@@ -650,7 +731,8 @@ export async function storageInfo(tripCount: number, expenseCount: number = 0): 
     bytes,
     keys,
     lastSavedAt: lastSavedAt(),
-    localStorageOk: !!ls,
+    // "Ok" = se puede escribir, no solo leer (cuota llena no es ok).
+    localStorageOk: localStorageWritable(ls),
     indexedDbOk,
     indexedDbCount,
     tombstones: Object.keys(loadTombstones()).length + Object.keys(loadExpenseTombstones()).length,

@@ -193,7 +193,7 @@ export function CopilotoApp() {
   const [editing, setEditing] = useState<Trip | null>(null)
   const [dayClosed, setDayClosed] = useState(false)
   const [hydrated, setHydrated] = useState(false)
-  const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle")
+  const [saveState, setSaveState] = useState<"idle" | "saved" | "backup" | "error">("idle")
   const [saveError, setSaveError] = useState<string | null>(null)
   const [info, setInfo] = useState<StorageInfo | null>(null)
   const [syncCode, setSyncCode] = useState<string | null>(null)
@@ -529,22 +529,66 @@ export function CopilotoApp() {
     expensesRef.current = expenses
   }, [expenses])
 
-  const persist = useCallback((list: Trip[], expenseList: Expense[] = expensesRef.current) => {
+  // Guardado con dos copias SIEMPRE (Miguel, 2026-12-13: «Error saving:
+  // Browser storage is blocked» en TODAY). Antes, si localStorage fallaba
+  // (bloqueado o cuota llena), persist() regresaba ANTES de escribir
+  // IndexedDB: la copia de rescate nunca se escribía y solo quedaba el
+  // error rojo. Ahora IndexedDB se escribe pase lo que pase con
+  // localStorage, y el estado dice la verdad:
+  //  - local ok                  -> "Saved"
+  //  - local falla, IndexedDB ok -> guardado en la copia del teléfono,
+  //    aviso honesto, nada perdido (al reabrir, hydrate fusiona IndexedDB)
+  //  - ambas fallan              -> error visible; los datos quedan en
+  //    memoria y se reintenta al volver a primer plano / recuperar red.
+  const persist = useCallback(async (list: Trip[], expenseList: Expense[] = expensesRef.current) => {
     const res = saveTrips(list)
     const resExp = saveExpenses(expenseList)
-    const error = !res.ok ? res.error : !resExp.ok ? resExp.error : undefined
-    if (error) {
-      setSaveState("error")
-      setSaveError(error ?? "Couldn't save")
+    const localError = !res.ok ? res.error : !resExp.ok ? resExp.error : undefined
+    const [idbTrips, idbExpenses] = await Promise.allSettled([
+      saveTripsToIndexedDB(list),
+      saveExpensesToIndexedDB(expenseList),
+    ])
+    const idbOk = idbTrips.status === "fulfilled" && idbExpenses.status === "fulfilled"
+    if (!localError) {
+      setSaveState("saved")
+      setSaveError(null)
+      if (savedTimer.current) window.clearTimeout(savedTimer.current)
+      savedTimer.current = window.setTimeout(() => setSaveState("idle"), 2000)
       return
     }
-    setSaveState("saved")
-    setSaveError(null)
-    if (savedTimer.current) window.clearTimeout(savedTimer.current)
-    savedTimer.current = window.setTimeout(() => setSaveState("idle"), 2000)
-    saveTripsToIndexedDB(list).catch(() => {})
-    saveExpensesToIndexedDB(expenseList).catch(() => {})
+    if (idbOk) {
+      setSaveState("backup")
+      setSaveError(localError ?? "Browser storage is blocked")
+      return
+    }
+    setSaveState("error")
+    setSaveError(localError ?? "Couldn't save")
   }, [])
+
+  // Reintento del guardado cuando la copia principal falló: al volver a
+  // primer plano o recuperar conexión se vuelve a intentar con lo que hay
+  // en memoria (nunca se descarta ni se pisa con una copia vieja).
+  const saveStateRef = useRef(saveState)
+  saveStateRef.current = saveState
+  useEffect(() => {
+    if (!hydrated) return
+    const retry = () => {
+      if (saveStateRef.current === "backup" || saveStateRef.current === "error") {
+        void persist(tripsRef.current, expensesRef.current)
+      }
+    }
+    const onVis = () => {
+      if (document.visibilityState === "visible") retry()
+    }
+    window.addEventListener("focus", retry)
+    window.addEventListener("online", retry)
+    document.addEventListener("visibilitychange", onVis)
+    return () => {
+      window.removeEventListener("focus", retry)
+      window.removeEventListener("online", retry)
+      document.removeEventListener("visibilitychange", onVis)
+    }
+  }, [hydrated, persist])
 
   useEffect(() => {
     let cancelled = false
@@ -1441,9 +1485,17 @@ export function CopilotoApp() {
           <Check className="size-3" /> {L("Saved", "Guardado")}
         </div>
       )}
+      {saveState === "backup" && (
+        <div className="border-b border-[var(--n1-border)] px-3 py-1 text-[10px] text-[var(--n1-pos)]">
+          {L(
+            "Saved on this phone (backup copy) — browser storage is full or blocked. Nothing was lost.",
+            "Guardado en este teléfono (copia de respaldo) — el almacenamiento del navegador está lleno o bloqueado. No se perdió nada.",
+          )}
+        </div>
+      )}
       {saveState === "error" && (
         <div className="border-b border-[var(--n1-border)] px-3 py-1 text-[10px] text-[var(--n1-neg)]">
-          Error saving: {saveError}
+          Error saving: {saveError} — {L("kept on screen, retrying automatically. Do not close yet.", "se mantiene en pantalla y se reintenta solo. No cierres todavía.")}
         </div>
       )}
 
