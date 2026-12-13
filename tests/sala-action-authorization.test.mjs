@@ -18,7 +18,7 @@ test("chat issues approvals only from final user message in owned cloud thread",
   assert.match(aiChat, /last\?\.role !== "user"/)
   assert.match(aiChat, /body\.scopedThread !== true \|\| body\.localOnly === true/)
   assert.match(aiChat, /\.eq\("user_id", userId\)/)
-  assert.match(aiChat, /participant_ids\) \|\| !thread\.participant_ids\.includes\(provider\)/)
+  assert.match(aiChat, /const included = \(Array\.isArray\(thread\.participant_ids\)[\s\S]*?tm2\.activeAgentIds\.includes\(provider\)\)/)
   assert.match(aiChat, /agent_action_authorizations/)
   assert.match(aiChat, /5 \* 60 \* 1000/)
 })
