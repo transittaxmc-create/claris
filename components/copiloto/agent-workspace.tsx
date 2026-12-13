@@ -2084,8 +2084,9 @@ export function AgentWorkspace() {
     // routing use only configured providers and this topic\u2019s saved expertise.
     const manualIds = roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const eligibleIds = PROVIDER_IDS.filter((id) => statuses[id]?.configured && !pausedNow.includes(id))
-    const activeIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
+    const specialistIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
+    const activeIds = routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
     const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel() }
     // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
@@ -2373,7 +2374,7 @@ export function AgentWorkspace() {
             <div className="mb-2 text-xs font-semibold text-slate-100">EXPERTISE & TASK ROUTING</div>
             <label htmlFor="sala-routing-mode" className="mb-1 block text-[10px] font-semibold tracking-[0.12em] text-slate-500">HOW SHOULD THE ROOM CHOOSE?</label>
             <select id="sala-routing-mode" value={routingMode} onChange={(event) => setRoutingMode(event.target.value as RoutingMode)} disabled={sending} className="mb-2 w-full rounded-lg border border-slate-700 bg-[#0A2038] px-3 py-2.5 text-xs text-slate-100">
-              <option value="manual">Manual — use only my ON switches</option><option value="automatic">Automatic — choose the best specialist</option><option value="collaborative">Collaborative — ask up to 3 specialists</option>
+              <option value="manual">Manual — use only my ON switches</option><option value="automatic">Automatic — choose the best specialist</option><option value="collaborative">Collaborative — up to 3 specialists + Coordinator</option>
             </select>
             <p className="mb-3 text-[10px] leading-4 text-slate-400">Automatic modes can call any connected agent whose key or Gateway route is configured. They do not grant project or production permissions.</p>
             <div className="mb-2 text-[10px] font-semibold tracking-[0.12em] text-slate-500">EDIT EACH AGENT\u2019S SPECIALTIES</div>
