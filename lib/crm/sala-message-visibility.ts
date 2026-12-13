@@ -1,7 +1,7 @@
 /**
  * Keep the Sala transcript focused on the owner's conversation with
- * agents. Operational events remain in the Live Activity panel; only
- * owner-requested closing records are also rendered in the transcript.
+ * agents. All operational events (including notices and failures) belong
+ * in Live Activity; only owner-requested closing records remain in chat.
  */
 export type SalaVisibilityMessage = {
   role: "user" | "assistant" | "event"
@@ -17,8 +17,19 @@ const DURABLE_EVENT_SOURCES = new Set([
 
 export function isSalaConversationMessage(message: SalaVisibilityMessage): boolean {
   if (message.role !== "event") return true
-  if (DURABLE_EVENT_SOURCES.has((message.eventSource || "").trim().toLowerCase())) return true
-  // Keep meaningful notices and failures visible (including Amani Gateway
-  // queue notices); hide routine "started"/"completed" progress noise.
-  return message.eventStatus === "failed" || message.eventStatus === "info"
+  return DURABLE_EVENT_SOURCES.has((message.eventSource || "").trim().toLowerCase())
+}
+
+/**
+ * Restore the owner's last selected cloud thread even when it is empty.
+ * If that id is no longer in the cloud, prefer an empty room; never jump
+ * into an unrelated old conversation just because it has messages.
+ */
+export function chooseInitialSalaThread<T extends { id: string; messages?: unknown[] }>(
+  threads: T[],
+  preferredId: string | null,
+): T | null {
+  const preferred = preferredId ? threads.find((thread) => thread.id === preferredId) : undefined
+  if (preferred) return preferred
+  return threads.find((thread) => Array.isArray(thread.messages) && thread.messages.length === 0) || null
 }
