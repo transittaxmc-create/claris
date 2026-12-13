@@ -1530,7 +1530,7 @@ export function AgentWorkspace() {
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-white/[0.08] bg-[#0C2748] px-3 py-1.5 text-[10px] text-slate-400">
           <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Línea {cursorIdx + 1}, Col {colNo}</span>
           <span style={{ color }}>{AGENT_NAMES[docAgent]}</span>
-          <span>Live Share · {connectedCount} configurado{connectedCount === 1 ? "" : "s"} · Sin problemas</span>
+          <span>Live Share · {connectedCount} configurado{connectedCount === 1 ? "" : "s"} · Estado de llaves</span>
         </div>
       </div>
     )
@@ -1584,7 +1584,7 @@ export function AgentWorkspace() {
           on wide screens it opens in the center panel instead. */}
       {openDoc && <div className="flex min-h-[50vh] xl:hidden">{renderDocEditor()}</div>}
       <div>
-        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">AGENTES CONECTADOS</div>
+        <div className="mb-2 text-[10px] font-semibold tracking-[0.16em] text-slate-400">AGENTES CONFIGURADOS</div>
         <div className="space-y-1.5">
           {agentEntries.map(([id, name]) => {
             const act = agentActivity.get(id)
@@ -1834,7 +1834,7 @@ export function AgentWorkspace() {
   const createRoom = async () => {
     if (sending || summaryBusy) return
     const ready = AGENTS.filter((agent) => statuses[agent.id]?.configured)
-    if (!ready.length) { setNotice("Ningún agente está conectado todavía. Añade una llave en Settings → AGENTS — API KEYS y vuelve a tocar CREAR SALA."); return }
+    if (!ready.length) { setNotice("Ningún agente tiene una llave configurada todavía. Añade una llave en Settings → AGENTS — API KEYS y vuelve a tocar CREAR SALA."); return }
     const coord: ProviderId = coordinatorId !== "none" ? (coordinatorId as ProviderId) : "openai"
     const nextId = crypto.randomUUID()
     persistLocalThread(nextId, [])
@@ -2311,7 +2311,7 @@ export function AgentWorkspace() {
                 <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-400">ALL AGENTS</span>
                 <button type="button" onClick={() => setTeamMenuOpen(false)} className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10">Close</button>
               </div>
-              <p className="px-2 pb-2 text-[10px] leading-4 text-slate-400">Flip a switch to bring an agent into the room — several can be on at once. An agent appears here as available when its key is saved in Settings. Green light: ready. Red light: quota used up, with the time it can be used again.</p>
+              <p className="px-2 pb-2 text-[10px] leading-4 text-slate-400">Flip a switch to bring an agent into the room — several can be on at once. An agent is available when its key or Gateway route is configured. A saved key does not prove the provider API is responding. Red light: quota used up, with the time it can be used again.</p>
               <div className="space-y-1">
                 {AGENTS.map((agent) => {
                   const ready = statuses[agent.id]?.configured === true
@@ -2342,7 +2342,7 @@ export function AgentWorkspace() {
           <div className="mb-3 px-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[22px] font-bold tracking-tight text-white">Agentes</span>
-              <span className="rounded-full bg-[#F5C518] px-3 py-1 text-[11px] font-bold text-[#0A2540]">Online</span>
+              <span className="rounded-full bg-[#F5C518] px-3 py-1 text-[11px] font-bold text-[#0A2540]">Agent roster</span>
             </div>
             <div className="mt-0.5 text-xs text-slate-400">{participants.length} in this topic · {AGENTS.filter((agent) => statuses[agent.id]?.configured).length} configured</div>
           </div>
