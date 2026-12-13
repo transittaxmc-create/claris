@@ -48,3 +48,81 @@ test("direct providers never turn empty text into a successful placeholder answe
   assert.match(openai, /typeof reply !== "string" \|\| !reply\.trim\(\)[\s\S]*?status: 502/)
   assert.doesNotMatch(anthropic + openai, /Could not generate a response/)
 })
+
+test("Sala round always releases the composer lock after unexpected errors", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const start = workspace.indexOf("const runRound = async")
+  const end = workspace.indexOf("\n  const runDirectChat", start)
+  assert.ok(start >= 0 && end > start)
+  const round = workspace.slice(start, end)
+  const sendingOn = round.indexOf("setSending(true)")
+  const outerTry = round.indexOf("try {", sendingOn)
+  const outerFinally = round.lastIndexOf("finally {")
+  assert.ok(sendingOn >= 0 && outerTry > sendingOn, "round work is guarded after the sending lock is enabled")
+  assert.ok(outerFinally > outerTry, "round has an outer finally block")
+  const cleanup = round.slice(outerFinally)
+  assert.match(cleanup, /setSending\(false\)/)
+  assert.match(cleanup, /setWorkingIds\(\[\]\)/)
+  assert.match(cleanup, /liveAbortRef\.current = null/)
+})
+
+test("each agent's initial activity write is inside its guarded request lifecycle", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const start = workspace.indexOf("const runOne = async")
+  const end = workspace.indexOf("// §92: ONE round", start)
+  const runOne = workspace.slice(start, end)
+  assert.ok(runOne.indexOf("try {") < runOne.indexOf("const resultPromise = callAgent"))
+  assert.ok(runOne.indexOf("const resultPromise = callAgent") < runOne.indexOf("await addEvent(AGENT_NAMES[id] + \" empezó a trabajar\""))
+  assert.match(runOne, /finally \{[\s\S]*?setWorkingIds\(\(current\) => current\.filter/)
+})
+
+
+test("Sala client deadline is longer than provider package budgets and always bounded", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const route = readFileSync("app/api/ai-chat/route.ts", "utf8")
+  assert.match(workspace, /AbortSignal\.timeout\(45000\)/)
+  assert.match(route, /export const maxDuration = 50/)
+  assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 35000/)
+  assert.doesNotMatch(route, /ANTIGRAVITY_BUDGET_MS = 270000/)
+})
+
+test("Sala reports timeout, cancellation and invalid provider responses instead of hanging", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const start = workspace.indexOf("const requestAgent = async")
+  const end = workspace.indexOf("// §92: the FULL transcript builder", start)
+  const request = workspace.slice(start, end)
+  assert.match(request, /Provider timed out after 45 seconds/)
+  assert.match(request, /Request paused or cancelled/)
+  assert.match(request, /invalid or empty response/)
+  assert.match(request, /!data\.reply\.trim\(\)/)
+})
+
+test("Cloud transcript persistence cannot hold the agent before provider execution for 15 seconds", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const saveStart = workspace.indexOf("const saveCloud = useCallback")
+  const saveEnd = workspace.indexOf("\n  const signInToWorkspace", saveStart)
+  const save = workspace.slice(saveStart, saveEnd)
+  assert.match(save, /signal: AbortSignal\.timeout\(8000\)/)
+  assert.doesNotMatch(save, /signal: AbortSignal\.timeout\(15000\)/)
+})
+
+
+test("Sala prioritizes provider response over cloud transcript persistence", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const start = workspace.indexOf("const runDirectChat = async")
+  const end = workspace.indexOf("const runIdeas = async", start)
+  const direct = workspace.slice(start, end)
+  assert.match(direct, /const topicReady = cloudState === "saved"/)
+  assert.ok(direct.indexOf("await requestAgent(agent, payload") < direct.indexOf("await saveCloud(threadId, [agent]"))
+  assert.doesNotMatch(direct.slice(0, direct.indexOf("await requestAgent(agent, payload")), /saveCloud\(/)
+  assert.match(direct, /void saveCloud\(threadId, \[agent\], nextMessages/)
+})
+
+test("Sala speed budgets are bounded below one minute", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const route = readFileSync("app/api/ai-chat/route.ts", "utf8")
+  assert.match(workspace, /AbortSignal\.timeout\(45000\)/)
+  assert.match(route, /export const maxDuration = 50/)
+  assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 35000/)
+  assert.match(route, /opts\.start \+ 25000/)
+})

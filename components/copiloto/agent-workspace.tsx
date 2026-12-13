@@ -790,7 +790,7 @@ export function AgentWorkspace() {
       }
       const response = await fetch("/api/agent-threads", {
         method: "POST",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(8000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: channelAgentId ? "direct:" + channelAgentId + ":" + (parentThreadId || id) : id, topicMemory,
@@ -1920,20 +1920,32 @@ export function AgentWorkspace() {
 
   const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false, agentMode: "coordinated" | "free" = mode, isCoordinator = false, localOnly = false, imageDataUrl?: string) => {
     try { localStorage.setItem("copiloto_agent_last_selected_provider", provider) } catch {}
-    // §226: latido con límite — si el proveedor no responde en
-    // 120 s, la llamada se corta y el agente pasa a colgado/error
-    // con el motivo visible. Pausar corta la llamada igual.
-    const timeout = AbortSignal.timeout(120000)
+    // Fast room deadline: 45 s client cap, above the 25 s free-package
+    // fallback and 35 s Antigravity budgets, below the 50 s route ceiling.
+    const timeout = AbortSignal.timeout(45000)
     const signal = liveAbortRef.current ? AbortSignal.any([liveAbortRef.current.signal, timeout]) : timeout
-    const response = await fetch("/api/ai-chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal,
-      body: JSON.stringify({ provider, scopedThread: true, research: allowResearch && !localOnly, threadId, messages: transcript, agentMode, isCoordinator, localOnly, topicMemory: topicNotes, ...(provider === "gemini" && imageDataUrl ? { image: imageDataUrl } : {}) }),
-    })
-    const data = await response.json()
-    if (!response.ok || typeof data.reply !== "string") {
-      throw new Error(data.error || (AGENT_NAMES[provider] + " did not return a response"))
+    let response: Response
+    try {
+      response = await fetch("/api/ai-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({ provider, scopedThread: true, research: allowResearch && !localOnly, threadId, messages: transcript, agentMode, isCoordinator, localOnly, topicMemory: topicNotes, ...(provider === "gemini" && imageDataUrl ? { image: imageDataUrl } : {}) }),
+      })
+    } catch (error) {
+      if (signal.aborted) {
+        throw new Error(liveAbortRef.current?.signal.aborted ? "Request paused or cancelled." : "Provider timed out after 45 seconds. The room was released; retry or choose another agent.")
+      }
+      throw new Error(error instanceof Error ? error.message : "Network request failed before the provider responded.")
+    }
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      throw new Error("The provider route returned an invalid or empty response. The room was released; retry the agent.")
+    }
+    if (!response.ok || typeof data.reply !== "string" || !data.reply.trim()) {
+      throw new Error(data.error || (AGENT_NAMES[provider] + " did not return a usable response"))
     }
     return {
       reply: data.reply as string,
@@ -2332,6 +2344,7 @@ export function AgentWorkspace() {
     setWorkingIds(activeIds)
     const startedAt = Date.now()
     setWorkingSince(Object.fromEntries(activeIds.map((id) => [id, startedAt])))
+    try {
     setLivePaused(false)
     liveAbortRef.current = new AbortController()
     interventionsRef.current = []
@@ -2367,14 +2380,13 @@ export function AgentWorkspace() {
     const repliedIds: ProviderId[] = []
     const roundReplies: Array<{ name: string; text: string }> = []
     const runOne = async (id: ProviderId) => {
-      // §92: the provider call starts FIRST, in the same tick as every
-      // other agent's — the "started" event is bookkeeping and never
-      // delays a call, and no agent ever sees a sibling's reply to
-      // this message before answering (parallel, not in sequence).
-      const resultPromise = callAgent(id, coordinator !== "none" && id === coordinator)
-      void resultPromise.catch(() => {}) // the rejection is handled at the await below; this only marks it attended from the start
-      await addEvent(AGENT_NAMES[id] + " empezó a trabajar" + (id === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", "started", AGENT_NAMES[id], true, id)
       try {
+        // Start the provider request and guard the whole lifecycle — including
+        // the first activity write — so a persistence error cannot strand
+        // the room in sending=true.
+        const resultPromise = callAgent(id, coordinator !== "none" && id === coordinator)
+        void resultPromise.catch(() => {})
+        await addEvent(AGENT_NAMES[id] + " empezó a trabajar" + (id === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", "started", AGENT_NAMES[id], true, id)
         const result = await resultPromise
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true, id)
         if (result.bridgeNotice) {
@@ -2391,10 +2403,17 @@ export function AgentWorkspace() {
         const reason = error instanceof Error ? error.message : "Connection error"
         failures.push(AGENT_NAMES[id] + ": " + reason)
         failedIds.push(id)
-        await addEvent(AGENT_NAMES[id] + " se detuvo / error: " + reason + " — no sigue «trabajando». Reintenta o reasigna su parte.", "failed", AGENT_NAMES[id], true, id)
+        try {
+          await addEvent(AGENT_NAMES[id] + " se detuvo / error: " + reason + " — no sigue «trabajando». Reintenta o reasigna su parte.", "failed", AGENT_NAMES[id], true, id)
+        } catch {
+          const localFailure: ChatMessage = { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[id] + " falló al registrar su actividad: " + reason, time: timeLabel(), eventStatus: "failed", eventSource: AGENT_NAMES[id], eventVerified: false, eventAgentId: id }
+          finalMessages = [...finalMessages, localFailure]
+          setMessages(finalMessages); saveLocal(threadId, finalMessages)
+        }
+      } finally {
+        setWorkingIds((current) => current.filter((item) => item !== id))
+        setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next })
       }
-      setWorkingIds((current) => current.filter((item) => item !== id))
-      setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next })
     }
     // §92: ONE round, all at once — coordinated and free modes alike.
     // There is no second coordinator pass and no per-message report:
@@ -2420,7 +2439,18 @@ export function AgentWorkspace() {
     if (!localOnly) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
-    setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unexpected Sala error"
+      const failure: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "La ronda se interrumpió antes de completar el registro: " + reason + ". El envío quedó liberado; puedes intentarlo de nuevo.", time: timeLabel(), eventStatus: "failed", eventSource: "workspace", eventVerified: false }
+      finalMessages = [...finalMessages, failure]
+      setMessages(finalMessages); saveLocal(threadId, finalMessages)
+      void saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
+      setNotice("La ronda se interrumpió: " + reason + ". Ya puedes volver a enviar el mensaje.")
+    } finally {
+      // Never leave the composer locked after an unexpected persistence,
+      // provider, or activity error. This is the room-wide deadlock guard.
+      setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null
+    }
   }
 
   const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }) => {
@@ -2461,7 +2491,9 @@ export function AgentWorkspace() {
     liveAbortRef.current = new AbortController(); interventionsRef.current = []
     setNotice("")
     try {
-      const topicReady = await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
+      // Provider-first: the user turn stays in local storage immediately;
+      // the complete turn is persisted after the provider returns.
+      const topicReady = cloudState === "saved"
       nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " empezó a trabajar" + (agent === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", time: timeLabel(), at: Date.now(), eventStatus: "started", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
       setMessages(nextMessages); saveLocal(threadId, nextMessages)
       const result = await requestAgent(agent, payload, false, "free", false, !topicReady, att?.type.startsWith("image/") ? att.dataUrl : undefined)
@@ -2493,6 +2525,9 @@ export function AgentWorkspace() {
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : "Connection error"
+      nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " failed: " + reason, time: timeLabel(), eventStatus: "failed", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
+      setMessages(nextMessages); saveLocal(threadId, nextMessages)
+      void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
       setNotice(AGENT_NAMES[agent] + " could not respond: " + reason)
     } finally {
       setWorkingIds([]); setWorkingSince({}); liveAbortRef.current = null
