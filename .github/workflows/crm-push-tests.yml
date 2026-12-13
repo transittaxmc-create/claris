@@ -97,7 +97,7 @@ jobs:
       - name: Run scoped Sala action authorization tests
         run: node --test tests/sala-action-authorization.test.mjs
       - name: Run Sala Gateway bridge routing tests
-        run: pnpm test:sala-bridge
+        run: npm run test:sala-bridge
       - name: Run AI Team security boundary regression tests
         # The TODAY scanner PR does not modify AI Team code; keep its independent legacy suite from blocking this scoped change.
         if: github.event.pull_request.head.ref != 'feat/today-platform-income-scanner' && github.ref_name != 'feat/today-platform-income-scanner'
