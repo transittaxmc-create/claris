@@ -2293,8 +2293,10 @@ export function AgentWorkspace() {
       teamContextRef.current = { id: threadId, messages, participants, topicNotes, mode, coordinatorId, routingMode, expertise, rollingSummary: rollingRef.current, sala: salaRef.current, savedSummary, roomOpen, closingRecord: closingRecordRef.current }
     }
     const parent = teamContextRef.current?.id || threadId
-    let directId = readDirectThreadId(parent, agent)
-    if (!directId) { directId = crypto.randomUUID(); writeDirectThreadId(parent, agent, directId) }
+    const existingDirect = history.find((item) => item.topic_memory?.channelAgentId === agent && item.topic_memory?.parentThreadId === parent)
+    let directId = readDirectThreadId(parent, agent) || existingDirect?.id || null
+    if (!directId) directId = crypto.randomUUID()
+    writeDirectThreadId(parent, agent, directId)
     const cloud = history.find((item) => item.id === directId)
     const directMessages = cloud?.messages || readLocal(directId)
     const initialMessages = directMessages
@@ -2378,6 +2380,7 @@ export function AgentWorkspace() {
       const parent = typeof item.topic_memory?.parentThreadId === "string" ? item.topic_memory.parentThreadId : null
       const parentItem = parent ? history.find((entry) => entry.id === parent) : null
       teamContextRef.current = parent ? { id: parent, messages: parentItem?.messages || readLocal(parent), participants: [], topicNotes: typeof parentItem?.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : readLocalTopicNotes(parent), mode: parentItem?.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem?.topic_memory?.coordinatorId === "none" ? "none" : (parentItem?.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem?.topic_memory?.routingMode === "automatic" || parentItem?.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem?.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES, rollingSummary: typeof parentItem?.topic_memory?.rollingSummary === "string" ? parentItem.topic_memory.rollingSummary : readLocalRollingSummary(parent), sala: readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent), savedSummary: typeof parentItem?.topic_memory?.summary === "string" ? parentItem.topic_memory.summary : "", roomOpen: Boolean((readSala(parentItem?.topic_memory?.sala) || readLocalSala(parent))?.createdAt), closingRecord: typeof parentItem?.topic_memory?.summary === "string" && parentItem.topic_memory.summary ? { summary: parentItem.topic_memory.summary, archivedAt: typeof parentItem.topic_memory.archivedAt === "string" ? parentItem.topic_memory.archivedAt : "" } : null } : null
+      if (parent) writeDirectThreadId(parent, channelAgent, item.id)
       setThreadFilter(channelAgent)
     } else {
       teamContextRef.current = null
@@ -2399,7 +2402,7 @@ export function AgentWorkspace() {
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     setRoutingMode(item.topic_memory?.routingMode === "automatic" || item.topic_memory?.routingMode === "collaborative" ? item.topic_memory.routingMode : "manual")
     setExpertise(item.topic_memory?.expertise && typeof item.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(item.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES)
-    persistLocalThread(item.id, [])
+    persistLocalThread(item.id, channelAgent ? [channelAgent] : [])
     setMessages(item.messages || [])
     setCloudState("saved")
     setNotice("")
