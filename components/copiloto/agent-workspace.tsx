@@ -2471,7 +2471,7 @@ export function AgentWorkspace() {
         nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: result.reply, time: timeLabel(), at: Date.now(), eventStatus: "info", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
         setMessages(nextMessages); saveLocal(threadId, nextMessages)
         await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
-        setNotice(AGENT_NAMES[agent] + " received the message through its own Gateway. Its reply will appear here when the provider sends it back.")
+        setNotice("")
       } else {
         const assistantMessage: ChatMessage = {
           id: crypto.randomUUID(),
@@ -2748,7 +2748,7 @@ export function AgentWorkspace() {
                 <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-400">ALL AGENTS</span>
                 <button type="button" onClick={() => setTeamMenuOpen(false)} className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10">Close</button>
               </div>
-              <p className="px-2 pb-2 text-[11px] leading-4 text-slate-500"><strong>ACTIVATE</strong> = the agent participates and gives its opinion. <strong>PERMISSIONS FULL</strong> = it may modify code / deployment / GitHub / Supabase / Vercel. Opinion only without FULL: it does not touch code. Tap a name (Chat) to open its own conversation.</p>
+              <p className="px-2 pb-2 text-[11px] leading-4 text-slate-500"><strong>Enciende 1, 2 o 3 agentes</strong> con ACTIVATE y hablan en este mismo chat, cada uno con su cuadrito y su respuesta firmada. <strong>ACTIVATE</strong> = participa y opina. <strong>PERMISSIONS FULL</strong> = it may modify code / deployment / GitHub / Supabase / Vercel. Opinion only without FULL: it does not touch code. Tap a name (Chat) to open its own conversation.</p>
               <div className="space-y-1">
                 {AGENTS.map((agent) => {
                   const selected = (threadFilter === "all" ? participants : (teamContextRef.current?.participants || [])).includes(agent.id)
