@@ -727,7 +727,7 @@ export function AgentWorkspace() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id, title, topicKey: id, topicMemory,
-          participantIds: Array.from(new Set(selected)),
+          participantIds: Array.from(new Set([...selected, ...next.filter((message) => message.role === "assistant" && message.agentId).map((message) => message.agentId as ProviderId)])),
           messages: next.slice(-LOCAL_MESSAGE_CAP),
         }),
       })
