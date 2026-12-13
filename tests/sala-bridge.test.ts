@@ -134,6 +134,19 @@ test("initial Sala load restores the selected empty thread instead of jumping in
   assert.equal(chooseInitialSalaThread(threads, "new-empty")?.id, "new-empty")
   assert.equal(chooseInitialSalaThread(threads, "missing-id")?.id, "new-empty")
   assert.equal(chooseInitialSalaThread(threads, null)?.id, "new-empty")
+  const oldTest = [
+    { id: "legacy-test", messages: [
+      { role: "user", content: "PRUEBA DE MIGUEL — pasada por Amani a Gemini" },
+      { role: "assistant", content: "Gemini test reply" },
+    ] },
+    { id: "clean-room", messages: [] },
+  ]
+  assert.equal(chooseInitialSalaThread(oldTest, "legacy-test")?.id, "clean-room")
+  const realConversation = [
+    { id: "real-chat", messages: [{ role: "user", content: "Hola Gemini, revisa esto." }] },
+    { id: "clean-room", messages: [] },
+  ]
+  assert.equal(chooseInitialSalaThread(realConversation, "real-chat")?.id, "real-chat")
   assert.equal(chooseInitialSalaThread([{ id: "only-old", messages: [{ id: "m1" }] }], null), null)
 })
 
