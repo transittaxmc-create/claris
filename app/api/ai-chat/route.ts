@@ -11,7 +11,7 @@ import { buildCrmPanelContextText, isPanelReservationIntent, PANEL_RESERVATION_M
 
 export const runtime = "nodejs"
 // Keep the serverless ceiling aligned with the Sala client deadline.
-// Normal providers have 25 s limits; free-model packages have a 50 s
+// Normal providers have 25 s limits; free-model packages share a 25 s
 // total budget; Antigravity is capped below the client deadline.
 export const maxDuration = 50
 
@@ -324,7 +324,7 @@ async function answerWithOpenRouter(opts: {
   for (const model of OPENROUTER_FREE_PACKAGE) {
     if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 25s agotado'); break }
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
+    const timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(8000, deadline - Date.now())))
     let response: Response
     try {
       response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -413,11 +413,11 @@ async function answerWithFreePackage(opts: {
   ]
   let lastStatus = 0
   const causes: string[] = []
-  const deadline = opts.start + 50000
+  const deadline = opts.start + 25000
   for (const model of opts.pkg) {
-    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
+    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto total 25s agotado'); break }
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
+    const timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(8000, deadline - Date.now())))
     let response: Response
     try {
       response = await fetch(opts.endpointFor(model.id), {
@@ -503,11 +503,11 @@ async function answerWithCohere(opts: {
   ]
   let lastStatus = 0
   const causes: string[] = []
-  const deadline = opts.start + 50000
+  const deadline = opts.start + 25000
   for (const model of COHERE_PACKAGE) {
-    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
+    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto total 25s agotado'); break }
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
+    const timer = setTimeout(() => controller.abort(), Math.max(1, Math.min(8000, deadline - Date.now())))
     let response: Response
     try {
       response = await fetch("https://api.cohere.com/v2/chat", {
