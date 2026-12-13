@@ -151,13 +151,14 @@ test("§117 cada campo de llave lleva el enlace oficial de su proveedor al lado"
     "https://app.requesty.ai", // Requesty
     "https://vercel.com/dashboard", // Vercel AI Gateway
     "https://power.netmind.ai", // NetMind
+    "https://dev.meta.ai", // Meta
   ]
   for (const url of links) {
     assert.ok(ajustes.includes(url), `provider link present: ${url}`)
   }
-  // 17 campos integrados con keyUrl (Cloudflare lleva el suyo en su sección).
+  // 18 campos integrados con keyUrl (Cloudflare lleva el suyo en su sección).
   const keyUrlCount = (ajustes.match(/keyUrl="/g) || []).length
-  assert.equal(keyUrlCount, 17, "17 built-in key fields carry keyUrl")
+  assert.equal(keyUrlCount, 18, "18 built-in key fields carry keyUrl")
   // El enlace es grande y tocable, no la letra chica de antes.
   assert.match(ajustes, /fontSize: 13, marginLeft: 8, display: "inline-block", padding: "8px 4px"/)
   // La URL vieja de OpenRouter ya no está.

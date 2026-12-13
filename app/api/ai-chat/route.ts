@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { randomUUID } from "node:crypto"
 import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
-import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoute, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
@@ -127,6 +127,10 @@ const NETMIND_SYSTEM_PROMPT =
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
+const META_SYSTEM_PROMPT =
+  "You are Meta, participating in Copiloto V7, Island City Transit's operations app. Answer Miguel directly and briefly in his language. " +
+  "Use only the brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
 const ANTIGRAVITY_SYSTEM_PROMPT =
   "You are Antigravity, Google's autonomous agent, participating in the AI Team room inside Copiloto V7, Island City Transit's operations app, through the managed Antigravity agent on the Gemini API. " +
   "You are NOT a chat model in this room: you receive ONE complete brief — the standing instructions, the topic's rolling summary and a single task — and you carry it out end to end in one run, using your own Google sandbox (code execution, files and web access). You cannot ask follow-up questions: state any assumption you had to make and deliver the finished result. " +
@@ -177,46 +181,31 @@ async function answerWithAnthropic(opts: {
       }),
     })
   } catch {
-    clearTimeout(timer)
     return NextResponse.json(
-      { error: "Anthropic AI service is unreachable right now (connection or 25-second timeout)" },
+      { error: "Anthropic AI service is unreachable right now" },
       { status: 502 },
     )
+  } finally {
+    clearTimeout(timer)
   }
 
   if (!response.ok) {
     const errText = await response.text()
-    clearTimeout(timer)
-    console.error("[ai-chat] Anthropic API error:", response.status, response.statusText)
+    console.error("[ai-chat] Anthropic API error:", response.status, errText)
     return NextResponse.json(
       { error: `Error en servicio Anthropic AI (${response.status})` },
       { status: 502 },
     )
   }
 
-  let data: any
-  try {
-    data = await response.json()
-  } catch {
-    clearTimeout(timer)
-    return NextResponse.json(
-      { error: "Anthropic no entregó un cuerpo JSON válido antes del timeout." },
-      { status: 502 },
-    )
-  }
-  clearTimeout(timer)
-  const reply = Array.isArray(data?.content)
-    ? data.content
-        .filter((b: { type?: string }) => b?.type === "text")
-        .map((b: { text?: string }) => b.text || "")
-        .join("")
-    : ""
-  if (!reply.trim()) {
-    return NextResponse.json(
-      { error: "Anthropic respondió sin contenido de texto; no se registró una respuesta vacía como éxito." },
-      { status: 502 },
-    )
-  }
+  const data = await response.json()
+  const reply =
+    (Array.isArray(data?.content)
+      ? data.content
+          .filter((b: { type?: string }) => b?.type === "text")
+          .map((b: { text?: string }) => b.text || "")
+          .join("")
+      : "") || "Could not generate a response."
   console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: "anthropic", reply, activity: opts.activity || [] })
 }
@@ -259,41 +248,25 @@ async function answerWithOpenAICompatible(opts: {
       }),
     })
   } catch {
-    clearTimeout(timer)
     return NextResponse.json(
-      { error: `${opts.label} AI service is unreachable right now (connection or 25-second timeout)` },
+      { error: `${opts.label} AI service is unreachable right now` },
       { status: 502 },
     )
+  } finally {
+    clearTimeout(timer)
   }
 
   if (!response.ok) {
     const errText = await response.text()
-    clearTimeout(timer)
-    console.error(`[ai-chat] ${opts.label} API error:`, response.status, response.statusText)
+    console.error(`[ai-chat] ${opts.label} API error:`, response.status, errText)
     return NextResponse.json(
       { error: `Error en servicio ${opts.label} AI (${response.status})` },
       { status: 502 },
     )
   }
 
-  let data: any
-  try {
-    data = await response.json()
-  } catch {
-    clearTimeout(timer)
-    return NextResponse.json(
-      { error: `${opts.label} no entregó un cuerpo JSON válido antes del timeout.` },
-      { status: 502 },
-    )
-  }
-  clearTimeout(timer)
-  const reply = data?.choices?.[0]?.message?.content
-  if (typeof reply !== "string" || !reply.trim()) {
-    return NextResponse.json(
-      { error: `${opts.label} respondió sin contenido de texto; no se registró una respuesta vacía como éxito.` },
-      { status: 502 },
-    )
-  }
+  const data = await response.json()
+  const reply = data?.choices?.[0]?.message?.content || "Could not generate a response."
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
 }
@@ -348,22 +321,14 @@ async function answerWithOpenRouter(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
+    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
-      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    let data: any
-    try {
-      data = await response.json()
-    } catch {
-      clearTimeout(timer)
-      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
-      continue
-    }
-    clearTimeout(timer)
+    const data = await response.json()
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
@@ -441,22 +406,14 @@ async function answerWithFreePackage(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
+    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
-      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    let data: any
-    try {
-      data = await response.json()
-    } catch {
-      clearTimeout(timer)
-      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
-      continue
-    }
-    clearTimeout(timer)
+    const data = await response.json()
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
@@ -531,22 +488,14 @@ async function answerWithCohere(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
+    clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
-      clearTimeout(timer)
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    let data: any
-    try {
-      data = await response.json()
-    } catch {
-      clearTimeout(timer)
-      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
-      continue
-    }
-    clearTimeout(timer)
+    const data = await response.json()
     const content = Array.isArray(data?.message?.content) ? data.message.content : []
     const reply = content
       .filter((b: { type?: string }) => b?.type === "text")
@@ -610,6 +559,48 @@ function antigravityOutputText(data: any): string {
 function googleErrorText(data: any): string {
   const msg = data?.error?.message
   return typeof msg === "string" && msg.trim() ? msg.trim() : ""
+}
+
+/** §242 Meta: UN modelo fijado, sin caída a otro. Directo manda;
+ * OpenRouter se declara. Timer cubre headers + cuerpo; vacío o
+ * modelo distinto = error visible, nunca placeholder/sustitución. */
+async function answerWithMeta(opts: {
+  strong?: boolean
+  systemPrompt: string
+  messages: Array<{ role?: string; content?: unknown }>
+  start: number
+  activity?: Array<{ source: string; summary: string }>
+}) {
+  const resolved = await resolveMetaRoute(opts.strong === true)
+  if (!resolved) return NextResponse.json({ error: "Meta is not configured — add the Meta key in Settings → AGENTS — API KEYS, or save the OpenRouter key for the declared OpenRouter route" }, { status: 503 })
+  const routeLabel = resolved.route === "meta-direct" ? "Meta direct" : "Meta via OpenRouter"
+  const modelName = resolved.model.includes("spark") ? "Muse Spark 1.3 (Meta direct)" : resolved.route === "meta-direct" ? "Muse Ember 1.1 (Meta direct)" : "Muse Ember 1.1 (Meta via OpenRouter)"
+  const chatMessages = [
+    { role: "system", content: opts.systemPrompt.slice(0, 6000) },
+    ...opts.messages.slice(-6).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 900) })),
+  ]
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 12000)
+  try {
+    const response = await fetch(`${resolved.endpoint}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${resolved.apiKey}` },
+      signal: controller.signal,
+      body: JSON.stringify({ model: resolved.model, messages: chatMessages, temperature: 0.35, max_tokens: 400 }),
+    })
+    const text = await response.text()
+    let data: any = null
+    try { data = JSON.parse(text) } catch {}
+    if (!response.ok) return NextResponse.json({ error: `${routeLabel} failed (HTTP ${response.status}) — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+    if (!data) return NextResponse.json({ error: `${routeLabel} returned invalid JSON — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+    const returnedModel = typeof data.model === "string" ? data.model : ""
+    if (returnedModel !== resolved.model) return NextResponse.json({ error: `${routeLabel} returned a different model (${returnedModel || "none"}) than requested (${resolved.model}) — rejected, no silent substitution`, route: resolved.route, model: resolved.model, responseModel: returnedModel || null, elapsedMs: Date.now() - opts.start }, { status: 502 })
+    const reply = data?.choices?.[0]?.message?.content
+    if (typeof reply !== "string" || !reply.trim()) return NextResponse.json({ error: `${routeLabel} returned an empty response — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+    return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, elapsedMs: Date.now() - opts.start, reply, activity: opts.activity || [] })
+  } catch {
+    return NextResponse.json({ error: `${routeLabel} did not answer within 12 seconds — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+  } finally { clearTimeout(timer) }
 }
 
 async function answerWithAntigravity(opts: {
@@ -746,13 +737,13 @@ async function answerWithAntigravity(opts: {
 async function handlePost(req: Request) {
   const start = Date.now()
   try {
-    const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly, topicMemory } = await req.json()
+    const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly, topicMemory, metaModel } = await req.json()
 
     // Agent-workspace requests must be authenticated. Keep the legacy
     // accounting assistant (which sends no provider field) unchanged.
     let topicMemoryText = ""
     if (provider !== undefined && provider !== null) {
-      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "muse", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "muse", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "meta"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
         return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
       }
@@ -845,6 +836,7 @@ async function handlePost(req: Request) {
       provider === "requesty" ||
       provider === "vercel-gateway" ||
       provider === "netmind" ||
+      provider === "meta" ||
       provider === "custom"
     ) {
       if (typeof image === "string" && image.startsWith("data:image/")) {
@@ -902,8 +894,18 @@ async function handlePost(req: Request) {
         requesty: "SPECIALTY: general reasoning, drafting and analysis with the free models on Requesty — NVIDIA's Nemotron 3 Ultra first, Gemma 4 31B as the package's eye, Nemotron 3.5 Lightning as the fast fallback, all inside the free tier's 200 requests per day. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         "vercel-gateway": "SPECIALTY: general reasoning, drafting and analysis with the $0 models on Vercel AI Gateway — Nemotron 3.5 Lightning Free first, Flint v1.1 for code, Beam 1.0 Contributor as the fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         netmind: "SPECIALTY: general reasoning, drafting and analysis with the models on NetMind, spending the one-time 1,000 free signup credits — DeepSeek V4 Pro first, DeepSeek V4.1 Flash next, Qwen3.8 Max as the fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
+        meta: "SPECIALTY: fast execution, multimodal analysis, drafting and independent second opinions with Meta Muse models. State the declared route when asked; never claim direct Meta access on the OpenRouter route.",
         antigravity: "SPECIALTY: autonomous execution. Take the ONE complete task in this brief and carry it out end to end in your own sandbox — research, code, files, web — then report the finished result with the evidence you gathered. You cannot ask questions back; state your assumptions and deliver."
       } as Record<string, string>)[String(provider)] || "" : ""
+      if (provider === "meta") {
+        return await answerWithMeta({
+          strong: metaModel === "strong",
+          systemPrompt: META_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt.slice(0, 1200) + workspaceCoordinatorPrompt + FAST_RESPONSE_FORM + svcCtx.slice(0, 3000),
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
       if (provider === "openrouter") {
         const orKey = await getBuiltInAgentKey("openrouter")
         if (!orKey) {

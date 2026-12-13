@@ -285,7 +285,7 @@ function BuiltInKeyField(props: {
   )
 }
 
-type BuiltInId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
+type BuiltInId = "meta" | "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
 
 type AgentsStatus = {
   muse: { configured: boolean }
@@ -307,6 +307,7 @@ type AgentsStatus = {
   requesty: { configured: boolean }
   vercelGateway: { configured: boolean }
   netmind: { configured: boolean }
+  meta: { configured: boolean; route?: "meta-direct" | "openrouter" | null; model?: string | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -339,6 +340,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [requestyKey, setRequestyKey] = useState("")
   const [vercelGatewayKey, setVercelGatewayKey] = useState("")
   const [netmindKey, setNetmindKey] = useState("")
+  const [metaKey, setMetaKey] = useState("")
   const [agentPick, setAgentPick] = useState<string>("gemini")
   const [cloudflareAccountId, setCloudflareAccountId] = useState("")
   const [cloudflareToken, setCloudflareToken] = useState("")
@@ -360,6 +362,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     requesty: { value: requestyKey, set: setRequestyKey },
     vercelGateway: { value: vercelGatewayKey, set: setVercelGatewayKey },
     netmind: { value: netmindKey, set: setNetmindKey },
+    meta: { value: metaKey, set: setMetaKey },
   }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -577,6 +580,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
           <option value="requesty">Requesty</option>
           <option value="vercelGateway">Vercel AI Gateway</option>
           <option value="netmind">NetMind</option>
+          <option value="meta">Meta — Model API</option>
         </select>
       </div>
       {agentPick === "amani" && (
@@ -831,6 +835,23 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
         onRemove={() => void removeBuiltIn("netmind")}
         busy={busy}
       />
+      )}
+      {agentPick === "meta" && (
+        <>
+          <div className="notebox">{tx("Meta works by two declared routes: with a Meta Model API key saved here it answers Meta direct (Muse Ember 1.1 fast; Muse Spark 1.3 strong when requested). Without it, Meta uses the saved OpenRouter key with Muse Ember 1.1 pinned and every reply is signed Meta via OpenRouter — never as direct.")}</div>
+          <BuiltInKeyField
+            label={tx("Meta Model API key — direct route")}
+            keyUrl="https://dev.meta.ai"
+            configured={status ? status.meta.route === "meta-direct" : loadFailed ? "failed" : null}
+            activeText={tx("Meta direct key active — Meta answers direct in the AI Team room.")}
+            waitingText={status?.meta.route === "openrouter" ? tx("No Meta direct key yet — Meta is available through the saved OpenRouter key, declared as Meta via OpenRouter.") : tx("No Meta direct key and no OpenRouter key yet — Meta is waiting for either key.")}
+            value={metaKey}
+            onChange={setMetaKey}
+            onSave={() => void saveBuiltIn("meta")}
+            onRemove={() => void removeBuiltIn("meta")}
+            busy={busy}
+          />
+        </>
       )}
       {agentPick === "cloudflare" && (
         <>

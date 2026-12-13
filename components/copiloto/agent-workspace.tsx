@@ -14,7 +14,7 @@ import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type Expertise
 import { buildSalaContextBlock, buildSalaMemo, salaHistoryLines, salaMemoText } from "@/lib/crm/sala-context"
 import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } from "@/lib/crm/sala-switches"
 
-type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
+type ProviderId = "meta" | "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string } }
@@ -27,12 +27,13 @@ type Conversation = {
   messages: ChatMessage[]
   updated_at: string
 }
-type AgentStatus = { configured: boolean; source?: "settings" | "env" | null }
+type AgentStatus = { configured: boolean; source?: "settings" | "env" | null; route?: "meta-direct" | "openrouter" | null; model?: string | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
 type GatewayFeedItem = { id: string; from: string; to: string; subject: string; type: string; preview: string; time: string }
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
+  { id: "meta", name: "Meta", description: "Muse Ember 1.1 fast — Meta direct if its key is saved; otherwise declared Meta via OpenRouter" },
   { id: "muse", name: "Amani", description: "Miguel's own assistant (Muse) — coordination, synthesis and verification; connected through the Agent Gateway (identity “muse”), no pasted key" },
   { id: "deepseek", name: "DeepSeek", description: "Engineering, debugging and tests" },
   { id: "openai", name: "ChatGPT", description: "Coordination, synthesis and the shared record" },
@@ -55,6 +56,7 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "netmind", name: "NetMind", description: "1,000 free signup credits — DeepSeek V4 Pro, DeepSeek V4.1 Flash and Qwen3.8 Max" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
+  meta: "Meta",
   muse: "Amani",
   deepseek: "DeepSeek",
   openai: "ChatGPT",
@@ -99,6 +101,7 @@ function AgentAvatar({ id, size = 40, radius }: { id: ProviderId; size?: number;
 // same color on its name, its avatar, its message bubble frame and
 // its row in the team list, on phone and laptop alike.
 const AGENT_COLORS: Record<ProviderId, string> = {
+  meta: "#0082FB",
   muse: "#14B8A6",
   deepseek: "#4D6BFE",
   openai: "#10A37F",
@@ -150,6 +153,7 @@ const AGENT_QUOTA_NOTES: Partial<Record<ProviderId, string>> = {
   scaleway: "Free while in beta (§86)",
   alibaba: "1M tokens per model · 90 days (§87)",
   netmind: "1,000 one-time signup credits (§89)",
+  meta: "Route declared: Meta direct, or Meta via OpenRouter (§242)",
 }
 
 /** §90: cada agente lleva el enlace OFICIAL a la página donde se
@@ -160,6 +164,7 @@ const AGENT_QUOTA_NOTES: Partial<Record<ProviderId, string>> = {
  *  Gateway y su vía de respuesta en la app corre con la llave de
  *  Gemini, así que su enlace es el mismo de Gemini. */
 export const AGENT_KEY_LINKS: Record<ProviderId, string> = {
+  meta: "https://dev.meta.ai",
   muse: "https://aistudio.google.com/apikey",
   deepseek: "https://platform.deepseek.com/api_keys",
   openai: "https://platform.openai.com/api-keys",
@@ -339,7 +344,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "muse" || value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba" || value === "requesty" || value === "vercel-gateway" || value === "netmind"
+      value === "meta" || value === "muse" || value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba" || value === "requesty" || value === "vercel-gateway" || value === "netmind"
     )
   } catch { return [] }
 }
@@ -473,7 +478,7 @@ type SalaState = {
   autoSummary?: string
   autoSummaryAt?: string
 }
-const PROVIDER_IDS: ProviderId[] = ["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
+const PROVIDER_IDS: ProviderId[] = ["meta", "muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
 function readSala(value: unknown): SalaState | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>

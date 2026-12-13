@@ -7,7 +7,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * fila de crm_settings, dentro del jsonb del vehículo, en el campo
  * reservado `agentConfig` (el mismo patrón que tomtomApiKey, §67):
  *   agentConfig = {
- *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere?, pollinations?, scaleway?, alibaba?, requesty?, vercelGateway?, netmind? },
+ *     keys:   { gemini?, deepseek?, anthropic?, openai?, xai?, openrouter?, zai?, groq?, cloudflare?, siliconflow?, mistral?, cohere?, pollinations?, scaleway?, alibaba?, requesty?, vercelGateway?, netmind?, meta? },
  *     cloudflareAccountId?: string  // §83: la cuenta de Cloudflare
  *             // acompaña al token guardado en keys.cloudflare
  *     custom: [{ id, name, apiKey, model?, endpoint? }]  // agentes
@@ -100,9 +100,18 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * alias solo cubre el hueco, nunca lo pisa.
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind" | "meta"
 
-export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind", "meta"]
+
+/** §242 Meta en Sala por DOS rutas, un solo agente visible `meta`:
+ * directo Meta Model API manda si hay llave Meta; si no, la llave
+ * OpenRouter ya guardada con Muse Ember 1.1 fijado. La ruta se
+ * declara siempre; nunca se dice directo cuando fue OpenRouter. */
+export const META_OPENROUTER_MODEL = "meta/muse-ember-1.1:free"
+export const META_DIRECT_FAST_MODEL = "muse-ember-1.1"
+export const META_DIRECT_STRONG_MODEL = "muse-spark-1.3"
+export type MetaRoute = "meta-direct" | "openrouter"
 
 /**
  * EL PAQUETE GRATIS DE OPENROUTER (manual §82, elección de Miguel,
@@ -460,6 +469,7 @@ export const CUSTOM_NAME_ALIASES: Record<string, BuiltInAgentId> = {
   vercelaigateway: "vercelGateway",
   vercelgateway: "vercelGateway",
   netmind: "netmind",
+  meta: "meta",
 }
 
 /** El proveedor integrado al que apunta el nombre de un agente
@@ -499,7 +509,7 @@ export async function readAgentConfig(): Promise<AgentConfig> {
 }
 
 const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
-  gemini: () => (process.env.GEMINI_API_KEY || "").trim(),
+  gemini: () => (process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || "").trim(),
   deepseek: () => (process.env.DEEPSEEK_API_KEY || "").trim(),
   anthropic: () => (process.env.ANTHROPIC_API_KEY || "").trim(),
   openai: () => (process.env.OPENAI_API_KEY || "").trim(),
@@ -517,6 +527,7 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   requesty: () => (process.env.REQUESTY_API_KEY || "").trim(),
   vercelGateway: () => (process.env.VERCEL_AI_GATEWAY_API_KEY || "").trim(),
   netmind: () => (process.env.NETMIND_API_KEY || "").trim(),
+  meta: () => (process.env.MODEL_API_KEY || process.env.META_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: el campo propio de
@@ -525,6 +536,19 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
 export async function getBuiltInAgentKey(id: BuiltInAgentId): Promise<string> {
   const cfg = await readAgentConfig()
   return cfg.keys[id] || customAliasAgent(cfg, id)?.apiKey || ENV_FALLBACK[id]()
+}
+
+/** §242: ruta vigente de Meta. Directo manda; OpenRouter solo si
+ * no hay llave Meta. Devuelve llave SOLO al servidor llamador. */
+export async function resolveMetaRoute(strong = false): Promise<{ route: MetaRoute; apiKey: string; source: "settings" | "env"; model: string; endpoint: string } | null> {
+  const cfg = await readAgentConfig()
+  const directSettings = cfg.keys.meta || customAliasAgent(cfg, "meta")?.apiKey || ""
+  const directKey = directSettings || ENV_FALLBACK.meta()
+  if (directKey) return { route: "meta-direct", apiKey: directKey, source: directSettings ? "settings" : "env", model: strong ? META_DIRECT_STRONG_MODEL : META_DIRECT_FAST_MODEL, endpoint: "https://api.meta.ai/v1" }
+  const orSettings = cfg.keys.openrouter || customAliasAgent(cfg, "openrouter")?.apiKey || ""
+  const orKey = orSettings || ENV_FALLBACK.openrouter()
+  if (orKey) return { route: "openrouter", apiKey: orKey, source: orSettings ? "settings" : "env", model: META_OPENROUTER_MODEL, endpoint: "https://openrouter.ai/api/v1" }
+  return null
 }
 
 /** §83: Cloudflare necesita DOS valores — el API Token (keys) y el
@@ -637,6 +661,7 @@ export type AgentsStatus = {
   requesty: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   vercelGateway: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   netmind: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
+  meta: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits"; route: MetaRoute | null; model: string | null }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -671,6 +696,13 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
   // §84: Antigravity corre con la llave de Gemini — su estado público
   // es exactamente el de Gemini (misma fuente, mismo configurado).
   const geminiStatus = st("gemini")
+  const metaDirect = st("meta")
+  const openrouterStatus = st("openrouter")
+  const meta = metaDirect.configured
+    ? { ...metaDirect, route: "meta-direct" as const, model: META_DIRECT_FAST_MODEL }
+    : openrouterStatus.configured
+      ? { ...openrouterStatus, route: "openrouter" as const, model: META_OPENROUTER_MODEL }
+      : { configured: false, source: null, route: null, model: null }
   return {
     // §146: Amani es la misma del chat principal vía Agent Gateway
     // (identidad «muse»): configurada siempre del lado del servidor,
@@ -695,6 +727,7 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
     requesty: st("requesty"),
     vercelGateway: st("vercelGateway"),
     netmind: st("netmind"),
+    meta,
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,

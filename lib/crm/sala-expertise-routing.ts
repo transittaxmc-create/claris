@@ -23,6 +23,7 @@ export const DEFAULT_SPECIALTIES: ExpertiseMap = {
   requesty: "AI routing, provider selection, model gateway, cost optimization",
   "vercel-gateway": "AI gateway, model routing, Vercel deployment integration",
   netmind: "AI inference, model evaluation, performance benchmarking",
+  meta: "Meta AI, Muse Ember, Muse Spark, fast execution, multimodal analysis, Meta, ejecución rápida",
 }
 
 function normalize(value: string): string {

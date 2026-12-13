@@ -21,7 +21,7 @@ export const GRANT_AGENTS = new Set([
   "deepseek", "openai", "anthropic", "gemini", "muse", "xai",
   "openrouter", "zai", "groq", "cloudflare", "antigravity",
   "siliconflow", "mistral", "cohere", "pollinations", "scaleway",
-  "alibaba", "requesty", "vercel-gateway", "netmind",
+  "alibaba", "requesty", "vercel-gateway", "netmind", "meta",
 ])
 
 export const GRANT_READ_TOOLS = new Set([
