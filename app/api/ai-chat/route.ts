@@ -177,17 +177,17 @@ async function answerWithAnthropic(opts: {
       }),
     })
   } catch {
+    clearTimeout(timer)
     return NextResponse.json(
-      { error: "Anthropic AI service is unreachable right now" },
+      { error: "Anthropic AI service is unreachable right now (connection or 25-second timeout)" },
       { status: 502 },
     )
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) {
     const errText = await response.text()
-    console.error("[ai-chat] Anthropic API error:", response.status, errText)
+    clearTimeout(timer)
+    console.error("[ai-chat] Anthropic API error:", response.status, response.statusText)
     return NextResponse.json(
       { error: `Error en servicio Anthropic AI (${response.status})` },
       { status: 502 },
@@ -195,6 +195,7 @@ async function answerWithAnthropic(opts: {
   }
 
   const data = await response.json()
+  clearTimeout(timer)
   const reply = Array.isArray(data?.content)
     ? data.content
         .filter((b: { type?: string }) => b?.type === "text")
@@ -249,17 +250,17 @@ async function answerWithOpenAICompatible(opts: {
       }),
     })
   } catch {
+    clearTimeout(timer)
     return NextResponse.json(
-      { error: `${opts.label} AI service is unreachable right now` },
+      { error: `${opts.label} AI service is unreachable right now (connection or 25-second timeout)` },
       { status: 502 },
     )
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) {
     const errText = await response.text()
-    console.error(`[ai-chat] ${opts.label} API error:`, response.status, errText)
+    clearTimeout(timer)
+    console.error(`[ai-chat] ${opts.label} API error:`, response.status, response.statusText)
     return NextResponse.json(
       { error: `Error en servicio ${opts.label} AI (${response.status})` },
       { status: 502 },
@@ -267,6 +268,7 @@ async function answerWithOpenAICompatible(opts: {
   }
 
   const data = await response.json()
+  clearTimeout(timer)
   const reply = data?.choices?.[0]?.message?.content
   if (typeof reply !== "string" || !reply.trim()) {
     return NextResponse.json(
