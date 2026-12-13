@@ -110,8 +110,8 @@ test("Sala transcript hides operational clutter but preserves real conversation 
   assert.equal(isSalaConversationMessage({ role: "assistant" }), true)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "workspace" }), false)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "started" }), false)
-  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "info" }), true)
-  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "workspace", eventStatus: "failed" }), true)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "info" }), false)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "workspace", eventStatus: "failed" }), false)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "completed" }), false)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "closing summary" }), true)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "finalizar proyecto" }), true)
@@ -122,4 +122,17 @@ test("Gemini never borrows the OpenAI key or silently changes provider identity"
   const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
   assert.match(keys, /gemini: \(\) => \(process\.env\.GEMINI_API_KEY \|\| ""\)\.trim\(\)/)
   assert.doesNotMatch(keys, /gemini:\s*\(\)\s*=>[^\n]*OPENAI_API_KEY/)
+})
+
+
+test("initial Sala load restores the selected empty thread instead of jumping into old conversations", () => {
+  const threads = [
+    { id: "old-full", messages: [{ id: "m1" }] },
+    { id: "new-empty", messages: [] },
+    { id: "older-empty", messages: [] },
+  ]
+  assert.equal(chooseInitialSalaThread(threads, "new-empty")?.id, "new-empty")
+  assert.equal(chooseInitialSalaThread(threads, "missing-id")?.id, "new-empty")
+  assert.equal(chooseInitialSalaThread(threads, null)?.id, "new-empty")
+  assert.equal(chooseInitialSalaThread([{ id: "only-old", messages: [{ id: "m1" }] }], null), null)
 })
