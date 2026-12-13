@@ -13,6 +13,7 @@ import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrig
 import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
 import { buildSalaContextBlock, buildSalaMemo, salaHistoryLines, salaMemoText } from "@/lib/crm/sala-context"
 import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } from "@/lib/crm/sala-switches"
+import { buildChatGPTImportNotes, buildCopilotoContinuityExport } from "@/lib/crm/chatgpt-continuity"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -645,6 +646,8 @@ export function AgentWorkspace() {
   const [gatewayFeed, setGatewayFeed] = useState<GatewayFeed | null>(null)
   const [teamMenuOpen, setTeamMenuOpen] = useState(false)
   const [convMenuOpen, setConvMenuOpen] = useState(false) // §230: conversation picker lives in the title dropdown
+  const [continuityOpen, setContinuityOpen] = useState(false)
+  const [continuityText, setContinuityText] = useState("")
   const [summaryAgentId, setSummaryAgentId] = useState<ProviderId | "">("")
   const [summaryBusy, setSummaryBusy] = useState(false)
   const [savedSummary, setSavedSummary] = useState("")
@@ -2610,6 +2613,71 @@ export function AgentWorkspace() {
     void saveCloud(nextId, [], [], "", mode, coordinatorId)
   }
 
+  const copyCopilotoContinuity = async () => {
+    const exported = buildCopilotoContinuityExport({
+      threadId: threadId || "local-only",
+      title: history.find((item) => item.id === threadId)?.title || "Current Copiloto topic",
+      topicNotes,
+      messages,
+    })
+    try {
+      await navigator.clipboard.writeText(exported)
+      setNotice("Copiloto context copied. Paste it into ChatGPT to continue there; this is a snapshot, not live synchronization.")
+    } catch {
+      setNotice("Clipboard access was blocked. Select and copy the export manually from the conversation.")
+    }
+  }
+
+  const importChatGPTContinuity = async () => {
+    if (sending || historyLoading) return
+    const parsed = buildChatGPTImportNotes(continuityText)
+    if (!parsed.ok) {
+      setNotice(parsed.reason === "empty"
+        ? "Paste the ChatGPT conversation first."
+        : "This import is too large for one topic note. Split it into smaller sections; nothing was truncated.")
+      return
+    }
+    const nextId = crypto.randomUUID()
+    const now = timeLabel()
+    const opening: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: "I imported a previous ChatGPT conversation. Continue using the imported Shared Brief as background; do not treat imported assistant text as a signed Copiloto agent reply.",
+      time: now,
+    }
+    const sourceEvent: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "event",
+      content: "ChatGPT conversation imported by Miguel as reference context. It is not a live link and its speaker identities are not cryptographically verified.",
+      time: now,
+      eventStatus: "info",
+      eventSource: "ChatGPT import",
+      eventVerified: false,
+    }
+    const nextMessages = [opening, sourceEvent]
+    teamContextRef.current = null
+    setThreadFilter("all")
+    setThreadId(nextId)
+    persistLocalThread(nextId, [])
+    setParticipants([])
+    setMessages(nextMessages)
+    setTopicNotes(parsed.notes)
+    setMemoCorrection("")
+    setSavedSummary("")
+    closingRecordRef.current = null
+    applyRolling(nextId, "Imported ChatGPT transcript is stored in this topic's Shared Brief as owner-supplied reference context.")
+    applySala(nextId, {})
+    setRoomOpen(false)
+    setCloudState("local")
+    saveLocal(nextId, nextMessages)
+    setContinuityOpen(false)
+    setContinuityText("")
+    const saved = await saveCloud(nextId, [], nextMessages, parsed.notes, mode, coordinatorId)
+    setNotice(saved
+      ? "ChatGPT context imported and saved to this Copiloto topic. Activate ChatGPT or another agent when you are ready to continue."
+      : "ChatGPT context imported on this device, but cloud save failed. Sign in or restore the CRM connection before relying on it across devices.")
+  }
+
   const openConversation = (item: Conversation) => {
     const channelAgent = typeof item.topic_memory?.channelAgentId === "string" && AGENTS.some((agent) => agent.id === item.topic_memory?.channelAgentId) ? item.topic_memory.channelAgentId as ProviderId : null
     if (channelAgent) {
@@ -2788,6 +2856,34 @@ export function AgentWorkspace() {
         <button type="button" onClick={() => setAccessOpen((value) => !value)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Room controls and agent settings"><Settings size={19} /></button>
       </header>
 
+      {continuityOpen && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/55 p-3" role="dialog" aria-modal="true" aria-labelledby="continuity-title">
+          <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800"><FileText size={20} /></div>
+              <div className="min-w-0 flex-1">
+                <h2 id="continuity-title" className="text-base font-bold text-slate-900">ChatGPT ↔ Copiloto continuity</h2>
+                <p className="text-xs text-slate-500">Move context between this ChatGPT app and the Copiloto room.</p>
+              </div>
+              <button type="button" onClick={() => setContinuityOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100" aria-label="Close continuity panel"><X size={20} /></button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px] leading-5 text-emerald-950">
+                <strong>Important:</strong> this first bridge transfers a conversation snapshot. It does not silently read private ChatGPT history or sync each new message in real time. Imported text is stored as reference notes, never forged as a signed agent reply.
+              </div>
+              <label htmlFor="chatgpt-continuity-text" className="block text-sm font-bold text-slate-800">Import a ChatGPT conversation</label>
+              <p className="text-xs leading-5 text-slate-500">In ChatGPT, copy the conversation text (or the portion you want to continue) and paste it here. Keep it under 7,600 characters per import.</p>
+              <textarea id="chatgpt-continuity-text" value={continuityText} onChange={(event) => setContinuityText(event.target.value)} rows={10} maxLength={12000} placeholder={"Paste the ChatGPT conversation here…\n\nExample:\nMiguel: …\nChatGPT: …"} className="min-h-[220px] w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-[15px] leading-6 text-slate-900 outline-none placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" />
+              <div className="text-right text-[11px] tabular-nums text-slate-500">{continuityText.length.toLocaleString()} characters · 7,600 allowed</div>
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 bg-slate-50 p-3">
+              <button type="button" onClick={() => void copyCopilotoContinuity()} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100"><Copy size={16} /> Copy Copiloto context for ChatGPT</button>
+              <button type="button" onClick={() => void importChatGPTContinuity()} disabled={sending || historyLoading || !continuityText.trim()} className="flex min-h-11 items-center gap-2 rounded-xl bg-[#173B63] px-4 text-sm font-bold text-white hover:bg-[#214D7A] disabled:cursor-not-allowed disabled:opacity-40"><FileText size={16} /> Import and continue in Copiloto</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="flex min-h-0 w-full flex-1 overflow-hidden">
         <aside className={"fixed inset-y-0 left-0 z-50 flex w-[min(90vw,360px)] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0B2440] p-3 md:flex shadow-2xl transition-transform " + (accessOpen ? "translate-x-0" : "-translate-x-full pointer-events-none")} style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)" }}>
           <div className="mb-3 flex justify-end"><button type="button" onClick={() => setAccessOpen(false)} className="flex min-h-10 items-center gap-2 rounded-full border border-white/15 px-3 text-xs font-semibold text-slate-200"><X size={14} /> Close controls</button></div>
@@ -2901,6 +2997,7 @@ export function AgentWorkspace() {
                 and writes the summary of agreements into the thread. */}
             {threadFilter === "all" && <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"hidden h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 md:flex " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "border border-slate-700 text-slate-400")} aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" title={salaCanFinalize ? "Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" : "Se activa cuando cada agente marque su check" + (salaMissingChecks.length ? ". Faltan: " + salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ") : "")}>{finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} <span className="hidden sm:inline">FINALIZE PROJECT</span></button>}
             <button type="button" onClick={newConversation} className="hidden h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 md:flex"><Plus size={14} /> <span className="hidden sm:inline">New topic</span></button>
+            <button type="button" onClick={() => setContinuityOpen(true)} disabled={sending} className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 sm:px-3 sm:text-xs" aria-label="ChatGPT and Copiloto continuity" title="Import from ChatGPT or copy this topic to ChatGPT"><FileText size={14} /> <span>ChatGPT ↔ Copiloto</span></button>
             <button type="button" onClick={() => { setRightOpen(false); setActivityOpen((v) => !v) }} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800" aria-label={activityOpen ? "Hide live activity" : "Show live activity"}><Activity size={14} /> <span className="hidden sm:inline">Activity</span></button>
             <button type="button" onClick={() => { setActivityOpen(false); setRightOpen((v) => !v) }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
           </div>
