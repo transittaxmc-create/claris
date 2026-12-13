@@ -1384,9 +1384,9 @@ export function AIScreen({
           className="icon-btn"
           aria-label="Open AI team workspace"
           title="AI Team"
-          style={{ width: 32, flexBasis: 32 }}
+          style={{ width: "auto", flexBasis: "auto", padding: "0 12px", gap: 6, background: "#F5C518", color: "#0B2A4A", fontWeight: 800, fontSize: 12, letterSpacing: ".6px", textDecoration: "none" }}
         >
-          <Users size={16} color={T.mutedSlate} />
+          <Users size={16} color="#0B2A4A" /> AGENTS
         </a>
         <button
           type="button"
