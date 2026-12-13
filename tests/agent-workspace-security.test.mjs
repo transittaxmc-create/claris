@@ -17,6 +17,7 @@ const ajustes = read("components/copiloto/crm/ajustes.tsx")
 const manual = read("components/copiloto/how-it-works-screen.tsx")
 const migration = read("supabase/migrations/20261204200000_agent_threads.sql")
 const workspace = read("components/copiloto/agent-workspace.tsx")
+const salaContext = read("lib/crm/sala-context.ts")
 const crmStyles = read("components/copiloto/crm/crm-styles.ts")
 
 test("thread API authenticates and validates the owner-scoped thread payload", () => {
@@ -55,7 +56,7 @@ test("TODAY scanner uses the selected Sala agent's own vision API without fallba
 test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
   assert.match(permissions, /READ_TOOLS = GRANT_READ_TOOLS/)
   assert.match(permissions, /WRITE_TOOLS = GRANT_WRITE_TOOLS/)
-  assert.match(permissions, /\.eq\("thread_id", threadId\)\.eq\("user_id", auth\.userId\)/)
+  assert.match(permissions, /\.eq\("thread_id", grantThreadId\)\.eq\("user_id", auth\.userId\)/)
   assert.match(permissions, /access_level: WRITE_TOOLS\.has\(key\) \? "write" : "read"/)
   assert.match(permissions, /toolKey === "full\.access" \? \[\.\.\.FULL_ACCESS_TOOLS\]/)
   assert.match(permissions, /approval_required: false/)
@@ -562,7 +563,7 @@ test("the team dropdown lists every agent with name, switch and quota light (§9
   assert.match(workspace, /ALL AGENTS/)
   assert.match(workspace, /aria-haspopup="true"/)
   assert.match(workspace, /renderQuotaLight\(agent\.id\)/)
-  assert.match(workspace, /Flip a switch to bring an agent into the room — several can be on at once/)
+  assert.match(workspace, /Enciende 1, 2 o 3 agentes/)
   // Unconfigured agents stay visible as "Needs key" and cannot be switched on
   assert.match(workspace, /state: "needs-key", label: "Needs key"/)
 })
@@ -606,7 +607,7 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /function renderFormatted\(content: string\)/)
   assert.match(workspace, /line\.startsWith\("```"\)/)
   assert.match(workspace, /renderInline/)
-  assert.match(workspace, /text-\[19px\] leading-8/)
+  assert.match(workspace, /text-\[21px\] leading-9/)
   assert.match(workspace, /Legacy · unverified/)
   assert.match(workspace, /max-w-\[94%\] rounded-2xl/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
@@ -745,8 +746,9 @@ test("settings key checks never park on Checking… — a failed load lands on a
 
 test("the per-turn payload is pinned brief + rolling summary + the new message — never the full history (§92)", () => {
   assert.match(workspace, /const STANDING_BRIEF = \[/)
-  assert.match(workspace, /\[STANDING BRIEF — PINNED FOR THIS TOPIC\]/)
-  assert.match(workspace, /\[ROLLING SUMMARY — WHERE THIS TOPIC STANDS\]/)
+  assert.match(salaContext, /\[BRIEF FIJADO\]/)
+  assert.match(salaContext, /\[RESUMEN RODANTE DE ESTA CONVERSACIÓN\]/)
+  assert.match(salaContext, /\[HISTORIAL RECIENTE DE ESTA CONVERSACIÓN\]/)
   assert.match(workspace, /const buildTurnPayload = \(userText: string\)/)
   // The payload is built ONCE per turn and shared by every agent called in it
   assert.match(workspace, /const turnPayload = buildTurnPayload\(content\)/)
@@ -762,7 +764,7 @@ test("all agents are called in parallel in one round — the call starts before 
   assert.match(workspace, /await Promise\.all\(activeIds\.map\(\(id\) => runOne\(id\)\)\)/)
   // The provider call starts FIRST, in the same tick; the "started" event never delays it
   assert.match(workspace, /const resultPromise = callAgent\(id,/)
-  assert.ok(workspace.indexOf("const resultPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " started working."'), "the provider call starts before the started event is recorded")
+  assert.ok(workspace.indexOf("const resultPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " empezó a trabajar"'), "the provider call starts before the started event is recorded")
   // No sequential per-agent loop survives in the send flow
   assert.doesNotMatch(workspace, /for \(const id of order\) await runOne/)
 })
