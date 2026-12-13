@@ -27,7 +27,7 @@ test("Copiloto export keeps each original speaker label and warns it is not a li
       { role: "event", eventSource: "Sala", content: "Build passed" },
     ],
   })
-  assert.match(value, /not a live connection/)
+  assert.match(value, /does not claim this export creates a live connection/)
   assert.match(value, /Miguel\nPlease continue/)
   assert.match(value, /DeepSeek\nI reviewed the code/)
   assert.match(value, /Sala\nBuild passed/)
