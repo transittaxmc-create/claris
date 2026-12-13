@@ -10,7 +10,7 @@ import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-brows
 import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
 import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrigin } from "@/lib/crm/sala-message-visibility"
-import { DEFAULT_SPECIALTIES, routeSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
+import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -588,6 +588,8 @@ export function AgentWorkspace() {
   const [coordinatorId, setCoordinatorId] = useState<ProviderId | "none">("openai")
   const [routingMode, setRoutingMode] = useState<RoutingMode>("manual")
   const [expertise, setExpertise] = useState<ExpertiseMap>(DEFAULT_SPECIALTIES)
+  // §228: aviso inteligente de especialidad pendiente de decisión.
+  const [specialistOffer, setSpecialistOffer] = useState<{ content: string; specialistId: ProviderId; activeNames: string } | null>(null)
   const [topicNotes, setTopicNotes] = useState("")
   const [statuses, setStatuses] = useState<Partial<Record<ProviderId, AgentStatus>>>({})
   const [statusLoaded, setStatusLoaded] = useState(false)
@@ -2148,12 +2150,12 @@ export function AgentWorkspace() {
   // called). The round's outcome lands in topic_memory.sala: who
   // replied, who failed — and a failure marks the agent HUNG until
   // it is retried or its part is reassigned.
-  const runRound = async (content: string) => {
+  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean }) => {
     if (sending || !threadId) return
     const pausedNow = salaRef.current.paused || []
     // Manual preserves owner-controlled switches. Automatic and collaborative
     // routing use only configured providers and this topic\u2019s saved expertise.
-    const manualIds = roundActiveIds(participants, coordinatorId, mode, pausedNow)
+    const manualIds = opts?.forceIds ? opts.forceIds.filter((id) => !pausedNow.includes(id)) : roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const eligibleIds = PROVIDER_IDS.filter((id) => statuses[id]?.configured && !pausedNow.includes(id))
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
     const specialistIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
@@ -2182,7 +2184,27 @@ export function AgentWorkspace() {
     if (!activeIds.length) { blockedRound(routingMode !== "manual" ? "No connected agent is available for automatic routing. Connect a provider key or choose Manual mode and switch on an agent." : pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda."); return }
     const unconfiguredIds = activeIds.filter((id) => !statuses[id]?.configured)
     if (unconfiguredIds.length) { blockedRound(unconfiguredIds.map((id) => AGENT_NAMES[id]).join(", ") + " — encendido pero sin llave guardada. Pega la llave en Settings → AGENTS — API KEYS y vuelve a preguntar."); return }
-    let finalMessages: ChatMessage[] = [...messages, userMessage]
+    // §228 (Miguel 2026-12-13 09:08–09:10 EST): si el agente
+    // activado no es el especialista de esto, la Sala lo dice
+    // claro y ofrece activar al especialista y pasarle el trabajo
+    // con FULL porque Miguel lo decide. Nada se activa solo.
+    if (routingMode === "manual" && !opts?.skipOffer && activeIds.length) {
+      const scored = scoreSpecialists(content, expertise, eligibleIds)
+      const activeBest = Math.max(0, ...scored.filter((s) => activeIds.includes(s.id)).map((s) => s.score))
+      const outside = scored.find((s) => !activeIds.includes(s.id) && s.score >= 4)
+      if (outside && activeBest === 0) {
+        const activeNames = activeIds.map((id) => AGENT_NAMES[id]).join(", ")
+        const why = "Esto no es especialidad de " + activeNames + ". El especialista para esto es " + AGENT_NAMES[outside.id] + ". Actívalo abajo y se lo paso con FULL, o sigue con " + activeNames + "."
+        const offerEvent: ChatMessage = { id: crypto.randomUUID(), role: "event", content: why, time: timeLabel(), at: Date.now(), eventStatus: "info", eventSource: "sala en vivo", eventVerified: true }
+        const nextMessages: ChatMessage[] = [...messages, userMessage, offerEvent]
+        setMessages(nextMessages); saveLocal(threadId, nextMessages)
+        void saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
+        setSpecialistOffer({ content, specialistId: outside.id, activeNames })
+        setNotice(why)
+        return
+      }
+    }
+    let finalMessages: ChatMessage[] = opts?.alreadyPosted ? [...messages] : [...messages, userMessage]
     setMessages(finalMessages); setSending(true); setNotice("")
     setWorkingIds(activeIds)
     const startedAt = Date.now()
@@ -2986,6 +3008,15 @@ export function AgentWorkspace() {
                       <span className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">COMMANDS</span>
                       <button type="button" onClick={() => setInput("/resumen")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/resumen — instant summary</button>
                       <button type="button" onClick={() => setInput("/ideas")} className="rounded-full border border-[#F5C518]/50 px-2.5 py-1 text-[11px] font-semibold text-[#F5C518] hover:bg-[#F5C518]/10">/ideas — agent proposals</button>
+                    </div>
+                  )}
+                  {specialistOffer && !sending && (
+                    <div className="mb-2 rounded-2xl border border-[#F5C518]/60 bg-[#0A2038] p-3 text-[13px] leading-5 text-slate-100">
+                      <p>Esto no es especialidad de {specialistOffer.activeNames}. El especialista es <strong>{AGENT_NAMES[specialistOffer.specialistId]}</strong>.</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" className="min-h-10 rounded-full bg-[#F5C518] px-4 font-bold text-[#0B2A4A]" onClick={() => { const offer = specialistOffer; setSpecialistOffer(null); const next = Array.from(new Set([...participants, offer.specialistId])); setParticipants(next); void runRound(offer.content, { forceIds: next, skipOffer: true, alreadyPosted: true }) }}>Activar a {AGENT_NAMES[specialistOffer.specialistId]} y pasarle esto (FULL)</button>
+                        <button type="button" className="min-h-10 rounded-full bg-[#173B63] px-4 font-bold text-white" onClick={() => { const offer = specialistOffer; setSpecialistOffer(null); void runRound(offer.content, { skipOffer: true, alreadyPosted: true }) }}>Seguir con {specialistOffer.activeNames}</button>
+                      </div>
                     </div>
                   )}
                   <div className="flex items-end gap-2 rounded-[24px] border border-slate-200 bg-white p-2.5 shadow-[0_12px_32px_rgba(24,50,80,0.10)] focus-within:border-[#4B78A8] focus-within:ring-4 focus-within:ring-blue-100">

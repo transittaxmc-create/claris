@@ -52,3 +52,21 @@ export function routeSpecialists<T extends string>(
   }
   return (mode === "collaborative" ? matched.slice(0, 3) : matched.slice(0, 1)).map((item) => item.id)
 }
+
+/** §228 (Miguel 2026-12-13 09:08–09:10 EST): puntaje de
+ *  especialidad por agente para el aviso inteligente — si el
+ *  agente activado no es el especialista, la Sala lo dice y ofrece
+ *  activar al especialista. No cambia el enrutamiento existente. */
+export function scoreSpecialists<T extends string>(
+  prompt: string,
+  expertise: ExpertiseMap,
+  ids: T[],
+): Array<{ id: T; score: number }> {
+  const text = normalize(prompt)
+  return ids.map((id) => {
+    const terms = (expertise[id] || "").split(/[,;\n]/).map(normalize).filter((term) => term.length >= 3)
+    let score = 0
+    for (const term of terms) if (text.includes(term)) score += term.includes(" ") ? 4 : 2
+    return { id, score }
+  }).sort((a, b) => b.score - a.score)
+}
