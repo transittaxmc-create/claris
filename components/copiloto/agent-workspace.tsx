@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { compareVersion } from "@/lib/version-check"
+import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -1195,11 +1196,17 @@ export function AgentWorkspace() {
         }
         if (active && Array.isArray(active.messages)) {
           setMessages((current) => {
-            const lastCurrent = current[current.length - 1]
-            const lastRemote = active.messages[active.messages.length - 1]
-            if (current.length === active.messages.length && lastCurrent?.id === lastRemote?.id) return current
-            saveLocal(active.id, active.messages)
-            return active.messages
+            // A cloud poll can be older than the local send/agent reply.
+            // Merge by stable ID: a delayed snapshot may add messages or
+            // refresh their signed metadata, but can NEVER erase a bubble
+            // already shown in this room.
+            const merged = mergeThreadMessages(current, active.messages)
+            const unchanged = merged.length === current.length && merged.every((message, index) =>
+              message.id === current[index]?.id && JSON.stringify(message) === JSON.stringify(current[index]),
+            )
+            if (unchanged) return current
+            saveLocal(active.id, merged)
+            return merged
           })
         }
       } catch {}
