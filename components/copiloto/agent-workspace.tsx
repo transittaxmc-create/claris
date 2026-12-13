@@ -2761,8 +2761,8 @@ export function AgentWorkspace() {
                   <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
                     <AgentAvatar id={threadFilter} size={42} />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-bold text-white">Direct chat · {AGENT_NAMES[threadFilter]}</div>
-                      <div className="text-xs text-slate-400">Only this provider receives these messages and replies in this conversation.</div>
+                      <div className="truncate text-sm font-bold text-[#172B45]">Private conversation with {AGENT_NAMES[threadFilter]}</div>
+                      <div className="text-xs text-slate-500">Independent history · Only this provider receives and answers here.</div>
                     </div>
                     <button type="button" onClick={returnToTeamChat} className="min-h-10 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">Team chat</button>
                   </div>
@@ -2790,10 +2790,10 @@ export function AgentWorkspace() {
                       )}
                       <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (isOwnerMessage ? "max-w-[94%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[82%]" : "max-w-[94%] rounded-2xl rounded-tl-md text-slate-50 sm:max-w-[84%]")}
                         style={isOwnerMessage
-                          ? { background: "linear-gradient(135deg, #FFD84D, #F5C518)" }
+                          ? { background: "linear-gradient(135deg, #E4EFFB, #D8E8F8)", boxShadow: "inset 0 0 0 1px #C7D9EC" }
                           : message.role === "assistant"
-                            ? { background: "#16324F", boxShadow: "inset 3px 0 0 " + (agentColor || "#14365E") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }
-                            : { background: "#0B2440", boxShadow: "inset 3px 0 0 #64748B, inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
+                            ? { background: "#FFFFFF", boxShadow: "inset 3px 0 0 " + (agentColor || "#4B78A8") + ", inset 0 0 0 1px #E3EAF2" }
+                            : { background: "#F1F5F9", boxShadow: "inset 3px 0 0 #94A3B8, inset 0 0 0 1px #E2E8F0" }}>
                         {(message.role === "assistant" || !isOwnerMessage) && (
                           <div className="mb-0.5 flex items-baseline gap-2">
                             <span className="text-[15px] font-bold" style={{ color: agentColor || (userOrigin === "amani" ? "#14B8A6" : "#94A3B8") }}>{label}</span>
@@ -2902,6 +2902,7 @@ export function AgentWorkspace() {
         [data-sala-redesign="light"] [class*="bg-[#0B2440]"], [data-sala-redesign="light"] [class*="bg-[#0C2748]"], [data-sala-redesign="light"] [class*="bg-[#0E2C4E]"], [data-sala-redesign="light"] [class*="bg-[#081E33]"], [data-sala-redesign="light"] [class*="bg-[#0A2038]"] { background-color: #FFFFFF !important; color: #263B54 !important; }
         [data-sala-redesign="light"] [class*="border-slate-800"], [data-sala-redesign="light"] [class*="border-white/"] { border-color: #E3EAF2 !important; }
         [data-sala-redesign="light"] [class*="text-white"], [data-sala-redesign="light"] [class*="text-slate-100"], [data-sala-redesign="light"] [class*="text-slate-200"], [data-sala-redesign="light"] [class*="text-slate-300"] { color: #263B54 !important; }
+        [data-sala-redesign="light"] button[class*="bg-[#173B63]"], [data-sala-redesign="light"] a[class*="bg-[#173B63]"] { color: #FFFFFF !important; }
         [data-sala-redesign="light"] textarea, [data-sala-redesign="light"] input, [data-sala-redesign="light"] select { color: #263B54; }
         [data-sala-redesign="light"] textarea::placeholder, [data-sala-redesign="light"] input::placeholder { color: #8795A7; }`}</style>
     </div>
