@@ -195,13 +195,18 @@ async function answerWithAnthropic(opts: {
   }
 
   const data = await response.json()
-  const reply =
-    (Array.isArray(data?.content)
-      ? data.content
-          .filter((b: { type?: string }) => b?.type === "text")
-          .map((b: { text?: string }) => b.text || "")
-          .join("")
-      : "") || "Could not generate a response."
+  const reply = Array.isArray(data?.content)
+    ? data.content
+        .filter((b: { type?: string }) => b?.type === "text")
+        .map((b: { text?: string }) => b.text || "")
+        .join("")
+    : ""
+  if (!reply.trim()) {
+    return NextResponse.json(
+      { error: "Anthropic respondió sin contenido de texto; no se registró una respuesta vacía como éxito." },
+      { status: 502 },
+    )
+  }
   console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: "anthropic", reply, activity: opts.activity || [] })
 }
@@ -262,7 +267,13 @@ async function answerWithOpenAICompatible(opts: {
   }
 
   const data = await response.json()
-  const reply = data?.choices?.[0]?.message?.content || "Could not generate a response."
+  const reply = data?.choices?.[0]?.message?.content
+  if (typeof reply !== "string" || !reply.trim()) {
+    return NextResponse.json(
+      { error: `${opts.label} respondió sin contenido de texto; no se registró una respuesta vacía como éxito.` },
+      { status: 502 },
+    )
+  }
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
 }
