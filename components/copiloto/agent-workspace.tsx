@@ -2341,7 +2341,7 @@ export function AgentWorkspace() {
       </header>
 
       <main className="flex min-h-0 w-full flex-1">
-        <aside className={"fixed inset-y-0 left-0 z-50 flex w-[min(90vw,360px)] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0B2440] p-3 shadow-2xl transition-transform " + (accessOpen ? "translate-x-0" : "-translate-x-full pointer-events-none")}>
+        <aside className={"fixed inset-y-0 left-0 z-50 flex w-[min(90vw,360px)] shrink-0 flex-col overflow-y-auto border-r border-slate-800 bg-[#0B2440] p-3 shadow-2xl transition-transform " + (accessOpen ? "translate-x-0" : "-translate-x-full pointer-events-none")} style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)" }}>
           <div className="mb-3 flex justify-end"><button type="button" onClick={() => setAccessOpen(false)} className="flex min-h-10 items-center gap-2 rounded-full border border-white/15 px-3 text-xs font-semibold text-slate-200"><X size={14} /> Close controls</button></div>
           <div className="mb-3 px-1">
             <div className="flex items-center justify-between gap-2">
@@ -2703,9 +2703,6 @@ export function AgentWorkspace() {
                 <div className="mt-3 border-t border-slate-800 pt-3 text-[10px] leading-5 text-slate-600">Only your authenticated account can read its saved topics. Each provider receives the pinned brief, the rolling summary and your new message — not the full transcript.</div>
               </aside>
             )}
-            <aside className="hidden">
-              {renderLiveActivity()}
-            </aside>
           </div>
           </div>
         </section>
