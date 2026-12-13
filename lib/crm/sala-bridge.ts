@@ -46,10 +46,9 @@ export type SalaBridgeThreadMessage = {
   time: string
 }
 
-/** Fila agent_messages que deposita la petición de la Sala en el
- *  buzón de la Amani real. sender = recipient = «muse» (únicas
- *  identidades del Gateway junto a «chatgpt»); la autoría real va
- *  escrita en el asunto y la primera línea, como en el espejo §123. */
+/** Fila agent_messages que deposita la petición de ChatGPT en el
+ *  buzón de Amani. El emisor es «chatgpt» y la destinataria «muse»:
+ *  nunca se simula que Amani se envía un mensaje a sí misma. */
 export function buildSalaBridgeRequestRow(input: {
   threadId: string
   threadTitle?: string
@@ -63,7 +62,7 @@ export function buildSalaBridgeRequestRow(input: {
     "{ salaBridgeReply: true, salaThreadId: \"" + threadId + "\", text: \"tu respuesta\" } " +
     "y tu respuesta cae en ese hilo con tu nombre. Lo que Miguel escribió:\n\n" + ownerText
   return {
-    sender_agent_id: "muse",
+    sender_agent_id: "chatgpt",
     recipient_agent_id: "muse",
     subject:
       "Sala de Agentes — Miguel te pide respuesta, Amani" +
@@ -93,6 +92,9 @@ export function extractSalaBridgeReplies(rows: unknown, threadId: string): SalaB
   for (const row of rows) {
     if (!row || typeof row !== "object") continue
     const r = row as Record<string, unknown>
+    // Amani's replies must travel from muse to ChatGPT's inbox.
+    // Reject same-agent rows and any other sender/recipient pair.
+    if (r.sender_agent_id !== "muse" || r.recipient_agent_id !== "chatgpt") continue
     const body = r.body && typeof r.body === "object" ? (r.body as Record<string, unknown>) : null
     if (!body || body.salaBridgeReply !== true) continue
     if (body.salaThreadId !== threadId) continue
