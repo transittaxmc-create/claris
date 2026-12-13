@@ -13,7 +13,7 @@ export const runtime = "nodejs"
 // Keep the serverless ceiling aligned with the Sala client deadline.
 // Normal providers have 25 s limits; free-model packages have a 50 s
 // total budget; Antigravity is capped below the client deadline.
-export const maxDuration = 100
+export const maxDuration = 50
 
 /**
  * Proveedores tipo OpenAI (manual §75): Dixie (DeepSeek) y los agentes
@@ -320,9 +320,9 @@ async function answerWithOpenRouter(opts: {
   ]
   let lastStatus = 0
   const causes: string[] = []
-  const deadline = opts.start + 50000
+  const deadline = opts.start + 25000
   for (const model of OPENROUTER_FREE_PACKAGE) {
-    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
+    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 25s agotado'); break }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
     let response: Response
@@ -587,7 +587,7 @@ async function answerWithCohere(opts: {
  * para el hilo, sin tumbar la sala.
  */
 const ANTIGRAVITY_POLL_INTERVAL_MS = 5000
-const ANTIGRAVITY_BUDGET_MS = 80000
+const ANTIGRAVITY_BUDGET_MS = 35000
 
 function antigravityOutputText(data: any): string {
   // La doc: con background el resultado final llega en `output_text`.
