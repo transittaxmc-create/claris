@@ -113,9 +113,9 @@ test("Sala prioritizes provider response over cloud transcript persistence", () 
   const end = workspace.indexOf("const runIdeas = async", start)
   const direct = workspace.slice(start, end)
   assert.match(direct, /const topicReady = cloudState === "saved"/)
-  assert.match(direct, /void saveCloud\(threadId, \[agent\]/)
-  assert.ok(direct.indexOf("void saveCloud(threadId, [agent]") < direct.indexOf("await requestAgent(agent, payload"))
-  assert.doesNotMatch(direct, /await saveCloud\(threadId, \[agent\], nextMessages/)
+  assert.ok(direct.indexOf("await requestAgent(agent, payload") < direct.indexOf("await saveCloud(threadId, [agent]"))
+  assert.doesNotMatch(direct.slice(0, direct.indexOf("await requestAgent(agent, payload")), /saveCloud\(/)
+  assert.match(direct, /void saveCloud\(threadId, \[agent\], nextMessages/)
 })
 
 test("Sala speed budgets are bounded below one minute", () => {
