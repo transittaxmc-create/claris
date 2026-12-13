@@ -1920,10 +1920,9 @@ export function AgentWorkspace() {
 
   const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false, agentMode: "coordinated" | "free" = mode, isCoordinator = false, localOnly = false, imageDataUrl?: string) => {
     try { localStorage.setItem("copiloto_agent_last_selected_provider", provider) } catch {}
-    // One deadline for every provider. It is longer than the 50 s
-    // free-package fallback budget and the 80 s Antigravity budget,
-    // but short enough to release the room before the serverless ceiling.
-    const timeout = AbortSignal.timeout(90000)
+    // Fast room deadline: 45 s client cap, above the 25 s free-package
+    // fallback and 35 s Antigravity budgets, below the 50 s route ceiling.
+    const timeout = AbortSignal.timeout(45000)
     const signal = liveAbortRef.current ? AbortSignal.any([liveAbortRef.current.signal, timeout]) : timeout
     let response: Response
     try {
@@ -1935,7 +1934,7 @@ export function AgentWorkspace() {
       })
     } catch (error) {
       if (signal.aborted) {
-        throw new Error(liveAbortRef.current?.signal.aborted ? "Request paused or cancelled." : "Provider timed out after 90 seconds. The room was released; retry or choose another agent.")
+        throw new Error(liveAbortRef.current?.signal.aborted ? "Request paused or cancelled." : "Provider timed out after 45 seconds. The room was released; retry or choose another agent.")
       }
       throw new Error(error instanceof Error ? error.message : "Network request failed before the provider responded.")
     }
@@ -2492,7 +2491,9 @@ export function AgentWorkspace() {
     liveAbortRef.current = new AbortController(); interventionsRef.current = []
     setNotice("")
     try {
-      const topicReady = await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
+      // Persist in the background: cloud latency must not delay the provider call.
+      const topicReady = cloudState === "saved"
+      void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
       nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " empezó a trabajar" + (agent === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", time: timeLabel(), at: Date.now(), eventStatus: "started", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
       setMessages(nextMessages); saveLocal(threadId, nextMessages)
       const result = await requestAgent(agent, payload, false, "free", false, !topicReady, att?.type.startsWith("image/") ? att.dataUrl : undefined)
