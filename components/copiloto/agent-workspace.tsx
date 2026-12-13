@@ -15,7 +15,7 @@ import { DEFAULT_SPECIALTIES, routeSpecialists, type ExpertiseMap, type RoutingM
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
-type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
+type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId }
 type Conversation = {
   id: string
   title: string
@@ -217,7 +217,12 @@ function quotaResetLabel(rule: QuotaRule): string {
 }
 
 function timeLabel() {
-  return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+  // §226 (Miguel, 2026-12-13): movimiento segundo a segundo — cada
+  // paso lleva su hora EXACTA con segundos, no solo la hora y minuto.
+  return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })
+}
+function exactTime(epochMs: number) {
+  return new Date(epochMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })
 }
 
 // §90: formatted messages — replies render the way agent chats do:
@@ -655,6 +660,21 @@ export function AgentWorkspace() {
   const [roomOpen, setRoomOpen] = useState(false)
   const salaRef = useRef<SalaState>({})
   const [workingIds, setWorkingIds] = useState<ProviderId[]>([])
+  // §226 Sala EN VIVO: hora exacta en que cada agente empezó, su
+  // último latido real y qué está haciendo. Sin latido dentro del
+  // límite pasa a colgado/error — nunca «trabajando» fingido.
+  const [workingSince, setWorkingSince] = useState<Partial<Record<ProviderId, number>>>({})
+  const [livePaused, setLivePaused] = useState(false)
+  const [publishDetailOpen, setPublishDetailOpen] = useState(false)
+  const liveAbortRef = useRef<AbortController | null>(null)
+  const interventionsRef = useRef<string[]>([])
+  // §226: el reloj de la Sala late cada segundo mientras alguien
+  // trabaja, para que el tiempo corriendo se vea moverse.
+  useEffect(() => {
+    if (!sending) return
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [sending])
   const [finalizeBusy, setFinalizeBusy] = useState(false)
   // §92: the rolling summary of the open topic — the context the
   // agents receive instead of the full history. Kept in a ref (plus
@@ -1777,9 +1797,15 @@ export function AgentWorkspace() {
 
   const requestAgent = async (provider: ProviderId, transcript: Array<{ role: string; content: string }>, allowResearch = false, agentMode: "coordinated" | "free" = mode, isCoordinator = false, localOnly = false) => {
     try { localStorage.setItem("copiloto_agent_last_selected_provider", provider) } catch {}
+    // §226: latido con límite — si el proveedor no responde en
+    // 120 s, la llamada se corta y el agente pasa a colgado/error
+    // con el motivo visible. Pausar corta la llamada igual.
+    const timeout = AbortSignal.timeout(120000)
+    const signal = liveAbortRef.current ? AbortSignal.any([liveAbortRef.current.signal, timeout]) : timeout
     const response = await fetch("/api/ai-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal,
       body: JSON.stringify({ provider, scopedThread: true, research: allowResearch && !localOnly, threadId, messages: transcript, agentMode, isCoordinator, localOnly, topicMemory: topicNotes }),
     })
     const data = await response.json()
@@ -2155,6 +2181,11 @@ export function AgentWorkspace() {
     let finalMessages: ChatMessage[] = [...messages, userMessage]
     setMessages(finalMessages); setSending(true); setNotice("")
     setWorkingIds(activeIds)
+    const startedAt = Date.now()
+    setWorkingSince(Object.fromEntries(activeIds.map((id) => [id, startedAt])))
+    setLivePaused(false)
+    liveAbortRef.current = new AbortController()
+    interventionsRef.current = []
     // The rolling transcript stays on this device. Create only the owner-scoped
     // topic shell first so server-side read permissions can be checked.
     const topicReady = await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
@@ -2166,8 +2197,8 @@ export function AgentWorkspace() {
       setCloudState("local") // Topic shell is synced; live activity is persisted as the turn progresses.
     }
     let cloudWriteQueue: Promise<boolean> = Promise.resolve(true)
-    const addEvent = async (summary: string, status: ChatMessage["eventStatus"], source: string, verified = false) => {
-      const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: summary, time: timeLabel(), eventStatus: status, eventSource: source, eventVerified: verified }
+    const addEvent = async (summary: string, status: ChatMessage["eventStatus"], source: string, verified = false, agentId?: ProviderId) => {
+      const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: summary, time: timeLabel(), at: Date.now(), eventStatus: status, eventSource: source, eventVerified: verified, ...(agentId ? { eventAgentId: agentId } : {}) }
       finalMessages = [...finalMessages, event]
       setMessages(finalMessages); saveLocal(threadId, finalMessages)
       // Serialize cloud writes so parallel specialists cannot overwrite a newer timeline.
@@ -2193,27 +2224,28 @@ export function AgentWorkspace() {
       // this message before answering (parallel, not in sequence).
       const resultPromise = callAgent(id, coordinator !== "none" && id === coordinator)
       void resultPromise.catch(() => {}) // the rejection is handled at the await below; this only marks it attended from the start
-      await addEvent(AGENT_NAMES[id] + " started working.", "started", AGENT_NAMES[id], true)
+      await addEvent(AGENT_NAMES[id] + " empezó a trabajar" + (id === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", "started", AGENT_NAMES[id], true, id)
       try {
         const result = await resultPromise
-        for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true)
+        for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true, id)
         if (result.bridgeNotice) {
           // §146: Amani no «respondió» — su petición quedó en el
           // buzón del Gateway de la Amani real. Evento honesto, sin
           // burbuja fingida ni marca de respondido.
-          await addEvent(result.reply, "info", AGENT_NAMES[id], true)
+          await addEvent(result.reply, "info", AGENT_NAMES[id], true, id)
           return
         }
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id, ...(result.modelName ? { agentName: result.modelName } : {}), ...(result.provenance ? { provenance: result.provenance } : {}) }]
         roundReplies.push({ name: result.modelName || AGENT_NAMES[id], text: result.reply }); repliedIds.push(id); bumpUsage(id); setUsageTick((tick) => tick + 1); setMessages(finalMessages); saveLocal(threadId, finalMessages)
-        await addEvent(AGENT_NAMES[id] + " posted a response in this conversation.", "completed", AGENT_NAMES[id], true)
+        await addEvent(AGENT_NAMES[id] + " terminó · resultado firmado abajo.", "completed", AGENT_NAMES[id], true, id)
       } catch (error) {
         const reason = error instanceof Error ? error.message : "Connection error"
         failures.push(AGENT_NAMES[id] + ": " + reason)
         failedIds.push(id)
-        await addEvent(AGENT_NAMES[id] + " failed: " + reason, "failed", AGENT_NAMES[id], true)
+        await addEvent(AGENT_NAMES[id] + " se detuvo / error: " + reason + " — no sigue «trabajando». Reintenta o reasigna su parte.", "failed", AGENT_NAMES[id], true, id)
       }
       setWorkingIds((current) => current.filter((item) => item !== id))
+      setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next })
     }
     // §92: ONE round, all at once — coordinated and free modes alike.
     // There is no second coordinator pass and no per-message report:
@@ -2231,12 +2263,15 @@ export function AgentWorkspace() {
     // §92: the system folds this round into the rolling summary —
     // deterministically, with no extra agent call — and the thread
     // (the full record) is saved with it for the next turn.
+    // §226: resultado, no solo respuesta — cierre firmado del
+    // movimiento con quién entregó, quién falló y qué falta.
+    await addEvent("RESULTADO — " + (repliedIds.length ? "entregó: " + repliedIds.map((id) => AGENT_NAMES[id]).join(", ") : "nadie entregó respuesta") + (failedIds.length ? " · falló/colgado: " + failedIds.map((id) => AGENT_NAMES[id]).join(", ") : "") + (interventionsRef.current.length ? " · tu intervención en el camino quedó registrada y entra en el próximo turno" : "") + ". La prueba es la respuesta firmada de cada agente arriba; publicar cualquier cambio espera tu aprobación.", failedIds.length && !repliedIds.length ? "failed" : "completed", "Sala en vivo", true)
     applyRolling(threadId, buildRollingSummary(rollingRef.current, content, roundReplies, failures))
     setMessages(finalMessages); saveLocal(threadId, finalMessages)
     if (!localOnly) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
-    setWorkingIds([]); setSending(false)
+    setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null
   }
 
   const runDirectChat = async (content: string) => {
@@ -2261,10 +2296,13 @@ export function AgentWorkspace() {
     setMessages(nextMessages)
     saveLocal(threadId, nextMessages)
     setSending(true)
-    setWorkingIds([agent])
+    setWorkingIds([agent]); setWorkingSince({ [agent]: Date.now() }); setLivePaused(false)
+    liveAbortRef.current = new AbortController(); interventionsRef.current = []
     setNotice("")
     try {
       const topicReady = await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
+      nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " empezó a trabajar" + (agent === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", time: timeLabel(), at: Date.now(), eventStatus: "started", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
+      setMessages(nextMessages); saveLocal(threadId, nextMessages)
       const result = await requestAgent(agent, payload, false, "free", false, !topicReady)
       if (result.bridgeNotice) {
         setNotice(AGENT_NAMES[agent] + " received the message through its own Gateway. Its reply will appear here when the provider sends it back.")
@@ -2289,7 +2327,7 @@ export function AgentWorkspace() {
       const reason = error instanceof Error ? error.message : "Connection error"
       setNotice(AGENT_NAMES[agent] + " could not respond: " + reason)
     } finally {
-      setWorkingIds([])
+      setWorkingIds([]); setWorkingSince({}); liveAbortRef.current = null
       setSending(false)
     }
   }
@@ -2341,9 +2379,25 @@ export function AgentWorkspace() {
     setNotice("")
   }
 
+  // §226: intervención en el camino — Miguel escribe mientras
+  // trabajan; su mensaje entra a la línea con hora exacta, queda
+  // guardado y entra en el próximo turno del agente. El acuse lo
+  // escribe la Sala como evento del sistema, jamás fingiendo que
+  // el agente ya lo leyó a mitad de su llamada.
+  const intervene = async (content: string) => {
+    if (!threadId) return
+    interventionsRef.current = [...interventionsRef.current, content]
+    const mine: ChatMessage = { id: crypto.randomUUID(), role: "user", content: "Miguel, en el camino: «" + content + "»", time: timeLabel(), at: Date.now() }
+    const ack: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "Intervención registrada " + timeLabel() + " — entra en el próximo turno de " + (workingIds.length ? workingIds.map((id) => AGENT_NAMES[id]).join(", ") : "los agentes") + " sin perder el trabajo. Pausa o reasigna si quieres detenerlo ahora.", time: timeLabel(), at: Date.now(), eventStatus: "info", eventSource: "Sala en vivo", eventVerified: true }
+    const next = [...messages, mine, ack]
+    setMessages(next); saveLocal(threadId, next)
+    void saveCloud(threadId, participants, next)
+  }
+  const pauseLive = () => { setLivePaused(true); liveAbortRef.current?.abort() }
   const send = async () => {
     const content = input.trim()
-    if (!content || sending || !threadId) return
+    if (!content || !threadId) return
+    if (sending) { setInput(""); await intervene(content); return }
     // §113 (Parte 1.3): the slash commands are the room's own quick
     // shortcuts — they never go out as a message to the team.
     if (content.startsWith("/") && threadFilter === "all") {
@@ -2444,6 +2498,27 @@ export function AgentWorkspace() {
     )
   }
 
+  // §226: estado honesto por agente — trabajando solo si hay una
+  // llamada real corriendo; llave guardada jamás se disfraza de
+  // trabajo. Amani (muse) es una agente más, por Agent Gateway, y
+  // solo trabaja cuando Miguel la selecciona.
+  const liveStatus = (id: ProviderId): { label: string; cls: string } => {
+    if (workingIds.includes(id)) {
+      const since = workingSince[id]
+      const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
+      return { label: "● Trabajando ahora desde las " + (since ? exactTime(since) : "") + " · " + secs + "s" + (secs > 45 ? " · sin respuesta todavía" : ""), cls: "text-emerald-600" }
+    }
+    if ((sala.hung || []).includes(id) || (sala.lastFailed || []).includes(id)) return { label: "⚠ Error / colgado — revisa el motivo en la línea", cls: "text-rose-600" }
+    if ((sala.paused || []).includes(id)) return { label: "⏸ En pausa — no está trabajando", cls: "text-amber-600" }
+    if ((sala.lastReplied || []).includes(id)) return { label: "✓ Terminó su último turno · resultado abajo", cls: "text-emerald-600" }
+    if (!statuses[id]?.configured) return { label: id === "muse" ? "Agent Gateway sin conectar — no está trabajando" : "Sin llave — no está trabajando", cls: "text-amber-600" }
+    if (participants.includes(id) || threadFilter === id) return { label: "○ Esperando — no está trabajando", cls: "text-slate-500" }
+    return { label: (id === "muse" ? "Agent Gateway conectado" : "Llave guardada") + " — no está trabajando", cls: "text-amber-600" }
+  }
+  const liveAgents = AGENTS.filter((agent) => participants.includes(agent.id) || workingIds.includes(agent.id) || threadFilter === agent.id || statuses[agent.id]?.configured).slice(0, 8)
+  const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant")
+  const publishCandidate = !sending && lastAssistant && /(publicar|publish|deployment|commit|pull request|PR #)/i.test(lastAssistant.content) ? lastAssistant : null
+
   return (
     <div data-sala-redesign="light" className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F4F7FB] text-slate-900">
       {/* §119: si esta copia de la Sala es vieja y ya gastó su
@@ -2471,7 +2546,7 @@ export function AgentWorkspace() {
         <a href="/?go=crm" className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#173B63] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#214D7A]" aria-label="Volver al CRM" title="Volver al CRM"><ArrowLeft size={20} /> CRM</a>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xl font-bold tracking-tight text-[#172B45] sm:text-2xl">Sala de Agentes</div>
-          <div className="hidden items-center gap-1.5 text-[10px] text-slate-400 sm:flex"><span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Synced" : cloudState === "local" ? "Local record" : "Connecting"} · {participants.length} active</div>
+          <div className="hidden items-center gap-1.5 text-[10px] text-slate-400 sm:flex"><span className={"h-1.5 w-1.5 shrink-0 rounded-full " + (cloudState === "saved" ? "bg-emerald-400" : "bg-amber-300")} />{cloudState === "saved" ? "Synced" : cloudState === "local" ? "Local record" : "Connecting"} · {workingIds.length ? "● " + workingIds.length + " trabajando ahora · movimiento en vivo" : "○ Nadie trabajando"} · {participants.length} en el tema</div>
         </div>
         <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 lg:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
         <div className="relative shrink-0">
@@ -2784,12 +2859,53 @@ export function AgentWorkspace() {
                     <button type="button" onClick={returnToTeamChat} className="min-h-10 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">Team chat</button>
                   </div>
                 )}
+                {/* §226 Sala EN VIVO: estado honesto + controles. */}
+                <div className="mx-auto w-full max-w-[1440px] px-1 sm:px-3" aria-label="Estado en vivo de los agentes">
+                  <div className="mb-1 text-[11px] font-bold tracking-[0.14em] text-slate-500">AGENTES — ESTADO REAL {workingIds.length ? "· ● " + workingIds.length + " TRABAJANDO AHORA" : "· ○ NADIE TRABAJANDO"}</div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {liveAgents.map((agent) => { const st = liveStatus(agent.id); return (
+                      <div key={agent.id} className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+                        <AgentAvatar id={agent.id} size={32} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[13px] font-bold text-[#172B45]">{agent.name}{agent.id === "muse" ? " · Agent Gateway" : ""}</div>
+                          <div className={"truncate text-[11px] font-semibold " + st.cls}>{st.label}</div>
+                        </div>
+                      </div>) })}
+                  </div>
+                  {(sending || (sala.hung || []).length > 0) && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {sending && !livePaused && <button type="button" onClick={pauseLive} className="min-h-10 rounded-full border border-slate-300 bg-white px-4 text-[13px] font-bold text-[#172B45]">⏸ Pausar</button>}
+                      {!sending && lastUserText() && <button type="button" onClick={() => void runRound(lastUserText())} className="min-h-10 rounded-full bg-[#173B63] px-4 text-[13px] font-bold text-white">▶ Seguir / Reintentar</button>}
+                      {(sala.hung || []).map((id) => (
+                        <span key={id} className="flex gap-2">
+                          <button type="button" disabled={sending} onClick={() => void retryHung(id)} className="min-h-10 rounded-full border border-rose-300 bg-white px-4 text-[13px] font-bold text-rose-700 disabled:opacity-40">↻ Reintentar {AGENT_NAMES[id]}</button>
+                          <button type="button" disabled={sending} onClick={() => void reassignHung(id)} className="min-h-10 rounded-full border border-slate-300 bg-white px-4 text-[13px] font-bold text-[#172B45] disabled:opacity-40">⇄ Reasignar parte de {AGENT_NAMES[id]}</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {publishCandidate && (
+                    <div className="mt-2 rounded-2xl border border-amber-300 bg-amber-50 p-3">
+                      <div className="text-[14px] font-bold text-amber-900">Esperando tu aprobación para publicar</div>
+                      <p className="mt-1 text-[12px] leading-5 text-amber-900/80">Esto es exactamente lo que saldría según {publishCandidate.agentName || AGENT_NAMES[publishCandidate.agentId || "openai"]}. Sin tu toque no se publica nada y nada se envía a clientes.</p>
+                      {publishDetailOpen && <p className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl bg-white p-2 text-[12px] leading-5 text-slate-700">{publishCandidate.content.slice(0, 2000)}</p>}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => void runRound("[APROBACIÓN DE MIGUEL] Miguel aprobó publicar exactamente lo propuesto en el resultado anterior. Publícalo y trae la prueba: commit/deployment y verificación. Nada a clientes.")} className="min-h-10 rounded-full bg-[#F5C518] px-4 text-[13px] font-bold text-[#0B2A4A]">✓ Aprobar y publicar</button>
+                        <button type="button" onClick={() => setPublishDetailOpen((v) => !v)} className="min-h-10 rounded-full border border-amber-400 bg-white px-4 text-[13px] font-bold text-amber-900">{publishDetailOpen ? "Ocultar" : "Ver qué sale"}</button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mb-1 mt-3 text-[11px] font-bold tracking-[0.14em] text-slate-500">MOVIMIENTO EN VIVO — SEGUNDO A SEGUNDO</div>
+                </div>
                 <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3">
                 {visibleMessages.map((message) => {
                   if (message.role === "event") return (
-                    <div key={message.id} id={"sala-msg-" + message.id} className="flex justify-center px-6">
-                      <div className="max-w-[92%] rounded-lg bg-[#0B2440] px-3 py-1.5 text-center shadow-sm ring-1 ring-white/[0.06]">
-                        <p className="whitespace-pre-wrap break-words text-[16px] leading-7 text-slate-100">{message.content} <span className="text-[13px] text-slate-400">{message.time}</span></p>
+                    <div key={message.id} id={"sala-msg-" + message.id} className="flex items-start gap-2.5 px-1">
+                      <span className="w-[86px] shrink-0 pt-0.5 text-right text-[11px] font-bold tabular-nums text-slate-500">{message.at ? exactTime(message.at) : message.time}</span>
+                      <span aria-hidden="true" className={"mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full " + (message.eventStatus === "failed" ? "bg-rose-500" : message.eventStatus === "started" ? "bg-emerald-500 animate-pulse" : message.eventStatus === "completed" ? "bg-emerald-500" : "bg-sky-500")} />
+                      <div className="min-w-0 flex-1">
+                        {message.eventSource && <span className="mr-1.5 text-[11px] font-bold text-slate-500">{message.eventSource}{message.eventAgentId === "muse" ? " · Agent Gateway" : ""}</span>}
+                        <span className="whitespace-pre-wrap break-words text-[14px] leading-6 text-slate-700">{message.content}</span>
                       </div>
                     </div>
                   )
@@ -2855,7 +2971,7 @@ export function AgentWorkspace() {
                         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "150ms" }} />
                         <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#F5C518]" style={{ animationDelay: "300ms" }} />
                       </span>
-                      <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id]).join(", ")} {workingIds.length === 1 ? "is writing…" : "are writing…"}</span>
+                      <span className="min-w-0 truncate">{workingIds.map((id) => AGENT_NAMES[id] + (workingSince[id] ? " desde las " + exactTime(workingSince[id] as number) : "")).join(", ")} trabajando ahora — escribe para intervenir</span>
                     </div>
                   )}
                   {/* §113 (Parte 1.3): while Miguel types a slash, the
@@ -2874,9 +2990,9 @@ export function AgentWorkspace() {
                       {listening ? <MicOff size={19} /> : <Mic size={19} />}
                       {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#0C2748]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={3} placeholder={threadFilter === "all" ? "Message the team…" : "Message " + AGENT_NAMES[threadFilter] + " privately…"} disabled={sending} className="max-h-56 min-h-[88px] flex-1 resize-y bg-transparent px-3 py-3 text-[17px] leading-7 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50" />
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={3} placeholder={sending ? "Escribe mientras trabajan: «espera», «cambia esto»…" : threadFilter === "all" ? "Message the team…" : "Message " + AGENT_NAMES[threadFilter] + " privately…"} className="max-h-56 min-h-[88px] flex-1 resize-y bg-transparent px-3 py-3 text-[17px] leading-7 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"hidden h-10 w-10 shrink-0 items-center justify-center rounded-full sm:flex " + (voiceReply ? "bg-[#F5C518]/20 text-[#F5C518]" : "text-slate-500 hover:bg-white/10")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
-                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || (threadFilter === "all" && !participants.length && coordinatorId === "none" && mode === "free") || (threadFilter !== "all" && !statuses[threadFilter]?.configured)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white shadow-sm hover:bg-[#214D7A] disabled:cursor-not-allowed disabled:opacity-40" aria-label={threadFilter === "all" ? "Send message to team" : "Send private message to " + AGENT_NAMES[threadFilter]}>{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
+                    <button type="button" onClick={() => void send()} disabled={!input.trim() || !threadId || (threadFilter === "all" && !participants.length && coordinatorId === "none" && mode === "free") || (threadFilter !== "all" && !statuses[threadFilter]?.configured)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white shadow-sm hover:bg-[#214D7A] disabled:cursor-not-allowed disabled:opacity-40" aria-label={threadFilter === "all" ? "Send message to team" : "Send private message to " + AGENT_NAMES[threadFilter]}>{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
                   </div>
                   <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500">
                     <span className={voiceError || listening ? "" : "max-md:hidden"}>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : threadFilter === "all" ? "Team room · selected agents reply here." : "Private channel · only " + AGENT_NAMES[threadFilter] + " receives this message.")}</span>
