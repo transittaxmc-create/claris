@@ -2332,6 +2332,7 @@ export function AgentWorkspace() {
     setWorkingIds(activeIds)
     const startedAt = Date.now()
     setWorkingSince(Object.fromEntries(activeIds.map((id) => [id, startedAt])))
+    try {
     setLivePaused(false)
     liveAbortRef.current = new AbortController()
     interventionsRef.current = []
@@ -2367,14 +2368,13 @@ export function AgentWorkspace() {
     const repliedIds: ProviderId[] = []
     const roundReplies: Array<{ name: string; text: string }> = []
     const runOne = async (id: ProviderId) => {
-      // §92: the provider call starts FIRST, in the same tick as every
-      // other agent's — the "started" event is bookkeeping and never
-      // delays a call, and no agent ever sees a sibling's reply to
-      // this message before answering (parallel, not in sequence).
-      const resultPromise = callAgent(id, coordinator !== "none" && id === coordinator)
-      void resultPromise.catch(() => {}) // the rejection is handled at the await below; this only marks it attended from the start
-      await addEvent(AGENT_NAMES[id] + " empezó a trabajar" + (id === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", "started", AGENT_NAMES[id], true, id)
       try {
+        // Start the provider request and guard the whole lifecycle — including
+        // the first activity write — so a persistence error cannot strand
+        // the room in sending=true.
+        const resultPromise = callAgent(id, coordinator !== "none" && id === coordinator)
+        void resultPromise.catch(() => {})
+        await addEvent(AGENT_NAMES[id] + " empezó a trabajar" + (id === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", "started", AGENT_NAMES[id], true, id)
         const result = await resultPromise
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true, id)
         if (result.bridgeNotice) {
@@ -2391,10 +2391,17 @@ export function AgentWorkspace() {
         const reason = error instanceof Error ? error.message : "Connection error"
         failures.push(AGENT_NAMES[id] + ": " + reason)
         failedIds.push(id)
-        await addEvent(AGENT_NAMES[id] + " se detuvo / error: " + reason + " — no sigue «trabajando». Reintenta o reasigna su parte.", "failed", AGENT_NAMES[id], true, id)
+        try {
+          await addEvent(AGENT_NAMES[id] + " se detuvo / error: " + reason + " — no sigue «trabajando». Reintenta o reasigna su parte.", "failed", AGENT_NAMES[id], true, id)
+        } catch {
+          const localFailure: ChatMessage = { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[id] + " falló al registrar su actividad: " + reason, time: timeLabel(), eventStatus: "failed", eventSource: AGENT_NAMES[id], eventVerified: false, eventAgentId: id }
+          finalMessages = [...finalMessages, localFailure]
+          setMessages(finalMessages); saveLocal(threadId, finalMessages)
+        }
+      } finally {
+        setWorkingIds((current) => current.filter((item) => item !== id))
+        setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next })
       }
-      setWorkingIds((current) => current.filter((item) => item !== id))
-      setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next })
     }
     // §92: ONE round, all at once — coordinated and free modes alike.
     // There is no second coordinator pass and no per-message report:
@@ -2420,7 +2427,18 @@ export function AgentWorkspace() {
     if (!localOnly) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
-    setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unexpected Sala error"
+      const failure: ChatMessage = { id: crypto.randomUUID(), role: "event", content: "La ronda se interrumpió antes de completar el registro: " + reason + ". El envío quedó liberado; puedes intentarlo de nuevo.", time: timeLabel(), eventStatus: "failed", eventSource: "workspace", eventVerified: false }
+      finalMessages = [...finalMessages, failure]
+      setMessages(finalMessages); saveLocal(threadId, finalMessages)
+      void saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
+      setNotice("La ronda se interrumpió: " + reason + ". Ya puedes volver a enviar el mensaje.")
+    } finally {
+      // Never leave the composer locked after an unexpected persistence,
+      // provider, or activity error. This is the room-wide deadlock guard.
+      setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null
+    }
   }
 
   const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }) => {
