@@ -9,7 +9,7 @@ import {
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
-import { chooseInitialSalaThread, isSalaConversationMessage } from "@/lib/crm/sala-message-visibility"
+import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrigin } from "@/lib/crm/sala-message-visibility"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -1076,7 +1076,7 @@ export function AgentWorkspace() {
       } else if (message.role === "event") {
         items.push({ id: message.id, time: message.time, label: message.eventSource || "Sala", text: message.content })
       } else if (message.role === "user") {
-        items.push({ id: message.id, time: message.time, label: "Miguel", text: message.content.split("\n")[0] })
+        items.push({ id: message.id, time: message.time, label: salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel", text: message.content.split("\n")[0] })
       }
     }
     return items.slice(-6).reverse()
@@ -2007,7 +2007,7 @@ export function AgentWorkspace() {
   // blockquote in the formatted view, and the brief instructs the
   // agents to reference earlier points by name the same way.
   const quoteMessage = (message: ChatMessage) => {
-    const label = message.role === "user" ? "Miguel" : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
+    const label = message.role === "user" ? (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel") : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
     const firstLine = message.content.split("\n").find((line) => line.trim()) || message.content
     setInput((old) => (old ? old + "\n" : "") + "> " + label + ": " + clipDigest(firstLine, 160) + "\n")
   }
@@ -2617,34 +2617,36 @@ export function AgentWorkspace() {
                       </div>
                     </div>
                   )
-                  const label = message.role === "user" ? "You" : message.agentName || AGENT_NAMES[message.agentId || "openai"]
+                  const userOrigin = message.role === "user" ? salaUserMessageOrigin(message.content) : null
+                  const isOwnerMessage = message.role === "user" && userOrigin === "owner"
+                  const label = message.role === "user" ? (userOrigin === "amani" ? "Amani · Gateway" : userOrigin === "system" ? "Sala automation" : "You") : message.agentName || AGENT_NAMES[message.agentId || "openai"]
                   const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
                   const displayTime = message.role === "assistant" && message.provenance?.issuedAt ? new Date(message.provenance.issuedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : message.time
                   return (
-                    <div key={message.id} id={"sala-msg-" + message.id} className={message.role === "user" ? "flex justify-end" : "flex items-start gap-2.5"}>
+                    <div key={message.id} id={"sala-msg-" + message.id} className={isOwnerMessage ? "flex justify-end" : "flex items-start gap-2.5"}>
                       {message.role === "assistant" && (
                         <button type="button" onClick={() => { setLiveFocus(message.agentId || "openai"); setActivityOpen(true) }} className="shrink-0 rounded-full" aria-label={"Ver la actividad en vivo de " + (message.agentName || AGENT_NAMES[message.agentId || "openai"])} title="Live activity of this agent">
                           <AgentAvatar id={message.agentId || "openai"} size={34} />
                         </button>
                       )}
-                      <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (message.role === "user" ? "max-w-[94%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[82%]" : "max-w-[94%] rounded-2xl rounded-tl-md text-slate-50 sm:max-w-[84%]")}
-                        style={message.role === "user"
+                      <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (isOwnerMessage ? "max-w-[94%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[82%]" : "max-w-[94%] rounded-2xl rounded-tl-md text-slate-50 sm:max-w-[84%]")}
+                        style={isOwnerMessage
                           ? { background: "linear-gradient(135deg, #FFD84D, #F5C518)" }
-                          : { background: "#16324F", boxShadow: "inset 3px 0 0 " + (agentColor || "#14365E") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
-                        {message.role === "assistant" && (
+                          : { background: message.role === "assistant" ? "#16324F" : "#0B2440", boxShadow: "inset 3px 0 0 " + (agentColor || "#64748B") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
+                        {(message.role === "assistant" || !isOwnerMessage) && (
                           <div className="mb-0.5 flex items-baseline gap-2">
-                            <span className="text-[15px] font-bold" style={{ color: agentColor }}>{label}</span>
+                            <span className="text-[15px] font-bold" style={{ color: agentColor || (userOrigin === "amani" ? "#14B8A6" : "#94A3B8") }}>{label}</span>
                             {message.provenanceVerified === false && <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">Legacy · unverified</span>}
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[9px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
-                        <div className={"break-words text-[19px] leading-8 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
+                        <div className={"break-words text-[19px] leading-8 " + (isOwnerMessage ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
                         {/* §151: quiet WhatsApp foot — copy the answer to
                             use it, pin it, and the time. No toolbar. */}
                         <div className="mt-1 flex items-center justify-end gap-1">
-                          <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className={"flex h-7 items-center gap-1 rounded-full px-1.5 text-[11px] font-semibold " + (message.role === "user" ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-400 hover:bg-white/10 hover:text-slate-100")}>{copiedId === message.id ? <><Check size={13} /> Copied</> : <Copy size={13} />}</button>
+                          <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className={"flex h-7 items-center gap-1 rounded-full px-1.5 text-[11px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-400 hover:bg-white/10 hover:text-slate-100")}>{copiedId === message.id ? <><Check size={13} /> Copied</> : <Copy size={13} />}</button>
                           <button type="button" onClick={() => void togglePin(message.id)} aria-label={(sala.pinned || []).includes(message.id) ? "Unpin this message" : "Pin this message"} aria-pressed={(sala.pinned || []).includes(message.id)} title="Pin" className={"flex h-7 w-7 items-center justify-center rounded-full " + ((sala.pinned || []).includes(message.id) ? "bg-[#F5C518] text-[#0B2A4A]" : message.role === "user" ? "text-[#0B2A4A]/60 hover:bg-[#0B2A4A]/10" : "text-slate-400 hover:bg-white/10 hover:text-slate-100")}><Pin size={13} /></button>
-                          <span className={"pl-1 text-[11px] " + (message.role === "user" ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
+                          <span className={"pl-1 text-[11px] " + (isOwnerMessage ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
                         </div>
                       </div>
                       {message.role === "user" && <span aria-hidden="true" className="flex h-[34px] w-[34px] shrink-0 select-none items-center justify-center rounded-full text-[11px] font-bold text-[#0B2A4A]" style={{ background: "linear-gradient(135deg, #FFD84D, #F5C518)" }}>MG</span>}
