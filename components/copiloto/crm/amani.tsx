@@ -103,6 +103,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   const [svcAccess, setSvcAccess] = useState<boolean | null>(null)
   const [agentLog, setAgentLog] = useState<Array<{ at: string; agent: string; kind: string; text: string }>>([])
   const [tab, setTab] = useState<"chat" | "seg">("chat")
+  const [agentsOpen, setAgentsOpen] = useState(false)
   const [agent, setAgent] = useState(() => {
     try { return localStorage.getItem(AGENT_KEY) || "Amani" } catch { return "Amani" }
   })
@@ -275,6 +276,15 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
     : liveCfg?.statusKey
       ? agentStatus?.[liveCfg.statusKey].configured
       : undefined
+  const statusOf = (name: string, configured?: boolean): "phone" | "ready" | "key" | "wait" => {
+    if (name === "Amani" || (!LIVE[name] && !name.startsWith("custom:"))) return "phone"
+    if (configured === true) return "ready"
+    if (configured === false) return "key"
+    return "wait"
+  }
+  const statusText = (s: "phone" | "ready" | "key" | "wait") =>
+    s === "ready" ? tx("Answers here") : s === "key" ? tx("Needs a key") : s === "phone" ? tx("Saved on this phone") : tx("Checking")
+  const currentStatus = statusOf(customSel ? `custom:${customSel.id}` : agent, liveConfigured)
 
   async function send() {
     const t = text.trim()
@@ -359,8 +369,8 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         <div className="amanipanel" role="dialog" aria-label={tx("Chat with Amani")}>
           <div className="am-head">
             <div>
-              <div className="am-title">{tx("Chat with Amani")}</div>
-              <div className="am-sub">{tx("Amani answers here · messages save on this phone only")}</div>
+              <div className="am-title">{tx("Agents")}</div>
+              <div className="am-sub">{liveLabel || "Amani"} · {statusText(currentStatus)}</div>
             </div>
             {/* §119 (2026-12-06): la única salida de este panel era
                 la ✕ de 34px sin nombre — Miguel pidió «algo que te
@@ -372,63 +382,64 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
               <button type="button" className="am-x" aria-label={tx("Close")} onClick={() => setOpen(false)}>✕</button>
             </div>
           </div>
-          <div className="am-agentrow">
-            {AGENTS.map((a) => (
-              <button
-                key={a}
-                type="button"
-                className="am-achip"
-                aria-pressed={agent === a}
-                onClick={() => selectAgent(a)}
-              >
-                {a}
-              </button>
-            ))}
-            {(agentStatus?.custom || []).map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                className="am-achip"
-                aria-pressed={agent === `custom:${a.id}`}
-                onClick={() => selectAgent(`custom:${a.id}`)}
-              >
-                {a.name}
-              </button>
-            ))}
-          </div>
-          <p className="am-note" style={{ margin: "8px 12px 0" }}>
-            {liveLabel
-              ? liveConfigured === false
-                ? `${liveLabel} ${tx("is not configured yet — add the key in Settings → AGENTS — API KEYS.")}`
-                : `${liveLabel} ${tx("answers live in this panel — replies appear right here.")}`
-              : tx("Messages to Amani are saved on this phone — she picks them up from here. The other agents answer live in this panel.")}
-          </p>
-          {/* §77: switch de acceso a las claves de servicio. El estado
-              vive en el servidor (crm_settings) y la ruta de consulta
-              lo verifica en cada llamada — esto solo lo mueve. */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "8px 12px 0", gap: 8 }}>
-            <span className="am-note" style={{ margin: 0 }}>
-              {tx("Service-key access")} — {svcAccess ? tx("agents may consult GitHub, Vercel and Supabase (read-only)") : tx("off: no agent can use the service keys")}
+          <button
+            type="button"
+            className="am-pick"
+            aria-expanded={agentsOpen}
+            onClick={() => setAgentsOpen((v) => !v)}
+          >
+            <span>
+              {liveLabel || agent}
+              <small>{statusText(currentStatus)}</small>
             </span>
-            <button
-              type="button"
-              aria-pressed={svcAccess === true}
-              onClick={() => void toggleSvcAccess()}
-              disabled={svcAccess === null}
-              style={{
-                flexShrink: 0,
-                borderRadius: 999,
-                padding: "4px 14px",
-                fontWeight: 700,
-                border: "1px solid currentColor",
-                background: svcAccess ? "#B98A1C" : "transparent",
-                color: svcAccess ? "#111" : "inherit",
-                cursor: "pointer",
-              }}
-            >
-              {svcAccess ? tx("ON") : tx("OFF")}
-            </button>
-          </div>
+            <span aria-hidden="true">{agentsOpen ? "▴" : "▾"}</span>
+          </button>
+          {agentsOpen && (
+            <div className="am-agentlist">
+              {AGENTS.map((a) => {
+                const configured = LIVE[a]?.statusKey ? agentStatus?.[LIVE[a].statusKey!].configured : undefined
+                const st = statusOf(a, configured)
+                return (
+                  <button
+                    key={a}
+                    type="button"
+                    className="am-agentline"
+                    aria-pressed={agent === a}
+                    onClick={() => { selectAgent(a); setAgentsOpen(false); setTab("chat") }}
+                  >
+                    <b>{a}</b>
+                    <span className={st}>{statusText(st)}</span>
+                  </button>
+                )
+              })}
+              {(agentStatus?.custom || []).map((a) => {
+                const st = statusOf(`custom:${a.id}`, a.configured)
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className="am-agentline"
+                    aria-pressed={agent === `custom:${a.id}`}
+                    onClick={() => { selectAgent(`custom:${a.id}`); setAgentsOpen(false); setTab("chat") }}
+                  >
+                    <b>{a.name}</b>
+                    <span className={st}>{statusText(st)}</span>
+                  </button>
+                )
+              })}
+              <div className="am-keyrow">
+                <span>{svcAccess ? tx("Service keys on") : tx("Service keys off")}</span>
+                <button
+                  type="button"
+                  aria-pressed={svcAccess === true}
+                  onClick={() => void toggleSvcAccess()}
+                  disabled={svcAccess === null}
+                >
+                  {svcAccess ? tx("ON") : tx("OFF")}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="am-tabs">
             <button type="button" className="am-tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
               {tx("Chat")}
@@ -440,6 +451,9 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
           {tab === "chat" ? (
             <>
               <div className="am-body" ref={bodyRef}>
+                {currentStatus === "key" && (
+                  <p className="am-note">{liveLabel} {tx("needs a key. Add it in Settings → AGENTS — API KEYS.")}</p>
+                )}
                 {threadMsgs.map((m, i) => (
                   <div key={i} className={"am-msg " + (m.from === "miguel" ? "me" : "am")}>
                     <div className="am-bub">
