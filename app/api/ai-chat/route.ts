@@ -290,9 +290,12 @@ async function answerWithOpenRouter(opts: {
     })),
   ]
   let lastStatus = 0
+  const causes: string[] = []
+  const deadline = opts.start + 50000
   for (const model of OPENROUTER_FREE_PACKAGE) {
+    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 25000)
+    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
     let response: Response
     try {
       response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -311,20 +314,20 @@ async function answerWithOpenRouter(opts: {
       })
     } catch {
       clearTimeout(timer)
-      console.error(`[ai-chat] OpenRouter model ${model.id} unreachable — falling to the next package model`)
+      causes.push(model.name + ': sin conexión/timeout')
       continue
     }
     clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
-      console.error(`[ai-chat] OpenRouter model ${model.id} error:`, response.status, errText)
+      causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
     const data = await response.json()
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
-      console.error(`[ai-chat] OpenRouter model ${model.id} returned an empty reply — falling to the next package model`)
+      causes.push(model.name + ': respuesta vacía')
       continue
     }
     console.log(`[ai-chat] OpenRouter (${model.id}) response generated in ${Date.now() - opts.start}ms`)
@@ -334,11 +337,11 @@ async function answerWithOpenRouter(opts: {
       model: model.id,
       modelName: `${model.name} (OpenRouter)`,
       reply,
-      activity: opts.activity || [],
+      activity: [...(opts.activity || []), ...(causes.length ? [{ source: 'OpenRouter', summary: 'Intentos previos: ' + causes.join(' · ') }] : [])],
     })
   }
   return NextResponse.json(
-    { error: `Error en servicio OpenRouter AI (${lastStatus || "sin conexión"}) — every model in the free package failed` },
+    { error: `OpenRouter no respondió — intentos: ${causes.join(' · ') || 'sin intentos'}` },
     { status: 502 },
   )
 }
@@ -372,9 +375,12 @@ async function answerWithFreePackage(opts: {
     })),
   ]
   let lastStatus = 0
+  const causes: string[] = []
+  const deadline = opts.start + 50000
   for (const model of opts.pkg) {
+    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 25000)
+    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
     let response: Response
     try {
       response = await fetch(opts.endpointFor(model.id), {
@@ -393,20 +399,20 @@ async function answerWithFreePackage(opts: {
       })
     } catch {
       clearTimeout(timer)
-      console.error(`[ai-chat] ${opts.label} model ${model.id} unreachable — falling to the next package model`)
+      causes.push(model.name + ': sin conexión/timeout')
       continue
     }
     clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
-      console.error(`[ai-chat] ${opts.label} model ${model.id} error:`, response.status, errText)
+      causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
     const data = await response.json()
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
-      console.error(`[ai-chat] ${opts.label} model ${model.id} returned an empty reply — falling to the next package model`)
+      causes.push(model.name + ': respuesta vacía')
       continue
     }
     console.log(`[ai-chat] ${opts.label} (${model.id}) response generated in ${Date.now() - opts.start}ms`)
@@ -420,7 +426,7 @@ async function answerWithFreePackage(opts: {
     })
   }
   return NextResponse.json(
-    { error: `Error en servicio ${opts.label} AI (${lastStatus || "sin conexión"}) — every model in the free package failed` },
+    { error: `${opts.label} no respondió — intentos: ${causes.join(' · ') || 'sin intentos'}` },
     { status: 502 },
   )
 }
@@ -451,9 +457,12 @@ async function answerWithCohere(opts: {
     })),
   ]
   let lastStatus = 0
+  const causes: string[] = []
+  const deadline = opts.start + 50000
   for (const model of COHERE_PACKAGE) {
+    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 25000)
+    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
     let response: Response
     try {
       response = await fetch("https://api.cohere.com/v2/chat", {
@@ -472,14 +481,14 @@ async function answerWithCohere(opts: {
       })
     } catch {
       clearTimeout(timer)
-      console.error(`[ai-chat] Cohere model ${model.id} unreachable — falling to the next package model`)
+      causes.push(model.name + ': sin conexión/timeout')
       continue
     }
     clearTimeout(timer)
     if (!response.ok) {
       lastStatus = response.status
       const errText = await response.text()
-      console.error(`[ai-chat] Cohere model ${model.id} error:`, response.status, errText)
+      causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
     const data = await response.json()
@@ -489,7 +498,7 @@ async function answerWithCohere(opts: {
       .map((b: { text?: string }) => b.text || "")
       .join("")
     if (!reply.trim()) {
-      console.error(`[ai-chat] Cohere model ${model.id} returned an empty reply — falling to the next package model`)
+      causes.push(model.name + ': respuesta vacía')
       continue
     }
     console.log(`[ai-chat] Cohere (${model.id}) response generated in ${Date.now() - opts.start}ms`)
@@ -503,7 +512,7 @@ async function answerWithCohere(opts: {
     })
   }
   return NextResponse.json(
-    { error: `Error en servicio Cohere AI (${lastStatus || "sin conexión"}) — every model in the free package failed` },
+    { error: `Cohere no respondió — intentos: ${causes.join(' · ') || 'sin intentos'}` },
     { status: 502 },
   )
 }

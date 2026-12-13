@@ -13,10 +13,10 @@ test("§233 roster ACTIVATE se restaura del tema, sin inventar agentes", () => {
   assert.deepEqual(toggleRoster([], "muse"), ["muse"])
   assert.deepEqual(toggleRoster(["muse"], "muse"), [])
 })
-test("§233 Amani activa sin llave; apagar siempre; sin llave no enciende", () => {
+test("§239 ACTIVATE intención de Miguel para todos, sin llave también", () => {
   assert.equal(agentCanToggleActivate("muse", false, false), true)
   assert.equal(agentCanToggleActivate("deepseek", false, true), true)
-  assert.equal(agentCanToggleActivate("deepseek", false, false), false)
+  assert.equal(agentCanToggleActivate("deepseek", false, false), true)
   assert.equal(agentCanToggleActivate("deepseek", true, false), true)
 })
 test("§233 FULL exige línea exacta de Miguel para ese agente y archivo", () => {

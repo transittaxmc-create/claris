@@ -16,6 +16,8 @@ export function toggleRoster(roster: readonly string[], agentId: string): string
 /** Amani (muse) entra por Agent Gateway: no tiene llave que cargar,
  *  así que su ACTIVATE nunca depende de /api/agents/status. Un agente
  *  ya encendido siempre puede apagarse, tenga llave o no. */
-export function agentCanToggleActivate(agentId: string, configured: boolean, selected: boolean): boolean {
-  return agentId === "muse" || configured || selected
+export function agentCanToggleActivate(_agentId: string, _configured: boolean, _selected: boolean): boolean {
+  // §239 (Vera/Miguel): ACTIVATE es intención de Miguel para TODOS,
+  // independiente de llave/proveedor. Sin llave se avisa en su línea.
+  return true
 }

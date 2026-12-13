@@ -1849,7 +1849,8 @@ export function AgentWorkspace() {
     setVoiceError("")
     const w = window as typeof window & { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }
     const Recognition = w.SpeechRecognition || w.webkitSpeechRecognition
-    if (Recognition) {
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    if (Recognition && !isIOS) {
       try {
         const recognition = new Recognition()
         recognition.lang = navigator.language || "es-US"
@@ -1860,7 +1861,7 @@ export function AgentWorkspace() {
           for (const result of Array.from(event.results || []) as any[]) if (result.isFinal) finalText += result[0]?.transcript || ""
           if (finalText.trim()) setInput((old) => old ? old + " " + finalText.trim() : finalText.trim())
         }
-        recognition.onerror = (event: any) => { setListening(false); if (event?.error !== "aborted") setVoiceError("Micrófono detenido (" + (event?.error || "error") + "). Toca el micrófono otra vez y permite el acceso.") }
+        recognition.onerror = (event: any) => { setListening(false); if (event?.error !== "aborted") { setVoiceError("Dictado del navegador falló (" + (event?.error || "error") + ") — toca el micrófono otra vez y grabo para transcribir."); try { delete (window as any).SpeechRecognition; delete (window as any).webkitSpeechRecognition } catch {} } }
         recognition.onend = () => setListening(false)
         recognitionRef.current = recognition
         recognition.start(); setListening(true); return
