@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { randomUUID } from "node:crypto"
 import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
-import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoute, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
@@ -561,9 +561,13 @@ function googleErrorText(data: any): string {
   return typeof msg === "string" && msg.trim() ? msg.trim() : ""
 }
 
-/** §242 Meta: UN modelo fijado, sin caída a otro. Directo manda;
- * OpenRouter se declara. Timer cubre headers + cuerpo; vacío o
- * modelo distinto = error visible, nunca placeholder/sustitución. */
+/** §242/§243 Meta: UN modelo fijado por ruta, sin caída a otro modelo.
+ * Directo manda; si directo devuelve HTTP 402 (cuenta Meta sin
+ * saldo/crédito — caso real de Miguel 2026-12-13 14:45 EST), cae
+ * VISIBLMENTE a OpenRouter Ember: la firma dice «Meta via OpenRouter»
+ * y la respuesta lleva fallbackFrom/fallbackReason. Cualquier otro
+ * error se muestra con ruta/modelo/ms, sin placeholder. Timer cubre
+ * headers + cuerpo; vacío o modelo distinto = error visible. */
 async function answerWithMeta(opts: {
   strong?: boolean
   systemPrompt: string
@@ -571,36 +575,50 @@ async function answerWithMeta(opts: {
   start: number
   activity?: Array<{ source: string; summary: string }>
 }) {
-  const resolved = await resolveMetaRoute(opts.strong === true)
-  if (!resolved) return NextResponse.json({ error: "Meta is not configured — add the Meta key in Settings → AGENTS — API KEYS, or save the OpenRouter key for the declared OpenRouter route" }, { status: 503 })
-  const routeLabel = resolved.route === "meta-direct" ? "Meta direct" : "Meta via OpenRouter"
-  const modelName = resolved.model.includes("spark") ? "Muse Spark 1.3 (Meta direct)" : resolved.route === "meta-direct" ? "Muse Ember 1.1 (Meta direct)" : "Muse Ember 1.1 (Meta via OpenRouter)"
+  const routes = await resolveMetaRoutes(opts.strong === true)
+  if (!routes.length) return NextResponse.json({ error: "Meta is not configured — add the Meta key in Settings → AGENTS — API KEYS, or save the OpenRouter key for the declared OpenRouter route" }, { status: 503 })
   const chatMessages = [
     { role: "system", content: opts.systemPrompt.slice(0, 6000) },
     ...opts.messages.slice(-6).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 900) })),
   ]
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 12000)
-  try {
-    const response = await fetch(`${resolved.endpoint}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${resolved.apiKey}` },
-      signal: controller.signal,
-      body: JSON.stringify({ model: resolved.model, messages: chatMessages, temperature: 0.35, max_tokens: 400 }),
-    })
-    const text = await response.text()
-    let data: any = null
-    try { data = JSON.parse(text) } catch {}
-    if (!response.ok) return NextResponse.json({ error: `${routeLabel} failed (HTTP ${response.status}) — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
-    if (!data) return NextResponse.json({ error: `${routeLabel} returned invalid JSON — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
-    const returnedModel = typeof data.model === "string" ? data.model : ""
-    if (returnedModel !== resolved.model) return NextResponse.json({ error: `${routeLabel} returned a different model (${returnedModel || "none"}) than requested (${resolved.model}) — rejected, no silent substitution`, route: resolved.route, model: resolved.model, responseModel: returnedModel || null, elapsedMs: Date.now() - opts.start }, { status: 502 })
-    const reply = data?.choices?.[0]?.message?.content
-    if (typeof reply !== "string" || !reply.trim()) return NextResponse.json({ error: `${routeLabel} returned an empty response — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
-    return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, elapsedMs: Date.now() - opts.start, reply, activity: opts.activity || [] })
-  } catch {
-    return NextResponse.json({ error: `${routeLabel} did not answer within 12 seconds — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
-  } finally { clearTimeout(timer) }
+  let fallback: { from: string; reason: string } | null = null
+  for (let i = 0; i < routes.length; i++) {
+    const resolved = routes[i]
+    const routeLabel = resolved.route === "meta-direct" ? "Meta direct" : "Meta via OpenRouter"
+    const modelName = resolved.model.includes("spark") ? "Muse Spark 1.3 (Meta direct)" : resolved.route === "meta-direct" ? "Muse Ember 1.1 (Meta direct)" : "Muse Ember 1.1 (Meta via OpenRouter)"
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 12000)
+    try {
+      const response = await fetch(`${resolved.endpoint}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${resolved.apiKey}` },
+        signal: controller.signal,
+        body: JSON.stringify({ model: resolved.model, messages: chatMessages, temperature: 0.35, max_tokens: 400 }),
+      })
+      const text = await response.text()
+      let data: any = null
+      try { data = JSON.parse(text) } catch {}
+      if (!response.ok) {
+        const detail = typeof data?.error?.message === "string" ? data.error.message.slice(0, 240) : ""
+        // §243: 402 = sin saldo/crédito en esa cuenta. Solo ese caso
+        // cae a la siguiente ruta declarada, y queda firmado.
+        if (response.status === 402 && i + 1 < routes.length) {
+          fallback = { from: resolved.route, reason: `HTTP 402${detail ? `: ${detail}` : ""}` }
+          continue
+        }
+        return NextResponse.json({ error: `${routeLabel} failed (HTTP ${response.status})${detail ? `: ${detail}` : ""} — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason } : {}), elapsedMs: Date.now() - opts.start }, { status: 502 })
+      }
+      if (!data) return NextResponse.json({ error: `${routeLabel} returned invalid JSON — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+      const returnedModel = typeof data.model === "string" ? data.model : ""
+      if (returnedModel !== resolved.model) return NextResponse.json({ error: `${routeLabel} returned a different model (${returnedModel || "none"}) than requested (${resolved.model}) — rejected, no silent substitution`, route: resolved.route, model: resolved.model, responseModel: returnedModel || null, elapsedMs: Date.now() - opts.start }, { status: 502 })
+      const reply = data?.choices?.[0]?.message?.content
+      if (typeof reply !== "string" || !reply.trim()) return NextResponse.json({ error: `${routeLabel} returned an empty response — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+      return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason, routeNote: `Meta direct returned ${fallback.reason}; answered by the declared OpenRouter route` } : {}), elapsedMs: Date.now() - opts.start, reply, activity: opts.activity || [] })
+    } catch {
+      return NextResponse.json({ error: `${routeLabel} did not answer within 12 seconds — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+    } finally { clearTimeout(timer) }
+  }
+  return NextResponse.json({ error: "Meta routes exhausted", elapsedMs: Date.now() - opts.start }, { status: 502 })
 }
 
 async function answerWithAntigravity(opts: {

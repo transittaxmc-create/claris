@@ -49,3 +49,12 @@ test("§242 participante, FULL, SQL y health-check configurado+activo", () => {
   assert.match(health, /elapsedMs/)
   assert.match(manual, /§242 META EN SALA POR AMBAS RUTAS/)
 })
+
+test("§243 Meta 402 cae visiblemente a OpenRouter declarado", () => {
+  assert.match(keys, /resolveMetaRoutes/)
+  assert.match(chat, /response\.status === 402/)
+  assert.match(chat, /fallbackFrom/)
+  assert.match(chat, /Meta via OpenRouter/)
+  assert.match(health, /fallbackFrom/)
+  assert.match(manual, /§243 META 402/)
+})

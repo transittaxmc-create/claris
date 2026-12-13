@@ -540,15 +540,27 @@ export async function getBuiltInAgentKey(id: BuiltInAgentId): Promise<string> {
 
 /** §242: ruta vigente de Meta. Directo manda; OpenRouter solo si
  * no hay llave Meta. Devuelve llave SOLO al servidor llamador. */
-export async function resolveMetaRoute(strong = false): Promise<{ route: MetaRoute; apiKey: string; source: "settings" | "env"; model: string; endpoint: string } | null> {
+export type MetaResolvedRoute = { route: MetaRoute; apiKey: string; source: "settings" | "env"; model: string; endpoint: string }
+
+/** §243: TODAS las rutas Meta configuradas, directo primero. Si directo
+ * devuelve HTTP 402 (sin saldo/crédito en la cuenta Meta), el llamador
+ * cae VISIBLMENTE a OpenRouter Ember firmado como tal — nunca en
+ * silencio. Sin 402 no hay caída: el error directo se muestra. */
+export async function resolveMetaRoutes(strong = false): Promise<MetaResolvedRoute[]> {
   const cfg = await readAgentConfig()
+  const routes: MetaResolvedRoute[] = []
   const directSettings = cfg.keys.meta || customAliasAgent(cfg, "meta")?.apiKey || ""
   const directKey = directSettings || ENV_FALLBACK.meta()
-  if (directKey) return { route: "meta-direct", apiKey: directKey, source: directSettings ? "settings" : "env", model: strong ? META_DIRECT_STRONG_MODEL : META_DIRECT_FAST_MODEL, endpoint: "https://api.meta.ai/v1" }
+  if (directKey) routes.push({ route: "meta-direct", apiKey: directKey, source: directSettings ? "settings" : "env", model: strong ? META_DIRECT_STRONG_MODEL : META_DIRECT_FAST_MODEL, endpoint: "https://api.meta.ai/v1" })
   const orSettings = cfg.keys.openrouter || customAliasAgent(cfg, "openrouter")?.apiKey || ""
   const orKey = orSettings || ENV_FALLBACK.openrouter()
-  if (orKey) return { route: "openrouter", apiKey: orKey, source: orSettings ? "settings" : "env", model: META_OPENROUTER_MODEL, endpoint: "https://openrouter.ai/api/v1" }
-  return null
+  if (orKey) routes.push({ route: "openrouter", apiKey: orKey, source: orSettings ? "settings" : "env", model: META_OPENROUTER_MODEL, endpoint: "https://openrouter.ai/api/v1" })
+  return routes
+}
+
+export async function resolveMetaRoute(strong = false): Promise<MetaResolvedRoute | null> {
+  const routes = await resolveMetaRoutes(strong)
+  return routes[0] || null
 }
 
 /** §83: Cloudflare necesita DOS valores — el API Token (keys) y el

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { resolveMetaRoute } from "@/lib/crm/agent-keys"
+import { resolveMetaRoutes } from "@/lib/crm/agent-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
@@ -25,7 +25,8 @@ export async function POST(req: Request) {
   if (body.active !== true) {
     return NextResponse.json({ provider: "meta", tested: false, state: "No disponible — no probado", reason: "not_active", elapsedMs: 0 })
   }
-  const resolved = await resolveMetaRoute(body.metaModel === "strong")
+  const routes = await resolveMetaRoutes(body.metaModel === "strong")
+  const resolved = routes[0]
   if (!resolved) {
     return NextResponse.json({ provider: "meta", tested: false, state: "No disponible — no probado", reason: "not_configured", elapsedMs: 0 })
   }
@@ -48,6 +49,15 @@ export async function POST(req: Request) {
     let data: any = null
     try { data = JSON.parse(text) } catch {}
     const elapsedMs = Date.now() - started
+    if (!response.ok && response.status === 402 && routes[1]) {
+      // §243: directo sin saldo (402) → probar la ruta declarada OpenRouter.
+      const fb = routes[1]
+      const r2 = await fetch(`${fb.endpoint}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${fb.apiKey}` }, signal: AbortSignal.timeout(10000), body: JSON.stringify({ model: fb.model, messages: [{ role: "user", content: "Reply only: OK" }], temperature: 0, max_tokens: 16 }) })
+      const t2 = await r2.text(); let d2: any = null; try { d2 = JSON.parse(t2) } catch {}
+      const reply2 = d2?.choices?.[0]?.message?.content
+      const ok2 = r2.ok && d2?.model === fb.model && typeof reply2 === "string" && reply2.trim().length > 0
+      return NextResponse.json({ provider: "meta", tested: true, ok: ok2, route: fb.route, source: fb.source, requestedModel: fb.model, responseModel: typeof d2?.model === "string" ? d2.model : null, fallbackFrom: resolved.route, fallbackReason: "HTTP 402", elapsedMs: Date.now() - started, ...(ok2 ? {} : { error: `HTTP ${r2.status}` }) }, { status: ok2 ? 200 : 502 })
+    }
     if (!response.ok) return NextResponse.json({ provider: "meta", tested: true, ok: false, route: resolved.route, source: resolved.source, requestedModel: resolved.model, responseModel: typeof data?.model === "string" ? data.model : null, elapsedMs, error: `HTTP ${response.status}` }, { status: 502 })
     if (!data) return NextResponse.json({ provider: "meta", tested: true, ok: false, route: resolved.route, source: resolved.source, requestedModel: resolved.model, responseModel: null, elapsedMs, error: "invalid_json" }, { status: 502 })
     const responseModel = typeof data.model === "string" ? data.model : null
