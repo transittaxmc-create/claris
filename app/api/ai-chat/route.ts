@@ -448,7 +448,14 @@ async function answerWithFreePackage(opts: {
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
+    let data: any
+    try {
+      data = await response.json()
+    } catch {
+      clearTimeout(timer)
+      causes.push(model.name + ': JSON inválido o timeout al leer el cuerpo')
+      continue
+    }
     clearTimeout(timer)
     const reply = data?.choices?.[0]?.message?.content
     if (typeof reply !== "string" || !reply.trim()) {
