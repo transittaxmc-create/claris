@@ -26,14 +26,20 @@ export const DEFAULT_SPECIALTIES: ExpertiseMap = {
 }
 
 function normalize(value: string): string {
-  return value.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9+#. -]/g, " ").replace(/\\s+/g, " ").trim()
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+#. -]/g, " ").replace(/\s+/g, " ").trim()
 }
 
-export function routeSpecialists(prompt: string, expertise: ExpertiseMap, eligible: string[], mode: Exclude<RoutingMode, "manual">, coordinator: string): string[] {
+export function routeSpecialists<T extends string>(
+  prompt: string,
+  expertise: ExpertiseMap,
+  eligible: T[],
+  mode: Exclude<RoutingMode, "manual">,
+  coordinator: string,
+): T[] {
   if (!eligible.length) return []
   const text = normalize(prompt)
   const scored = eligible.map((id, index) => {
-    const terms = (expertise[id] || "").split(/[,;\\n]/).map(normalize).filter((term) => term.length >= 3)
+    const terms = (expertise[id] || "").split(/[,;\n]/).map(normalize).filter((term) => term.length >= 3)
     let score = 0
     for (const term of terms) if (text.includes(term)) score += term.includes(" ") ? 4 : 2
     if (id === coordinator && score > 0) score += 0.25
