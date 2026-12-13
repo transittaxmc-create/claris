@@ -609,7 +609,7 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /renderInline/)
   assert.match(workspace, /text-\[21px\] leading-9/)
   assert.match(workspace, /Legacy · unverified/)
-  assert.match(workspace, /max-w-\[94%\] rounded-2xl/)
+  assert.match(workspace, /max-w-\[96%\] rounded-2xl/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
 })
 
