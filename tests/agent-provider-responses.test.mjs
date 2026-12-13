@@ -99,6 +99,9 @@ test("Sala reports timeout, cancellation and invalid provider responses instead 
 
 test("Cloud transcript persistence cannot hold the agent before provider execution for 15 seconds", () => {
   const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
-  assert.match(workspace, /signal: AbortSignal\.timeout\(8000\)/)
-  assert.doesNotMatch(workspace, /signal: AbortSignal\.timeout\(15000\)/)
+  const saveStart = workspace.indexOf("const saveCloud = useCallback")
+  const saveEnd = workspace.indexOf("\\n  const signInToWorkspace", saveStart)
+  const save = workspace.slice(saveStart, saveEnd)
+  assert.match(save, /signal: AbortSignal\.timeout\(8000\)/)
+  assert.doesNotMatch(save, /signal: AbortSignal\.timeout\(15000\)/)
 })
