@@ -1579,7 +1579,7 @@ export function AgentWorkspace() {
       </div>
       {liveFocus && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-[#F5C518]/40 bg-[#F5C518]/10 px-3 py-2">
-          <span className="text-[11px] font-semibold text-slate-100">Viendo solo la actividad de <span style={{ color: AGENT_COLORS[liveFocus] }}>{AGENT_NAMES[liveFocus]}</span></span>
+          <span className="text-[11px] font-semibold text-slate-100">Showing activity for <span style={{ color: AGENT_COLORS[liveFocus] }}>{AGENT_NAMES[liveFocus]}</span></span>
           <button type="button" onClick={() => setLiveFocus(null)} className="shrink-0 rounded-lg border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-100 hover:bg-white/10">Ver todos</button>
         </div>
       )}
@@ -2473,7 +2473,7 @@ export function AgentWorkspace() {
           {!roomOpen && (
           <div className="shrink-0 px-3 pt-3 sm:px-6">
             <div className="mx-auto w-full max-w-[1400px]">
-              <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#F5C518] px-4 py-4 text-base font-extrabold tracking-wide text-[#0B2A4A] shadow-[0_6px_20px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start agent room in one click"><Users size={20} /> INICIAR SALA DE AGENTES</button>
+              <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#F5C518] px-4 py-4 text-base font-extrabold tracking-wide text-[#0B2A4A] shadow-[0_6px_20px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Start agent room in one click"><Users size={20} /> START AGENT ROOM</button>
               <p className="mt-1.5 text-center text-[11px] text-slate-400">One click creates the project, opens the room, and loads each agent with its role — shared brief pinned, no extra setup.</p>
             </div>
           </div>
@@ -2671,7 +2671,7 @@ export function AgentWorkspace() {
                       round runs, the bar names exactly who is writing
                       right now, with its dots, so the conversation
                       reads alive instead of silent. */}
-                  {!sending && participants.length === 0 && (<div className="mb-2 rounded-xl border border-[#F5C518]/50 bg-[#F5C518]/10 px-3 py-2 text-center text-[13px] font-bold text-[#F5C518]">Ningún agente está encendido — toca Gemini o Dixie arriba para que responda.</div>)}
+                  {!sending && participants.length === 0 && (<div className="mb-2 rounded-xl border border-[#F5C518]/50 bg-[#F5C518]/10 px-3 py-2 text-center text-[13px] font-bold text-[#F5C518]">No agents are enabled — turn on Gemini or DeepSeek above to get a response.</div>)}
                   {sending && workingIds.length > 0 && (
                     <div className="mb-2 flex items-center gap-2 px-1 text-[15px] font-semibold text-slate-100" role="status" aria-live="polite">
                       <span className="flex items-end gap-1" aria-hidden="true">
