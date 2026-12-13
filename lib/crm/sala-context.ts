@@ -40,3 +40,40 @@ export function buildSalaContextBlock(input: {
   if (input.history?.trim()) parts.push("[HISTORIAL RECIENTE DE ESTA CONVERSACIÓN]\n" + input.history.trim())
   return parts.join("\n\n")
 }
+
+// §232 (2026-12-13, Miguel: «Sí, hazlo así»): memo propio por tema.
+// Determinista, del hilo real — nunca inventado: título del primer
+// mensaje de Miguel, brief de sus notas, decisiones/pendientes de
+// las líneas etiquetadas en las respuestas y últimos mensajes.
+export type SalaMemo = { title: string; brief: string; decisions: string[]; pending: string[]; lastMessages: string[]; updatedAt: string }
+
+export function buildSalaMemo(input: { title?: string; notes?: string; messages: SalaContextMessage[]; agentNames: Record<string, string> }): SalaMemo {
+  const convo = input.messages.filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim())
+  const firstUser = convo.find((m) => m.role === "user")
+  const decisions: string[] = []
+  const pending: string[] = []
+  for (const m of convo) {
+    for (const raw of m.content.split("\n")) {
+      const line = raw.replace(/^[-*•\s]+/, "").trim()
+      if (/^(decisi[oó]n|decided|acordado|aprobado)\s*[:：—-]/i.test(line)) decisions.push(line.slice(0, 220))
+      else if (/^(pendiente|pending|falta|por hacer)\s*[:：—-]/i.test(line)) pending.push(line.slice(0, 220))
+    }
+  }
+  return {
+    title: (input.title || firstUser?.content || "Tema nuevo").trim().slice(0, 90),
+    brief: (input.notes || firstUser?.content || "").trim().slice(0, 600),
+    decisions: Array.from(new Set(decisions)).slice(-6),
+    pending: Array.from(new Set(pending)).slice(-6),
+    lastMessages: salaHistoryLines(convo, input.agentNames, 4).split("\n").filter(Boolean),
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+export function salaMemoText(memo: SalaMemo): string {
+  const lines = ["[MEMO DEL TEMA — " + memo.title + "]"]
+  if (memo.brief) lines.push("Brief: " + memo.brief)
+  if (memo.decisions.length) lines.push("Decisiones:\n" + memo.decisions.map((d) => "- " + d).join("\n"))
+  if (memo.pending.length) lines.push("Pendientes:\n" + memo.pending.map((d) => "- " + d).join("\n"))
+  if (memo.lastMessages.length) lines.push("Últimos mensajes:\n" + memo.lastMessages.join("\n"))
+  return lines.join("\n")
+}

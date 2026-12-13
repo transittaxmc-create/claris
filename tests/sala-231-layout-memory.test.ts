@@ -47,3 +47,21 @@ test("§231 wiring: direct inherits parent, rolling persisted/restored, awaiting
   assert.match(w, /pullBridgeReplies\(\), 8000/)
   assert.match(manual, /§231 SALA SIN BLANCO MUERTO/)
 })
+
+import { buildSalaMemo, salaMemoText } from "../lib/crm/sala-context.ts"
+test("§232 memo por tema + reapertura: el memo lleva título, decisiones, pendientes y último", () => {
+  const msgs = [
+    { role: "user", content: "Recogida de Shah: " + DATO },
+    { role: "assistant", agentId: "openai", content: "Anotado.\nDecisión: $90 por viaje\nPendiente: confirmar regreso" },
+  ]
+  const memo = buildSalaMemo({ notes: "Cliente privado", messages: msgs, agentNames: NAMES })
+  assert.match(memo.title, /Recogida de Shah/)
+  assert.deepEqual(memo.decisions, ["Decisión: $90 por viaje"])
+  assert.deepEqual(memo.pending, ["Pendiente: confirmar regreso"])
+  const reopened = buildSalaContextBlock({ brief: salaMemoText(memo), history: salaHistoryLines(msgs, NAMES) })
+  assert.ok(reopened.includes(DATO) && reopened.includes("MEMO DEL TEMA"))
+  assert.match(w, /TEMAS — TOCA UNO PARA RETOMARLO/)
+  assert.match(w, /Buscar tema anterior/)
+  assert.match(w, /topicMemory\.memo = buildSalaMemo/)
+  assert.match(manual, /§232 MEMORIA POR TEMAS/)
+})

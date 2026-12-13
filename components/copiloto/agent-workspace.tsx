@@ -11,7 +11,7 @@ import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
 import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrigin } from "@/lib/crm/sala-message-visibility"
 import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
-import { buildSalaContextBlock, salaHistoryLines } from "@/lib/crm/sala-context"
+import { buildSalaContextBlock, buildSalaMemo, salaHistoryLines, salaMemoText } from "@/lib/crm/sala-context"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -758,6 +758,9 @@ export function AgentWorkspace() {
       // collide at their caps, the rolling summary is trimmed first.
       const closing = summary ? { summary: summary.slice(0, 12000), archivedAt: new Date().toISOString() } : closingRecordRef.current
       const topicMemory: Record<string, unknown> = { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator, routingMode, expertise }
+      // §232: el memo del tema viaja guardado con el hilo y se
+      // regenera del hilo real en cada guardado (tras cada intercambio).
+      topicMemory.memo = buildSalaMemo({ title, notes, messages: next, agentNames: AGENT_NAMES })
       if (channelAgentId) {
         topicMemory.channelAgentId = channelAgentId
         topicMemory.parentThreadId = parentThreadId || null
@@ -1118,6 +1121,7 @@ export function AgentWorkspace() {
   // §117: on phones the brief and the project progress start folded so the
   // thread gets the screen; one bar opens/closes both.
   const [panelsOpen, setPanelsOpen] = useState(false)
+  const [topicSearch, setTopicSearch] = useState("") // §232: buscador de temas anteriores
   const [threadFilter, setThreadFilter] = useState<"all" | ProviderId>("all")
   const visibleMessages = useMemo(() => {
     // Direct agent chats are isolated channels: only messages explicitly
@@ -1864,7 +1868,7 @@ export function AgentWorkspace() {
     // Antes solo iba el resumen: si estaba vacío, el agente no
     // sabía de qué se estaba hablando.
     const context = buildSalaContextBlock({
-      brief: STANDING_BRIEF,
+      brief: STANDING_BRIEF + "\n\n" + salaMemoText(buildSalaMemo({ notes: topicNotes, messages, agentNames: AGENT_NAMES })),
       notes: topicNotes,
       rolling: rollingRef.current,
       history: salaHistoryLines(messages, AGENT_NAMES),
@@ -2335,7 +2339,7 @@ export function AgentWorkspace() {
     // y el agente respondía que no sabía de qué se hablaba.
     const team = teamContextRef.current
     const context = buildSalaContextBlock({
-      brief: "[DIRECT PRIVATE CHAT — ONLY " + AGENT_NAMES[agent] + "]\n" + STANDING_BRIEF + "\n\nThis is a one-to-one conversation. Answer as your own provider/model identity. Do not speak for another agent or claim another provider's identity.",
+      brief: "[DIRECT PRIVATE CHAT — ONLY " + AGENT_NAMES[agent] + "]\n" + STANDING_BRIEF + "\n\n" + salaMemoText(buildSalaMemo({ notes: topicNotes || team?.topicNotes || "", messages: team ? [...team.messages, ...prior] : prior, agentNames: AGENT_NAMES })) + "\n\nThis is a one-to-one conversation. Answer as your own provider/model identity. Do not speak for another agent or claim another provider's identity.",
       notes: topicNotes || team?.topicNotes || "",
       rolling: rollingRef.current,
       teamRolling: team?.rollingSummary || "",
@@ -2496,6 +2500,7 @@ export function AgentWorkspace() {
     setRoomOpen(false)
     setCloudState("local")
     setNotice("")
+    setTopicSearch("")
     saveLocal(nextId, [])
     void saveCloud(nextId, [], [], "", mode, coordinatorId)
   }
@@ -2599,6 +2604,7 @@ export function AgentWorkspace() {
     }
     return at
   })()
+  const topicMemo = buildSalaMemo({ title: history.find((item) => item.id === threadId)?.title, notes: topicNotes, messages, agentNames: AGENT_NAMES })
   const publishCandidate = !sending && lastAssistant && /(publicar|publish|deployment|commit|pull request|PR #)/i.test(lastAssistant.content) ? lastAssistant : null
 
   return (
@@ -2826,15 +2832,17 @@ export function AgentWorkspace() {
               saved even when it is closed; tapping one reopens it
               with its previous messages, cloud or this phone's
               record alike. Visible on phone and desktop alike. */}
-          {historyTopics.length > 0 && threadFilter === "all" && (
-            <div className="hidden shrink-0 px-3 pt-3 sm:px-6 md:block">
+          {threadFilter === "all" && (
+            <div className="shrink-0 px-3 pt-2 sm:px-6">
               <div className="mx-auto w-full max-w-[1400px]">
                 <div className="mb-1.5 flex items-center gap-2 px-1">
                   <Clock3 size={12} className="text-slate-500" />
-                  <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-500">ROOM HISTORY — SAVED EVEN WHEN CLOSED</span>
+                  <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-500">TEMAS — TOCA UNO PARA RETOMARLO</span>
+                  <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Buscar tema…" aria-label="Buscar tema anterior" className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-[12px] text-slate-700 outline-none placeholder:text-slate-400" />
+                  <button type="button" onClick={newConversation} disabled={sending} className="shrink-0 rounded-full bg-[#F5C518] px-3 py-1 text-[11px] font-extrabold text-[#0B2A4A] disabled:opacity-50">＋ New topic</button>
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-1">
-                  {historyTopics.map((topic) => (
+                  {historyTopics.filter((topic) => !topicSearch.trim() || topic.title.toLowerCase().includes(topicSearch.trim().toLowerCase())).map((topic) => (
                     <button key={topic.id} type="button" disabled={sending || topic.id === threadId}
                       onClick={() => { const cloud = history.find((item) => item.id === topic.id); if (cloud) openConversation(cloud); else openLocalTopic(topic.id) }}
                       className={"flex max-w-[240px] shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-left text-[11px] font-semibold " + (topic.id === threadId ? "border-[#F5C518]/60 bg-[#F5C518]/10 text-[#F5C518]" : "border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/10") + " disabled:opacity-60"}
@@ -2859,6 +2867,13 @@ export function AgentWorkspace() {
                 <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#F5C518]">Shared Brief</span>
                 <span className="rounded-full bg-[#F5C518] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">Pinned</span>
                 <span className="ml-auto text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : "Owner-directed"} · {participants.length} agent{participants.length === 1 ? "" : "s"} in this topic</span>
+              </div>
+              <div className="mb-2 rounded-xl bg-white/10 p-2.5 text-[12px] leading-5 text-slate-100" aria-label="Memo del tema">
+                <div className="font-bold text-[#F5C518]">📋 Memo — {topicMemo.title}</div>
+                {topicMemo.decisions.length > 0 && <div><b>Decisiones:</b> {topicMemo.decisions.join(" · ")}</div>}
+                {topicMemo.pending.length > 0 && <div><b>Pendientes:</b> {topicMemo.pending.join(" · ")}</div>}
+                {topicMemo.lastMessages.length > 0 && <div className="text-slate-300"><b>Último:</b> {topicMemo.lastMessages[topicMemo.lastMessages.length - 1]}</div>}
+                {!topicMemo.decisions.length && !topicMemo.pending.length && <div className="text-slate-300">Tema nuevo: el memo se llena solo tras cada intercambio.</div>}
               </div>
               <p className="max-h-[104px] overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-slate-100 xl:max-h-none xl:overflow-visible">{topicNotes.trim() ? topicNotes.trim() : "Standing brief pinned for this topic: every agent answers directly, in one parallel round — answer first, only the needed detail, no coordination ceremony. Add this topic's own notes and decisions from Access (phone) or Topic memory (desktop); they travel pinned with every message."}</p>
               <p className={"mt-1.5 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : "text-amber-300/90")}>{cloudState === "saved" ? "Topic archive connected — this brief and the rolling summary are saved with the topic." : "Local record — the brief still travels pinned with every message."}</p>
