@@ -6,6 +6,7 @@
 export type SalaVisibilityMessage = {
   role: "user" | "assistant" | "event"
   eventSource?: string
+  eventStatus?: "started" | "completed" | "failed" | "info"
 }
 
 const DURABLE_EVENT_SOURCES = new Set([
@@ -16,5 +17,8 @@ const DURABLE_EVENT_SOURCES = new Set([
 
 export function isSalaConversationMessage(message: SalaVisibilityMessage): boolean {
   if (message.role !== "event") return true
-  return DURABLE_EVENT_SOURCES.has((message.eventSource || "").trim().toLowerCase())
+  if (DURABLE_EVENT_SOURCES.has((message.eventSource || "").trim().toLowerCase())) return true
+  // Keep meaningful notices and failures visible (including Amani Gateway
+  // queue notices); hide routine "started"/"completed" progress noise.
+  return message.eventStatus === "failed" || message.eventStatus === "info"
 }
