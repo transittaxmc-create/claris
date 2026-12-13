@@ -293,6 +293,22 @@ function renderFormatted(content: string): React.ReactNode {
   return <div className="space-y-2">{blocks}</div>
 }
 function localKey(id: string) { return "copiloto_agent_thread_v1_" + id }
+function directThreadMapKey(parentId: string) { return "copiloto_agent_direct_threads_v1_" + parentId }
+function readDirectThreadId(parentId: string, agentId: ProviderId): string | null {
+  try {
+    const raw = localStorage.getItem(directThreadMapKey(parentId))
+    const parsed = raw ? JSON.parse(raw) : {}
+    const id = parsed?.[agentId]
+    return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id) ? id : null
+  } catch { return null }
+}
+function writeDirectThreadId(parentId: string, agentId: ProviderId, id: string) {
+  try {
+    const raw = localStorage.getItem(directThreadMapKey(parentId))
+    const parsed = raw ? JSON.parse(raw) : {}
+    localStorage.setItem(directThreadMapKey(parentId), JSON.stringify({ ...(parsed && typeof parsed === "object" ? parsed : {}), [agentId]: id }))
+  } catch {}
+}
 function localParticipantsKey(id: string) { return "copiloto_agent_thread_participants_v1_" + id }
 function localTopicNotesKey(id: string) { return "copiloto_agent_thread_notes_v1_" + id }
 function readLocalTopicNotes(id: string): string {
@@ -555,6 +571,7 @@ export function AgentWorkspace() {
   const [threadId, setThreadId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [history, setHistory] = useState<Conversation[]>([])
+  const teamContextRef = useRef<{ id: string; messages: ChatMessage[]; participants: SpecialistId[]; topicNotes: string; mode: "coordinated" | "free"; coordinatorId: ProviderId | "none"; routingMode: RoutingMode; expertise: ExpertiseMap } | null>(null)
   // §115 (orden de Miguel, 2026-12-05 22:55 EST): la sala nace con
   // TODOS los agentes APAGADOS. Ningún agente se activa solo: solo
   // entra el que Miguel enciende con su switch (toggleParticipant),
@@ -701,9 +718,9 @@ export function AgentWorkspace() {
     applySala(threadId, { ...salaRef.current, ...patch })
   }
 
-  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId, summary = ""): Promise<boolean> => {
+  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId, summary = "", channelAgentId?: ProviderId, parentThreadId?: string): Promise<boolean> => {
     try {
-      const title = next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic"
+      const title = channelAgentId ? "Direct · " + AGENT_NAMES[channelAgentId] : (next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic")
       // §92: topic memory also carries the rolling summary (the
       // agents' context on the next turn) and PRESERVES the §90
       // closing record — a plain turn's save never overwrites the
@@ -713,20 +730,24 @@ export function AgentWorkspace() {
       // collide at their caps, the rolling summary is trimmed first.
       const closing = summary ? { summary: summary.slice(0, 12000), archivedAt: new Date().toISOString() } : closingRecordRef.current
       const topicMemory: Record<string, unknown> = { notes: notes.slice(0, 8000), mode: selectedMode, coordinatorId: coordinator, routingMode, expertise }
-      // §105 functional layer: the room state (checks, pauses, hung
-      // marks, debate/finalize stamps) rides in the same record.
-      const salaNow = salaRef.current
-      if (salaNow && Object.keys(salaNow).length) topicMemory.sala = salaNow
-      if (closing) { topicMemory.summary = closing.summary; topicMemory.archivedAt = closing.archivedAt }
-      let rolling = rollingRef.current.slice(0, ROLLING_SUMMARY_CAP)
-      if (rolling) topicMemory.rollingSummary = rolling
-      while (rolling && JSON.stringify(topicMemory).length > 19500) { rolling = rolling.slice(240); topicMemory.rollingSummary = rolling }
-      if (!rolling) delete topicMemory.rollingSummary
+      if (channelAgentId) {
+        topicMemory.channelAgentId = channelAgentId
+        topicMemory.parentThreadId = parentThreadId || null
+      } else {
+        // Room state belongs only to the shared team record.
+        const salaNow = salaRef.current
+        if (salaNow && Object.keys(salaNow).length) topicMemory.sala = salaNow
+        if (closing) { topicMemory.summary = closing.summary; topicMemory.archivedAt = closing.archivedAt }
+        let rolling = rollingRef.current.slice(0, ROLLING_SUMMARY_CAP)
+        if (rolling) topicMemory.rollingSummary = rolling
+        while (rolling && JSON.stringify(topicMemory).length > 19500) { rolling = rolling.slice(240); topicMemory.rollingSummary = rolling }
+        if (!rolling) delete topicMemory.rollingSummary
+      }
       const response = await fetch("/api/agent-threads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id, title, topicKey: id, topicMemory,
+          id, title, topicKey: channelAgentId ? "direct:" + channelAgentId + ":" + (parentThreadId || id) : id, topicMemory,
           participantIds: Array.from(new Set([...selected, ...next.filter((message) => message.role === "assistant" && message.agentId).map((message) => message.agentId as ProviderId)])),
           messages: next.slice(-LOCAL_MESSAGE_CAP),
         }),
@@ -2202,7 +2223,7 @@ export function AgentWorkspace() {
       return
     }
     const prior = messages
-      .filter((message) => message.channelAgentId === agent && (message.role === "user" || message.role === "assistant"))
+      .filter((message) => (!message.channelAgentId || message.channelAgentId === agent) && (message.role === "user" || message.role === "assistant"))
       .slice(-24)
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent,
@@ -2219,7 +2240,7 @@ export function AgentWorkspace() {
     setWorkingIds([agent])
     setNotice("")
     try {
-      const topicReady = await saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
+      const topicReady = await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
       const result = await requestAgent(agent, payload, false, "free", false, !topicReady)
       if (result.bridgeNotice) {
         setNotice(AGENT_NAMES[agent] + " received the message through its own Gateway. Its reply will appear here when the provider sends it back.")
@@ -2237,7 +2258,7 @@ export function AgentWorkspace() {
         nextMessages = [...nextMessages, assistantMessage]
         setMessages(nextMessages)
         saveLocal(threadId, nextMessages)
-        await saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
+        await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
         if (voiceReply) speak(result.reply)
       }
     } catch (error) {
@@ -2247,6 +2268,46 @@ export function AgentWorkspace() {
       setWorkingIds([])
       setSending(false)
     }
+  }
+
+  const openDirectChat = (agent: ProviderId) => {
+    if (!threadId || sending) return
+    if (threadFilter === "all") {
+      teamContextRef.current = { id: threadId, messages, participants, topicNotes, mode, coordinatorId, routingMode, expertise }
+    }
+    const parent = teamContextRef.current?.id || threadId
+    let directId = readDirectThreadId(parent, agent)
+    if (!directId) { directId = crypto.randomUUID(); writeDirectThreadId(parent, agent, directId) }
+    const cloud = history.find((item) => item.id === directId)
+    const legacyMessages = (teamContextRef.current?.messages || messages).filter((message) => message.channelAgentId === agent && message.role !== "event")
+    const directMessages = cloud?.messages || readLocal(directId)
+    const initialMessages = directMessages.length ? directMessages : legacyMessages
+    setThreadFilter(agent)
+    setThreadId(directId)
+    setMessages(initialMessages)
+    setParticipants([agent])
+    persistLocalThread(directId, [agent])
+    setNotice("")
+    if (!cloud) {
+      saveLocal(directId, initialMessages)
+      void saveCloud(directId, [agent], initialMessages, topicNotes, "free", "none", "", agent, parent)
+    }
+  }
+
+  const returnToTeamChat = () => {
+    const team = teamContextRef.current
+    if (!team) { setThreadFilter("all"); setNotice(""); return }
+    setThreadId(team.id)
+    setMessages(team.messages)
+    setParticipants(team.participants)
+    setTopicNotes(team.topicNotes)
+    setMode(team.mode)
+    setCoordinatorId(team.coordinatorId)
+    setRoutingMode(team.routingMode)
+    setExpertise(team.expertise)
+    persistLocalThread(team.id, team.participants)
+    setThreadFilter("all")
+    setNotice("")
   }
 
   const send = async () => {
@@ -2269,6 +2330,8 @@ export function AgentWorkspace() {
 
   const newConversation = () => {
     const nextId = crypto.randomUUID()
+    teamContextRef.current = null
+    setThreadFilter("all")
     // §115: una conversación nueva también nace con todos los
     // agentes apagados — la selección anterior no se hereda sola.
     persistLocalThread(nextId, [])
@@ -2289,19 +2352,28 @@ export function AgentWorkspace() {
   }
 
   const openConversation = (item: Conversation) => {
-    setThreadFilter("all")
+    const channelAgent = typeof item.topic_memory?.channelAgentId === "string" && AGENTS.some((agent) => agent.id === item.topic_memory?.channelAgentId) ? item.topic_memory.channelAgentId as ProviderId : null
+    if (channelAgent) {
+      const parent = typeof item.topic_memory?.parentThreadId === "string" ? item.topic_memory.parentThreadId : null
+      const parentItem = parent ? history.find((entry) => entry.id === parent) : null
+      teamContextRef.current = parentItem ? { id: parentItem.id, messages: parentItem.messages || [], participants: [], topicNotes: typeof parentItem.topic_memory?.notes === "string" ? parentItem.topic_memory.notes : "", mode: parentItem.topic_memory?.mode === "free" ? "free" : "coordinated", coordinatorId: parentItem.topic_memory?.coordinatorId === "none" ? "none" : (parentItem.topic_memory?.coordinatorId as ProviderId) || "openai", routingMode: parentItem.topic_memory?.routingMode === "automatic" || parentItem.topic_memory?.routingMode === "collaborative" ? parentItem.topic_memory.routingMode : "manual", expertise: parentItem.topic_memory?.expertise && typeof parentItem.topic_memory.expertise === "object" ? { ...DEFAULT_SPECIALTIES, ...(parentItem.topic_memory.expertise as ExpertiseMap) } : DEFAULT_SPECIALTIES } : null
+      setThreadFilter(channelAgent)
+    } else {
+      teamContextRef.current = null
+      setThreadFilter("all")
+    }
     setThreadId(item.id)
     // §115: abrir un tema del historial tampoco enciende a nadie —
     // el roster guardado es el registro, no un switch.
-    setParticipants([])
+    setParticipants(channelAgent ? [channelAgent] : [])
     setTopicNotes(typeof item.topic_memory?.notes === "string" ? item.topic_memory.notes : readLocalTopicNotes(item.id))
     setSavedSummary(typeof item.topic_memory?.summary === "string" ? item.topic_memory.summary : "")
     closingRecordRef.current = typeof item.topic_memory?.summary === "string" && item.topic_memory.summary
       ? { summary: item.topic_memory.summary, archivedAt: typeof item.topic_memory?.archivedAt === "string" ? item.topic_memory.archivedAt : "" }
       : null
-    applyRolling(item.id, typeof item.topic_memory?.rollingSummary === "string" ? item.topic_memory.rollingSummary : readLocalRollingSummary(item.id))
-    applySala(item.id, readSala(item.topic_memory?.sala) || readLocalSala(item.id))
-    setRoomOpen(true)
+    applyRolling(item.id, channelAgent ? "" : (typeof item.topic_memory?.rollingSummary === "string" ? item.topic_memory.rollingSummary : readLocalRollingSummary(item.id)))
+    applySala(item.id, channelAgent ? {} : (readSala(item.topic_memory?.sala) || readLocalSala(item.id)))
+    setRoomOpen(channelAgent ? false : true)
     setMode(item.topic_memory?.mode === "free" ? "free" : "coordinated")
     setCoordinatorId(item.topic_memory?.coordinatorId === "none" ? "none" : (item.topic_memory?.coordinatorId as ProviderId) || "openai")
     setRoutingMode(item.topic_memory?.routingMode === "automatic" || item.topic_memory?.routingMode === "collaborative" ? item.topic_memory.routingMode : "manual")
@@ -2391,7 +2463,7 @@ export function AgentWorkspace() {
                         {renderQuotaLight(agent.id)}
                         <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="mt-0.5 block text-[11px] text-sky-300 underline decoration-dotted underline-offset-2">Get key ↗</a>
                       </span>
-                      <button type="button" onClick={() => { if (ready && !sending) { setThreadFilter(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-9 shrink-0 rounded-full border border-white/15 px-3 text-[11px] font-semibold text-slate-100 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
+                      <button type="button" onClick={() => { if (ready && !sending) { openDirectChat(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-9 shrink-0 rounded-full border border-white/15 px-3 text-[11px] font-semibold text-slate-100 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
                       <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in the team conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-600") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
                         <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (selected ? "left-6" : "left-1")} />
                       </button>
@@ -2660,7 +2732,7 @@ export function AgentWorkspace() {
                       <div className="truncate text-sm font-bold text-white">Direct chat · {AGENT_NAMES[threadFilter]}</div>
                       <div className="text-xs text-slate-400">Only this provider receives these messages and replies in this conversation.</div>
                     </div>
-                    <button type="button" onClick={() => { setThreadFilter("all"); setNotice("") }} className="min-h-10 shrink-0 rounded-full border border-white/15 px-3 text-xs font-semibold text-slate-100 hover:bg-white/10">Team chat</button>
+                    <button type="button" onClick={returnToTeamChat} className="min-h-10 shrink-0 rounded-full border border-white/15 px-3 text-xs font-semibold text-slate-100 hover:bg-white/10">Team chat</button>
                   </div>
                 )}
                 <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3">
