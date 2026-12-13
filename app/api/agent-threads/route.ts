@@ -122,6 +122,15 @@ export async function POST(req: Request) {
   const topicKey = typeof body.topicKey === "string" ? body.topicKey.trim() : (id || crypto.randomUUID())
   const topicMemory = body.topicMemory === undefined ? {} : body.topicMemory
   if (!topicMemory || typeof topicMemory !== "object" || Array.isArray(topicMemory) || JSON.stringify(topicMemory).length > 20000) return NextResponse.json({ error: "invalid_topic_memory" }, { status: 400 })
+  const channelAgentId = typeof (topicMemory as Record<string, unknown>).channelAgentId === "string" && ALLOWED.has((topicMemory as Record<string, string>).channelAgentId) ? (topicMemory as Record<string, string>).channelAgentId : null
+  if ((topicMemory as Record<string, unknown>).channelAgentId !== undefined && !channelAgentId) return NextResponse.json({ error: "invalid_thread_channel" }, { status: 400 })
+  if (channelAgentId) {
+    if (participants.length !== 1 || participants[0] !== channelAgentId) return NextResponse.json({ error: "private_thread_participant_mismatch" }, { status: 400 })
+    for (const message of messages as Array<Record<string, unknown>>) {
+      if (message.role === "assistant" && message.agentId !== channelAgentId) return NextResponse.json({ error: "private_thread_agent_mismatch" }, { status: 400 })
+      if (message.role === "user" && message.channelAgentId !== undefined && message.channelAgentId !== channelAgentId) return NextResponse.json({ error: "private_thread_message_channel_mismatch" }, { status: 400 })
+    }
+  }
   const row = { ...(id ? { id } : {}), user_id: auth.userId, title: body.title.trim().slice(0, 120) || "New topic", topic_key: topicKey, participant_ids: participants, topic_memory: topicMemory, messages, updated_at: new Date().toISOString() }
   const result = id
     ? await auth.supabase.from("agent_threads").upsert(row, { onConflict: "id" }).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
