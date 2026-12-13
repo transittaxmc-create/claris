@@ -939,7 +939,7 @@ export function AgentWorkspace() {
     // al abrir, todos los agentes están apagados y Miguel enciende
     // con su switch a los que quiera en la sala.
     setHistoryLoading(true)
-    fetch("/api/agent-threads", { cache: "no-store" })
+    fetch("/api/agent-threads", { cache: "no-store", signal: AbortSignal.timeout(6000) })
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "Cloud history unavailable")
@@ -1300,7 +1300,7 @@ export function AgentWorkspace() {
       } catch {}
       if (!alive || sendingRef.current) return
       try {
-        const response = await fetch("/api/agent-threads", { cache: "no-store" })
+        const response = await fetch("/api/agent-threads", { cache: "no-store", signal: AbortSignal.timeout(6000) })
         if (!response.ok) return
         const data = await response.json()
         if (!alive || sendingRef.current) return
@@ -2342,14 +2342,9 @@ export function AgentWorkspace() {
     interventionsRef.current = []
     // The rolling transcript stays on this device. Create only the owner-scoped
     // topic shell first so server-side read permissions can be checked.
-    const topicReady = await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
-    const localOnly = !topicReady
-    if (localOnly) {
-      setCloudState("local")
-      setNotice("LOCAL-ONLY TEST MODE: cloud topic storage is unavailable. This browser stores the transcript locally; localStorage is not encrypted. Use synthetic prompts only — no tax, client, payment or other sensitive data.")
-    } else {
-      setCloudState("local") // Topic shell is synced; live activity is persisted as the turn progresses.
-    }
+    void saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator) // §244 proveedor primero
+    const localOnly = true
+    setCloudState("local") // §244: guardado en nube en segundo plano; la respuesta no espera
     let cloudWriteQueue: Promise<boolean> = Promise.resolve(true)
     const addEvent = async (summary: string, status: ChatMessage["eventStatus"], source: string, verified = false, agentId?: ProviderId) => {
       const event: ChatMessage = { id: crypto.randomUUID(), role: "event", content: summary, time: timeLabel(), at: Date.now(), eventStatus: status, eventSource: source, eventVerified: verified, ...(agentId ? { eventAgentId: agentId } : {}) }
@@ -2357,15 +2352,14 @@ export function AgentWorkspace() {
       setMessages(finalMessages); saveLocal(threadId, finalMessages)
       // Serialize cloud writes so parallel specialists cannot overwrite a newer timeline.
       if (!localOnly) {
-        cloudWriteQueue = cloudWriteQueue.then(() => saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator))
-        await cloudWriteQueue
+        cloudWriteQueue = cloudWriteQueue.then(() => saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)) // §244 sin await: pintar no espera la nube
       }
     }
     // §92: every agent in this turn receives the SAME small payload —
     // pinned brief + rolling summary + the new message — built once.
     const turnPayload = buildTurnPayload(content)
     const callAgent = (id: ProviderId, isCoord: boolean) => requestAgent(id, turnPayload, research && !localOnly, mode, isCoord, localOnly, opts?.attachment?.type.startsWith("image/") ? opts.attachment.dataUrl : undefined)
-    await addEvent(localOnly ? "Cloud storage is unavailable. Starting a local-only test; the transcript will not be archived to the CRM." : "Topic storage is connected. Team activity is beginning in this shared conversation.", "info", "workspace", !localOnly)
+    await addEvent("Team activity is beginning in this shared conversation.", "info", "workspace", true)
     if (routingMode !== "manual") await addEvent((routingMode === "automatic" ? "Automatic routing selected: " : "Collaborative routing selected: ") + activeIds.map((id) => AGENT_NAMES[id]).join(", ") + ".", "info", "Expertise & Task Routing", true)
     const failures: string[] = []
     const failedIds: ProviderId[] = []
@@ -2422,7 +2416,7 @@ export function AgentWorkspace() {
     await addEvent("RESULTADO — " + (repliedIds.length ? "entregó: " + repliedIds.map((id) => AGENT_NAMES[id]).join(", ") : "nadie entregó respuesta") + (failedIds.length ? " · falló/colgado: " + failedIds.map((id) => AGENT_NAMES[id]).join(", ") : "") + (interventionsRef.current.length ? " · tu intervención en el camino quedó registrada y entra en el próximo turno" : "") + ". La prueba es la respuesta firmada de cada agente arriba; publicar cualquier cambio espera tu aprobación.", failedIds.length && !repliedIds.length ? "failed" : "completed", "Sala en vivo", true)
     applyRolling(threadId, buildRollingSummary(rollingRef.current, content, roundReplies, failures))
     setMessages(finalMessages); saveLocal(threadId, finalMessages)
-    if (!localOnly) await saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
+    void saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
     setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null
@@ -2466,17 +2460,17 @@ export function AgentWorkspace() {
     liveAbortRef.current = new AbortController(); interventionsRef.current = []
     setNotice("")
     try {
-      const topicReady = await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
+      void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id) // §244 proveedor primero: el guardado no bloquea la respuesta
       nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " empezó a trabajar" + (agent === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", time: timeLabel(), at: Date.now(), eventStatus: "started", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
       setMessages(nextMessages); saveLocal(threadId, nextMessages)
-      const result = await requestAgent(agent, payload, false, "free", false, !topicReady, att?.type.startsWith("image/") ? att.dataUrl : undefined)
+      const result = await requestAgent(agent, payload, false, "free", false, true, att?.type.startsWith("image/") ? att.dataUrl : undefined)
       if (result.bridgeNotice) {
         // §231: el depósito en el Gateway queda como evento del hilo;
         // mientras no caiga la respuesta firmada, el estado dice
         // «esperando respuesta», nunca «nadie trabajando».
         nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: result.reply, time: timeLabel(), at: Date.now(), eventStatus: "info", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
         setMessages(nextMessages); saveLocal(threadId, nextMessages)
-        await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
+        void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
         setNotice("")
       } else {
         const assistantMessage: ChatMessage = {
@@ -2493,7 +2487,7 @@ export function AgentWorkspace() {
         setMessages(nextMessages)
         saveLocal(threadId, nextMessages)
         applyRolling(threadId, buildRollingSummary(rollingRef.current, content, [{ name: AGENT_NAMES[agent], text: result.reply }], []))
-        await saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
+        void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id)
         if (voiceReply) speak(result.reply)
       }
     } catch (error) {

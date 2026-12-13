@@ -52,9 +52,15 @@ test("§242 participante, FULL, SQL y health-check configurado+activo", () => {
 
 test("§243 Meta 402 cae visiblemente a OpenRouter declarado", () => {
   assert.match(keys, /resolveMetaRoutes/)
-  assert.match(chat, /response\.status === 402/)
+  assert.match(chat, /\[402, 409, 429, 500, 502, 503\]/)
   assert.match(chat, /fallbackFrom/)
   assert.match(chat, /Meta via OpenRouter/)
   assert.match(health, /fallbackFrom/)
   assert.match(manual, /§243 META 402/)
+})
+
+test("§244 Meta 409 cae declarado + proveedor primero", () => {
+  assert.match(chat, /\[402, 409, 429, 500, 502, 503\]/)
+  assert.match(workspace, /§244 proveedor primero/)
+  assert.match(workspace, /AbortSignal\.timeout\(6000\)/)
 })

@@ -600,10 +600,18 @@ async function answerWithMeta(opts: {
       try { data = JSON.parse(text) } catch {}
       if (!response.ok) {
         const detail = typeof data?.error?.message === "string" ? data.error.message.slice(0, 240) : ""
-        // §243: 402 = sin saldo/crédito en esa cuenta. Solo ese caso
-        // cae a la siguiente ruta declarada, y queda firmado.
-        if (response.status === 402 && i + 1 < routes.length) {
-          fallback = { from: resolved.route, reason: `HTTP 402${detail ? `: ${detail}` : ""}` }
+        // §243/§244: 402 sin saldo, 409 conflicto del proveedor
+        // (caso real Miguel 14:58 EST), 429 y 5xx caen a la siguiente
+        // ruta DECLARADA y quedan firmados. En la última ruta, 409/429
+        // se reintenta una vez tras 800 ms (conflicto pasajero).
+        if ([402, 409, 429, 500, 502, 503].includes(response.status) && i + 1 < routes.length) {
+          fallback = { from: resolved.route, reason: `HTTP ${response.status}${detail ? `: ${detail}` : ""}` }
+          continue
+        }
+        if ([409, 429].includes(response.status) && !(resolved as any).__retried) {
+          (resolved as any).__retried = true
+          await new Promise((r) => setTimeout(r, 800))
+          i -= 1
           continue
         }
         return NextResponse.json({ error: `${routeLabel} failed (HTTP ${response.status})${detail ? `: ${detail}` : ""} — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason } : {}), elapsedMs: Date.now() - opts.start }, { status: 502 })
@@ -615,6 +623,7 @@ async function answerWithMeta(opts: {
       if (typeof reply !== "string" || !reply.trim()) return NextResponse.json({ error: `${routeLabel} returned an empty response — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
       return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason, routeNote: `Meta direct returned ${fallback.reason}; answered by the declared OpenRouter route` } : {}), elapsedMs: Date.now() - opts.start, reply, activity: opts.activity || [] })
     } catch {
+      if (i + 1 < routes.length) { fallback = { from: resolved.route, reason: "timeout/network" }; continue }
       return NextResponse.json({ error: `${routeLabel} did not answer within 12 seconds — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
     } finally { clearTimeout(timer) }
   }
