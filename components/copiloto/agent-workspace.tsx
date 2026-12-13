@@ -9,7 +9,7 @@ import {
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
-import { isSalaConversationMessage } from "@/lib/crm/sala-message-visibility"
+import { chooseInitialSalaThread, isSalaConversationMessage } from "@/lib/crm/sala-message-visibility"
 
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -875,7 +875,7 @@ export function AgentWorkspace() {
         const list = Array.isArray(items) ? items : []
         setHistory(list)
         const localActive = list.find((item) => item.id === localId)
-        const active = (localActive && Array.isArray(localActive.messages) && localActive.messages.length ? localActive : list.find((item) => Array.isArray(item.messages) && item.messages.length) || localActive || list[0])
+        const active = chooseInitialSalaThread(list, localId)
         if (active && Array.isArray(active.messages)) {
           setThreadId(active.id)
           persistLocalThread(active.id)
@@ -896,15 +896,19 @@ export function AgentWorkspace() {
           saveLocal(active.id, active.messages)
           setCloudState("saved")
         } else {
-          // §113 (Parte 1.2): with no cloud topic to open, this
-          // phone's own record IS the history — restore the local
-          // thread's brief, rolling summary and room state as well,
-          // so a reopened sala comes back whole (checks, pins and
-          // reactions included), not just its messages.
-          setTopicNotes(readLocalTopicNotes(localId))
-          applyRolling(localId, readLocalRollingSummary(localId))
-          applySala(localId, readLocalSala(localId))
-          setRoomOpen(Boolean(readLocalSala(localId)?.createdAt))
+          // No selected cloud thread and no empty room exists: open a
+          // clean local room. Older local-only conversations remain in
+          // the history strip and are never overwritten or discarded.
+          const freshId = crypto.randomUUID()
+          persistLocalThread(freshId)
+          setThreadId(freshId)
+          setMessages([])
+          setTopicNotes("")
+          setSavedSummary("")
+          closingRecordRef.current = null
+          applyRolling(freshId, "")
+          applySala(freshId, {})
+          setRoomOpen(false)
           setCloudState("local")
         }
       })
@@ -2449,13 +2453,13 @@ export function AgentWorkspace() {
               <p className="text-xs text-slate-500 max-md:hidden">{statusText}</p>
               <p className={"mt-1 text-[10px] " + (cloudState === "saved" ? "text-emerald-400" : cloudState === "local" ? "text-amber-300" : "text-slate-500")}>{cloudState === "saved" ? "Topic archive connected" : cloudState === "local" ? "Local-only / archive pending" : "Checking topic storage…"}</p>
             </div>
-            <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex h-9 items-center gap-2 rounded-lg bg-[#F5C518] px-3 text-xs font-bold text-[#0B2A4A] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Crear sala con un clic"><Users size={14} /> <span className="hidden sm:inline">CREAR SALA</span></button>
-            <button type="button" onClick={() => void startDebate()} disabled={sending || !threadId || !participants.length} className="flex h-9 items-center gap-2 rounded-lg border border-[#F5C518]/60 px-3 text-xs font-bold text-[#F5C518] hover:bg-[#F5C518]/10 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar debate: el mismo brief a todos los agentes a la vez"><Zap size={14} /> <span className="hidden sm:inline">INICIAR DEBATE</span></button>
+            <button type="button" onClick={() => void createRoom()} disabled={sending || summaryBusy} className="flex h-9 items-center gap-2 rounded-lg bg-[#F5C518] px-3 text-xs font-bold text-[#0B2A4A] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Crear sala con un clic"><Users size={14} /> <span className="hidden sm:inline">CREATE ROOM</span></button>
+            <button type="button" onClick={() => void startDebate()} disabled={sending || !threadId || !participants.length} className="flex h-9 items-center gap-2 rounded-lg border border-[#F5C518]/60 px-3 text-xs font-bold text-[#F5C518] hover:bg-[#F5C518]/10 disabled:cursor-not-allowed disabled:opacity-40" aria-label="Iniciar debate: el mismo brief a todos los agentes a la vez"><Zap size={14} /> <span className="hidden sm:inline">START DEBATE</span></button>
             {/* §112 (Mera's flow, point 5): INICIAR and FINALIZAR sit
                 together above the chat. FINALIZAR carries the same
                 gate as the progress panel's — every agent's check —
                 and writes the summary of agreements into the thread. */}
-            <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "border border-slate-700 text-slate-400")} aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" title={salaCanFinalize ? "Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" : "Se activa cuando cada agente marque su check" + (salaMissingChecks.length ? ". Faltan: " + salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ") : "")}>{finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} <span className="hidden sm:inline">FINALIZAR PROYECTO</span></button>
+            <button type="button" onClick={() => void finalizeProject()} disabled={!salaCanFinalize || finalizeBusy || sending} className={"flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 " + (salaCanFinalize ? "bg-[#F5C518] text-[#0B2A4A] hover:bg-[#FFD84D]" : "border border-slate-700 text-slate-400")} aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" title={salaCanFinalize ? "Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto" : "Se activa cuando cada agente marque su check" + (salaMissingChecks.length ? ". Faltan: " + salaMissingChecks.map((id) => AGENT_NAMES[id]).join(", ") : "")}>{finalizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} <span className="hidden sm:inline">FINALIZE PROJECT</span></button>
             <button type="button" onClick={newConversation} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800"><Plus size={14} /> <span className="hidden sm:inline">New topic</span></button>
             <button type="button" onClick={() => setActivityOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 hover:bg-slate-800 xl:hidden" aria-label={activityOpen ? "Hide live activity" : "Show live activity"}><Activity size={14} /> <span className="hidden sm:inline">Activity</span></button>
             <button type="button" onClick={() => setRightOpen((v) => !v)} className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 lg:flex" aria-label={rightOpen ? "Hide history sidebar" : "Show history sidebar"}>{rightOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
@@ -2485,7 +2489,7 @@ export function AgentWorkspace() {
               <div className="mx-auto w-full max-w-[1400px]">
                 <div className="mb-1.5 flex items-center gap-2 px-1">
                   <Clock3 size={12} className="text-slate-500" />
-                  <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-500">HISTORIAL DE SALAS — SE GUARDA AUNQUE SE CIERRE</span>
+                  <span className="text-[10px] font-semibold tracking-[0.16em] text-slate-500">ROOM HISTORY — SAVED EVEN WHEN CLOSED</span>
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-1">
                   {historyTopics.map((topic) => (
@@ -2510,8 +2514,8 @@ export function AgentWorkspace() {
             <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <Pin size={15} className="text-[#F5C518]" />
-                <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#F5C518]">Brief Común</span>
-                <span className="rounded-full bg-[#F5C518] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">Fijo</span>
+                <span className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#F5C518]">Shared Brief</span>
+                <span className="rounded-full bg-[#F5C518] px-2 py-0.5 text-[10px] font-bold text-[#0A2540]">Pinned</span>
                 <span className="ml-auto text-[10px] text-slate-400">{mode === "coordinated" ? AGENT_NAMES[coordinatorId === "none" ? "openai" : coordinatorId] + " coordinates" : "Owner-directed"} · {participants.length} agent{participants.length === 1 ? "" : "s"} in this topic</span>
               </div>
               <p className="max-h-[104px] overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-slate-100 xl:max-h-none xl:overflow-visible">{topicNotes.trim() ? topicNotes.trim() : "Standing brief pinned for this topic: every agent answers directly, in one parallel round — answer first, only the needed detail, no coordination ceremony. Add this topic's own notes and decisions from Access (phone) or Topic memory (desktop); they travel pinned with every message."}</p>
@@ -2630,12 +2634,12 @@ export function AgentWorkspace() {
                           : { background: "#16324F", boxShadow: "inset 3px 0 0 " + (agentColor || "#14365E") + ", inset 0 0 0 1px rgba(255,255,255,0.06)" }}>
                         {message.role === "assistant" && (
                           <div className="mb-0.5 flex items-baseline gap-2">
-                            <span className="text-[16px] font-bold" style={{ color: agentColor }}>{label}</span>
+                            <span className="text-[15px] font-bold" style={{ color: agentColor }}>{label}</span>
                             {message.provenanceVerified === false && <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">Legacy · unverified</span>}
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[9px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
-                        <div className={"break-words text-[20px] leading-8 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
+                        <div className={"break-words text-[19px] leading-8 " + (message.role === "user" ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
                         {/* §151: quiet WhatsApp foot — copy the answer to
                             use it, pin it, and the time. No toolbar. */}
                         <div className="mt-1 flex items-center justify-end gap-1">
