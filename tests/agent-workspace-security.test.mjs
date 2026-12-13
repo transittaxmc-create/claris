@@ -606,7 +606,7 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /function renderFormatted\(content: string\)/)
   assert.match(workspace, /line\.startsWith\("```"\)/)
   assert.match(workspace, /renderInline/)
-  assert.match(workspace, /text-\[20px\] leading-8/)
+  assert.match(workspace, /text-\[19px\] leading-8/)
   assert.match(workspace, /Legacy · unverified/)
   assert.match(workspace, /max-w-\[94%\] rounded-2xl/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
