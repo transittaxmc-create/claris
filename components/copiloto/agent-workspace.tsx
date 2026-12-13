@@ -15,7 +15,7 @@ import { DEFAULT_SPECIALTIES, routeSpecialists, type ExpertiseMap, type RoutingM
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
-type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
+type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean }
 type Conversation = {
   id: string
   title: string
@@ -1053,14 +1053,15 @@ export function AgentWorkspace() {
     return Array.from(seen)
   }, [messages])
   const visibleMessages = useMemo(() => {
-    // Keep the transcript conversational: internal room lifecycle,
-    // routing, queue and polling events stay in Live Activity, not as
-    // noisy chat bubbles. Owner-requested closing/project summaries
-    // remain visible as durable conversation records.
-    const conversation = messages.filter(isSalaConversationMessage)
-    if (threadFilter === "all" || !threadAuthors.includes(threadFilter)) return conversation
-    return conversation.filter((m) => m.role === "user" || (m.role === "assistant" && m.agentId === threadFilter) || m.role === "event")
-  }, [messages, threadFilter, threadAuthors])
+    // Direct agent chats are isolated channels: only messages explicitly
+    // tagged for this provider are shown. Team-room messages never leak in.
+    if (threadFilter !== "all") {
+      return messages.filter((message) => message.channelAgentId === threadFilter && message.role !== "event")
+    }
+    // Operational events stay in Live Activity; durable owner-requested
+    // summaries remain part of the shared team transcript.
+    return messages.filter(isSalaConversationMessage)
+  }, [messages, threadFilter])
   const fileTouches = useMemo(() => messages.map(parseFileTouch).filter((touch): touch is FileTouch => touch !== null), [messages])
   const fileMap = useMemo(() => {
     const byFile = new Map<string, FileTouch>()
@@ -2198,6 +2199,61 @@ export function AgentWorkspace() {
     setWorkingIds([]); setSending(false)
   }
 
+  const runDirectChat = async (content: string) => {
+    const agent = threadFilter
+    if (agent === "all" || !threadId || sending) return
+    if (!statuses[agent]?.configured) {
+      setNotice(AGENT_NAMES[agent] + " is not connected yet. Add its provider key in Settings → AGENTS — API KEYS.")
+      return
+    }
+    const prior = messages
+      .filter((message) => message.channelAgentId === agent && (message.role === "user" || message.role === "assistant"))
+      .slice(-24)
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent,
+    }
+    const payload: Array<{ role: string; content: string }> = [
+      { role: "user", content: "[DIRECT PRIVATE CHAT — ONLY " + AGENT_NAMES[agent] + "]\n" + STANDING_BRIEF + "\n\nThis is a one-to-one conversation. Answer as your own provider/model identity. Do not speak for another agent or claim another provider's identity." },
+      ...prior.map((message) => ({ role: message.role === "assistant" ? "assistant" : "user", content: message.content })),
+      { role: "user", content },
+    ]
+    let nextMessages = [...messages, userMessage]
+    setMessages(nextMessages)
+    saveLocal(threadId, nextMessages)
+    setSending(true)
+    setWorkingIds([agent])
+    setNotice("")
+    try {
+      const topicReady = await saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
+      const result = await requestAgent(agent, payload, false, "free", false, !topicReady)
+      if (result.bridgeNotice) {
+        setNotice(AGENT_NAMES[agent] + " received the message through its own Gateway. Its reply will appear here when the provider sends it back.")
+      } else {
+        const assistantMessage: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: result.reply,
+          time: timeLabel(),
+          channelAgentId: agent,
+          agentId: agent,
+          agentName: result.modelName || AGENT_NAMES[agent],
+          ...(result.provenance ? { provenance: result.provenance } : {}),
+        }
+        nextMessages = [...nextMessages, assistantMessage]
+        setMessages(nextMessages)
+        saveLocal(threadId, nextMessages)
+        await saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
+        if (voiceReply) speak(result.reply)
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Connection error"
+      setNotice(AGENT_NAMES[agent] + " could not respond: " + reason)
+    } finally {
+      setWorkingIds([])
+      setSending(false)
+    }
+  }
+
   const send = async () => {
     const content = input.trim()
     if (!content || sending || !threadId) return
@@ -2212,7 +2268,8 @@ export function AgentWorkspace() {
       return
     }
     setInput("")
-    await runRound(content)
+    if (threadFilter !== "all") await runDirectChat(content)
+    else await runRound(content)
   }
 
   const newConversation = () => {
@@ -2221,6 +2278,7 @@ export function AgentWorkspace() {
     // agentes apagados — la selección anterior no se hereda sola.
     persistLocalThread(nextId, [])
     setThreadId(nextId)
+    setThreadFilter("all")
     setParticipants([])
     setMessages([])
     setTopicNotes("")
@@ -2236,6 +2294,7 @@ export function AgentWorkspace() {
   }
 
   const openConversation = (item: Conversation) => {
+    setThreadFilter("all")
     setThreadId(item.id)
     // §115: abrir un tema del historial tampoco enciende a nadie —
     // el roster guardado es el registro, no un switch.
@@ -2337,7 +2396,8 @@ export function AgentWorkspace() {
                         {renderQuotaLight(agent.id)}
                         <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="mt-0.5 block text-[11px] text-sky-300 underline decoration-dotted underline-offset-2">Get key ↗</a>
                       </span>
-                      <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in this conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-600") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
+                      <button type="button" onClick={() => { if (ready && !sending) { setThreadFilter(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-9 shrink-0 rounded-full border border-white/15 px-3 text-[11px] font-semibold text-slate-100 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
+                      <button type="button" role="switch" aria-checked={selected} aria-label={"Include " + agent.name + " in the team conversation"} disabled={!ready || sending || participantSaving} onClick={() => void toggleParticipant(agent.id)} className={"relative h-6 w-11 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-600") + (!ready || sending || participantSaving ? " cursor-not-allowed opacity-40" : "")}>
                         <span className={"absolute top-1 h-4 w-4 rounded-full bg-white " + (selected ? "left-6" : "left-1")} />
                       </button>
                     </div>
@@ -2598,7 +2658,17 @@ export function AgentWorkspace() {
                     </div>
                   </div>
                 )}
-                <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 gap-3 px-1 sm:px-2">
+                {threadFilter !== "all" && (
+                  <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3 rounded-2xl border border-white/10 bg-[#0C2748] px-4 py-3 shadow-sm">
+                    <AgentAvatar id={threadFilter} size={42} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-bold text-white">Direct chat · {AGENT_NAMES[threadFilter]}</div>
+                      <div className="text-xs text-slate-400">Only this provider receives these messages and replies in this conversation.</div>
+                    </div>
+                    <button type="button" onClick={() => { setThreadFilter("all"); setNotice("") }} className="min-h-10 shrink-0 rounded-full border border-white/15 px-3 text-xs font-semibold text-slate-100 hover:bg-white/10">Team chat</button>
+                  </div>
+                )}
+                <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3">
                 {visibleMessages.map((message) => {
                   if (message.role === "event") return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="flex justify-center px-6">
@@ -2688,12 +2758,12 @@ export function AgentWorkspace() {
                       {listening ? <MicOff size={19} /> : <Mic size={19} />}
                       {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#0C2748]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={2} placeholder="Message the agents…" disabled={sending} className="max-h-56 min-h-[64px] flex-1 resize-y bg-transparent px-2.5 py-2.5 text-[17px] leading-6 text-white outline-none placeholder:text-slate-400 disabled:opacity-50" />
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={3} placeholder={threadFilter === "all" ? "Message the team…" : "Message " + AGENT_NAMES[threadFilter] + " privately…"} disabled={sending} className="max-h-56 min-h-[84px] flex-1 resize-y bg-transparent px-3 py-3 text-[17px] leading-6 text-white outline-none placeholder:text-slate-400 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"hidden h-10 w-10 shrink-0 items-center justify-center rounded-full sm:flex " + (voiceReply ? "bg-[#F5C518]/20 text-[#F5C518]" : "text-slate-500 hover:bg-white/10")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
-                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || (!participants.length && coordinatorId === "none" && mode === "free")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F5C518] text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message to all agents">{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
+                    <button type="button" onClick={() => void send()} disabled={!input.trim() || sending || !threadId || (threadFilter === "all" && !participants.length && coordinatorId === "none" && mode === "free") || (threadFilter !== "all" && !statuses[threadFilter]?.configured)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#F5C518] text-[#0B2A4A] shadow-[0_4px_14px_rgba(245,197,24,0.35)] hover:bg-[#FFD84D] disabled:cursor-not-allowed disabled:opacity-40" aria-label={threadFilter === "all" ? "Send message to team" : "Send private message to " + AGENT_NAMES[threadFilter]}>{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
                   </div>
                   <div className="mt-2 flex min-h-4 items-center justify-between gap-3 px-1 text-[10px] text-slate-500">
-                    <span className={voiceError || listening ? "" : "max-md:hidden"}>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : "Ask anything — inside the app or outside it. Agents ON reply here.")}</span>
+                    <span className={voiceError || listening ? "" : "max-md:hidden"}>{voiceError || (listening ? "Listening — speak now. Audio is not stored." : threadFilter === "all" ? "Team room · selected agents reply here." : "Private channel · only " + AGENT_NAMES[threadFilter] + " receives this message.")}</span>
                     <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
                   </div>
                   <button type="button" onClick={() => setActivityOpen((value) => !value)} className="mt-1.5 w-full text-center text-[11px] font-semibold text-[#F5C518] xl:hidden">Tap an avatar to see that agent live</button>
