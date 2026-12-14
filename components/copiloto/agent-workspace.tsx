@@ -3472,7 +3472,7 @@ export function AgentWorkspace() {
                     </div>
                   )}
                   {multiPanelView && threadFilter === "all" && participants.length > 1 && (
-                    <div className="grid min-h-[440px] grid-cols-1 gap-3 xl:grid-cols-2 2xl:grid-cols-3">
+                    <div className="flex min-h-[440px] snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
                       {participants.map((id) => {
                         const columnMessages = messages.filter((message) =>
                           (message.role === "user" && (!message.targetAgentId || message.targetAgentId === id))
@@ -3481,7 +3481,7 @@ export function AgentWorkspace() {
                         )
                         const activeReply = replyTarget && (!replyTarget.agentId || replyTarget.agentId === id) && (!replyTarget.panelAgentId || replyTarget.panelAgentId === id) ? replyTarget : null
                         return (
-                          <section key={id} className="flex min-h-[440px] max-h-[68vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label={"Conversación con " + AGENT_NAMES[id]}>
+                          <section key={id} className="flex h-[min(68vh,760px)] min-h-[440px] w-[85vw] min-w-[300px] max-w-[420px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label={"Conversación con " + AGENT_NAMES[id]}>
                             <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5">
                               <AgentAvatar id={id} size={32} />
                               <div className="min-w-0 flex-1">
