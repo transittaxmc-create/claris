@@ -215,7 +215,7 @@ async function answerWithAnthropic(opts: {
 
   const emitAnthropic = streamEmit()
   const streamedAnthropic = emitAnthropic ? await readProviderStream(response, anthropicDeltaFromChunk, emitAnthropic).catch(() => null) : null
-  const data = streamedAnthropic ? null : await response.json().catch(() => null)
+  const data = streamedAnthropic ? null : await response.json().catch(() => null).catch(() => null)
   const reply =
     streamedAnthropic?.text ||
     (Array.isArray(data?.content)
